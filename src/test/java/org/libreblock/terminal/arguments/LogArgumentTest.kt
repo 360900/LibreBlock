@@ -16,7 +16,9 @@ package org.libreblock.terminal.arguments
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
+import org.libreblock.util.logging.LogOptions
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -42,7 +44,7 @@ class LogArgumentTest {
     @Test
     fun `default no color`() {
         val command = TestCommand().test()
-        assertFalse(command.log.noColor)
+        assertEquals(!LogOptions.color, command.log.noColor) // follows NO_COLOR
     }
 
     @Test
