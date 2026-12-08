@@ -1,5 +1,6 @@
 /target/
-out/
+/out/
+libs/kutil/out/
 .idea/
 *.iml
 hs_err_pid*.log
