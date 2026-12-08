@@ -599,8 +599,11 @@ tasks.withType<JavaCompile> {
     options.encoding = StandardCharsets.UTF_8.name()
 }
 
+tasks.withType<Test>().configureEach { jvmArgs("--enable-native-access=ALL-UNNAMED") }
+
 application {
     mainClass.set("org.libreblock.LibreBlock")
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED") // lwjgl, zstd and netty load natives
 }
 
 var destination: File? = null
@@ -612,6 +615,7 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
         attributes["Implementation-Title"] = project.name.replaceFirstChar { it.uppercaseChar() }
         attributes["Implementation-Version"] = project.version
         attributes["Main-Class"] = application.mainClass
+        attributes["Enable-Native-Access"] = "ALL-UNNAMED"
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude("META-INF/maven/**")
