@@ -13,5 +13,5 @@ The script asks you for a version of minecraft, you enter it (can be a snapshot)
 
 ## Assets Properties Generator
 
-A tool to create the `assets_properties.json` resource.
-It automatically fetches the minecraft version index and the pixlyzer index. It then combines them, stores all hashes of files that libreblock needs to work. It might also start the libreblock assets properties generator to generate the jar assets hash.
+Adds a release to the `assets_properties.json` resource: `python3 util/assets_properties_generator.py <version>`.
+It reads the hashes from Mojang's version manifest and runs the `assetsProperties` Gradle task to compute the jar assets hash.

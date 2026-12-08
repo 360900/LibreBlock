@@ -13,13 +13,14 @@
 
 package org.libreblock.assets.minecraft
 
+import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.versions.Version
 
 object MinecraftPackFormat {
     const val FLATTENING = 4
-    const val LATEST = 19
+    const val LATEST = 104
 
     val Version.packFormat: Int
-        get() = LATEST
+        get() = if (this >= ProtocolVersions.V_26_4) LATEST else 22
 
 }
