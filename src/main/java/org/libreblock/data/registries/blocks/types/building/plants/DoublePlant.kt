@@ -64,10 +64,6 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
         list += HALF
     }
 
-    override fun getBottom(state: BlockState, session: PlaySession): BlockState {
-        return super.getTop(state, session)
-    }
-
     class DoublePlantRenderer(
         val top: BlockRender?,
         val bottom: BlockRender?,
