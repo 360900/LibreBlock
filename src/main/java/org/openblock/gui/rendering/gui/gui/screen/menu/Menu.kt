@@ -33,7 +33,8 @@ abstract class Menu(
     guiRenderer: GUIRenderer,
     val preferredElementWidth: Float = 150.0f,
 ) : Screen(guiRenderer), AbstractLayout<Element> {
-    private val elements: MutableList<Element> = mutableListOf()
+    private val rows: MutableList<List<Element>> = mutableListOf()
+    private val elements: List<Element> get() = rows.flatten()
 
     private var maxElementWidth = -1.0f
     private var totalHeight = -1.0f
@@ -44,29 +45,36 @@ abstract class Menu(
     private var capturingElementOffset: Vec2f = Vec2f.EMPTY
 
     override fun forceSilentApply() {
-        val elementWidth = maxOf(minOf(preferredElementWidth, size.x / 3), 0.0f)
+        val elementWidth = maxOf(minOf(preferredElementWidth, size.x - 2 * BUTTON_Y_MARGIN), 0.0f)
         var maxElementWidth = elementWidth
 
         var totalHeight = 0.0f
-        for (element in elements) {
-            val currentElementSize = element.size
-            val elementSize = Vec2f(elementWidth, currentElementSize.y)
-            element.size = elementSize
-            maxElementWidth = maxOf(maxElementWidth, element.size.x) // width may not be changeable
-            totalHeight += currentElementSize.y
+        for (row in rows) {
+            val width = (elementWidth - (row.size - 1) * COLUMN_MARGIN) / row.size
+            var height = 0.0f
+            for (element in row) {
+                element.size = Vec2f(width, element.size.y)
+                height = maxOf(height, element.size.y)
+            }
+            maxElementWidth = maxOf(maxElementWidth, row.sumOf { it.size.x.toDouble() }.toFloat() + (row.size - 1) * COLUMN_MARGIN) // width may not be changeable
+            totalHeight += height
         }
         this.maxElementWidth = maxElementWidth
-        totalHeight += maxOf(0.0f, (elements.size - 1) * BUTTON_Y_MARGIN)
+        totalHeight += maxOf(0.0f, (rows.size - 1) * BUTTON_Y_MARGIN)
         this.totalHeight = totalHeight
         super.forceSilentApply()
         cacheUpToDate = false
     }
 
-    fun add(element: Element) {
-        element.parent = this
-        elements += element
+    /** Adds a row; several elements share it in equal columns */
+    fun add(vararg row: Element) {
+        for (element in row) element.parent = this
+        rows += row.toList()
         forceSilentApply()
     }
+
+    private val List<Element>.width get() = sumOf { it.size.x.toDouble() }.toFloat() + (size - 1) * COLUMN_MARGIN
+    private val List<Element>.height get() = maxOf { it.size.y }
 
     operator fun plusAssign(element: Element) = add(element)
 
@@ -75,9 +83,13 @@ abstract class Menu(
         super.forceRender(offset, consumer, options)
         val maxElementWidth = maxElementWidth
         val startOffset = MVec2f((size - Vec2f(maxElementWidth, totalHeight)) / 2)
-        for (element in elements) {
-            element.render(offset + startOffset + Vec2f((maxElementWidth - element.size.x) / 2, 0f), consumer, options)
-            startOffset.y += BUTTON_Y_MARGIN + element.size.y
+        for (row in rows) {
+            var x = (maxElementWidth - row.width) / 2
+            for (element in row) {
+                element.render(offset + startOffset + Vec2f(x, 0.0f), consumer, options)
+                x += element.size.x + COLUMN_MARGIN
+            }
+            startOffset.y += BUTTON_Y_MARGIN + row.height
         }
     }
 
@@ -136,44 +148,22 @@ abstract class Menu(
     }
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-        var element: Element? = null
-        val delta = MVec2f(position)
-        val elementWidth = maxElementWidth
         val size = size
-        val xStart = (size.x - elementWidth) / 2
-        if (position.x < xStart || position.x >= xStart + elementWidth) {
-            return null
-        }
-        delta.x = position.x - xStart
-        // x matches
-        val yStart = (size.y - totalHeight) / 2
-        var yOffset = position.y - yStart
-        for (buttonEntry in elements) {
-            if (yOffset < 0) {
-                break
+        var y = position.y - (size.y - totalHeight) / 2
+        for (row in rows) {
+            if (y < 0) return null
+            if (y < row.height) {
+                var x = position.x - (size.x - row.width) / 2
+                for (element in row) {
+                    if (x < 0) return null
+                    if (x < element.size.x) return if (y < element.size.y) Pair(element, Vec2f(x, y)) else null
+                    x -= element.size.x + COLUMN_MARGIN
+                }
+                return null
             }
-            val buttonSize = buttonEntry.size
-            if (yOffset < buttonSize.y) {
-                element = buttonEntry
-                break
-            }
-            yOffset -= buttonSize.y
-            yOffset -= BUTTON_Y_MARGIN
+            y -= row.height + BUTTON_Y_MARGIN
         }
-        delta.y = yOffset
-
-        if (element == null) {
-            return null
-        }
-
-        val width = element.size.x
-        val halfWidthDelta = (elementWidth - width) / 2
-        delta.x -= halfWidthDelta
-        if (delta.x < 0 || delta.x >= width) {
-            return null
-        }
-
-        return Pair(element, delta.unsafe)
+        return null
     }
 
     override fun tick() {
@@ -254,6 +244,7 @@ abstract class Menu(
 
     private companion object {
         const val BUTTON_Y_MARGIN = 5.0f
+        const val COLUMN_MARGIN = 10.0f
     }
 
     @Deprecated("i18n")

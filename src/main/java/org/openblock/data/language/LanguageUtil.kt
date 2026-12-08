@@ -13,6 +13,7 @@
 
 package org.openblock.data.language
 
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import org.openblock.assets.AssetsManager
 import org.openblock.assets.util.InputStreamUtil.readJsonObject
@@ -42,6 +43,14 @@ object LanguageUtil {
             return Translated(openblock(key.path))
         }
         return Translated(key)
+    }
+
+    val PACK_META = ResourceLocation(Namespaces.MINECRAFT, "pack.mcmeta")
+
+    /** Language code to display name, as listed in the assets' pack.mcmeta */
+    fun AssetsManager.languages(): Map<String, String> {
+        val languages = getOrNull(PACK_META)?.readJsonObject()?.get("language")?.unsafeCast<Map<String, Map<String, Any>>>() ?: return mapOf(FALLBACK_LANGUAGE to "English (US)")
+        return languages.entries.associate { (code, meta) -> code.lowercase() to "${meta["name"]} (${meta["region"]})" }
     }
 
     fun loadJsonLanguage(json: JsonObject): LanguageData {

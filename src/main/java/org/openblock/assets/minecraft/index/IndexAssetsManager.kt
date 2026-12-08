@@ -29,6 +29,7 @@ import org.openblock.assets.error.AssetNotFoundError
 import org.openblock.assets.minecraft.MinecraftAssetsManager
 import org.openblock.assets.properties.manager.AssetsManagerProperties
 import org.openblock.assets.properties.manager.pack.PackProperties
+import org.openblock.data.language.LanguageUtil
 import org.openblock.assets.util.FileAssetsTypes
 import org.openblock.assets.util.FileAssetsUtil
 import org.openblock.assets.util.FileAssetsUtil.toAssetName
@@ -105,7 +106,7 @@ class IndexAssetsManager(
 
         for ((path, data) in assets) {
             check(data is Map<*, *>)
-            val name = path.toAssetName(false) ?: continue
+            val name = if (path == "pack.mcmeta") LanguageUtil.PACK_META else path.toAssetName(false) ?: continue
 
             val type = IndexAssetsType.determinate(name)
             if (type == null || type !in this.types) {

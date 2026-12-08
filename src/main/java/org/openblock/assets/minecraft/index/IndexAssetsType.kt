@@ -37,7 +37,7 @@ enum class IndexAssetsType(val type: String) {
             return when {
                 path == "sounds.json" -> SOUNDS
                 path.startsWith("sounds/") -> SOUNDS
-                path.startsWith("lang/") -> LANGUAGE
+                path.startsWith("lang/") || path == "pack.mcmeta" -> LANGUAGE
                 path.startsWith("textures/") -> TEXTURES
                 path.startsWith("font/") -> OTHER
                 else -> null

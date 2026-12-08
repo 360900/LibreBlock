@@ -37,39 +37,30 @@ class OptionsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH)
         this += TextElement(guiRenderer, "menu.options.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
         this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
 
-        this += SliderElement(guiRenderer, translate("menu.options.fov"), 60.0f, 110.0f, renderingProfile.camera.fov) { newValue ->
-            renderingProfile.camera.fov = newValue
-        }
-
-        this += SliderElement(guiRenderer, translate("menu.options.master_volume"), 0.0f, 100.0f, audioProfile.volume.master * 100.0f) {
-            audioProfile.volume.master = it / 100.0f
-        }
-
-        this += ButtonElement(guiRenderer, "menu.options.video".i18n()) {
-            guiRenderer.gui.push(VideoSettingsMenu)
-        }
-        this += ButtonElement(guiRenderer, "menu.options.chat".i18n()) {
-            guiRenderer.gui.push(ChatSettingsMenu)
-        }
-        this += ButtonElement(guiRenderer, "menu.options.language".i18n()) {
-            guiRenderer.gui.push(LanguageSettingsMenu)
-        }
-        this += ButtonElement(guiRenderer, "menu.options.resource_packs".i18n()) {
-            JavaFXUtil.runLater { Eros.setVisibility(true) }
-        }
-        this += ButtonElement(guiRenderer, "menu.options.controls".i18n()) {
-            guiRenderer.gui.push(ControlsSettingsMenu)
-        }
-        this += ButtonElement(guiRenderer, "menu.pause.options.debug".i18n()) {
-            guiRenderer.gui.push(DebugMenu)
-        }
+        add(
+            SliderElement(guiRenderer, translate("menu.options.fov"), 60.0f, 110.0f, renderingProfile.camera.fov) { renderingProfile.camera.fov = it },
+            SliderElement(guiRenderer, translate("menu.options.master_volume"), 0.0f, 100.0f, audioProfile.volume.master * 100.0f) { audioProfile.volume.master = it / 100.0f },
+        )
+        this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
+        add(
+            ButtonElement(guiRenderer, "menu.options.video".i18n()) { guiRenderer.gui.push(VideoSettingsMenu) },
+            ButtonElement(guiRenderer, "menu.options.controls".i18n()) { guiRenderer.gui.push(ControlsSettingsMenu) },
+        )
+        add(
+            ButtonElement(guiRenderer, "menu.options.language".i18n()) { guiRenderer.gui.push(LanguageSettingsMenu) },
+            ButtonElement(guiRenderer, "menu.options.chat".i18n()) { guiRenderer.gui.push(ChatSettingsMenu) },
+        )
+        add(
+            ButtonElement(guiRenderer, "menu.options.resource_packs".i18n()) { JavaFXUtil.runLater { Eros.setVisibility(true) } },
+            ButtonElement(guiRenderer, "menu.pause.options.debug".i18n()) { guiRenderer.gui.push(DebugMenu) },
+        )
 
         this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
         this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<OptionsMenu>> {
-        private const val PREFERRED_WIDTH = 200.0f
+        private const val PREFERRED_WIDTH = 310.0f
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<OptionsMenu> {
             return LayoutedGUIElement(OptionsMenu(guiRenderer))
