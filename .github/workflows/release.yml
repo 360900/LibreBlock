@@ -117,6 +117,10 @@ jobs:
           echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           sed -e 's#^      - type: git$#      - type: dir#' -e 's#^        url: https://github.com/360900/LibreBlock.git$#        path: ../..\n        skip: [ .flatpak-builder, flatpak_app, repo ]#' -e '/^        branch: master$/d' packaging/flatpak/org.libreblock.LibreBlock.yml > packaging/flatpak/checkout.yml
 
+      # the image's preinstalled runtimes sit in a lower overlayfs layer, where updating them fails with EXDEV
+      - name: Copy runtimes into the writable layer
+        run: cp -a /var/lib/flatpak /var/lib/flatpak.rw && rm -rf /var/lib/flatpak && mv /var/lib/flatpak.rw /var/lib/flatpak
+
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: libreblock-linux-${{ matrix.name }}-${{ env.VERSION }}.flatpak
