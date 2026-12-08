@@ -6,7 +6,7 @@ arch: ${ARCH}
 platform: linux
 section: games
 priority: optional
-maintainer: LibreBlock contributors
+maintainer: LibreBlock contributors <contact@libreblock.org>
 description: Free game client for Minecraft Java Edition servers
 vendor: LibreBlock contributors
 homepage: https://github.com/360900/LibreBlock
