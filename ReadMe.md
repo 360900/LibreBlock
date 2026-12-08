@@ -1,4 +1,9 @@
-# OpenBlock
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="doc/img/banner-dark.svg">
+    <img alt="OpenBlock" src="doc/img/banner-light.svg" width="460">
+  </picture>
+</h1>
 
 OpenBlock is a free and open source game client compatible with Minecraft: Java Edition servers, written in Kotlin.
 
