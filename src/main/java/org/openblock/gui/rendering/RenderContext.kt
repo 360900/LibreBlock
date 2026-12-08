@@ -17,6 +17,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import org.openblock.gui.rendering.camera.Camera
 import org.openblock.gui.rendering.font.manager.FontManager
@@ -39,7 +40,8 @@ import org.openblock.protocol.network.session.play.PlaySession
 class RenderContext(
     val session: PlaySession,
     val rendering: Rendering,
-) {
+) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     val profile = session.profiles.rendering
 
     val window = WindowFactory.factory?.create(this) ?: throw IllegalStateException("Expected a window factory, but none is set.")

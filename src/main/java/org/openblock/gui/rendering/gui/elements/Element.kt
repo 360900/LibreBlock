@@ -16,6 +16,7 @@ package org.openblock.gui.rendering.gui.elements
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.gui.rendering.RenderConstants
 import org.openblock.gui.rendering.gui.GUIRenderer
 import org.openblock.gui.rendering.gui.input.DragTarget
@@ -30,7 +31,8 @@ import org.openblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
 import org.openblock.gui.rendering.util.vec.vec4.Vec4fUtil.horizontal
 import org.openblock.gui.rendering.util.vec.vec4.Vec4fUtil.vertical
 
-abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : InputElement, DragTarget {
+abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : InputElement, DragTarget, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     var ignoreDisplaySize = false
     val context = guiRenderer.context
     open val activeWhenHidden = false

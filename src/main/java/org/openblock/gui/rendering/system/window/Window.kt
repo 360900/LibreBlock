@@ -15,6 +15,7 @@ package org.openblock.gui.rendering.system.window
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.assets.AssetsManager
 import org.openblock.config.profile.profiles.rendering.RenderingProfile
 import org.openblock.gui.rendering.RenderingOptions
@@ -23,7 +24,7 @@ import org.openblock.gui.rendering.textures.TextureUtil.readTexture
 import org.openblock.util.delegate.RenderingDelegate.observeRendering
 import org.openblock.util.system.SystemUtil
 
-interface Window {
+interface Window : ObserverOwner {
     val systemScale: Vec2f
 
     var size: Vec2i

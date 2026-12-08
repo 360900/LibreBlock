@@ -13,12 +13,14 @@
 
 package org.openblock.gui.rendering.gui.hud.elements
 
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.gui.rendering.RenderContext
 import org.openblock.gui.rendering.gui.GUIRenderer
 import org.openblock.gui.rendering.gui.hud.HUDElement
 import org.openblock.gui.rendering.renderer.drawable.Drawable
 
-abstract class CustomHUDElement(final override val guiRenderer: GUIRenderer) : HUDElement, Drawable {
+abstract class CustomHUDElement(final override val guiRenderer: GUIRenderer) : HUDElement, Drawable, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     override val context: RenderContext = guiRenderer.context
     override var enabled = true
 

@@ -15,6 +15,7 @@ package org.openblock.gui.rendering.input.key.manager.binding
 
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
 import de.bixilon.kutil.collections.map.SynchronizedMap
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.openblock.config.key.KeyActions
 import org.openblock.config.key.KeyBinding
@@ -27,7 +28,8 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class BindingsManager(
     val input: InputManager,
-) {
+) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val session = input.context.session
     private val profile = session.profiles.controls
 

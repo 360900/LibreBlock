@@ -15,6 +15,7 @@ package org.openblock.gui
 
 import de.bixilon.kutil.math.simple.DoubleMath.rounded10
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.time.TimeUtil.sleep
@@ -33,7 +34,8 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class RenderLoop(
     private val context: RenderContext,
-) {
+) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private var slowRendering = context.profile.performance.slowRendering
 
     init {

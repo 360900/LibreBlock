@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import de.bixilon.kutil.primitive.IntUtil.toHex
@@ -64,6 +65,7 @@ class GlfwWindow(
     private val context: RenderContext,
     private val eventMaster: AbstractEventMaster = context.session.events,
 ) : Window {
+    override val heldObservers = ObserverOwner.holder()
     private var mouse = Vec2f.EMPTY
     private var skipMouse = true
     private var window = -1L

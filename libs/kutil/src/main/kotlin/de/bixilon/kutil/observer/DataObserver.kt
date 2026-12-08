@@ -11,6 +11,7 @@
 
 package de.bixilon.kutil.observer
 
+import de.bixilon.kutil.observer.ObserverOwner.Companion.hold
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.collections.map.bi.AbstractBiMap
 import de.bixilon.kutil.concurrent.lock.Lock
@@ -102,7 +103,7 @@ open class DataObserver<V>(
             val delegate = this.observer.nullCast<DataObserver<V>>() ?: throw IllegalFieldError(this)
             val reference = WeakReference(owner)
             val id = delegate.id.getAndIncrement()
-            delegate += ObserverReference(reference, id, observer)
+            delegate += ObserverReference(reference, id, owner.hold(observer))
             if (instant) {
                 observer(delegate.value)
             }

@@ -11,6 +11,7 @@
 
 package de.bixilon.kutil.observer.map
 
+import de.bixilon.kutil.observer.ObserverOwner.Companion.hold
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.observer.IllegalFieldError
@@ -89,7 +90,7 @@ open class MapObserver<K, V>(
             val delegate = this.observer.nullCast<MapObserver<K, V>>() ?: throw IllegalFieldError(this)
             val reference = WeakReference(owner)
             val id = delegate.id.getAndIncrement()
-            delegate += ObserverReference(reference, id, observer)
+            delegate += ObserverReference(reference, id, owner.hold(observer))
             if (instant) {
                 observer(MapChange(adds = delegate.value.entries, emptySet()))
             }

@@ -15,6 +15,7 @@ package org.openblock.protocol.network.session.play.settings
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observeSet
 import org.openblock.data.language.LanguageUtil
 import org.openblock.protocol.network.NetworkConnection
@@ -25,7 +26,8 @@ import org.openblock.protocol.protocol.ProtocolVersions.V_1_20_2_PRE1
 
 class ClientSettingsManager(
     private val session: PlaySession,
-) {
+) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val profile = session.profiles.session
     private var language = profile.language ?: session.profiles.eros.general.language
 

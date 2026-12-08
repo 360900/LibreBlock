@@ -16,6 +16,7 @@ package org.openblock.data.world.biome
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.data.registries.biomes.Biome
 import org.openblock.data.world.World
 import org.openblock.data.world.biome.accessor.BiomeAccessor
@@ -25,7 +26,8 @@ import org.openblock.data.world.biome.accessor.noise.VoronoiBiomeAccessor
 import org.openblock.data.world.positions.BlockPosition
 import org.openblock.protocol.protocol.ProtocolVersions.V_19W36A
 
-class WorldBiomes(val world: World) {
+class WorldBiomes(val world: World) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     var accessor: BiomeAccessor = SourceBiomeAccessor
         set(value) {
             field = value

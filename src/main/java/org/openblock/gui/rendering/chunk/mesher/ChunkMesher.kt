@@ -15,6 +15,7 @@ package org.openblock.gui.rendering.chunk.mesher
 
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.data.world.chunk.ChunkSection
 import org.openblock.data.world.positions.SectionPosition
 import org.openblock.gui.rendering.chunk.ChunkRenderer
@@ -26,7 +27,8 @@ import org.openblock.gui.rendering.chunk.mesher.fluid.FluidSectionMesher
 
 class ChunkMesher(
     private val renderer: ChunkRenderer,
-) {
+) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val profile = renderer.context.session.profiles.block.lod
     private val solid = SolidSectionMesher(renderer.context)
     private val fluid = FluidSectionMesher(renderer.context)

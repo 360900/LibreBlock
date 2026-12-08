@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.camera.target.targets.BlockTarget
 import org.openblock.data.abilities.Gamemodes
 import org.openblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
@@ -46,7 +47,8 @@ import org.openblock.protocol.network.session.play.PlaySession
 class BlockOutlineRenderer(
     val session: PlaySession,
     override val context: RenderContext,
-) : WorldRenderer, AsyncRenderer, MeshSwapper<Mesh> {
+) : WorldRenderer, AsyncRenderer, MeshSwapper<Mesh>, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     override val layers = LayerSettings()
     private val profile = session.profiles.block.outline
 

@@ -14,6 +14,7 @@
 package org.openblock.gui.rendering.entities.feature.hitbox
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.config.key.KeyActions
 import org.openblock.config.key.KeyBinding
 import org.openblock.config.key.KeyCodes
@@ -22,7 +23,8 @@ import org.openblock.gui.rendering.entities.EntitiesRenderer
 import org.openblock.gui.rendering.entities.feature.register.FeatureRegister
 import org.openblock.util.KUtil.format
 
-class HitboxManager(private val renderer: EntitiesRenderer) : FeatureRegister {
+class HitboxManager(private val renderer: EntitiesRenderer) : FeatureRegister, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     val profile = renderer.profile.features.hitbox
     val shader = renderer.context.shaders.genericColorShader
 

@@ -14,6 +14,7 @@
 package org.openblock.gui.rendering.entities.visibility
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.data.world.chunk.ChunkSize
 import org.openblock.data.world.view.ViewDistanceChangeEvent
 import org.openblock.gui.rendering.entities.EntitiesRenderer
@@ -22,7 +23,8 @@ import org.openblock.gui.rendering.events.VisibilityGraphChangeEvent
 import org.openblock.gui.rendering.util.vec.vec3.Vec3iUtil
 import org.openblock.modding.event.listener.CallbackEventListener.Companion.listen
 
-class VisibilityManager(val renderer: EntitiesRenderer) {
+class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private var invalid = false
     private val graph = renderer.context.camera.occlusion
     private val frustum = renderer.context.camera.frustum

@@ -16,6 +16,7 @@ package org.openblock.gui.rendering.system.base.texture.animator
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.array.ArrayUtil.cast
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
 import org.openblock.gui.rendering.RenderContext
@@ -28,7 +29,8 @@ import org.openblock.util.logging.LogLevels
 import org.openblock.util.logging.LogMessageType
 import kotlin.time.Duration
 
-class SpriteAnimator(val context: RenderContext) {
+class SpriteAnimator(val context: RenderContext) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val animations: MutableList<TextureAnimation> = ArrayList()
     private var enabled = true
     private var previous = TimeUtil.NULL

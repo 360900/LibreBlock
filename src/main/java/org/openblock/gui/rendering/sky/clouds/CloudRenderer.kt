@@ -16,6 +16,7 @@ package org.openblock.gui.rendering.sky.clouds
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.time.TimeUtil.now
 import org.openblock.data.registries.identified.Namespaces.openblock
 import org.openblock.gui.rendering.RenderContext
@@ -35,7 +36,8 @@ class CloudRenderer(
     private val sky: SkyRenderer,
     val session: PlaySession,
     override val context: RenderContext,
-) : WorldRenderer, AsyncRenderer {
+) : WorldRenderer, AsyncRenderer, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val color = CloudColor(sky)
     override val layers = LayerSettings()
     val shader = context.system.shader.create(openblock("sky/clouds")) { CloudShader(it) }

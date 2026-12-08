@@ -15,6 +15,7 @@ package org.openblock.gui.rendering.chunk.mesher
 
 import de.bixilon.kmath.vec.vec3.f.MVec3f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.data.direction.Directions
 import org.openblock.data.direction.Directions.Companion.O_DOWN
 import org.openblock.data.direction.Directions.Companion.O_EAST
@@ -49,7 +50,8 @@ import java.util.*
 
 class SolidSectionMesher(
     val context: RenderContext,
-) {
+) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val profile = context.session.profiles.block.rendering
     private val tints = context.tints
     private var ambientOcclusion = false

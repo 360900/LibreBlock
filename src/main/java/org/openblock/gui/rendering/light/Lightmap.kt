@@ -14,6 +14,7 @@
 package org.openblock.gui.rendering.light
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.config.DebugOptions
 import org.openblock.gui.rendering.light.updater.DebugLightUpdater
 import org.openblock.gui.rendering.light.updater.FullbrightLightUpdater
@@ -22,7 +23,8 @@ import org.openblock.gui.rendering.light.updater.normal.NormalLightmapUpdater
 import org.openblock.gui.rendering.shader.types.LightShader
 import org.openblock.gui.rendering.sky.SkyRenderer
 
-class Lightmap(private val light: RenderLight) {
+class Lightmap(private val light: RenderLight) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val profile = light.context.session.profiles.rendering
     val buffer = LightmapBuffer(light.context.system)
     private var updater: LightmapUpdater = FullbrightLightUpdater

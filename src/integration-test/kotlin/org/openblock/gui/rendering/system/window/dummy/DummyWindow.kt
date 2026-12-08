@@ -16,6 +16,7 @@ package org.openblock.gui.rendering.system.window.dummy
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.gui.rendering.RenderContext
 import org.openblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.openblock.gui.rendering.system.window.CursorModes
@@ -24,6 +25,7 @@ import org.openblock.gui.rendering.system.window.Window
 import org.openblock.gui.rendering.system.window.WindowFactory
 
 class DummyWindow : Window {
+    override val heldObservers = ObserverOwner.holder()
     override val systemScale by observed(Vec2f(1.0f))
     override var size by observed(Vec2i(1, 1))
     override var minSize: Vec2i = Vec2i.EMPTY

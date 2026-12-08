@@ -17,6 +17,7 @@ import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import org.openblock.config.key.KeyActions
 import org.openblock.config.key.KeyBinding
@@ -58,7 +59,8 @@ import org.openblock.protocol.network.session.play.PlaySession
 class ChunkRenderer(
     val session: PlaySession,
     override val context: RenderContext,
-) : WorldRenderer, AsyncRenderer {
+) : WorldRenderer, AsyncRenderer, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     override val layers = LayerSettings()
     private val profile = session.profiles.block
     private val shader = context.system.shader.create(openblock("chunk")) { ChunkShader(it) }

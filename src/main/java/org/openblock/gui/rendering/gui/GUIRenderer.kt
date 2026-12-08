@@ -16,6 +16,7 @@ package org.openblock.gui.rendering.gui
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.config.key.KeyCodes
 import org.openblock.data.registries.identified.Namespaces.openblock
 import org.openblock.gui.rendering.RenderContext
@@ -38,7 +39,8 @@ import org.openblock.util.delegate.RenderingDelegate.observeRendering
 class GUIRenderer(
     val session: PlaySession,
     override val context: RenderContext,
-) : AsyncRenderer, InputHandler, Drawable {
+) : AsyncRenderer, InputHandler, Drawable, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val profile = session.profiles.gui
     var scaledSize: Vec2f by observed(Vec2f(context.window.size))
     val gui = GUIManager(this)

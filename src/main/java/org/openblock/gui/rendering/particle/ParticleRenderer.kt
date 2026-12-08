@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.array.ArrayUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.openblock.data.registries.identified.Namespaces.openblock
 import org.openblock.data.world.chunk.ChunkUtil.isInViewDistance
 import org.openblock.data.world.particle.AbstractParticleRenderer
@@ -41,7 +42,8 @@ import java.util.*
 class ParticleRenderer(
     private val session: PlaySession,
     override val context: RenderContext,
-) : WorldRenderer, AsyncRenderer, AbstractParticleRenderer {
+) : WorldRenderer, AsyncRenderer, AbstractParticleRenderer, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     override val random = Random()
     override val layers = LayerSettings()
     private val profile = session.profiles.particle

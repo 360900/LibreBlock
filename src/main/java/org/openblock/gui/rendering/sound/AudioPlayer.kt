@@ -20,6 +20,7 @@ import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedList
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.time.TimeUtil.sleep
 import org.openblock.data.registries.identified.ResourceLocation
 import org.openblock.data.world.audio.AbstractAudioPlayer
@@ -46,7 +47,8 @@ import kotlin.time.Duration.Companion.milliseconds
 class AudioPlayer(
     val session: PlaySession,
     val rendering: Rendering,
-) : AbstractAudioPlayer {
+) : AbstractAudioPlayer, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val profile = session.profiles.audio
     private val soundManager = SoundManager(session)
     var initialized = false

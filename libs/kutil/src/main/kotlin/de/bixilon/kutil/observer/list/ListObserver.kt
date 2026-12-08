@@ -11,6 +11,7 @@
 
 package de.bixilon.kutil.observer.list
 
+import de.bixilon.kutil.observer.ObserverOwner.Companion.hold
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
@@ -86,7 +87,7 @@ open class ListObserver<V>(
             val delegate = this.observer.nullCast<ListObserver<V>>() ?: throw IllegalFieldError(this)
             val reference = WeakReference(owner)
             val id = delegate.id.getAndIncrement()
-            delegate += ObserverReference(reference, id, observer)
+            delegate += ObserverReference(reference, id, owner.hold(observer))
             if (instant) {
                 observer(ListChange(adds = delegate.value, emptyList()))
             }
