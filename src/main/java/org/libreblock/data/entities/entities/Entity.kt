@@ -74,9 +74,6 @@ abstract class Entity(
             return _uuid
         }
 
-    @Deprecated(message = "Use session.version", replaceWith = ReplaceWith("session.version.versionId"))
-    protected val versionId: Int get() = session.version.versionId
-
     override val attachment = EntityAttachment(this)
     open val primaryPassenger: Entity? = null
     open val clientControlled: Boolean get() = primaryPassenger is LocalPlayerEntity

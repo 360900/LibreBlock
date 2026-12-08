@@ -119,7 +119,6 @@ object MinecraftBlocks {
     val DETECTOR_RAIL = minecraft("detector_rail")
     val STICKY_PISTON = minecraft("sticky_piston")
     val COBWEB = minecraft("cobweb")
-    val GRASS = minecraft("grass")
     val FERN = minecraft("fern")
     val DEAD_BUSH = minecraft("dead_bush")
     val SEAGRASS = minecraft("seagrass")

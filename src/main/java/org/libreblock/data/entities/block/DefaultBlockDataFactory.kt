@@ -23,7 +23,6 @@ import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.registries.factory.DefaultFactory
 
 object DefaultBlockDataFactory : DefaultFactory<BlockEntityFactory<out BlockEntity>>(
-    BedBlockEntity,
     SignBlockEntity,
     CampfireBlockEntity,
     JigsawBlockEntity,

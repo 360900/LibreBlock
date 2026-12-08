@@ -184,13 +184,9 @@ object DefaultEntityFactories : DefaultFactory<EntityFactory<*>>(
     Breeze, WindCharge,
 ) {
 
-    fun buildEntity(factory: EntityFactory<out Entity>, session: PlaySession, position: Vec3d, rotation: EntityRotation, data: EntityData?, uuid: UUID?, versionId: Int): Entity? {
-        val tweaked = factory.tweak(session, data, versionId)
-
-        val tweakedFactory = this[tweaked] ?: throw UnknownEntityException("Can not find tweaked entity type: $tweaked for $factory")
-
-        val tweakedEntityType = session.registries.entityType[tweaked] ?: throw UnknownEntityException("Can not find tweaked entity type data in ${session.version}: $tweaked for $factory")
-        return tweakedFactory.build(session, tweakedEntityType, data ?: EntityData(session), position, rotation, uuid)
+    fun buildEntity(factory: EntityFactory<out Entity>, session: PlaySession, position: Vec3d, rotation: EntityRotation, data: EntityData?, uuid: UUID?): Entity? {
+        val entityType = session.registries.entityType[factory.identifier] ?: throw UnknownEntityException("Can not find entity type data in ${session.version}: ${factory.identifier} for $factory")
+        return factory.build(session, entityType, data ?: EntityData(session), position, rotation, uuid)
     }
 
     val ABSTRACT_ENTITY_DATA_CLASSES = mapOf(

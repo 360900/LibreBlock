@@ -22,7 +22,6 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.physics.entities.vehicle.horse.HorsePhysics
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -81,25 +80,9 @@ class Horse(session: PlaySession, entityType: EntityType, data: EntityData, posi
         override val identifier = minecraft("horse")
         private val VARIANT_DATA = EntityDataField("HORSE_VARIANT")
 
-        private val LEGACY_SPECIAL_TYPE_DATA = EntityDataField("LEGACY_HORSE_SPECIAL_TYPE")
-
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Horse {
             return Horse(session, entityType, data, position, rotation)
-        }
-
-        override fun tweak(session: PlaySession, data: EntityData?, versionId: Int): ResourceLocation {
-            if (data == null) {
-                return identifier
-            }
-            val specialType = data.get(LEGACY_SPECIAL_TYPE_DATA, 0)
-            return when (specialType) {
-                1 -> Donkey
-                2 -> Mule
-                3 -> ZombieHorse
-                4 -> SkeletonHorse
-                else -> this
-            }.identifier
         }
     }
 }

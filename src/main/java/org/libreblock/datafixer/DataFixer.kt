@@ -26,7 +26,6 @@ object DataFixer {
         RegistryFixer,
         MotifFixer,
         ContainerTypeFixer,
-        PreFlatteningModelFixer,
     )
 
 

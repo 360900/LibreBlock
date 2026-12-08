@@ -14,33 +14,20 @@
 package org.libreblock.data.registries.item
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import org.libreblock.data.registries.blocks.types.air.AirBlock
 import org.libreblock.data.registries.item.factory.ItemFactories
 import org.libreblock.data.registries.item.factory.ItemFactory
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.pixlyzer.PixLyzerItem
-import org.libreblock.data.registries.registries.registry.MetaTypes
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.protocol.protocol.ProtocolDefinition
 
 class ItemRegistry(
     parent: Registry<Item>? = null,
-    flattened: Boolean = true,
-) : Registry<Item>(parent = parent, codec = PixLyzerItem, integrated = ItemFactories, flattened = flattened, metaType = MetaTypes.ITEM) {
+) : Registry<Item>(parent = parent, codec = PixLyzerItem, integrated = ItemFactories) {
 
     override fun getOrNull(id: Int): Item? {
-        if (flattened) {
-            if (id == ProtocolDefinition.AIR_ID) return null
-            return super.getOrNull(id)
-        }
-        val itemId = id ushr 16
-        if (itemId == ProtocolDefinition.AIR_ID) return null
-
-        val item = super.getOrNull(id) ?: super.getOrNull(itemId shl 16) // ignore meta
-
-        if (item?.identifier == AirBlock.Air.identifier) return null // TODO: use AirItem
-
-        return item
+        if (id == ProtocolDefinition.AIR_ID) return null
+        return super.getOrNull(id)
     }
 
     operator fun <T : Item> get(factory: ItemFactory<T>): T? {

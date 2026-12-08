@@ -18,7 +18,6 @@ import de.bixilon.kutil.concurrent.worker.tree.TaskTreeBuilder
 import de.bixilon.kutil.concurrent.worker.tree.TreeTask
 import de.bixilon.kutil.latch.CallbackLatch
 import org.libreblock.assets.IntegratedAssets
-import org.libreblock.assets.meta.LibreBlockMeta
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.data.entities.event.EntityEvents
@@ -40,7 +39,7 @@ object LibreBlockBoot {
         tree += TreeTask(identifier = BootTasks.PROFILES, dependencies = arrayOf(BootTasks.VERSIONS), priority = ThreadPool.Priorities.HIGHEST, executor = ProfileManagers::load) // servers might have a version set
 
         tree += TreeTask(identifier = BootTasks.ASSETS_PROPERTIES, dependencies = arrayOf(BootTasks.VERSIONS), executor = AssetsVersionProperties::load)
-        tree += TreeTask(identifier = BootTasks.DEFAULT_REGISTRIES, dependencies = arrayOf(BootTasks.VERSIONS), executor = { LibreBlockMeta.load(); FallbackTags.load(); FallbackRegistries.load(); EntityEvents.load() })
+        tree += TreeTask(identifier = BootTasks.DEFAULT_REGISTRIES, dependencies = arrayOf(BootTasks.VERSIONS), executor = { FallbackTags.load(); FallbackRegistries.load(); EntityEvents.load() })
 
 
         tree += TreeTask(identifier = BootTasks.LAN_SERVERS, dependencies = arrayOf(BootTasks.PROFILES), executor = LANServerListener::listen)

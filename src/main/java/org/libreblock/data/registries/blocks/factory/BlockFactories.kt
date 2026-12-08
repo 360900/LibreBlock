@@ -174,8 +174,8 @@ object BlockFactories : DefaultFactory<BlockFactory<*>>(
     Warped.Leaves, Warped.Door, Warped.Slab, Warped.Planks, Warped.Fence, Warped.Stairs,
 
     SnowBlock, SnowLayerBlock,
-    FernBlock.DeadBush, FernBlock.Grass, FernBlock.ShortGrass, FernBlock.Fern,
-    DoublePlant.Sunflower, DoublePlant.Lilac, DoublePlant.TallGrass, DoublePlant.LargeFern, DoublePlant.RoseBush, DoublePlant.Peony, DoublePlant.UpperBlock,
+    FernBlock.DeadBush, FernBlock.ShortGrass, FernBlock.Fern,
+    DoublePlant.Sunflower, DoublePlant.Lilac, DoublePlant.TallGrass, DoublePlant.LargeFern, DoublePlant.RoseBush, DoublePlant.Peony,
     FlowerBlock.Dandelion, FlowerBlock.Torchflower, FlowerBlock.Poppy, FlowerBlock.BlueOrchid, FlowerBlock.Allium, FlowerBlock.AzureBluet, FlowerBlock.RedTulip, FlowerBlock.OrangeTulip, FlowerBlock.WhiteTulip, FlowerBlock.PinkTulip, FlowerBlock.OxeyeDaisy, FlowerBlock.Cornflower, FlowerBlock.WitherRose, FlowerBlock.LilyOfTheValley,
 
 

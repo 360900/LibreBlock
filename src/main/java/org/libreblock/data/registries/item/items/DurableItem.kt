@@ -13,22 +13,6 @@
 
 package org.libreblock.data.registries.item.items
 
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.item.items.legacy.ItemWithMeta
-
-interface DurableItem : ItemWithMeta {
+interface DurableItem {
     val maxDurability: Int
-
-    override fun withMeta(stack: ItemStack, meta: Int): ItemStack? {
-        if (this.maxDurability == 0) return stack
-        val durability = maxDurability - meta  // in <1.13 its damage not durability
-        if (durability <= 0) return null
-
-        return stack.with(durability = durability)
-    }
-
-    override fun getMeta(id: Int, stack: ItemStack): Int {
-        val durability = stack.durability ?: return 0
-        return maxDurability - durability.durability
-    }
 }

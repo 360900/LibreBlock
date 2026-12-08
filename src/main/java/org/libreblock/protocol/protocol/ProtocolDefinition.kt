@@ -25,7 +25,6 @@ object ProtocolDefinition {
     const val ROTATION_ANGLE_DIVIDER = EntityRotation.CIRCLE_DEGREE / 256.0f
 
 
-    const val FLATTENING_VERSION = ProtocolVersions.V_17W47A
     const val QUERY_PROTOCOL_VERSION_ID = -1
 
     const val TEXT_COMPONENT_FORMATTING_PREFIX = '§'

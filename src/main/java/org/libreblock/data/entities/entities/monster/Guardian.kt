@@ -21,7 +21,6 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class Guardian(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Monster(session, entityType, data, position, rotation) {
@@ -42,22 +41,10 @@ open class Guardian(session: PlaySession, entityType: EntityType, data: EntityDa
         override val identifier = minecraft("guardian")
         private val IS_MOVING_DATA = EntityDataField("GUARDIAN_IS_MOVING")
         private val TARGET_DATA = EntityDataField("GUARDIAN_TARGET_ENTITY_ID")
-        private val LEGACY_FLAGS_DATA = EntityDataField("LEGACY_GUARDIAN_FLAGS")
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Guardian {
             return Guardian(session, entityType, data, position, rotation)
-        }
-
-        override fun tweak(session: PlaySession, data: EntityData?, versionId: Int): ResourceLocation {
-            if (data == null) {
-                return identifier
-            }
-            val specialType = data.getBitMask(LEGACY_FLAGS_DATA, 0x02, 0)
-            if (specialType) {
-                return ElderGuardian.identifier
-            }
-            return identifier
         }
     }
 }

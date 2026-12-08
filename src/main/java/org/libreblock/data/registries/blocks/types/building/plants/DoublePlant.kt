@@ -13,17 +13,13 @@
 
 package org.libreblock.data.registries.blocks.types.building.plants
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.light.TransparentProperty
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.settings.BlockSettings
-import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.legacy.FlatteningRenamedModel
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.blocks.types.properties.hardness.InstantBreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
@@ -39,14 +35,11 @@ import org.libreblock.data.registries.item.items.tool.properties.requirement.Han
 import org.libreblock.data.registries.item.items.tool.shears.ShearsRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.gui.rendering.models.block.state.render.BlockRender
-import org.libreblock.gui.rendering.models.block.state.render.PickedBlockRender
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.gui.rendering.tint.tints.grass.TallGrassTintCalculator
-import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 
 abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), HandBreakable, ShearsRequirement, BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock, InstantBreakableBlock, ModelChooser, DoubleSizeBlock, ReplaceableBlock {
@@ -64,17 +57,6 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
         list += HALF
     }
 
-    class DoublePlantRenderer(
-        val top: BlockRender?,
-        val bottom: BlockRender?,
-    ) : PickedBlockRender {
-        override val default: BlockRender? get() = top
-
-        override fun pick(state: BlockState, neighbours: Array<BlockState?>): BlockRender? {
-            return if (state.block is UpperBlock) return top else bottom
-        }
-    }
-
     open class Sunflower(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings) {
 
         companion object : BlockFactory<Sunflower> {
@@ -84,8 +66,7 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
         }
     }
 
-    open class Lilac(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings), FlatteningRenamedModel {
-        override val legacyModelName get() = minecraft("syringa")
+    open class Lilac(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings) {
 
         companion object : BlockFactory<Lilac> {
             override val identifier = minecraft("lilac")
@@ -108,8 +89,7 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
         }
     }
 
-    open class LargeFern(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings), FlatteningRenamedModel, TintedBlock {
-        override val legacyModelName get() = minecraft("double_fern")
+    open class LargeFern(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings), TintedBlock {
         override val tintProvider: TintProvider? = null
 
         override fun initTint(manager: TintManager) {
@@ -123,8 +103,7 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
         }
     }
 
-    open class RoseBush(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings), FlatteningRenamedModel {
-        override val legacyModelName get() = minecraft("double_rose")
+    open class RoseBush(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings) {
 
         companion object : BlockFactory<RoseBush> {
             override val identifier = minecraft("rose_bush")
@@ -133,40 +112,12 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
         }
     }
 
-    open class Peony(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings), FlatteningRenamedModel {
-        override val legacyModelName get() = minecraft("paeonia")
+    open class Peony(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoublePlant(identifier, settings) {
 
         companion object : BlockFactory<Peony> {
             override val identifier = minecraft("peony")
 
             override fun build(registries: Registries, settings: BlockSettings) = Peony(settings = settings)
-        }
-    }
-
-    class UpperBlock(settings: BlockSettings) : DoublePlant(identifier, settings), TintedBlock {
-        override val tintProvider: TintProvider? = null
-
-        init {
-            model = Model()
-        }
-
-        override fun initTint(manager: TintManager) {
-            this::tintProvider.forceSet(TallGrassTintCalculator(manager.grass)) // TODO: only tint if lower block is tinted
-        }
-
-        private class Model : PickedBlockRender {
-            override val default get() = null // TODO
-
-            override fun pick(state: BlockState, neighbours: Array<BlockState?>): BlockRender? {
-                val below = neighbours[Directions.O_DOWN] ?: return null
-                return below.model?.nullCast<DoublePlantRenderer>() ?: below.block.model?.nullCast<DoublePlantRenderer>()
-            }
-        }
-
-        companion object : BlockFactory<UpperBlock> {
-            override val identifier = minecraft("double_plant_upper")
-
-            override fun build(registries: Registries, settings: BlockSettings) = UpperBlock(settings = settings)
         }
     }
 }

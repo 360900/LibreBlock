@@ -25,8 +25,6 @@ import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityAnimations
-import org.libreblock.data.entities.EntityObjectType
-import org.libreblock.data.entities.block.BlockDataDataType
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.data.types.EntityDataTypes
 import org.libreblock.data.registries.Motif
@@ -67,7 +65,6 @@ import org.libreblock.datafixer.rls.EntityTypeFixer
 import org.libreblock.datafixer.rls.MotifFixer
 import org.libreblock.datafixer.rls.RegistryFixer.fixRegistry
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
-import org.libreblock.protocol.packets.s2c.play.title.TitleS2CF
 import org.libreblock.protocol.versions.Version
 import org.libreblock.recipes.RecipeRegistry
 import org.libreblock.util.KUtil.toResourceLocation
@@ -115,22 +112,19 @@ class Registries(
 
     val entityDataTypes: EnumRegistry<EntityDataTypes> = EnumRegistry(values = EntityDataTypes, fixer = EntityDataTypesFixer)
 
-    val titleActions: EnumRegistry<TitleS2CF.TitleActions> = EnumRegistry(values = TitleS2CF.TitleActions)
 
     val entityAnimation: EnumRegistry<EntityAnimations> = EnumRegistry(values = EntityAnimations)
     val entityActions: EnumRegistry<EntityActionC2SP.EntityActions> = EnumRegistry(values = EntityActionC2SP.EntityActions)
 
     val soundGroup: FakeEnumRegistry<SoundGroup> = FakeEnumRegistry(codec = SoundGroup)
 
-    val blockState = BlockStateRegistry(true)
+    val blockState = BlockStateRegistry()
 
     val entityDataIndexMap: MutableMap<EntityDataField, Int> = mutableMapOf()
     val entityType: Registry<EntityType> = register("entity_type", Registry(codec = EntityType, fixer = EntityTypeFixer))
-    val entityObjectType: Registry<EntityObjectType> = register("entity_object_type", Registry(codec = EntityObjectType))
     val damageType: Registry<DamageType> = register("damage_type", Registry(codec = DamageType))
 
     val blockEntityType: Registry<BlockEntityType<*>> = Registry(codec = BlockEntityType, fixer = BlockEntityFixer)
-    val blockDataType: Registry<BlockDataDataType> = Registry(codec = BlockDataDataType)
 
     val containerType: Registry<ContainerType> = Registry(codec = ContainerType, fixer = ContainerTypeFixer)
     val gameEvent: ResourceLocationRegistry = ResourceLocationRegistry()
@@ -167,7 +161,6 @@ class Registries(
 
         worker += TreeTask(this::entityDataTypes.i) { entityDataTypes.initialize(pixlyzerData["entity_data_data_types"]) }
 
-        worker += TreeTask(this::titleActions.i) { titleActions.initialize(pixlyzerData["title_actions"]) }
         worker += TreeTask(this::entityAnimation.i) { entityAnimation.initialize(pixlyzerData["entity_animations"]) }
         worker += TreeTask(this::entityActions.i) { entityActions.initialize(pixlyzerData["entity_actions"]) }
 
@@ -201,8 +194,6 @@ class Registries(
         worker += TreeTask(this::villagerProfession.i) { villagerProfession.updatePixlyzer(pixlyzerData["villager_professions"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::villagerType.i) { villagerType.updatePixlyzer(pixlyzerData["villager_types"]?.toJsonObject(), version, null) }
 
-
-        worker += TreeTask(this::blockDataType.i) { blockDataType.updatePixlyzer(pixlyzerData["block_data_data_types"]?.toJsonObject(), version, this) }
 
         worker += TreeTask(this::catVariants.i) { catVariants.updatePixlyzer(pixlyzerData["variant/cat"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::frogVariants.i) { frogVariants.updatePixlyzer(pixlyzerData["variant/frog"]?.toJsonObject(), version, this) }

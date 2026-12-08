@@ -28,9 +28,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 
-class BlockStateRegistry(
-    val flattened: Boolean,
-) : AbstractRegistry<BlockState?> {
+class BlockStateRegistry : AbstractRegistry<BlockState?> {
     override var parent: AbstractRegistry<BlockState?>? = null
     private val idMap: Int2ObjectOpenHashMap<BlockState> = Int2ObjectOpenHashMap()
 
@@ -55,11 +53,7 @@ class BlockStateRegistry(
     }
 
     fun forceGet(id: Int): BlockState? {
-        val state = _get(id)
-        if (state != null) return state
-        if (flattened) return null
-
-        return _get(id and 0x0F.inv()) // Remove meta and try again
+        return _get(id)
     }
 
     @Deprecated("Use getOrNull", ReplaceWith("getOrNull(id)"))
@@ -68,11 +62,7 @@ class BlockStateRegistry(
     }
 
     override fun getOrNull(id: Int): BlockState? {
-        if (flattened) {
-            if (id == ProtocolDefinition.AIR_ID) return null
-        } else {
-            if (id shr 4 == ProtocolDefinition.AIR_ID) return null
-        }
+        if (id == ProtocolDefinition.AIR_ID) return null
         val state = forceGet(id) ?: return null
 
         @Suppress("DEPRECATION")
@@ -97,9 +87,5 @@ class BlockStateRegistry(
         if (previous != null) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Block state $state just replaced $previous (id=$id)" }
         }
-    }
-
-    operator fun set(id: Int, meta: Int?, state: BlockState) {
-        this[id shl 4 or (meta ?: 0)] = state
     }
 }

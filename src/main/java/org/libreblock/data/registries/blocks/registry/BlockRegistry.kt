@@ -18,21 +18,17 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.blocks.factory.BlockFactories
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.registry.codec.FlattenedBlockStateCodec
-import org.libreblock.data.registries.blocks.registry.codec.LegacyBlockStateCodec
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.legacy.LegacyBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.registries.registries.registry.MetaTypes
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.protocol.versions.Version
 
 class BlockRegistry(
     parent: Registry<Block>? = null,
-    flattened: Boolean = true,
-) : Registry<Block>(parent = parent, flattened = flattened, metaType = MetaTypes.BLOCK) {
+) : Registry<Block>(parent = parent) {
 
 
     override fun deserialize(identifier: ResourceLocation, data: JsonObject, version: Version, registries: Registries?): Block {
@@ -41,18 +37,11 @@ class BlockRegistry(
 
         val settings = BlockSettings.of(version, registries, data)
 
-        val block = when {
-            factory != null -> factory.build(registries, settings)
-            flattened -> PixLyzerBlock.deserialize(registries, identifier, data) // TODO: flattened does not necessary mean its pixlyzer
-            else -> LegacyBlock.deserialize(identifier, settings, data)
-        }
+        val block = factory?.build(registries, settings) ?: PixLyzerBlock.deserialize(registries, identifier, data)
 
         val flags = block.flags
 
-        val manager = when {
-            flattened -> FlattenedBlockStateCodec.deserialize(block, block.properties, flags, data, version, registries)
-            else -> LegacyBlockStateCodec.deserialize(block, flags, data, version, registries)
-        }
+        val manager = FlattenedBlockStateCodec.deserialize(block, block.properties, flags, data, version, registries)
 
         Block.STATES[block] = manager
 

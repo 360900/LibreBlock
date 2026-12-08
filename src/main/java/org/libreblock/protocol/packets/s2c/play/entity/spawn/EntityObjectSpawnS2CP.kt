@@ -43,7 +43,7 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val data = buffer.readVarInt()
 
         velocity = buffer.readVelocity()
-        entity = buffer.session.registries.entityType[type].build(buffer.session, position, rotation, null, entityUUID, buffer.versionId)!!
+        entity = buffer.session.registries.entityType[type].build(buffer.session, position, rotation, null, entityUUID)!!
         entity.startInit()
         entity.setObjectData(data)
         velocity?.let { entity.physics.velocity.put(it) }

@@ -19,7 +19,6 @@ import org.libreblock.data.registries.blocks.types.building.DoorBlock
 import org.libreblock.data.registries.blocks.types.building.FenceBlock
 import org.libreblock.data.registries.blocks.types.building.SlabBlock
 import org.libreblock.data.registries.blocks.types.building.StairsBlock
-import org.libreblock.data.registries.blocks.types.legacy.FlatteningRenamedModel
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
@@ -35,8 +34,7 @@ interface Oak {
         }
     }
 
-    class Door(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : DoorBlock.WoodenDoor(identifier, settings), Oak, FlatteningRenamedModel {
-        override val legacyModelName get() = minecraft("wooden_door")
+    class Door(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : DoorBlock.WoodenDoor(identifier, settings), Oak {
 
         companion object : BlockFactory<Door> {
             override val identifier = minecraft("oak_door")
@@ -73,11 +71,9 @@ interface Oak {
         }
     }
 
-    class Fence(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : FenceBlock.Wooden(identifier, settings), Oak, FlatteningRenamedModel {
-        override val legacyModelName get() = FLATTENING_MODEL
+    class Fence(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : FenceBlock.Wooden(identifier, settings), Oak {
 
         companion object : BlockFactory<Fence> {
-            private val FLATTENING_MODEL = minecraft("fence")
             override val identifier = minecraft("oak_fence")
 
             override fun build(registries: Registries, settings: BlockSettings) = Fence(settings = settings)

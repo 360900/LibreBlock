@@ -17,21 +17,15 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.Axes
-import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.light.TransparentProperty
-import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.properties.BlockProperties.register
 import org.libreblock.data.registries.blocks.properties.EnumProperty
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.settings.BlockSettings
-import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
-import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.builder.BlockStateBuilder
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.legacy.FlatteningRenamedModel
 import org.libreblock.data.registries.blocks.types.properties.hardness.UnbreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
@@ -39,23 +33,20 @@ import org.libreblock.data.registries.blocks.types.properties.shape.outline.Outl
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.block.climbing.ClimbingItems
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.PortalParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 import java.util.*
 
-open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), UnbreakableBlock, FlatteningRenamedModel, OutlinedBlock, RandomDisplayTickable, BlockWithItem<Item> {
+open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), UnbreakableBlock, OutlinedBlock, RandomDisplayTickable, BlockWithItem<Item> {
     override val item: Item = this::item.inject(this.identifier)
     val particle: ParticleType = this::particle.inject(PortalParticle)
 
     override val lightProperties get() = TransparentProperty
-    override val legacyModelName get() = LEGACY_MODEL
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
         super.registerProperties(version, list)
@@ -104,7 +95,6 @@ open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.id
 
     companion object : BlockFactory<NetherPortalBlock> {
         override val identifier = minecraft("nether_portal")
-        val LEGACY_MODEL = minecraft("portal")
 
         val AXIS = EnumProperty("axis", Axes, Axes.set(Axes.X, Axes.Z))
 

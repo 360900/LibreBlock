@@ -16,7 +16,6 @@ package org.libreblock.data.registries.blocks.types.building.snow
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.legacy.FlatteningRenamedModel
 import org.libreblock.data.registries.blocks.types.properties.FullBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -25,10 +24,9 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.shovel.ShovelRequirement
 import org.libreblock.data.registries.registries.Registries
 
-class SnowBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, FlatteningRenamedModel, ShovelRequirement, BlockWithItem<Item>, AbstractSnowBlock {
+class SnowBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, ShovelRequirement, BlockWithItem<Item>, AbstractSnowBlock {
     override val item: Item = this::item.inject(identifier)
     override val hardness get() = 0.2f
-    override val legacyModelName get() = minecraft("snow")
 
 
     companion object : BlockFactory<SnowBlock> {

@@ -18,15 +18,13 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.types.building.RockBlock
 import org.libreblock.data.registries.blocks.types.building.SlabBlock
 import org.libreblock.data.registries.blocks.types.building.StairsBlock
-import org.libreblock.data.registries.blocks.types.legacy.FlatteningRenamedModel
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
 interface PolishedDiorite : Stone {
 
-    open class Block(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : RockBlock(identifier, settings), FlatteningRenamedModel, PolishedDiorite {
-        override val legacyModelName = minecraft("smooth_diorite")
+    open class Block(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : RockBlock(identifier, settings), PolishedDiorite {
 
         companion object : BlockFactory<Block> {
             override val identifier = minecraft("polished_diorite")

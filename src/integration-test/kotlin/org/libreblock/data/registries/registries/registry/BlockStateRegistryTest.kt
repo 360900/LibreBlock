@@ -30,7 +30,7 @@ class BlockStateRegistryTest {
     private val c = BlockState::class.java.allocate().apply { this::block.forceSet(AirBlock.Air::class.java.allocate()) }
 
     private fun create(): BlockStateRegistry {
-        val registry = BlockStateRegistry(true)
+        val registry = BlockStateRegistry()
         registry[0] = a
         registry[1] = b
         registry[2] = c

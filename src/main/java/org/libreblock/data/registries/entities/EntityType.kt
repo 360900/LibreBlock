@@ -57,8 +57,8 @@ data class EntityType(
     var modelFactory: RegisteredEntityModelFactory<*>? = null,
 ) : RegistryItem(), Translatable {
 
-    fun build(session: PlaySession, position: Vec3d, rotation: EntityRotation, entityData: EntityData?, uuid: UUID?, versionId: Int): Entity? {
-        return DefaultEntityFactories.buildEntity(factory, session, position, rotation, entityData, uuid, versionId)
+    fun build(session: PlaySession, position: Vec3d, rotation: EntityRotation, entityData: EntityData?, uuid: UUID?): Entity? {
+        return DefaultEntityFactories.buildEntity(factory, session, position, rotation, entityData, uuid)
     }
 
     override fun toString() = identifier.toString()

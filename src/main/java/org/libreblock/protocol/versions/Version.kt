@@ -19,7 +19,6 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.RegistriesLoader
 import org.libreblock.protocol.packets.registry.PacketMapping
 import org.libreblock.protocol.protocol.PacketDirections
-import org.libreblock.protocol.protocol.ProtocolDefinition.FLATTENING_VERSION
 
 class Version(
     val name: String,
@@ -53,5 +52,4 @@ class Version(
         return this.versionId.compareTo(version.versionId)
     }
 
-    val flattened: Boolean get() = versionId >= FLATTENING_VERSION
 }

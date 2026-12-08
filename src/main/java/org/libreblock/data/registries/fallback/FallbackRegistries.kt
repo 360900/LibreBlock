@@ -17,8 +17,6 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityAnimations
-import org.libreblock.data.entities.EntityObjectType
-import org.libreblock.data.entities.block.BlockDataDataType
 import org.libreblock.data.entities.data.types.EntityDataTypes
 import org.libreblock.data.registries.PluginChannel
 import org.libreblock.data.registries.chat.ChatMessageType
@@ -31,7 +29,6 @@ import org.libreblock.data.registries.registries.registry.ResourceLocationRegist
 import org.libreblock.data.registries.registries.registry.version.PerVersionEnumRegistry
 import org.libreblock.data.registries.registries.registry.version.PerVersionRegistry
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
-import org.libreblock.protocol.packets.s2c.play.title.TitleS2CF
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -41,20 +38,16 @@ object FallbackRegistries {
     private val enums: MutableMap<PerVersionEnumRegistry<*>, ResourceLocation> = mutableMapOf()
 
     val EQUIPMENT_SLOTS = PerVersionEnumRegistry(EquipmentSlots).register(minecraft("entity/equipment"))
-    val ENTITY_OBJECT = PerVersionRegistry { Registry(codec = EntityObjectType) }.register(minecraft("entity/objects"))
     val ENTITY_DATA_TYPES = PerVersionEnumRegistry(EntityDataTypes).register(minecraft("entity/data_types"))
     val ENTITY_ACTIONS = PerVersionEnumRegistry(EntityActionC2SP.EntityActions).register(minecraft("entity/actions"))
     val ENTITY_ANIMATION = PerVersionEnumRegistry(EntityAnimations).register(minecraft("entity/animations"))
 
     val CAT_VARIANT: PerVersionRegistry<CatVariant, Registry<CatVariant>> = PerVersionRegistry { Registry(codec = CatVariant) }.register(minecraft("entity/variant/cat"))
 
-    val TITLE_ACTIONS = PerVersionEnumRegistry(TitleS2CF.TitleActions).register(minecraft("title_actions"))
     val DEFAULT_PLUGIN_CHANNELS: PerVersionRegistry<PluginChannel, Registry<PluginChannel>> = PerVersionRegistry { Registry(codec = PluginChannel) }.register(minecraft("channels"))
     val MESSAGE_TYPES: PerVersionRegistry<ChatMessageType, Registry<ChatMessageType>> = PerVersionRegistry { Registry(codec = ChatMessageType) }.register(minecraft("message_types"))
     val VIBRATION_SOURCE: PerVersionRegistry<ResourceLocation, ResourceLocationRegistry> = PerVersionRegistry { ResourceLocationRegistry() }.register(minecraft("vibration_source"))
 
-
-    val BLOCK_DATA_TYPE: PerVersionRegistry<BlockDataDataType, Registry<BlockDataDataType>> = PerVersionRegistry { Registry(codec = BlockDataDataType) }.register(minecraft("block_data_types"))
 
     val CONTAINER_TYPE: PerVersionRegistry<ContainerType, Registry<ContainerType>> = PerVersionRegistry { Registry(codec = ContainerType) }.register(minecraft("container_type"))
 

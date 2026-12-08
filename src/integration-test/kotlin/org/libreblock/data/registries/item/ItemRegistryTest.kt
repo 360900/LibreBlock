@@ -33,37 +33,4 @@ class ItemRegistryTest {
         registry.add(1, TestItem2)
         assertEquals(registry.getOrNull(1), TestItem2)
     }
-
-    fun `replace legacy item id 0 with null`() {
-        val registry = ItemRegistry(flattened = false)
-        registry.add(0, TestItem1)
-        assertEquals(registry.getOrNull(0), null)
-    }
-
-    fun `replace legacy item id 0x0FFFF with null`() {
-        val registry = ItemRegistry(flattened = false)
-        registry.add(0x0_0000, TestItem1)
-        registry.add(0x0_FFFF, TestItem1)
-        assertEquals(registry.getOrNull(0x0_FFFF), null)
-    }
-
-    fun `get legacy item without meta`() {
-        val registry = ItemRegistry(flattened = false)
-        registry.add(0x1_0000, TestItem1)
-        assertEquals(registry.getOrNull(0x1_0000), TestItem1)
-    }
-
-    fun `get legacy item with meta`() {
-        val registry = ItemRegistry(flattened = false)
-        registry.add(0x1_0000, TestItem1)
-        registry.add(0x1_0005, TestItem2)
-        assertEquals(registry.getOrNull(0x1_0005), TestItem2)
-    }
-
-    fun `get legacy item with absent meta`() {
-        val registry = ItemRegistry(flattened = false)
-        registry.add(0x1_0000, TestItem1)
-        registry.add(0x1_0005, TestItem2)
-        assertEquals(registry.getOrNull(0x1_0006), TestItem1)
-    }
 }

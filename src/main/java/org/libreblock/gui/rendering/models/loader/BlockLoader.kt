@@ -23,7 +23,6 @@ import org.libreblock.assets.minecraft.MinecraftPackFormat
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.datafixer.rls.PreFlatteningModelFixer
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.BlockModelPrototype
 import org.libreblock.gui.rendering.models.block.state.DirectBlockModel

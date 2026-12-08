@@ -28,7 +28,6 @@ import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.building.FenceBlock
 import org.libreblock.data.registries.blocks.types.building.StairsBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
-import org.libreblock.data.registries.blocks.types.legacy.LegacyBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.registries.Registries
@@ -119,7 +118,7 @@ class BlockStateBuilder(
         }
 
         fun of(block: Block, properties: BlockPropertyList, flags: IntInlineSet, registries: Registries, data: JsonObject): BlockStateBuilder {
-            val implemented = !(block is PixLyzerBlock || block is LegacyBlock || block is FenceBlock || block is StairsBlock) // TODO: implement missing shapes
+            val implemented = !(block is PixLyzerBlock || block is FenceBlock || block is StairsBlock) // TODO: implement missing shapes
             val properties = data.getProperties(properties) ?: emptyMap()
             val collisionShape = if (!implemented) data.getCollisionShape(registries.shape) else null
             val outlineShape = if (!implemented) data.getOutlineShape(registries.shape) else null

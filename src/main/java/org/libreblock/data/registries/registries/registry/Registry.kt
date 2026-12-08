@@ -33,8 +33,6 @@ open class Registry<T : RegistryItem>(
     override var parent: AbstractRegistry<T>? = null,
     val codec: IdentifierCodec<T>? = null,
     val integrated: IntegratedRegistry<T>? = null,
-    val metaType: MetaTypes = MetaTypes.NONE,
-    val flattened: Boolean = true,
     private val fixer: ResourceLocationFixer? = null,
 ) : AbstractRegistry<T> {
     protected val idValueMap: Int2ObjectOpenHashMap<T> = Int2ObjectOpenHashMap()
@@ -96,7 +94,7 @@ open class Registry<T : RegistryItem>(
 
         for ((name, value) in data) {
             check(value is Map<*, *>)
-            val id = value["id"]?.toInt()?.let { if (metaType != MetaTypes.NONE && !flattened) metaType.combine(it, value["meta"]?.toInt() ?: 0) else it }
+            val id = value["id"]?.toInt()
             add(name.toResourceLocation(), id, value.unsafeCast(), version, registries)
         }
     }

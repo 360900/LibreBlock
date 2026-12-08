@@ -20,7 +20,6 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class Zombie(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Monster(session, entityType, data, position, rotation) {
@@ -46,17 +45,6 @@ open class Zombie(session: PlaySession, entityType: EntityType, data: EntityData
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Zombie {
             return Zombie(session, entityType, data, position, rotation)
-        }
-
-        override fun tweak(session: PlaySession, data: EntityData?, versionId: Int): ResourceLocation {
-            if (data == null) {
-                return identifier
-            }
-            val specialType = data.get(SPECIAL_TYPE_DATA, 0)
-            if (specialType == 1) {
-                return ZombieVillager.identifier
-            }
-            return identifier
         }
     }
 }

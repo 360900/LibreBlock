@@ -13,13 +13,13 @@
 
 package org.libreblock.data.registries.blocks.types.pixlyzer.entity
 
-import org.libreblock.data.entities.block.BedBlockEntity
+import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
 import org.libreblock.data.registries.blocks.handler.entity.landing.BouncingHandler
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
-open class BedBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<BedBlockEntity>(identifier, registries, data), BouncingHandler {
+open class BedBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<BlockEntity>(identifier, registries, data), BouncingHandler {
     override val bounceStrength: Double get() = 0.66f.toDouble()
 
     companion object : PixLyzerBlockFactory<BedBlock> {

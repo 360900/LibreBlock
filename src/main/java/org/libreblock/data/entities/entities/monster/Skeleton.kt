@@ -19,7 +19,6 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Skeleton(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractSkeleton(session, entityType, data, position, rotation) {
@@ -31,21 +30,9 @@ class Skeleton(session: PlaySession, entityType: EntityType, data: EntityData, p
     companion object : EntityFactory<Skeleton> {
         override val identifier = minecraft("skeleton")
         private val CONVERTING_DATA = EntityDataField("SKELETON_STRAY_FREEZE_CONVERTING")
-        private val LEGACY_TYPE_DATA = EntityDataField("LEGACY_SKELETON_TYPE")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Skeleton {
             return Skeleton(session, entityType, data, position, rotation)
-        }
-
-        override fun tweak(session: PlaySession, data: EntityData?, versionId: Int): ResourceLocation {
-            if (data == null) {
-                return identifier
-            }
-            val specialType = data.get(LEGACY_TYPE_DATA, 0)
-            if (specialType == 1) {
-                return WitherSkeleton.identifier
-            }
-            return identifier
         }
     }
 }

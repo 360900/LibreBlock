@@ -14,11 +14,7 @@ package org.libreblock.protocol.protocol.buffers.play
 
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.data.chat.signature.ChatSignatureProperties
-import org.libreblock.data.chat.signature.LastSeenMessageList
-import org.libreblock.data.chat.signature.lastSeen.MessageSignatureData
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.item.items.legacy.ItemWithMeta
-import org.libreblock.data.registries.registries.registry.MetaTypes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.PlayerPublicKey
 import org.libreblock.protocol.network.session.play.PlaySession

@@ -13,15 +13,7 @@
 
 package org.libreblock.data.registries.item.items.potion
 
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.legacy.ItemWithMeta
 
-abstract class AbstractPotionItem(identifier: ResourceLocation) : Item(identifier), ItemWithMeta {
-
-    override fun withMeta(stack: ItemStack, meta: Int): ItemStack? {
-        // TODO: the item might actually be a different item (drinking vs lingering vs splash)
-        return stack
-    }
-}
+abstract class AbstractPotionItem(identifier: ResourceLocation) : Item(identifier)

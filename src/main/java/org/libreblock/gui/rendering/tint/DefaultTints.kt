@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.tint
 
 import org.libreblock.data.registries.blocks.MinecraftBlocks
-import org.libreblock.data.registries.blocks.types.legacy.LegacyBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.pixlyzer.PixLyzerItem
@@ -42,7 +41,6 @@ object DefaultTints {
     private fun TintManager.applyTo(names: Set<ResourceLocation>, provider: TintProvider) {
         for (name in names) {
             when (val block = session.registries.block[name]) {
-                is LegacyBlock -> block.tintProvider = provider
                 is PixLyzerBlock -> block.tintProvider = provider
                 null -> Unit
                 else -> throw IllegalArgumentException("$name should set its tint itself!")

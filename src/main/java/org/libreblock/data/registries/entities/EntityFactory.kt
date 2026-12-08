@@ -18,18 +18,10 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.identified.Identified
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
 interface EntityFactory<T : Entity> : Identified {
-
-    /**
-     * Tweaks the entity resource location. Used for pre flattening versions.
-     */
-    fun tweak(session: PlaySession, data: EntityData?, versionId: Int): ResourceLocation {
-        return identifier
-    }
 
     fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): T?
     fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation, uuid: UUID?): T? {

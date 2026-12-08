@@ -15,7 +15,6 @@ package org.libreblock.data.registries.blocks.types.building.dirt
 
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.settings.BlockSettings
-import org.libreblock.data.registries.blocks.types.legacy.FlatteningRenamedModel
 import org.libreblock.data.registries.blocks.types.properties.FullBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -27,10 +26,9 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTinted
 
-open class GrassBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : SnowyBlock(identifier, settings), FullBlock, FlatteningRenamedModel, HandBreakable, ShovelRequirement, BlockWithItem<Item>, GrassTinted {
+open class GrassBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : SnowyBlock(identifier, settings), FullBlock, HandBreakable, ShovelRequirement, BlockWithItem<Item>, GrassTinted {
     override val item: Item = this::item.inject(identifier)
     override val hardness get() = 0.6f
-    override val legacyModelName get() = minecraft("grass")
     override val tintProvider: TintProvider? = null
 
 

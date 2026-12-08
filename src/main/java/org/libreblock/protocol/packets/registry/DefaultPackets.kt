@@ -320,7 +320,6 @@ object DefaultPackets {
 
             registerPlay("entity_destroy", ::EntityDestroyS2CP, threadSafe = false)
             registerPlay("entity_experience_orb", ::EntityExperienceOrbS2CP, threadSafe = false)
-            registerPlay("entity_mob_spawn", ::EntityMobSpawnS2CP, threadSafe = false)
             registerPlay("entity_object_spawn", ::EntityObjectSpawnS2CP, threadSafe = false)
 
             registerPlay("damage_tilt", ::DamageTiltS2CP)
@@ -364,7 +363,6 @@ object DefaultPackets {
             registerPlay("clear_title", ClearTitleS2CF, threadSafe = false)
             registerPlay("hotbar_text", ::HotbarTextS2CP, threadSafe = false)
             registerPlay("subtitle", ::SubtitleS2CP, threadSafe = false)
-            registerPlay("title", TitleS2CF, threadSafe = false)
             registerPlay("title_text", ::TitleTextS2CP, threadSafe = false)
             registerPlay("title_times", ::TitleTimesS2CP, threadSafe = false)
 

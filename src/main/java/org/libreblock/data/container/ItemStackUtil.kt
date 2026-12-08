@@ -18,7 +18,6 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.stack.properties.*
 import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.legacy.ItemWithMeta
 import org.libreblock.protocol.network.session.play.PlaySession
 
 object ItemStackUtil {
@@ -27,16 +26,6 @@ object ItemStackUtil {
         if (count == 0) return null
 
         return ItemStack(item, count)
-    }
-
-    fun of(item: Item, count: Int, meta: Int, session: PlaySession, nbt: MutableJsonObject): ItemStack? {
-        val stack = of(item, count, session, nbt)
-
-        if (stack != null && item is ItemWithMeta) {
-            return item.withMeta(stack, meta)
-        }
-
-        return stack
     }
 
     fun of(item: DurableItem, count: Int = 1, durability: Int, session: PlaySession, nbt: MutableJsonObject? = null): ItemStack? {

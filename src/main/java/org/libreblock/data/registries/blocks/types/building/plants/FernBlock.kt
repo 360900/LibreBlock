@@ -18,7 +18,6 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.legacy.FlatteningRenamedModel
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.blocks.types.properties.hardness.InstantBreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
@@ -58,18 +57,8 @@ abstract class FernBlock(identifier: ResourceLocation, settings: BlockSettings) 
         }
     }
 
-    open class Grass(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : FernBlock(identifier, settings), FlatteningRenamedModel, GrassTinted {
-        override val legacyModelName get() = minecraft("tall_grass")
+    open class ShortGrass(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : FernBlock(identifier, settings), GrassTinted {
         override val tintProvider: TintProvider? = null
-
-        companion object : BlockFactory<Grass> {
-            override val identifier = minecraft("grass")
-
-            override fun build(registries: Registries, settings: BlockSettings) = Grass(settings = settings)
-        }
-    }
-
-    open class ShortGrass(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Grass(identifier, settings) {
 
         companion object : BlockFactory<ShortGrass> {
             override val identifier = minecraft("short_grass")

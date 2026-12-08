@@ -14,7 +14,6 @@
 package org.libreblock.test
 
 import de.bixilon.kutil.latch.SimpleLatch
-import org.libreblock.assets.properties.version.PreFlattening
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.registries.registries.PixLyzerUtil
 import org.libreblock.data.registries.registries.Registries
@@ -38,13 +37,7 @@ object ITUtil {
         return registries
     }
 
-    private fun loadPreFlatteningData(version: Version): Registries {
-        return PreFlattening.loadRegistry(profile, version, SimpleLatch(0))
-    }
-
-    fun loadRegistries(version: Version) = registries.getOrPut(version) {
-        if (version.flattened) loadPixlyzerData(version) else loadPreFlatteningData(version)
-    }
+    fun loadRegistries(version: Version) = registries.getOrPut(version) { loadPixlyzerData(version) }
 
     @Deprecated("Its not implemented")
     fun todo() {
