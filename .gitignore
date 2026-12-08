@@ -19,3 +19,7 @@ it/
 .*~
 
 *.perf
+
+# agent configs: only the shared rules
+/.claude/*
+!/.claude/settings.json
