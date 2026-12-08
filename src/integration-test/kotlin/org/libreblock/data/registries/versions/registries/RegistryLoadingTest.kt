@@ -20,7 +20,6 @@ import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.MinecraftItems
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_17
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
@@ -54,13 +53,5 @@ abstract class RegistryLoadingTest(val versionName: String) {
         assertEquals(registries.entityType[RemotePlayerEntity]?.height, 1.8f)
         assertEquals(registries.entityType[Zombie]?.height, 1.95f)
         assertEquals(registries.entityType[ItemEntity]?.height, 0.25f)
-    }
-
-    fun biome() {
-        if (version >= V_1_17) throw SkipException("Biomes are datapack only")
-
-        val plains = registries.biome[minecraft("plains")]!!
-        assertEquals(plains.temperature, 0.8f)
-        assertEquals(plains.downfall, 0.4f)
     }
 }

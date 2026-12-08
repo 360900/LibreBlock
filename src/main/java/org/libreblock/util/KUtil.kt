@@ -238,19 +238,6 @@ object KUtil {
         return x.matches(other.x, margin) && y.matches(other.y, margin) && z.matches(other.z, margin)
     }
 
-    fun PlayInByteBuffer.dump(name: String) {
-        val offset = this@dump.offset
-        this.offset = data.offset
-        val data = readRemaining()
-        this.offset = offset
-
-        val path = "/home/moritz/${name}_1_20_4.bin"
-        val stream = FileOutputStream(path)
-        stream.write(data)
-        stream.close()
-        println("Packet dumped to $path")
-    }
-
     fun ObjectNode.toMap(): HashMap<String, JsonNode> = OBJECT_NODE_CHILDREN[this]
 
 

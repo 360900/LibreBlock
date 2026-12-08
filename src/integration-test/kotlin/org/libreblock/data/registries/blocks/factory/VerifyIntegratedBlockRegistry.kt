@@ -52,7 +52,6 @@ import org.libreblock.data.registries.item.items.tool.properties.requirement.Too
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_19_4
 import org.libreblock.protocol.versions.Version
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.toResourceLocation
@@ -187,9 +186,7 @@ object VerifyIntegratedBlockRegistry {
     private fun compare(session: PlaySession, pixlyzer: PixLyzerBlock, integrated: Block, errors: StringBuilder) {
         errors.compare { compareHardness(pixlyzer, integrated) }
         errors.compare { compareItem(pixlyzer, integrated) }
-        if (session.version.versionId != V_1_19_4) {
-            errors.compare { compareToolRequirement(pixlyzer, integrated) }
-        }
+        errors.compare { compareToolRequirement(pixlyzer, integrated) }
         for (state in pixlyzer.states) {
             val integratedState = try {
                 integrated.states.withProperties(state.properties)

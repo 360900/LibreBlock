@@ -20,16 +20,6 @@ import org.libreblock.data.registries.registries.RegistriesLoader
 import org.libreblock.protocol.packets.registry.PacketMapping
 import org.libreblock.protocol.protocol.PacketDirections
 import org.libreblock.protocol.protocol.ProtocolDefinition.FLATTENING_VERSION
-import org.libreblock.protocol.protocol.ProtocolVersions.V_15W31A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_15W34A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_16W38A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_18W02A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_17_1_RC2
-import org.libreblock.protocol.protocol.ProtocolVersions.V_20W17A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W17A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W43A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W12A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W31A
 
 class Version(
     val name: String,
@@ -64,14 +54,4 @@ class Version(
     }
 
     val flattened: Boolean get() = versionId >= FLATTENING_VERSION
-    val hasOffhand: Boolean get() = versionId >= V_15W31A
-    val maxPacketLength get() = if (versionId < V_1_17_1_RC2) 1 shl 21 else 1 shl 23
-    val maxChatMessageSize get() = if (versionId < V_16W38A) 100 else 256
-    val hasAttackCooldown get() = versionId >= V_15W34A
-    val requiresSignedChat get() = versionId >= V_22W17A
-    val requiresSignedLogin get() = requiresSignedChat && versionId < V_22W43A
-    val supportsRGBChat get() = versionId >= V_20W17A
-    val jsonLanguage get() = versionId >= V_18W02A
-    val doubleSigns get() = versionId >= V_23W12A
-    val hasConfigurationState get() = versionId >= V_23W31A
 }
