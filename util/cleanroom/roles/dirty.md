@@ -11,7 +11,7 @@ Rules:
 - Next to each draft, write `drafts/<area>/<name>.sources`: the decompiled files you read for it, one path per line. This stays in the dirty room.
 - Your final answer goes to people outside the dirty room: only the spec ids you wrote, nothing about the code.
 
-Before finishing, run `python3 tools/check_spec.py --symbols versions/<version>/symbols.txt <draft>` and fix every error. Warnings are fine only for data and wire format keys.
+Before finishing, run `python3 tools/check_spec.py --symbols versions/<version>/symbols.txt <draft>` and fix every error. It is the only shell command allowed: run it exactly in this form, with relative paths, from the dirty room. Warnings are fine only for data and wire format keys.
 
 The template:
 

@@ -30,10 +30,18 @@ REPO = HERE.parent.parent
 DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 DIRTY = Path(os.environ.get("LIBREBLOCK_DIRTYROOM") or DATA / "libreblock-dirtyroom")
 SPECS = Path(os.environ.get("LIBREBLOCK_SPECS") or DATA / "libreblock-specs")
+# the user's own instructions for dirty-room agents, which load no CLAUDE.md
+INSTRUCTIONS = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "libreblock/dirtyroom.md"
 MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar",
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
-MODELS = {"dirty": "anthropic/claude-opus-5-5"}  # spec accuracy bounds everything built on it
+MODELS = {"dirty": "claude-opus-5-5", "review": "claude-opus-5-5"}  # spec accuracy bounds everything built on it
+# dirty-room roles run on Claude Code: no user memory or instructions, file tools and the spec check only, confined and offline
+CLAUDE_SETTINGS = {
+    "permissions": {"blockReadsOutsideWorkingDirectories": True, "blockWritesOutsideWorkingDirectories": True},
+    "sandbox": {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
+                "filesystem": {"denyRead": ["~/"], "allowRead": [str(DIRTY)]}, "network": {"allowedDomains": []}},
+}
 # dirty-room agents stay inside it and offline; clean agents are kept out by the repository's .opencode config
 DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [
     {"action": "external_directory", "resource": "*", "effect": "deny"},
@@ -116,17 +124,23 @@ def promote(spec: str):
 
 
 def agent(role: str, name: str, brief: Path):
-    model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or os.environ.get("LIBREBLOCK_AGENT_MODEL") or MODELS.get(role) \
+    model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or MODELS.get(role) or os.environ.get("LIBREBLOCK_AGENT_MODEL") \
         or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an opencode provider/model")
     prompt = (HERE / "roles" / f"{role}.md").read_text().replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
-    command = ["opencode", "run", "-m", model, "--archived", "--auto", "--title", f"{role}: {name}"]
     if role == "clean":
-        sys.exit(subprocess.run(command + ["-w", name, prompt], cwd=REPO).returncode)
-    # dirty transcripts name the game's code: log them inside, report only which drafts changed
+        sys.exit(subprocess.run(["opencode", "run", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name, prompt], cwd=REPO).returncode)
+    command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk", "--permission-prompts", "none",
+               "--tools", "Read,Grep,Glob,Edit,Write,Bash", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash(python3 tools/check_spec.py *)",
+               "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", json.dumps(CLAUDE_SETTINGS)]
+    if INSTRUCTIONS.exists():
+        command += ["--append-system-prompt", INSTRUCTIONS.read_text()]
+    command.append(prompt)
+    environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+    # transcripts name the game's code: logged inside, only changed draft ids come out
     before = {path: path.stat().st_mtime for path in (DIRTY / "drafts").rglob("*.md")}
     (DIRTY / "logs").mkdir(exist_ok=True)
     with open(DIRTY / "logs" / f"{role}-{name}.log", "w") as log:
-        code = subprocess.run(command + [prompt], cwd=DIRTY, stdout=log, stderr=subprocess.STDOUT).returncode
+        code = subprocess.run(command, cwd=DIRTY, env=environment, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode
     for path in sorted((DIRTY / "drafts").rglob("*.md")):
         if before.get(path) != path.stat().st_mtime:
             print(path.relative_to(DIRTY / "drafts").with_suffix(""))
