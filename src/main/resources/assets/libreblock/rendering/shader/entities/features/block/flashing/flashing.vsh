@@ -1,0 +1,45 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+#version 330 core
+
+layout (location = 0) in vec3 vinPosition;
+layout (location = 1) in float vinUV;
+layout (location = 2) in float vinTexture;
+layout (location = 3) in float vinTint;
+
+uniform mat4 uViewProjectionMatrix;
+uniform mat4 uMatrix;
+uniform vec4 uTintColor;
+uniform vec4 uFlashColor;
+
+out vec4 finFlashColor;
+
+out vec3 finFragmentPosition;
+
+#include "libreblock:vsh"
+#include "libreblock:tint"
+#include "libreblock:animation"
+#include "libreblock:color"
+
+void main() {
+    vec4 position = uMatrix * vec4(vinPosition, 1.0f);
+    gl_Position = uViewProjectionMatrix * position;
+    finTintColor = getRGBColor(floatBitsToUint(vinTint)) * uTintColor;
+    finFragmentPosition = position.xyz;
+
+
+    vec2 uv = uv_unpack(floatBitsToUint(vinUV));
+    setTexture(uv, vinTexture);
+    finFlashColor = uFlashColor;
+}

@@ -1,6 +1,6 @@
 # Headless
 
-OpenBlock has two gui modules, the main gui (so called eros) and the rendering.
+LibreBlock has two gui modules, the main gui (so called eros) and the rendering.
 You can turn off both individually from each other.
 
 ## Start arguments
@@ -35,7 +35,7 @@ Common options:
 | `--world-generator` | Type of the world generator  | `debug`, `flat`, `void` | `debug`  |
 | `--world-storage`   | Type of the world storage    | `debug`, `memory`       | `memory` |
 
-Example: `java -jar OpenBlock.jar --local`
+Example: `java -jar LibreBlock.jar --local`
 
 ### Server
 
@@ -44,17 +44,17 @@ Example: `java -jar OpenBlock.jar --local`
 | `--connect` | Set connection mode to server              | -             | -       |
 | `--address` | Address (with optional port) to connect to | `hypixel.net` | -       |
 
-Example: `java -jar OpenBlock.jar --connect --address=hypixel.net --protocol-version=1.19.4 --account=9e6ce7c5-40d3-483e-8e5a-b6350987d65f`
+Example: `java -jar LibreBlock.jar --connect --address=hypixel.net --protocol-version=1.19.4 --account=9e6ce7c5-40d3-483e-8e5a-b6350987d65f`
 
 ## CLI
 
-OpenBlock features a command line shell, that can be used to manage it. Auto complete is available everywhere. It can also be accessed in the normal chat (starting with a dot `.`)
+LibreBlock features a command line shell, that can be used to manage it. Auto complete is available everywhere. It can also be accessed in the normal chat (starting with a dot `.`)
 
 ### Account
 
 - `account add microsoft`
 - `account list`
-- `account list @[type=openblock:microsoft_account]`
+- `account list @[type=libreblock:microsoft_account]`
 
 ### Ping
 

@@ -14,7 +14,7 @@
   - no libraries (aka bundle that with your jar)
 - basic api
   - connect events (by regex, port, hostname, ip, …)
-- load OpenBlock api for now from jitpack, then publish stable versions to maven central
+- load LibreBlock api for now from jitpack, then publish stable versions to maven central
 - gui with list of mods
 - loading procedure:
   - priority

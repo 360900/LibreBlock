@@ -1,0 +1,267 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.menu
+
+import de.bixilon.kmath.vec.vec2.f.MVec2f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
+import org.libreblock.gui.rendering.gui.gui.AbstractLayout
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
+import org.libreblock.gui.rendering.gui.input.MouseCapturing
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+
+abstract class Menu(
+    guiRenderer: GUIRenderer,
+    val preferredElementWidth: Float = 150.0f,
+) : Screen(guiRenderer), AbstractLayout<Element> {
+    private val rows: MutableList<List<Element>> = mutableListOf()
+    private val elements: List<Element> get() = rows.flatten()
+
+    private var maxElementWidth = -1.0f
+    private var totalHeight = -1.0f
+
+    override var activeElement: Element? = null
+    override var activeDragElement: Element? = null
+    private var focused: Element? = null
+    private var capturingElement: MouseCapturing? = null
+    private var capturingElementOffset: Vec2f = Vec2f.EMPTY
+
+    override fun forceSilentApply() {
+        val elementWidth = maxOf(minOf(preferredElementWidth, size.x - 2 * BUTTON_Y_MARGIN), 0.0f)
+        var maxElementWidth = elementWidth
+        val lists = elements.filterIsInstance<ScrollListElement>()
+        if (lists.isNotEmpty()) {
+            val fixed = rows.filter { row -> row.none { it is ScrollListElement } }.sumOf { it.height.toDouble() }.toFloat() + (rows.size - 1) * BUTTON_Y_MARGIN + 2 * SCREEN_MARGIN
+            for (list in lists) list.fit((size.y - fixed) / lists.size)
+        }
+
+        var totalHeight = 0.0f
+        for (row in rows) {
+            val width = (elementWidth - (row.size - 1) * COLUMN_MARGIN) / row.size
+            var height = 0.0f
+            for (element in row) {
+                element.size = Vec2f(width, element.size.y)
+                height = maxOf(height, element.size.y)
+            }
+            maxElementWidth = maxOf(maxElementWidth, row.sumOf { it.size.x.toDouble() }.toFloat() + (row.size - 1) * COLUMN_MARGIN) // width may not be changeable
+            totalHeight += height
+        }
+        this.maxElementWidth = maxElementWidth
+        totalHeight += maxOf(0.0f, (rows.size - 1) * BUTTON_Y_MARGIN)
+        this.totalHeight = totalHeight
+        super.forceSilentApply()
+        cacheUpToDate = false
+    }
+
+    /** Adds a row; several elements share it in equal columns */
+    fun add(vararg row: Element) {
+        for (element in row) element.parent = this
+        rows += row.toList()
+        forceSilentApply()
+    }
+
+    private val List<Element>.width get() = sumOf { it.size.x.toDouble() }.toFloat() + (size - 1) * COLUMN_MARGIN
+    private val List<Element>.height get() = maxOf { it.size.y }
+
+    operator fun plusAssign(element: Element) = add(element)
+
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val size = size
+        super.forceRender(offset, consumer, options)
+        val maxElementWidth = maxElementWidth
+        val startOffset = MVec2f((size - Vec2f(maxElementWidth, totalHeight)) / 2)
+        for (row in rows) {
+            var x = (maxElementWidth - row.width) / 2
+            for (element in row) {
+                element.render(offset + startOffset + Vec2f(x, 0.0f), consumer, options)
+                x += element.size.x + COLUMN_MARGIN
+            }
+            startOffset.y += BUTTON_Y_MARGIN + row.height
+        }
+    }
+
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        super<AbstractLayout>.onMouseEnter(position, absolute)
+        return true
+    }
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        // Check if an element is capturing mouse
+        val capturing = capturingElement
+        if (capturing != null && capturing.isCapturingMouse) {
+            capturing.onMouseMoveOutside(position - capturingElementOffset)
+            return true
+        }
+        if (capturing != null && !capturing.isCapturingMouse) {
+            capturingElement = null
+        }
+        
+        super<AbstractLayout>.onMouseMove(position, absolute)
+        return true
+    }
+
+    override fun onMouseLeave(): Boolean {
+        super<Screen>.onMouseLeave()
+        return true
+    }
+
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        val capturing = capturingElement
+        if (capturing != null && capturing.isCapturingMouse) {
+            if (capturing.onMouseActionOutside(position - capturingElementOffset, button, action)) {
+                if (!capturing.isCapturingMouse) {
+                    capturingElement = null
+                }
+                return true
+            }
+        }
+        
+        val (element, delta) = getAt(position) ?: run { if (action == MouseActions.PRESS) focused = null; return true }
+        if (action == MouseActions.PRESS) focused = element.takeIf { it.canFocus }
+        element.onMouseAction(delta, button, action, count)
+        
+        // Track elements that start capturing mouse
+        if (element is MouseCapturing && element.isCapturingMouse) {
+            capturingElement = element
+            capturingElementOffset = Vec2f(position.x - delta.x, position.y - delta.y)
+        }
+        
+        return true
+    }
+
+    override fun onChildChange(child: Element) {
+        forceSilentApply()
+    }
+
+    override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
+        val size = size
+        var y = position.y - (size.y - totalHeight) / 2
+        for (row in rows) {
+            if (y < 0) return null
+            if (y < row.height) {
+                var x = position.x - (size.x - row.width) / 2
+                for (element in row) {
+                    if (x < 0) return null
+                    if (x < element.size.x) return if (y < element.size.y) Pair(element, Vec2f(x, y)) else null
+                    x -= element.size.x + COLUMN_MARGIN
+                }
+                return null
+            }
+            y -= row.height + BUTTON_Y_MARGIN
+        }
+        return null
+    }
+
+    override fun tick() {
+        for (element in elements) {
+            element.tick()
+        }
+        super.tick()
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type != KeyChangeTypes.RELEASE && key == KeyCodes.KEY_TAB) {
+            var element: Element?
+            var initialIndex = elements.indexOf(activeElement)
+            if (initialIndex == -1) {
+                initialIndex = 0
+            }
+            var index = initialIndex
+            while (true) {
+                index++
+                if (index >= elements.size) {
+                    index = 0
+                }
+                if (index == initialIndex) {
+                    return true
+                }
+                element = elements.getOrNull(index) ?: return true
+                if (element.canFocus) {
+                    break
+                }
+            }
+            if (element == null) {
+                return true
+            }
+
+            activeElement?.onMouseLeave()
+            element.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+            activeElement = element
+            focused = element
+            return true // no passthrough the key to current active element
+        }
+        (focused ?: activeElement)?.onKey(key, type)
+        return true
+    }
+
+    override fun onCharPress(char: Int): Boolean {
+        (focused ?: activeElement)?.onCharPress(char)
+        return true
+    }
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        val (element, delta) = getAt(position) ?: return true
+        element.onScroll(delta, scrollOffset)
+        return true
+    }
+
+    private fun reset() {
+        for (element in elements) {
+            element.onClose()
+        }
+        activeElement?.onMouseLeave()
+        activeElement = null
+        focused = null
+    }
+
+    override fun onOpen() {
+        super.onOpen()
+        reset()
+    }
+
+    override fun onHide() {
+        super.onHide()
+        reset()
+    }
+
+    override fun onClose() {
+        super.onClose()
+        reset()
+    }
+
+    private companion object {
+        const val BUTTON_Y_MARGIN = 5.0f
+        const val COLUMN_MARGIN = 10.0f
+        const val SCREEN_MARGIN = 10.0f
+    }
+
+    @Deprecated("i18n")
+    protected fun translate(key: String): String {
+        return IntegratedLanguage.LANGUAGE.forceTranslate(key.i18n().translationKey).message
+    }
+
+    @Deprecated("i18n")
+    protected fun formatEnabled(key: String, enabled: Boolean): String {
+        return "${translate(key)}: ${if (enabled) "ON" else "OFF"}"
+    }
+}

@@ -1,0 +1,46 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.registries.blocks
+
+import de.bixilon.kutil.cast.CastUtil
+import de.bixilon.kutil.enums.inline.IntInlineSet
+import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
+import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet.Companion.plus
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.pixlyzer.SlimeBlock
+import org.testng.Assert.assertEquals
+import org.testng.annotations.Test
+
+@Test(groups = ["block"])
+class SlimeTest : BlockTest<SlimeBlock>() {
+
+    init {
+        SlimeTest0 = this
+    }
+
+    override val type get() = MinecraftBlocks.SLIME_BLOCK
+
+    fun testLightProperties() {
+        state.testLightProperties(0, true, false, true, booleanArrayOf(true, true, true, true, true, true))
+    }
+
+    fun `block state flags`() {
+        val expected = IntInlineSet() + BlockStateFlags.OUTLINE + BlockStateFlags.FULL_OUTLINE + BlockStateFlags.COLLISIONS + BlockStateFlags.FULL_COLLISION
+
+        assertEquals(expected, block.states.default.flags)
+    }
+}
+
+@Deprecated("")
+var SlimeTest0: SlimeTest = CastUtil.unsafeNull()

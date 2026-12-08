@@ -1,0 +1,63 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.libreblock.data.entities.entities.monster
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.registries.entities.EntityFactory
+import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.ProtocolVersions
+
+open class Zombie(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Monster(session, entityType, data, position, rotation) {
+
+    @get:SynchronizedEntityData
+    val isBaby: Boolean
+        get() = data.getBoolean(IS_BABY_DATA, false)
+
+    @get:SynchronizedEntityData
+    val specialType: Int
+        get() = data.get(SPECIAL_TYPE_DATA, 0)
+
+    @get:SynchronizedEntityData
+    val isConvertingToDrowned: Boolean
+        get() = data.getBoolean(DROWNING_CONVERSION_DATA, false)
+
+
+    companion object : EntityFactory<Zombie> {
+        override val identifier = minecraft("zombie")
+        private val IS_BABY_DATA = EntityDataField("ZOMBIE_IS_BABY")
+        private val SPECIAL_TYPE_DATA = EntityDataField("ZOMBIE_SPECIAL_TYPE")
+        private val DROWNING_CONVERSION_DATA = EntityDataField("ZOMBIE_DROWNING_CONVERSION")
+
+        override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Zombie {
+            return Zombie(session, entityType, data, position, rotation)
+        }
+
+        override fun tweak(session: PlaySession, data: EntityData?, versionId: Int): ResourceLocation {
+            if (data == null || versionId <= ProtocolVersions.V_1_8_9) {
+                return identifier
+            }
+            val specialType = data.get(SPECIAL_TYPE_DATA, 0)
+            if (specialType == 1) {
+                return ZombieVillager.identifier
+            }
+            return identifier
+        }
+    }
+}

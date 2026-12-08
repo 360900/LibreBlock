@@ -5,7 +5,7 @@ This document covers how likely you can get banned.
 **Note: This may not cover everything, I am NOT responsible for anti cheat banned accounts, use this client at your own
 risk**
 
-Generally OpenBlock tries to mimic minecraft vanilla, but not everything is done the same way, either due to my or
+Generally LibreBlock tries to mimic minecraft vanilla, but not everything is done the same way, either due to my or
 minecraft's design.
 
 ## Interactions
@@ -18,7 +18,7 @@ You might get flagged for no swing (not swinging your arm when attacking), becau
 often.
 When breaking a block a `SwingArm` packet is sent twice in vanilla and then every tick. Those ticks are aligned to all
 other ticks.
-OpenBlock though tries to avoid all tick aligning for async reasons. You will just send one swing arm packet instantly
+LibreBlock though tries to avoid all tick aligning for async reasons. You will just send one swing arm packet instantly
 and then every 50ms after it another.
 
 ## Target handling

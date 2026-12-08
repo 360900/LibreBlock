@@ -1,0 +1,375 @@
+libreblock:general.empty=
+libreblock:general.cancel=Cancel
+libreblock:general.confirm=Confirm
+libreblock:general.delete=Delete
+libreblock:general.ignore=Ignore
+libreblock:general.exit=Exit
+libreblock:general.refresh=Refresh
+
+libreblock:eros_window_title=LibreBlock
+
+libreblock:server_type.custom=Custom
+libreblock:server_type.lan=LAN
+
+libreblock:server_info.server_name=Server name
+libreblock:server_info.server_address=Server address
+libreblock:server_info.real_server_address=Real address
+libreblock:server_info.forced_version=Forced version
+libreblock:server_info.remote_version=Remote version
+libreblock:server_info.remote_brand=Remote brand
+libreblock:server_info.active_session=Connected
+libreblock:server_info.players_online=Players online
+libreblock:server_info.ping=Latency
+libreblock:server_info.delete.dialog.description=Do you really want to delete the server %1$s (%2$s)?
+libreblock:server_info.active_sessions=Sessions
+
+
+libreblock:session.dialog.verify_assets.title=Verifying assets... - LibreBlock
+libreblock:session.dialog.verify_assets.header=Verifying and downloading missing assets. This might take a while...
+libreblock:session.dialog.loading.title=Loading... - LibreBlock
+libreblock:session.dialog.loading.header=Loading all resources to get ready for playing...
+libreblock:session.dialog.connecting.title=Connecting... - LibreBlock
+libreblock:session.dialog.connecting.header=Connecting...
+libreblock:dialog.starting.title=Starting... - LibreBlock
+libreblock:dialog.starting.header=LibreBlock is still starting. Please wait...
+libreblock:session.play.state.waiting=Waiting for session...
+libreblock:session.play.state.loading_assets=Loading assets...
+libreblock:session.play.state.loading=Loading...
+libreblock:session.play.state.establishing=Establishing session...
+libreblock:session.play.state.handshaking=Handshaking...
+libreblock:session.play.state.logging_in=Logging in...
+libreblock:session.play.state.joining=Joining...
+libreblock:session.play.state.spawning=Spawning...
+libreblock:session.play.state.playing=Everything is working :)
+libreblock:session.play.state.disconnected=Disconnected
+libreblock:session.play.state.kicked=Kicked
+libreblock:session.play.state.error=Session errored!
+
+libreblock:session.status.state.waiting=Waiting...
+libreblock:session.status.state.resolving=Resolving hostname...
+libreblock:session.status.state.establishing=Establishing session...
+libreblock:session.status.state.handshaking=Performing handshake with server...
+libreblock:session.status.state.querying_status=Querying motd...
+libreblock:session.status.state.querying_ping=Calculating ping...
+libreblock:session.status.state.ping_done=Status fetched!
+libreblock:session.status.state.error=Error in session!
+
+
+libreblock:general.dialog.are_you_sure=Are you sure?
+libreblock:general.dialog.warning=Warning!
+
+libreblock:general.dialog.info=Information!
+
+
+libreblock:modify_server.name.label=Server name
+libreblock:modify_server.name.placeholder=A LibreBlock server
+libreblock:modify_server.address.label=Server address
+libreblock:modify_server.address.placeholder=127.0.0.1:25565
+libreblock:modify_server.forced_version.label=Forced version
+libreblock:modify_server.forced_version.automatic=Auto detect
+libreblock:modify_server.forced_version.releases=Releases
+libreblock:modify_server.forced_version.snapshots=Snapshots
+libreblock:modify_server.profiles.label=Profiles
+libreblock:modify_server.profiles.open_select_dialog=Open profile selector
+libreblock:modify_server.profiles.option_query_version=Query version
+libreblock:modify_server.add.title=Add server - LibreBlock
+libreblock:modify_server.add.description=Please enter the server name, their hostname or IP address and select the version in order to add the server
+libreblock:modify_server.add.update_button=Add server
+libreblock:modify_server.edit.title=Edit server - LibreBlock
+libreblock:modify_server.edit.description=Please change the server details and click on save
+libreblock:modify_server.edit.update_button=Save server
+libreblock:server_list.hide_offline=Hide offline
+libreblock:server_list.hide_full=Hide full
+libreblock:server_list.hide_empty=Hide empty
+libreblock:server_list.add_server=Add server
+libreblock:server_list.button.connect=Connect
+libreblock:server_list.button.edit=Edit
+libreblock:server_list.refresh.header=Refresh
+libreblock:server_list.refresh.text1=Get the latest
+libreblock:server_list.refresh.text2=information
+libreblock:server_list.error.no_account=You don't have an account selected!\nPlease click on the LibreBlock icon in the right top corner.
+libreblock:server_list.error.already_connected=You are already connected with the selected account. Please choose a different one!
+libreblock:server_list.error.unknown_version=The server is using an version that LibreBlock does not support (yet)!\nPlease edit the server and try forcing a different version.\nFeel free to add that version to LibreBlock (PR)
+
+
+
+libreblock:main.account.list.info.button.check=Check
+libreblock:main.account.list.info.button.use=Use
+libreblock:main.account.list.info.button.add=Add account
+libreblock:main.account.no_account_selected=No account selected
+libreblock:main.account.type.microsoft=Microsoft
+libreblock:main.account.type.offline=Offline
+
+libreblock:main.account.state.unchecked=Unchecked
+libreblock:main.account.state.checking=Checking...
+libreblock:main.account.state.refreshing=Refreshing...
+libreblock:main.account.state.working=Working
+libreblock:main.account.state.expired=Expired
+libreblock:main.account.state.errored=Errored
+libreblock:main.account.state.offline=Offline
+
+libreblock:main.account.checking_dialog.title=Checking account... - LibreBlock
+libreblock:main.account.checking_dialog.header=Checking account... Please wait
+
+
+libreblock:main.account.no_account.warning.title=No account!
+libreblock:main.account.no_account.warning.header=You didn't add any account yet!
+libreblock:main.account.no_account.warning.description=In order to use LibreBlock, you'll first have to add an account!\nThis can either be an offline account (only playable on offline servers) or an microsoft account.
+libreblock:main.account.no_account.warning.button=Manage accounts
+
+libreblock:main.account.card.session_count=%1$s sessions
+
+libreblock:main.account.account_info.id=Id
+libreblock:main.account.account_info.state=State
+libreblock:main.account.account_info.email=E-Mail
+libreblock:main.account.account_info.uuid=UUID
+
+libreblock:main.account.add.offline.title=Add offline account
+libreblock:main.account.add.offline.header=Add offline account
+libreblock:main.account.add.offline.description=Please enter the username of the account you want to add.
+libreblock:main.account.add.offline.username.label=Username
+libreblock:main.account.add.offline.username.placeholder=Test user
+libreblock:main.account.add.offline.add_button=Add
+libreblock:main.account.add.offline.cancel_button=Cancel
+
+libreblock:main.account.add.microsoft.please_wait.device_code=Obtaining device code...Please wait!
+
+libreblock:main.account.add.microsoft.title=Add microsoft account - LibreBlock
+libreblock:main.account.add.microsoft.header=Please use a web browser to open the page %1$s and enter the following code in order to proceed with the login
+libreblock:main.account.add.microsoft.cancel=Cancel
+
+libreblock:session.kick.title=Kicked from server
+libreblock:session.kick.header=You got kicked
+libreblock:session.kick.description=You got kicked from %1$s (connected with: %2$s)
+libreblock:session.kick.reconnect_button=Reconnect
+libreblock:session.kick.close_button=Close
+
+libreblock:session.login_kick.title=Kicked from server
+libreblock:session.login_kick.header=You got kicked
+libreblock:session.login_kick.description=You got kicked while logging in from %1$s (connected with: %2$s)
+
+libreblock:error.title=%1$s - LibreBlock
+libreblock:error.header=An error occurred!
+libreblock:error.description=An error in LibreBlock occurred. You can continue like before, but the behavior might not be the expected one. If this error persists, feel free to open an issue here: https://gitlab.bixilon.de/bixilon/minosoft/-/issues/
+libreblock:error.fatal_crash=Fatal crash
+
+libreblock:general.dialog.profile.select.title=Select profiles
+libreblock:general.dialog.profile.select.header=Select profiles
+
+libreblock:general.dialog.profile.select.column.type=Type
+libreblock:general.dialog.profile.select.column.profile=Profile
+
+libreblock:general.dialog.profile.select.cancel_button=Cancel
+libreblock:general.dialog.profile.select.confirm_button=Confirm
+
+libreblock:general.dialog.profile.select.click_me_to_add=Double click to add
+libreblock:general.dialog.profile.select.none=<None>
+libreblock:general.dialog.profile.select.create=<Create>
+
+libreblock:general.dialog.profile.create.title=Create profile
+libreblock:general.dialog.profile.create.header=Create profile
+libreblock:general.dialog.profile.create.description=Enter the details to create the profile
+libreblock:general.dialog.profile.create.type.label=Profile type
+libreblock:general.dialog.profile.create.name.label=Name
+libreblock:general.dialog.profile.create.name.placeholder=Super cool profile
+libreblock:general.dialog.profile.create.description.label=Description
+libreblock:general.dialog.profile.create.description.placeholder=This is my super cool new profile
+libreblock:general.dialog.profile.create.create_button=Create
+libreblock:general.dialog.profile.create.cancel_button=Cancel
+
+
+libreblock:profiles.profile.name=Name
+libreblock:profiles.profile.description=Description
+libreblock:profiles.profile.disk_path=Disk path
+
+
+libreblock:profiles.profile.list.button.edit=Edit
+libreblock:profiles.profile.list.button.set_primary=Set primary
+libreblock:profiles.profile.list.button.create=Create profile
+
+
+# In-game
+
+### Pause
+
+libreblock:menu.pause.back_to_game=Back to game
+libreblock:menu.pause.options=Options
+libreblock:menu.pause.options.debug=Debug options
+libreblock:menu.pause.disconnect=Disconnect
+libreblock:menu.pause.disconnect.confirm=§cClick again to disconnect
+libreblock:menu.pause.show_eros=Show eros again
+libreblock:menu.pause.exit=Exit
+libreblock:menu.pause.exit.confirm=§cClick again to exit
+
+### Options Menu
+
+libreblock:menu.options.title=Options
+libreblock:menu.options.fov=FOV
+libreblock:menu.options.master_volume=Master Volume
+libreblock:menu.options.realms_notifications=Realms Notifications: ON
+libreblock:menu.options.skin_customization=Skin Customization...
+libreblock:menu.options.secret_settings=Super Secret Settings...
+libreblock:menu.options.music=Music & Sounds...
+libreblock:menu.options.broadcast=Broadcast Settings...
+libreblock:menu.options.video=Video Settings...
+libreblock:menu.options.controls=Controls...
+libreblock:menu.options.language=Language...
+
+### Controls Settings
+
+libreblock:key.title=Controls
+libreblock:key.reset_all=Reset All
+libreblock:key.mouse_sensitivity=Mouse Sensitivity
+libreblock:key.search=Search controls... (Search in quotes for key bindings)
+
+# Category Headers
+libreblock:key.category.movement=Movement
+libreblock:key.category.gameplay=Gameplay
+libreblock:key.category.hotbar=Inventory
+libreblock:key.category.camera=Camera
+libreblock:key.category.miscellaneous=Miscellaneous
+libreblock:key.category.debug=Debug
+
+# Movement
+libreblock:key.move_forward=Move Forward
+libreblock:key.move_backwards=Move Backwards
+libreblock:key.move_left=Strafe Left
+libreblock:key.move_right=Strafe Right
+libreblock:key.move_jump=Jump
+libreblock:key.move_sneak=Sneak
+libreblock:key.move_sprint=Sprint
+
+# Gameplay
+libreblock:key.attack=Attack/Destroy
+libreblock:key.use_item=Use Item/Place Block
+libreblock:key.pick_item=Pick Block
+libreblock:key.drop_item=Drop Item
+libreblock:key.swap_items=Swap Item in Hands
+libreblock:key.local_inventory=Open/Close Inventory
+libreblock:key.stop_spectating=Stop Spectating
+
+# Hotbar
+libreblock:key.hotbar_slot_1=Hotbar Slot 1
+libreblock:key.hotbar_slot_2=Hotbar Slot 2
+libreblock:key.hotbar_slot_3=Hotbar Slot 3
+libreblock:key.hotbar_slot_4=Hotbar Slot 4
+libreblock:key.hotbar_slot_5=Hotbar Slot 5
+libreblock:key.hotbar_slot_6=Hotbar Slot 6
+libreblock:key.hotbar_slot_7=Hotbar Slot 7
+libreblock:key.hotbar_slot_8=Hotbar Slot 8
+libreblock:key.hotbar_slot_9=Hotbar Slot 9
+
+# Camera
+libreblock:key.zoom=Zoom
+libreblock:key.camera_third_person=Toggle Third Person
+
+# Misc
+libreblock:key.take_screenshot=Take Screenshot
+libreblock:key.toggle_fullscreen=Toggle Fullscreen
+libreblock:key.open_chat=Open Chat
+libreblock:key.open_command=Open Command
+libreblock:key.enable_hud=Toggle HUD
+
+# Debug
+libreblock:key.debug_polygon=Toggle Polygon Mode
+libreblock:key.cursor_mode=Toggle Cursor Mode
+libreblock:key.pause_incoming=Pause Incoming Packets
+libreblock:key.pause_outgoing=Pause Outgoing Packets
+libreblock:key.camera_debug_view=Toggle Debug Camera
+libreblock:key.toggle_hitboxes=Toggle Hitboxes
+libreblock:key.chunk_border=Toggle Chunk Borders
+libreblock:key.clear_chunk_cache=Clear Chunk Cache
+libreblock:key.recalculate_light=Recalculate Light
+libreblock:key.fullbright=Toggle Fullbright
+libreblock:key.switch_fun_effects=Switch Fun Effects
+libreblock:menu.options.chat=Chat Settings...
+libreblock:menu.options.resource_packs=Resource Packs...
+libreblock:menu.options.snooper=Snooper Settings...
+libreblock:menu.options.done=Done
+
+### Video Settings
+
+libreblock:menu.options.video.title=Video Settings
+libreblock:menu.options.video.gui=GUI Settings...
+libreblock:menu.options.video.clouds=Clouds...
+libreblock:menu.options.video.fullscreen=Fullscreen
+libreblock:menu.options.video.render_distance=Render Distance
+libreblock:menu.options.video.biome_radius=Biome Radius
+libreblock:menu.options.video.brightness=Brightness
+libreblock:menu.options.video.view_bobbing=View Bobbing
+libreblock:menu.options.video.fullbright=Fullbright
+libreblock:menu.options.video.fog=Fog
+libreblock:menu.options.video.dynamic_fov=Dynamic FOV
+
+### Cloud Settings
+
+libreblock:menu.options.clouds.title=Cloud Settings
+libreblock:menu.options.clouds.enabled=Clouds
+libreblock:menu.options.clouds.flat=Flat Clouds
+libreblock:menu.options.clouds.movement=Cloud Movement
+libreblock:menu.options.clouds.max_distance=Max Distance
+libreblock:menu.options.clouds.layers=Cloud Layers
+
+### Chat Settings
+
+libreblock:menu.options.chat.title=Chat Settings
+libreblock:menu.options.chat.hidden=Hidden
+libreblock:menu.options.chat.text_filtering=Text Filtering
+libreblock:menu.options.chat.colors=Chat Colors
+libreblock:menu.options.chat.mode=Chat Mode
+
+### Language Settings
+
+libreblock:menu.options.language.title=Language Settings
+
+### GUI Settings
+
+libreblock:menu.options.gui.title=GUI Settings
+libreblock:menu.options.gui.hud_scale=HUD Scale
+libreblock:menu.options.gui.wawla=WAWLA
+libreblock:menu.options.gui.wawla_limit_reach=WAWLA Limit Reach
+libreblock:menu.options.gui.wawla_identifier=WAWLA Identifier
+libreblock:menu.options.gui.wawla_block=WAWLA Block Info
+libreblock:menu.options.gui.wawla_entity=WAWLA Entity Info
+libreblock:menu.options.gui.wawla_entity_health=WAWLA Entity Health
+libreblock:menu.options.gui.wawla_entity_hand=WAWLA Entity Hand
+
+
+libreblock:main.about.text=Glad that you test my software :)\nThis project is in a really early stage, don't use it on online servers!\nI am looking for contributors :) Please help me and make this usable
+libreblock:main.about.crash=Create crash report
+libreblock:main.about.check_updates=Check for updates
+
+
+libreblock:main.account.please_wait.title=Please wait... - LibreBlock
+libreblock:main.account.please_wait.header=Please wait...
+
+libreblock:mod.name=Name
+libreblock:mod.description=Description
+libreblock:mod.authors=Author(s)
+libreblock:mod.website=Website
+libreblock:mod.version=Version
+
+libreblock:mod.source=Source
+libreblock:mod.phase=Loading phase
+
+libreblock:mod.depends=Depends
+libreblock:mod.provides=Provides
+
+
+libreblock:updater.none.title=No updates available
+libreblock:updater.none.header=You are already running the latest version!
+libreblock:updater.available.title=Update available
+libreblock:updater.available.header=A new update for LibreBlock is available: %1$s (%2$s)
+libreblock:updater.available.no_notes=No release notes available, check the repository for more information.
+libreblock:updater.available.dismiss=Dismiss
+libreblock:updater.available.later=Update later
+libreblock:updater.available.open=Open in browser
+libreblock:updater.available.update=Update now
+updater.available.unavailable=The update is not available for downloading.\nThe update is only built for linux (64bit) at the moment.\nIf you need it for a different platform, feel free to download it from github actions or build it yourself.\nSorry :(
+
+
+libreblock:updater.ask.title=Update checking
+libreblock:updater.ask.header=Allow automated checking for updates?
+libreblock:updater.ask.description=LibreBlock can automatically check for updates on startup.\nIt is highly recommended to just run the latest version, there is no benefit from running outdated builds. Newer builds will include performance/feature improvements, potentially security updates and bug fixes.\n\nThe updater will submit the following data to a server provided by Moritz Zwerger (Bixilon; original author of the program; visit the privacy https://imprint.bixilon.de ): current running version, operating system, processor architecture. All requests are completely anonymized, but might be logged.\n\nLibreBlock will prompt you to automatically update, once an update is available.\n\nYou can always search for updates manually (Main window -> About -> Check for updates). This option can be changed at any time in the configuration files.
+libreblock:updater.ask.no=Disallow update checking
+libreblock:updater.ask.yes=Allow and check now (recommended)

@@ -1,0 +1,48 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.util
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.MVec3f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec3.i.Vec3i
+import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetTypes
+import org.libreblock.data.world.positions.BlockPosition
+import java.util.*
+
+@Deprecated(message = "Use VecXUtil instead")
+object VecUtil {
+
+    val Float.sqr: Float
+        get() = this * this
+
+    fun Vec3f.rotate(axis: Vec3f, sin: Float, cos: Float): Vec3f {
+        return this * cos + (axis cross this) * sin + axis * (axis dot this) * (1 - cos)
+    }
+
+    inline val Int.inSectionHeight: Int
+        get() = this and 0x0F
+
+    inline val Int.sectionHeight: Int
+        get() = this shr 4
+
+    val Vec3i.center: Vec3d
+        get() = Vec3d(x + 0.5, y + 0.5, z + 0.5)
+
+
+
+    fun Double.noised(random: Random): Double {
+        return random.nextDouble() / this * if (random.nextBoolean()) 1.0 else -1.0
+    }
+}

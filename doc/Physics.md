@@ -7,7 +7,7 @@ I **can not and will never guarantee** a 100% match (i.e. eventual anti cheat ba
 
 ## Improving them
 
-So if you get banned (or see that you get flagged or lagged back because of OpenBlock),
+So if you get banned (or see that you get flagged or lagged back because of LibreBlock),
 please don't blame me and instead open an issue asap. Provide as many details as possible and try to make a guess why it
 happened.
 I'll add a pixlyzer extractor and investigate the issue asap and provide a fix.

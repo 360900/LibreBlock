@@ -8,7 +8,7 @@
         "origin": [0, 8, 0],
         "rescale": false
       },
-      "texture": "openblock:dummy_texture",
+      "texture": "libreblock:dummy_texture",
       "transform": "body",
       "faces": {
         "down": {"uv": [0, 0, 16, 16]},
@@ -16,7 +16,7 @@
         "north": {"uv": [0, 0, 16, 16]},
         "south": {"uv": [0, 0, 16, 16]},
         "west": {"uv": [0, 0, 16, 16]},
-        "east": {"uv": [0, 0, 16, 16], "texture": "openblock:second_texture"}
+        "east": {"uv": [0, 0, 16, 16], "texture": "libreblock:second_texture"}
       },
       "children": {
         "head1": {
@@ -50,10 +50,10 @@
     }
   },
   "textures": {
-    "openblock:dummy_texture": {
+    "libreblock:dummy_texture": {
       "resolution": [128, 128]
     },
-    "openblock:second_texture": {
+    "libreblock:second_texture": {
       "resolution": [1024, 1024]
     }
   },

@@ -1,0 +1,107 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.network.session.play
+
+import de.bixilon.kmath.number.IntUtil.pow
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.field
+import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.camera.SessionCamera
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.accounts.types.test.TestAccount
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
+import org.libreblock.data.entities.entities.player.tab.TabList
+import org.libreblock.data.language.manager.LanguageManager
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.scoreboard.ScoreboardManager
+import org.libreblock.data.world.WorldTestUtil.createWorld
+import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.modding.event.master.EventMaster
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.versions.Versions
+import org.libreblock.tags.TagManager
+import org.libreblock.test.IT
+import org.libreblock.test.IT.FALLBACK_TAGS
+import org.libreblock.test.ITUtil
+import org.libreblock.test.ITUtil.allocate
+import org.libreblock.util.KUtil.startInit
+import java.util.concurrent.atomic.AtomicInteger
+
+
+object SessionTestUtil {
+    private val profiles = createProfiles()
+
+    private val LANGUAGE = PlaySession::language.field
+    private val SEQUENCE = PlaySession::sequence.field
+    private val ACCOUNT = PlaySession::account.field
+    private val VERSION = PlaySession::version.field
+    private val REGISTRIES = PlaySession::registries.field
+    private val WORLD = PlaySession::world.field
+    private val PLAYER = PlaySession::player.field
+    private val CONNECTION = PlaySession::connection.field
+    private val EVENTS = PlaySession::events.field
+    private val PROFILES = PlaySession::profiles.field
+    private val ASSETS_MANAGER = PlaySession::assets.field
+    private val STATE = PlaySession::state.field
+    private val TAGS = PlaySession::tags.field
+    private val LEGACY_TAGS = PlaySession::legacyTags.field
+    private val CAMERA = PlaySession::camera.field
+    private val SCOREBOARD = PlaySession::scoreboard.field
+    private val TICKER = PlaySession::ticker.field
+    private val SERVER_INFO = PlaySession::serverInfo.field
+    private val TAB_LIST = PlaySession::tabList.field
+
+    private val language = LanguageManager()
+    private val signature = SignatureKeyManagement::class.java.allocate()
+
+
+    fun createSession(worldSize: Int = 0, light: Boolean = false, version: String? = null, dimension: DimensionProperties? = null): PlaySession {
+        // TODO: Init with local world
+        val session = PlaySession::class.java.allocate()
+        LANGUAGE.set(session, language)
+        val version = if (version == null) IT.VERSION else Versions[version] ?: throw IllegalArgumentException("Can not find version: $version")
+        SEQUENCE.set(session, AtomicInteger(1))
+        ACCOUNT.set(session, TestAccount)
+        VERSION.set(session, version)
+        REGISTRIES.set(session, Registries(version = version))
+        session.registries.parent = ITUtil.loadRegistries(version)
+        WORLD.set(session, createWorld(session, light, (worldSize * 2 + 1).pow(2), dimension))
+        PLAYER.set(session, LocalPlayerEntity(session.account, session, signature))
+        session.player.startInit()
+        CONNECTION.set(session, TestNetwork(session))
+        EVENTS.set(session, EventMaster())
+        PROFILES.set(session, profiles)
+        ASSETS_MANAGER.set(session, SessionAssetsManager(AssetsManagerProperties(PackProperties(version.packFormat))))
+        STATE.set(session, DataObserver(PlaySessionStates.PLAYING))
+        TAGS.set(session, TagManager())
+        LEGACY_TAGS.set(session, FALLBACK_TAGS)
+        CAMERA.set(session, SessionCamera(session))
+        SCOREBOARD.set(session, ScoreboardManager(session))
+        TICKER.set(session, SessionTicker(session))
+        SERVER_INFO.set(session, ServerInfo())
+        TAB_LIST.set(session, TabList())
+
+        session.camera.init()
+        if (worldSize > 0) {
+            session.world.initialize(worldSize)
+        }
+        return session
+    }
+}

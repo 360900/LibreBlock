@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ./it
-          key: openblock-assets
+          key: libreblock-assets
 
       - name: Build
         run: './gradlew assemble'
@@ -62,8 +62,8 @@ jobs:
       - name: Upload amd64 build
         uses: actions/upload-artifact@v4
         with:
-          name: 'openblock-${{ matrix.os }}-amd64'
-          path: build/libs/openblock-fat-*-amd64-*.jar
+          name: 'libreblock-${{ matrix.os }}-amd64'
+          path: build/libs/libreblock-fat-*-amd64-*.jar
 
       - name: Package aarch64
         run: './gradlew fatJar "-Parchitecture=aarch64"'
@@ -71,5 +71,5 @@ jobs:
       - name: Upload aarch64 build
         uses: actions/upload-artifact@v4
         with:
-          name: 'openblock-${{ matrix.os }}-aarch64'
-          path: build/libs/openblock-fat-*-aarch64-*.jar
+          name: 'libreblock-${{ matrix.os }}-aarch64'
+          path: build/libs/libreblock-fat-*-aarch64-*.jar

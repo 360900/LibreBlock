@@ -1,0 +1,68 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.physics.parts.climbing
+
+import de.bixilon.kmath.vec.vec3.d.MVec3d
+import de.bixilon.kutil.math.simple.DoubleMath.clamp
+import org.libreblock.data.registries.blocks.handler.entity.Climbable
+import org.libreblock.data.registries.blocks.types.climbing.ScaffoldingBlock
+import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
+import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock.Companion.canWalkOnPowderSnow
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.entities.living.LivingEntityPhysics
+import org.libreblock.physics.entities.living.player.PlayerPhysics
+import org.libreblock.tags.block.MinecraftBlockTags.isIn
+
+object ClimbingPhysics {
+    val TAG = minecraft("climbable")
+
+    const val MAX_MOVEMENT = 0.15f.toDouble()
+    const val UPWARDS = 0.2
+
+    private fun MVec3d.clamp() {
+        this.x = this.x.clamp(-MAX_MOVEMENT, MAX_MOVEMENT)
+        this.y = maxOf(this.y, -MAX_MOVEMENT)
+        this.z = this.z.clamp(-MAX_MOVEMENT, MAX_MOVEMENT)
+    }
+
+    fun LivingEntityPhysics<*>.limitClimbingSpeed() {
+        if (!isClimbing()) return
+
+        fallDistance = 0.0f
+        velocity.clamp()
+
+        if (velocity.y < 0.0 && positionInfo.state?.block !is ScaffoldingBlock && (this is ClimbablePhysics && this.isHolding()) && this is PlayerPhysics) {
+            velocity.y = 0.0
+        }
+    }
+
+    fun LivingEntityPhysics<*>.applyClimbingSpeed() {
+        if (!horizontalCollision && !input.jumping) return
+        if (!isClimbing() && (positionInfo.state?.block !is PowderSnowBlock || !entity.canWalkOnPowderSnow())) return
+
+        this.velocity.y = UPWARDS
+    }
+
+    fun LivingEntityPhysics<*>.isClimbing(): Boolean {
+        if (this is ClimbablePhysics && !this.canClimb()) return false
+
+        val info = this.positionInfo
+        val state = info.state ?: return false
+
+        if (state.isIn(entity.session.tags, TAG)) {
+            return true
+        }
+        return state.block is Climbable && state.block.canClimb(entity, this, info.position, state)
+    }
+}

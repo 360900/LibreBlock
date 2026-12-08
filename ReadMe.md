@@ -1,11 +1,11 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="doc/img/banner-dark.svg">
-    <img alt="OpenBlock" src="doc/img/banner-light.svg" width="460">
+    <img alt="LibreBlock" src="doc/img/banner-light.svg" width="460">
   </picture>
 </h1>
 
-OpenBlock is a free and open source game client compatible with Minecraft: Java Edition servers, written in Kotlin.
+LibreBlock is a free and open source game client compatible with Minecraft: Java Edition servers, written in Kotlin.
 
 It is a fork of [Minosoft](https://github.com/Bixilon/Minosoft) by Moritz Zwerger.
 
@@ -25,8 +25,8 @@ Early development. Supports protocol versions 1.7 to 1.20.4. See [Version suppor
 ## Building
 
 ```sh
-git clone https://github.com/360900/OpenBlock.git
-cd OpenBlock
+git clone https://github.com/360900/LibreBlock.git
+cd LibreBlock
 ./gradlew run
 ```
 

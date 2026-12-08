@@ -1,0 +1,135 @@
+libreblock:general.empty=
+libreblock:general.cancel=Cancelar
+libreblock:general.confirm=Confirmar
+libreblock:general.delete=Eliminar
+libreblock:general.ignore=Ignorar
+
+libreblock:eros_window_title=LibreBlock
+
+libreblock:server_type.custom=Personalizado
+libreblock:server_type.lan=LAN
+
+libreblock:server_info.server_name=Nombre del servidor
+libreblock:server_info.server_address=Dirección del servidor
+libreblock:server_info.real_server_address=Dirección real
+libreblock:server_info.forced_version=Forzar versión
+libreblock:server_info.remote_version=Versión remota
+libreblock:server_info.remote_brand=Marca remota
+libreblock:server_info.active_session=Conexiones activas
+libreblock:server_info.players_online=Jugadores conectados
+libreblock:server_info.ping=Latencia
+
+libreblock:server_info.delete.dialog.description=Estas seguro de que quieres eliminar el servidor: %1$s (%2$s)?
+
+
+libreblock:session.status.state.waiting=Esperando...
+libreblock:session.status.state.resolving=Resolviendo direccion...
+libreblock:session.status.state.establishing=Estableciendo conexión...
+libreblock:session.status.state.handshaking=Negociando con el servidor...
+libreblock:session.status.state.querying_status=Descargando motd...
+libreblock:session.status.state.querying_ping=Calculando ping...
+libreblock:session.status.state.ping_done=Estado recibido!
+libreblock:session.status.state.error=¡Error en la conexion!
+
+
+libreblock:general.dialog.are_you_sure=Estas seguro?
+libreblock:general.dialog.warning=¡Alerta!
+
+
+libreblock:modify_server.name.label=Nombre del servidor
+libreblock:modify_server.name.placeholder=Servidor de LibreBlock
+libreblock:modify_server.address.label=Direccion del servidor
+libreblock:modify_server.address.placeholder=127.0.0.1:25565
+libreblock:modify_server.forced_version.label=Forzar version
+libreblock:modify_server.forced_version.automatic=Autodetectar
+libreblock:modify_server.forced_version.releases=Lanzamientos
+libreblock:modify_server.forced_version.snapshots=Snapshots
+libreblock:modify_server.profiles.label=Perfiles
+libreblock:modify_server.profiles.open_select_dialog=Abrir selector de perfiles
+
+libreblock:modify_server.add.title=Añadir servidor - LibreBlock
+libreblock:modify_server.add.description=Por favor, indica el nombre del servidor al igual que la IP y la version
+libreblock:modify_server.add.update_button=Añadir
+
+libreblock:modify_server.edit.title=Editar servidor - LibreBlock
+libreblock:modify_server.edit.description=Por favor cambia los detalles del servidor y guarda
+libreblock:modify_server.edit.update_button=Guardar
+
+libreblock:server_list.refresh.header=Actualizar
+libreblock:server_list.refresh.text1=Obtener la ultima
+libreblock:server_list.refresh.text2=información
+
+
+
+libreblock:main.account.no_account_selected=Sin cuenta seleccionada
+
+libreblock:main.account.type.microsoft=Microsoft
+libreblock:main.account.type.offline=Offline
+
+
+libreblock:main.account.card.session_count=%1$s conexiones
+
+libreblock:main.account.account_info.id=Id
+libreblock:main.account.account_info.email=E-Mail
+libreblock:main.account.account_info.uuid=UUID
+
+libreblock:main.account.add.offline.title=Añadir cuenta offline
+libreblock:main.account.add.offline.header=Añadir cuenta offline
+libreblock:main.account.add.offline.description=Por favor introduzca el nombre de usuario de la cuenta
+libreblock:main.account.add.offline.username.label=Usuario
+libreblock:main.account.add.offline.username.placeholder=Usuario ejemplo
+libreblock:main.account.add.offline.add_button=Añadir
+libreblock:main.account.add.offline.cancel_button=Cancelar
+
+libreblock:main.account.add.microsoft.title=Añadir cuenta de Microsoft
+
+
+libreblock:session.kick.title=Expulsado del servidor
+libreblock:session.kick.header=Te han expulsado
+libreblock:session.kick.description=Te han expulsado de %1$s (conectado con: %2$s)
+libreblock:session.kick.reconnect_button=Reconectarse
+libreblock:session.kick.close_button=Cerrar
+
+libreblock:session.login_kick.title=Expulsado del servidor
+libreblock:session.login_kick.header=Te han expulsado
+libreblock:session.login_kick.description=Te han expulsado mientras iniciabas sesion de %1$s (conectado con: %2$s)
+
+libreblock:error.title=%1$s - LibreBlock
+libreblock:error.header=¡Ha ocurrido un error!
+libreblock:error.description=Ha ocurrido un error en LibreBlock. Puedes continuar como antes, pero el comportamiento puede ser inesperado. Si el error continua, sientete libre de abrir un ticket aquí: https://gitlab.bixilon.de/bixilon/minosoft/-/issues/
+libreblock:error.fatal_crash=Cierre inesperado
+
+
+libreblock:general.dialog.profile.select.title=Seleccionar perfiles
+libreblock:general.dialog.profile.select.header=Seleccionar perfiles
+
+libreblock:general.dialog.profile.select.column.type=Tipo
+libreblock:general.dialog.profile.select.column.profile=Perfil
+
+libreblock:general.dialog.profile.select.cancel_button=Cancelar
+libreblock:general.dialog.profile.select.confirm_button=Confirmar
+
+libreblock:general.dialog.profile.select.click_me_to_add=Doble click para añadir
+libreblock:general.dialog.profile.select.none=<Nada>
+libreblock:general.dialog.profile.select.create=<Crear>
+
+libreblock:general.dialog.profile.create.title=Crear perfil
+libreblock:general.dialog.profile.create.header=Crear perfil
+libreblock:general.dialog.profile.create.description=Introduce los detalles para crear perfil
+libreblock:general.dialog.profile.create.type.label=Tipo de perfil
+libreblock:general.dialog.profile.create.name.label=Nombre
+libreblock:general.dialog.profile.create.name.placeholder=Perfil super molon
+libreblock:general.dialog.profile.create.description.label=Descripción
+libreblock:general.dialog.profile.create.description.placeholder=Mi nuevo perfil super molon
+libreblock:general.dialog.profile.create.create_button=Crear
+libreblock:general.dialog.profile.create.cancel_button=Cancelar
+
+
+libreblock:profiles.profile.name=Nombre
+libreblock:profiles.profile.description=Descripción
+libreblock:profiles.profile.disk_path=Ruta del disco
+
+### Language Settings
+
+libreblock:menu.options.language.title=Ajustes de Idioma
+libreblock:menu.options.done=Hecho

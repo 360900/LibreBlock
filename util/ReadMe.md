@@ -14,4 +14,4 @@ The script asks you for a version of minecraft, you enter it (can be a snapshot)
 ## Assets Properties Generator
 
 A tool to create the `assets_properties.json` resource.
-It automatically fetches the minecraft version index and the pixlyzer index. It then combines them, stores all hashes of files that openblock needs to work. It might also start the openblock assets properties generator to generate the jar assets hash.
+It automatically fetches the minecraft version index and the pixlyzer index. It then combines them, stores all hashes of files that libreblock needs to work. It might also start the libreblock assets properties generator to generate the jar assets hash.

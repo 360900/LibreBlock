@@ -1,6 +1,6 @@
 {
   "name": "dummy",
   "version": "1.0",
-  "main": "org.openblock.modding.dummy.DummyNotExistant"
+  "main": "org.libreblock.modding.dummy.DummyNotExistant"
 }
 

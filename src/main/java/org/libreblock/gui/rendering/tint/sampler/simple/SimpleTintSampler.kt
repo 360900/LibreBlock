@@ -1,0 +1,114 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.tint.sampler.simple
+
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.biome.source.BiomeSourceFlags
+import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.tint.TintProvider
+import org.libreblock.gui.rendering.tint.sampler.RadiusColorSampler
+
+class SimpleTintSampler(radius: Int = 5) : RadiusColorSampler(radius) {
+
+    private fun getRadius(chunk: Chunk): Int {
+        val source = chunk.biomeSource ?: return 0
+
+        if (BiomeSourceFlags.HORIZONTAL !in source.flags) return 0
+
+        return this.radius
+    }
+
+    // TODO: support 3d sampling
+    override fun sampleFluid(chunk: Chunk, position: BlockPosition, provider: TintProvider) {
+        sampleFluid(chunk, position, BlockPosition(0, 0, 0), 100, provider)
+
+        val radius = getRadius(chunk)
+        val diameter = radius * radius
+
+        var offset = 1
+        while (offset < radius) {
+            val distance = offset * offset
+
+            var weight = (diameter * 100) / (diameter + distance * 3)
+            sampleFluid(chunk, position, BlockPosition(-offset, 0, 0), weight, provider)
+            sampleFluid(chunk, position, BlockPosition(offset, 0, 0), weight, provider)
+            sampleFluid(chunk, position, BlockPosition(0, 0, -offset), weight, provider)
+            sampleFluid(chunk, position, BlockPosition(0, 0, offset), weight, provider)
+
+            weight = (diameter * 100) / (diameter + distance * 6)
+            sampleFluid(chunk, position, BlockPosition(-offset, 0, -offset), weight, provider)
+            sampleFluid(chunk, position, BlockPosition(-offset, 0, offset), weight, provider)
+            sampleFluid(chunk, position, BlockPosition(offset, 0, -offset), weight, provider)
+            sampleFluid(chunk, position, BlockPosition(offset, 0, offset), weight, provider)
+
+            offset += radius / 5
+        }
+    }
+
+
+    override fun sampleBlock(chunk: Chunk, state: BlockState, position: BlockPosition, provider: TintProvider) {
+        sampleBlock(chunk, state, position, BlockPosition(0, 0, 0), 100, provider)
+
+        val radius = getRadius(chunk)
+        val diameter = radius * radius
+
+        var offset = 1
+        while (offset < radius) {
+            val distance = offset * offset
+
+            var weight = (diameter * 100) / (diameter + distance * 3)
+            sampleBlock(chunk, state, position, BlockPosition(-offset, 0, 0), weight, provider)
+            sampleBlock(chunk, state, position, BlockPosition(offset, 0, 0), weight, provider)
+            sampleBlock(chunk, state, position, BlockPosition(0, 0, -offset), weight, provider)
+            sampleBlock(chunk, state, position, BlockPosition(0, 0, offset), weight, provider)
+
+            weight = (diameter * 100) / (diameter + distance * 6)
+            sampleBlock(chunk, state, position, BlockPosition(-offset, 0, -offset), weight, provider)
+            sampleBlock(chunk, state, position, BlockPosition(-offset, 0, offset), weight, provider)
+            sampleBlock(chunk, state, position, BlockPosition(offset, 0, -offset), weight, provider)
+            sampleBlock(chunk, state, position, BlockPosition(offset, 0, offset), weight, provider)
+
+            offset += radius / 5
+        }
+    }
+
+    override fun sampleCustomColor(chunk: Chunk, position: BlockPosition, sampler: (Biome) -> RGBColor?) {
+        sampleCustom(chunk, position, BlockPosition(0, 0, 0), 100, sampler)
+
+        val radius = getRadius(chunk)
+        val diameter = radius * radius
+
+        var offset = 1
+        while (offset < radius) {
+            val distance = offset * offset
+
+            var weight = (diameter * 100) / (diameter + distance * 3)
+            sampleCustom(chunk, position, BlockPosition(-offset, 0, 0), weight, sampler)
+            sampleCustom(chunk, position, BlockPosition(offset, 0, 0), weight, sampler)
+            sampleCustom(chunk, position, BlockPosition(0, 0, -offset), weight, sampler)
+            sampleCustom(chunk, position, BlockPosition(0, 0, offset), weight, sampler)
+
+            weight = (diameter * 100) / (diameter + distance * 6)
+            sampleCustom(chunk, position, BlockPosition(-offset, 0, -offset), weight, sampler)
+            sampleCustom(chunk, position, BlockPosition(-offset, 0, offset), weight, sampler)
+            sampleCustom(chunk, position, BlockPosition(offset, 0, -offset), weight, sampler)
+            sampleCustom(chunk, position, BlockPosition(offset, 0, offset), weight, sampler)
+
+            offset += radius / 5
+        }
+    }
+}

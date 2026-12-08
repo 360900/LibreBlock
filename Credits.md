@@ -1,8 +1,6 @@
 # Credits
 
-- [Minosoft](https://github.com/Bixilon/Minosoft) by Moritz Zwerger, which OpenBlock is forked from. The text below is from Minosoft.
-
-- [Minosoft](https://github.com/Bixilon/Minosoft) by Moritz Zwerger, which OpenBlock is forked from. The text below is from Minosoft.
+- [Minosoft](https://github.com/Bixilon/Minosoft) by Moritz Zwerger, which LibreBlock is forked from. The text below is from Minosoft.
 
 ## Thanks to the following projects:
 

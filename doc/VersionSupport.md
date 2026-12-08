@@ -2,7 +2,7 @@
 
 ## General
 
-OpenBlock only supports Minecraft Java Edition at the moment from 1.7 upwards.
+LibreBlock only supports Minecraft Java Edition at the moment from 1.7 upwards.
 Versions before the minecraft netty rewrite (1.7; 13w41b) are currently not supported.
 
 ## Releases
@@ -25,7 +25,7 @@ Versions before the minecraft netty rewrite (1.7; 13w41b) are currently not supp
 | **1.8.x**  | ✅     | **lts**, pre flattening  [#26](https://gitlab.bixilon.de/bixilon/minosoft/-/issues/26)       |
 | **1.7.x**  | ✅     | **lts**, pre flattening  [#26](https://gitlab.bixilon.de/bixilon/minosoft/-/issues/26)       |
 
-Versions marked as "eol" are end of life. That means that they are not high priority in OpenBlock, but their support will never get removed.  
+Versions marked as "eol" are end of life. That means that they are not high priority in LibreBlock, but their support will never get removed.  
 Versions marked with "lts" are long term supported. They (and the latest one) will always be high priority supported.
 
 ## April fool
