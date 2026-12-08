@@ -23,3 +23,4 @@ it/
 # agent configs: only the shared rules
 /.claude/*
 !/.claude/settings.json
+__pycache__/
