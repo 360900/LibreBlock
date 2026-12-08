@@ -667,6 +667,28 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
 })
 
 
+// Trimmed runtime for self-contained packages: jdeps --print-module-deps, plus providers only loaded at runtime (tls, locales, charsets, zipfs, management)
+val JLINK_MODULES = listOf(
+    "java.base", "java.desktop", "java.management", "java.naming", "java.net.http", "java.scripting", "java.sql", "jdk.httpserver", "jdk.jfr", "jdk.unsupported",
+    "jdk.crypto.ec", "jdk.localedata", "jdk.charsets", "jdk.zipfs", "jdk.management",
+)
+
+val jlinkRuntime = tasks.register<Exec>("jlinkRuntime") {
+    val output = layout.buildDirectory.dir("runtime").get().asFile
+    outputs.dir(output)
+    doFirst { output.deleteRecursively() }
+    executable = File(System.getProperty("java.home"), "bin/jlink").path
+    args("--add-modules", JLINK_MODULES.joinToString(","), "--strip-debug", "--no-man-pages", "--no-header-files", "--compress", "zip-6", "--output", output.path)
+}
+
+// installDist with the runtime in runtime/; packaging/ wraps it into distro packages
+tasks.register<Sync>("runtimeImage") {
+    group = "distribution"
+    with(distributions.main.get().contents)
+    from(jlinkRuntime) { into("runtime") }
+    into(layout.buildDirectory.dir("image/${project.name}"))
+}
+
 tasks.register("assetsProperties", fun JavaExec.() {
     dependsOn("processResources", "compileKotlin", "compileJava")
     classpath(project.configurations.runtimeClasspath.get(), tasks["jar"])
