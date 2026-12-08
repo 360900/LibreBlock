@@ -29,15 +29,8 @@ import java.util.*
 
 @Test(groups = ["signature"], dependsOnGroups = ["private_key"])
 class MessageSigner3Test {
-    private lateinit var version: Version
-
-    @Test(priority = -1)
-    fun setup() {
-        version = Versions.getById(ProtocolVersions.V_1_19_3)!!
-    }
-
     private fun create(sessionId: UUID): MessageSigner3 {
-        return MessageSigner3(version, sessionId)
+        return MessageSigner3(sessionId)
     }
 
     fun signing1() {

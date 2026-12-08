@@ -20,7 +20,6 @@ import org.libreblock.data.chat.signature.signer.MessageSigningUtil.update
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.protocol.encryption.CryptManager
-import org.libreblock.protocol.versions.Version
 import java.nio.ByteOrder
 import java.security.PrivateKey
 import java.time.Instant
@@ -28,7 +27,6 @@ import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
 
 class MessageSigner3(
-    private val version: Version,
     private val sessionId: UUID,
 ) : MessageSigner {
     private var index = AtomicInteger()
@@ -42,7 +40,7 @@ class MessageSigner3(
     }
 
     fun signMessage(privateKey: PrivateKey, message: String, salt: Long, sender: UUID, time: Instant, lastSeen: LastSeenMessageList): ByteArray {
-        val signature = CryptManager.createSignature(version)
+        val signature = CryptManager.createSignature()
 
         signature.initSign(privateKey)
 

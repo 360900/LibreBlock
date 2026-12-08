@@ -45,28 +45,7 @@ class PlayerPublicKey(
         return expiresAt.isAfter(Instant.now())
     }
 
-    fun isLegacySignatureCorrect(): Boolean {
-        val bytes = (expiresAt.toEpochMilli().toString() + publicKey.encodeNetwork()).toByteArray(StandardCharsets.US_ASCII)
-
-        return YggdrasilUtil.verify(bytes, signature)
-    }
-
     fun isSignatureCorrect(uuid: UUID): Boolean {
         return MinecraftKeyPair.isSignatureCorrect(uuid, expiresAt, publicKey, signature)
-    }
-
-    fun isSignatureCorrect(versionId: Int, uuid: UUID): Boolean {
-        return isSignatureCorrect(uuid)
-    }
-
-    fun requireSignature(versionId: Int, uuid: UUID) {
-        if (!isSignatureCorrect(versionId, uuid)) throw SignatureException()
-    }
-
-    fun validate(versionId: Int, uuid: UUID) {
-        if (isExpired()) {
-            throw SignatureException("Key is expired!")
-        }
-        requireSignature(versionId, uuid)
     }
 }

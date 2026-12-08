@@ -27,12 +27,4 @@ interface MessageSigner {
     fun reset(): Unit = Broken("Not yet implemented")
 
     fun signMessage(privateKey: PrivateKey, message: String, preview: ChatComponent?, salt: Long, sender: UUID, time: Instant, lastSeen: LastSeenMessageList): ByteArray
-
-
-    companion object {
-
-        fun forVersion(version: Version, session: PlaySession): MessageSigner {
-            return MessageSigner3(version, session.sessionId)
-        }
-    }
 }

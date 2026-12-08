@@ -23,6 +23,7 @@ import org.libreblock.data.chat.message.internal.DebugChatMessage
 import org.libreblock.data.chat.message.internal.InternalChatMessage
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.data.chat.signature.signer.MessageSigner
+import org.libreblock.data.chat.signature.signer.MessageSigner3
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.entities.entities.player.local.PlayerPrivateKey
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
@@ -44,7 +45,7 @@ import java.time.Instant
 class SessionUtil(
     private val session: PlaySession,
 ) {
-    val signer = MessageSigner.forVersion(session.version, session)
+    val signer: MessageSigner = MessageSigner3(session.sessionId)
     val chunkReceiver = ChunkReceiver(session)
     private val random = SecureRandom()
 

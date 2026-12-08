@@ -13,28 +13,23 @@
 package org.libreblock.protocol.packets.c2s.login
 
 import de.bixilon.kutil.base64.Base64Util.toBase64
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
-import org.libreblock.protocol.protocol.encryption.EncryptionSignatureData
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class EncryptionC2SP private constructor(
+class EncryptionC2SP(
     val secret: ByteArray,
-    val nonce: Any,
+    val nonce: ByteArray,
 ) : PlayC2SPacket {
-
-    constructor(secret: ByteArray, nonce: ByteArray) : this(secret, nonce as Any)
-    constructor(secret: ByteArray, nonce: EncryptionSignatureData) : this(secret, nonce as Any)
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeByteArray(secret)
-        buffer.writeByteArray(nonce.nullCast<ByteArray>() ?: throw IllegalArgumentException("In nonce must be a bytearray!"))
+        buffer.writeByteArray(nonce)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Encryption (secret=${secret.toBase64()}, nonce=$nonce)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Encryption (secret=${secret.toBase64()}, nonce=${nonce.toBase64()})" }
     }
 }

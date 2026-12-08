@@ -90,7 +90,7 @@ object CryptManager {
         return rsa.generatePublic(X509EncodedKeySpec(key))
     }
 
-    fun createSignature(version: Version): Signature {
+    fun createSignature(): Signature {
         return Signature.getInstance("SHA256withRSA")
     }
 

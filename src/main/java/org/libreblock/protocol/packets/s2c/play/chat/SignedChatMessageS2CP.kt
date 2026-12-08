@@ -65,7 +65,7 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val sender = session.getMessageSender(senderUUID)
         val received = Instant.now()
 
-        val error = MessageVerifyUtil.verifyMessage(session.version, sent, received, versionId, salt, message, senderUUID)
+        val error = MessageVerifyUtil.verifyMessage(sent, received, salt, message, senderUUID)
 
         return SignedChatMessage(
             session = session,

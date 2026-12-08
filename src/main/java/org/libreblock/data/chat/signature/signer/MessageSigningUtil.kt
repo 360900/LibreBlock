@@ -22,10 +22,6 @@ import java.util.*
 
 object MessageSigningUtil {
 
-    fun String.getJsonSignatureBytes(): ByteArray {
-        return """{"text":"${String(JsonStringEncoder.getInstance().quoteAsString(this))}"}""".encodeNetwork()
-    }
-
     fun Signature.update(uuid: UUID) {
         update(uuid.mostSignificantBits.toByteArray(ByteOrder.BIG_ENDIAN))
         update(uuid.leastSignificantBits.toByteArray(ByteOrder.BIG_ENDIAN))

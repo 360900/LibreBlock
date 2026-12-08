@@ -67,7 +67,7 @@ class SignatureKeyManagement(
         key.requireSignature(account.uuid)
         this.key = PlayerPrivateKey(
             expiresAt = key.expiresAt,
-            signature = key.getSignature(session.version.versionId),
+            signature = key.signatureBytesV2,
             private = key.pair.private,
             public = key.pair.public,
         )

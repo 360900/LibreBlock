@@ -14,9 +14,8 @@
 package org.libreblock.data.chat.signature
 
 object ChatSignatureProperties {
-    const val MESSAGE_TTL = 2 * 60 * 1000 // 2 Minutes
-    const val MESSAGE_TTL_LONG = 5 * 60 * 1000 // 5 Minutes
+    const val MESSAGE_TTL = 5 * 60 * 1000 // 5 Minutes
     const val SIGNATURE_SIZE = 256
 
-    const val MINIMUM_KEY_TTL = MESSAGE_TTL_LONG
+    const val MINIMUM_KEY_TTL = MESSAGE_TTL
 }

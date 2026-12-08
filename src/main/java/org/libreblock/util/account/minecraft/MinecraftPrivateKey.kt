@@ -58,8 +58,4 @@ data class MinecraftPrivateKey(
         MinecraftKeyPair.requireSignature(uuid, expiresAt, pair.public, signatureBytesV2)
         signatureBytes?.let { YggdrasilUtil.require((expiresAt.toEpochMilli().toString() + pair.publicString).toByteArray(StandardCharsets.US_ASCII), it) }
     }
-
-    fun getSignature(versionId: Int): ByteArray {
-        return signatureBytesV2
-    }
 }

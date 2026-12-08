@@ -15,15 +15,13 @@ package org.libreblock.data.chat.signature.verifyer
 
 import org.libreblock.data.chat.signature.ChatSignatureProperties
 import org.libreblock.data.chat.signature.errors.MessageExpiredError
-import org.libreblock.protocol.versions.Version
 import java.time.Instant
 import java.util.*
 
 object MessageVerifyUtil {
 
-    fun checkExpired(sent: Instant, received: Instant, long: Boolean): Exception? {
-        val ttl = if (long) ChatSignatureProperties.MESSAGE_TTL_LONG else ChatSignatureProperties.MESSAGE_TTL
-        if (received.toEpochMilli() - sent.toEpochMilli() > ttl) {
+    fun checkExpired(sent: Instant, received: Instant): Exception? {
+        if (received.toEpochMilli() - sent.toEpochMilli() > ChatSignatureProperties.MESSAGE_TTL) {
             return MessageExpiredError(sent, received)
         }
         return null
@@ -31,15 +29,13 @@ object MessageVerifyUtil {
 
     @Deprecated("TODO")
     fun verifyMessage(
-        version: Version,
         sent: Instant,
         received: Instant,
-        versionId: Int,
         seed: Long,
         content: String,
         sender: UUID,
     ): Exception? {
-        checkExpired(sent, received, true)?.let { return it }
+        checkExpired(sent, received)?.let { return it }
 
         // TODO: Verify signature
 
