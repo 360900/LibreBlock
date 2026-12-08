@@ -311,6 +311,40 @@ testing {
                 }
             }
         }
+        val parityTest by registering(JvmTestSuite::class) { // needs network and a vanilla server, not part of check
+            useTestNG("7.12.0")
+
+            dependencies {
+                implementation(project())
+                implementation("de.bixilon:kutil:$kutilVersion")
+                jacksonCore("databind")
+            }
+
+            targets {
+                all {
+                    testTask.configure {
+                        maxHeapSize = "2G"
+                        outputs.upToDateWhen { false }
+                        systemProperty("libreblock.parity.home", layout.buildDirectory.dir("parity-home").get().asFile.path)
+                        providers.systemProperty("libreblock.parity.java").orNull?.let { systemProperty("libreblock.parity.java", it) }
+                        filter {
+                            isFailOnNoMatchingTests = true
+                        }
+                        testLogging {
+                            exceptionFormat = TestExceptionFormat.FULL
+                            showExceptions = true
+                            showStandardStreams = true
+                            events(TestLogEvent.PASSED, TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+                        }
+                    }
+                }
+            }
+            sources {
+                kotlin {
+                    setSrcDirs(listOf("src/parity-test/kotlin"))
+                }
+            }
+        }
     }
 }
 
