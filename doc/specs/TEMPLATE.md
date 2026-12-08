@@ -1,5 +1,5 @@
 ---
-id: area/short-name
+id: protocol/short-name
 title: One line naming the behavior
 area: protocol
 source: test

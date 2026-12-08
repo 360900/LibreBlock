@@ -73,3 +73,18 @@ jobs:
         with:
           name: 'libreblock-${{ matrix.os }}-aarch64'
           path: build/libs/libreblock-fat-*-aarch64-*.jar
+
+  specs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Check specs
+        run: python3 util/cleanroom/check_spec.py --public doc/specs
+
+      - name: Test spec checker
+        run: python3 -m unittest discover -s util/cleanroom -p 'test_*.py'
