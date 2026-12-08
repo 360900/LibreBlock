@@ -8,7 +8,7 @@ initscript {
     dependencies { classpath("io.github.jwharm.flatpak-gradle-generator:io.github.jwharm.flatpak-gradle-generator.gradle.plugin:1.9.0") }
 }
 
-allprojects {
+if (gradle.parent == null) allprojects { // root build only: it already lists what the included kutil build needs
     apply<FlatpakGradleGeneratorPlugin>()
     tasks.named<FlatpakGradleGeneratorTask>("flatpakGradleGenerator") {
         val arch = providers.gradleProperty("flatpakArch").get()
