@@ -19,6 +19,7 @@ import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonList
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
+import org.openblock.data.language.placeholder.PlaceholderUtil
 import org.openblock.data.language.translate.Translator
 import org.openblock.data.text.events.click.ClickEvents
 import org.openblock.data.text.events.hover.HoverEvents
@@ -93,11 +94,8 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
 
         json["translate"]?.toString()?.let {
             val with: Array<ChatComponent> = json.with(translator, component, restricted) ?: emptyArray()
-            var fallback = json["fallback"]?.toString()
-            if ("%" in it) {
-                fallback = it
-            }
-            this += translator?.forceTranslate(it.toResourceLocation(), component, restricted, fallback, data = with.unsafeCast()) ?: ChatComponent.of(json["with"], translator, component, restricted)
+            val fallback = json["fallback"]?.toString() ?: it
+            this += translator?.forceTranslate(it.toResourceLocation(), component, restricted, fallback, data = with.unsafeCast()) ?: PlaceholderUtil.format(fallback, component, restricted, *with)
         }
     }
 

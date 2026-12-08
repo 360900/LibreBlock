@@ -44,8 +44,11 @@ object PlaceholderUtil {
     }
 
     private fun PlaceholderIteratorOptions.appendArgument(index: Int) {
-        val value = if (data.isIndex(index)) data[index] else "<null>"
-        component += ChatComponent.of(value, parent = previous ?: parent, restricted = restricted)
+        if (!data.isIndex(index)) {
+            invalid = true
+            return
+        }
+        component += ChatComponent.of(data[index], parent = previous ?: parent, restricted = restricted)
     }
 
     private fun PlaceholderIteratorOptions.processOrdered() {
@@ -116,6 +119,7 @@ object PlaceholderUtil {
             options.processChar()
         }
         options.push()
+        if (options.invalid) return ChatComponent.of(placeholder, parent = parent, restricted = restricted) // vanilla shows the raw template
 
         return options.component.trim() ?: EmptyComponent
     }

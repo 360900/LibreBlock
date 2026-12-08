@@ -27,4 +27,5 @@ class PlaceholderIteratorOptions(
     var builder: StringBuilder = StringBuilder(),
     var dataIndex: Int = 0,
     var escaped: Boolean = false,
+    var invalid: Boolean = false,
 )

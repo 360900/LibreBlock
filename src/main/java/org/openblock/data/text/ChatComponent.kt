@@ -98,7 +98,10 @@ interface ChatComponent {
             }
 
             when (raw) {
-                is Map<*, *> -> return BaseComponent(translator, parent, raw.unsafeCast(), restricted).trim() ?: EmptyComponent
+                is Map<*, *> -> {
+                    if (raw.size == 1 && raw.containsKey("")) return of(raw[""], translator, parent, ignoreJson, restricted) // nbt wraps mixed list entries
+                    return BaseComponent(translator, parent, raw.unsafeCast(), restricted).trim() ?: EmptyComponent
+                }
                 is List<*> -> {
                     val component = BaseComponent()
                     for (part in raw) {

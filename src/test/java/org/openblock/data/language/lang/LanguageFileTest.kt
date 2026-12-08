@@ -149,7 +149,7 @@ class LanguageFileTest {
     @Test
     fun missingData() {
         val language = create("Hi %s %s!")
-        assertEquals(language.translate(KEY, data = arrayOf("Moritz"))?.message, "Hi Moritz <null>!")
+        assertEquals(language.translate(KEY, data = arrayOf("Moritz"))?.message, "Hi %s %s!")
     }
 
     @Test
@@ -161,7 +161,7 @@ class LanguageFileTest {
     @Test
     fun invalidIndex() {
         val language = create("Hi %213\$s!!!")
-        assertEquals(language.translate(KEY, data = arrayOf("i am index one"))?.message, "Hi <null>!!!")
+        assertEquals(language.translate(KEY, data = arrayOf("i am index one"))?.message, "Hi %213\$s!!!")
     }
 
     @Test

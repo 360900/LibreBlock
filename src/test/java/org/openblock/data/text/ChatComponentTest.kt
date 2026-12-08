@@ -27,6 +27,7 @@ import org.openblock.data.text.events.hover.EntityHoverEvent
 import org.openblock.data.text.events.hover.TextHoverEvent
 import org.openblock.data.text.formatting.color.ChatColors
 import org.openblock.data.text.formatting.color.RGBColor.Companion.rgb
+import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.opentest4j.AssertionFailedError
 import kotlin.test.assertEquals
@@ -352,6 +353,29 @@ internal class ChatComponentTest {
         val expected = TextComponent("<Bixilon> hello").color(ChatColors.WHITE)
 
         assertEquals(text, expected)
+    }
+
+    @Test
+    fun `nbt wrapped mixed arguments`() {
+        val language = LanguageFile("en_US", Namespaces.MINECRAFT, mutableMapOf("commands.give.success.single" to "Gave %s %s to %s"))
+        val text = ChatComponent.of(mapOf("translate" to "commands.give.success.single", "with" to listOf(mapOf("" to 1), mapOf("text" to "Stone"), mapOf("" to "tarik"))), translator = language)
+
+        Assertions.assertEquals("Gave 1 Stone to tarik", text.message)
+    }
+
+    @Test
+    fun `unknown translation shows raw key`() {
+        val text = ChatComponent.of("""{"translate":"some.unknown.key","with":["a"]}""", translator = LanguageFile("en_US", Namespaces.MINECRAFT, mutableMapOf()))
+
+        Assertions.assertEquals("some.unknown.key", text.message)
+    }
+
+    @Test
+    fun `missing argument shows raw template`() {
+        val language = LanguageFile("en_US", Namespaces.MINECRAFT, mutableMapOf("chat.type.text" to "<%s> %s"))
+        val text = ChatComponent.of("""{"translate":"chat.type.text","with":["Bixilon"]}""", translator = language)
+
+        Assertions.assertEquals("<%s> %s", text.message)
     }
 
     private fun assertEquals(expected: ChatComponent, actual: ChatComponent) {
