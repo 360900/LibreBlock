@@ -15,7 +15,6 @@ package org.openblock.gui.rendering.gui.elements.input.button
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.openblock.config.key.KeyCodes
-import org.openblock.data.registries.identified.Namespaces.minecraft
 import org.openblock.gui.rendering.gui.GUIRenderer
 import org.openblock.gui.rendering.gui.atlas.AtlasElement
 import org.openblock.gui.rendering.gui.elements.Element
@@ -28,16 +27,18 @@ import org.openblock.gui.rendering.gui.elements.text.TextElement
 import org.openblock.gui.rendering.gui.input.mouse.MouseActions
 import org.openblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.openblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.openblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.openblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.openblock.gui.rendering.system.window.CursorShapes
 import org.openblock.gui.rendering.system.window.KeyChangeTypes
+import org.openblock.data.registries.identified.Namespaces.minecraft
 
 abstract class AbstractButtonElement(
     guiRenderer: GUIRenderer,
     text: Any,
     disabled: Boolean = false,
 ) : Element(guiRenderer) {
-    protected val textElement = TextElement(guiRenderer, text, background = null, parent = this)
+    val textElement = TextElement(guiRenderer, text, background = null, parent = this)
     protected abstract val disabledAtlas: AtlasElement?
     protected abstract val normalAtlas: AtlasElement?
     protected abstract val hoveredAtlas: AtlasElement?
@@ -80,7 +81,7 @@ abstract class AbstractButtonElement(
             if (_disabled == value) {
                 return
             }
-            _disabled = disabled
+            _disabled = value
             forceApply()
         }
 
@@ -113,8 +114,10 @@ abstract class AbstractButtonElement(
         background.size = size
         val textSize = textElement.size
 
-        background.render(offset, consumer, options)
-        textElement.render(offset + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, textSize.x), VerticalAlignments.CENTER.getOffset(size.y, textSize.y)), consumer, options)
+        val renderOptions = if (disabled) options.copy(alpha = 0.4f) else options
+
+        background.render(offset, consumer, renderOptions)
+        textElement.render(offset + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, textSize.x), VerticalAlignments.CENTER.getOffset(size.y, textSize.y)), consumer, renderOptions)
     }
 
     override fun forceSilentApply() {
@@ -188,7 +191,7 @@ abstract class AbstractButtonElement(
     }
 
     private companion object {
-        val CLICK_SOUND = minecraft("ui.button.click")
+        val CLICK_SOUND = minecraft("ui.button.click") // This still doesnt play sound for some reason...
         const val TEXT_PADDING = 4
     }
 }

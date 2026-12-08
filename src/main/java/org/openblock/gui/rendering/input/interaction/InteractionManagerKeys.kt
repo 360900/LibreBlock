@@ -76,6 +76,7 @@ class InteractionManagerKeys(
         val session = interactions.session
         var currentScrollOffset = 0.0
         session.events.listen<MouseScrollEvent> {
+            if (input.handler.handler != null) return@listen // a screen consumes it
             currentScrollOffset += it.offset.y
 
             val limit = session.profiles.controls.mouse.scrollSensitivity

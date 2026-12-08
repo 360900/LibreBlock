@@ -193,12 +193,146 @@ openblock:profiles.profile.list.button.create=Create profile
 ### Pause
 
 openblock:menu.pause.back_to_game=Back to game
+openblock:menu.pause.options=Options
 openblock:menu.pause.options.debug=Debug options
 openblock:menu.pause.disconnect=Disconnect
 openblock:menu.pause.disconnect.confirm=§cClick again to disconnect
 openblock:menu.pause.show_eros=Show eros again
 openblock:menu.pause.exit=Exit
 openblock:menu.pause.exit.confirm=§cClick again to exit
+
+### Options Menu
+
+openblock:menu.options.title=Options
+openblock:menu.options.fov=FOV
+openblock:menu.options.master_volume=Master Volume
+openblock:menu.options.realms_notifications=Realms Notifications: ON
+openblock:menu.options.skin_customization=Skin Customization...
+openblock:menu.options.secret_settings=Super Secret Settings...
+openblock:menu.options.music=Music & Sounds...
+openblock:menu.options.broadcast=Broadcast Settings...
+openblock:menu.options.video=Video Settings...
+openblock:menu.options.controls=Controls...
+openblock:menu.options.language=Language...
+
+### Controls Settings
+
+openblock:key.title=Controls
+openblock:key.reset_all=Reset All
+openblock:key.mouse_sensitivity=Mouse Sensitivity
+openblock:key.search=Search controls... (Search in quotes for key bindings)
+
+# Category Headers
+openblock:key.category.movement=Movement
+openblock:key.category.gameplay=Gameplay
+openblock:key.category.hotbar=Inventory
+openblock:key.category.camera=Camera
+openblock:key.category.miscellaneous=Miscellaneous
+openblock:key.category.debug=Debug
+
+# Movement
+openblock:key.move_forward=Move Forward
+openblock:key.move_backwards=Move Backwards
+openblock:key.move_left=Strafe Left
+openblock:key.move_right=Strafe Right
+openblock:key.move_jump=Jump
+openblock:key.move_sneak=Sneak
+openblock:key.move_sprint=Sprint
+
+# Gameplay
+openblock:key.attack=Attack/Destroy
+openblock:key.use_item=Use Item/Place Block
+openblock:key.pick_item=Pick Block
+openblock:key.drop_item=Drop Item
+openblock:key.swap_items=Swap Item in Hands
+openblock:key.local_inventory=Open/Close Inventory
+openblock:key.stop_spectating=Stop Spectating
+
+# Hotbar
+openblock:key.hotbar_slot_1=Hotbar Slot 1
+openblock:key.hotbar_slot_2=Hotbar Slot 2
+openblock:key.hotbar_slot_3=Hotbar Slot 3
+openblock:key.hotbar_slot_4=Hotbar Slot 4
+openblock:key.hotbar_slot_5=Hotbar Slot 5
+openblock:key.hotbar_slot_6=Hotbar Slot 6
+openblock:key.hotbar_slot_7=Hotbar Slot 7
+openblock:key.hotbar_slot_8=Hotbar Slot 8
+openblock:key.hotbar_slot_9=Hotbar Slot 9
+
+# Camera
+openblock:key.zoom=Zoom
+openblock:key.camera_third_person=Toggle Third Person
+
+# Misc
+openblock:key.take_screenshot=Take Screenshot
+openblock:key.toggle_fullscreen=Toggle Fullscreen
+openblock:key.open_chat=Open Chat
+openblock:key.open_command=Open Command
+openblock:key.enable_hud=Toggle HUD
+
+# Debug
+openblock:key.debug_polygon=Toggle Polygon Mode
+openblock:key.cursor_mode=Toggle Cursor Mode
+openblock:key.pause_incoming=Pause Incoming Packets
+openblock:key.pause_outgoing=Pause Outgoing Packets
+openblock:key.camera_debug_view=Toggle Debug Camera
+openblock:key.toggle_hitboxes=Toggle Hitboxes
+openblock:key.chunk_border=Toggle Chunk Borders
+openblock:key.clear_chunk_cache=Clear Chunk Cache
+openblock:key.recalculate_light=Recalculate Light
+openblock:key.fullbright=Toggle Fullbright
+openblock:key.switch_fun_effects=Switch Fun Effects
+openblock:menu.options.chat=Chat Settings...
+openblock:menu.options.resource_packs=Resource Packs...
+openblock:menu.options.snooper=Snooper Settings...
+openblock:menu.options.done=Done
+
+### Video Settings
+
+openblock:menu.options.video.title=Video Settings
+openblock:menu.options.video.gui=GUI Settings...
+openblock:menu.options.video.clouds=Clouds...
+openblock:menu.options.video.fullscreen=Fullscreen
+openblock:menu.options.video.render_distance=Render Distance
+openblock:menu.options.video.biome_radius=Biome Radius
+openblock:menu.options.video.brightness=Brightness
+openblock:menu.options.video.view_bobbing=View Bobbing
+openblock:menu.options.video.fullbright=Fullbright
+openblock:menu.options.video.fog=Fog
+openblock:menu.options.video.dynamic_fov=Dynamic FOV
+
+### Cloud Settings
+
+openblock:menu.options.clouds.title=Cloud Settings
+openblock:menu.options.clouds.enabled=Clouds
+openblock:menu.options.clouds.flat=Flat Clouds
+openblock:menu.options.clouds.movement=Cloud Movement
+openblock:menu.options.clouds.max_distance=Max Distance
+openblock:menu.options.clouds.layers=Cloud Layers
+
+### Chat Settings
+
+openblock:menu.options.chat.title=Chat Settings
+openblock:menu.options.chat.hidden=Hidden
+openblock:menu.options.chat.text_filtering=Text Filtering
+openblock:menu.options.chat.colors=Chat Colors
+openblock:menu.options.chat.mode=Chat Mode
+
+### Language Settings
+
+openblock:menu.options.language.title=Language Settings
+
+### GUI Settings
+
+openblock:menu.options.gui.title=GUI Settings
+openblock:menu.options.gui.hud_scale=HUD Scale
+openblock:menu.options.gui.wawla=WAWLA
+openblock:menu.options.gui.wawla_limit_reach=WAWLA Limit Reach
+openblock:menu.options.gui.wawla_identifier=WAWLA Identifier
+openblock:menu.options.gui.wawla_block=WAWLA Block Info
+openblock:menu.options.gui.wawla_entity=WAWLA Entity Info
+openblock:menu.options.gui.wawla_entity_health=WAWLA Entity Health
+openblock:menu.options.gui.wawla_entity_hand=WAWLA Entity Hand
 
 
 openblock:main.about.text=Glad that you test my software :)\nThis project is in a really early stage, don't use it on online servers!\nI am looking for contributors :) Please help me and make this usable

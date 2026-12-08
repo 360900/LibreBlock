@@ -64,10 +64,7 @@ interface KeyActionFilter {
     object Modifier : KeyActionFilter {
 
         override fun check(filter: KeyBindingFilterState, codes: Set<KeyCodes>, input: InputManager, name: ResourceLocation, state: KeyBindingState, code: KeyCodes, pressed: Boolean, time: ValueTimeMark) {
-            if (!pressed) {
-                filter.satisfied = false
-                return
-            }
+            if (!pressed) return // releasing any key of a combination ends it
             if (code in codes) return
             if (input.areKeysDown(codes)) return
 

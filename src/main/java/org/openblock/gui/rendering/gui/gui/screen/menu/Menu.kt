@@ -1,6 +1,6 @@
 /*
  * OpenBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -16,10 +16,14 @@ package org.openblock.gui.rendering.gui.gui.screen.menu
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.openblock.config.key.KeyCodes
+import org.openblock.data.language.IntegratedLanguage
+import org.openblock.data.language.LanguageUtil.i18n
 import org.openblock.gui.rendering.gui.GUIRenderer
 import org.openblock.gui.rendering.gui.elements.Element
+import org.openblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.openblock.gui.rendering.gui.gui.AbstractLayout
 import org.openblock.gui.rendering.gui.gui.screen.Screen
+import org.openblock.gui.rendering.gui.input.MouseCapturing
 import org.openblock.gui.rendering.gui.input.mouse.MouseActions
 import org.openblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.openblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -30,38 +34,54 @@ abstract class Menu(
     guiRenderer: GUIRenderer,
     val preferredElementWidth: Float = 150.0f,
 ) : Screen(guiRenderer), AbstractLayout<Element> {
-    private val elements: MutableList<Element> = mutableListOf()
+    private val rows: MutableList<List<Element>> = mutableListOf()
+    private val elements: List<Element> get() = rows.flatten()
 
     private var maxElementWidth = -1.0f
     private var totalHeight = -1.0f
 
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
+    private var focused: Element? = null
+    private var capturingElement: MouseCapturing? = null
+    private var capturingElementOffset: Vec2f = Vec2f.EMPTY
 
     override fun forceSilentApply() {
-        val elementWidth = maxOf(minOf(preferredElementWidth, size.x / 3), 0.0f)
+        val elementWidth = maxOf(minOf(preferredElementWidth, size.x - 2 * BUTTON_Y_MARGIN), 0.0f)
         var maxElementWidth = elementWidth
+        val lists = elements.filterIsInstance<ScrollListElement>()
+        if (lists.isNotEmpty()) {
+            val fixed = rows.filter { row -> row.none { it is ScrollListElement } }.sumOf { it.height.toDouble() }.toFloat() + (rows.size - 1) * BUTTON_Y_MARGIN + 2 * SCREEN_MARGIN
+            for (list in lists) list.fit((size.y - fixed) / lists.size)
+        }
 
         var totalHeight = 0.0f
-        for (element in elements) {
-            val currentElementSize = element.size
-            val elementSize = Vec2f(elementWidth, currentElementSize.y)
-            element.size = elementSize
-            maxElementWidth = maxOf(maxElementWidth, element.size.x) // width may not be changeable
-            totalHeight += currentElementSize.y
+        for (row in rows) {
+            val width = (elementWidth - (row.size - 1) * COLUMN_MARGIN) / row.size
+            var height = 0.0f
+            for (element in row) {
+                element.size = Vec2f(width, element.size.y)
+                height = maxOf(height, element.size.y)
+            }
+            maxElementWidth = maxOf(maxElementWidth, row.sumOf { it.size.x.toDouble() }.toFloat() + (row.size - 1) * COLUMN_MARGIN) // width may not be changeable
+            totalHeight += height
         }
         this.maxElementWidth = maxElementWidth
-        totalHeight += maxOf(0.0f, (elements.size - 1) * BUTTON_Y_MARGIN)
+        totalHeight += maxOf(0.0f, (rows.size - 1) * BUTTON_Y_MARGIN)
         this.totalHeight = totalHeight
         super.forceSilentApply()
         cacheUpToDate = false
     }
 
-    fun add(element: Element) {
-        element.parent = this
-        elements += element
+    /** Adds a row; several elements share it in equal columns */
+    fun add(vararg row: Element) {
+        for (element in row) element.parent = this
+        rows += row.toList()
         forceSilentApply()
     }
+
+    private val List<Element>.width get() = sumOf { it.size.x.toDouble() }.toFloat() + (size - 1) * COLUMN_MARGIN
+    private val List<Element>.height get() = maxOf { it.size.y }
 
     operator fun plusAssign(element: Element) = add(element)
 
@@ -70,9 +90,13 @@ abstract class Menu(
         super.forceRender(offset, consumer, options)
         val maxElementWidth = maxElementWidth
         val startOffset = MVec2f((size - Vec2f(maxElementWidth, totalHeight)) / 2)
-        for (element in elements) {
-            element.render(offset + startOffset + Vec2f((maxElementWidth - element.size.x) / 2, 0f), consumer, options)
-            startOffset.y += BUTTON_Y_MARGIN + element.size.y
+        for (row in rows) {
+            var x = (maxElementWidth - row.width) / 2
+            for (element in row) {
+                element.render(offset + startOffset + Vec2f(x, 0.0f), consumer, options)
+                x += element.size.x + COLUMN_MARGIN
+            }
+            startOffset.y += BUTTON_Y_MARGIN + row.height
         }
     }
 
@@ -82,6 +106,16 @@ abstract class Menu(
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        // Check if an element is capturing mouse
+        val capturing = capturingElement
+        if (capturing != null && capturing.isCapturingMouse) {
+            capturing.onMouseMoveOutside(position - capturingElementOffset)
+            return true
+        }
+        if (capturing != null && !capturing.isCapturingMouse) {
+            capturingElement = null
+        }
+        
         super<AbstractLayout>.onMouseMove(position, absolute)
         return true
     }
@@ -92,8 +126,26 @@ abstract class Menu(
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        val (element, delta) = getAt(position) ?: return true
+        val capturing = capturingElement
+        if (capturing != null && capturing.isCapturingMouse) {
+            if (capturing.onMouseActionOutside(position - capturingElementOffset, button, action)) {
+                if (!capturing.isCapturingMouse) {
+                    capturingElement = null
+                }
+                return true
+            }
+        }
+        
+        val (element, delta) = getAt(position) ?: run { if (action == MouseActions.PRESS) focused = null; return true }
+        if (action == MouseActions.PRESS) focused = element.takeIf { it.canFocus }
         element.onMouseAction(delta, button, action, count)
+        
+        // Track elements that start capturing mouse
+        if (element is MouseCapturing && element.isCapturingMouse) {
+            capturingElement = element
+            capturingElementOffset = Vec2f(position.x - delta.x, position.y - delta.y)
+        }
+        
         return true
     }
 
@@ -102,44 +154,22 @@ abstract class Menu(
     }
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-        var element: Element? = null
-        val delta = MVec2f(position)
-        val elementWidth = maxElementWidth
         val size = size
-        val xStart = (size.x - elementWidth) / 2
-        if (position.x < xStart || position.x >= xStart + elementWidth) {
-            return null
-        }
-        delta.x = position.x - xStart
-        // x matches
-        val yStart = (size.y - totalHeight) / 2
-        var yOffset = position.y - yStart
-        for (buttonEntry in elements) {
-            if (yOffset < 0) {
-                break
+        var y = position.y - (size.y - totalHeight) / 2
+        for (row in rows) {
+            if (y < 0) return null
+            if (y < row.height) {
+                var x = position.x - (size.x - row.width) / 2
+                for (element in row) {
+                    if (x < 0) return null
+                    if (x < element.size.x) return if (y < element.size.y) Pair(element, Vec2f(x, y)) else null
+                    x -= element.size.x + COLUMN_MARGIN
+                }
+                return null
             }
-            val buttonSize = buttonEntry.size
-            if (yOffset < buttonSize.y) {
-                element = buttonEntry
-                break
-            }
-            yOffset -= buttonSize.y
-            yOffset -= BUTTON_Y_MARGIN
+            y -= row.height + BUTTON_Y_MARGIN
         }
-        delta.y = yOffset
-
-        if (element == null) {
-            return null
-        }
-
-        val width = element.size.x
-        val halfWidthDelta = (elementWidth - width) / 2
-        delta.x -= halfWidthDelta
-        if (delta.x < 0 || delta.x >= width) {
-            return null
-        }
-
-        return Pair(element, delta.unsafe)
+        return null
     }
 
     override fun tick() {
@@ -177,15 +207,15 @@ abstract class Menu(
             activeElement?.onMouseLeave()
             element.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
             activeElement = element
+            focused = element
             return true // no passthrough the key to current active element
         }
-        activeElement?.onKey(key, type)
-
+        (focused ?: activeElement)?.onKey(key, type)
         return true
     }
 
     override fun onCharPress(char: Int): Boolean {
-        activeElement?.onCharPress(char)
+        (focused ?: activeElement)?.onCharPress(char)
         return true
     }
 
@@ -201,6 +231,7 @@ abstract class Menu(
         }
         activeElement?.onMouseLeave()
         activeElement = null
+        focused = null
     }
 
     override fun onOpen() {
@@ -220,5 +251,17 @@ abstract class Menu(
 
     private companion object {
         const val BUTTON_Y_MARGIN = 5.0f
+        const val COLUMN_MARGIN = 10.0f
+        const val SCREEN_MARGIN = 10.0f
+    }
+
+    @Deprecated("i18n")
+    protected fun translate(key: String): String {
+        return IntegratedLanguage.LANGUAGE.forceTranslate(key.i18n().translationKey).message
+    }
+
+    @Deprecated("i18n")
+    protected fun formatEnabled(key: String, enabled: Boolean): String {
+        return "${translate(key)}: ${if (enabled) "ON" else "OFF"}"
     }
 }
