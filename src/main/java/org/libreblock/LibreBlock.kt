@@ -68,6 +68,7 @@ import kotlin.system.exitProcess
 
 object LibreBlock {
     val GROUP_ID = catchAll { LibreBlock::class.java.packageName } ?: "org.libreblock"
+    const val APP_ID = "org.libreblock.LibreBlock" // desktop entry, flatpak, appstream
 
 
     private fun preBoot(args: Array<String>) {

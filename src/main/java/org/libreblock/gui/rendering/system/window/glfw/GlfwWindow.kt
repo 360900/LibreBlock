@@ -198,8 +198,9 @@ class GlfwWindow(
             }
 
             OSTypes.LINUX -> {
-                glfwWindowHintString(GLFW_X11_CLASS_NAME, LibreBlock.GROUP_ID)
-                glfwWindowHintString(GLFW_X11_INSTANCE_NAME, "LibreBlock")
+                glfwWindowHintString(GLFW_X11_CLASS_NAME, LibreBlock.APP_ID)
+                glfwWindowHintString(GLFW_X11_INSTANCE_NAME, "libreblock")
+                glfwWindowHintString(GLFW_WAYLAND_APP_ID, LibreBlock.APP_ID)
             }
 
             else -> {}
