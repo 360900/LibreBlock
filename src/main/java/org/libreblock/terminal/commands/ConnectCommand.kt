@@ -39,7 +39,7 @@ object ConnectCommand : Command {
                 if (version == null) {
                     stack.print.print("Pinging server to get version...")
                     val ping = StatusSession(address)
-                    ping::status.observe(this) { connect(stack.print, ping.connection!!.address, ping.serverVersion ?: throw IllegalArgumentException("Could not determinate server's version!"), account) }
+                    ping::status.observe(this) { if (it == null) return@observe; connect(stack.print, ping.connection!!.address, ping.serverVersion ?: throw IllegalArgumentException("Could not determinate server's version!"), account) }
                     ping::error.observe(this) { stack.print.print("Could not ping $address: $it") }
                     ping.ping()
                     return@add
