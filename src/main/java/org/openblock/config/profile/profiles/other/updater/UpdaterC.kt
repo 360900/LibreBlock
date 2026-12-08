@@ -45,7 +45,7 @@ class UpdaterC(profile: OtherProfile) {
      * - OS: Operating system (windows, linux, mac, ...)
      * - ARCH: architecture of the current build (x86, x64, arm64)
      */
-    var url by StringDelegate(profile, "https://minosoft.bixilon.de/api/v1/updates?version=\${VERSION}&channel=\${CHANNEL}&commit=\${COMMIT}&os=\${OS}&arch=\${ARCH}")
+    var url by StringDelegate(profile, "")
 
     /**
      * If the newest version matches this field, it won't be shown

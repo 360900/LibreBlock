@@ -48,7 +48,7 @@ jobs:
           key: openblock-assets
 
       - name: Build
-        run: './gradlew assemble "-Popenblock.updates=true"'
+        run: './gradlew assemble'
 
       - name: Unit test
         run: './gradlew test'
@@ -57,7 +57,7 @@ jobs:
         run: './gradlew integrationTest'
 
       - name: Package amd64
-        run: './gradlew fatJar "-Parchitecture=amd64" "-Popenblock.updates=true"'
+        run: './gradlew fatJar "-Parchitecture=amd64"'
 
       - name: Upload amd64 build
         uses: actions/upload-artifact@v4
@@ -66,7 +66,7 @@ jobs:
           path: build/libs/openblock-fat-*-amd64-*.jar
 
       - name: Package aarch64
-        run: './gradlew fatJar "-Parchitecture=aarch64" "-Popenblock.updates=true"'
+        run: './gradlew fatJar "-Parchitecture=aarch64"'
 
       - name: Upload aarch64 build
         uses: actions/upload-artifact@v4

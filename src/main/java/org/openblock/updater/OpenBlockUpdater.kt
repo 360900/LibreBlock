@@ -79,6 +79,7 @@ object OpenBlockUpdater {
 
 
     fun check(url: String, channel: String, error: Boolean): OpenBlockUpdate? {
+        if (url.isBlank()) return null
         val commit = OpenBlockProperties.git?.commit ?: ""
         val version = OpenBlockProperties.general.name
         val stable = OpenBlockProperties.general.stable

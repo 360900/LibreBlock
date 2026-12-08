@@ -32,7 +32,7 @@ object AboutCommand : Command {
 
         print("This software was mainly created by §eMoritz Zwerger§r (https://bixilon.de) and is licensed under the §eGPL3§r license.")
 
-        print("The source code is available under https://gitlab.bixilon.de/bixilon/minosoft.")
+        print("The source code is available under https://github.com/360900/OpenBlock.")
         print("Feel free to §econtribute§r, §efork§r and §esubmit§r a pull request!")
     }
 }

@@ -114,7 +114,7 @@ class MainErosController : JavaFXWindowController() {
         }
         helpIconFX.setOnMouseClicked {
             // ToDo: activity = ErosMainActivities.HELP
-            JavaFXUtil.HOST_SERVICES.showDocument("https://gitlab.bixilon.de/bixilon/minosoft/-/issues/")
+            JavaFXUtil.HOST_SERVICES.showDocument("https://github.com/360900/OpenBlock/issues")
         }
         aboutIconFX.setOnMouseClicked {
             activity = ErosMainActivities.ABOUT
