@@ -16,6 +16,6 @@ allprojects {
             "packaging/flatpak/sources/${project.name}-$arch.json"))
         downloadDirectory.set("offline-repository")
         onlyArches.set(arch)
-        excludeConfigurations.addAll("testCompileClasspath", "testRuntimeClasspath", "integrationTestCompileClasspath", "integrationTestRuntimeClasspath", "benchmarkCompileClasspath", "benchmarkRuntimeClasspath")
+        excludeConfigurations.addAll("testCompileClasspath", "testRuntimeClasspath", "integrationTestCompileClasspath", "integrationTestRuntimeClasspath", "benchmarkCompileClasspath", "benchmarkRuntimeClasspath", "parityTestCompileClasspath", "parityTestRuntimeClasspath")
     }
 }

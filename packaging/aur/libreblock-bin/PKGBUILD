@@ -6,7 +6,7 @@ pkgdesc="Free game client for Minecraft Java Edition servers (release build)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/360900/LibreBlock"
 license=('GPL-3.0-or-later')
-depends=('java-runtime>=21' 'libgl' 'gtk3' 'hicolor-icon-theme')
+depends=('java-runtime>=25' 'libgl' 'gtk3' 'hicolor-icon-theme')
 provides=("$_pkgname")
 conflicts=("$_pkgname")
 _release="$url/releases/download/v$pkgver"

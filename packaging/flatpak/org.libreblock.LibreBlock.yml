@@ -2,7 +2,7 @@ id: org.libreblock.LibreBlock
 runtime: org.gnome.Platform # gtk for the javafx launcher
 runtime-version: '51'
 sdk: org.gnome.Sdk
-sdk-extensions: [ org.freedesktop.Sdk.Extension.openjdk21 ]
+sdk-extensions: [ org.freedesktop.Sdk.Extension.openjdk25 ]
 command: libreblock
 finish-args:
   - --share=network
@@ -14,9 +14,9 @@ modules:
   - name: libreblock
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/openjdk21/bin
+      append-path: /usr/lib/sdk/openjdk25/bin
       env:
-        JAVA_HOME: /usr/lib/sdk/openjdk21/jvm/openjdk-21
+        JAVA_HOME: /usr/lib/sdk/openjdk25/jvm/openjdk-25
         GRADLE_USER_HOME: /run/build/libreblock/gradle-home
     build-commands:
       - gradle-dist/bin/gradle --offline --no-daemon --console=plain -I packaging/flatpak/offline.init.gradle.kts runtimeImage
@@ -31,8 +31,8 @@ modules:
         url: https://github.com/360900/LibreBlock.git
         branch: master
       - type: archive
-        url: https://services.gradle.org/distributions/gradle-8.14.5-bin.zip
-        sha256: 6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854
+        url: https://services.gradle.org/distributions/gradle-9.9.3-bin.zip
+        sha256: 4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b
         dest: gradle-dist
       - sources/libreblock-x86_64.json
       - sources/libreblock-aarch64.json

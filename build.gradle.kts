@@ -59,6 +59,8 @@ fun getProperty(name: String): String {
     return value.toString()
 }
 
+val JAVA_VERSION = 25 // 26.4's data generator runs on it too
+
 group = "org.libreblock"
 version = "0.1-pre"
 var stable = false
@@ -70,10 +72,10 @@ val nettyVersion = getProperty("netty.version")
 val jacksonVersion = getProperty("jackson.version")
 val kutilVersion = getProperty("kutil.version")
 
-val updates = properties["libreblock.updates"]?.toBoolean() ?: false
+val updates = findProperty("libreblock.updates")?.toBoolean() ?: false
 
-val os = properties["platform"]?.let { OSTypes[it] } ?: PlatformInfo.OS
-val architecture = properties["architecture"]?.let { Architectures[it] } ?: PlatformInfo.ARCHITECTURE
+val os = findProperty("platform")?.let { OSTypes[it] } ?: PlatformInfo.OS
+val architecture = findProperty("architecture")?.let { Architectures[it] } ?: PlatformInfo.ARCHITECTURE
 
 logger.info("Building for ${os.name.lowercase()}, ${architecture.name.lowercase()}")
 
@@ -92,7 +94,7 @@ enum class Rendering {
     ;
 }
 
-val renderings = properties["rendering"]?.let { it.toString().split(",", ";").map { Rendering.valueOf(it.lowercase()) }.toSet() } ?: Rendering.values().toSet()
+val renderings = findProperty("rendering")?.let { it.toString().split(",", ";").map { Rendering.valueOf(it.lowercase()) }.toSet() } ?: Rendering.values().toSet()
 logger.info("Render system backends: $renderings")
 
 var lwjglNatives = ""
@@ -174,7 +176,7 @@ when (os) {
 
 testing {
     suites {
-        val test by getting(JvmTestSuite::class) {
+        named<JvmTestSuite>("test") {
             useJUnitJupiter("5.14.4")
 
             dependencies {
@@ -213,7 +215,7 @@ testing {
         }
 
 
-        val integrationTest by registering(JvmTestSuite::class) {
+        register<JvmTestSuite>("integrationTest") {
             useTestNG("7.12.0")
 
             dependencies {
@@ -272,7 +274,7 @@ testing {
                 }
             }
         }
-        val benchmark by registering(JvmTestSuite::class) {
+        register<JvmTestSuite>("benchmark") {
             useTestNG("7.7.1")
 
             dependencies {
@@ -311,7 +313,7 @@ testing {
                 }
             }
         }
-        val parityTest by registering(JvmTestSuite::class) { // needs network and a vanilla server, not part of check
+        register<JvmTestSuite>("parityTest") { // needs network and a vanilla server, not part of check
             useTestNG("7.12.0")
 
             dependencies {
@@ -351,27 +353,27 @@ testing {
 fun DependencyHandler.javafx(name: String) {
     if (javafxNatives == "") {
         logger.error("JavaFX does not have natives for windows. You must use a JRE that bundles these or disable eros.")
-        compileOnly("org.openjfx", "javafx-$name", javafxVersion, classifier = "win") {
+        compileOnly("org.openjfx:javafx-$name:$javafxVersion:win") {
             version { strictly(javafxVersion) }
         }
     } else {
-        implementation("org.openjfx", "javafx-$name", javafxVersion, classifier = javafxNatives) {
+        implementation("org.openjfx:javafx-$name:$javafxVersion:$javafxNatives") {
             version { strictly(javafxVersion) }
         }
     }
 }
 
 fun DependencyHandler.ikonli(name: String) {
-    implementation("org.kordamp.ikonli", "ikonli-$name", ikonliVersion)
+    implementation("org.kordamp.ikonli:ikonli-$name:$ikonliVersion")
 }
 
 fun DependencyHandler.jacksonCore(name: String) {
-    implementation("com.fasterxml.jackson.core", "jackson-$name", jacksonVersion)
+    implementation("com.fasterxml.jackson.core:jackson-$name:$jacksonVersion")
 }
 
 
 fun DependencyHandler.jackson(group: String, name: String) {
-    implementation("com.fasterxml.jackson.$group", "jackson-$group-$name", jacksonVersion)
+    implementation("com.fasterxml.jackson.$group:jackson-$group-$name:$jacksonVersion")
 }
 
 fun JvmComponentDependencies.jacksonCore(name: String) {
@@ -387,7 +389,7 @@ fun JvmComponentDependencies.netty(name: String) {
 }
 
 fun DependencyHandler.netty(name: String) {
-    implementation("io.netty", "netty-$name", nettyVersion)
+    implementation("io.netty:netty-$name:$nettyVersion")
 }
 
 fun DependencyHandler.lwjgl(name: String? = null, classpath: Boolean = true) {
@@ -396,26 +398,26 @@ fun DependencyHandler.lwjgl(name: String? = null, classpath: Boolean = true) {
         artifactId += "-$name"
     }
     if (classpath) {
-        implementation("org.lwjgl", artifactId, lwjglVersion)
-        runtimeOnly("org.lwjgl", artifactId, lwjglVersion, classifier = "natives-$lwjglNatives")
+        implementation("org.lwjgl:$artifactId:$lwjglVersion")
+        runtimeOnly("org.lwjgl:$artifactId:$lwjglVersion:natives-$lwjglNatives")
     } else {
-        compileOnly("org.lwjgl", artifactId, lwjglVersion)
+        compileOnly("org.lwjgl:$artifactId:$lwjglVersion")
     }
 }
 
 dependencies {
-    implementation("org.slf4j", "slf4j-api", "2.0.18")
-    implementation("dnsjava", "dnsjava", "3.6.5")
-    implementation("com.github.ajalt.clikt", "clikt", "5.1.0")
-    implementation("org.jline", "jline", "4.1.3")
-    implementation("org.l33tlabs.twl", "pngdecoder", "1.0")
-    implementation("com.github.oshi", "oshi-core", "7.2.1")
-    implementation("com.github.luben", "zstd-jni", "1.5.7-10", classifier = zstdNatives)
-    implementation("org.kamranzafar", "jtar", "2.3")
-    implementation("it.unimi.dsi", "fastutil-core", "8.5.18")
-    implementation("org.xeustechnologies", "jcl-core", "2.8")
+    implementation("org.slf4j:slf4j-api:2.0.18")
+    implementation("dnsjava:dnsjava:3.6.5")
+    implementation("com.github.ajalt.clikt:clikt:5.1.0")
+    implementation("org.jline:jline:4.1.3")
+    implementation("org.l33tlabs.twl:pngdecoder:1.0")
+    implementation("com.github.oshi:oshi-core:7.2.1")
+    implementation("com.github.luben:zstd-jni:1.5.7-10:$zstdNatives")
+    implementation("org.kamranzafar:jtar:2.3")
+    implementation("it.unimi.dsi:fastutil-core:8.5.18")
+    implementation("org.xeustechnologies:jcl-core:2.8")
 
-    compileOnly("org.jspecify", "jspecify", "1.0.0")
+    compileOnly("org.jspecify:jspecify:1.0.0")
 
 
     // ikonli
@@ -430,10 +432,10 @@ dependencies {
 
 
     // de.bixilon
-    implementation("de.bixilon", "kutil", kutilVersion)
-    implementation("de.bixilon", "jiibles", "1.2")
-    implementation("de.bixilon", "mbf-kotlin", "1.0.3") { exclude("com.github.luben", "zstd-jni") }
-    implementation("de.bixilon.javafx", "javafx-svg", "0.3.1") { exclude("org.openjfx", "javafx-controls") } // TODO: remove this, it is really large
+    implementation("de.bixilon:kutil:$kutilVersion")
+    implementation("de.bixilon:jiibles:1.2")
+    implementation("de.bixilon:mbf-kotlin:1.0.3") { exclude("com.github.luben", "zstd-jni") }
+    implementation("de.bixilon.javafx:javafx-svg:0.3.1") { exclude("org.openjfx", "javafx-controls") } // TODO: remove this, it is really large
 
     // netty
     netty("buffer")
@@ -462,9 +464,9 @@ dependencies {
             Architectures.ARM, Architectures.AARCH64 -> "aarch_64"
             else -> throw IllegalArgumentException("Can not determinate netty natives for $architecture")
         }
-        implementation("io.netty", "netty-transport-native-epoll", nettyVersion, classifier = "linux-$nettyNatives")
+        implementation("io.netty:netty-transport-native-epoll:$nettyVersion:linux-$nettyNatives")
     } else {
-        compileOnly("io.netty", "netty-transport-native-epoll", nettyVersion)
+        compileOnly("io.netty:netty-transport-native-epoll:$nettyVersion")
     }
 
     // javafx
@@ -505,16 +507,13 @@ val hasGit by lazy { project.rootDir.resolve(".git").exists() }
 fun executeGit(vararg args: String): String? {
     if (!hasGit) return null
 
-    val process = ProcessBuilder()
-        .command(*(arrayOf("git") + args))
-        .directory(project.rootDir)
-        .redirectOutput(ProcessBuilder.Redirect.PIPE)
-        .redirectError(ProcessBuilder.Redirect.DISCARD)
-        .start()
-    val output = process.inputStream.readAsString() // drain before waitFor, a full pipe blocks git
-    if (process.waitFor() != 0) return null
-
-    return output
+    val output = providers.exec {
+        commandLine("git", *args)
+        workingDir = project.rootDir
+        isIgnoreExitValue = true
+    }
+    if (output.result.get().exitValue != 0) return null
+    return output.standardOutput.asText.get()
         .trimWhitespaces()
         .trim { it == '\n' || it == '\r' }
         .removeMultipleWhitespaces()
@@ -555,6 +554,8 @@ loadGit()
 
 val versionJsonTask = tasks.register("versionJson") {
     outputs.upToDateWhen { false }
+    val version = project.version
+    val output = layout.buildDirectory.file("resources/main/assets/libreblock/version.json")
 
     doFirst {
         fun generateGit(git: GitStatus): Map<String, Any> {
@@ -568,15 +569,14 @@ val versionJsonTask = tasks.register("versionJson") {
 
         val versionInfo: MutableMap<String, Any> = mutableMapOf(
             "general" to mutableMapOf(
-                "name" to project.version,
+                "name" to version,
                 "date" to Instant.now().toEpochMilli() / 1000,
                 "stable" to stable,
                 "updates" to updates,
             )
         )
         git?.let { versionInfo["git"] = generateGit(it) }
-        val file = project.layout.buildDirectory.get().asFile.resolve("resources/main/assets/libreblock/version.json")
-        file.writeText(groovy.json.JsonOutput.toJson(versionInfo))
+        output.get().asFile.writeText(groovy.json.JsonOutput.toJson(versionInfo))
     }
 }
 
@@ -585,14 +585,9 @@ tasks.getByName("processResources") {
     // ToDo: verify and minify jsons
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
-}
-
 kotlin {
+    jvmToolchain(JAVA_VERSION)
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_11)
         languageVersion.set(KotlinVersion.KOTLIN_2_4)
         freeCompilerArgs.add("-Xskip-prerelease-check")
         freeCompilerArgs.add("-Xallow-unstable-dependencies")
@@ -711,7 +706,7 @@ val jlinkRuntime = tasks.register<Exec>("jlinkRuntime") {
     val output = layout.buildDirectory.dir("runtime").get().asFile
     outputs.dir(output)
     doFirst { output.deleteRecursively() }
-    executable = File(System.getProperty("java.home"), "bin/jlink").path
+    executable = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(JAVA_VERSION) }.get().metadata.installationPath.file("bin/jlink").asFile.path
     args("--add-modules", JLINK_MODULES.joinToString(","), "--strip-debug", "--no-man-pages", "--no-header-files", "--compress", "zip-6", "--output", output.path)
 }
 
