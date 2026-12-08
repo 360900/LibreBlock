@@ -25,9 +25,13 @@ class Version(
     val versionId: Int,
     val protocolId: Int,
     val type: VersionTypes,
-    val s2c: PacketMapping,
-    val c2s: PacketMapping,
+    private val packets: Lazy<Pair<PacketMapping, PacketMapping>>,
 ) {
+    val s2c get() = packets.value.first
+    val c2s get() = packets.value.second
+
+    constructor(name: String, versionId: Int, protocolId: Int, type: VersionTypes, s2c: PacketMapping, c2s: PacketMapping) : this(name, versionId, protocolId, type, lazyOf(s2c to c2s))
+
     val sortingId: Int = if (versionId == -1) Int.MAX_VALUE else versionId
 
 

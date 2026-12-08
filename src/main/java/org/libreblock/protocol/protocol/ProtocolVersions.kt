@@ -13,5 +13,6 @@
 package org.libreblock.protocol.protocol
 
 object ProtocolVersions {
+    const val V_26_4 = 932
     const val V_1_20_4 = 931
 }
