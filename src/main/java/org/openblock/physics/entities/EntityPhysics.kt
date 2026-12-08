@@ -96,7 +96,13 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         updatePositionInfo() // TODO: this kills performance, it is not needed most if the times. Only if the world changes
     }
 
+    var walkDistance = 0.0f
+        private set
+    var walkDistance0 = 0.0f
+        private set
+
     override fun tick() {
+        walkDistance0 = walkDistance
         submersion.tick()
     }
 
@@ -175,6 +181,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         // TODO: prevent moving into unloaded chunks
 
         forceMove(collisionMovement.unsafe)
+        if (entity.attachment.vehicle == null) walkDistance += collisionMovement.xz.length().toFloat() * 0.6f
         val vertical = updateCollision(adjusted.unsafe, collisionMovement.unsafe)
 
         handleFalling(collisionMovement.y, vertical)

@@ -15,46 +15,67 @@ package org.openblock.gui.rendering.camera.shaking
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
-import de.bixilon.kutil.avg._float.FloatAverage
+import de.bixilon.kutil.math.Trigonometry.cos
 import de.bixilon.kutil.math.Trigonometry.sin
+import de.bixilon.kutil.math.interpolation.FloatInterpolation.interpolateLinear
+import de.bixilon.kutil.math.simple.FloatMath.clamp
+import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.openblock.config.profile.profiles.rendering.camera.shaking.ShakingC
+import org.openblock.data.entities.entities.LivingEntity
 import org.openblock.gui.rendering.camera.Camera
-import org.openblock.gui.rendering.renderer.drawable.Drawable
-import org.openblock.protocol.network.session.play.tick.Ticks.Companion.ticks
+import org.openblock.physics.entities.living.player.PlayerPhysics
+import org.openblock.protocol.network.session.play.tick.TickUtil
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.time.TimeSource
 
+/** Vanilla view bobbing and hurt tilt */
 class CameraShaking(
     private val camera: Camera,
     private val profile: ShakingC,
-) : Drawable {
-    private var rotation = 0.0f
-    private var strength = FloatAverage(5.ticks.duration, 1.0f)
-    private val speed = FloatAverage(5.ticks.duration, 0.0f)
+) {
+    var transform: Mat4f? = null
+        private set
+    val isEmpty: Boolean get() = transform == null
 
-    val isEmpty: Boolean get() = rotation == 0.0f
-
-    override fun draw() {
-        this.strength += 1.0f
-        val strength = this.strength.avg * profile.amplifier // strength affects how far it goes
-
-        val physics = camera.context.session.camera.entity.physics
-        val velocity = physics.velocity.xz.length2().toFloat() // velocity affects how quick it goes
-        if (velocity > 0.003 && physics.onGround) {
-            this.speed += velocity
-        } else {
-            this.speed += 0.0f // TODO: remove this, kutil 1.21
+    fun draw() {
+        val entity = camera.context.session.camera.entity
+        if (!profile.enabled) {
+            transform = null
+            return
         }
-        val time = (System.currentTimeMillis() % 100L).toFloat() / 100.0f
-
-        this.rotation = sin(time * minOf(this.speed.avg, 0.5f) / 3.0f) * strength * 0.03f
+        val delta = ((TimeSource.Monotonic.markNow() - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().clamp(0.0f, 1.0f)
+        val matrix = MMat4f()
+        var shaking = false
+        if (profile.damage && entity is LivingEntity) shaking = matrix.hurt(entity, delta)
+        val physics = entity.physics
+        if (profile.walking && physics is PlayerPhysics<*>) shaking = matrix.bob(physics, delta) || shaking
+        transform = if (shaking) matrix.unsafe else null
     }
 
-    fun onDamage() {
-        strength += 1000.0f
-        speed += 0.05f
+    private fun MMat4f.hurt(entity: LivingEntity, delta: Float): Boolean {
+        var shaking = false
+        if (entity.health <= 0.0) {
+            rotateZAssign((40.0f - 8000.0f / (minOf(entity.deathTime + delta, 20.0f) + 200.0f)).rad)
+            shaking = true
+        }
+        var progress = entity.hurtTime - delta
+        if (progress < 0.0f) return shaking
+        progress /= LivingEntity.HURT_DURATION
+        val tilt = sin(progress * progress * progress * progress * PI.toFloat()) * 14.0f * profile.amplifier
+        rotateYAssign(-entity.hurtDirection.rad)
+        rotateZAssign(-tilt.rad)
+        rotateYAssign(entity.hurtDirection.rad)
+        return true
     }
 
-    fun transform(): Mat4f? {
-        if (rotation == 0.0f) return null
-        return MMat4f().apply { rotateZAssign(rotation) }.unsafe
+    private fun MMat4f.bob(physics: PlayerPhysics<*>, delta: Float): Boolean {
+        val bob = interpolateLinear(delta, physics.bob0, physics.bob) * profile.amplifier
+        if (bob == 0.0f) return false
+        val walked = -(physics.walkDistance + (physics.walkDistance - physics.walkDistance0) * delta) * PI.toFloat()
+        translateAssign(sin(walked) * bob * 0.5f, -abs(cos(walked) * bob), 0.0f)
+        rotateZAssign((sin(walked) * bob * 3.0f).rad)
+        rotateXAssign((abs(cos(walked - 0.2f) * bob) * 5.0f).rad)
+        return true
     }
 }

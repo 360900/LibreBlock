@@ -13,6 +13,8 @@
 
 package org.openblock.protocol.packets.s2c.play.entity
 
+import de.bixilon.kutil.cast.CastUtil.nullCast
+import org.openblock.data.entities.entities.LivingEntity
 import org.openblock.protocol.network.session.play.PlaySession
 import org.openblock.protocol.packets.s2c.PlayS2CPacket
 import org.openblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -26,7 +28,7 @@ class DamageTiltS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
 
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId] ?: return
+        session.world.entities[entityId]?.nullCast<LivingEntity>()?.animateHurt(yaw)
     }
 
     override fun log(reducedLog: Boolean) {

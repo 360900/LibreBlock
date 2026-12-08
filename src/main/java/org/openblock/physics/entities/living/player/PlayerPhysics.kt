@@ -47,8 +47,20 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
         get() = entity.attributes[MinecraftAttributes.MOVEMENT_SPEED].toFloat()
         set(_) = Unit
 
+    var bob = 0.0f
+        private set
+    var bob0 = 0.0f
+        private set
+
+    private fun tickBob() {
+        bob0 = bob
+        val target = if (onGround && entity.attachment.vehicle == null && entity.health > 0.0 && !entity.isSwimming) minOf(0.1f, velocity.xz.length().toFloat()) else 0.0f
+        bob += (target - bob) * 0.4f
+    }
+
     override fun tickMovement() {
         super.tickMovement()
+        tickBob()
         this.airSpeed = 0.02f
         if (entity.isSprinting) {
             airSpeed += 0.006f

@@ -57,6 +57,7 @@ class MatrixHandler(
         }
 
     private var invalid = false
+    private var shaken = false
 
     var viewMatrix = Mat4f()
         private set
@@ -83,7 +84,7 @@ class MatrixHandler(
     private fun updateViewMatrix(position: Vec3f, front: Vec3f) {
         val matrix = MMat4f()
         if (camera.view.view.shaking) {
-            shaking.transform()?.let { matrix *= it }
+            shaking.transform?.let { matrix *= it }
         }
         matrix *= CameraUtil.lookAt(position, position + front, CAMERA_UP_VEC3)
 
@@ -120,10 +121,11 @@ class MatrixHandler(
         context.camera.offset.draw()
         val matrixPosition = Vec3f(eyePosition - context.camera.offset.offset)
         val front = view.front
-        if (!invalid && matrixPosition == this.matrixPosition && front == this.front && fov == previousFOV && shaking.isEmpty) {
+        if (!invalid && matrixPosition == this.matrixPosition && front == this.front && fov == previousFOV && shaking.isEmpty && !shaken) {
             return
         }
         this.matrixPosition = matrixPosition
+        shaken = !shaking.isEmpty
         this.front = front
         val cameraBlockPosition = eyePosition.blockPosition
         calculateProjectionMatrix(fov)
