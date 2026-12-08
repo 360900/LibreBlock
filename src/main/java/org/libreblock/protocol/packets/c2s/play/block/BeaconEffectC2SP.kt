@@ -28,12 +28,8 @@ class BeaconEffectC2SP(
     constructor(session: PlaySession, primaryEffect: StatusEffectType, secondaryEffect: StatusEffectType) : this(session.registries.statusEffect.getId(primaryEffect), session.registries.statusEffect.getId(secondaryEffect))
 
     override fun write(buffer: PlayOutByteBuffer) {
-        if (primaryEffect != null) {
-            buffer.writeVarInt(primaryEffect)
-        }
-        if (secondaryEffect != null) {
-            buffer.writeVarInt(secondaryEffect)
-        }
+        buffer.writeOptional(primaryEffect) { buffer.writeVarInt(it) }
+        buffer.writeOptional(secondaryEffect) { buffer.writeVarInt(it) }
     }
 
     override fun log(reducedLog: Boolean) {
