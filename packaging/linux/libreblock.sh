@@ -1,3 +1,4 @@
 #!/bin/sh
-# runs the bundled runtime of the distro package
-JAVA_HOME=/usr/lib/libreblock/runtime exec /usr/lib/libreblock/bin/libreblock "$@"
+# <prefix>/bin/libreblock: runs <prefix>/lib/libreblock with its bundled runtime
+lib=$(dirname "$(readlink -f "$0")")/../lib/libreblock
+JAVA_HOME=$lib/runtime exec "$lib/bin/libreblock" "$@"
