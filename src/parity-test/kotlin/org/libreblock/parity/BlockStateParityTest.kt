@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2026 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -17,6 +17,7 @@ import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.parity.ParityUtil.VERSION
 import org.libreblock.parity.ParityUtil.format
 import org.libreblock.parity.ParityUtil.vanillaProperties
@@ -29,12 +30,12 @@ import org.testng.annotations.Test
  * Values are compared by meaning: a vanilla value matches the client value it parses to.
  */
 class BlockStateParityTest {
-    private lateinit var vanilla: Map<String, DataReports.Block>
+    private lateinit var vanilla: Map<String, VanillaData.Block>
     private lateinit var registries: Registries
 
     @BeforeClass
     fun setup() {
-        vanilla = DataReports(VanillaVersion(VERSION)).blocks
+        vanilla = ParityUtil.release().data.blocks
         registries = ParityClient.version(VERSION).load(ResourcesProfile(), SimpleLatch(0))
     }
 
@@ -82,7 +83,7 @@ class BlockStateParityTest {
     }
 
     /** Runs [check] for every vanilla block the client has, missing ones are reported by `every vanilla block exists`. */
-    private fun assertBlocks(what: String, check: (id: String, vanilla: DataReports.Block, block: Block) -> List<String>) {
+    private fun assertBlocks(what: String, check: (id: String, vanilla: VanillaData.Block, block: Block) -> List<String>) {
         assertNone(what, vanilla.flatMap { (id, block) -> registries.block[id]?.takeIf { it.identifier.toString() == id }?.let { check(id, block, it) } ?: emptyList() })
     }
 

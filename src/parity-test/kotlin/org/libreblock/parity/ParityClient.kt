@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2026 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -15,6 +15,9 @@ package org.libreblock.parity
 
 import de.bixilon.kutil.concurrent.worker.tree.TaskTreeBuilder
 import de.bixilon.kutil.concurrent.worker.tree.TreeWorker
+import de.bixilon.kutil.file.PathUtil.div
+import java.nio.file.Files
+import java.nio.file.Path
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.minecraft.index.IndexAssetsType
 import org.libreblock.config.profile.ProfileOptions
@@ -40,8 +43,6 @@ import org.libreblock.util.KUtil
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogOptions
-import java.nio.file.Files
-import java.nio.file.Path
 
 /** Headless LibreBlock session (no eros, no rendering) connected to [server] with an offline account. */
 class ParityClient(server: VanillaServer, val version: Version = version(server.version.name), name: String = "Parity") : AutoCloseable {
@@ -77,7 +78,7 @@ class ParityClient(server: VanillaServer, val version: Version = version(server.
             val home = Path.of(System.getProperty("libreblock.parity.home") ?: Files.createTempDirectory("libreblock-parity-").toString())
             LogOptions.async = false
             RunConfiguration.APPLICATION_NAME = "LibreBlock Parity Test"
-            RunConfiguration.home = VanillaVersion.CACHE.resolve("client") // runtime downloads, kept outside the repo
+            RunConfiguration.home = ParityUtil.CACHE / "client"
             ProfileOptions.path = home.resolve("config")
             ProfileOptions.hotReloading = false
             ErosOptions.disabled = true

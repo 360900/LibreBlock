@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2026 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,6 +13,7 @@
 
 package org.libreblock.parity
 
+import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.parity.ParityUtil.VERSION
 import org.libreblock.parity.ParityUtil.await
@@ -26,13 +27,13 @@ import org.testng.annotations.Test
 class WorldSyncParityTest {
     private lateinit var server: VanillaServer
     private lateinit var client: ParityClient
-    private lateinit var blocks: Map<String, DataReports.Block>
+    private lateinit var blocks: Map<String, VanillaData.Block>
 
     @BeforeClass
     fun setup() {
-        val version = VanillaVersion(VERSION)
-        blocks = DataReports(version).blocks
-        server = VanillaServer(version)
+        val release = ParityUtil.release()
+        blocks = release.data.blocks
+        server = VanillaServer(release)
         client = ParityClient(server)
         await(TIMEOUT, { "Chunk ${POSITION.chunkPosition} not loaded" }) { client.world.chunks[POSITION.chunkPosition] != null }
     }

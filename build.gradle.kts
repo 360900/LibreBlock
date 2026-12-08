@@ -328,7 +328,6 @@ testing {
                         maxHeapSize = "2G"
                         outputs.upToDateWhen { false }
                         systemProperty("libreblock.parity.home", layout.buildDirectory.dir("parity-home").get().asFile.path)
-                        providers.systemProperty("libreblock.parity.java").orNull?.let { systemProperty("libreblock.parity.java", it) }
                         filter {
                             isFailOnNoMatchingTests = true
                         }

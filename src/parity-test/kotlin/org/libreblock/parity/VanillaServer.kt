@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2026 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,8 +13,6 @@
 
 package org.libreblock.parity
 
-import org.libreblock.parity.ParityUtil.await
-import org.libreblock.parity.ParityUtil.deleteRecursively
 import java.io.IOException
 import java.net.ServerSocket
 import java.nio.file.Files
@@ -22,9 +20,12 @@ import java.nio.file.Path
 import java.util.*
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import org.libreblock.data.vanilla.VanillaRelease
+import org.libreblock.parity.ParityUtil.await
+import org.libreblock.parity.ParityUtil.deleteRecursively
 
 /** Vanilla server in a fresh temp dir: offline, flat, fixed seed, RCON on a free port. */
-class VanillaServer(val version: VanillaVersion) : AutoCloseable {
+class VanillaServer(val version: VanillaRelease) : AutoCloseable {
     val dir: Path = Files.createTempDirectory("libreblock-parity-server-")
     val host = "127.0.0.1"
     val port = freePort()
@@ -57,7 +58,7 @@ class VanillaServer(val version: VanillaVersion) : AutoCloseable {
         )
         Files.writeString(dir.resolve("server.properties"), properties.entries.joinToString("\n", postfix = "\n") { "${it.key}=${it.value}" })
 
-        process = ProcessBuilder(version.java, "-Xmx1G", "-jar", version.jar.toString(), "nogui").directory(dir.toFile()).redirectErrorStream(true).start()
+        process = ProcessBuilder(version.java, "-Xmx1G", "-jar", version.server.toString(), "nogui").directory(dir.toFile()).redirectErrorStream(true).start()
         thread(isDaemon = true, name = "vanilla ${version.name}") {
             process.inputStream.bufferedReader().forEachLine { line ->
                 synchronized(log) { log += line; if (log.size > 100) log.removeFirst() }
