@@ -84,8 +84,39 @@ jobs:
           name: linux-${{ matrix.arch }}
           path: dist/
 
+  flatpak:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            name: amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            name: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build this checkout
+        run: |
+          git config --global --add safe.directory "$PWD"
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          sed -e 's#^      - type: git$#      - type: dir#' -e 's#^        url: https://github.com/360900/LibreBlock.git$#        path: ../..\n        skip: [ .flatpak-builder, flatpak_app, repo ]#' -e '/^        branch: master$/d' packaging/flatpak/org.libreblock.LibreBlock.yml > packaging/flatpak/checkout.yml
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: libreblock-linux-${{ matrix.name }}-${{ env.VERSION }}.flatpak
+          manifest-path: packaging/flatpak/checkout.yml
+          arch: ${{ matrix.arch }}
+
   release:
-    needs: [ jars, linux-packages ]
+    needs: [ jars, linux-packages, flatpak ]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
