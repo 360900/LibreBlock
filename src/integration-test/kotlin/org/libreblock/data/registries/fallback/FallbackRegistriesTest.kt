@@ -14,7 +14,7 @@
 package org.libreblock.data.registries.fallback
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.protocol.versions.Versions
+import org.libreblock.test.IT
 import org.testng.AssertJUnit.assertEquals
 import org.testng.annotations.Test
 
@@ -22,7 +22,7 @@ import org.testng.annotations.Test
 class FallbackRegistriesTest {
 
     fun `get first container type`() {
-        val registry = FallbackRegistries.CONTAINER_TYPE.forVersion(Versions.getById(1)!!)
+        val registry = FallbackRegistries.CONTAINER_TYPE.forVersion(IT.VERSION)
         val type = registry[0]
 
         assertEquals(type.identifier, minecraft("chest"))

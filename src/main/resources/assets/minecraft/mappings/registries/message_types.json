@@ -1,11 +1,13 @@
 {
-  "0": {
+  "931": {
     "minecraft:chat": {
       "id": 0,
       "position": "chat",
       "chat": {
         "translation_key": "%s",
-        "parameters": ["content"]
+        "parameters": [
+          "content"
+        ]
       }
     },
     "minecraft:system": {
@@ -13,7 +15,9 @@
       "position": "system",
       "chat": {
         "translation_key": "%s",
-        "parameters": ["content"]
+        "parameters": [
+          "content"
+        ]
       }
     },
     "minecraft:game": {
@@ -21,7 +25,9 @@
       "position": "hotbar",
       "chat": {
         "translation_key": "%s",
-        "parameters": ["content"]
+        "parameters": [
+          "content"
+        ]
       }
     }
   }

@@ -36,7 +36,7 @@ class PacketEncoderTest {
 
     private fun PlayC2SPacket.encode(): ByteArray {
         val connection = NetworkConnection(ServerAddress("test"), false)
-        val session = createSession(version = "1.20.3-pre1")
+        val session = createSession(version = "1.20.4")
         session::connection.forceSet(connection)
         val client = NettyClient(connection, session)
         connection.state = ProtocolStates.PLAY

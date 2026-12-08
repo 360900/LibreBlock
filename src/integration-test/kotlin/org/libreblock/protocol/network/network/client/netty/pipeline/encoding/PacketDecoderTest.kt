@@ -32,7 +32,7 @@ class PacketDecoderTest {
 
     private fun ArbitraryByteArray.decode(): QueuedS2CP<PongS2CP> {
         val connection = NetworkConnection(ServerAddress("test"), false)
-        val session = createSession(version = "1.20.3-pre1")
+        val session = createSession(version = "1.20.4")
         session::connection.forceSet(connection)
         val client = NettyClient(connection, session)
         connection.state = ProtocolStates.PLAY

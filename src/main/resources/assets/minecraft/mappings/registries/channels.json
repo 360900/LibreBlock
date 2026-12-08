@@ -1,19 +1,5 @@
 {
-  "0": {
-    "minecraft:brand": {
-      "name": "MC|Brand"
-    },
-    "minecraft:stop_sound": {
-      "name": "MC|StopSound"
-    },
-    "minecraft:register": {
-      "name": "REGISTER"
-    },
-    "minecraft:unregister": {
-      "name": "UNREGISTER"
-    }
-  },
-  "385": {
+  "931": {
     "minecraft:brand": {
       "name": "minecraft:brand"
     },
