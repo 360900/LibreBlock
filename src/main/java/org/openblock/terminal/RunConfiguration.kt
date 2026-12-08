@@ -22,11 +22,13 @@ object RunConfiguration {
     val X_START_ON_FIRST_THREAD_SET = System.getenv("JAVA_STARTED_ON_FIRST_THREAD_${ProcessHandle.current().pid()}") == "1"
     var APPLICATION_NAME = "OpenBlock"
 
-    var home = run {
-        val user = System.getProperty("user.home")?.let { Path.of(it) } ?: throw IllegalStateException("Can not get user home!")
+    val user = System.getProperty("user.home")?.let { Path.of(it) } ?: throw IllegalStateException("Can not get user home!")
 
+    fun xdg(variable: String, fallback: String): Path = System.getenv(variable)?.takeIf { it.isNotBlank() }?.let { Path.of(it) } ?: (user / fallback)
+
+    var home = run {
+        if (PlatformInfo.OS == OSTypes.LINUX) return@run xdg("XDG_DATA_HOME", ".local/share") / "openblock"
         return@run user / when (PlatformInfo.OS) {
-            OSTypes.LINUX -> ".local/share/openblock"
             OSTypes.WINDOWS -> "AppData/Roaming/OpenBlock"
             OSTypes.MAC -> "Library/Application Support/OpenBlock"
             else -> ".openblock"

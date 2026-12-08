@@ -21,10 +21,8 @@ import java.nio.file.Path
 
 object ProfileOptions {
     var path: Path = run {
-        val user = System.getProperty("user.home")?.let { Path.of(it) } ?: throw IllegalStateException("Can not get user home!")
-
         return@run when (PlatformInfo.OS) {
-            OSTypes.LINUX -> user / ".config/openblock"
+            OSTypes.LINUX -> RunConfiguration.xdg("XDG_CONFIG_HOME", ".config") / "openblock"
             else -> RunConfiguration.home
         }
     }
