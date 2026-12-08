@@ -128,3 +128,8 @@ openblock:general.dialog.profile.create.cancel_button=Cancelar
 openblock:profiles.profile.name=Nombre
 openblock:profiles.profile.description=Descripción
 openblock:profiles.profile.disk_path=Ruta del disco
+
+### Language Settings
+
+openblock:menu.options.language.title=Ajustes de Idioma
+openblock:menu.options.done=Hecho
