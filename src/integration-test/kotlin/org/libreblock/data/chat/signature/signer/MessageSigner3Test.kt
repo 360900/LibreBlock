@@ -19,9 +19,6 @@ import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.chat.signature.LastSeenMessageList
 import org.libreblock.data.chat.signature.SignatureTestUtil
 import org.libreblock.data.chat.signature.lastSeen.MessageSignatureData
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.versions.Version
-import org.libreblock.protocol.versions.Versions
 import org.testng.annotations.Test
 import org.testng.internal.junit.ArrayAsserts.assertArrayEquals
 import java.time.Instant

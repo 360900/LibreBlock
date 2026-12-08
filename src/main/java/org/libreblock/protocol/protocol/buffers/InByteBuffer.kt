@@ -27,7 +27,6 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.util.json.Jackson

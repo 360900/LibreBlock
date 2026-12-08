@@ -18,11 +18,7 @@ import de.bixilon.kutil.base64.Base64Util.toBase64
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.LongUtil.toLong
 import org.libreblock.protocol.protocol.encryption.CryptManager
-import org.libreblock.protocol.protocol.encryption.CryptManager.encodeNetwork
 import org.libreblock.util.account.minecraft.key.MinecraftKeyPair
-import org.libreblock.util.signature.SignatureException
-import org.libreblock.util.yggdrasil.YggdrasilUtil
-import java.nio.charset.StandardCharsets
 import java.security.PublicKey
 import java.time.Instant
 import java.util.*

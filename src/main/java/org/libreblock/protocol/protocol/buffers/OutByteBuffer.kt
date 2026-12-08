@@ -15,10 +15,8 @@ package org.libreblock.protocol.protocol.buffers
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.compression.zlib.GzipUtil.compress
-import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.util.json.Jackson

@@ -17,7 +17,6 @@ import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.registries.blocks.MinecraftBlocks
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.MinecraftItems
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.versions.Version

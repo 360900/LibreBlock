@@ -13,9 +13,7 @@
 
 package org.libreblock.data.chat.signature.signer
 
-import com.fasterxml.jackson.core.io.JsonStringEncoder
 import de.bixilon.kutil.primitive.LongUtil.toByteArray
-import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import java.nio.ByteOrder
 import java.security.Signature
 import java.util.*

@@ -13,7 +13,6 @@
 package org.libreblock.protocol.protocol.encryption
 
 import de.bixilon.kutil.base64.Base64Util.fromBase64
-import org.libreblock.protocol.versions.Version
 import java.nio.charset.StandardCharsets
 import java.security.*
 import java.security.spec.PKCS8EncodedKeySpec

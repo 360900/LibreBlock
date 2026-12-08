@@ -52,13 +52,11 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.protocol.DefaultPacketMapping
-import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.recipes.RecipeFactories
 import org.libreblock.util.account.microsoft.MicrosoftOAuthUtils
 import org.libreblock.util.url.ResourceURLHandler
 import io.netty.channel.SimpleChannelInboundHandler
 import javafx.application.Platform
-import java.io.FileOutputStream
 import java.security.SecureRandom
 import java.util.*
 import javax.net.ssl.SSLContext

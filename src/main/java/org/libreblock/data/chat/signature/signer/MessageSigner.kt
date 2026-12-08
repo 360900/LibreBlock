@@ -16,8 +16,6 @@ package org.libreblock.data.chat.signature.signer
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.chat.signature.LastSeenMessageList
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.versions.Version
 import java.security.PrivateKey
 import java.time.Instant
 import java.util.*
