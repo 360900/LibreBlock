@@ -19,3 +19,5 @@ pluginManagement {
         mavenCentral()
     }
 }
+
+includeBuild("libs/kutil") // vendored kutil, see libs/kutil/build.gradle.kts
