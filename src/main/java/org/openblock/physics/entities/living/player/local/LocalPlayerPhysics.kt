@@ -20,6 +20,7 @@ import de.bixilon.kutil.primitive.d
 import org.openblock.data.abilities.Gamemodes
 import org.openblock.data.entities.Poses
 import org.openblock.data.entities.entities.Entity
+import org.openblock.data.entities.entities.animal.horse.AbstractHorse
 import org.openblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.openblock.data.entities.entities.player.local.MovementPacketSender
 import org.openblock.data.entities.entities.properties.riding.InputSteerable
@@ -39,6 +40,7 @@ import org.openblock.physics.parts.CollisionMovementPhysics.collectCollisions
 import org.openblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
 import org.openblock.physics.parts.climbing.ClimbablePhysics
 import org.openblock.physics.parts.elytra.ElytraPhysics.tickElytra
+import org.openblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 
 class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerEntity>(entity), SneakAdjuster, ClimbablePhysics {
     val sender = MovementPacketSender(this)
@@ -197,6 +199,35 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         input.forwards *= 0.2f
     }
 
+    val jumpableVehicle: AbstractHorse? get() = entity.attachment.vehicle?.nullCast<AbstractHorse>()?.takeIf { it.isSaddled }
+    var jumpRidingScale = 0.0f
+        private set
+    private var jumpRidingTicks = 0
+
+    private fun tickRidingJump(wasJumping: Boolean) {
+        val vehicle = jumpableVehicle
+        if (vehicle == null) {
+            jumpRidingScale = 0.0f
+            return
+        }
+        if (jumpRidingTicks < 0 && ++jumpRidingTicks == 0) jumpRidingScale = 0.0f
+        when {
+            wasJumping && !input.jumping -> {
+                jumpRidingTicks = -10
+                val strength = (jumpRidingScale * 100.0f).toInt()
+                vehicle.physics().onPlayerJump(strength)
+                entity.session.connection.send(EntityActionC2SP(entity.id, EntityActionC2SP.EntityActions.START_JUMPING_WITH_HORSE, strength))
+            }
+
+            !wasJumping && input.jumping -> {
+                jumpRidingTicks = 0
+                jumpRidingScale = 0.0f
+            }
+
+            wasJumping -> jumpRidingScale = if (++jumpRidingTicks < 10) jumpRidingTicks * 0.1f else 0.8f + 2.0f / (jumpRidingTicks - 9) * 0.1f
+        }
+    }
+
     private fun updateInput(vehicle: Entity?) {
         input.forwards = entity.input.forwards
         input.sideways = entity.input.sideways
@@ -223,6 +254,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         updateSwimming()
 
         val vehicle = entity.attachment.vehicle
+        val wasJumping = input.jumping
 
         updateInput(vehicle)
 
@@ -240,7 +272,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         sink()
         updateFlyY()
 
-        // TODO: jump mount
+        tickRidingJump(wasJumping)
         super.tickMovement()
         checkFlying()
     }

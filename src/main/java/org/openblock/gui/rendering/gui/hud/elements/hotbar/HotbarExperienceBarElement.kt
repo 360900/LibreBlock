@@ -76,18 +76,23 @@ class HotbarExperienceBarElement(guiRenderer: GUIRenderer) : Element(guiRenderer
     }
 
     override fun poll(): Boolean {
-        val jumping = false // ToDo
-
-        if (!jumping) {
-            val experienceCondition = guiRenderer.context.session.player.experienceCondition
-            if (this.jumping != jumping || progress != experienceCondition.bar || this.level != experienceCondition.level) {
-                this.progress = experienceCondition.bar
-                this.jumping = jumping
-                this.level = experienceCondition.level
-                return true
-            }
+        val player = guiRenderer.context.session.player
+        val jumping = player.physics().jumpableVehicle != null
+        val progress: Float
+        val level: Int
+        if (jumping) {
+            progress = player.physics().jumpRidingScale
+            level = 0
+        } else {
+            progress = player.experienceCondition.bar
+            level = player.experienceCondition.level
         }
-        return false
+        if (this.jumping == jumping && this.progress == progress && this.level == level) return false
+        this.jumping = jumping
+        this.barIndex = if (jumping) 1 else 0
+        this.progress = progress
+        this.level = level
+        return true
     }
 
     companion object {

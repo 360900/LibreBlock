@@ -13,6 +13,8 @@
 
 package org.openblock.physics.entities.vehicle.horse
 
+import de.bixilon.kutil.math.Trigonometry
+import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.openblock.data.entities.EntityRotation
 import org.openblock.data.entities.Poses
 import org.openblock.data.entities.entities.animal.horse.AbstractHorse
@@ -20,11 +22,28 @@ import org.openblock.data.entities.entities.player.PlayerEntity
 import org.openblock.data.registries.effects.attributes.MinecraftAttributes
 import org.openblock.physics.entities.living.LivingEntityPhysics
 import org.openblock.physics.input.MovementInput
+import org.openblock.physics.parts.JumpPhysics
+import org.openblock.physics.parts.JumpPhysics.getJumpBoost
+import org.openblock.physics.parts.JumpPhysics.getJumpVelocityMultiplier
 import org.openblock.physics.parts.climbing.ClimbablePhysics
 
 abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntityPhysics<E>(entity), ClimbablePhysics {
     override fun canClimb() = false
     override val stepHeight get() = if (entity.primaryPassenger is PlayerEntity) maxOf(super.stepHeight, 1.0f) else super.stepHeight
+    private var jumpPending = 0.0f
+
+    fun onPlayerJump(strength: Int) {
+        if (!entity.isSaddled) return
+        jumpPending = if (strength >= 90) 1.0f else 0.4f + 0.4f * strength / 90.0f
+    }
+
+    private fun jump(scale: Float, forwards: Float) {
+        velocity.y = entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH] * scale * getJumpVelocityMultiplier() / JumpPhysics.BLOCK_MODIFIER + entity.getJumpBoost()
+        if (forwards <= 0.0f) return
+        val yaw = rotation.yaw.rad
+        velocity.x += -0.4f * Trigonometry.sin(yaw) * scale
+        velocity.z += 0.4f * Trigonometry.cos(yaw) * scale
+    }
 
     override fun getActiveEyeHeight(pose: Poses): Float {
         return entity.dimensions.y * 0.95f
@@ -48,8 +67,10 @@ abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntity
         val sideways = passenger.physics().input.sideways * 0.5f
 
 
-        // TODO: if jumping
-
+        if (entity.clientControlled && onGround) {
+            if (jumpPending > 0.0f) jump(jumpPending, forwards)
+            jumpPending = 0.0f
+        }
 
         this.airSpeed = movementSpeed * 0.1f
 
