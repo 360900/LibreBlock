@@ -28,6 +28,7 @@ class KickDialog(
     val header: Any,
     val description: Any? = null,
     val reason: ChatComponent,
+    val reconnect: (() -> Unit)? = null,
 ) : DialogController() {
     @FXML private lateinit var headerFX: TextFlow
     @FXML private lateinit var descriptionFX: TextFlow
@@ -48,7 +49,8 @@ class KickDialog(
         descriptionFX.text = description?.let { IntegratedLanguage.LANGUAGE.translate(it) } ?: ChatComponent.EMPTY
         reasonFX.text = reason
 
-        reconnectButtonFX.isDisable = true // ToDo
+        reconnectButtonFX.isDisable = reconnect == null
+        reconnectButtonFX.setOnAction { close(); reconnect?.invoke() }
         closeButtonFX.setOnAction { close() }
     }
 

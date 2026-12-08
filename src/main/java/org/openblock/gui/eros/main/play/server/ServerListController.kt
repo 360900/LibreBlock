@@ -179,11 +179,13 @@ class ServerListController : EmbeddedJavaFXController<Pane>(), Refreshable {
                     header = openblock("session.login_kick.header"),
                     description = TranslatableComponents.CONNECTION_LOGIN_KICK_DESCRIPTION(server, account),
                     reason = event.reason,
+                    reconnect = { connect(serverCard) },
                 ) else KickDialog(
                     title = openblock("session.kick.title"),
                     header = openblock("session.kick.header"),
                     description = TranslatableComponents.CONNECTION_KICK_DESCRIPTION(server, account),
                     reason = event.reason,
+                    reconnect = { connect(serverCard) },
                 )
                 dialog.show()
             })
