@@ -469,10 +469,12 @@ fun executeGit(vararg args: String): String? {
         .command(*(arrayOf("git") + args))
         .directory(project.rootDir)
         .redirectOutput(ProcessBuilder.Redirect.PIPE)
+        .redirectError(ProcessBuilder.Redirect.DISCARD)
         .start()
+    val output = process.inputStream.readAsString() // drain before waitFor, a full pipe blocks git
     if (process.waitFor() != 0) return null
 
-    return process.inputStream.readAsString()
+    return output
         .trimWhitespaces()
         .trim { it == '\n' || it == '\r' }
         .removeMultipleWhitespaces()
