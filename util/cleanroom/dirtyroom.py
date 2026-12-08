@@ -33,6 +33,7 @@ SPECS = Path(os.environ.get("LIBREBLOCK_SPECS") or DATA / "libreblock-specs")
 MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar",
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
+MODELS = {"dirty": "anthropic/claude-opus-5-5"}  # spec accuracy bounds everything built on it
 # dirty-room agents stay inside it and offline; clean agents are kept out by the repository's .opencode config
 DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [
     {"action": "external_directory", "resource": "*", "effect": "deny"},
@@ -115,7 +116,8 @@ def promote(spec: str):
 
 
 def agent(role: str, name: str, brief: Path):
-    model = os.environ.get("LIBREBLOCK_AGENT_MODEL") or sys.exit("set LIBREBLOCK_AGENT_MODEL to an opencode provider/model")
+    model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or os.environ.get("LIBREBLOCK_AGENT_MODEL") or MODELS.get(role) \
+        or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an opencode provider/model")
     prompt = (HERE / "roles" / f"{role}.md").read_text().replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
     command = ["opencode", "run", "-m", model, "--archived", "--auto", "--title", f"{role}: {name}"]
     if role == "clean":

@@ -34,7 +34,7 @@ python3 util/cleanroom/dirtyroom.py promote area/name    # check a reviewed draf
 python3 util/cleanroom/dirtyroom.py agent clean NAME BRIEF.md
 ```
 
-`agent` runs [opencode](https://opencode.ai) with the role's rules from `util/cleanroom/roles/` and the model in `LIBREBLOCK_AGENT_MODEL`. Dirty-room agents run inside the dirty room, offline and unable to leave it. Their transcripts stay there; only the ids of changed drafts come out. Clean-room agents run in a worktree of this repository. `.opencode/opencode.json` and `.claude/settings.json` deny agents working here any access to the dirty room.
+`agent` runs [opencode](https://opencode.ai) with the role's rules from `util/cleanroom/roles/`. The model comes from `LIBREBLOCK_<ROLE>_MODEL`, then `LIBREBLOCK_AGENT_MODEL`; spec writers default to `anthropic/claude-opus-5-5`. Dirty-room agents run inside the dirty room, offline and unable to leave it. Their transcripts stay there; only the ids of changed drafts come out. Clean-room agents run in a worktree of this repository. `.opencode/opencode.json` and `.claude/settings.json` deny agents working here any access to the dirty room.
 
 ## Audit
 
