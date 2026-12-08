@@ -51,10 +51,6 @@ object AssetsLoader {
 
         manager.addResourcePacks(profile)
 
-        for (format in properties.pack.format downTo 1) {
-            manager += IntegratedAssets.VERSIONED.getOrNull(format - 1) ?: continue
-        }
-
         if (!profile.assets.disableIndexAssets) {
             manager += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat)
         }

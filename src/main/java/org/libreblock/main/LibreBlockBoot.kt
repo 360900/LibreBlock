@@ -46,7 +46,7 @@ object LibreBlockBoot {
 
         tree += TreeTask(identifier = BootTasks.KEYS, executor = { YggdrasilUtil.load(); UpdateKey.load() })
 
-        tree += TreeTask(identifier = BootTasks.ASSETS_OVERRIDE, executor = { latch -> IntegratedAssets.VERSIONED.forEach { it?.load(latch) }; IntegratedAssets.OVERRIDE.load(latch) })
+        tree += TreeTask(identifier = BootTasks.ASSETS_OVERRIDE, executor = { latch -> IntegratedAssets.OVERRIDE.load(latch) })
         tree += TreeTask(identifier = BootTasks.MODS, executor = { DefaultModPhases.BOOT.load(it) })
         tree += TreeTask(identifier = BootTasks.DATA_FIXER, executor = { DataFixer.load() })
         tree += TreeTask(identifier = BootTasks.CLI, priority = ThreadPool.Priorities.LOW, executor = CLI::startThread)

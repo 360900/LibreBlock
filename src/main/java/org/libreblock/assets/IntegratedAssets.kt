@@ -13,12 +13,9 @@
 
 package org.libreblock.assets
 
-import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import org.libreblock.assets.file.ResourcesAssetsUtil
-import org.libreblock.assets.minecraft.MinecraftPackFormat
 
 object IntegratedAssets {
     val DEFAULT = ResourcesAssetsUtil.create(IntegratedAssets::class.java, canUnload = false)
     val OVERRIDE = ResourcesAssetsUtil.create(IntegratedAssets::class.java, canUnload = false, prefix = "assets_override")
-    val VERSIONED = Array(MinecraftPackFormat.LATEST) { catchAll { ResourcesAssetsUtil.create(IntegratedAssets::class.java, canUnload = false, prefix = "assets_versioned/${it + 1}") } }
 }
