@@ -57,10 +57,11 @@ class VanillaData(val release: VanillaRelease) {
 
     private fun generate() {
         Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "Generating data for ${release.name}, only needed once" }
+        val server = release.server // also creates the release's directory
         val work = Files.createTempDirectory(release.dir, "generate-") // same file system as dir, for the atomic move
         try {
             val output = work / "generated"
-            val process = ProcessBuilder(release.java, "-DbundlerMainClass=net.minecraft.data.Main", "-jar", release.server.toString(), "--server", "--reports", "--output", output.toString())
+            val process = ProcessBuilder(release.java, "-DbundlerMainClass=net.minecraft.data.Main", "-jar", server.toString(), "--server", "--reports", "--output", output.toString())
                 .directory(work.toFile()).redirectErrorStream(true).start()
             val log = process.inputStream.bufferedReader().readText()
             check(process.waitFor(10, TimeUnit.MINUTES) && process.exitValue() == 0) { "Data generator failed for ${release.name}:\n$log" }
