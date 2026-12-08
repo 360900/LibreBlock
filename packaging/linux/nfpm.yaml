@@ -1,0 +1,42 @@
+# deb and rpm from `./gradlew runtimeImage`; run from the repository root:
+# VERSION=1.2.3 ARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p deb -t build/distributions
+name: libreblock
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+section: games
+priority: optional
+maintainer: LibreBlock contributors
+description: Free game client for Minecraft Java Edition servers
+vendor: LibreBlock contributors
+homepage: https://github.com/360900/LibreBlock
+license: GPL-3.0-or-later
+
+contents:
+  - src: build/image/libreblock
+    dst: /usr/lib/libreblock
+    type: tree
+  - src: packaging/linux/libreblock.sh
+    dst: /usr/bin/libreblock
+    file_info: { mode: 0755 }
+  - src: packaging/linux/org.libreblock.LibreBlock.desktop
+    dst: /usr/share/applications/org.libreblock.LibreBlock.desktop
+  - src: packaging/linux/org.libreblock.LibreBlock.metainfo.xml
+    dst: /usr/share/metainfo/org.libreblock.LibreBlock.metainfo.xml
+  - src: packaging/linux/icons/scalable.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/org.libreblock.LibreBlock.svg
+  - { src: packaging/linux/icons/16.png, dst: /usr/share/icons/hicolor/16x16/apps/org.libreblock.LibreBlock.png }
+  - { src: packaging/linux/icons/32.png, dst: /usr/share/icons/hicolor/32x32/apps/org.libreblock.LibreBlock.png }
+  - { src: packaging/linux/icons/48.png, dst: /usr/share/icons/hicolor/48x48/apps/org.libreblock.LibreBlock.png }
+  - { src: packaging/linux/icons/64.png, dst: /usr/share/icons/hicolor/64x64/apps/org.libreblock.LibreBlock.png }
+  - { src: packaging/linux/icons/128.png, dst: /usr/share/icons/hicolor/128x128/apps/org.libreblock.LibreBlock.png }
+  - { src: packaging/linux/icons/256.png, dst: /usr/share/icons/hicolor/256x256/apps/org.libreblock.LibreBlock.png }
+  - { src: packaging/linux/icons/512.png, dst: /usr/share/icons/hicolor/512x512/apps/org.libreblock.LibreBlock.png }
+  - src: LICENSE.md
+    dst: /usr/share/licenses/libreblock/LICENSE.md
+
+overrides:
+  deb:
+    depends: [libgl1, libgtk-3-0t64 | libgtk-3-0]
+  rpm:
+    depends: [libGL.so.1()(64bit), libgtk-3.so.0()(64bit)]

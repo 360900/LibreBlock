@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=LibreBlock
+GenericName=Block game client
+Comment=Play on Minecraft: Java Edition servers
+Icon=org.libreblock.LibreBlock
+Exec=libreblock
+Terminal=false
+Categories=Game;
+Keywords=minecraft;voxel;sandbox;multiplayer;
+StartupWMClass=org.libreblock.LibreBlock
