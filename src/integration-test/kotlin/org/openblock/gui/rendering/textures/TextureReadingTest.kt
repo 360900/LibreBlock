@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import org.openblock.data.text.formatting.color.RGBAColor
+import org.openblock.gui.rendering.textures.TextureUtil.readTexture
 import org.openblock.gui.rendering.system.base.texture.data.buffer.RGB8Buffer
 import org.openblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.openblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
@@ -31,6 +32,8 @@ class TextureReadingTest {
     private val GRAY_GRAY = TextureReadingTest::class.java.getResourceAsStream("/texture_reading/gray_gray.png")!!.readAll()
     private val GRAY_RGB = TextureReadingTest::class.java.getResourceAsStream("/texture_reading/gray_rgb.png")!!.readAll()
     private val SAND = TextureReadingTest::class.java.getResourceAsStream("/texture_reading/sand.png")!!.readAll()
+    private val SAND_INTERLACED = TextureReadingTest::class.java.getResourceAsStream("/texture_reading/sand_interlaced.png")!!.readAll()
+    private val SAND_16BIT = TextureReadingTest::class.java.getResourceAsStream("/texture_reading/sand_16bit.png")!!.readAll()
 
     private val READ_1 = TextureUtil::class.java.getDeclaredMethod("readTexture1", InputStream::class.java, TextureBufferFactory::class.java).apply { setUnsafeAccessible() }
     private val READ_2 = TextureUtil::class.java.getDeclaredMethod("readTexture2", InputStream::class.java, TextureBufferFactory::class.java).apply { setUnsafeAccessible() }
@@ -86,15 +89,21 @@ class TextureReadingTest {
         texture.assertSand()
     }
 
-    @Test(enabled = false)
     fun `read2 sand rgba`() {
         val texture = READ_2.invoke(TextureUtil, ByteArrayInputStream(SAND), TextureBufferFactory { RGBA8Buffer(it) }) as TextureBuffer
         texture.assertSand()
     }
 
-    @Test(enabled = false)
     fun `read2 sand rgb`() {
         val texture = READ_2.invoke(TextureUtil, ByteArrayInputStream(SAND), TextureBufferFactory { RGB8Buffer(it) }) as TextureBuffer
         texture.assertSand()
+    }
+
+    fun `read interlaced palette`() {
+        ByteArrayInputStream(SAND_INTERLACED).readTexture().assertSand()
+    }
+
+    fun `read 16 bit`() {
+        ByteArrayInputStream(SAND_16BIT).readTexture().assertSand()
     }
 }

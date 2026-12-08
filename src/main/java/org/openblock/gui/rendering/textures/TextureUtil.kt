@@ -19,21 +19,19 @@ import de.bixilon.kutil.file.FileUtil.mkdirParent
 import org.openblock.data.registries.identified.ResourceLocation
 import org.openblock.data.registries.identified.ResourceLocationUtil.extend
 import org.openblock.data.text.formatting.color.RGBAColor
+import org.openblock.data.text.formatting.color.RGBAColor.Companion.rgba
 import org.openblock.gui.rendering.system.base.texture.data.buffer.RGB8Buffer
 import org.openblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.openblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.openblock.gui.rendering.system.base.texture.data.buffer.TextureBufferFactory
 import de.matthiasmann.twl.utils.PNGDecoder
+import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
 import java.io.File
 import java.io.InputStream
 import javax.imageio.ImageIO
 
 object TextureUtil {
-    private val COMPONENTS_4 = intArrayOf(0, 1, 2, 3)
-    private val COMPONENTS_3 = intArrayOf(0, 1, 2)
-    private val COMPONENTS_1 = intArrayOf(0, 0, 0)
-
     fun ResourceLocation.texture(): ResourceLocation {
         return this.extend(prefix = "textures/", suffix = ".png")
     }
@@ -64,26 +62,22 @@ object TextureUtil {
             else -> RGBA8Buffer(size)
         }
 
-        val samples = when (image.raster.numBands) {
-            4 -> COMPONENTS_4
-            3 -> COMPONENTS_3
-            else -> COMPONENTS_1
-        }
-
         for (y in 0 until image.height) {
             for (x in 0 until image.width) {
-                var rgba = RGBAColor(image.raster.getSample(x, y, samples[0]), image.raster.getSample(x, y, samples[1]), image.raster.getSample(x, y, samples[2]))
-
-                if (samples.size > 3) {
-                    rgba = rgba.with(alpha = image.raster.getSample(x, y, samples[3]))
-                } else {
-                    rgba = rgba.with(alpha = image.alphaRaster?.getSample(x, y, 0) ?: 0xFF)
-                }
-                buffer.setRGBA(x, y, rgba)
+                buffer.setRGBA(x, y, image.rgba(x, y))
             }
         }
 
         return buffer
+    }
+
+    private fun BufferedImage.rgba(x: Int, y: Int): RGBAColor {
+        if (colorModel.colorSpace.type != ColorSpace.TYPE_GRAY) return getRGB(x, y).let { (it shl 8) or (it ushr 24) }.rgba()
+        // gray is stored linear, getRGB would gamma shift it
+        val max = (1 shl sampleModel.getSampleSize(0)) - 1
+        val gray = raster.getSample(x, y, 0) * 0xFF / max
+        val alpha = if (raster.numBands > 1) raster.getSample(x, y, 1) * 0xFF / max else 0xFF
+        return RGBAColor(gray, gray, gray, alpha)
     }
 
     fun InputStream.readTexture(factory: TextureBufferFactory<*>? = null) = use {
