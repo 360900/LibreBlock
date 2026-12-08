@@ -18,7 +18,6 @@ import de.bixilon.kutil.enums.ValuesEnum
 import de.bixilon.kutil.json.JsonUtil.toMutableJsonObject
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.chat.signature.ChatSignatureProperties
-import org.libreblock.data.chat.signature.MessageHeader
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
@@ -224,10 +223,6 @@ class PlayInByteBuffer : InByteBuffer {
         return PlayerPublicKey(readInstant(), CryptManager.getPlayerPublicKey(readByteArray()), readByteArray())
     }
 
-    fun readMessageHeader(): MessageHeader {
-        return MessageHeader(readOptional { readByteArray() }, readUUID())
-    }
-
     inline fun <reified T : Enum<T>> readEnumSet(enum: ValuesEnum<T>): Set<T> {
         val bitset = readBitSet(enum.VALUES.size)
         if (bitset.isEmpty) {
@@ -280,14 +275,6 @@ class PlayInByteBuffer : InByteBuffer {
 
     fun readVibrationSource(): VibrationSource {
         return VibrationSources.read(this)
-    }
-
-    fun readLegacyBitSet(bytes: Int): BitSet {
-        val array = ByteArray(bytes)
-        for (index in (array.size - 1) downTo 0) { // java BitSet.valueOf is little endian
-            array[index] = readByte()
-        }
-        return BitSet.valueOf(array)
     }
 
     fun readSound(): PlayedSound {

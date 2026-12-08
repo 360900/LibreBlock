@@ -154,20 +154,6 @@ open class OutByteBuffer : de.bixilon.kutil.buffer.bytes.out.OutByteBuffer {
         }
     }
 
-    fun writeByteBlockPosition(position: BlockPosition?) {
-        writeInt(position?.x ?: 0)
-        writeByte(position?.y ?: 0)
-        writeInt(position?.z ?: 0)
-    }
-
-    fun writeLegacyResourceLocation(identifier: ResourceLocation) {
-        if (identifier.namespace == Namespaces.DEFAULT) {
-            writeString(identifier.path)
-            return
-        }
-        writeResourceLocation(identifier)
-    }
-
     fun writeResourceLocation(identifier: ResourceLocation) {
         writeString(identifier.toString())
     }

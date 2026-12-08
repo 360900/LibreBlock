@@ -43,19 +43,6 @@ class PlayOutByteBuffer(val session: PlaySession) : OutByteBuffer() {
         writeLong((position.x.toLong() and 0x3FFFFFF shl 38) or ((position.z).toLong() and 0x3FFFFFF shl 12) or (position.y.toLong() and 0xFFF))
     }
 
-    fun writeLegacyItemStack(stack: ItemStack?) {
-        if (stack == null) {
-            writeShort(-1)
-            return
-        }
-        val item = stack.item
-        val id = session.registries.item.getId(item)
-        writeShort(id shr MetaTypes.ITEM.bits)
-        writeByte(stack.count)
-        writeShort(if (item is ItemWithMeta) item.getMeta(id, stack) else 0)
-        writeNBT(stack.toNbt(session.version, session.registries))
-    }
-
     fun writeItemStack(stack: ItemStack?) {
         val valid = stack != null
         writeBoolean(valid)
@@ -87,15 +74,6 @@ class PlayOutByteBuffer(val session: PlaySession) : OutByteBuffer() {
 
     fun writeInstant(instant: Instant) {
         writeLong(instant.toEpochMilli())
-    }
-
-    fun writeLastSeenMessage(signatureData: MessageSignatureData) {
-        writeUUID(signatureData.sender)
-        writeByteArray(signatureData.signature)
-    }
-
-    fun writeLastSeenMessageList(list: LastSeenMessageList) {
-        writeArray(list.entries) { writeLastSeenMessage(it) }
     }
 
     fun writeAcknowledgement(acknowledgement: Acknowledgement) {

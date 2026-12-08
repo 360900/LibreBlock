@@ -47,10 +47,6 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         return readInt() / 32.0
     }
 
-    fun readFixedPointNumberByte(): Double {
-        return readByte() / 32.0
-    }
-
     override fun readString(length: Int): String {
         val string = String(readByteArray(length), StandardCharsets.UTF_8)
         check(string.length <= ProtocolDefinition.STRING_MAX_LENGTH) { "String max string length exceeded ${string.length} > ${ProtocolDefinition.STRING_MAX_LENGTH}" }
@@ -106,33 +102,12 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
     }
 
 
-    fun readByteBlockPosition(): BlockPosition {
-        return BlockPosition(readInt(), readUnsignedByte(), readInt())
-    }
-
-    fun readShortBlockPosition(): BlockPosition {
-        return BlockPosition(readInt(), readShort().toInt(), readInt())
-    }
-
-    fun readIntBlockPosition(): BlockPosition {
-        return BlockPosition(readInt(), readInt(), readInt())
-    }
-
     fun readResourceLocation(): ResourceLocation {
         return ResourceLocation.of(readString())
     }
 
     fun readChunkPosition(): ChunkPosition {
         return ChunkPosition(readInt(), readInt())
-    }
-
-    fun readUnsignedShortsLE(length: Int): IntArray {
-        require(length <= size) { "Trying to allocate to much memory" }
-        val ret = IntArray(length)
-        for (i in 0 until length) {
-            ret[i] = readUnsignedByte() or (readUnsignedByte() shl 8)
-        }
-        return ret
     }
 
     fun readNBTTag(tagType: NBTTagTypes): Any? {

@@ -18,7 +18,6 @@ import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.modding.event.events.session.play.PlaySessionEvent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.s2c.play.sound.NamedSoundS2CP
 import org.libreblock.protocol.packets.s2c.play.sound.SoundEventS2CP
 
 class PlaySoundEvent(
@@ -31,6 +30,4 @@ class PlaySoundEvent(
 ) : PlaySessionEvent(session), CancelableEvent {
 
     constructor(session: PlaySession, packet: SoundEventS2CP) : this(session, packet.category, packet.position, packet.sound, packet.volume, packet.pitch)
-
-    constructor(session: PlaySession, packet: NamedSoundS2CP) : this(session, packet.category, packet.position!!, packet.soundEvent!!, packet.volume, packet.pitch)
 }

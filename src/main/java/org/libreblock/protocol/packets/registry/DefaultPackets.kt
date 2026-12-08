@@ -32,7 +32,6 @@ import org.libreblock.protocol.packets.c2s.play.advancement.tab.AdvancementOpenT
 import org.libreblock.protocol.packets.c2s.play.block.*
 import org.libreblock.protocol.packets.c2s.play.chat.*
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
-import org.libreblock.protocol.packets.c2s.play.container.ContainerActionC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.packets.c2s.play.difficulty.DifficultyC2SP
@@ -55,8 +54,6 @@ import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.CraftingRecipeC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.DisplayedRecipeC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
-import org.libreblock.protocol.packets.c2s.play.recipe.book.DisplayRecipeC2SP
-import org.libreblock.protocol.packets.c2s.play.recipe.book.RecipeBookStatesC2SP
 import org.libreblock.protocol.packets.c2s.status.PingC2SP
 import org.libreblock.protocol.packets.c2s.status.StatusRequestC2SP
 import org.libreblock.protocol.packets.s2c.common.*
@@ -78,7 +75,6 @@ import org.libreblock.protocol.packets.s2c.play.block.chunk.light.ChunkLightS2CP
 import org.libreblock.protocol.packets.s2c.play.border.*
 import org.libreblock.protocol.packets.s2c.play.bossbar.BossbarS2CF
 import org.libreblock.protocol.packets.s2c.play.chat.*
-import org.libreblock.protocol.packets.s2c.play.combat.CombatEventS2CF
 import org.libreblock.protocol.packets.s2c.play.combat.EndCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.combat.EnterCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.combat.KillCombatEventS2CP
@@ -96,22 +92,17 @@ import org.libreblock.protocol.packets.s2c.play.item.CompassPositionS2CP
 import org.libreblock.protocol.packets.s2c.play.item.CraftingRecipeS2CP
 import org.libreblock.protocol.packets.s2c.play.item.ItemCooldownS2CP
 import org.libreblock.protocol.packets.s2c.play.map.MapS2CP
-import org.libreblock.protocol.packets.s2c.play.map.legacy.LegacyMapS2CF
 import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
 import org.libreblock.protocol.packets.s2c.play.recipes.UnlockRecipesS2CP
 import org.libreblock.protocol.packets.s2c.play.scoreboard.ObjectivePositionS2CP
 import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.ObjectiveS2CF
 import org.libreblock.protocol.packets.s2c.play.scoreboard.score.PutScoreboardScoreS2CP
 import org.libreblock.protocol.packets.s2c.play.scoreboard.score.RemoveScoreboardScoreS2CP
-import org.libreblock.protocol.packets.s2c.play.scoreboard.score.ScoreboardScoreS2CF
 import org.libreblock.protocol.packets.s2c.play.scoreboard.teams.TeamsS2CF
 import org.libreblock.protocol.packets.s2c.play.sign.SignEditorS2CP
-import org.libreblock.protocol.packets.s2c.play.sign.SignTextS2CP
 import org.libreblock.protocol.packets.s2c.play.sound.EntitySoundS2CP
-import org.libreblock.protocol.packets.s2c.play.sound.NamedSoundS2CP
 import org.libreblock.protocol.packets.s2c.play.sound.SoundEventS2CP
 import org.libreblock.protocol.packets.s2c.play.sound.StopSoundS2CP
-import org.libreblock.protocol.packets.s2c.play.tab.LegacyTabListS2CP
 import org.libreblock.protocol.packets.s2c.play.tab.TabListRemoveS2CP
 import org.libreblock.protocol.packets.s2c.play.tab.TabListS2CP
 import org.libreblock.protocol.packets.s2c.play.tab.TabListTextS2CP
@@ -171,25 +162,21 @@ object DefaultPackets {
             register("sign_text", SignTextC2SP::class)
             register("structure_block", StructureBlockC2SP::class)
 
-            register("chat_message", ChatMessageC2SP::class, threadSafe = false)
-            register("chat_preview", ChatPreviewC2SP::class, threadSafe = false)
             register("command", CommandC2SP::class, threadSafe = false)
             register("command_suggestions", CommandSuggestionsC2SP::class, threadSafe = false)
-            register("legacy_message_acknowledgement", LegacyMessageAcknowledgementC2SP::class, threadSafe = false)
             register("message_acknowledgement", MessageAcknowledgementC2SP::class, threadSafe = false)
             register("signed_chat_message", SignedChatMessageC2SP::class, threadSafe = false)
 
             register("close_container", CloseContainerC2SP::class)
-            register("container_action", ContainerActionC2SP::class)
             register("container_button", ContainerButtonC2SP::class)
             register("container_click", ContainerClickC2SP::class)
 
             register("difficulty", DifficultyC2SP::class)
             register("lock_difficulty", LockDifficultyC2SP::class)
 
-            register("entity_attack", EntityAttackC2SP::class); register("entity_interact", EntityAttackC2SP::class)
-            register("entity_empty_interact", EntityEmptyInteractC2SP::class); register("entity_interact", EntityEmptyInteractC2SP::class)
-            register("entity_interact_position", EntityInteractPositionC2SP::class); register("entity_interact", EntityInteractPositionC2SP::class)
+            register("entity_interact", EntityAttackC2SP::class)
+            register("entity_interact", EntityEmptyInteractC2SP::class)
+            register("entity_interact", EntityInteractPositionC2SP::class)
 
             register("move_vehicle", MoveVehicleC2SP::class)
             register("steer_boat", SteerBoatC2SP::class)
@@ -204,7 +191,6 @@ object DefaultPackets {
             register("client_action", ClientActionC2SP::class)
             register("hotbar_slot", HotbarSlotC2SP::class)
             register("player_action", PlayerActionC2SP::class)
-            register("legacy_swing_arm", LegacySwingArmC2SP::class)
             register("swing_arm", SwingArmC2SP::class)
             register("toggle_fly", ToggleFlyC2SP::class)
 
@@ -216,9 +202,6 @@ object DefaultPackets {
             register("item_pick", ItemPickC2SP::class)
             register("item_stack_create", ItemStackCreateC2SP::class)
             register("use_item", UseItemC2SP::class)
-
-            register("display_recipe", DisplayRecipeC2SP::class)
-            register("recipe_book_states", RecipeBookStatesC2SP::class)
 
             register("crafting_recipe", CraftingRecipeC2SP::class)
             register("displayed_recipe", DisplayedRecipeC2SP::class)
@@ -246,7 +229,6 @@ object DefaultPackets {
         },
         ProtocolStates.CONFIGURATION to PacketRegistry(threadSafe = false, extra = PacketExtraHandler.Disconnect).apply {
             registerPlay("channel", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) })
-            registerPlay("compression", ::CompressionS2CP)
             registerPlay("features", ::FeaturesS2CP)
             registerPlay("heartbeat", ::HeartbeatS2CP)
             registerPlay("kick", ::KickS2CP)
@@ -260,8 +242,6 @@ object DefaultPackets {
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             registerPlay("channel", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) }, threadSafe = false)
-            registerPlay("compression", ::CompressionS2CP, threadSafe = false)
-            registerPlay("features", ::FeaturesS2CP, threadSafe = false)
             registerPlay("heartbeat", ::HeartbeatS2CP)
             registerPlay("kick", ::KickS2CP, threadSafe = false)
             registerPlay("ping", ::PingS2CP)
@@ -278,7 +258,6 @@ object DefaultPackets {
             registerPlay("block_data", ::BlockDataS2CP, threadSafe = false)
             registerPlay("block", ::BlockS2CP, threadSafe = false)
             registerPlay("blocks", ::BlocksS2CP, threadSafe = false)
-            registerPlay("legacy_block_break", ::LegacyBlockBreakS2CP, threadSafe = false)
 
             registerPlay("chunk_batch_done", ::ChunkBatchDoneS2CP, threadSafe = false)
             registerPlay("chunk_batch_start", ::ChunkBatchStartS2CP, threadSafe = false)
@@ -286,7 +265,6 @@ object DefaultPackets {
             registerPlay("chunk_center", ::ChunkCenterS2CP)
             registerPlay("chunk_light", ::ChunkLightS2CP, lowPriority = true, extra = ChunkLightS2CP)
             registerPlay("chunk", ::ChunkS2CP, lowPriority = true)
-            registerPlay("chunks", ::ChunksS2CP, lowPriority = true)
             registerPlay("simulation_distance", ::SimulationDistanceS2CP)
             registerPlay("unload_chunk", ::UnloadChunkS2CP, threadSafe = false)
             registerPlay("view_distance", ::ViewDistanceS2CP)
@@ -297,38 +275,30 @@ object DefaultPackets {
             registerPlay("size_world_border", ::SizeWorldBorderS2CP, threadSafe = false)
             registerPlay("warn_blocks_world_border", ::WarnBlocksWorldBorderS2CP, threadSafe = false)
             registerPlay("warn_time_world_border", ::WarnTimeWorldBorderS2CP, threadSafe = false)
-            registerPlay("world_border", WorldBorderS2CF, threadSafe = false)
 
             registerPlay("bossbar", BossbarS2CF, threadSafe = false)
 
             registerPlay("chat_message", ::ChatMessageS2CP, threadSafe = false)
-            registerPlay("chat_preview", ::ChatPreviewS2CP, threadSafe = false)
             registerPlay("chat_suggestions", ::ChatSuggestionsS2CP, threadSafe = false)
             registerPlay("commands", ::CommandsS2CP, threadSafe = false)
             registerPlay("command_suggestions", ::CommandSuggestionsS2CP, threadSafe = false)
             registerPlay("hide_message", ::HideMessageS2CP)
-            registerPlay("message_header", ::MessageHeaderS2CP, threadSafe = false)
             registerPlay("signed_chat_message", ::SignedChatMessageS2CP, threadSafe = false)
-            registerPlay("temporary_chat_preview", ::TemporaryChatPreviewS2CP)
             registerPlay("unsigned_chat_message", ::UnsignedChatMessageS2CP, threadSafe = false)
 
-            registerPlay("combat_event", CombatEventS2CF)
             registerPlay("end_combat_event", ::EndCombatEventS2CP)
             registerPlay("enter_combat_event", ::EnterCombatEventS2CP)
             registerPlay("kill_combat_event", ::KillCombatEventS2CP)
 
             registerPlay("close_container", ::CloseContainerS2CP, threadSafe = false)
-            registerPlay("container_action", ::ContainerActionS2CP, threadSafe = false)
             registerPlay("container_item", ::ContainerItemS2CP, threadSafe = false)
             registerPlay("container_items", ::ContainerItemsS2CP, threadSafe = false)
             registerPlay("container_properties", ::ContainerPropertiesS2CP, threadSafe = false)
-            registerPlay("crafter_slot_lock", ::CrafterSlotLockS2CP, threadSafe = false)
             registerPlay("open_container", ::OpenContainerS2CP, threadSafe = false)
             registerPlay("open_entity_container", ::OpenEntityContainerS2CP, threadSafe = false)
 
             registerPlay("entity_effect", ::EntityEffectS2CP, threadSafe = false)
             registerPlay("entity_remove_effect", ::EntityRemoveEffectS2CP, threadSafe = false)
-            registerPlay("empty_move", ::EmptyMoveS2CP, threadSafe = false)
             registerPlay("head_rotation", ::HeadRotationS2CP, threadSafe = false)
             registerPlay("movement_rotation", ::MovementRotationS2CP, threadSafe = false)
             registerPlay("move_vehicle", ::MoveVehicleS2CP, threadSafe = false)
@@ -352,9 +322,6 @@ object DefaultPackets {
             registerPlay("entity_experience_orb", ::EntityExperienceOrbS2CP, threadSafe = false)
             registerPlay("entity_mob_spawn", ::EntityMobSpawnS2CP, threadSafe = false)
             registerPlay("entity_object_spawn", ::EntityObjectSpawnS2CP, threadSafe = false)
-            registerPlay("entity_painting", ::EntityPaintingS2CP, threadSafe = false)
-            registerPlay("entity_player", ::EntityPlayerS2CP, threadSafe = false)
-            registerPlay("global_entity_spawn", ::GlobalEntitySpawnS2CP, threadSafe = false)
 
             registerPlay("damage_tilt", ::DamageTiltS2CP)
             registerPlay("entity_animation", ::EntityAnimationS2CP)
@@ -364,36 +331,29 @@ object DefaultPackets {
             registerPlay("entity_data", ::EntityDataS2CP, threadSafe = false)
             registerPlay("entity_equipment", ::EntityEquipmentS2CP, threadSafe = false)
             registerPlay("entity_event", ::EntityEventS2CP, threadSafe = false)
-            registerPlay("entity_sleep", ::EntitySleepS2CP)
 
             registerPlay("book", ::BookS2CP)
             registerPlay("compass_position", ::CompassPositionS2CP)
             registerPlay("crafting_recipe", ::CraftingRecipeS2CP)
             registerPlay("item_cooldown", ::ItemCooldownS2CP, threadSafe = false)
 
-            registerPlay("legacy_map", LegacyMapS2CF, threadSafe = false)
             registerPlay("map", ::MapS2CP)
 
             registerPlay("recipes", ::RecipesS2CP)
             registerPlay("unlock_recipes", ::UnlockRecipesS2CP)
 
             registerPlay("objective", ObjectiveS2CF, threadSafe = false)
-            registerPlay("scoreboard_score", ScoreboardScoreS2CF, threadSafe = false)
             registerPlay("put_scoreboard_score", ::PutScoreboardScoreS2CP, threadSafe = false)
             registerPlay("remove_scoreboard_score", ::RemoveScoreboardScoreS2CP, threadSafe = false)
-            registerPlay("scoreboard_score", ScoreboardScoreS2CF, threadSafe = false)
             registerPlay("teams", TeamsS2CF, threadSafe = false)
             registerPlay("objective_position", ::ObjectivePositionS2CP, threadSafe = false)
 
             registerPlay("sign_editor", ::SignEditorS2CP)
-            registerPlay("sign_text", ::SignTextS2CP, threadSafe = false)
 
             registerPlay("entity_sound", ::EntitySoundS2CP)
-            registerPlay("named_sound", ::NamedSoundS2CP)
             registerPlay("sound_event", ::SoundEventS2CP)
             registerPlay("stop_sound", ::StopSoundS2CP)
 
-            registerPlay("legacy_tab_list", ::LegacyTabListS2CP, threadSafe = false)
             registerPlay("tab_list_remove", ::TabListRemoveS2CP, threadSafe = false)
             registerPlay("tab_list", ::TabListS2CP, threadSafe = false)
             registerPlay("tab_list_text", ::TabListTextS2CP, threadSafe = false)
@@ -412,7 +372,6 @@ object DefaultPackets {
             registerPlay("explosion", ::ExplosionS2CP, lowPriority = true)
             registerPlay("particle", ::ParticleS2CP)
             registerPlay("time", ::TimeS2CP)
-            registerPlay("vibration", ::VibrationS2CP)
             registerPlay("villager_trades", ::VillagerTradesS2CP)
             registerPlay("world_event", ::WorldEventS2CP)
 
