@@ -12,7 +12,6 @@
 package de.bixilon.kutil.concurrent.pool.threads
 
 import de.bixilon.kutil.concurrent.pool.ThreadPoolStates
-import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 
 class ThreadPoolThread(
     val manager: ThreadManager,
@@ -37,18 +36,19 @@ class ThreadPoolThread(
 
     private fun shouldStop() = manager.pool.state == ThreadPoolStates.STOPPING || manager.pool.state == ThreadPoolStates.STOPPED
 
-    private fun loop() {
-        var runnable: ThreadPoolRunnable
-        while (true) {
-            if (shouldStop()) break
-            try {
-                runnable = manager.queue.take()
-            } catch (exception: InterruptedException) {
-                continue
-            }
-            manager.pool.executor.execute(runnable)
+    // own frame, so the finished runnable is not kept alive while waiting for the next one
+    private fun runNext() {
+        val runnable = try {
+            manager.queue.take()
+        } catch (exception: InterruptedException) {
+            return
+        }
+        manager.pool.executor.execute(runnable)
+    }
 
-            if (shouldStop()) break
+    private fun loop() {
+        while (!shouldStop()) {
+            runNext()
         }
     }
 }
