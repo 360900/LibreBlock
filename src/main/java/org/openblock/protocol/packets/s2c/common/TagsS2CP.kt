@@ -1,0 +1,121 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.openblock.protocol.packets.s2c.common
+
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.openblock.data.registries.blocks.types.Block
+import org.openblock.data.registries.entities.EntityType
+import org.openblock.data.registries.fluid.Fluid
+import org.openblock.data.registries.identified.ResourceLocation
+import org.openblock.data.registries.item.items.Item
+import org.openblock.data.registries.registries.registry.Registry
+import org.openblock.data.registries.registries.registry.RegistryItem
+import org.openblock.protocol.network.session.play.PlaySession
+import org.openblock.protocol.packets.s2c.PlayS2CPacket
+import org.openblock.protocol.protocol.ProtocolVersions
+import org.openblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.openblock.tags.MinecraftTagTypes.BLOCK
+import org.openblock.tags.MinecraftTagTypes.ENTITY_TYPE
+import org.openblock.tags.MinecraftTagTypes.FLUID
+import org.openblock.tags.MinecraftTagTypes.GAME_EVENT
+import org.openblock.tags.MinecraftTagTypes.ITEM
+import org.openblock.tags.Tag
+import org.openblock.tags.TagList
+import org.openblock.tags.TagManager
+import org.openblock.util.logging.Log
+import org.openblock.util.logging.LogLevels
+import org.openblock.util.logging.LogMessageType
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet
+
+class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+    val tags: TagManager
+
+    init {
+        val tags: MutableMap<ResourceLocation, TagList<*>> = mutableMapOf()
+        if (buffer.versionId < ProtocolVersions.V_20W51A) {
+            tags[BLOCK] = buffer.readBlockTags()
+            tags[ITEM] = buffer.readItemTags()
+            tags[FLUID] = buffer.readFluidTags() // ToDo: when was this added? Was not available in 18w01
+            if (buffer.versionId >= ProtocolVersions.V_18W43A) {
+                tags[ENTITY_TYPE] = buffer.readEntityTypeTags()
+            }
+            if (buffer.versionId >= ProtocolVersions.V_20W49A) {
+                tags[GAME_EVENT] = buffer.readGameEventTags()
+            }
+        } else {
+            for (i in 0 until buffer.readVarInt()) {
+                val identifier = buffer.readResourceLocation()
+                tags[identifier] = when (identifier) {
+                    BLOCK -> buffer.readBlockTags()
+                    ITEM -> buffer.readItemTags()
+                    FLUID -> buffer.readFluidTags()
+                    ENTITY_TYPE -> buffer.readEntityTypeTags()
+                    GAME_EVENT -> buffer.readGameEventTags()
+                    else -> buffer.readTagList(Registry())
+                }
+            }
+        }
+        this.tags = TagManager(tags.unsafeCast())
+    }
+
+    private fun PlayInByteBuffer.readBlockTags(): TagList<Block> {
+        return readTagList(session.registries.block)
+    }
+
+    private fun PlayInByteBuffer.readItemTags(): TagList<Item> {
+        return readTagList(session.registries.item)
+    }
+
+    private fun PlayInByteBuffer.readFluidTags(): TagList<Fluid> {
+        return readTagList(session.registries.fluid)
+    }
+
+    private fun PlayInByteBuffer.readEntityTypeTags(): TagList<EntityType> {
+        return readTagList(session.registries.entityType)
+    }
+
+    @Deprecated("TODO: Game events")
+    private fun PlayInByteBuffer.readGameEventTags(): TagList<*> {
+        return readTagList(Registry())
+    }
+
+    private fun <T : RegistryItem> PlayInByteBuffer.readTag(registry: Registry<T>): Tag<T> {
+        val items: MutableSet<T> = ObjectOpenHashSet()
+        for (id in readVarIntArray()) {
+            items += registry.getOrNull(id) ?: continue
+        }
+        return Tag(items)
+    }
+
+
+    private fun <T : RegistryItem> PlayInByteBuffer.readTagList(registry: Registry<T>): TagList<T> {
+        val entries: MutableMap<ResourceLocation, Tag<T>> = mutableMapOf()
+        for (index in 0 until readVarInt()) {
+            val key = readResourceLocation()
+            val tag = readTag(registry)
+            entries[key] = tag
+        }
+        return TagList(entries)
+    }
+
+    override fun handle(session: PlaySession) {
+        session.tags = tags
+    }
+
+    override fun log(reducedLog: Boolean) {
+        if (reducedLog) {
+            return
+        }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Tags (tags=$tags)" }
+    }
+}

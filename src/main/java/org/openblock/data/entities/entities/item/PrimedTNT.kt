@@ -1,0 +1,54 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.openblock.data.entities.entities.item
+
+import de.bixilon.kmath.vec.vec3.d.MVec3d
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.openblock.data.entities.EntityRotation
+import org.openblock.data.entities.data.EntityData
+import org.openblock.data.entities.data.EntityDataField
+import org.openblock.data.entities.entities.Entity
+import org.openblock.data.entities.entities.SynchronizedEntityData
+import org.openblock.data.registries.entities.EntityFactory
+import org.openblock.data.registries.entities.EntityType
+import org.openblock.data.registries.identified.Namespaces.minecraft
+import org.openblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
+import org.openblock.physics.entities.item.PrimedTNTPhysics
+import org.openblock.protocol.network.session.play.PlaySession
+
+class PrimedTNT(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+
+    @get:SynchronizedEntityData
+    val fuseTime: Int by data(FUSE_TIME_DATA, 80)
+
+    override fun tick() {
+        if (fuseTime <= 0) return
+
+        super.tick()
+
+        val position = physics.position
+        session.world.particle?.let { it += SmokeParticle(session, position + SMOKE_OFFSET, MVec3d.EMPTY) }
+    }
+
+    override fun createPhysics() = PrimedTNTPhysics(this)
+
+    companion object : EntityFactory<PrimedTNT> {
+        private val SMOKE_OFFSET = Vec3d(0.0, 0.5, 0.0)
+        override val identifier = minecraft("tnt")
+        private val FUSE_TIME_DATA = EntityDataField("PRIMED_TNT_FUSE_TIME")
+
+        override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): PrimedTNT {
+            return PrimedTNT(session, entityType, data, position, rotation)
+        }
+    }
+}

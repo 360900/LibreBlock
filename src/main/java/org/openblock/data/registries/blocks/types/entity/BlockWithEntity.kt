@@ -1,0 +1,31 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.data.registries.blocks.types.entity
+
+import org.openblock.camera.target.targets.BlockTarget
+import org.openblock.data.container.stack.ItemStack
+import org.openblock.data.entities.block.BlockEntity
+import org.openblock.data.entities.entities.player.Hands
+import org.openblock.data.registries.blocks.state.BlockState
+import org.openblock.data.registries.blocks.types.properties.InteractBlockHandler
+import org.openblock.data.world.positions.BlockPosition
+import org.openblock.input.interaction.InteractionResults
+import org.openblock.protocol.network.session.play.PlaySession
+
+interface BlockWithEntity<T : BlockEntity> : InteractBlockHandler {
+
+    fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState): T?
+
+    override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?) = InteractionResults.SUCCESS
+}

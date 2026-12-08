@@ -1,5 +1,5 @@
 /*
- * Minosoft
+ * OpenBlock
  * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
@@ -59,7 +59,7 @@ fun getProperty(name: String): String {
     return value.toString()
 }
 
-group = "de.bixilon.minosoft"
+group = "org.openblock"
 version = "0.1-pre"
 var stable = false
 
@@ -70,7 +70,7 @@ val nettyVersion = getProperty("netty.version")
 val jacksonVersion = getProperty("jackson.version")
 val kutilVersion = getProperty("kutil.version")
 
-val updates = properties["minosoft.updates"]?.toBoolean() ?: false
+val updates = properties["openblock.updates"]?.toBoolean() ?: false
 
 val os = properties["platform"]?.let { OSTypes[it] } ?: PlatformInfo.OS
 val architecture = properties["architecture"]?.let { Architectures[it] } ?: PlatformInfo.ARCHITECTURE
@@ -533,7 +533,7 @@ val versionJsonTask = tasks.register("versionJson") {
             )
         )
         git?.let { versionInfo["git"] = generateGit(it) }
-        val file = project.layout.buildDirectory.get().asFile.resolve("resources/main/assets/minosoft/version.json")
+        val file = project.layout.buildDirectory.get().asFile.resolve("resources/main/assets/openblock/version.json")
         file.writeText(groovy.json.JsonOutput.toJson(versionInfo))
     }
 }
@@ -563,7 +563,7 @@ tasks.withType<JavaCompile> {
 }
 
 application {
-    mainClass.set("de.bixilon.minosoft.Minosoft")
+    mainClass.set("org.openblock.OpenBlock")
 }
 
 var destination: File? = null
@@ -663,7 +663,7 @@ tasks.register("assetsProperties", fun JavaExec.() {
     dependsOn("processResources", "compileKotlin", "compileJava")
     classpath(project.configurations.runtimeClasspath.get(), tasks["jar"])
     standardOutput = System.out
-    mainClass.set("de.bixilon.minosoft.assets.properties.version.generator.AssetsPropertiesGenerator")
+    mainClass.set("org.openblock.assets.properties.version.generator.AssetsPropertiesGenerator")
 })
 
 tasks.register("upload") {
@@ -692,11 +692,11 @@ tasks.register("upload") {
             "os" to os.name.lowercase(),
             "architecture" to architecture.name.lowercase(),
         )
-        val url = System.getenv("MINOSOFT_API") + "/api/v1/releases/upload/${project.version}?"
+        val url = System.getenv("OPENBLOCK_API") + "/api/v1/releases/upload/${project.version}?"
         val client = HttpClient.newHttpClient()
         val request = HttpRequest.newBuilder()
             .uri(URI.create(data.entries.stream().map { it.key + "=" + URLEncoder.encode(it.value.toString(), StandardCharsets.UTF_8) }.collect(Collectors.joining("&", url, ""))))
-            .header("Authorization", "Bearer " + System.getenv("MINOSOFT_TOKEN"))
+            .header("Authorization", "Bearer " + System.getenv("OPENBLOCK_TOKEN"))
             .PUT(BodyPublishers.ofFile(file.toPath()))
 
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())

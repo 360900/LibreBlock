@@ -1,4 +1,4 @@
-# Why Minosoft is faster than Minecraft
+# Why OpenBlock is faster than Minecraft
 
 Yes, it is true. There are a lot of reasons, I want to explain some of them, or at least bring the idea nearer
 
@@ -22,7 +22,7 @@ Minecraft has a lot of pieces that are not understandable. Normally simple codes
 
 ## Profiling
 
-From time to time I am profiling minosoft and analyzing the current code sequence. It sometimes is pretty
+From time to time I am profiling OpenBlock and analyzing the current code sequence. It sometimes is pretty
 obvious why things are slow, sometimes it takes longer, but in either way I am doing changes and then
 I profile them again until it is fast enough.
 
@@ -53,13 +53,13 @@ Sometimes I am implementing things completely different from minecraft, but the 
 
 ## Modern opengl
 
-Minosoft does everything with shaders and vbos (vertex buffer object).
+OpenBlock does everything with shaders and vbos (vertex buffer object).
 Minecraft often still uses legacy opengl (i.e. pushing matrices, ...).
 
 ## Multithreading
 
 Most modern cpus have 8+ cores. Minecraft does most important stuff on one thread (one cpu core).
-Minosoft is mostly not aware of "static threads". That means that all operations are executed
+OpenBlock is mostly not aware of "static threads". That means that all operations are executed
 in parallel and timed that almost all operations can make use of modern cpus.
 
 # Why it could be slower

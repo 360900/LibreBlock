@@ -1,4 +1,4 @@
-#  Minosoft
+#  OpenBlock
 #  Copyright (C) 2020-2023 Moritz Zwerger
 #
 #  This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
@@ -29,11 +29,11 @@ import subprocess
 import ujson
 import urllib.request
 
-print("Minosoft assets properties generator")
+print("OpenBlock assets properties generator")
 
 DOWNLOAD_UNTIL_VERSION = "17w45b"
 SKIP_VERSIONS = ["1.16.4", "1.18"]  # same pvn as other versions
-ASSETS_PROPERTIES_PATH = "../src/main/resources/assets/minosoft/mapping/assets_properties.json"
+ASSETS_PROPERTIES_PATH = "../src/main/resources/assets/openblock/mapping/assets_properties.json"
 ASSETS_PROPERTIES = ujson.load(open(ASSETS_PROPERTIES_PATH))
 
 VERSION_MANIFEST = ujson.loads(urllib.request.urlopen('https://launchermeta.mojang.com/mc/game/version_manifest.json').read().decode("utf-8"))
@@ -71,7 +71,7 @@ def generate_version(version):
             assets_properties["pixlyzer_hash"] = PIXLYZER_INDEX[version["id"]]
             changed = True
         else:
-            print("PixLyzer does not support %s. This version probably won't work in Minosoft" % version["id"])
+            print("PixLyzer does not support %s. This version probably won't work in OpenBlock" % version["id"])
 
     version_json = ujson.loads(urllib.request.urlopen(version["url"]).read().decode("utf-8"))
     if "index_version" in assets_properties and "jar_assets_hash" in assets_properties:

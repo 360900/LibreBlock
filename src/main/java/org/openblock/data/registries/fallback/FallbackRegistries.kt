@@ -1,0 +1,92 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.data.registries.fallback
+
+import org.openblock.assets.IntegratedAssets
+import org.openblock.assets.util.InputStreamUtil.readJsonObject
+import org.openblock.data.container.equipment.EquipmentSlots
+import org.openblock.data.entities.EntityAnimations
+import org.openblock.data.entities.EntityObjectType
+import org.openblock.data.entities.block.BlockDataDataType
+import org.openblock.data.entities.data.types.EntityDataTypes
+import org.openblock.data.registries.PluginChannel
+import org.openblock.data.registries.chat.ChatMessageType
+import org.openblock.data.registries.containers.ContainerType
+import org.openblock.data.registries.entities.variants.CatVariant
+import org.openblock.data.registries.identified.Namespaces.minecraft
+import org.openblock.data.registries.identified.ResourceLocation
+import org.openblock.data.registries.registries.registry.Registry
+import org.openblock.data.registries.registries.registry.ResourceLocationRegistry
+import org.openblock.data.registries.registries.registry.version.PerVersionEnumRegistry
+import org.openblock.data.registries.registries.registry.version.PerVersionRegistry
+import org.openblock.protocol.packets.c2s.play.entity.EntityActionC2SP
+import org.openblock.protocol.packets.s2c.play.title.TitleS2CF
+import org.openblock.util.logging.Log
+import org.openblock.util.logging.LogLevels
+import org.openblock.util.logging.LogMessageType
+
+object FallbackRegistries {
+    private val registries: MutableMap<PerVersionRegistry<*, *>, ResourceLocation> = mutableMapOf()
+    private val enums: MutableMap<PerVersionEnumRegistry<*>, ResourceLocation> = mutableMapOf()
+
+    val EQUIPMENT_SLOTS = PerVersionEnumRegistry(EquipmentSlots).register(minecraft("entity/equipment"))
+    val ENTITY_OBJECT = PerVersionRegistry { Registry(codec = EntityObjectType) }.register(minecraft("entity/objects"))
+    val ENTITY_DATA_TYPES = PerVersionEnumRegistry(EntityDataTypes).register(minecraft("entity/data_types"))
+    val ENTITY_ACTIONS = PerVersionEnumRegistry(EntityActionC2SP.EntityActions).register(minecraft("entity/actions"))
+    val ENTITY_ANIMATION = PerVersionEnumRegistry(EntityAnimations).register(minecraft("entity/animations"))
+
+    val CAT_VARIANT: PerVersionRegistry<CatVariant, Registry<CatVariant>> = PerVersionRegistry { Registry(codec = CatVariant) }.register(minecraft("entity/variant/cat"))
+
+    val TITLE_ACTIONS = PerVersionEnumRegistry(TitleS2CF.TitleActions).register(minecraft("title_actions"))
+    val DEFAULT_PLUGIN_CHANNELS: PerVersionRegistry<PluginChannel, Registry<PluginChannel>> = PerVersionRegistry { Registry(codec = PluginChannel) }.register(minecraft("channels"))
+    val MESSAGE_TYPES: PerVersionRegistry<ChatMessageType, Registry<ChatMessageType>> = PerVersionRegistry { Registry(codec = ChatMessageType) }.register(minecraft("message_types"))
+    val VIBRATION_SOURCE: PerVersionRegistry<ResourceLocation, ResourceLocationRegistry> = PerVersionRegistry { ResourceLocationRegistry() }.register(minecraft("vibration_source"))
+
+
+    val BLOCK_DATA_TYPE: PerVersionRegistry<BlockDataDataType, Registry<BlockDataDataType>> = PerVersionRegistry { Registry(codec = BlockDataDataType) }.register(minecraft("block_data_types"))
+
+    val CONTAINER_TYPE: PerVersionRegistry<ContainerType, Registry<ContainerType>> = PerVersionRegistry { Registry(codec = ContainerType) }.register(minecraft("container_type"))
+
+    val GAME_EVENT: PerVersionRegistry<ResourceLocation, ResourceLocationRegistry> = PerVersionRegistry { ResourceLocationRegistry() }.register(minecraft("game_events"))
+    val WORLD_EVENT: PerVersionRegistry<ResourceLocation, ResourceLocationRegistry> = PerVersionRegistry { ResourceLocationRegistry() }.register(minecraft("world_events"))
+
+
+    fun load() {
+        Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loading default registries..." }
+        if (this.registries.isEmpty() || this.enums.isEmpty()) throw IllegalArgumentException("No fallback registries?")
+
+        for ((registry, file) in registries) {
+            val data = IntegratedAssets.DEFAULT[file.prefix("mappings/registries/").suffix(".json")].readJsonObject()
+            registry.initialize(data)
+        }
+        for ((registry, file) in enums) {
+            val data = IntegratedAssets.DEFAULT[file.prefix("mappings/enums/").suffix(".json")].readJsonObject()
+            registry.initialize(data)
+        }
+        this.registries.clear()
+        this.enums.clear()
+
+        Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loaded default registries!" }
+    }
+
+    private fun <T : PerVersionRegistry<*, *>> T.register(file: ResourceLocation): T {
+        registries[this] = file
+        return this
+    }
+
+    private fun <T : PerVersionEnumRegistry<*>> T.register(file: ResourceLocation): T {
+        enums[this] = file
+        return this
+    }
+}

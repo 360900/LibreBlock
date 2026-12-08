@@ -1,5 +1,5 @@
 /*
- * Minosoft
+ * OpenBlock
  * Copyright (C) 2020-2025 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
@@ -23,7 +23,7 @@ import de.bixilon.kmath.vec.vec3.d._Vec3d
 import de.bixilon.kmath.vec.vec3.i._Vec3i
 import de.bixilon.kutil.math.simple.FloatMath.clamp
 import de.bixilon.kutil.primitive.f
-import de.bixilon.minosoft.data.Axes
+import org.openblock.data.Axes
 import kotlin.math.sqrt
 
 @JvmInline

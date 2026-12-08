@@ -1,0 +1,130 @@
+openblock:general.empty=
+openblock:general.cancel=Cancelar
+openblock:general.confirm=Confirmar
+openblock:general.delete=Eliminar
+openblock:general.ignore=Ignorar
+
+openblock:eros_window_title=OpenBlock
+
+openblock:server_type.custom=Personalizado
+openblock:server_type.lan=LAN
+
+openblock:server_info.server_name=Nombre del servidor
+openblock:server_info.server_address=Dirección del servidor
+openblock:server_info.real_server_address=Dirección real
+openblock:server_info.forced_version=Forzar versión
+openblock:server_info.remote_version=Versión remota
+openblock:server_info.remote_brand=Marca remota
+openblock:server_info.active_session=Conexiones activas
+openblock:server_info.players_online=Jugadores conectados
+openblock:server_info.ping=Latencia
+
+openblock:server_info.delete.dialog.description=Estas seguro de que quieres eliminar el servidor: %1$s (%2$s)?
+
+
+openblock:session.status.state.waiting=Esperando...
+openblock:session.status.state.resolving=Resolviendo direccion...
+openblock:session.status.state.establishing=Estableciendo conexión...
+openblock:session.status.state.handshaking=Negociando con el servidor...
+openblock:session.status.state.querying_status=Descargando motd...
+openblock:session.status.state.querying_ping=Calculando ping...
+openblock:session.status.state.ping_done=Estado recibido!
+openblock:session.status.state.error=¡Error en la conexion!
+
+
+openblock:general.dialog.are_you_sure=Estas seguro?
+openblock:general.dialog.warning=¡Alerta!
+
+
+openblock:modify_server.name.label=Nombre del servidor
+openblock:modify_server.name.placeholder=Servidor de OpenBlock
+openblock:modify_server.address.label=Direccion del servidor
+openblock:modify_server.address.placeholder=127.0.0.1:25565
+openblock:modify_server.forced_version.label=Forzar version
+openblock:modify_server.forced_version.automatic=Autodetectar
+openblock:modify_server.forced_version.releases=Lanzamientos
+openblock:modify_server.forced_version.snapshots=Snapshots
+openblock:modify_server.profiles.label=Perfiles
+openblock:modify_server.profiles.open_select_dialog=Abrir selector de perfiles
+
+openblock:modify_server.add.title=Añadir servidor - OpenBlock
+openblock:modify_server.add.description=Por favor, indica el nombre del servidor al igual que la IP y la version
+openblock:modify_server.add.update_button=Añadir
+
+openblock:modify_server.edit.title=Editar servidor - OpenBlock
+openblock:modify_server.edit.description=Por favor cambia los detalles del servidor y guarda
+openblock:modify_server.edit.update_button=Guardar
+
+openblock:server_list.refresh.header=Actualizar
+openblock:server_list.refresh.text1=Obtener la ultima
+openblock:server_list.refresh.text2=información
+
+
+
+openblock:main.account.no_account_selected=Sin cuenta seleccionada
+
+openblock:main.account.type.microsoft=Microsoft
+openblock:main.account.type.offline=Offline
+
+
+openblock:main.account.card.session_count=%1$s conexiones
+
+openblock:main.account.account_info.id=Id
+openblock:main.account.account_info.email=E-Mail
+openblock:main.account.account_info.uuid=UUID
+
+openblock:main.account.add.offline.title=Añadir cuenta offline
+openblock:main.account.add.offline.header=Añadir cuenta offline
+openblock:main.account.add.offline.description=Por favor introduzca el nombre de usuario de la cuenta
+openblock:main.account.add.offline.username.label=Usuario
+openblock:main.account.add.offline.username.placeholder=Usuario ejemplo
+openblock:main.account.add.offline.add_button=Añadir
+openblock:main.account.add.offline.cancel_button=Cancelar
+
+openblock:main.account.add.microsoft.title=Añadir cuenta de Microsoft
+
+
+openblock:session.kick.title=Expulsado del servidor
+openblock:session.kick.header=Te han expulsado
+openblock:session.kick.description=Te han expulsado de %1$s (conectado con: %2$s)
+openblock:session.kick.reconnect_button=Reconectarse
+openblock:session.kick.close_button=Cerrar
+
+openblock:session.login_kick.title=Expulsado del servidor
+openblock:session.login_kick.header=Te han expulsado
+openblock:session.login_kick.description=Te han expulsado mientras iniciabas sesion de %1$s (conectado con: %2$s)
+
+openblock:error.title=%1$s - OpenBlock
+openblock:error.header=¡Ha ocurrido un error!
+openblock:error.description=Ha ocurrido un error en OpenBlock. Puedes continuar como antes, pero el comportamiento puede ser inesperado. Si el error continua, sientete libre de abrir un ticket aquí: https://gitlab.bixilon.de/bixilon/minosoft/-/issues/
+openblock:error.fatal_crash=Cierre inesperado
+
+
+openblock:general.dialog.profile.select.title=Seleccionar perfiles
+openblock:general.dialog.profile.select.header=Seleccionar perfiles
+
+openblock:general.dialog.profile.select.column.type=Tipo
+openblock:general.dialog.profile.select.column.profile=Perfil
+
+openblock:general.dialog.profile.select.cancel_button=Cancelar
+openblock:general.dialog.profile.select.confirm_button=Confirmar
+
+openblock:general.dialog.profile.select.click_me_to_add=Doble click para añadir
+openblock:general.dialog.profile.select.none=<Nada>
+openblock:general.dialog.profile.select.create=<Crear>
+
+openblock:general.dialog.profile.create.title=Crear perfil
+openblock:general.dialog.profile.create.header=Crear perfil
+openblock:general.dialog.profile.create.description=Introduce los detalles para crear perfil
+openblock:general.dialog.profile.create.type.label=Tipo de perfil
+openblock:general.dialog.profile.create.name.label=Nombre
+openblock:general.dialog.profile.create.name.placeholder=Perfil super molon
+openblock:general.dialog.profile.create.description.label=Descripción
+openblock:general.dialog.profile.create.description.placeholder=Mi nuevo perfil super molon
+openblock:general.dialog.profile.create.create_button=Crear
+openblock:general.dialog.profile.create.cancel_button=Cancelar
+
+
+openblock:profiles.profile.name=Nombre
+openblock:profiles.profile.description=Descripción
+openblock:profiles.profile.disk_path=Ruta del disco

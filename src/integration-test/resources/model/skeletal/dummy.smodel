@@ -8,7 +8,7 @@
         "origin": [0, 8, 0],
         "rescale": false
       },
-      "texture": "minosoft:dummy_texture",
+      "texture": "openblock:dummy_texture",
       "transform": "body",
       "faces": {
         "down": {"uv": [0, 0, 16, 16]},
@@ -16,7 +16,7 @@
         "north": {"uv": [0, 0, 16, 16]},
         "south": {"uv": [0, 0, 16, 16]},
         "west": {"uv": [0, 0, 16, 16]},
-        "east": {"uv": [0, 0, 16, 16], "texture": "minosoft:second_texture"}
+        "east": {"uv": [0, 0, 16, 16], "texture": "openblock:second_texture"}
       },
       "children": {
         "head1": {
@@ -50,10 +50,10 @@
     }
   },
   "textures": {
-    "minosoft:dummy_texture": {
+    "openblock:dummy_texture": {
       "resolution": [128, 128]
     },
-    "minosoft:second_texture": {
+    "openblock:second_texture": {
       "resolution": [1024, 1024]
     }
   },

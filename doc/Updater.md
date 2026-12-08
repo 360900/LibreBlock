@@ -1,10 +1,10 @@
 # Updater
 
-Minosoft can (and will by default; it asks first) check for updates at startup.
+OpenBlock can (and will by default; it asks first) check for updates at startup.
 
 ## Update check
 
-Minosoft fetches a configured url with the following parameters:
+OpenBlock fetches a configured url with the following parameters:
 
 - current commit (if available)
 - current version
@@ -41,7 +41,7 @@ All urls in the response **must** start with `https://` or be a localhost link.
 ## Update process
 
 When an update is available, it prompts the user the install it. It tries to store the file in the current directory (if possible) or asks the user where to store it.
-Once it is downloaded, minosoft asks the user to restart. It will then quit and starts the new jar.
+Once it is downloaded, OpenBlock asks the user to restart. It will then quit and starts the new jar.
 
 The client will refuse to update, if the release date of the next version is lower than the version currently running (i.e. no downgrades)
 

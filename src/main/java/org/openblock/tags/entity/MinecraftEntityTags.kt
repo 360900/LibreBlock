@@ -1,0 +1,37 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2024 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.tags.entity
+
+import org.openblock.data.entities.entities.Entity
+import org.openblock.data.registries.entities.EntityType
+import org.openblock.data.registries.identified.ResourceLocation
+import org.openblock.data.registries.registries.registry.RegistryItem
+import org.openblock.tags.MinecraftTagTypes
+import org.openblock.tags.TagList
+import org.openblock.tags.TagManager
+
+object MinecraftEntityTags {
+
+    fun EntityType.isIn(tags: TagManager, name: ResourceLocation?): Boolean {
+        return tags.isIn(MinecraftTagTypes.ENTITY_TYPE, name, this)
+    }
+
+    fun Entity.isIn(name: ResourceLocation?): Boolean {
+        return type.isIn(session.tags, name)
+    }
+
+    fun EntityType.isIn(tags: TagList<RegistryItem>?, name: ResourceLocation?): Boolean {
+        return tags?.isIn(name, this) ?: return false
+    }
+}

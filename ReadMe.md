@@ -1,10 +1,10 @@
-# Minosoft
+# OpenBlock
 
 [<img src="https://shields-io.bixilon.de/matrix/minosoft:matrix.org?style=for-the-badge">](https://matrix.to/#/#minosoft:matrix.org)
 <img src="https://shields-io.bixilon.de/gitlab/pipeline-status/bixilon/minosoft?branch=master&gitlab_url=https%3A%2F%2Fgitlab.bixilon.de&style=for-the-badge">
 <img src="https://shields-io.bixilon.de/badge/license-GPLv3-brightgreen?style=for-the-badge">
 
-Minosoft is an open source minecraft client, written from scratch in kotlin (and java). It aims to bring more functionality and stability.  
+OpenBlock is an open source minecraft client, written from scratch in kotlin (and java). It aims to bring more functionality and stability.  
 (This is not a classical *clone* of minecraft, it completely re implements it!)  
 (This software is not affiliated with Mojang AB, the original developer of Minecraft)
 
@@ -29,7 +29,7 @@ Don't expect too much from me. I am still happy to receive feedback and contribu
 - [Original physics](/doc/Physics.md)
 - Debugging on protocol layer
 - LAN servers
-- Multiple profiles (i.e. settings for servers or minosoft in general)
+- Multiple profiles (i.e. settings for servers or OpenBlock in general)
 - Modding
 - Independent, I will probably accept almost all patches
 - [Headless mode](/doc/Headless.md)
@@ -124,15 +124,15 @@ The latest x64 and arm64 build gets uploaded to github actions. See [github acti
 
 #### Arch
 
-Thanks to @jugendhacker you can get minosoft directly from the arch user repository (AUR): https://aur.archlinux.org/packages/minosoft-git/
+Thanks to @jugendhacker you can get OpenBlock directly from the arch user repository (AUR): https://aur.archlinux.org/packages/minosoft-git/
 
 ## Building
 
 1. Install Java 11+ (e.g. `sudo apt install openjdk-11-jdk`). Windows users [download](https://www.azul.com/downloads/?package=jdk#zulu) and install java.
 2. Clone this repository (`git clone --depth=1 https://gitlab.bixilon.de/bixilon/minosoft.git`) or click on download master and extract the archive.
-3. Change directory (`cd minosoft`)
+3. Change directory (`cd openblock`)
 4. Optional: Checkout a current feature branch (Warning: might be unstable; might not even build) (`git checkout <branch>`)
-5. Build and run Minosoft with `./gradlew run` (or on windows `./gradlew.bat run`). Alternatively just click on `run.cmd`. If any errors occur, feel free to contact me or open an issue
+5. Build and run OpenBlock with `./gradlew run` (or on windows `./gradlew.bat run`). Alternatively just click on `run.cmd`. If any errors occur, feel free to contact me or open an issue
 
 ## Code mirrors
 

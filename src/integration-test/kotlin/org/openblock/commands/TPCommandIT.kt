@@ -1,0 +1,62 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2023 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.commands
+
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.openblock.commands.nodes.ArgumentNode
+import org.openblock.commands.nodes.LiteralNode
+import org.openblock.commands.nodes.RootNode
+import org.openblock.commands.parser.minecraft.coordinate.Coordinate
+import org.openblock.commands.parser.minecraft.coordinate.CoordinateRelatives
+import org.openblock.commands.parser.minecraft.coordinate.vec3.Vec3Coordinate
+import org.openblock.commands.parser.minecraft.coordinate.vec3.Vec3Parser
+import org.openblock.commands.parser.minecraft.target.TargetParser
+import org.openblock.commands.parser.minecraft.target.TargetSelectors
+import org.openblock.commands.parser.minecraft.target.targets.selector.SelectorEntityTarget
+import org.openblock.commands.stack.CommandStack
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+@Test(groups = ["command"])
+class TPCommandIT {
+
+    private fun createNode(executor: (CommandStack) -> Unit): RootNode {
+        return RootNode().addChild(LiteralNode("tp").addChild(
+            ArgumentNode("target", TargetParser()).addChild(
+                ArgumentNode("destination", Vec3Parser, executor = executor)
+            )
+        )).unsafeCast()
+    }
+
+    fun relative() {
+        var executed = false
+        val node = createNode { executed = true }
+
+        node.execute("tp @s ~ ~10 ~")
+
+        assertTrue(executed)
+    }
+
+    fun relativeStack() {
+        var stack: CommandStack? = null
+        val node = createNode { stack = it.fork() }
+
+        node.execute("tp @s ~ ~10 ~")
+
+        assertEquals(stack!!["tp"], "tp")
+        assertEquals(stack!!["target"], SelectorEntityTarget(TargetSelectors.SELF, emptyMap()))
+        assertEquals(stack!!["destination"], Vec3Coordinate(Coordinate(CoordinateRelatives.TILDE, 0.0f), Coordinate(CoordinateRelatives.TILDE, +10.0f), Coordinate(CoordinateRelatives.TILDE, 0.0f)))
+    }
+}

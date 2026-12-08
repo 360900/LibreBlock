@@ -1,0 +1,217 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.openblock.data.registries.entities
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.openblock.data.entities.EntityRotation
+import org.openblock.data.entities.data.EntityData
+import org.openblock.data.entities.entities.*
+import org.openblock.data.entities.entities.ambient.Bat
+import org.openblock.data.entities.entities.animal.*
+import org.openblock.data.entities.entities.animal.hoglin.Hoglin
+import org.openblock.data.entities.entities.animal.horse.*
+import org.openblock.data.entities.entities.animal.water.*
+import org.openblock.data.entities.entities.boss.enderdragon.EndCrystal
+import org.openblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.openblock.data.entities.entities.boss.wither.WitherBoss
+import org.openblock.data.entities.entities.decoration.*
+import org.openblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.openblock.data.entities.entities.display.BlockDisplayEntity
+import org.openblock.data.entities.entities.display.ItemDisplayEntity
+import org.openblock.data.entities.entities.display.TextDisplayEntity
+import org.openblock.data.entities.entities.item.FallingBlockEntity
+import org.openblock.data.entities.entities.item.ItemEntity
+import org.openblock.data.entities.entities.item.PrimedTNT
+import org.openblock.data.entities.entities.monster.*
+import org.openblock.data.entities.entities.monster.piglin.AbstractPiglin
+import org.openblock.data.entities.entities.monster.piglin.Piglin
+import org.openblock.data.entities.entities.monster.piglin.PiglinBrute
+import org.openblock.data.entities.entities.monster.raid.*
+import org.openblock.data.entities.entities.npc.villager.AbstractVillager
+import org.openblock.data.entities.entities.npc.villager.Villager
+import org.openblock.data.entities.entities.npc.villager.WanderingTrader
+import org.openblock.data.entities.entities.player.PlayerEntity
+import org.openblock.data.entities.entities.player.RemotePlayerEntity
+import org.openblock.data.entities.entities.projectile.*
+import org.openblock.data.entities.entities.vehicle.*
+import org.openblock.data.entities.entities.vehicle.boat.Boat
+import org.openblock.data.entities.entities.vehicle.boat.ChestBoat
+import org.openblock.data.registries.factory.DefaultFactory
+import org.openblock.data.registries.identified.Namespaces.minecraft
+import org.openblock.protocol.network.session.play.PlaySession
+import org.openblock.util.KUtil.toResourceLocation
+import java.util.*
+
+@SuppressWarnings("deprecation")
+object DefaultEntityFactories : DefaultFactory<EntityFactory<*>>(
+    Allay,
+    AreaEffectCloud,
+    ArmorStand,
+    Arrow,
+    Axolotl,
+    Bat,
+    Bee,
+    Blaze,
+    Boat,
+    Camel,
+    Cat,
+    CaveSpider,
+    Chicken,
+    Cod,
+    Cow,
+    Creeper,
+    Dolphin,
+    Donkey,
+    DragonFireball,
+    Drowned,
+    ElderGuardian,
+    EndCrystal,
+    EnderDragon,
+    Enderman,
+    Endermite,
+    Evoker,
+    EvokerFangs,
+    ExperienceOrb,
+    ThrownEyeOfEnder,
+    FallingBlockEntity,
+    FireworkRocketEntity,
+    Fox,
+    Frog,
+    Goat,
+    Ghast,
+    Giant,
+    Guardian,
+    Hoglin,
+    Horse,
+    Husk,
+    Illusioner,
+    IronGolem,
+    ItemEntity,
+    GlowItemFrame,
+    ItemFrame,
+    LargeFireball,
+    LeashFenceKnotEntity,
+    LightningBolt,
+    Llama,
+    LlamaSpit,
+    MagmaCube,
+    Marker,
+    Minecart,
+    ChestMinecart,
+    ChestBoat,
+    CommandBlockMinecart,
+    FurnaceMinecart,
+    HopperMinecart,
+    SpawnerMinecart,
+    TNTMinecart,
+    Mule,
+    Mooshroom,
+    Ocelot,
+    Painting,
+    Panda,
+    Parrot,
+    Phantom,
+    Pig,
+    Piglin,
+    PiglinBrute,
+    Pillager,
+    PolarBear,
+    PrimedTNT,
+    PufferFish,
+    Rabbit,
+    Ravager,
+    Salmon,
+    Sheep,
+    Shulker,
+    ShulkerBullet,
+    Silverfish,
+    Skeleton,
+    SkeletonHorse,
+    Slime,
+    SmallFireball,
+    SnowGolem,
+    ThrownSnowball,
+    SpectralArrow,
+    Spider,
+    Squid,
+    Stray,
+    Strider,
+    Tadpole,
+    ThrownEgg,
+    ThrownEnderPearl,
+    ThrownExperienceBottle,
+    ThrownPotion,
+    ThrownTrident,
+    TraderLlama,
+    TropicalFish,
+    Turtle,
+    Vex,
+    Villager,
+    Vindicator,
+    WanderingTrader,
+    Warden,
+    Witch,
+    WitherBoss,
+    WitherSkeleton,
+    WitherSkull,
+    Wolf,
+    Zoglin,
+    Zombie,
+    ZombieHorse,
+    ZombieVillager,
+    ZombifiedPiglin,
+    RemotePlayerEntity,
+    FishingBobber,
+    GlowSquid,
+    EvokerFangs,
+
+    BlockDisplayEntity,
+    ItemDisplayEntity,
+    TextDisplayEntity,
+    InteractionEntity,
+
+    Sniffer,
+    Breeze, WindCharge,
+) {
+
+    fun buildEntity(factory: EntityFactory<out Entity>, session: PlaySession, position: Vec3d, rotation: EntityRotation, data: EntityData?, uuid: UUID?, versionId: Int): Entity? {
+        val tweaked = factory.tweak(session, data, versionId)
+
+        val tweakedFactory = this[tweaked] ?: throw UnknownEntityException("Can not find tweaked entity type: $tweaked for $factory")
+
+        val tweakedEntityType = session.registries.entityType[tweaked] ?: throw UnknownEntityException("Can not find tweaked entity type data in ${session.version}: $tweaked for $factory")
+        return tweakedFactory.build(session, tweakedEntityType, data ?: EntityData(session), position, rotation, uuid)
+    }
+
+    val ABSTRACT_ENTITY_DATA_CLASSES = mapOf(
+        minecraft("player") to PlayerEntity::class,
+        "Entity".toResourceLocation() to Entity::class,
+        "LivingEntity".toResourceLocation() to LivingEntity::class,
+        "PersistentProjectileEntity".toResourceLocation() to AbstractArrow::class,
+        "MobEntity".toResourceLocation() to Mob::class,
+        "PassiveEntity".toResourceLocation() to AgeableMob::class,
+        "TameableEntity".toResourceLocation() to TamableAnimal::class,
+        "Animal".toResourceLocation() to Animal::class,
+        "FishEntity".toResourceLocation() to AbstractFish::class,
+        "AbstractDonkeyEntity".toResourceLocation() to AbstractChestedHorse::class,
+        "AbstractHorseEntity".toResourceLocation() to AbstractHorse::class,
+        "HorseBaseEntity".toResourceLocation() to AbstractHorse::class,
+        "SpellcastingIllagerEntity".toResourceLocation() to SpellcasterIllager::class,
+        "RaiderEntity".toResourceLocation() to Raider::class,
+        "AbstractFireballEntity".toResourceLocation() to Fireball::class,
+        "AbstractMinecartEntity".toResourceLocation() to AbstractMinecart::class,
+        "AbstractPiglinEntity".toResourceLocation() to AbstractPiglin::class,
+        "ThrownItemEntity".toResourceLocation() to ThrowableItemProjectile::class,
+        "MerchantEntity".toResourceLocation() to AbstractVillager::class,
+    )
+}

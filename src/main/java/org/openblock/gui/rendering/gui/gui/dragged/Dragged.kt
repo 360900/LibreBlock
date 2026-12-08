@@ -1,0 +1,52 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.gui.rendering.gui.gui.dragged
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.openblock.config.key.KeyCodes
+import org.openblock.gui.rendering.gui.GUIRenderer
+import org.openblock.gui.rendering.gui.elements.Element
+import org.openblock.gui.rendering.gui.input.mouse.MouseActions
+import org.openblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.openblock.gui.rendering.system.window.KeyChangeTypes
+
+abstract class Dragged(guiRenderer: GUIRenderer) : Element(guiRenderer) {
+    val visible: Boolean
+        get() = guiRenderer.dragged.element?.element === this
+
+
+    open fun onDragStart(position: Vec2f, target: Element?) = Unit
+    open fun onDragMove(position: Vec2f, target: Element?) = Unit
+    open fun onDragEnd(position: Vec2f, target: Element?) = Unit
+
+    open fun onDragScroll(position: Vec2f, scrollOffset: Vec2f, target: Element?) = Unit
+
+    open fun onDragMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int, target: Element?) = Unit
+    open fun onDragKey(key: KeyCodes, type: KeyChangeTypes, target: Element?) = Unit
+    open fun onDragChar(char: Char, target: Element?) = Unit
+
+    fun show() {
+        if (visible) {
+            return
+        }
+        guiRenderer.dragged.element = DraggedGUIElement(this)
+    }
+
+    fun close() {
+        if (!visible) {
+            return
+        }
+        guiRenderer.dragged.element = null
+    }
+}

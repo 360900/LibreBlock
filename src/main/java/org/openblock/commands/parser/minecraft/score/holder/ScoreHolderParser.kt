@@ -1,0 +1,43 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.commands.parser.minecraft.score.holder
+
+import de.bixilon.kutil.bit.BitByte.isBitMask
+import org.openblock.commands.parser.ArgumentParser
+import org.openblock.commands.parser.factory.ArgumentParserFactory
+import org.openblock.commands.util.CommandReader
+import org.openblock.data.registries.identified.Namespaces.minecraft
+import org.openblock.protocol.protocol.buffers.play.PlayInByteBuffer
+
+@Deprecated("TODO")
+class ScoreHolderParser(
+    val allowMultiple: Boolean = false,
+) : ArgumentParser<IntRange> {
+    override val examples: List<Any> = listOf("TODO")
+
+    override fun parse(reader: CommandReader): IntRange {
+        TODO()
+    }
+
+
+    companion object : ArgumentParserFactory<ScoreHolderParser> {
+        override val identifier = minecraft("score_holder")
+
+        override fun read(buffer: PlayInByteBuffer): ScoreHolderParser {
+            val flags = buffer.readUnsignedByte()
+            val allowMultiple = flags.isBitMask(0x01)
+            return ScoreHolderParser(allowMultiple)
+        }
+    }
+}

@@ -1,0 +1,42 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2024 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.protocol.packets.c2s.play.entity.interact
+
+import org.openblock.data.entities.entities.Entity
+import org.openblock.protocol.network.session.play.PlaySession
+import org.openblock.protocol.protocol.ProtocolVersions
+import org.openblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.openblock.util.logging.Log
+import org.openblock.util.logging.LogLevels
+import org.openblock.util.logging.LogMessageType
+
+class EntityAttackC2SP(
+    entityId: Int,
+    override val sneaking: Boolean,
+) : EntityInteractC2SP(entityId, EntityInteractionActions.ATTACK) {
+
+    constructor(session: PlaySession, entity: Entity, sneaking: Boolean) : this(session.world.entities.getId(entity)!!, sneaking)
+
+    override fun write(buffer: PlayOutByteBuffer) {
+        super.write(buffer)
+
+        if (buffer.versionId >= ProtocolVersions.V_1_16_PRE5) {
+            buffer.writeBoolean(this.sneaking)
+        }
+    }
+
+    override fun log(reducedLog: Boolean) {
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Entity attack (entityId=$entityId, sneaking=$sneaking)" }
+    }
+}

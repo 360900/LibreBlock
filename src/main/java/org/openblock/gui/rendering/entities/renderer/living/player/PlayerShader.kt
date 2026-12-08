@@ -1,0 +1,26 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.gui.rendering.entities.renderer.living.player
+
+import org.openblock.data.text.formatting.color.ChatColors
+import org.openblock.gui.rendering.shader.types.TintedShader
+import org.openblock.gui.rendering.skeletal.shader.BaseSkeletalShader
+import org.openblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
+import org.openblock.gui.rendering.system.base.shader.NativeShader
+
+class PlayerShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkeletalShader(native, buffer), TintedShader {
+    var texture by uniform("uIndexLayer", 0x00, NativeShader::setUInt)
+    override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
+    var skinParts by uniform("uSkinParts", 0xFF, NativeShader::setUInt)
+}

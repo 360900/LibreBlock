@@ -1,0 +1,241 @@
+openblock:general.empty=
+openblock:general.cancel=Cancel
+openblock:general.confirm=Confirm
+openblock:general.delete=Delete
+openblock:general.ignore=Ignore
+openblock:general.exit=Exit
+openblock:general.refresh=Refresh
+
+openblock:eros_window_title=OpenBlock
+
+openblock:server_type.custom=Custom
+openblock:server_type.lan=LAN
+
+openblock:server_info.server_name=Server name
+openblock:server_info.server_address=Server address
+openblock:server_info.real_server_address=Real address
+openblock:server_info.forced_version=Forced version
+openblock:server_info.remote_version=Remote version
+openblock:server_info.remote_brand=Remote brand
+openblock:server_info.active_session=Connected
+openblock:server_info.players_online=Players online
+openblock:server_info.ping=Latency
+openblock:server_info.delete.dialog.description=Do you really want to delete the server %1$s (%2$s)?
+openblock:server_info.active_sessions=Sessions
+
+
+openblock:session.dialog.verify_assets.title=Verifying assets... - OpenBlock
+openblock:session.dialog.verify_assets.header=Verifying and downloading missing assets. This might take a while...
+openblock:session.dialog.loading.title=Loading... - OpenBlock
+openblock:session.dialog.loading.header=Loading all resources to get ready for playing...
+openblock:session.dialog.connecting.title=Connecting... - OpenBlock
+openblock:session.dialog.connecting.header=Connecting...
+openblock:dialog.starting.title=Starting... - OpenBlock
+openblock:dialog.starting.header=OpenBlock is still starting. Please wait...
+openblock:session.play.state.waiting=Waiting for session...
+openblock:session.play.state.loading_assets=Loading assets...
+openblock:session.play.state.loading=Loading...
+openblock:session.play.state.establishing=Establishing session...
+openblock:session.play.state.handshaking=Handshaking...
+openblock:session.play.state.logging_in=Logging in...
+openblock:session.play.state.joining=Joining...
+openblock:session.play.state.spawning=Spawning...
+openblock:session.play.state.playing=Everything is working :)
+openblock:session.play.state.disconnected=Disconnected
+openblock:session.play.state.kicked=Kicked
+openblock:session.play.state.error=Session errored!
+
+openblock:session.status.state.waiting=Waiting...
+openblock:session.status.state.resolving=Resolving hostname...
+openblock:session.status.state.establishing=Establishing session...
+openblock:session.status.state.handshaking=Performing handshake with server...
+openblock:session.status.state.querying_status=Querying motd...
+openblock:session.status.state.querying_ping=Calculating ping...
+openblock:session.status.state.ping_done=Status fetched!
+openblock:session.status.state.error=Error in session!
+
+
+openblock:general.dialog.are_you_sure=Are you sure?
+openblock:general.dialog.warning=Warning!
+
+openblock:general.dialog.info=Information!
+
+
+openblock:modify_server.name.label=Server name
+openblock:modify_server.name.placeholder=A OpenBlock server
+openblock:modify_server.address.label=Server address
+openblock:modify_server.address.placeholder=127.0.0.1:25565
+openblock:modify_server.forced_version.label=Forced version
+openblock:modify_server.forced_version.automatic=Auto detect
+openblock:modify_server.forced_version.releases=Releases
+openblock:modify_server.forced_version.snapshots=Snapshots
+openblock:modify_server.profiles.label=Profiles
+openblock:modify_server.profiles.open_select_dialog=Open profile selector
+openblock:modify_server.profiles.option_query_version=Query version
+openblock:modify_server.add.title=Add server - OpenBlock
+openblock:modify_server.add.description=Please enter the server name, their hostname or IP address and select the version in order to add the server
+openblock:modify_server.add.update_button=Add server
+openblock:modify_server.edit.title=Edit server - OpenBlock
+openblock:modify_server.edit.description=Please change the server details and click on save
+openblock:modify_server.edit.update_button=Save server
+openblock:server_list.hide_offline=Hide offline
+openblock:server_list.hide_full=Hide full
+openblock:server_list.hide_empty=Hide empty
+openblock:server_list.add_server=Add server
+openblock:server_list.button.connect=Connect
+openblock:server_list.button.edit=Edit
+openblock:server_list.refresh.header=Refresh
+openblock:server_list.refresh.text1=Get the latest
+openblock:server_list.refresh.text2=information
+openblock:server_list.error.no_account=You don't have an account selected!\nPlease click on the OpenBlock icon in the right top corner.
+openblock:server_list.error.already_connected=You are already connected with the selected account. Please choose a different one!
+openblock:server_list.error.unknown_version=The server is using an version that OpenBlock does not support (yet)!\nPlease edit the server and try forcing a different version.\nFeel free to add that version to OpenBlock (PR)
+
+
+
+openblock:main.account.list.info.button.check=Check
+openblock:main.account.list.info.button.use=Use
+openblock:main.account.list.info.button.add=Add account
+openblock:main.account.no_account_selected=No account selected
+openblock:main.account.type.microsoft=Microsoft
+openblock:main.account.type.offline=Offline
+
+openblock:main.account.state.unchecked=Unchecked
+openblock:main.account.state.checking=Checking...
+openblock:main.account.state.refreshing=Refreshing...
+openblock:main.account.state.working=Working
+openblock:main.account.state.expired=Expired
+openblock:main.account.state.errored=Errored
+openblock:main.account.state.offline=Offline
+
+openblock:main.account.checking_dialog.title=Checking account... - OpenBlock
+openblock:main.account.checking_dialog.header=Checking account... Please wait
+
+
+openblock:main.account.no_account.warning.title=No account!
+openblock:main.account.no_account.warning.header=You didn't add any account yet!
+openblock:main.account.no_account.warning.description=In order to use OpenBlock, you'll first have to add an account!\nThis can either be an offline account (only playable on offline servers) or an microsoft account.
+openblock:main.account.no_account.warning.button=Manage accounts
+
+openblock:main.account.card.session_count=%1$s sessions
+
+openblock:main.account.account_info.id=Id
+openblock:main.account.account_info.state=State
+openblock:main.account.account_info.email=E-Mail
+openblock:main.account.account_info.uuid=UUID
+
+openblock:main.account.add.offline.title=Add offline account
+openblock:main.account.add.offline.header=Add offline account
+openblock:main.account.add.offline.description=Please enter the username of the account you want to add.
+openblock:main.account.add.offline.username.label=Username
+openblock:main.account.add.offline.username.placeholder=Test user
+openblock:main.account.add.offline.add_button=Add
+openblock:main.account.add.offline.cancel_button=Cancel
+
+openblock:main.account.add.microsoft.please_wait.device_code=Obtaining device code...Please wait!
+
+openblock:main.account.add.microsoft.title=Add microsoft account - OpenBlock
+openblock:main.account.add.microsoft.header=Please use a web browser to open the page %1$s and enter the following code in order to proceed with the login
+openblock:main.account.add.microsoft.cancel=Cancel
+
+openblock:session.kick.title=Kicked from server
+openblock:session.kick.header=You got kicked
+openblock:session.kick.description=You got kicked from %1$s (connected with: %2$s)
+openblock:session.kick.reconnect_button=Reconnect
+openblock:session.kick.close_button=Close
+
+openblock:session.login_kick.title=Kicked from server
+openblock:session.login_kick.header=You got kicked
+openblock:session.login_kick.description=You got kicked while logging in from %1$s (connected with: %2$s)
+
+openblock:error.title=%1$s - OpenBlock
+openblock:error.header=An error occurred!
+openblock:error.description=An error in OpenBlock occurred. You can continue like before, but the behavior might not be the expected one. If this error persists, feel free to open an issue here: https://gitlab.bixilon.de/bixilon/minosoft/-/issues/
+openblock:error.fatal_crash=Fatal crash
+
+openblock:general.dialog.profile.select.title=Select profiles
+openblock:general.dialog.profile.select.header=Select profiles
+
+openblock:general.dialog.profile.select.column.type=Type
+openblock:general.dialog.profile.select.column.profile=Profile
+
+openblock:general.dialog.profile.select.cancel_button=Cancel
+openblock:general.dialog.profile.select.confirm_button=Confirm
+
+openblock:general.dialog.profile.select.click_me_to_add=Double click to add
+openblock:general.dialog.profile.select.none=<None>
+openblock:general.dialog.profile.select.create=<Create>
+
+openblock:general.dialog.profile.create.title=Create profile
+openblock:general.dialog.profile.create.header=Create profile
+openblock:general.dialog.profile.create.description=Enter the details to create the profile
+openblock:general.dialog.profile.create.type.label=Profile type
+openblock:general.dialog.profile.create.name.label=Name
+openblock:general.dialog.profile.create.name.placeholder=Super cool profile
+openblock:general.dialog.profile.create.description.label=Description
+openblock:general.dialog.profile.create.description.placeholder=This is my super cool new profile
+openblock:general.dialog.profile.create.create_button=Create
+openblock:general.dialog.profile.create.cancel_button=Cancel
+
+
+openblock:profiles.profile.name=Name
+openblock:profiles.profile.description=Description
+openblock:profiles.profile.disk_path=Disk path
+
+
+openblock:profiles.profile.list.button.edit=Edit
+openblock:profiles.profile.list.button.set_primary=Set primary
+openblock:profiles.profile.list.button.create=Create profile
+
+
+# In-game
+
+### Pause
+
+openblock:menu.pause.back_to_game=Back to game
+openblock:menu.pause.options.debug=Debug options
+openblock:menu.pause.disconnect=Disconnect
+openblock:menu.pause.disconnect.confirm=§cClick again to disconnect
+openblock:menu.pause.show_eros=Show eros again
+openblock:menu.pause.exit=Exit
+openblock:menu.pause.exit.confirm=§cClick again to exit
+
+
+openblock:main.about.text=Glad that you test my software :)\nThis project is in a really early stage, don't use it on online servers!\nI am looking for contributors :) Please help me and make this usable
+openblock:main.about.crash=Create crash report
+openblock:main.about.check_updates=Check for updates
+
+
+openblock:main.account.please_wait.title=Please wait... - OpenBlock
+openblock:main.account.please_wait.header=Please wait...
+
+openblock:mod.name=Name
+openblock:mod.description=Description
+openblock:mod.authors=Author(s)
+openblock:mod.website=Website
+openblock:mod.version=Version
+
+openblock:mod.source=Source
+openblock:mod.phase=Loading phase
+
+openblock:mod.depends=Depends
+openblock:mod.provides=Provides
+
+
+openblock:updater.none.title=No updates available
+openblock:updater.none.header=You are already running the latest version!
+openblock:updater.available.title=Update available
+openblock:updater.available.header=A new update for OpenBlock is available: %1$s (%2$s)
+openblock:updater.available.no_notes=No release notes available, check the repository for more information.
+openblock:updater.available.dismiss=Dismiss
+openblock:updater.available.later=Update later
+openblock:updater.available.open=Open in browser
+openblock:updater.available.update=Update now
+updater.available.unavailable=The update is not available for downloading.\nThe update is only built for linux (64bit) at the moment.\nIf you need it for a different platform, feel free to download it from github actions or build it yourself.\nSorry :(
+
+
+openblock:updater.ask.title=Update checking
+openblock:updater.ask.header=Allow automated checking for updates?
+openblock:updater.ask.description=OpenBlock can automatically check for updates on startup.\nIt is highly recommended to just run the latest version, there is no benefit from running outdated builds. Newer builds will include performance/feature improvements, potentially security updates and bug fixes.\n\nThe updater will submit the following data to a server provided by Moritz Zwerger (Bixilon; original author of the program; visit the privacy https://imprint.bixilon.de ): current running version, operating system, processor architecture. All requests are completely anonymized, but might be logged.\n\nOpenBlock will prompt you to automatically update, once an update is available.\n\nYou can always search for updates manually (Main window -> About -> Check for updates). This option can be changed at any time in the configuration files.
+openblock:updater.ask.no=Disallow update checking
+openblock:updater.ask.yes=Allow and check now (recommended)

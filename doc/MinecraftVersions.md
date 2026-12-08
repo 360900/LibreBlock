@@ -1,6 +1,6 @@
 # Minecraft Versions
 
-Once mojang releases a new minecraft version, you need to add the version to the [versions.json](/src/main/resources/assets/minosoft/mapping/versions.json).
+Once mojang releases a new minecraft version, you need to add the version to the [versions.json](/src/main/resources/assets/openblock/mapping/versions.json).
 
 The file is a huge json object, see below:
 
@@ -75,14 +75,14 @@ Note: Do not check for `protocol_id` (especially in entity data or packets), thi
 There are quite some steps to make a new minecraft version/snapshot work:
 
 1. Generate all pixlyzer data (this is the first step, because it is the base for the next steps). PixLyzer generates an deobfuscated jar that you will need later on.
-   All mappings for the newer version should the be pushed to (gitlab.bixilon.de, github.com and gitlab.com). Minosoft will download them from there.
+   All mappings for the newer version should the be pushed to (gitlab.bixilon.de, github.com and gitlab.com). OpenBlock will download them from there.
 2. Run the `assets_properties_generator` util python script, it will create the assets index (including pixlyzer data). The generated json file is automatically put into the resources folder,
-   it is shipped with minosoft.
+   it is shipped with OpenBlock.
 3. Use Burger, ~~wiki.vg~~ or the deobfuscated jar to generate a network diff
    (may use a java decompiler and a diff tool like meld, you can also just diff the bytecode class files, the second option may be harder first, but will be easier once you are used to it)
    between the latest supported version and the version you are trying to support (probably the next snapshot).
-   Packet Ids may have shifted, you manually need to put the new data to `src/main/resources/minosoft/mapping/versions.json`. Assign a new version id (that is higher than the previous one).
-   Now create a new constant with that version id at `de.bixilon.minosoft.protocol.protocol.ProtocolVersions`. You will use that constant to compare 2 versions.
+   Packet Ids may have shifted, you manually need to put the new data to `src/main/resources/openblock/mapping/versions.json`. Assign a new version id (that is higher than the previous one).
+   Now create a new constant with that version id at `org.openblock.protocol.protocol.ProtocolVersions`. You will use that constant to compare 2 versions.
    Now implement all the packet changes from the previous diff (either add new packets at `DefaultPackets.kt` or adjust the packet classes accordingly. up to you, keep things organized).
    For an example take a look at commit 853d7692d1c5281f88998d5bc5df5b51a490bc07.
 4. Run integration tests (it may fail on the latest version, might need to implement missing block properties) and fire up a minecraft server and join it.

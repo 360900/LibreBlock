@@ -1,10 +1,10 @@
-# Minosoft rendering system
+# OpenBlock rendering system
 
 (I'll extend this document when I find time or motivation)
 
 ## General
 
-Minosoft uses OpenGL 3.3+ for rendering. The whole rendering system is abstract, so a port to opengl es or vulkan should be *easily* possible.
+OpenBlock uses OpenGL 3.3+ for rendering. The whole rendering system is abstract, so a port to opengl es or vulkan should be *easily* possible.
 
 Everything is working in shaders (written in glsl), some things even have multiple shaders.
 
@@ -34,7 +34,7 @@ Used for e.g. skins.
 
 ### Culling
 
-Minosoft is using multiple culling techniques that all work together to archive the best performance.
+OpenBlock is using multiple culling techniques that all work together to archive the best performance.
 
 - Face culling (`glCullFace`; gpu only)
 - Neighbour culling (hide unseen faces; cpu only)

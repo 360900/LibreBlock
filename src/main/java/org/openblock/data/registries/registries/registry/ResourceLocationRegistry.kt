@@ -1,0 +1,92 @@
+/*
+ * OpenBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.openblock.data.registries.registries.registry
+
+import de.bixilon.kutil.exception.Broken
+import de.bixilon.kutil.json.JsonObject
+import de.bixilon.kutil.primitive.IntUtil.toInt
+import org.openblock.data.registries.identified.ResourceLocation
+import org.openblock.data.registries.registries.Registries
+import org.openblock.protocol.versions.Version
+import org.openblock.util.KUtil.toResourceLocation
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
+
+class ResourceLocationRegistry(
+    override var parent: AbstractRegistry<ResourceLocation>? = null,
+) : AbstractRegistry<ResourceLocation> {
+    private val idValueMap: Int2ObjectOpenHashMap<ResourceLocation> = Int2ObjectOpenHashMap()
+    private val valueIdMap: Object2IntOpenHashMap<ResourceLocation> = Object2IntOpenHashMap()
+
+
+    override val size: Int
+        get() {
+            val value = idValueMap.size
+            parent?.let {
+                return value + it.size
+            }
+            return value
+        }
+
+    override fun clear() {
+        idValueMap.clear()
+        valueIdMap.clear()
+    }
+
+    override operator fun get(any: Any?): ResourceLocation {
+        check(any is Int) { "Don't know how to get $any" }
+        return this[any]
+    }
+
+    override fun getOrNull(id: Int): ResourceLocation? {
+        return idValueMap[id] ?: parent?.getOrNull(id)
+    }
+
+    override fun getId(value: ResourceLocation): Int {
+        return valueIdMap[value] ?: parent?.getId(value) ?: -1
+    }
+
+    override fun updatePixlyzer(data: Map<String, Any>?, version: Version, registries: Registries?) {
+        if (data == null) return
+        for ((identifier, value) in data) {
+            val id: Int = when (value) {
+                is Number -> value.toInt()
+                is Map<*, *> -> value["id"].toInt()
+                else -> throw IllegalArgumentException("Don't know what $value is!")
+            }
+            addItem(identifier.toResourceLocation(), id)
+        }
+    }
+
+    override fun add(identifier: ResourceLocation, id: Int?, data: JsonObject, version: Version, registries: Registries?) = Broken()
+
+    fun addItem(identifier: ResourceLocation, id: Int) {
+        idValueMap[id] = identifier
+        valueIdMap[identifier] = id
+    }
+
+
+    override fun toString(): String {
+        return super.toString() + ": ${idValueMap.size}x"
+    }
+
+    override fun noParentIterator(): Iterator<ResourceLocation> {
+        return idValueMap.values.iterator()
+    }
+
+    override fun optimize() {
+        idValueMap.trim()
+        valueIdMap.trim()
+    }
+}
