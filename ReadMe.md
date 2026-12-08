@@ -19,10 +19,12 @@ Early development. Supports protocol versions 1.7 to 1.20.4. See [Version suppor
 
 - Linux, Windows or macOS (x64 or arm64)
 - OpenGL 3.3+
-- Java 11+
+- Java 25+ (bundled in the Linux packages)
 - 1 GiB RAM
 
 ## Building
+
+Needs JDK 25.
 
 ```sh
 git clone https://github.com/360900/LibreBlock.git
