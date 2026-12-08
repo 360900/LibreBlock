@@ -48,17 +48,23 @@ class Rendering(private val session: PlaySession) {
         }
         val audioLatch = ParentLatch(1, latch)
         Thread({
+            Thread.currentThread().priority = Thread.MAX_PRIORITY
             try {
-                Thread.currentThread().priority = Thread.MAX_PRIORITY
                 audioPlayer.init(audioLatch)
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Audio unavailable, playing without sound: $error" }
+                ignoreAll { audioPlayer.exit() }
+                audioLatch.minus(audioLatch.count)
+                return@Thread
+            } finally {
                 latch.dec() // initial count
+            }
+            try {
                 audioPlayer.startLoop()
             } catch (exception: Throwable) {
                 exception.printStackTrace()
-                latch.minus(audioLatch.count)
             } finally {
                 ignoreAll { audioPlayer.exit() }
-
                 session.terminate()
             }
         }, "Audio#${session.id}").start()

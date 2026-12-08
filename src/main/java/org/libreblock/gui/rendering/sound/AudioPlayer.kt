@@ -54,8 +54,8 @@ class AudioPlayer(
     var initialized = false
         private set
 
-    private var device = -1L
-    private var context = -1L
+    private var device = MemoryUtil.NULL
+    private var context = MemoryUtil.NULL
 
     private val queue = Queue()
     private lateinit var listener: SoundListener
@@ -261,8 +261,8 @@ class AudioPlayer(
 
         Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Destroying OpenAL context..." }
 
-        alcDestroyContext(context)
-        alcCloseDevice(device)
+        if (context != MemoryUtil.NULL) alcDestroyContext(context) // init may have failed
+        if (device != MemoryUtil.NULL) alcCloseDevice(device)
         alcSetThreadContext(MemoryUtil.NULL)
 
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "Unloaded OpenAL!" }
