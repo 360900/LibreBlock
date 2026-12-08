@@ -21,13 +21,11 @@ import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.item.items.tool.shovel.ShovelRequirement
 import org.libreblock.data.registries.registries.Registries
 
-open class SoulSoil(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), HandBreakable, ShovelRequirement, FullBlock, BlockWithItem<Item> {
+open class SoulSoil(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), ShovelRequirement, FullBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
-    override val hardness get() = 0.5f
 
     companion object : BlockFactory<SoulSoil> {
         override val identifier = minecraft("soul_soil")

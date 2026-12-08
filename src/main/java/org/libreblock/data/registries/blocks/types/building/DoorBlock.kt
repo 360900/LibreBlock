@@ -27,7 +27,6 @@ import org.libreblock.data.registries.blocks.properties.*
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.properties.primitives.BooleanProperty
 import org.libreblock.data.registries.blocks.settings.BlockSettings
-import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.builder.BlockStateBuilder
 import org.libreblock.data.registries.blocks.types.Block
@@ -43,7 +42,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
 import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
@@ -117,9 +115,7 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
         )
     }
 
-    abstract class WoodenDoor(identifier: ResourceLocation, settings: BlockSettings) : DoorBlock(identifier, settings), HandBreakable, AxeRequirement {
-        override val hardness get() = 3.0f
-
+    abstract class WoodenDoor(identifier: ResourceLocation, settings: BlockSettings) : DoorBlock(identifier, settings), AxeRequirement {
         override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {
             cycleOpen(session, target.blockPosition, target.state)
             return InteractionResults.SUCCESS
@@ -127,8 +123,6 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
     }
 
     open class IronDoor(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoorBlock(identifier, settings), PickaxeRequirement {
-        override val hardness get() = 5.0f
-
         override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {
             return InteractionResults.FAILED
         }

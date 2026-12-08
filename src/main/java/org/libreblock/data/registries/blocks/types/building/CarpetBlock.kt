@@ -31,7 +31,6 @@ import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 
 abstract class CarpetBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, CollidableBlock, DyedBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
-    override val hardness: Float get() = 0.1f
 
     override val lightProperties get() = LIGHT_PROPERTIES
 

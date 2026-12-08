@@ -21,8 +21,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
 open class Netherrack(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : RockBlock(identifier, settings) {
-    override val hardness get() = 0.4f
-
     companion object : BlockFactory<Netherrack> {
         override val identifier = minecraft("netherrack")
 

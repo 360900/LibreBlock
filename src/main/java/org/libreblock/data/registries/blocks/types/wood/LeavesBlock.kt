@@ -28,7 +28,6 @@ import org.libreblock.data.registries.blocks.types.properties.shape.collision.Co
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.item.items.tool.properties.requirement.ToolRequirement
 import org.libreblock.data.registries.item.items.tool.shears.ShearsItem
 import org.libreblock.data.registries.item.items.tool.sword.SwordItem
@@ -40,8 +39,7 @@ import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), CustomBlockCulling, CollidableBlock, OutlinedBlock, HandBreakable, ToolRequirement, CustomDiggingBlock, WaterloggableBlock, BlockWithItem<Item>, LightedBlock, TintedBlock {
-    override val hardness get() = 0.2f
+abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), CustomBlockCulling, CollidableBlock, OutlinedBlock, ToolRequirement, CustomDiggingBlock, WaterloggableBlock, BlockWithItem<Item>, LightedBlock, TintedBlock {
     override val item: Item = this::item.inject(identifier)
     override val tintProvider: TintProvider? = null
 

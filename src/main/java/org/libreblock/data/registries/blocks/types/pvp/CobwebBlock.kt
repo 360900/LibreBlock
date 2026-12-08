@@ -39,7 +39,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 open class CobwebBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, OutlinedBlock, ToolRequirement, CustomDiggingBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
-    override val hardness: Float get() = 4.0f
 
     override val outlineShape get() = AABB.BLOCK
 

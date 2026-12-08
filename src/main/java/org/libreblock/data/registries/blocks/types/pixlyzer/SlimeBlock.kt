@@ -21,9 +21,7 @@ import org.libreblock.data.registries.blocks.light.FilteringTransparentProperty
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.properties.hardness.InstantBreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
-import org.libreblock.data.registries.blocks.types.properties.physics.FrictionBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -34,9 +32,8 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
 import kotlin.math.abs
 
-open class SlimeBlock(identifier: ResourceLocation = SlimeBlock.identifier, settings: BlockSettings) : Block(identifier, settings), BouncingHandler, StepHandler, InstantBreakableBlock, FrictionBlock, OutlinedBlock, BlockWithItem<Item> {
+open class SlimeBlock(identifier: ResourceLocation = SlimeBlock.identifier, settings: BlockSettings) : Block(identifier, settings), BouncingHandler, StepHandler, OutlinedBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier) // TODO
-    override val friction: Float get() = 0.8f
 
     override val lightProperties get() = FilteringTransparentProperty
     override val outlineShape get() = AABB.BLOCK

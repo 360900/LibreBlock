@@ -15,6 +15,7 @@ package org.libreblock.data.registries.blocks
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.entities.block.TestBlockEntities
+import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.registries.blocks.light.LightProperties
 import org.libreblock.data.registries.blocks.light.OpaqueProperty
 import org.libreblock.data.registries.blocks.light.TransparentProperty
@@ -69,7 +70,7 @@ object TestBlocks {
     }
 
     open class TestBlock(identifier: ResourceLocation) : Block(identifier, BlockSettings(TestVersions.TEST)) {
-        override val hardness get() = 1.0f
+        override val base = BlockBase()
 
         override val lightProperties: LightProperties? get() = TransparentProperty
 

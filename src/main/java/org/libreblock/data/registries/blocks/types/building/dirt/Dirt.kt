@@ -21,13 +21,11 @@ import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.item.items.tool.shovel.ShovelRequirement
 import org.libreblock.data.registries.registries.Registries
 
-open class Dirt(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, ShovelRequirement, HandBreakable, BlockWithItem<Item> {
+open class Dirt(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, ShovelRequirement, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
-    override val hardness get() = 0.5f
 
     companion object : BlockFactory<Dirt> {
         override val identifier = minecraft("dirt")

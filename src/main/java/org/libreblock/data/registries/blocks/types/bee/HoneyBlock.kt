@@ -20,10 +20,7 @@ import org.libreblock.data.registries.blocks.light.CustomLightProperties
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.properties.hardness.InstantBreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
-import org.libreblock.data.registries.blocks.types.properties.physics.JumpBlock
-import org.libreblock.data.registries.blocks.types.properties.physics.VelocityBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -36,10 +33,8 @@ import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 import kotlin.math.abs
 
-open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, CollidableBlock, JumpBlock, VelocityBlock, BeeBlock, OutlinedBlock, InstantBreakableBlock, BlockWithItem<Item> {
+open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, CollidableBlock, BeeBlock, OutlinedBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
-    override val velocity: Float get() = 0.4f
-    override val jumpBoost: Float get() = 0.5f
 
     override val lightProperties get() = LIGHT_PROPERTIES
     override val collisionShape get() = SHAPE

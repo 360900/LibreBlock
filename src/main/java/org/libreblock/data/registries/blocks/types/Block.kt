@@ -16,6 +16,8 @@ import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.data.language.LanguageUtil.translation
 import org.libreblock.data.language.translate.Translatable
+import org.libreblock.data.registries.blocks.base.BlockBase
+import org.libreblock.data.registries.blocks.base.BlockBases
 import org.libreblock.data.registries.blocks.properties.list.BlockPropertyList
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.settings.BlockSettings
@@ -33,6 +35,12 @@ abstract class Block(
     override val identifier: ResourceLocation,
     settings: BlockSettings,
 ) : RegistryItem(), LightedBlock, HardnessBlock, Translatable, PushingBlock, StatedBlock {
+    open val base by lazy(LazyThreadSafetyMode.PUBLICATION) { BlockBases[identifier] ?: BlockBase() }
+    override val hardness get() = base.destroyTime
+    open val friction get() = base.friction
+    open val velocity get() = base.speed
+    open val jumpBoost get() = base.jump
+
     override val properties: BlockPropertyList = MapPropertyList().apply { registerProperties(settings.version, this) }.shrink()
     override val states: BlockStateManager = unsafeNull()
 

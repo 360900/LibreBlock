@@ -26,7 +26,6 @@ import org.libreblock.data.registries.registries.Registries
 
 class SnowBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, ShovelRequirement, BlockWithItem<Item>, AbstractSnowBlock {
     override val item: Item = this::item.inject(identifier)
-    override val hardness get() = 0.2f
 
 
     companion object : BlockFactory<SnowBlock> {

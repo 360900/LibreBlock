@@ -24,8 +24,6 @@ import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetBlock
-import org.libreblock.data.registries.blocks.types.properties.physics.JumpBlock
-import org.libreblock.data.registries.blocks.types.properties.physics.VelocityBlock
 import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
@@ -80,8 +78,8 @@ object BlockStateFlags {
                 flags += FULL_OUTLINE
             }
         }
-        if (block is VelocityBlock && block.velocity != 1.0f) flags += VELOCITY
-        if (block is JumpBlock && block.jumpBoost != 1.0f) flags += JUMP
+        if (block.velocity != 1.0f) flags += VELOCITY
+        if (block.jumpBoost != 1.0f) flags += JUMP
 
         if (block is TintedBlock) flags += TINTED
         if (block is RandomDisplayTickable) flags += RANDOM_TICKS

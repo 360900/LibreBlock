@@ -15,6 +15,4 @@ package org.libreblock.data.registries.blocks.types.building.stone
 
 import org.libreblock.data.registries.blocks.types.properties.hardness.HardnessBlock
 
-interface Stone : HardnessBlock {
-    override val hardness get() = 1.5f
-}
+interface Stone : HardnessBlock

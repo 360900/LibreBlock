@@ -26,16 +26,14 @@ import org.libreblock.data.registries.blocks.types.properties.physics.CustomDigg
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.item.items.tool.shears.ShearsItem
 import org.libreblock.data.registries.item.items.tool.shears.ShearsRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class WoolBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, CustomDiggingBlock, DyedBlock, BlockWithItem<Item>, ShearsRequirement, HandBreakable {
+abstract class WoolBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, CustomDiggingBlock, DyedBlock, BlockWithItem<Item>, ShearsRequirement {
     override val item: Item = this::item.inject(identifier)
-    override val hardness: Float get() = 0.8f
 
     override fun getMiningSpeed(session: PlaySession, state: BlockState, stack: ItemStack, speed: Float): Float {
         if (stack.item is ShearsItem) {

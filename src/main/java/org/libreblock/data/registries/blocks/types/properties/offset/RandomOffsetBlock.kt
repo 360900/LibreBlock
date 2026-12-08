@@ -15,42 +15,13 @@ package org.libreblock.data.registries.blocks.types.properties.offset
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.registries.blocks.base.RandomOffset
 import org.libreblock.data.world.positions.BlockPosition
 
 interface RandomOffsetBlock : OffsetBlock {
-    val randomOffset: RandomOffsetTypes? // TODO: make non nullable
+    val randomOffset: RandomOffset?
 
+    override fun getShapeOffset(position: BlockPosition) = randomOffset?.get(position.x, position.z) ?: Vec3d.EMPTY
 
-    override fun getShapeOffset(position: BlockPosition) = randomOffset?.let { getShapeOffset(position, it) } ?: Vec3d.EMPTY
-
-    override fun getModelOffset(position: BlockPosition) = randomOffset?.let { getModelOffset(position, it) } ?: Vec3f.EMPTY
-
-
-    companion object {
-        private const val MASK = 0x0F
-
-        private fun horizontal(hash: Int): Float {
-            return (((hash and MASK) / 15.0f) - 0.5f) / 2.0f
-        }
-
-        private fun vertical(hash: Int): Float {
-            return (((hash and MASK) / 15.0f) - 1.0f) / 5.0f
-        }
-
-        fun getModelOffset(position: BlockPosition, type: RandomOffsetTypes): Vec3f {
-            val hash = position.hash.toInt()
-
-            val y = if (type == RandomOffsetTypes.XYZ) vertical(hash shr 4) else 0.0f
-
-            return Vec3f(horizontal(hash shr 0), y, horizontal(hash shr 8))
-        }
-
-        fun getShapeOffset(position: BlockPosition, type: RandomOffsetTypes): Vec3d {
-            val hash = position.hash.toInt()
-
-            val y = if (type == RandomOffsetTypes.XYZ) vertical(hash shr 4) else 0.0f
-
-            return Vec3d(horizontal(hash shr 0), y, horizontal(hash shr 8))
-        }
-    }
+    override fun getModelOffset(position: BlockPosition) = randomOffset?.get(position.x, position.z)?.let { Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()) } ?: Vec3f.EMPTY
 }

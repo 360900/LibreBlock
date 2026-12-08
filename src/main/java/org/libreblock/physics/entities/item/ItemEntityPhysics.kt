@@ -14,9 +14,8 @@
 package org.libreblock.physics.entities.item
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.cast.CastUtil.nullCast
+import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.entities.entities.item.ItemEntity
-import org.libreblock.data.registries.blocks.types.properties.physics.FrictionBlock
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
@@ -53,7 +52,7 @@ class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) 
         var friction = PhysicsConstants.AIR_RESISTANCEf
         if (onGround) {
             val frictionPosition = (position + FRICTION_OFFSET).blockPosition.inChunkPosition
-            friction *= positionInfo.chunk?.get(frictionPosition)?.block?.nullCast<FrictionBlock>()?.friction ?: FrictionBlock.DEFAULT_FRICTION
+            friction *= positionInfo.chunk?.get(frictionPosition)?.block?.friction ?: BlockBase.DEFAULT_FRICTION
         }
         this.velocity.x *= friction
         this.velocity.y *= PhysicsConstants.AIR_RESISTANCE

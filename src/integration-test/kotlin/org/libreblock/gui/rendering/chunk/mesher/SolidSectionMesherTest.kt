@@ -382,7 +382,6 @@ class SolidSectionMesherTest {
     }
 
     fun block(index: Int = 0): Block = object : Block(libreblock("test$index"), BlockSettings(TestVersions.TEST, null, null)) {
-        override val hardness get() = 0.0f
     }
 
     fun TestQueue.fullOpaque(index: Int = 0): BlockState {
@@ -411,7 +410,6 @@ class SolidSectionMesherTest {
 
     fun TestQueue.tinted(): BlockState {
         val block = object : Block(libreblock("test3"), BlockSettings.of(IT.VERSION, IT.REGISTRIES, emptyMap())), TintedBlock {
-            override val hardness get() = 0.0f
             override val tintProvider = StaticTintProvider(0x123456.rgb())
         }
         val state = BlockState(block, emptyMap(), BlockStateFlags.of(block))
@@ -422,7 +420,6 @@ class SolidSectionMesherTest {
 
     fun TestQueue.lighted(required: IntArray = IntArray(7) { it + 1 }): BlockState {
         val block = object : Block(libreblock("testdroelf"), BlockSettings.of(IT.VERSION, IT.REGISTRIES, emptyMap())) {
-            override val hardness get() = 0.0f
         }
         val state = BlockState(block, emptyMap(), BlockStateFlags.of(block))
         state.model = object : TestModel(this, null) {
@@ -440,7 +437,6 @@ class SolidSectionMesherTest {
 
     fun TestQueue.neighbours(required: Array<BlockState>): BlockState {
         val block = object : Block(libreblock("testdroelfe"), BlockSettings.of(IT.VERSION, IT.REGISTRIES, emptyMap())) {
-            override val hardness get() = 0.0f
         }
         val state = BlockState(block, emptyMap(), BlockStateFlags.of(block))
         state.model = object : TestModel(this, null) {
@@ -458,8 +454,6 @@ class SolidSectionMesherTest {
 
     fun TestQueue.blockEntity(): BlockState {
         val block = object : Block(libreblock("test2"), BlockSettings(TestVersions.TEST, null, null)), BlockWithEntity<BlockEntity> {
-            override val hardness get() = 0.0f
-
             private inner class ABlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
 
                 override fun createRenderer(context: RenderContext) = object : BlockEntityRenderer {
@@ -485,7 +479,6 @@ class SolidSectionMesherTest {
 
     fun TestQueue.meshedOnlyEntity(): BlockState {
         val block = object : Block(libreblock("test4"), BlockSettings.of(IT.VERSION, IT.REGISTRIES, emptyMap())), BlockWithEntity<BlockEntity> {
-            override val hardness get() = 0.0f
             override fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) = object : BlockEntity(session, position, state) {
             }
 

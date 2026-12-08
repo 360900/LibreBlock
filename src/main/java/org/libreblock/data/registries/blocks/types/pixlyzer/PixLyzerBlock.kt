@@ -12,14 +12,7 @@
  */
 package org.libreblock.data.registries.blocks.types.pixlyzer
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.cast.CollectionCast.asAnyMap
-import de.bixilon.kutil.json.JsonUtil.asJsonObject
-import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
-import de.bixilon.kutil.primitive.FloatUtil.toFloat
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactories
@@ -31,10 +24,6 @@ import org.libreblock.data.registries.blocks.types.fluid.water.WaterloggableBloc
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetBlock
-import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetTypes
-import org.libreblock.data.registries.blocks.types.properties.physics.FrictionBlock
-import org.libreblock.data.registries.blocks.types.properties.physics.JumpBlock
-import org.libreblock.data.registries.blocks.types.properties.physics.VelocityBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.factory.clazz.MultiClassFactory
@@ -54,27 +43,12 @@ open class PixLyzerBlock(
     identifier: ResourceLocation,
     registries: Registries,
     data: Map<String, Any>,
-) : Block(identifier, BlockSettings(Versions.AUTOMATIC, soundGroup = data["sound_group"]?.toInt()?.let { registries.soundGroup[it] })), FrictionBlock, JumpBlock, VelocityBlock, RandomOffsetBlock, OutlinedBlock, ReplaceableBlock, WaterloggableBlock, CollidableBlock, ToolRequirement, BlockWithItem<Item>, TintedBlock {
-    override val randomOffset: RandomOffsetTypes? = data["offset_type"].nullCast<String>()?.let { RandomOffsetTypes[it] }
-
-    override val friction = data["friction"]?.toFloat() ?: FrictionBlock.DEFAULT_FRICTION
-    override val velocity = data["velocity_multiplier"]?.toFloat() ?: 1.0f // ToDo: They exist since ~1.15
-
-    override val jumpBoost = data["jump_velocity_multiplier"]?.toFloat() ?: 1.0f
+) : Block(identifier, BlockSettings(Versions.AUTOMATIC, soundGroup = data["sound_group"]?.toInt()?.let { registries.soundGroup[it] })), RandomOffsetBlock, OutlinedBlock, ReplaceableBlock, WaterloggableBlock, CollidableBlock, ToolRequirement, BlockWithItem<Item>, TintedBlock {
+    override val randomOffset get() = base.offset
     override var tintProvider: TintProvider? = null
-
-    override var hardness: Float = 0.0f
-    val requiresTool: Boolean
-    val replaceable: Boolean
     override val item: Item = unsafeNull()
 
     init {
-        val state = data["states"]?.asAnyMap()!!.iterator().next().value.asJsonObject()
-        hardness = data["hardness"]?.toFloat() ?: state["hardness"].toFloat()
-        val material = registries.material[data["material"] ?: state["material"]]
-        requiresTool = data["requires_tool"]?.toBoolean() ?: state["requires_tool"]?.toBoolean() ?: material?.let { !it.soft } ?: false
-        replaceable = data["replaceable"]?.toBoolean() ?: material?.replaceable ?: false
-
         ITEM_FIELD.inject<RegistryItem>(data["item"])
     }
 
@@ -84,26 +58,11 @@ open class PixLyzerBlock(
     @Suppress("DEPRECATION")
     override fun getOutlineShape(state: BlockState) = state.outlineShape
 
-    override fun canReplace(session: PlaySession, state: BlockState, position: BlockPosition) = replaceable
+    override fun canReplace(session: PlaySession, state: BlockState, position: BlockPosition) = base.replaceable
 
     override fun isCorrectTool(item: Item) = false
 
-    override fun getModelOffset(position: BlockPosition): Vec3f {
-        val offset = randomOffset ?: return Vec3f.EMPTY
-        return super.getModelOffset(position) + if (offset == RandomOffsetTypes.XYZ) NULL_OFFSET_MODEL_XYZ else NULL_OFFSET_MODEL_XZ  // this corrects wrong pixlyzer data
-    }
-
-    override fun getShapeOffset(position: BlockPosition): Vec3d {
-        val offset = randomOffset ?: return Vec3d.EMPTY
-        return super.getShapeOffset(position) + if (offset == RandomOffsetTypes.XYZ) NULL_OFFSET_SHAPE_XYZ else NULL_OFFSET_SHAPE_XZ   // this corrects wrong pixlyzer data
-    }
-
     companion object : IdentifierCodec<Block>, PixLyzerBlockFactory<Block>, MultiClassFactory<Block> {
-        private val NULL_OFFSET_MODEL_XYZ = RandomOffsetBlock.getModelOffset(BlockPosition.EMPTY, RandomOffsetTypes.XYZ)
-        private val NULL_OFFSET_MODEL_XZ = RandomOffsetBlock.getModelOffset(BlockPosition.EMPTY, RandomOffsetTypes.XZ)
-
-        private val NULL_OFFSET_SHAPE_XYZ = RandomOffsetBlock.getShapeOffset(BlockPosition.EMPTY, RandomOffsetTypes.XYZ)
-        private val NULL_OFFSET_SHAPE_XZ = RandomOffsetBlock.getShapeOffset(BlockPosition.EMPTY, RandomOffsetTypes.XZ)
         private val ITEM_FIELD = PixLyzerBlock::item.field
         override val ALIASES: Set<String> = setOf("Block")
 

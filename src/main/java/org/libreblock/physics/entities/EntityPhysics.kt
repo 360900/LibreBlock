@@ -28,7 +28,6 @@ import org.libreblock.data.registries.blocks.handler.entity.landing.LandingHandl
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
-import org.libreblock.data.registries.blocks.types.properties.physics.VelocityBlock
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.shapes.aabb.AABBIterator
 import org.libreblock.data.world.iterator.WorldIterator
@@ -128,7 +127,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         val info = this.positionInfo
         var state = info.state
 
-        if (state != null && BlockStateFlags.VELOCITY in state.flags && state.block is VelocityBlock) {
+        if (state != null && BlockStateFlags.VELOCITY in state.flags) {
             val multiplier = state.block.velocity
 
             if (multiplier != 1.0f || state.block !is PixLyzerBlock) {
@@ -136,7 +135,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             }
         }
         state = info.velocityState ?: return 1.0f
-        if (BlockStateFlags.VELOCITY in state.flags && state.block is VelocityBlock) {
+        if (BlockStateFlags.VELOCITY in state.flags) {
             return state.block.velocity
         }
 

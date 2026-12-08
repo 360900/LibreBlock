@@ -18,14 +18,13 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.FullBlock
-import org.libreblock.data.registries.blocks.types.properties.hardness.UnbreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 
-open class Bedrock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item>, UnbreakableBlock {
+open class Bedrock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
 
     override val flags get() = super.flags + BlockStateFlags.CAVE_SURFACE

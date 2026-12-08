@@ -40,7 +40,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 open class ShulkerBoxBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), StorageBlock<ShulkerBoxBlockEntity>, CollidableBlock, OutlinedBlock, BlockWithItem<Item>, LightedBlock, CustomModel {
     override val item: Item = this::item.inject(identifier)
-    override val hardness: Float get() = 2.0f
 
 
     init {

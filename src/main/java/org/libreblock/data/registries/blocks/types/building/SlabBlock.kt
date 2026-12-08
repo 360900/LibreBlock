@@ -31,7 +31,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
 import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
@@ -64,9 +63,7 @@ abstract class SlabBlock(identifier: ResourceLocation, settings: BlockSettings) 
         val HALF = EnumProperty("half", Halves) // <1.13
     }
 
-    abstract class Wooden(identifier: ResourceLocation, settings: BlockSettings) : SlabBlock(identifier, settings), AxeRequirement, HandBreakable {
-        override val hardness get() = 2.0f
-    }
+    abstract class Wooden(identifier: ResourceLocation, settings: BlockSettings) : SlabBlock(identifier, settings), AxeRequirement
 
     abstract class Stone(identifier: ResourceLocation, settings: BlockSettings) : SlabBlock(identifier, settings), PickaxeRequirement
 

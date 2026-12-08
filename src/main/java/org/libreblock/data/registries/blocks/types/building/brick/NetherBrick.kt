@@ -25,8 +25,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
 interface NetherBrick : HardnessBlock {
-    override val hardness get() = 2.0f
-
     open class Block(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : RockBlock(identifier, settings), NetherBrick {
 
         companion object : BlockFactory<Block> {
@@ -46,8 +44,6 @@ interface NetherBrick : HardnessBlock {
     }
 
     class Fence(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : FenceBlock.Stone(identifier, settings), NetherBrick {
-        override val hardness get() = super<NetherBrick>.hardness
-
         companion object : BlockFactory<Fence> {
             override val identifier = minecraft("nether_brick_fence")
 
@@ -56,8 +52,6 @@ interface NetherBrick : HardnessBlock {
     }
 
     class Stairs(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : StairsBlock.Stone(identifier, settings), NetherBrick {
-        override val hardness get() = super<NetherBrick>.hardness
-
         companion object : BlockFactory<Stairs> {
             override val identifier = minecraft("nether_brick_stairs")
 

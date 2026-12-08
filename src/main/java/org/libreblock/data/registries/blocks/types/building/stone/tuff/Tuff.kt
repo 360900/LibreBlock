@@ -47,8 +47,6 @@ interface Tuff : Stone {
     }
 
     class Stairs(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : StairsBlock.Stone(identifier, settings), Tuff {
-        override val hardness get() = super<Tuff>.hardness
-
         companion object : BlockFactory<Stairs> {
             override val identifier = minecraft("tuff_stairs")
 

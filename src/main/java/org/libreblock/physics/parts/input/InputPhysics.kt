@@ -13,8 +13,7 @@
 
 package org.libreblock.physics.parts.input
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import org.libreblock.data.registries.blocks.types.properties.physics.FrictionBlock
+import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -44,7 +43,7 @@ object InputPhysics {
     }
 
     private fun LivingEntityPhysics<*>.travelGround(input: MovementInput): Float {
-        val friction = positionInfo.velocityState?.block?.nullCast<FrictionBlock>()?.friction ?: FrictionBlock.DEFAULT_FRICTION
+        val friction = positionInfo.velocityState?.block?.friction ?: BlockBase.DEFAULT_FRICTION
         val speed = movementSpeed * (FRICTION_WEIGHT / (friction * friction * friction))
 
         applyMovementInput(input, speed)

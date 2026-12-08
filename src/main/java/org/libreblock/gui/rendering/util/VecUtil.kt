@@ -14,11 +14,8 @@
 package org.libreblock.gui.rendering.util
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec3.f.MVec3f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec3.i.Vec3i
-import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetTypes
-import org.libreblock.data.world.positions.BlockPosition
 import java.util.*
 
 @Deprecated(message = "Use VecXUtil instead")

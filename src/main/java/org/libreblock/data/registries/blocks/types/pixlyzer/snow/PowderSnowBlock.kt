@@ -41,8 +41,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.entity.MinecraftEntityTags.isIn
 
 open class PowderSnowBlock(identifier: ResourceLocation = PowderSnowBlock.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, CollidableBlock, OutlinedBlock {
-    override val hardness: Float get() = 0.25f
-
     override val lightProperties get() = OpaqueProperty
     override val outlineShape get() = AABB.BLOCK
 

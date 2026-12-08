@@ -16,15 +16,11 @@ package org.libreblock.input.interaction.breaking.survival
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.entities.entities.player.Hands
-import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
-import org.libreblock.data.registries.blocks.types.properties.hardness.UnbreakableBlock
 import org.libreblock.data.registries.effects.mining.MiningEffect
 import org.libreblock.data.registries.enchantment.armor.ArmorEnchantment
 import org.libreblock.data.registries.enchantment.tool.MiningEnchantment
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.item.items.tool.MiningTool
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
-import org.libreblock.data.registries.item.items.tool.properties.requirement.ToolRequirement
 import org.libreblock.input.interaction.breaking.BreakHandler
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 
@@ -64,7 +60,7 @@ class SurvivalDigger(
         var speed = 1.0f
         var toolSpeed = 1.0f
         val block = target.state.block
-        val toolRequired = if (block is PixLyzerBlock) block.requiresTool else (block is ToolRequirement && block !is HandBreakable)
+        val toolRequired = block.base.toolRequired
         var isBestTool = !toolRequired
 
         if (stack != null && stack.item is MiningTool) {
@@ -100,13 +96,13 @@ class SurvivalDigger(
         val instant = damage >= 1.0f
 
         val progress = when {
-            damage <= 0.0f || block is UnbreakableBlock -> 0.0f
+            damage <= 0.0f || block.base.unbreakable -> 0.0f
             damage > 1.0f -> 1.0f
             else -> damage
         }
 
         val productivity = when {
-            damage <= 0.0f || block is UnbreakableBlock -> BlockBreakProductivity.USELESS
+            damage <= 0.0f || block.base.unbreakable -> BlockBreakProductivity.USELESS
             !isBestTool || toolSpeed == 1.0f -> BlockBreakProductivity.INEFFECTIVE
             else -> BlockBreakProductivity.EFFECTIVE
         }

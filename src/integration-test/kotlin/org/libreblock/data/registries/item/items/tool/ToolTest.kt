@@ -17,7 +17,6 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.IT
 import org.testng.SkipException
@@ -29,7 +28,7 @@ abstract class ToolTest {
         val item: ToolItem = IT.REGISTRIES.item[item]?.unsafeCast() ?: throw SkipException("tool not available")
         val block = IT.REGISTRIES.block[block]?.states?.default ?: throw SkipException("block not available")
 
-        val suitable = item.isSuitableFor(session, block, ItemStack(item)) || (block.block is HandBreakable)
+        val suitable = item.isSuitableFor(session, block, ItemStack(item)) || !block.block.base.toolRequired
         val speed = item.getMiningSpeed(session, block, ItemStack(item))
 
         return Pair(suitable, speed)

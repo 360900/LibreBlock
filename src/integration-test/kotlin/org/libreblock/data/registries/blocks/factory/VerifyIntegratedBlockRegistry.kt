@@ -26,13 +26,11 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.state.BlockStateFlags.toFlagSet
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.building.FenceBlock
-import org.libreblock.data.registries.blocks.types.building.end.EndStoneBrick
 import org.libreblock.data.registries.blocks.types.building.nether.SoulSand
 import org.libreblock.data.registries.blocks.types.building.plants.DoublePlant
 import org.libreblock.data.registries.blocks.types.building.plants.FernBlock
 import org.libreblock.data.registries.blocks.types.building.plants.FlowerBlock
 import org.libreblock.data.registries.blocks.types.building.snow.SnowLayerBlock
-import org.libreblock.data.registries.blocks.types.building.stone.Bedrock
 import org.libreblock.data.registries.blocks.types.climbing.ScaffoldingBlock
 import org.libreblock.data.registries.blocks.types.entity.storage.ShulkerBoxBlock
 import org.libreblock.data.registries.blocks.types.entity.storage.WoodenChestBlock
@@ -41,14 +39,11 @@ import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.SlimeBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
-import org.libreblock.data.registries.blocks.types.properties.hardness.UnbreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
-import org.libreblock.data.registries.item.items.tool.properties.requirement.ToolRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -152,14 +147,6 @@ object VerifyIntegratedBlockRegistry {
         throw IntegratedBlockStateError(pixlyzer, "flags", lightPixlyzer, lightIntegrated)
     }
 
-    private fun compareHardness(pixlyzer: Block, integrated: Block) {
-        if (integrated is EndStoneBrick.Stairs) return // TODO: 0.8 vs 3.0
-        if (pixlyzer.hardness == integrated.hardness || (pixlyzer.hardness < 0.0f && integrated is UnbreakableBlock)) {
-            return
-        }
-        throw IntegratedBlockError(pixlyzer.identifier, "hardness", pixlyzer.hardness, integrated.hardness)
-    }
-
     private fun compareItem(pixlyzer: Block, integrated: Block) {
         if (integrated is PowderSnowBlock) return
 
@@ -173,20 +160,8 @@ object VerifyIntegratedBlockRegistry {
     }
 
 
-    private fun compareToolRequirement(pixlyzer: Block, integrated: Block) {
-        if (integrated is Bedrock) return
-        val requiresTool = (integrated is ToolRequirement && integrated !is HandBreakable)
-        if (pixlyzer !is PixLyzerBlock) return
-
-        if (pixlyzer.requiresTool == requiresTool) return
-
-        throw IntegratedBlockError(pixlyzer.identifier, "requires_tool", pixlyzer.requiresTool, requiresTool)
-    }
-
     private fun compare(session: PlaySession, pixlyzer: PixLyzerBlock, integrated: Block, errors: StringBuilder) {
-        errors.compare { compareHardness(pixlyzer, integrated) }
         errors.compare { compareItem(pixlyzer, integrated) }
-        errors.compare { compareToolRequirement(pixlyzer, integrated) }
         for (state in pixlyzer.states) {
             val integratedState = try {
                 integrated.states.withProperties(state.properties)

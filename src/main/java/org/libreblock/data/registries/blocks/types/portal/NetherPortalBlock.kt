@@ -26,7 +26,6 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.builder.BlockStateBuilder
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.properties.hardness.UnbreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
@@ -42,7 +41,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 import java.util.*
 
-open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), UnbreakableBlock, OutlinedBlock, RandomDisplayTickable, BlockWithItem<Item> {
+open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, RandomDisplayTickable, BlockWithItem<Item> {
     override val item: Item = this::item.inject(this.identifier)
     val particle: ParticleType = this::particle.inject(PortalParticle)
 

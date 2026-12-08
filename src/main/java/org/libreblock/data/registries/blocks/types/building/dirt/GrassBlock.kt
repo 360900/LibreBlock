@@ -20,15 +20,13 @@ import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.item.items.tool.shovel.ShovelRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTinted
 
-open class GrassBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : SnowyBlock(identifier, settings), FullBlock, HandBreakable, ShovelRequirement, BlockWithItem<Item>, GrassTinted {
+open class GrassBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : SnowyBlock(identifier, settings), FullBlock, ShovelRequirement, BlockWithItem<Item>, GrassTinted {
     override val item: Item = this::item.inject(identifier)
-    override val hardness get() = 0.6f
     override val tintProvider: TintProvider? = null
 
 

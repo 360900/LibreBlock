@@ -35,8 +35,6 @@ interface Blackstone : Stone {
     }
 
     class Slab(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : SlabBlock.Stone(identifier, settings), Blackstone {
-        override val hardness get() = 2.0f
-
         companion object : BlockFactory<Slab> {
             override val identifier = minecraft("blackstone_slab")
 
@@ -45,8 +43,6 @@ interface Blackstone : Stone {
     }
 
     class Stairs(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : StairsBlock.Stone(identifier, settings), Blackstone {
-        override val hardness get() = super<Blackstone>.hardness
-
         companion object : BlockFactory<Stairs> {
             override val identifier = minecraft("blackstone_stairs")
 

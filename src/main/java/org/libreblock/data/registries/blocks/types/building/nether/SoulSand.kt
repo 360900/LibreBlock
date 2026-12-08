@@ -18,21 +18,17 @@ import org.libreblock.data.registries.blocks.light.OpaqueProperty
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
-import org.libreblock.data.registries.blocks.types.properties.physics.VelocityBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.item.items.tool.shovel.ShovelRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 
-open class SoulSand(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), HandBreakable, ShovelRequirement, CollidableBlock, OutlinedBlock, BlockWithItem<Item>, VelocityBlock {
+open class SoulSand(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), ShovelRequirement, CollidableBlock, OutlinedBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
-    override val hardness get() = 0.5f
-    override val velocity get() = 0.4f
 
     override val lightProperties get() = OpaqueProperty
     override val outlineShape get() = AABB.BLOCK

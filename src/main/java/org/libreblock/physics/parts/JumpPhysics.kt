@@ -19,7 +19,6 @@ import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
-import org.libreblock.data.registries.blocks.types.properties.physics.JumpBlock
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 
@@ -37,7 +36,7 @@ object JumpPhysics {
         val info = this.positionInfo
         var state = info.state
 
-        if (state != null && BlockStateFlags.JUMP in state.flags && state.block is JumpBlock) {
+        if (state != null && BlockStateFlags.JUMP in state.flags) {
             val multiplier = state.block.jumpBoost
 
             if (multiplier != 1.0f || state.block !is PixLyzerBlock) {
@@ -46,7 +45,7 @@ object JumpPhysics {
         }
         state = info.velocityState ?: return BLOCK_MODIFIER
 
-        if (BlockStateFlags.JUMP in state.flags && state.block is JumpBlock) {
+        if (BlockStateFlags.JUMP in state.flags) {
             return state.block.jumpBoost * BLOCK_MODIFIER
         }
 

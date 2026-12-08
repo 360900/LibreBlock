@@ -44,8 +44,6 @@ interface Oak {
     }
 
     class PetrifiedSlab(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : SlabBlock.Stone(identifier, settings), Oak {
-        override val hardness get() = 2.0f
-
         companion object : BlockFactory<PetrifiedSlab> {
             override val identifier = minecraft("petrified_oak_slab")
 

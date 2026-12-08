@@ -43,8 +43,6 @@ interface WaxedExposedCutCopper : Copper {
     }
 
     class Stairs(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : StairsBlock.Stone(identifier, settings), WaxedExposedCutCopper {
-        override val hardness get() = super<WaxedExposedCutCopper>.hardness
-
         companion object : BlockFactory<Stairs> {
             override val identifier = minecraft("waxed_exposed_cut_copper_stairs")
 

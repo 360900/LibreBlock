@@ -43,8 +43,6 @@ interface MossyCobblestone : Cobblestone {
     }
 
     class Stairs(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : StairsBlock.Stone(identifier, settings), MossyCobblestone {
-        override val hardness get() = super<MossyCobblestone>.hardness
-
         companion object : BlockFactory<Stairs> {
             override val identifier = minecraft("mossy_cobblestone_stairs")
 

@@ -18,10 +18,8 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.properties.hardness.InstantBreakableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetBlock
-import org.libreblock.data.registries.blocks.types.properties.offset.RandomOffsetTypes
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -31,8 +29,8 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class FlowerBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock, InstantBreakableBlock {
-    override val randomOffset get() = RandomOffsetTypes.XZ
+abstract class FlowerBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock {
+    override val randomOffset get() = base.offset
     override val item: Item = this::item.inject(identifier)
 
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT

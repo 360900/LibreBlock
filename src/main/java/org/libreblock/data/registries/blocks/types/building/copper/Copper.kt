@@ -15,6 +15,4 @@ package org.libreblock.data.registries.blocks.types.building.copper
 
 import org.libreblock.data.registries.blocks.types.properties.hardness.HardnessBlock
 
-interface Copper : HardnessBlock {
-    override val hardness get() = 3.0f
-}
+interface Copper : HardnessBlock

@@ -20,9 +20,7 @@ import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 
-abstract class PlanksBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, AxeRequirement, HandBreakable, BlockWithItem<Item> {
-    override val hardness get() = 2.0f
+abstract class PlanksBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, AxeRequirement, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
 }

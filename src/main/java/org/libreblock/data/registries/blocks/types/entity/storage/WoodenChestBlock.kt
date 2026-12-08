@@ -24,19 +24,17 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class WoodenChestBlock<T : ChestBlockEntity>(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, HandBreakable, AxeRequirement, DoubleChestBlock<T> {
-    override val hardness: Float get() = 2.5f
+abstract class WoodenChestBlock<T : ChestBlockEntity>(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, AxeRequirement, DoubleChestBlock<T> {
     override val item: Item = this::item.inject(identifier)
 
 
     open class Chest(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : WoodenChestBlock<ChestBlockEntity>(identifier, settings) {
-
         override fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) = ChestBlockEntity(session, position, state)
+
 
         companion object : BlockFactory<Chest> {
             override val identifier = minecraft("chest")
@@ -46,8 +44,8 @@ abstract class WoodenChestBlock<T : ChestBlockEntity>(identifier: ResourceLocati
     }
 
     open class TrappedChest(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : WoodenChestBlock<TrappedChestBlockEntity>(identifier, settings) {
-
         override fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) = TrappedChestBlockEntity(session, position, state)
+
 
         companion object : BlockFactory<TrappedChest> {
             override val identifier = minecraft("trapped_chest")

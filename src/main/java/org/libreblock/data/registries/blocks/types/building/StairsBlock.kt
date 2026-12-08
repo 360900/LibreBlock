@@ -31,7 +31,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
 import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
-import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.protocol.versions.Version
 
@@ -75,13 +74,9 @@ abstract class StairsBlock(identifier: ResourceLocation, settings: BlockSettings
         return shape
     }
 
-    abstract class Wooden(identifier: ResourceLocation, settings: BlockSettings) : StairsBlock(identifier, settings), HandBreakable, AxeRequirement {
-        override val hardness get() = 2.0f
-    }
+    abstract class Wooden(identifier: ResourceLocation, settings: BlockSettings) : StairsBlock(identifier, settings), AxeRequirement
 
-    abstract class Stone(identifier: ResourceLocation, settings: BlockSettings) : StairsBlock(identifier, settings), PickaxeRequirement {
-        override val hardness get() = 1.5f
-    }
+    abstract class Stone(identifier: ResourceLocation, settings: BlockSettings) : StairsBlock(identifier, settings), PickaxeRequirement
 
 
     enum class ShapeDirection {

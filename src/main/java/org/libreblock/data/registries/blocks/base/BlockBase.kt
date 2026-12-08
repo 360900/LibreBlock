@@ -26,7 +26,7 @@ class BlockBase(
     val replaceable: Boolean = false,
     val light: StateRules<Int> = StateRules.of(0),
     val offset: RandomOffset? = null,
-    val friction: Float = 0.6f,
+    val friction: Float = DEFAULT_FRICTION,
     val speed: Float = 1.0f,
     val jump: Float = 1.0f,
     val bounce: Float = 0.0f,
@@ -42,6 +42,7 @@ class BlockBase(
 
     companion object {
         const val UNBREAKABLE = -1.0f
+        const val DEFAULT_FRICTION = 0.6f
         val STONE = ResourceLocation("minecraft", "stone")
     }
 }
