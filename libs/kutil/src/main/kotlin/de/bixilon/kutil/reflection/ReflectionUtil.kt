@@ -11,9 +11,7 @@
 
 package de.bixilon.kutil.reflection
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
-import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.observer.ObserveUtil.receiver
 import de.bixilon.kutil.reflection.java.JvmReflection
 import de.bixilon.kutil.reflection.wrapper.ObjectField
@@ -34,7 +32,6 @@ import kotlin.reflect.jvm.javaField
 
 object ReflectionUtil {
     private val ANY = Any::class.java
-    private val PRIVATE_GET_DECLARED_FIELDS = ignoreAll { Class::class.java.getDeclaredMethod("privateGetDeclaredFields", Boolean::class.java).apply { setUnsafeAccessible() } }
 
     fun Field.forceSet(instance: Any, value: Any?) {
         if (this.type.isPrimitive) {
@@ -76,11 +73,7 @@ object ReflectionUtil {
             return field
         }
 
-    fun Class<*>.getUnsafeDeclaredFields(): Array<Field> {
-        ignoreAll { PRIVATE_GET_DECLARED_FIELDS?.invoke(this, false)?.unsafeCast<Array<Field>>()?.let { return it } }
-
-        return declaredFields
-    }
+    fun Class<*>.getUnsafeDeclaredFields(): Array<Field> = declaredFields
 
 
     fun Class<*>.getFieldOrNull(name: String, supertypes: Boolean = true): Field? {

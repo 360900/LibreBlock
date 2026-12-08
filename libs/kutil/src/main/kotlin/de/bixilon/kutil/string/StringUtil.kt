@@ -11,12 +11,9 @@
 
 package de.bixilon.kutil.string
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import java.nio.charset.StandardCharsets
 
 object StringUtil {
-    private val VALUE by lazy { String::class.java.getFieldOrNull("value") }
     val DEFAULT_CHARSET = StandardCharsets.UTF_8
 
     fun String.toSnakeCase(): String {
@@ -131,10 +128,5 @@ object StringUtil {
         val fill = char.toString().repeat(length - this.length)
 
         return fill + this
-    }
-
-    @Deprecated("fucking unsafe")
-    fun String.mutable(): ByteArray {
-        return VALUE!!.get(this).unsafeCast()
     }
 }

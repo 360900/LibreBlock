@@ -12,20 +12,15 @@
 package de.bixilon.kutil.reflection.generic
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.reflection.ReflectionUtil.field
-import de.bixilon.kutil.reflection.ReflectionUtil.getUnsafeField
 import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
 
 object GenericUtil {
-    private val parameterizedClass = Class.forName("sun.reflect.generics.reflectiveObjects.ParameterizedTypeImpl")
-    private val rawTypeField = parameterizedClass.getUnsafeField("rawType").field
-
     fun getGeneric(type: Type): Class<*> {
         val actualType = type.unsafeCast<ParameterizedType>().actualTypeArguments.first()
         return when {
             actualType is Class<*> -> actualType
-            actualType::class.java == parameterizedClass -> rawTypeField.get(actualType)
+            actualType is ParameterizedType -> actualType.rawType as Class<*>
             else -> TODO("Can not get generic of $type")
         }
     }

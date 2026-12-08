@@ -22,8 +22,8 @@ import java.lang.reflect.Modifier
 
 object UnsafeUtil {
     val UNSAFE = ignoreAll { retrieve() } ?: unsafeNull()
-    private val OVERRIDE_OFFSET = getOverrideFieldOffset()
-    var allow = (UNSAFE != null) && System.getenv("KUTIL_ALLOW_UNSAFE")?.toBoolean() ?: true
+    private val OVERRIDE_OFFSET by lazy { getOverrideFieldOffset() }
+    var allow = (UNSAFE != null) && System.getenv("KUTIL_ALLOW_UNSAFE")?.toBoolean() ?: false // java 24+ warns on use, a later one denies it
 
     private fun retrieve(): Unsafe {
         val field = Unsafe::class.java.declaredFields.find { it.type == Unsafe::class.java && Modifier.isStatic(it.modifiers) } ?: Broken("Can not find unsafe!")
@@ -34,10 +34,8 @@ object UnsafeUtil {
 
 
     fun AccessibleObject.setUnsafeAccessible() {
-        when {
-            allow -> UNSAFE.putBoolean(this, OVERRIDE_OFFSET, true)
-            else -> isAccessible = true
-        }
+        if (trySetAccessible()) return
+        if (allow) UNSAFE.putBoolean(this, OVERRIDE_OFFSET, true) else isAccessible = true // only for members of closed modules
     }
 
     fun hardCrash() {

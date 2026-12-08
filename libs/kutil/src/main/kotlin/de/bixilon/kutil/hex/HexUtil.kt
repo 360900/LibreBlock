@@ -12,17 +12,13 @@
 package de.bixilon.kutil.hex
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
-import de.bixilon.kutil.string.StringUtil.mutable
 
 object HexUtil {
 
     val String.isHexStringFast: Boolean
         get() {
-            val length = length
-            val bytes = this.mutable()
-            if (length != bytes.size) return false // not ascii encoded
-            for (char in bytes) {
-                if (char.toInt().fromHex() < 0) return false
+            for (char in this) {
+                if (char.code.fromHex() < 0) return false
             }
             return true
         }
@@ -66,10 +62,8 @@ object HexUtil {
         if (this.length % 2 != 0) throw IllegalArgumentException("Odd length? $length")
         val output = ByteArray(this.length / 2)
 
-        val bytes = this.mutable()
-
-        for (i in bytes.indices step 2) {
-            val byte = bytes[i].fromHex() shl 4 or bytes[i + 1].fromHex()
+        for (i in indices step 2) {
+            val byte = this[i].code.fromHex() shl 4 or this[i + 1].code.fromHex()
             if (byte < 0) throw IllegalArgumentException("Invalid hex string at index $i!")
             output[i / 2] = byte.toByte()
         }
