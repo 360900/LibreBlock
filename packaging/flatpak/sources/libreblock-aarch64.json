@@ -1169,6 +1169,14 @@
   },
   {
     "type": "file",
+    "url": "https://plugins.gradle.org/m2/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar",
+    "sha512": "b8c91426a8275b42ea5c55b104308ffbe656ae3354bc661f62173352e53a4818a009e4dd82bc6cf518c77fda5a4d2eab0d3ad832581a8f0d87966ef04e6c025a",
+    "dest": "offline-repository/com/google/code/gson/gson/2.11.0",
+    "dest-filename": "gson-2.11.0.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
     "url": "https://plugins.gradle.org/m2/com/google/code/gson/gson/2.11.0/gson-2.11.0.pom",
     "sha512": "239e09568793adf46ee24c5fa28d01a98e8034eb17928b9a9d22f070081785a681215d120c933f5c561354ba91ecac1464b4000956f698fe7ddabd3475a465ca",
     "dest": "offline-repository/com/google/code/gson/gson/2.11.0",
@@ -2061,6 +2069,14 @@
     "sha512": "88c8dea4b08e04982b2882f84609a7c4339205ff449a6c6272b103a84ff3ba5e048eebc9ab36df0e69bb061f27619e2128532b9fb09c5b99178588fb8ac4461b",
     "dest": "offline-repository/org/jetbrains/kotlin/kotlin-bom/2.0.21",
     "dest-filename": "kotlin-bom-2.0.21.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-build-statistics/2.4.0/kotlin-build-statistics-2.4.0.jar",
+    "sha512": "2f9dbc827b70ad469873f6b3b1a20d2db018e47927bc43f7810bd7fb096c4109c840409221c942b5da99f0999493b1fa544a5d0e7ab0525fe666889f6861bbc1",
+    "dest": "offline-repository/org/jetbrains/kotlin/kotlin-build-statistics/2.4.0",
+    "dest-filename": "kotlin-build-statistics-2.4.0.jar",
     "only-arches": ["aarch64"]
   },
   {

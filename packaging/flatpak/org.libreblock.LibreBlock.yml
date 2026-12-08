@@ -36,3 +36,5 @@ modules:
         dest: gradle-dist
       - sources/libreblock-x86_64.json
       - sources/libreblock-aarch64.json
+      - sources/kutil-x86_64.json
+      - sources/kutil-aarch64.json
