@@ -19,5 +19,6 @@ import org.openblock.gui.rendering.textures.TextureUtil.texture
 
 object SystemUtil {
     val ICON = openblock("icons/window_icon").texture()
+    val ICONS = listOf(openblock("icons/window_icon_16").texture(), openblock("icons/window_icon_32").texture(), ICON) // small sizes are hand pixeled
     var api: SystemAPI? = null
 }

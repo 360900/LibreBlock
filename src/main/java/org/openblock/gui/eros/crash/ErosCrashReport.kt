@@ -169,7 +169,7 @@ class ErosCrashReport : JavaFXWindowController() {
                 stage.initModality(Modality.APPLICATION_MODAL)
                 stage.title = "Fatal Crash - OpenBlock"
                 stage.scene = Scene(parent)
-                stage.icons.setAll(JavaFXUtil.OPENBLOCK_LOGO)
+                stage.icons.setAll(JavaFXUtil.OPENBLOCK_ICONS)
                 ErosCrashReport::class.java.getResource("/assets/openblock/eros/style.css")?.toExternalForm()?.let { stage.scene.stylesheets.add(it) }
 
                 val crashReport = fxmlLoader.getController<ErosCrashReport>()

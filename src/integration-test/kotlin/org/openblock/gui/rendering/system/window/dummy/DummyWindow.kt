@@ -55,7 +55,7 @@ class DummyWindow : Window {
 
     override fun pollEvents() = Unit
 
-    override fun setIcon(buffer: TextureBuffer) = Unit
+    override fun setIcon(vararg buffers: TextureBuffer) = Unit
 
     companion object : WindowFactory {
         override fun create(context: RenderContext) = DummyWindow()

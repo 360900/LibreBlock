@@ -39,7 +39,8 @@ class JavaFXInitializer internal constructor() : Application() {
         JavaFXUtil.HOST_SERVICES = hostServices
         SystemUtil.api = JavaFXSystemAPI()
 
-        JavaFXUtil.OPENBLOCK_LOGO = IntegratedAssets.DEFAULT[SystemUtil.ICON].readImage()
+        JavaFXUtil.OPENBLOCK_ICONS = SystemUtil.ICONS.map { IntegratedAssets.DEFAULT[it].readImage() }
+        JavaFXUtil.OPENBLOCK_LOGO = JavaFXUtil.OPENBLOCK_ICONS.last()
 
         Log.log(LogMessageType.JAVAFX, LogLevels.VERBOSE) { "Initialized JavaFX Toolkit!" }
         LATCH.dec()

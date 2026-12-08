@@ -420,18 +420,17 @@ class GlfwWindow(
         fire(MouseScrollEvent(context, offset = Vec2f(xOffset.toFloat(), yOffset.toFloat())))
     }
 
-    override fun setIcon(buffer: TextureBuffer) {
+    override fun setIcon(vararg buffers: TextureBuffer) {
         if (PlatformInfo.OS == OSTypes.MAC) {
             return // the window icon can just be set with the TaskBar api. See SystemUtil for more information
         }
-        buffer.data.rewind()
-        // TODO: free both buffers again?
-        val image = GLFWImage.create()
-        image.set(buffer.size.x, buffer.size.y, buffer.data)
-
-        val images = GLFWImage.malloc(1) // TODO: free again
-        images.put(0, image)
-        glfwSetWindowIcon(window, images)
+        val images = GLFWImage.malloc(buffers.size)
+        for ((index, buffer) in buffers.withIndex()) {
+            buffer.data.rewind()
+            images.get(index).set(buffer.size.x, buffer.size.y, buffer.data)
+        }
+        glfwSetWindowIcon(window, images) // copies the pixels
+        images.free()
     }
 
     private fun fire(event: RenderEvent): Boolean {

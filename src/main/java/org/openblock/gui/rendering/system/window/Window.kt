@@ -70,12 +70,11 @@ interface Window : ObserverOwner {
 
     fun pollEvents()
 
-    fun setIcon(buffer: TextureBuffer)
+    fun setIcon(vararg buffers: TextureBuffer)
 
 
     fun setDefaultIcon(assetsManager: AssetsManager) {
-        val buffer = assetsManager[SystemUtil.ICON].readTexture()
-        setIcon(buffer)
+        setIcon(*SystemUtil.ICONS.map { assetsManager[it].readTexture() }.toTypedArray())
     }
 
     fun resetCursor() {

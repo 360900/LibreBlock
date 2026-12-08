@@ -59,6 +59,7 @@ object JavaFXUtil {
     private val stages = StageList()
     lateinit var JAVA_FX_THREAD: Thread
     lateinit var OPENBLOCK_LOGO: Image
+    lateinit var OPENBLOCK_ICONS: List<Image>
     lateinit var HOST_SERVICES: HostServices
     val BIXILON_LOGO: Group? by lazy { catchAll { SvgLoader().loadSvg(IntegratedAssets.DEFAULT[openblock("textures/icons/bixilon_logo.svg")]) } }
     private var watchingTheme = false
@@ -87,7 +88,7 @@ object JavaFXUtil {
         stage.initModality(modality)
         stage.title = IntegratedLanguage.LANGUAGE.translate(title).message
         stage.scene = Scene(parent)
-        stage.icons.setAll(OPENBLOCK_LOGO)
+        stage.icons.setAll(OPENBLOCK_ICONS)
 
         stage.scene.stylesheets.add(DEFAULT_STYLE)
         val theme = ErosProfileManager.selected.theme.theme
