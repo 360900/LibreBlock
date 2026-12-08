@@ -188,7 +188,7 @@ class SliderElement(
         return super.onMouseLeave()
     }
     
-    override fun onMouseActionOutside(relativeX: Float, button: MouseButtons, action: MouseActions): Boolean {
+    override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
         if (!isDragging) return false
         
         if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) {
@@ -200,9 +200,9 @@ class SliderElement(
         return false
     }
     
-    override fun onMouseMoveOutside(relativeX: Float): Boolean {
+    override fun onMouseMoveOutside(position: Vec2f): Boolean {
         if (!isDragging) return false
-        updateValueFromPosition(relativeX)
+        updateValueFromPosition(position.x)
         return true
     }
 

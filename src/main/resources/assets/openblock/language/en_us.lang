@@ -220,6 +220,7 @@ openblock:menu.options.language=Language...
 openblock:key.title=Controls
 openblock:key.reset_all=Reset All
 openblock:key.mouse_sensitivity=Mouse Sensitivity
+openblock:key.search=Search controls... (Search in quotes for key bindings)
 
 # Category Headers
 openblock:key.category.movement=Movement

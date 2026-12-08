@@ -20,6 +20,7 @@ import org.openblock.data.language.IntegratedLanguage
 import org.openblock.data.language.LanguageUtil.i18n
 import org.openblock.gui.rendering.gui.GUIRenderer
 import org.openblock.gui.rendering.gui.elements.Element
+import org.openblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.openblock.gui.rendering.gui.gui.AbstractLayout
 import org.openblock.gui.rendering.gui.gui.screen.Screen
 import org.openblock.gui.rendering.gui.input.MouseCapturing
@@ -41,12 +42,18 @@ abstract class Menu(
 
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
+    private var focused: Element? = null
     private var capturingElement: MouseCapturing? = null
     private var capturingElementOffset: Vec2f = Vec2f.EMPTY
 
     override fun forceSilentApply() {
         val elementWidth = maxOf(minOf(preferredElementWidth, size.x - 2 * BUTTON_Y_MARGIN), 0.0f)
         var maxElementWidth = elementWidth
+        val lists = elements.filterIsInstance<ScrollListElement>()
+        if (lists.isNotEmpty()) {
+            val fixed = rows.filter { row -> row.none { it is ScrollListElement } }.sumOf { it.height.toDouble() }.toFloat() + (rows.size - 1) * BUTTON_Y_MARGIN + 2 * SCREEN_MARGIN
+            for (list in lists) list.fit((size.y - fixed) / lists.size)
+        }
 
         var totalHeight = 0.0f
         for (row in rows) {
@@ -102,8 +109,7 @@ abstract class Menu(
         // Check if an element is capturing mouse
         val capturing = capturingElement
         if (capturing != null && capturing.isCapturingMouse) {
-            val relativeX = position.x - capturingElementOffset.x
-            capturing.onMouseMoveOutside(relativeX)
+            capturing.onMouseMoveOutside(position - capturingElementOffset)
             return true
         }
         if (capturing != null && !capturing.isCapturingMouse) {
@@ -122,8 +128,7 @@ abstract class Menu(
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         val capturing = capturingElement
         if (capturing != null && capturing.isCapturingMouse) {
-            val relativeX = position.x - capturingElementOffset.x
-            if (capturing.onMouseActionOutside(relativeX, button, action)) {
+            if (capturing.onMouseActionOutside(position - capturingElementOffset, button, action)) {
                 if (!capturing.isCapturingMouse) {
                     capturingElement = null
                 }
@@ -131,7 +136,8 @@ abstract class Menu(
             }
         }
         
-        val (element, delta) = getAt(position) ?: return true
+        val (element, delta) = getAt(position) ?: run { if (action == MouseActions.PRESS) focused = null; return true }
+        if (action == MouseActions.PRESS) focused = element.takeIf { it.canFocus }
         element.onMouseAction(delta, button, action, count)
         
         // Track elements that start capturing mouse
@@ -201,15 +207,15 @@ abstract class Menu(
             activeElement?.onMouseLeave()
             element.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
             activeElement = element
+            focused = element
             return true // no passthrough the key to current active element
         }
-        activeElement?.onKey(key, type)
-
+        (focused ?: activeElement)?.onKey(key, type)
         return true
     }
 
     override fun onCharPress(char: Int): Boolean {
-        activeElement?.onCharPress(char)
+        (focused ?: activeElement)?.onCharPress(char)
         return true
     }
 
@@ -225,6 +231,7 @@ abstract class Menu(
         }
         activeElement?.onMouseLeave()
         activeElement = null
+        focused = null
     }
 
     override fun onOpen() {
@@ -245,6 +252,7 @@ abstract class Menu(
     private companion object {
         const val BUTTON_Y_MARGIN = 5.0f
         const val COLUMN_MARGIN = 10.0f
+        const val SCREEN_MARGIN = 10.0f
     }
 
     @Deprecated("i18n")

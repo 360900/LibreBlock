@@ -11,43 +11,18 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.openblock.gui.rendering.gui.input
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.openblock.gui.rendering.gui.input.mouse.MouseActions
 import org.openblock.gui.rendering.gui.input.mouse.MouseButtons
 
-/**
- * Interface for GUI elements that can capture mouse input.
- * When an element is capturing mouse, the parent layout should continue 
- * forwarding mouse events to it even when the mouse position is outside its bounds.
- * 
- * This is useful for elements like sliders that need to track mouse movement
- * during drag operations even when the cursor moves outside the element.
- *
- * This file exists purely for sliders in menus to be able to capture mouse outside their bounds. 
- * Could have more uses in future...
- */
+/** Element that keeps receiving mouse input outside its bounds while dragging; positions are relative to it */
 interface MouseCapturing {
     val isCapturingMouse: Boolean
-    
-    /**
-     * Handle mouse action from parent when mouse is outside this element.
-     * Called by parent layouts when mouse action occurs outside the element's bounds
-     * but the element is still capturing mouse.
-     * 
-     * @param relativeX The x position relative to this element's position
-     * @param button The mouse button that was pressed/released
-     * @param action The type of mouse action (press/release)
-     * @return true if the event was handled
-     */
-    fun onMouseActionOutside(relativeX: Float, button: MouseButtons, action: MouseActions): Boolean
-    
-    /**
-     * Handle mouse move from parent when mouse is outside this element.
-     * Called by parent layouts during mouse movement when the element is capturing mouse.
-     * 
-     * @param relativeX The x position relative to this element's position
-     * @return true if the event was handled
-     */
-    fun onMouseMoveOutside(relativeX: Float): Boolean
+
+    fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean
+
+    fun onMouseMoveOutside(position: Vec2f): Boolean
 }

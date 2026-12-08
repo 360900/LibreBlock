@@ -11,9 +11,9 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.openblock.gui.rendering.gui.gui.screen.menu.options
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.openblock.config.key.KeyActions
 import org.openblock.config.key.KeyBinding
@@ -24,7 +24,6 @@ import org.openblock.data.registries.identified.Namespaces.openblock
 import org.openblock.data.registries.identified.ResourceLocation
 import org.openblock.data.text.TextComponent
 import org.openblock.data.text.formatting.color.ChatColors
-import org.openblock.data.text.formatting.color.RGBAColor
 import org.openblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.openblock.gui.rendering.gui.GUIRenderer
 import org.openblock.gui.rendering.gui.elements.Element
@@ -32,69 +31,49 @@ import org.openblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.openblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.openblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.openblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
-import org.openblock.gui.rendering.gui.elements.primitive.ColorElement
-import org.openblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.openblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.openblock.gui.rendering.gui.elements.text.TextElement
-import org.openblock.gui.rendering.gui.gui.AbstractLayout
 import org.openblock.gui.rendering.gui.gui.GUIBuilder
 import org.openblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.openblock.gui.rendering.gui.gui.screen.Screen
+import org.openblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.openblock.gui.rendering.gui.input.mouse.MouseActions
 import org.openblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.openblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.openblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.openblock.gui.rendering.system.window.KeyChangeTypes
 
-class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element> {
+class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val controlsProfile = guiRenderer.context.session.profiles.controls
-
-    private val titleElement = TextElement(guiRenderer, "openblock:key.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-    private val doneButton = ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }.apply { parent = this@ControlsSettingsMenu }
-    private val resetButton = ButtonElement(guiRenderer, "openblock:key.reset_all".i18n()) { resetAllBindings() }.apply { parent = this@ControlsSettingsMenu }
-
     private val listItems: MutableList<ListItem> = mutableListOf()
     private val keyBindingEntries: MutableList<KeyBindingEntry> = mutableListOf()
-    private var filteredItems: List<ListItem> = emptyList()
-    private var scrollOffset = 0
-    private val maxVisibleEntries = 8
-    
-    private var searchText: String = ""
-    private val searchBar = TextBoxElement(guiRenderer, "", "Search controls... (Search in quotes for key bindings)", maxLength = 50, onChangeCallback = { onSearchChanged() }).apply { parent = this@ControlsSettingsMenu }
+    private val list = ScrollListElement(guiRenderer, ENTRY_HEIGHT + ENTRY_Y_MARGIN)
 
-    private var isDraggingScrollbar = false
-    private var dragStartY = 0f
-    private var dragStartScrollOffset = 0
+    private var searchText: String = ""
+    private val searchBar = TextBoxElement(guiRenderer, "", translate("openblock:key.search"), maxLength = 50, onChangeCallback = { onSearchChanged() })
 
     private var editingEntry: KeyBindingEntry? = null
     private val pressedKeys = linkedSetOf<KeyCodes>()
     private var peakPressedKeys = listOf<KeyCodes>()
 
-    override var activeElement: Element? = null
-    override var activeDragElement: Element? = null
-    private var focusedElement: Element? = null
-
-    // Mouse sensitivity slider (range matches profile limits: 0.01 to 10.0, displayed as 1% to 1000%)
-    private val sensitivitySlider = SliderElement(guiRenderer, translate("openblock:key.mouse_sensitivity"), 1.0f, 200.0f, controlsProfile.mouse.sensitivity * 100f) {
-        controlsProfile.mouse.sensitivity = it / 100.0f
-    }.apply { parent = this@ControlsSettingsMenu }
-
     init {
         buildKeyBindingEntries()
-        filteredItems = listItems.toList()
+        list.items = listItems
         updateDuplicateStatus()
-        forceSilentApply()
+        this += TextElement(guiRenderer, "openblock:key.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += SliderElement(guiRenderer, translate("openblock:key.mouse_sensitivity"), 1.0f, 200.0f, controlsProfile.mouse.sensitivity * 100f) { controlsProfile.mouse.sensitivity = it / 100.0f }
+        this += searchBar
+        this += list
+        add(ButtonElement(guiRenderer, "openblock:key.reset_all".i18n()) { resetAllBindings() }, ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() })
     }
-    
+
     private fun onSearchChanged() {
         searchText = searchBar.value
         updateFilteredItems()
-        scrollOffset = 0
-        cacheUpToDate = false
     }
     
     private fun updateFilteredItems() {
         if (searchText.isBlank()) {
-            filteredItems = listItems.toList()
+            list.items = listItems
             return
         }
         
@@ -140,7 +119,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abst
             }
         }
         
-        filteredItems = result
+        list.items = result
     }
 
     private fun buildKeyBindingEntries() {
@@ -149,11 +128,11 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abst
         
         // Build entries from the categorized list of default keybindings
         for ((category, bindings) in CATEGORIZED_KEYBINDINGS) {
-            val header = CategoryHeader(guiRenderer, category).apply { parent = this@ControlsSettingsMenu }
+            val header = CategoryHeader(guiRenderer, category)
             listItems += header
             for ((name, defaultBinding) in bindings) {
                 val currentBinding = controlsProfile.bindings[name] ?: defaultBinding
-                val entry = KeyBindingEntry(guiRenderer, name, currentBinding, defaultBinding, this).apply { parent = this@ControlsSettingsMenu }
+                val entry = KeyBindingEntry(guiRenderer, name, currentBinding, defaultBinding, this)
                 listItems += entry
                 keyBindingEntries += entry
             }
@@ -255,456 +234,52 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abst
         cacheUpToDate = false
     }
 
-    private fun calculateElementWidth(): Float {
-        return maxOf(size.x * WIDTH_PERCENTAGE, MIN_BUTTON_WIDTH)
-    }
-
-    private fun translate(key: String): String {
-        return IntegratedLanguage.LANGUAGE.forceTranslate(key.i18n().translationKey).message
-    }
-
-    override fun forceSilentApply() {
-        titleElement.silentApply()
-        val elementWidth = calculateElementWidth()
-        
-        titleElement.prefMaxSize = Vec2f(elementWidth, -1f)
-        doneButton.size = Vec2f(elementWidth / 2 - 2f, doneButton.size.y)
-        resetButton.size = Vec2f(elementWidth / 2 - 2f, resetButton.size.y)
-        sensitivitySlider.size = Vec2f(elementWidth, sensitivitySlider.size.y)
-        searchBar.size = Vec2f(elementWidth, SEARCH_BAR_HEIGHT)
-        
-        for (item in listItems) {
-            when (item) {
-                is CategoryHeader -> {
-                    item.setContainerWidth(elementWidth)
-                    item.size = Vec2f(elementWidth, CATEGORY_HEIGHT)
-                }
-                is KeyBindingEntry -> item.size = Vec2f(elementWidth, ENTRY_HEIGHT)
-            }
-        }
-        
-        super.forceSilentApply()
-        cacheUpToDate = false
-    }
-
-    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        super.forceRender(offset, consumer, options)
-
-        val screenSize = size
-        val elementWidth = calculateElementWidth()
-        val currentOffset = MVec2f(offset)
-
-        val listHeight = maxVisibleEntries * (ENTRY_HEIGHT + ENTRY_Y_MARGIN) - ENTRY_Y_MARGIN
-        val totalHeight = titleElement.size.y + SPACING + 
-                         sensitivitySlider.size.y + SPACING +
-                         listHeight + ENTRY_Y_MARGIN +
-                         SEARCH_BAR_HEIGHT + SPACING +
-                         SPACING + BUTTON_HEIGHT
-        
-        currentOffset.y += (screenSize.y - totalHeight) / 2
-        currentOffset.x += (screenSize.x - elementWidth - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN) / 2
-
-        titleElement.render(currentOffset.unsafe + Vec2f((elementWidth - titleElement.size.x) / 2, 0f), consumer, options)
-        currentOffset.y += titleElement.size.y + SPACING
-
-        sensitivitySlider.render(currentOffset.unsafe + Vec2f((elementWidth - sensitivitySlider.size.x) / 2, 0f), consumer, options)
-        currentOffset.y += sensitivitySlider.size.y + SPACING
-
-        val listStartY = currentOffset.y
-        val startIndex = scrollOffset
-        val endIndex = minOf(startIndex + maxVisibleEntries, filteredItems.size)
-        
-        for (i in startIndex until endIndex) {
-            val item = filteredItems[i]
-            val itemHeight = when (item) {
-                is CategoryHeader -> CATEGORY_HEIGHT
-                is KeyBindingEntry -> ENTRY_HEIGHT
-            }
-            item.render(currentOffset.unsafe + Vec2f((elementWidth - item.size.x) / 2, 0f), consumer, options)
-            currentOffset.y += itemHeight + ENTRY_Y_MARGIN
-        }
-
-        if (filteredItems.size > maxVisibleEntries) {
-            val scrollbarX = offset.x + (screenSize.x - elementWidth - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN) / 2 + elementWidth + SCROLLBAR_MARGIN
-            val scrollbarListHeight = maxVisibleEntries * (ENTRY_HEIGHT + ENTRY_Y_MARGIN) - ENTRY_Y_MARGIN
-            val trackElement = ColorElement(guiRenderer, Vec2f(SCROLLBAR_WIDTH, scrollbarListHeight + ENTRY_Y_MARGIN), SCROLLBAR_TRACK_COLOR)
-            trackElement.render(Vec2f(scrollbarX, listStartY), consumer, options)
-            val maxScroll = filteredItems.size - maxVisibleEntries
-            val thumbHeight = maxOf(SCROLLBAR_MIN_THUMB_HEIGHT, (scrollbarListHeight + ENTRY_Y_MARGIN) * maxVisibleEntries / filteredItems.size)
-            val thumbTravel = scrollbarListHeight + ENTRY_Y_MARGIN - thumbHeight
-            val thumbY = listStartY + (thumbTravel * scrollOffset / maxScroll)
-            
-            val thumbElement = ColorElement(guiRenderer, Vec2f(SCROLLBAR_WIDTH, thumbHeight), SCROLLBAR_THUMB_COLOR)
-            thumbElement.render(Vec2f(scrollbarX, thumbY), consumer, options)
-        }
-
-        // Move to fixed position after list area
-        currentOffset.y = listStartY + listHeight + ENTRY_Y_MARGIN
-        currentOffset.y += SPACING - ENTRY_Y_MARGIN
-        
-        // Render search bar
-        searchBar.render(currentOffset.unsafe + Vec2f((elementWidth - searchBar.size.x) / 2, 0f), consumer, options)
-        currentOffset.y += SEARCH_BAR_HEIGHT + SPACING
-
-        val buttonY = currentOffset.y
-        resetButton.render(currentOffset.unsafe + Vec2f((elementWidth / 2 - resetButton.size.x) / 2, 0f), consumer, options)
-        doneButton.render(Vec2f(currentOffset.x + elementWidth / 2 + (elementWidth / 2 - doneButton.size.x) / 2, buttonY), consumer, options)
-    }
-
-    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
-        if (editingEntry != null) return true
-        
-        val maxScroll = maxOf(0, filteredItems.size - maxVisibleEntries)
-        this.scrollOffset = (this.scrollOffset - scrollOffset.y.toInt()).coerceIn(0, maxScroll)
-        cacheUpToDate = false
-        
-        // Recalculate hover state after scrolling since elements move under the cursor.
-        val hit = getAt(position)
-        if (hit == null) {
-            activeElement?.onMouseLeave()
-            activeElement = null
-        } else {
-            val (element, delta) = hit
-            if (element != activeElement) {
-                activeElement?.onMouseLeave()
-                element.onMouseEnter(delta, position)
-                activeElement = element
-            } else {
-                element.onMouseMove(delta, position)
-            }
-        }
-        
-        return true
-    }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (editingEntry != null && action == MouseActions.PRESS) {
-            val keyCode = when (button) {
-                MouseButtons.LEFT -> KeyCodes.MOUSE_BUTTON_LEFT
-                MouseButtons.RIGHT -> KeyCodes.MOUSE_BUTTON_RIGHT
-                MouseButtons.MIDDLE -> KeyCodes.MOUSE_BUTTON_MIDDLE
-                MouseButtons.BUTTON_1 -> KeyCodes.MOUSE_BUTTON_1
-                MouseButtons.BUTTON_2 -> KeyCodes.MOUSE_BUTTON_2
-                MouseButtons.BUTTON_3 -> KeyCodes.MOUSE_BUTTON_3
-                MouseButtons.BUTTON_4 -> KeyCodes.MOUSE_BUTTON_4
-                MouseButtons.BUTTON_5 -> KeyCodes.MOUSE_BUTTON_5
-                MouseButtons.BUTTON_6 -> KeyCodes.MOUSE_BUTTON_6
-                MouseButtons.BUTTON_7 -> KeyCodes.MOUSE_BUTTON_7
-                MouseButtons.BUTTON_8 -> KeyCodes.MOUSE_BUTTON_8
-                MouseButtons.LAST -> KeyCodes.MOUSE_BUTTON_LAST
-            }
-            stopEditing(listOf(keyCode))
-            return true
-        }
-        
-        if (sensitivitySlider.isCapturingMouse) {
-            val screenSize = size
-            val elementWidth = calculateElementWidth()
-            val startX = (screenSize.x - elementWidth - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN) / 2
-            val sliderX = position.x - startX - (elementWidth - sensitivitySlider.size.x) / 2
-            if (sensitivitySlider.onMouseActionOutside(sliderX, button, action)) {
-                return true
-            }
-        }
-        
-        if (button == MouseButtons.LEFT && listItems.size > maxVisibleEntries) {
-            val scrollbarHit = getScrollbarHitArea(position)
-            if (scrollbarHit != null) {
-                if (action == MouseActions.PRESS) {
-                    isDraggingScrollbar = true
-                    dragStartY = position.y
-                    dragStartScrollOffset = scrollOffset
-                    return true
-                }
-            }
-        }
-        
-        if (action == MouseActions.RELEASE && isDraggingScrollbar) {
-            isDraggingScrollbar = false
-            return true
-        }
-        
-        // This part solves the focus issue, its about the parent class losing focus when not hovered, but search button should still keep focus...
-        val (element, delta) = getAt(position) ?: run {
-            if (action == MouseActions.PRESS) {
-                focusedElement = null
-            }
-            return true
-        }
-        if (action == MouseActions.PRESS) {
-            focusedElement = element
-        }
-        
-        element.onMouseAction(delta, button, action, count)
+        if (editingEntry == null || action != MouseActions.PRESS) return super.onMouseAction(position, button, action, count)
+        stopEditing(listOf(MOUSE_KEYS[button] ?: return true))
         return true
-    }
-
-    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        val (element, delta) = getAt(position) ?: return true
-        element.onMouseEnter(delta, absolute)
-        activeElement = element
-        return true
-    }
-
-    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        if (isDraggingScrollbar) {
-            val screenSize = size
-            val elementWidth = calculateElementWidth()
-            val visibleCount = minOf(maxVisibleEntries, filteredItems.size)
-            val listHeight = visibleCount * (ENTRY_HEIGHT + ENTRY_Y_MARGIN) - ENTRY_Y_MARGIN
-            
-            val maxScroll = filteredItems.size - maxVisibleEntries
-            val thumbHeight = maxOf(SCROLLBAR_MIN_THUMB_HEIGHT, (listHeight + ENTRY_Y_MARGIN) * maxVisibleEntries / filteredItems.size)
-            val thumbTravel = listHeight + ENTRY_Y_MARGIN - thumbHeight
-            
-            val deltaY = position.y - dragStartY
-            val scrollDelta = (deltaY / thumbTravel * maxScroll).toInt()
-            scrollOffset = (dragStartScrollOffset + scrollDelta).coerceIn(0, maxScroll)
-            cacheUpToDate = false
-            return true
-        }
-        
-        // Continue updating slider when it's capturing mouse
-        if (sensitivitySlider.isCapturingMouse) {
-            val screenSize = size
-            val elementWidth = calculateElementWidth()
-            val startX = (screenSize.x - elementWidth - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN) / 2
-            val sliderX = position.x - startX - (elementWidth - sensitivitySlider.size.x) / 2
-            sensitivitySlider.onMouseMoveOutside(sliderX)
-            return true
-        }
-        
-        val (element, delta) = getAt(position) ?: run {
-            activeElement?.onMouseLeave()
-            activeElement = null
-            return true
-        }
-        
-        if (element != activeElement) {
-            activeElement?.onMouseLeave()
-            element.onMouseEnter(delta, absolute)
-            activeElement = element
-        } else {
-            element.onMouseMove(delta, absolute)
-        }
-        return true
-    }
-
-    override fun onMouseLeave(): Boolean {
-        activeElement?.onMouseLeave()
-        activeElement = null
-        isDraggingScrollbar = false
-        return true
-    }
-
-    private fun getScrollbarHitArea(position: Vec2f): Vec2f? {
-        if (filteredItems.size <= maxVisibleEntries) return null
-        
-        val screenSize = size
-        val elementWidth = calculateElementWidth()
-        val visibleCount = minOf(maxVisibleEntries, filteredItems.size)
-        val listHeight = visibleCount * (ENTRY_HEIGHT + ENTRY_Y_MARGIN) - ENTRY_Y_MARGIN
-        val totalHeight = titleElement.size.y + SPACING + 
-                         sensitivitySlider.size.y + SPACING +
-                         listHeight + ENTRY_Y_MARGIN +
-                         SEARCH_BAR_HEIGHT + SPACING +
-                         SPACING + BUTTON_HEIGHT
-        
-        val startY = (screenSize.y - totalHeight) / 2
-        val startX = (screenSize.x - elementWidth - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN) / 2
-        val listStartY = startY + titleElement.size.y + SPACING + sensitivitySlider.size.y + SPACING
-        
-        val scrollbarX = startX + elementWidth + SCROLLBAR_MARGIN
-        val trackHeight = listHeight + ENTRY_Y_MARGIN
-        
-        if (position.x < scrollbarX || position.x >= scrollbarX + SCROLLBAR_WIDTH) return null
-        if (position.y < listStartY || position.y >= listStartY + trackHeight) return null
-        val maxScroll = filteredItems.size - maxVisibleEntries
-        val thumbHeight = maxOf(SCROLLBAR_MIN_THUMB_HEIGHT, trackHeight * maxVisibleEntries / filteredItems.size)
-        val thumbTravel = trackHeight - thumbHeight
-        val thumbY = listStartY + (thumbTravel * scrollOffset / maxScroll)
-        return Vec2f(position.x - scrollbarX, position.y - thumbY)
-    }
-
-    override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-        val screenSize = size
-        val elementWidth = calculateElementWidth()
-        
-        // Used fixed list height based on maxVisibleEntries to prevent hitbox bouncing when scrolling.
-        val listHeight = maxVisibleEntries * (ENTRY_HEIGHT + ENTRY_Y_MARGIN) - ENTRY_Y_MARGIN
-        val totalHeight = titleElement.size.y + SPACING + 
-                         sensitivitySlider.size.y + SPACING +
-                         listHeight + ENTRY_Y_MARGIN +
-                         SEARCH_BAR_HEIGHT + SPACING +
-                         SPACING + BUTTON_HEIGHT
-        
-        val startY = (screenSize.y - totalHeight) / 2
-        val startX = (screenSize.x - elementWidth - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN) / 2
-        
-        if (position.x < startX || position.x >= startX + elementWidth) {
-            return null
-        }
-        
-        var currentY = startY + titleElement.size.y + SPACING
-        
-        if (position.y >= currentY && position.y < currentY + sensitivitySlider.size.y) {
-            val delta = Vec2f(position.x - startX - (elementWidth - sensitivitySlider.size.x) / 2, position.y - currentY)
-            if (delta.x >= 0 && delta.x < sensitivitySlider.size.x) {
-                return Pair(sensitivitySlider, delta)
-            }
-        }
-        currentY += sensitivitySlider.size.y + SPACING
-        
-        val listStartY = currentY
-        val startIndex = scrollOffset
-        val endIndex = minOf(startIndex + maxVisibleEntries, filteredItems.size)
-        
-        for (i in startIndex until endIndex) {
-            val item = filteredItems[i]
-            val itemHeight = if (item is CategoryHeader) CATEGORY_HEIGHT else ENTRY_HEIGHT
-            
-            if (position.y >= currentY && position.y < currentY + itemHeight) {
-                if (item is KeyBindingEntry) {
-                    val delta = Vec2f(position.x - startX - (elementWidth - item.size.x) / 2, position.y - currentY)
-                    if (delta.x >= 0 && delta.x < item.size.x) {
-                        return Pair(item, delta)
-                    }
-                }
-            }
-            currentY += itemHeight + ENTRY_Y_MARGIN
-        }
-        
-        currentY = listStartY + listHeight + ENTRY_Y_MARGIN
-        currentY += SPACING - ENTRY_Y_MARGIN
-        
-        if (position.y >= currentY && position.y < currentY + SEARCH_BAR_HEIGHT) {
-            val delta = Vec2f(position.x - startX - (elementWidth - searchBar.size.x) / 2, position.y - currentY)
-            if (delta.x >= 0 && delta.x < searchBar.size.x) {
-                return Pair(searchBar, delta)
-            }
-        }
-        currentY += SEARCH_BAR_HEIGHT + SPACING
-        
-        if (position.y >= currentY && position.y < currentY + BUTTON_HEIGHT) {
-            val resetX = startX + (elementWidth / 2 - resetButton.size.x) / 2
-            if (position.x >= resetX && position.x < resetX + resetButton.size.x) {
-                val delta = Vec2f(position.x - resetX, position.y - currentY)
-                return Pair(resetButton, delta)
-            }
-            
-            val doneX = startX + elementWidth / 2 + (elementWidth / 2 - doneButton.size.x) / 2
-            if (position.x >= doneX && position.x < doneX + doneButton.size.x) {
-                val delta = Vec2f(position.x - doneX, position.y - currentY)
-                return Pair(doneButton, delta)
-            }
-        }
-        
-        return null
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (editingEntry != null) {
-            if (key == KeyCodes.KEY_ESCAPE && type == KeyChangeTypes.PRESS) {
-                stopEditing(emptyList())
-                return true
-            }
-            
-            when (type) {
-                KeyChangeTypes.PRESS -> {
-                    pressedKeys += key
-                    if (pressedKeys.size > peakPressedKeys.size) {
-                        peakPressedKeys = pressedKeys.toList()
-                    }
-                    editingEntry?.updatePressedKeys(pressedKeys)
-                    cacheUpToDate = false
-                }
-                KeyChangeTypes.RELEASE -> {
-                    if (pressedKeys.isNotEmpty()) {
-                        pressedKeys -= key
-                        if (pressedKeys.isEmpty()) {
-                            stopEditing(peakPressedKeys)
-                        } else {
-                            editingEntry?.updatePressedKeys(pressedKeys)
-                        }
-                    }
-                }
-                else -> {}
-            }
+        if (editingEntry == null) return super.onKey(key, type)
+        if (key == KeyCodes.KEY_ESCAPE && type == KeyChangeTypes.PRESS) {
+            stopEditing(emptyList())
             return true
         }
-        
-        if (type != KeyChangeTypes.RELEASE) {
-            when (key) {
-                KeyCodes.KEY_UP -> {
-                    if (scrollOffset > 0) {
-                        scrollOffset--
-                        cacheUpToDate = false
-                    }
-                    return true
-                }
-                KeyCodes.KEY_DOWN -> {
-                    val maxScroll = maxOf(0, filteredItems.size - maxVisibleEntries)
-                    if (scrollOffset < maxScroll) {
-                        scrollOffset++
-                        cacheUpToDate = false
-                    }
-                    return true
-                }
-                else -> {}
+        when (type) {
+            KeyChangeTypes.PRESS -> {
+                pressedKeys += key
+                if (pressedKeys.size > peakPressedKeys.size) peakPressedKeys = pressedKeys.toList()
+                editingEntry?.updatePressedKeys(pressedKeys)
             }
+            KeyChangeTypes.RELEASE -> if (pressedKeys.isNotEmpty()) {
+                pressedKeys -= key
+                if (pressedKeys.isEmpty()) stopEditing(peakPressedKeys) else editingEntry?.updatePressedKeys(pressedKeys)
+            }
+            else -> Unit
         }
-        focusedElement?.onKey(key, type)
         return true
     }
 
-    override fun onCharPress(char: Int): Boolean {
-        return focusedElement?.onCharPress(char) ?: false
-    }
-
-    override fun onChildChange(child: Element) {
-        cacheUpToDate = false
-    }
-
-    override fun tick() {
-        super.tick()
-        titleElement.tick()
-        doneButton.tick()
-        resetButton.tick()
-        sensitivitySlider.tick()
-        searchBar.tick()
-        for (item in listItems) {
-            if (item is KeyBindingEntry) {
-                item.tick()
-            }
-        }
-    }
-
-    sealed interface ListItem
+    sealed class ListItem(guiRenderer: GUIRenderer) : Element(guiRenderer)
     
     class CategoryHeader(
         guiRenderer: GUIRenderer,
         val categoryKey: String,
-    ) : Element(guiRenderer), ListItem {
-        
-        private val textElement = TextElement(guiRenderer, getCategoryDisplayName(categoryKey), background = null, parent = this).apply {
-            prefMaxSize = Vec2f(-1.0f, CATEGORY_HEIGHT)
+    ) : ListItem(guiRenderer) {
+        private val textElement = TextElement(guiRenderer, getCategoryDisplayName(categoryKey), background = null, parent = this)
+
+        init {
+            size = Vec2f(0.0f, ENTRY_HEIGHT)
         }
-        
-        // Store the full width for centering
-        private var containerWidth: Float = 0f
-        
-        fun setContainerWidth(width: Float) {
-            containerWidth = width
-        }
-        
+
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-            val textX = if (containerWidth > 0) (containerWidth - textElement.size.x) / 2 else 0f
-            textElement.render(offset + Vec2f(textX, (CATEGORY_HEIGHT - textElement.size.y) / 2), consumer, options)
+            textElement.render(offset + (size - textElement.size) / 2, consumer, options)
         }
-        
+
         override fun forceSilentApply() {
             textElement.silentApply()
-            size = Vec2f(if (containerWidth > 0) containerWidth else textElement.size.x, CATEGORY_HEIGHT)
         }
         
         override fun onChildChange(child: Element) {
@@ -730,7 +305,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abst
         private var binding: KeyBinding,
         val defaultBinding: KeyBinding,
         private val menu: ControlsSettingsMenu,
-    ) : Element(guiRenderer), ListItem {
+    ) : ListItem(guiRenderer) {
         
         private val nameElement = TextElement(guiRenderer, getDisplayName(bindingName), background = null, parent = this)
         private val keyButton = ButtonElement(guiRenderer, getKeyDisplayText(binding)) { 
@@ -748,6 +323,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abst
         
         init {
             updateKeyButtonText()
+            size = Vec2f(0.0f, ENTRY_HEIGHT)
         }
         
         fun getCurrentBinding(): KeyBinding = binding
@@ -891,20 +467,23 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abst
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<ControlsSettingsMenu>> {
-        private const val WIDTH_PERCENTAGE = 0.35f
-        private const val MIN_BUTTON_WIDTH = 200.0f
+        private const val PREFERRED_WIDTH = 310.0f
         private const val ENTRY_Y_MARGIN = 3.0f
         private const val ENTRY_HEIGHT = 22.0f
-        private const val CATEGORY_HEIGHT = 18.0f
-        private const val BUTTON_HEIGHT = 20.0f
-        private const val SPACING = 10.0f
-        private const val SEARCH_BAR_HEIGHT = 20.0f
-        
-        private const val SCROLLBAR_WIDTH = 6.0f
-        private const val SCROLLBAR_MARGIN = 4.0f
-        private const val SCROLLBAR_MIN_THUMB_HEIGHT = 20.0f
-        private val SCROLLBAR_TRACK_COLOR = RGBAColor(40, 40, 40, 180)
-        private val SCROLLBAR_THUMB_COLOR = RGBAColor(120, 120, 120, 220)
+        private val MOUSE_KEYS = mapOf(
+            MouseButtons.LEFT to KeyCodes.MOUSE_BUTTON_LEFT,
+            MouseButtons.RIGHT to KeyCodes.MOUSE_BUTTON_RIGHT,
+            MouseButtons.MIDDLE to KeyCodes.MOUSE_BUTTON_MIDDLE,
+            MouseButtons.BUTTON_1 to KeyCodes.MOUSE_BUTTON_1,
+            MouseButtons.BUTTON_2 to KeyCodes.MOUSE_BUTTON_2,
+            MouseButtons.BUTTON_3 to KeyCodes.MOUSE_BUTTON_3,
+            MouseButtons.BUTTON_4 to KeyCodes.MOUSE_BUTTON_4,
+            MouseButtons.BUTTON_5 to KeyCodes.MOUSE_BUTTON_5,
+            MouseButtons.BUTTON_6 to KeyCodes.MOUSE_BUTTON_6,
+            MouseButtons.BUTTON_7 to KeyCodes.MOUSE_BUTTON_7,
+            MouseButtons.BUTTON_8 to KeyCodes.MOUSE_BUTTON_8,
+            MouseButtons.LAST to KeyCodes.MOUSE_BUTTON_LAST,
+        )
         
         val CATEGORIZED_KEYBINDINGS: Map<String, Map<ResourceLocation, KeyBinding>> = linkedMapOf(
             // Movement category

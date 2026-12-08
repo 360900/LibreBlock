@@ -64,6 +64,8 @@ open class TextBoxElement(
     
     val value: String get() = inputElement.value
     
+    override val canFocus get() = true
+
     init {
         this.parent = parent
         forceSilentApply()
@@ -81,7 +83,11 @@ open class TextBoxElement(
             backgroundElement.size = Vec2f(value.x - BORDER_WIDTH * 2, value.y - BORDER_WIDTH * 2)
             cacheUpToDate = false
         }
-    
+
+    init {
+        size = Vec2f(0.0f, HEIGHT)
+    }
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
 
         borderElement.render(offset, consumer, options)
@@ -142,5 +148,6 @@ open class TextBoxElement(
         private val BACKGROUND_COLOR = RGBAColor(0, 0, 0, 255)    // Black background
         private const val BORDER_WIDTH = 1.0f
         private const val PADDING = 2.0f
+        const val HEIGHT = 20.0f
     }
 }
