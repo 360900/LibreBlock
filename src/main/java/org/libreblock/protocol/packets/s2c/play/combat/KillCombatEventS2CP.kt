@@ -13,7 +13,6 @@
 
 package org.libreblock.protocol.packets.s2c.play.combat
 
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_PRE3
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -21,7 +20,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class KillCombatEventS2CP(buffer: PlayInByteBuffer) : CombatEventS2CP {
     val deadEntityId = buffer.readVarInt()
-    val killerEntityId = if (buffer.versionId >= V_1_20_PRE3) -1 else buffer.readInt()
+    val killerEntityId = -1
     val message = buffer.readNbtChatComponent()
 
     override fun log(reducedLog: Boolean) {

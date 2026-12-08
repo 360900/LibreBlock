@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.scoreboard.teams
 
 import org.libreblock.modding.event.events.scoreboard.team.TeamMemberAddEvent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -25,13 +24,7 @@ class AddTeamMemberS2CP(
     val name: String,
     buffer: PlayInByteBuffer,
 ) : TeamsS2CP {
-    val members: Set<String> = buffer.readArray(
-        if (buffer.versionId < ProtocolVersions.V_14W04A) {
-            buffer.readUnsignedShort()
-        } else {
-            buffer.readVarInt()
-        }
-    ) { buffer.readString() }.toSet()
+    val members: Set<String> = buffer.readArray(buffer.readVarInt()) { buffer.readString() }.toSet()
 
 
     override fun handle(session: PlaySession) {

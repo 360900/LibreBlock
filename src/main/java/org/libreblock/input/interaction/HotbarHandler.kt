@@ -39,7 +39,7 @@ class HotbarHandler(
     }
 
     private fun canSwap(): Boolean {
-        return session.version.hasOffhand && session.player.gamemode != Gamemodes.SPECTATOR
+        return session.player.gamemode != Gamemodes.SPECTATOR
     }
 
     fun trySwap() {

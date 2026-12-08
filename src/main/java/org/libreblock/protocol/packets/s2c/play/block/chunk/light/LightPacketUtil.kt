@@ -17,8 +17,6 @@ import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.light.types.LightArray
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_16
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import java.util.*
 
@@ -26,11 +24,7 @@ object LightPacketUtil {
     val EMPTY_LIGHT_ARRAY = ByteArray(ChunkSize.BLOCKS_PER_SECTION / 2)
 
     fun readLightPacket(buffer: PlayInByteBuffer, skyLightMask: BitSet, emptySkyLightMask: BitSet, blockLightMask: BitSet, emptyBlockLightMask: BitSet, dimension: DimensionProperties): ChunkData {
-        val skyLight = if (dimension.skyLight || buffer.versionId > V_1_16) { // ToDo: find out version
-            readLightArray(buffer, skyLightMask, emptySkyLightMask, dimension)
-        } else {
-            null
-        }
+        val skyLight = readLightArray(buffer, skyLightMask, emptySkyLightMask, dimension)
         val blockLight = readLightArray(buffer, blockLightMask, emptyBlockLightMask, dimension)
 
         val chunkData = ChunkData()
@@ -38,7 +32,7 @@ object LightPacketUtil {
 
         for (i in light.indices) {
             val sectionBlockLight = blockLight.first.getOrNull(i)
-            val sectionSkyLight = skyLight?.first?.getOrNull(i)
+            val sectionSkyLight = skyLight.first.getOrNull(i)
             if (sectionBlockLight == null && sectionSkyLight == null) {
                 continue
             }
@@ -46,20 +40,18 @@ object LightPacketUtil {
         }
         chunkData.light = light
 
-        if (blockLight.second != null || skyLight?.second != null) {
-            chunkData.bottomLight = mergeLight(blockLight.second ?: EMPTY_LIGHT_ARRAY, skyLight?.second ?: EMPTY_LIGHT_ARRAY)
+        if (blockLight.second != null || skyLight.second != null) {
+            chunkData.bottomLight = mergeLight(blockLight.second ?: EMPTY_LIGHT_ARRAY, skyLight.second ?: EMPTY_LIGHT_ARRAY)
         }
-        if (blockLight.third != null || skyLight?.third != null) {
-            chunkData.bottomLight = mergeLight(blockLight.third ?: EMPTY_LIGHT_ARRAY, skyLight?.third ?: EMPTY_LIGHT_ARRAY)
+        if (blockLight.third != null || skyLight.third != null) {
+            chunkData.bottomLight = mergeLight(blockLight.third ?: EMPTY_LIGHT_ARRAY, skyLight.third ?: EMPTY_LIGHT_ARRAY)
         }
         return chunkData
     }
 
     private fun readLightArray(buffer: PlayInByteBuffer, lightMask: BitSet, emptyMask: BitSet, dimension: DimensionProperties): Triple<Array<ByteArray?>, ByteArray?, ByteArray?> {
         val sections = dimension.sections
-        if (buffer.versionId >= ProtocolVersions.V_20W49A) {
-            buffer.readVarInt() // section count
-        }
+        buffer.readVarInt() // section count
         check(sections in 0..ChunkSize.CHUNK_MAX_SECTIONS) { "Sections out of bounds: $sections" }
 
         val light: Array<ByteArray?> = arrayOfNulls(sections)

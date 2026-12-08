@@ -16,18 +16,13 @@ package org.libreblock.protocol.packets.s2c.play.scoreboard.objective
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.protocol.packets.registry.factory.PlayPacketFactory
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object ObjectiveS2CF : PlayPacketFactory {
 
     override fun create(buffer: PlayInByteBuffer): ObjectiveS2CP {
         val objective = buffer.readString()
-        val displayName = if (buffer.versionId < ProtocolVersions.V_14W04A) { // ToDo
-            buffer.readNbtChatComponent()
-        } else {
-            null
-        }
+        val displayName = null
         return when (ScoreboardScoreActions[buffer.readUnsignedByte()]) {
             ScoreboardScoreActions.CREATE -> CreateObjectiveS2CP(objective, displayName, buffer)
             ScoreboardScoreActions.REMOVE -> RemoveObjectiveS2CP(objective, buffer)

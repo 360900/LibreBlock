@@ -15,7 +15,6 @@ package org.libreblock.data.registries.particle.data
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.particle.ParticleType
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class ItemParticleData(val stack: ItemStack?, type: ParticleType) : ParticleData(type) {
@@ -27,7 +26,7 @@ class ItemParticleData(val stack: ItemStack?, type: ParticleType) : ParticleData
     companion object : ParticleDataFactory<ItemParticleData> {
 
         override fun read(buffer: PlayInByteBuffer, type: ParticleType): ItemParticleData {
-            val itemId = if (buffer.versionId < ProtocolVersions.V_17W45A) (buffer.readVarInt() shl 16) or buffer.readVarInt() else buffer.readVarInt()
+            val itemId = buffer.readVarInt()
             val item = buffer.session.registries.item[itemId]
 
             return ItemParticleData(ItemStackUtil.of(item), type)

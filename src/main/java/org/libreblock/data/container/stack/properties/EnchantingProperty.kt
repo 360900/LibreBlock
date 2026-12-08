@@ -40,11 +40,7 @@ data class EnchantingProperty(
 
         if (enchantments.isEmpty()) return
 
-        if (!version.flattened) {
-            nbt[ENCHANTMENTS_LEGACY_TAG] = this.enchantments.map { mapOf<String, Any>(ENCHANTMENT_ID_TAG to registries.enchantment.getId(it.key), ENCHANTMENT_LEVEL_TAG to it.value.toShort()) }
-        } else {
-            nbt[ENCHANTMENTS_TAG] = this.enchantments.map { mapOf(ENCHANTMENT_ID_TAG to it.key.identifier.toString(), ENCHANTMENT_LEVEL_TAG to it.value.toShort()) }
-        }
+        nbt[ENCHANTMENTS_TAG] = this.enchantments.map { mapOf(ENCHANTMENT_ID_TAG to it.key.identifier.toString(), ENCHANTMENT_LEVEL_TAG to it.value.toShort()) }
     }
 
 
@@ -63,8 +59,6 @@ data class EnchantingProperty(
         private const val REPAIR_COST_TAG = "RepairCost"
 
         private const val ENCHANTMENTS_TAG = "Enchantments"
-        private const val ENCHANTMENTS_LEGACY_TAG = "ench"
-        private val ENCHANTMENTS_TAG_LIST = arrayOf(ENCHANTMENTS_TAG, ENCHANTMENTS_LEGACY_TAG)
 
         private const val ENCHANTMENT_ID_TAG = "id"
         private const val ENCHANTMENT_LEVEL_TAG = "lvl"
@@ -73,7 +67,7 @@ data class EnchantingProperty(
         fun of(registry: Registry<Enchantment>, nbt: MutableJsonObject): EnchantingProperty {
             val repairCost = nbt.remove(REPAIR_COST_TAG)?.toInt() ?: 0
 
-            val enchantments = nbt.remove(*ENCHANTMENTS_TAG_LIST)?.listCast<JsonObject>()?.takeIf { it.isNotEmpty() }?.let {
+            val enchantments = nbt.remove(ENCHANTMENTS_TAG)?.listCast<JsonObject>()?.takeIf { it.isNotEmpty() }?.let {
                 val enchantments = HashMap<Enchantment, Int>(it.size)
                 for (tag in it) {
                     val name = tag[ENCHANTMENT_ID_TAG]

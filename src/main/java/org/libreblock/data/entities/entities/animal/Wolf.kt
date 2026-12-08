@@ -24,7 +24,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 
 class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : TamableAnimal(session, entityType, data, position, rotation) {
 
@@ -39,27 +38,17 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
     // ToDo
     @get:SynchronizedEntityData
     val angerTime: Int
-        get() = if (session.version.versionId <= ProtocolVersions.V_1_8_9) { // ToDo
-            // ToDo if (data.sets.getBitMask(EntityDataFields.TAMABLE_ENTITY_FLAGS, 0x02)) 1 else 0
-            0
-        } else {
-            data.get(ANGER_TIME_DATA, 0)
-        }
+        get() = data.get(ANGER_TIME_DATA, 0)
 
     @get:SynchronizedEntityData
     override val health: Double
-        get() = if (session.version.versionId > ProtocolVersions.V_19W45B) {
-            super.health
-        } else {
-            data.get<Number>(HEALTH_DATA, 0.0f).toDouble()
-        }
+        get() = super.health
 
     companion object : EntityFactory<Wolf> {
         override val identifier = minecraft("wolf")
         private val IS_BEGGING_DATA = EntityDataField("WOLF_IS_BEGGING")
         private val COLLAR_COLOR_DATA = EntityDataField("WOLF_COLLAR_COLOR")
         private val ANGER_TIME_DATA = EntityDataField("WOLF_ANGER_TIME")
-        private val HEALTH_DATA = EntityDataField("WOLF_HEALTH")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Wolf {
             return Wolf(session, entityType, data, position, rotation)

@@ -16,7 +16,6 @@ import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.difficulty.WorldDifficulty
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -24,14 +23,8 @@ import org.libreblock.util.logging.LogMessageType
 
 class DifficultyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val difficulty: Difficulties = Difficulties[buffer.readUnsignedByte()]
-    var locked = false
+    var locked = buffer.readBoolean()
         private set
-
-    init {
-        if (buffer.versionId > ProtocolVersions.V_19W11A) {
-            locked = buffer.readBoolean()
-        }
-    }
 
     override fun handle(session: PlaySession) {
         session.world.difficulty = WorldDifficulty(difficulty, locked)

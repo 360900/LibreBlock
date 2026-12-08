@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.entity.move
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -24,11 +23,7 @@ import org.libreblock.util.logging.LogMessageType
 class RelativeMoveS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
     val delta: Vec3d = buffer.readPositionDelta()
-    val onGround = if (buffer.versionId >= ProtocolVersions.V_14W25B) {
-        buffer.readBoolean()
-    } else {
-        false
-    }
+    val onGround = buffer.readBoolean()
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return

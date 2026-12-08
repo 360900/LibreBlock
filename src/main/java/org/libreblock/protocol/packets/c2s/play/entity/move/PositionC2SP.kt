@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.entity.move
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,9 +28,6 @@ class PositionC2SP(
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeDouble(position.x)
         buffer.writeDouble(position.y)
-        if (buffer.versionId < ProtocolVersions.V_14W06B) {
-            buffer.writeDouble(eyeY)
-        }
         buffer.writeDouble(position.z)
         buffer.writeBoolean(onGround)
     }

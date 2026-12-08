@@ -13,7 +13,6 @@
 
 package org.libreblock.recipes.special
 
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.recipes.RecipeCategories
 import org.libreblock.recipes.RecipeFactory
@@ -24,7 +23,7 @@ interface SpecialRecipeFactory<T : SpecialRecipe> : RecipeFactory<SpecialRecipe>
 
     override fun build(buffer: PlayInByteBuffer): T {
         return build(
-            category = if (buffer.versionId >= ProtocolVersions.V_22W42A) RecipeCategories[buffer.readVarInt()] else null,
+            category = RecipeCategories[buffer.readVarInt()],
         )
     }
 }

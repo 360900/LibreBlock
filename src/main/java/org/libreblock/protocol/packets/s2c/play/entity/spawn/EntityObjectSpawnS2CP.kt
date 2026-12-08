@@ -17,7 +17,6 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.KUtil.startInit
 import org.libreblock.util.logging.Log
@@ -34,32 +33,17 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         private set
 
     init {
-        if (buffer.versionId >= ProtocolVersions.V_15W31A) {
-            entityUUID = buffer.readUUID()
-        }
-        val type: Int = if (buffer.versionId < ProtocolVersions.V_16W32A) {
-            buffer.readByte().toInt()
-        } else {
-            buffer.readVarInt()
-        }
+        entityUUID = buffer.readUUID()
+        val type: Int = buffer.readVarInt()
         val position = buffer.readVec3d()
         val pitch = buffer.readAngle() // yaw/pitch is swapped
         val yaw = buffer.readAngle()
         val rotation = EntityRotation(yaw, pitch)
-        if (buffer.versionId >= ProtocolVersions.V_22W14A) {
-            val headYaw = buffer.readAngle()
-        }
-        val data = if (buffer.versionId >= ProtocolVersions.V_22W14A) buffer.readVarInt() else buffer.readInt()
+        buffer.readAngle() // head yaw
+        val data = buffer.readVarInt()
 
-        if (buffer.versionId >= ProtocolVersions.V_15W31A || data != 0) {
-            velocity = buffer.readVelocity()
-        }
-        entity = if (buffer.versionId < ProtocolVersions.V_19W05A) {
-            val entityResourceLocation = buffer.session.registries.entityObjectType[type].identifier
-            buffer.session.registries.entityType[entityResourceLocation]!!.build(buffer.session, position, rotation, null, entityUUID, buffer.versionId)!! // ToDo: Entity data tweaking
-        } else {
-            buffer.session.registries.entityType[type].build(buffer.session, position, rotation, null, entityUUID, buffer.versionId)!!
-        }
+        velocity = buffer.readVelocity()
+        entity = buffer.session.registries.entityType[type].build(buffer.session, position, rotation, null, entityUUID, buffer.versionId)!!
         entity.startInit()
         entity.setObjectData(data)
         velocity?.let { entity.physics.velocity.put(it) }

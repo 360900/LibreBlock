@@ -32,7 +32,6 @@ import org.libreblock.data.registries.item.items.tool.shears.ShearsRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.versions.Version
 
 abstract class WoolBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, CustomDiggingBlock, DyedBlock, BlockWithItem<Item>, ShearsRequirement, HandBreakable {
     override val item: Item = this::item.inject(identifier)
@@ -129,13 +128,7 @@ abstract class WoolBlock(identifier: ResourceLocation, settings: BlockSettings) 
     open class LightGray(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : WoolBlock(identifier, settings), CustomModel {
         override val color: DyeColors get() = DyeColors.LIGHT_GRAY
 
-        override fun getModelName(version: Version): ResourceLocation? {
-            if (!version.flattened) return LEGACY_MODEL
-            return super.getModelName(version)
-        }
-
         companion object : BlockFactory<LightGray> {
-            val LEGACY_MODEL = minecraft("silver_wool")
             override val identifier = minecraft("light_gray_wool")
 
             override fun build(registries: Registries, settings: BlockSettings) = LightGray(settings = settings)

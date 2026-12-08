@@ -16,15 +16,14 @@ import org.libreblock.data.entities.block.sign.SignSides
 import org.libreblock.modding.event.events.OpenSignEditorEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class SignEditorS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val position = if (buffer.versionId < ProtocolVersions.V_14W03B) buffer.readIntBlockPosition() else buffer.readBlockPosition()
-    val side = if (buffer.versionId >= ProtocolVersions.V_23W12A) if (buffer.readBoolean()) SignSides.FRONT else SignSides.BACK else SignSides.FRONT
+    val position = buffer.readBlockPosition()
+    val side = if (buffer.readBoolean()) SignSides.FRONT else SignSides.BACK
 
     override fun handle(session: PlaySession) {
         if (session.events.fire(OpenSignEditorEvent(session, this))) {

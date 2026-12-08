@@ -18,11 +18,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.modding.event.events.PlaySoundEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_16W02A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_17W15A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_17W18A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W14A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -41,35 +36,21 @@ class SoundEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         private set
 
     init {
-        if (buffer.versionId in V_17W15A until V_17W18A) {
-            this.category = SoundCategories[buffer.readVarInt()]
-        }
-        if (buffer.versionId < ProtocolVersions.V_1_19_3_PRE3) {
-            sound = buffer.readRegistryItem(buffer.session.registries.soundEvent)
+        val id = buffer.readVarInt()
+        if (id == 0) {
+            // TODO: this was removed at some point
+            sound = buffer.readResourceLocation()
+            attenuationDistance = buffer.readOptional { readFloat() }
         } else {
-            val id = buffer.readVarInt()
-            if (id == 0) {
-                // TODO: this was removed at some point
-                sound = buffer.readResourceLocation()
-                attenuationDistance = buffer.readOptional { readFloat() }
-            } else {
-                sound = buffer.session.registries.soundEvent[id - 1]
-            }
+            sound = buffer.session.registries.soundEvent[id - 1]
         }
 
-        if (buffer.versionId in V_17W15A until V_17W18A) {
-            buffer.readString() // parrot entity type
-        }
-        if (buffer.versionId >= V_16W02A && (buffer.versionId !in V_17W15A until V_17W18A)) {
-            this.category = SoundCategories[buffer.readVarInt()]
-        }
+        this.category = SoundCategories[buffer.readVarInt()]
         position = Vec3d(buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4)
         volume = buffer.readFloat()
         pitch = buffer.readSoundPitch()
 
-        if (buffer.versionId >= V_22W14A) {
-            seed = buffer.readLong()
-        }
+        seed = buffer.readLong()
     }
 
     override fun handle(session: PlaySession) {

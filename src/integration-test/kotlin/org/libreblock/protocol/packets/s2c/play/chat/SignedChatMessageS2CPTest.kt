@@ -40,12 +40,6 @@ class SignedChatMessageS2CPTest {
         return session
     }
 
-    fun vanilla_23w40a() {
-        val packet = PacketReadingTestUtil.read("signed_chat_message/vanilla_23w40a", "23w40a", session("23w40a"), constructor = ::SignedChatMessageS2CP)
-        assertEquals(packet.message.message, "abc")
-        assertEquals(packet.message.sender, UnknownMessageSender("a21a6c65-bbd4-48ca-9d79-e07139e1780d".toUUID()))
-    }
-
     fun `vanilla 1_20_4`() {
         val packet = PacketReadingTestUtil.read("signed_chat_message/vanilla_1_20_4", "1.20.4", session("1.20.4"), constructor = ::SignedChatMessageS2CP)
         assertEquals(packet.message.message, "very signed message")

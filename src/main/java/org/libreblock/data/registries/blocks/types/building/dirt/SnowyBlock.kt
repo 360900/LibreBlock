@@ -30,15 +30,6 @@ import org.libreblock.protocol.versions.Version
 
 abstract class SnowyBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), ModelChooser {
 
-    override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
-        if (context.session.version.flattened) return super.bakeModel(context, model)
-
-        val normal = model.choose(mapOf(SNOWY to false))?.bake()
-        val snowy = model.choose(mapOf(SNOWY to true))?.bake()
-
-        this.model = SnowyRenderer(normal, snowy)
-    }
-
     override fun registerProperties(version: Version, list: MapPropertyList) {
         super<Block>.registerProperties(version, list)
         list += SNOWY

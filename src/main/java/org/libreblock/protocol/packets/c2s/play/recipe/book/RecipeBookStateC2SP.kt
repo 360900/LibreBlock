@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.c2s.play.recipe.book
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_12_PRE6
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 
 abstract class RecipeBookStateC2SP(
@@ -23,11 +22,7 @@ abstract class RecipeBookStateC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        if (buffer.versionId < V_1_12_PRE6) {
-            buffer.writeInt(action.ordinal)
-        } else {
-            buffer.writeVarInt(action.ordinal)
-        }
+        buffer.writeVarInt(action.ordinal)
     }
 
     enum class Action {

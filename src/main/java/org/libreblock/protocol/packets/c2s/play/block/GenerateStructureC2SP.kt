@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.block
 
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,9 +28,6 @@ class GenerateStructureC2SP(
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeBlockPosition(position)
         buffer.writeVarInt(levels)
-        if (buffer.versionId <= ProtocolVersions.V_20W22A) {
-            buffer.writeBoolean(keepJigsaw)
-        }
     }
 
     override fun log(reducedLog: Boolean) {

@@ -49,30 +49,4 @@ class EnchantingPropertyTest {
 
         assertEquals(actual, expected)
     }
-
-    fun `deserialize legacy enchantments`() {
-        val nbt: MutableJsonObject = mutableMapOf("ench" to listOf(
-            mapOf("id" to 16, "lvl" to 3.toShort()),
-            mapOf("id" to 34, "lvl" to 4.toShort()),
-        ))
-
-        val property = EnchantingProperty.of(IT.REGISTRIES_LEGACY.enchantment, nbt)
-        val expected = EnchantingProperty(mapOf(WeaponEnchantment.Sharpness to 3, ToolEnchantment.Unbreaking to 4))
-
-        assertEquals(property, expected)
-        assertEquals(nbt, emptyMap<String, Any>())
-    }
-
-    fun `serialize legacy enchantments`() {
-        val property = EnchantingProperty(mapOf(WeaponEnchantment.Sharpness to 3, ToolEnchantment.Unbreaking to 4))
-        val actual = mutableMapOf<String, Any>().apply { property.writeNbt(TestItem1, IT.VERSION_LEGACY, IT.REGISTRIES_LEGACY, this) }
-
-
-        val expected: MutableJsonObject = mutableMapOf("ench" to listOf(
-            mapOf<String, Any>("id" to 16, "lvl" to 3.toShort()),
-            mapOf<String, Any>("id" to 34, "lvl" to 4.toShort()),
-        ))
-
-        assertEquals(actual, expected)
-    }
 }

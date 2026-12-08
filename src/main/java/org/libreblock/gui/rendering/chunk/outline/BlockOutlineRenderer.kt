@@ -27,7 +27,6 @@ import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
-import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
@@ -41,7 +40,6 @@ import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class BlockOutlineRenderer(
@@ -75,12 +73,6 @@ class BlockOutlineRenderer(
         this.profile::collisions.observe(this) { reload = true }
         this.profile::outlineColor.observe(this) { reload = true }
         this.profile::collisionColor.observe(this) { reload = true }
-
-        session.events.listen<WorldUpdateEvent> {
-            if (session.version.flattened) return@listen
-            // neighbour blocks might change other properties
-            reload = true
-        }
     }
 
     private fun draw() {

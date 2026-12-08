@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -25,19 +24,15 @@ import org.libreblock.util.logging.LogMessageType
 
 class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val type = buffer.readParticleType()
-    val longDistance = if (buffer.versionId >= ProtocolVersions.V_14W29A) buffer.readBoolean() else false
-    val position: Vec3d = if (buffer.versionId < ProtocolVersions.V_1_15_PRE4) Vec3d(buffer.readVec3f()) else buffer.readVec3d()
+    val longDistance = buffer.readBoolean()
+    val position: Vec3d = buffer.readVec3d()
     val offset: Vec3f = buffer.readVec3f()
     val speed: Float = buffer.readFloat()
     val count: Int = buffer.readInt()
     val data: ParticleData = buffer.readParticleData(type)
 
 
-    private fun PlayInByteBuffer.readParticleType() = when {
-        versionId >= ProtocolVersions.V_22W17A -> readRegistryItem(session.registries.particleType) // ToDo: maybe this was even earlier, should only differ some snapshots
-        versionId >= ProtocolVersions.V_14W19A -> session.registries.particleType[readInt()]
-        else -> readLegacyRegistryItem(session.registries.particleType)!!
-    }
+    private fun PlayInByteBuffer.readParticleType() = readRegistryItem(session.registries.particleType)
 
     override fun handle(session: PlaySession) {
         if (!session.profiles.particle.types.packet) {

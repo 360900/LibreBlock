@@ -14,9 +14,7 @@ package org.libreblock.protocol.packets.c2s.play.chat
 
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
-import org.libreblock.util.KUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -32,27 +30,11 @@ class SignedChatMessageC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        if (buffer.versionId == ProtocolVersions.V_22W17A) {
-            buffer.writeInstant(time)
-        }
         buffer.writeByteArray(message)
-        if (buffer.versionId >= ProtocolVersions.V_22W18A) {
-            buffer.writeInstant(time)
-        }
+        buffer.writeInstant(time)
         buffer.writeLong(salt)
-
-        if (buffer.versionId >= ProtocolVersions.V_22W42A) {
-            buffer.writeOptional(signature) { buffer.writeSignatureData(it) }
-        } else {
-            buffer.writeSignatureData(signature ?: KUtil.EMPTY_BYTE_ARRAY)
-        }
-
-        if (buffer.versionId >= ProtocolVersions.V_22W19A && buffer.versionId < ProtocolVersions.V_22W42A) {
-            buffer.writeBoolean(previewed)
-        }
-        if (buffer.versionId >= ProtocolVersions.V_1_19_1_PRE5) {
-            buffer.writeAcknowledgement(acknowledgement!!)
-        }
+        buffer.writeOptional(signature) { buffer.writeSignatureData(it) }
+        buffer.writeAcknowledgement(acknowledgement!!)
     }
 
     override fun log(reducedLog: Boolean) {

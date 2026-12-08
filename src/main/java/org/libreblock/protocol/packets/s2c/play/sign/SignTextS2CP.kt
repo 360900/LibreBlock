@@ -16,14 +16,13 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class SignTextS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val position = if (buffer.versionId < ProtocolVersions.V_14W04A) buffer.readShortBlockPosition() else buffer.readBlockPosition()
+    val position = buffer.readBlockPosition()
     val lines = Array(SignBlockEntity.LINES) { buffer.readChatComponent() }
 
 

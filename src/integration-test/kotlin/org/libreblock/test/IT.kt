@@ -35,17 +35,13 @@ object IT {
     }
 
 
-    var VERSION = Versions["1.19.3"]!!
+    var VERSION = Versions["1.20.4"]!!
     var REGISTRIES = try {
         ITUtil.loadRegistries(VERSION)
     } catch (error: Throwable) {
         error.printStackTrace()
         exitProcess(1)
     }
-
-
-    var VERSION_LEGACY = Versions["1.12.2"]!!
-    var REGISTRIES_LEGACY = ITUtil.loadRegistries(VERSION_LEGACY)
 
 
     var FALLBACK_TAGS = FallbackTags.map(REGISTRIES)

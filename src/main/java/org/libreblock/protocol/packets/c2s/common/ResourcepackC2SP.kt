@@ -13,8 +13,6 @@
 package org.libreblock.protocol.packets.c2s.common
 
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_3_PRE1
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -28,12 +26,7 @@ class ResourcepackC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        if (buffer.versionId >= V_1_20_3_PRE1) {
-            buffer.writeUUID(uuid!!)
-        }
-        if (buffer.versionId < ProtocolVersions.V_1_10_PRE1) {
-            buffer.writeString(hash)
-        }
+        buffer.writeUUID(uuid!!)
         buffer.writeVarInt(status.ordinal)
     }
 

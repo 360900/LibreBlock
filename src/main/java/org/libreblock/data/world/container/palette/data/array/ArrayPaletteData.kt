@@ -15,11 +15,9 @@ package org.libreblock.data.world.container.palette.data.array
 
 import de.bixilon.kutil.memory.allocator.LongAllocator
 import org.libreblock.data.world.container.palette.data.PaletteData
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_16
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class ArrayPaletteData(
-    val versionId: Int,
     val elementBits: Int,
     override val size: Int,
 ) : PaletteData {
@@ -34,11 +32,6 @@ class ArrayPaletteData(
     }
 
     private fun calculateLongs(): Int {
-        if (versionId < LONG_BIT_SPLITTING_VERSION) {
-            val bits = this.size * elementBits
-
-            return (bits + (Long.SIZE_BITS - 1)) / Long.SIZE_BITS // divide up
-        }
         return (this.size + valuesPerLong - 1) / valuesPerLong
     }
 
@@ -64,24 +57,9 @@ class ArrayPaletteData(
     }
 
     override operator fun get(index: Int): Int {
-        val blockId: Long = if (versionId < LONG_BIT_SPLITTING_VERSION) {
-            val startLong = index * elementBits / Long.SIZE_BITS
-            val startOffset = index * elementBits % Long.SIZE_BITS
-            val endLong = ((index + 1) * elementBits - 1) / Long.SIZE_BITS
-
-            if (startLong == endLong) {
-                data[startLong] ushr startOffset
-            } else {
-                val endOffset = Long.SIZE_BITS - startOffset
-                data[startLong] ushr startOffset or (data[endLong] shl endOffset)
-            }
-        } else {
-            val startLong = index / valuesPerLong
-            val startOffset = index % valuesPerLong * elementBits
-            data[startLong] ushr startOffset
-        }
-
-        return blockId.toInt() and singleValueMask
+        val startLong = index / valuesPerLong
+        val startOffset = index % valuesPerLong * elementBits
+        return (data[startLong] ushr startOffset).toInt() and singleValueMask
     }
 
     override fun free() {
@@ -90,6 +68,5 @@ class ArrayPaletteData(
 
     companion object {
         private val ALLOCATOR = LongAllocator()
-        const val LONG_BIT_SPLITTING_VERSION = V_1_16 // ToDo: When did this changed? is just a guess
     }
 }

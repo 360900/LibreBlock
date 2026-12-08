@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.c2s.play.entity.interact
 
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -31,9 +30,7 @@ class EntityAttackC2SP(
     override fun write(buffer: PlayOutByteBuffer) {
         super.write(buffer)
 
-        if (buffer.versionId >= ProtocolVersions.V_1_16_PRE5) {
-            buffer.writeBoolean(this.sneaking)
-        }
+        buffer.writeBoolean(this.sneaking)
     }
 
     override fun log(reducedLog: Boolean) {

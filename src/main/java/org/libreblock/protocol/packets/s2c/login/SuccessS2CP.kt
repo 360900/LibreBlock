@@ -21,7 +21,6 @@ import org.libreblock.protocol.network.session.play.channel.vanila.BrandHandler.
 import org.libreblock.protocol.packets.c2s.login.ConfigureC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.ProtocolStates
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,19 +28,15 @@ import org.libreblock.util.logging.LogMessageType
 import java.util.*
 
 class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val uuid: UUID = if (buffer.versionId < ProtocolVersions.V_20W12A) buffer.readUUIDString() else buffer.readUUID()
+    val uuid: UUID = buffer.readUUID()
     val name: String = buffer.readString()
-    val properties: PlayerProperties? = if (buffer.versionId >= ProtocolVersions.V_22W17A) buffer.readPlayerProperties() else null
+    val properties: PlayerProperties? = buffer.readPlayerProperties()
 
     override fun handle(session: PlaySession) {
-        if (session.version.hasConfigurationState) {
-            session.connection.send(ConfigureC2SP())
-            session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.CONFIGURATION
-            session.sendBrand()
-            session.settingsManager.sendClientSettings()
-        } else {
-            session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.PLAY
-        }
+        session.connection.send(ConfigureC2SP())
+        session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.CONFIGURATION
+        session.sendBrand()
+        session.settingsManager.sendClientSettings()
 
         val playerEntity = session.player
         playerEntity.additional.name = name

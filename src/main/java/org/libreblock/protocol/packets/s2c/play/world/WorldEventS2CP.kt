@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.world
 import org.libreblock.data.registries.misc.event.world.DefaultWorldEventHandlers
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -24,11 +23,7 @@ import org.libreblock.util.logging.LogMessageType
 class WorldEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val eventId: Int = buffer.readInt()
     val event = buffer.session.registries.worldEvent.getOrNull(eventId)
-    var position = if (buffer.versionId < ProtocolVersions.V_14W03B) {
-        buffer.readByteBlockPosition()
-    } else {
-        buffer.readBlockPosition()
-    }
+    var position = buffer.readBlockPosition()
     val data: Int = buffer.readInt()
     val isGlobal: Boolean = buffer.readBoolean()
 

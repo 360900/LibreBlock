@@ -20,8 +20,6 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.misc.event.world.handler.BlockDestroyedHandler
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.breaking.BreakHandler
-import org.libreblock.protocol.protocol.ProtocolVersions.V_19W34A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W11A
 
 abstract class BreakingExecutor(protected val breaking: BreakHandler) {
     protected var position: BlockPosition? = null
@@ -73,12 +71,7 @@ abstract class BreakingExecutor(protected val breaking: BreakHandler) {
     companion object {
 
         fun create(breaking: BreakHandler): BreakingExecutor {
-            val version = breaking.interactions.session.version
-            return when {
-                version < V_19W34A -> DirectExecutor(breaking)
-                version < V_22W11A -> LegacyExecutor(breaking)
-                else -> SequencedExecutor(breaking)
-            }
+            return SequencedExecutor(breaking)
         }
     }
 }

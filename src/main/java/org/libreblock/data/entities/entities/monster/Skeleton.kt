@@ -21,7 +21,6 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 
 class Skeleton(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractSkeleton(session, entityType, data, position, rotation) {
 
@@ -39,7 +38,7 @@ class Skeleton(session: PlaySession, entityType: EntityType, data: EntityData, p
         }
 
         override fun tweak(session: PlaySession, data: EntityData?, versionId: Int): ResourceLocation {
-            if (data == null || versionId <= ProtocolVersions.V_1_8_9) {
+            if (data == null) {
                 return identifier
             }
             val specialType = data.get(LEGACY_TYPE_DATA, 0)

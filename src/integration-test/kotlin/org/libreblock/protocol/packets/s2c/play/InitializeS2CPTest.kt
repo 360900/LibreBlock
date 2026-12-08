@@ -21,54 +21,10 @@ import org.testng.annotations.Test
 @Test(groups = ["packet"])
 class InitializeS2CPTest {
 
-    fun vanilla_1_15_2() {
-        val packet = PacketReadingTestUtil.read("initialize/vanilla_1_15_2", "1.15.2", constructor = ::InitializeS2CP)
-        assertEquals(packet.gamemode, Gamemodes.SURVIVAL)
-        assertEquals(packet.dimension?.effects, OverworldEffects)
-        assertEquals(packet.entityId, 424)
-        assertEquals(packet.viewDistance, 9)
-    }
-
-    fun vanilla_1_16_5() {
-        val packet = PacketReadingTestUtil.read("initialize/vanilla_1_16_5", "1.16.5", constructor = ::InitializeS2CP)
-        assertEquals(packet.gamemode, Gamemodes.CREATIVE)
-        assertEquals(packet.dimension?.effects, OverworldEffects)
-        assertEquals(packet.entityId, 321)
-        assertEquals(packet.viewDistance, 8)
-        assertEquals(packet.registries?.size, 2)
-        assertTrue(packet.registries!!["minecraft:worldgen/biome"] is Map<*, *>)
-    }
-
-    fun hypixel_1_19_4() {
-        val packet = PacketReadingTestUtil.read("initialize/hypixel_1_19_4", "1.19.4", constructor = ::InitializeS2CP)
-        assertEquals(packet.gamemode, Gamemodes.SURVIVAL)
-        assertEquals(packet.dimensionName, OverworldEffects.identifier)
-        assertEquals(packet.entityId, 11659106)
-        assertNull(packet.lastDeathPosition)
-        assertEquals(packet.registries?.size, 6)
-        assertTrue(packet.registries!!["minecraft:worldgen/biome"] is Map<*, *>)
-    }
-
-    fun vanilla_1_20_1() {
-        val packet = PacketReadingTestUtil.read("initialize/vanilla_1_20_1", "1.20.1", constructor = ::InitializeS2CP)
-        assertEquals(packet.gamemode, Gamemodes.CREATIVE)
-        assertEquals(packet.dimensionName, OverworldEffects.identifier)
-        assertNull(packet.lastDeathPosition)
-        assertEquals(packet.registries?.size, 6)
-        assertTrue(packet.registries!!["minecraft:worldgen/biome"] is Map<*, *>)
-    }
-
     fun vanilla_1_20_2() {
-        val packet = PacketReadingTestUtil.read("initialize/vanilla_1_20_2", "1.20.2", constructor = ::InitializeS2CP)
+        val packet = PacketReadingTestUtil.read("initialize/vanilla_1_20_2", "1.20.4", constructor = ::InitializeS2CP)
         assertEquals(packet.gamemode, Gamemodes.SURVIVAL)
         assertEquals(packet.dimensionName, OverworldEffects.identifier)
-        assertNull(packet.registries)
-    }
-
-    fun vanilla_1_7_10() {
-        val packet = PacketReadingTestUtil.read("initialize/vanilla_1_7_10", "1.7.10", constructor = ::InitializeS2CP)
-        assertEquals(packet.gamemode, Gamemodes.CREATIVE)
-        assertEquals(packet.dimension?.effects, OverworldEffects)
         assertNull(packet.registries)
     }
 }

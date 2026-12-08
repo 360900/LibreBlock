@@ -17,7 +17,6 @@ import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.chat.signature.LastSeenMessageList
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.versions.Version
 import java.security.PrivateKey
 import java.time.Instant
@@ -33,12 +32,6 @@ interface MessageSigner {
     companion object {
 
         fun forVersion(version: Version, session: PlaySession): MessageSigner {
-            if (version < ProtocolVersions.V_1_19_1_PRE4) {
-                return MessageSigner1(version)
-            }
-            if (version < ProtocolVersions.V_22W42A) {
-                return MessageSigner2(version)
-            }
             return MessageSigner3(version, session.sessionId)
         }
     }

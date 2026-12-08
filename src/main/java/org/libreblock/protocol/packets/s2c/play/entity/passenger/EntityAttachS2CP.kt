@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.s2c.play.entity.passenger
 
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,11 +22,7 @@ import org.libreblock.util.logging.LogMessageType
 class EntityAttachS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readInt()
     val vehicle: Int = buffer.readInt()
-    val leash: Boolean = if (buffer.versionId < ProtocolVersions.V_15W41A) {
-        buffer.readBoolean()
-    } else {
-        true
-    }
+    val leash: Boolean = true
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return

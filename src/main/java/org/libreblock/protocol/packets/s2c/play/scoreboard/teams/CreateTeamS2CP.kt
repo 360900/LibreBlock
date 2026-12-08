@@ -25,7 +25,6 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.modding.event.events.scoreboard.team.TeamCreateEvent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -54,56 +53,19 @@ class CreateTeamS2CP(
 
 
     init {
-        if (buffer.versionId < ProtocolVersions.V_18W01A) {
-            this.prefix = buffer.readNbtChatComponent()
-            this.suffix = buffer.readNbtChatComponent()
+        buffer.readUnsignedByte().let {
+            this.friendlyFire = it.isBitMask(0x01)
+            this.canSeeInvisibleTeam = it.isBitMask(0x02)
         }
 
-        if (buffer.versionId < ProtocolVersions.V_16W06A) { // ToDo
-            setLegacyFriendlyFire(buffer.readUnsignedByte())
-        } else {
-            buffer.readUnsignedByte().let {
-                this.friendlyFire = it.isBitMask(0x01)
-                this.canSeeInvisibleTeam = it.isBitMask(0x02)
-            }
-        }
+        this.nameTagVisibility = buffer.readString().let { if (it.isBlank()) NameTagVisibilities.ALWAYS else NameTagVisibilities[it] }
+        this.collisionRule = TeamCollisionRules[buffer.readString()]
+        this.color = ChatColors.getOrNull(buffer.readVarInt())?.rgb()
 
-        if (buffer.versionId >= ProtocolVersions.V_14W07A) {
-            this.nameTagVisibility = buffer.readString().let { if (it.isBlank()) NameTagVisibilities.ALWAYS else NameTagVisibilities[it] }
-            if (buffer.versionId >= ProtocolVersions.V_16W06A) { // ToDo
-                this.collisionRule = TeamCollisionRules[buffer.readString()]
-            }
-            if (buffer.versionId < ProtocolVersions.V_18W01A) {
-                this.color = ChatColors.getOrNull(buffer.readUnsignedByte())?.rgb()
-            } else {
-                this.color = ChatColors.getOrNull(buffer.readVarInt())?.rgb()
-            }
-        }
+        prefix = buffer.readNbtChatComponent()
+        suffix = buffer.readNbtChatComponent()
 
-        if (buffer.versionId >= ProtocolVersions.V_18W20A) {
-            prefix = buffer.readNbtChatComponent()
-            suffix = buffer.readNbtChatComponent()
-        }
-
-        members = buffer.readArray(
-            if (buffer.versionId < ProtocolVersions.V_14W04A) {
-                buffer.readUnsignedShort()
-            } else {
-                buffer.readVarInt()
-            }
-        ) { buffer.readString() }.toSet()
-    }
-
-    private fun setLegacyFriendlyFire(data: Int) {
-        when (data) {
-            0 -> this.friendlyFire = false
-            1 -> this.friendlyFire = true
-            2 -> {
-                this.friendlyFire = false
-                this.canSeeInvisibleTeam = true
-            }
-        }
-        // ToDo: seeFriendlyInvisibles for case 0 and 1
+        members = buffer.readArray(buffer.readVarInt()) { buffer.readString() }.toSet()
     }
 
 

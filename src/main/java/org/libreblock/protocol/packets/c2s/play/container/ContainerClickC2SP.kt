@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.container
 
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_17_1_PRE1
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -34,22 +33,15 @@ data class ContainerClickC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeByte(containerId)
-        if (buffer.versionId >= V_1_17_1_PRE1) {
-            buffer.writeVarInt(revision)
-        }
+        buffer.writeVarInt(revision)
 
         buffer.writeShort(slot)
         buffer.writeByte(button)
-        if (buffer.versionId < V_1_17_1_PRE1) { // ToDo
-            buffer.writeShort(actionId)
-        }
         buffer.writeVarInt(mode) // was byte in protocol
-        if (buffer.versionId >= V_1_17_1_PRE1) { // ToDo
-            buffer.writeVarInt(changes.size)
-            for ((slot, value) in changes) {
-                buffer.writeShort(slot)
-                buffer.writeItemStack(value)
-            }
+        buffer.writeVarInt(changes.size)
+        for ((slot, value) in changes) {
+            buffer.writeShort(slot)
+            buffer.writeItemStack(value)
         }
         buffer.writeItemStack(item)
     }

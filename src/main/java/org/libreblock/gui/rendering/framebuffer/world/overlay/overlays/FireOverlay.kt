@@ -33,7 +33,7 @@ class FireOverlay(
     private val config = context.session.profiles.rendering.overlay.fire
     private val player = context.session.player
     private val shader = context.shaders.genericTexture2dShader
-    private var texture: Texture = context.textures.static.create(if (context.session.version.flattened) TEXTURE else LEGACY_TEXTURE)
+    private var texture: Texture = context.textures.static.create(TEXTURE)
     private val lava = context.session.registries.fluid[LavaFluid]
     override val render: Boolean
         get() {
@@ -85,7 +85,6 @@ class FireOverlay(
 
     companion object : OverlayFactory<FireOverlay> {
         private val TEXTURE = minecraft("block/fire_1").texture()
-        private val LEGACY_TEXTURE = minecraft("blocks/fire_layer_1").texture()
 
         val TINT = RGBAColor(1.0f, 1.0f, 1.0f, 0.9f)
 

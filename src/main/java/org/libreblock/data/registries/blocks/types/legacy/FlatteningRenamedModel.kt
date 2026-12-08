@@ -22,7 +22,6 @@ interface FlatteningRenamedModel : CustomModel, Identified {
     val legacyModelName: ResourceLocation?
 
     override fun getModelName(version: Version): ResourceLocation? {
-        if (version.flattened) return identifier
-        return legacyModelName
+        return identifier
     }
 }

@@ -14,7 +14,6 @@
 package org.libreblock.data.world.container.palette.palettes
 
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
-import org.libreblock.protocol.protocol.ProtocolDefinition.FLATTENING_VERSION
 
 object BlockStatePaletteFactory : PaletteFactory {
     override val edgeBits get() = 4
@@ -25,7 +24,6 @@ object BlockStatePaletteFactory : PaletteFactory {
             1, 2, 3, 4 -> return ArrayPalette(registry, 4)
             5, 6, 7, 8 -> return ArrayPalette(registry, bits)
         }
-        if (version < FLATTENING_VERSION) return RegistryPalette(registry, 13) // minecraft uses 13 bits to encode the blocks (8 bits id + 4 bits meta + 1 magic bit, thanks)
 
         return RegistryPalette(registry) // flattened
     }

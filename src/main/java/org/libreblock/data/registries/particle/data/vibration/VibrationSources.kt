@@ -14,7 +14,6 @@
 package org.libreblock.data.registries.particle.data.vibration
 
 import org.libreblock.data.registries.factory.DefaultFactory
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_2
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object VibrationSources : DefaultFactory<VibrationFactory<*>>(
@@ -23,7 +22,7 @@ object VibrationSources : DefaultFactory<VibrationFactory<*>>(
 ) {
 
     fun read(buffer: PlayInByteBuffer): VibrationSource {
-        val type = if (buffer.versionId <= V_1_20_2) buffer.readResourceLocation() else buffer.readRegistryItem(buffer.session.registries.vibrationSource) // TODO: fix out version
+        val type = buffer.readRegistryItem(buffer.session.registries.vibrationSource)
         val factory = this[type] ?: throw IllegalArgumentException("Can not find vibration source: $type")
 
         return factory.read(buffer)

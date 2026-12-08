@@ -69,7 +69,6 @@ object SessionTestUtil {
     private val TAB_LIST = PlaySession::tabList.field
 
     private val language = LanguageManager()
-    private val signature = SignatureKeyManagement::class.java.allocate()
 
 
     fun createSession(worldSize: Int = 0, light: Boolean = false, version: String? = null, dimension: DimensionProperties? = null): PlaySession {
@@ -83,7 +82,7 @@ object SessionTestUtil {
         REGISTRIES.set(session, Registries(version = version))
         session.registries.parent = ITUtil.loadRegistries(version)
         WORLD.set(session, createWorld(session, light, (worldSize * 2 + 1).pow(2), dimension))
-        PLAYER.set(session, LocalPlayerEntity(session.account, session, signature))
+        PLAYER.set(session, LocalPlayerEntity(session.account, session, SignatureKeyManagement(session, session.account)))
         session.player.startInit()
         CONNECTION.set(session, TestNetwork(session))
         EVENTS.set(session, EventMaster())

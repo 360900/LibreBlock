@@ -17,7 +17,6 @@ import org.libreblock.data.entities.block.sign.SignSides
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -34,14 +33,8 @@ class SignTextC2SP(
     }
 
     override fun write(buffer: PlayOutByteBuffer) {
-        if (buffer.versionId < ProtocolVersions.V_14W04A) {
-            buffer.writeByteBlockPosition(position)
-        } else {
-            buffer.writeBlockPosition(position)
-        }
-        if (buffer.versionId >= ProtocolVersions.V_23W12A) {
-            buffer.writeBoolean(if (side == SignSides.FRONT) true else false)
-        }
+        buffer.writeBlockPosition(position)
+        buffer.writeBoolean(side == SignSides.FRONT)
         for (line in lines) {
             buffer.writeString(line.message)
         }

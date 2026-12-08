@@ -13,7 +13,6 @@
 package org.libreblock.protocol.packets.c2s.common
 
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -24,17 +23,7 @@ class HeartbeatC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        when {
-            buffer.versionId < ProtocolVersions.V_14W31A -> {
-                buffer.writeInt(id.toInt())
-            }
-            buffer.versionId < ProtocolVersions.V_1_12_2_PRE2 -> {
-                buffer.writeVarInt(id.toInt())
-            }
-            else -> {
-                buffer.writeLong(id)
-            }
-        }
+        buffer.writeLong(id)
     }
 
     override fun log(reducedLog: Boolean) {

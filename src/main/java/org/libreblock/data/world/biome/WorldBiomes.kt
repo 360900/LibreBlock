@@ -24,7 +24,6 @@ import org.libreblock.data.world.biome.accessor.SourceBiomeAccessor
 import org.libreblock.data.world.biome.accessor.noise.NoiseBiomeAccessor
 import org.libreblock.data.world.biome.accessor.noise.VoronoiBiomeAccessor
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.protocol.protocol.ProtocolVersions.V_19W36A
 
 class WorldBiomes(val world: World) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -45,7 +44,6 @@ class WorldBiomes(val world: World) : ObserverOwner {
         val fast = session.profiles.rendering.performance.fastBiomeNoise
 
         this.accessor = when {
-            session.version < V_19W36A -> SourceBiomeAccessor
             fast -> SourceBiomeAccessor
             else -> VoronoiBiomeAccessor(world, seed)
         }

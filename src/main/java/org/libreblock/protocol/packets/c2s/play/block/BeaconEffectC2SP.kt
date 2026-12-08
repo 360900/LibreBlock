@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.c2s.play.block
 import org.libreblock.data.registries.effects.StatusEffectType
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,16 +28,11 @@ class BeaconEffectC2SP(
     constructor(session: PlaySession, primaryEffect: StatusEffectType, secondaryEffect: StatusEffectType) : this(session.registries.statusEffect.getId(primaryEffect), session.registries.statusEffect.getId(secondaryEffect))
 
     override fun write(buffer: PlayOutByteBuffer) {
-        if (buffer.versionId < ProtocolVersions.V_22W15A) {
-            buffer.writeVarInt(primaryEffect ?: -1)
-            buffer.writeVarInt(secondaryEffect ?: -1)
-        } else {
-            if (primaryEffect != null) {
-                buffer.writeVarInt(primaryEffect)
-            }
-            if (secondaryEffect != null) {
-                buffer.writeVarInt(secondaryEffect)
-            }
+        if (primaryEffect != null) {
+            buffer.writeVarInt(primaryEffect)
+        }
+        if (secondaryEffect != null) {
+            buffer.writeVarInt(secondaryEffect)
         }
     }
 

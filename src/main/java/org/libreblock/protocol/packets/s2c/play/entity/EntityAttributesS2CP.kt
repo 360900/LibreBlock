@@ -22,8 +22,6 @@ import org.libreblock.data.registries.effects.attributes.container.AttributeModi
 import org.libreblock.datafixer.rls.EntityAttributeFixer.fixEntityAttribute
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_14W04A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_21W08A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -36,16 +34,12 @@ class EntityAttributesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     init {
         val attributes: MutableMap<AttributeType, AttributeContainerUpdate> = mutableMapOf()
-        val attributeCount: Int = if (buffer.versionId < V_21W08A) {
-            buffer.readInt()
-        } else {
-            buffer.readVarInt()
-        }
+        val attributeCount: Int = buffer.readVarInt()
         for (i in 0 until attributeCount) {
             val type = MinecraftAttributes[buffer.readResourceLocation().fixEntityAttribute()]
             val baseValue: Double = buffer.readDouble()
             val update = AttributeContainerUpdate(base = baseValue)
-            val modifierCount: Int = if (buffer.versionId < V_14W04A) buffer.readUnsignedShort() else buffer.readVarInt()
+            val modifierCount: Int = buffer.readVarInt()
 
             for (ii in 0 until modifierCount) {
                 val uuid: UUID = buffer.readUUID()

@@ -13,30 +13,12 @@
 package org.libreblock.data.registries.tweaker
 
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.entities.entities.vehicle.*
-import org.libreblock.protocol.protocol.ProtocolVersions
 
 @Deprecated("Use in every class", level = DeprecationLevel.ERROR)
 object VersionTweaker {
 
     @JvmStatic
     fun getRealEntityObjectClass(fakeClass: Class<out Entity>, data: Int, versionId: Int): Class<out Entity> {
-        if (versionId > ProtocolVersions.V_1_8_9) { // ToDo: No clue here
-            return fakeClass
-        }
-        when (fakeClass) {
-            Minecart::class.java -> {
-                return when (data) {
-                    1 -> ChestMinecart::class.java
-                    2 -> FurnaceMinecart::class.java
-                    3 -> TNTMinecart::class.java
-                    4 -> SpawnerMinecart::class.java
-                    5 -> HopperMinecart::class.java
-                    6 -> CommandBlockMinecart::class.java
-                    else -> fakeClass
-                }
-            }
-        }
         return fakeClass
     }
 }

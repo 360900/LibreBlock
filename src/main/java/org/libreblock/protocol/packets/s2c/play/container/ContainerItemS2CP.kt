@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.container
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_17_1_PRE1
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,7 +22,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class ContainerItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val containerId = buffer.readUnsignedByte()
-    val revision: Int = if (buffer.versionId >= V_1_17_1_PRE1) buffer.readVarInt() else -1
+    val revision: Int = buffer.readVarInt()
     val slot = buffer.readShort().toInt()
     val stack = buffer.readItemStack()
 

@@ -38,7 +38,7 @@ import org.testng.annotations.Test
 @Test(groups = ["mesher"], dependsOnGroups = ["block", "fluid"])
 class FluidCornerHeightUtilTest {
     private val solid by lazy { IT.REGISTRIES.block[StoneBlock.Block]!!.states.default }
-    private val other by lazy { IT.REGISTRIES.block[FernBlock.Grass]!!.states.default }
+    private val other by lazy { IT.REGISTRIES.block[FernBlock.ShortGrass]!!.states.default }
     private val water by lazy { IT.REGISTRIES.block[WaterFluidBlock]!!.states.default.withProperties(FluidBlock.LEVEL to 0) }
     private val water2 by lazy { IT.REGISTRIES.block[WaterFluidBlock]!!.states.default.withProperties(FluidBlock.LEVEL to 2) }
     private val water7 by lazy { IT.REGISTRIES.block[WaterFluidBlock]!!.states.default.withProperties(FluidBlock.LEVEL to 7) }

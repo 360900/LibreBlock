@@ -18,7 +18,6 @@ import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -30,11 +29,7 @@ class LegacyTabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     init {
         val name: String = buffer.readString()
-        val ping: Int = if (buffer.versionId < ProtocolVersions.V_14W04A) {
-            buffer.readUnsignedShort()
-        } else {
-            buffer.readVarInt()
-        }
+        val ping: Int = buffer.readVarInt()
         if (buffer.readBoolean()) {
             items[name] = null // remove
         } else {

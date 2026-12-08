@@ -16,7 +16,6 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.KUtil.startInit
 import org.libreblock.util.logging.Log
@@ -25,28 +24,23 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityMobSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId = buffer.readVarInt()
-    val entityUUID = if (buffer.versionId >= ProtocolVersions.V_15W31A) buffer.readUUID() else null
+    val entityUUID = buffer.readUUID()
     val entity: Entity
 
     init {
-        val typeId = if (buffer.versionId < ProtocolVersions.V_16W32A) buffer.readUnsignedByte() else buffer.readVarInt()
+        val typeId = buffer.readVarInt()
         val position = buffer.readVec3d()
         val rotation = buffer.readEntityRotation()
         val headYaw = buffer.readAngle()
         val velocity = buffer.readVelocity()
 
-        val rawData = if (buffer.versionId < ProtocolVersions.V_19W34A) buffer.readEntityData() else null
         val entityType = buffer.session.registries.entityType[typeId]
-        val data = EntityData(buffer.session, rawData)
+        val data = EntityData(buffer.session, null)
 
         entity = entityType.build(buffer.session, position, rotation, data, entityUUID, buffer.versionId)!!
         entity.startInit()
         entity.setHeadRotation(headYaw)
         entity.physics.velocity.put(velocity)
-
-        if (rawData != null) {
-            entity.data.merge(rawData)
-        }
     }
 
     override fun handle(session: PlaySession) {

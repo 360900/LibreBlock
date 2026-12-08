@@ -39,10 +39,5 @@ object AssetsVersionProperties {
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Loaded assets properties!" }
     }
 
-    operator fun get(version: Version): AssetsVersionProperty? {
-        if (!version.flattened) {
-            return PROPERTIES[Versions[PreFlattening.VERSION]]
-        }
-        return PROPERTIES[version]
-    }
+    operator fun get(version: Version): AssetsVersionProperty? = PROPERTIES[version]
 }

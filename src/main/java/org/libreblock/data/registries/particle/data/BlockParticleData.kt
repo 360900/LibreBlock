@@ -14,7 +14,6 @@ package org.libreblock.data.registries.particle.data
 
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.particle.ParticleType
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class BlockParticleData(val blockState: BlockState?, type: ParticleType) : ParticleData(type) {
@@ -24,11 +23,7 @@ class BlockParticleData(val blockState: BlockState?, type: ParticleType) : Parti
 
     companion object : ParticleDataFactory<BlockParticleData> {
         override fun read(buffer: PlayInByteBuffer, type: ParticleType): BlockParticleData {
-            val blockStateId = if (buffer.versionId < ProtocolVersions.V_17W45A) {
-                buffer.readVarInt() shl 4 // ToDo: What about meta?
-            } else {
-                buffer.readVarInt()
-            }
+            val blockStateId = buffer.readVarInt()
             return BlockParticleData(buffer.session.registries.blockState.getOrNull(blockStateId), type)
         }
     }

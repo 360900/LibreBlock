@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.block
 import org.libreblock.modding.event.events.BlockBreakAnimationEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,7 +22,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class BlockBreakAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val id = buffer.readVarInt()
-    var position = if (buffer.versionId < ProtocolVersions.V_14W03B) buffer.readIntBlockPosition() else buffer.readBlockPosition()
+    var position = buffer.readBlockPosition()
     val stage = buffer.readUnsignedByte()
 
     override fun handle(session: PlaySession) {

@@ -22,18 +22,13 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 
 class Enderman(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractSkeleton(session, entityType, data, position, rotation) {
 
     // ToDo: No clue here
     @get:SynchronizedEntityData
     val carriedBlock: BlockState?
-        get() = if (session.version.versionId <= ProtocolVersions.V_1_8_9) { // ToDo: No clue here
-            session.registries.blockState.getOrNull(data.get(CARRIED_BLOCK_DATA, 0) shl 4 or data.get(LEGACY_BLOCK_DATA_DATA, 0))
-        } else {
-            data.get<BlockState?>(CARRIED_BLOCK_DATA, null)
-        }
+        get() = data.get<BlockState?>(CARRIED_BLOCK_DATA, null)
 
     @get:SynchronizedEntityData
     val isScreaming: Boolean
@@ -49,8 +44,6 @@ class Enderman(session: PlaySession, entityType: EntityType, data: EntityData, p
         private val CARRIED_BLOCK_DATA = EntityDataField("ENDERMAN_CARRIED_BLOCK")
         private val SCREAMING_DATA = EntityDataField("ENDERMAN_IS_SCREAMING")
         private val STARRING_DATA = EntityDataField("ENDERMAN_IS_STARRING")
-        private val LEGACY_BLOCK_DATA = EntityDataField("LEGACY_ENDERMAN_CARRIED_BLOCK")
-        private val LEGACY_BLOCK_DATA_DATA = EntityDataField("LEGACY_ENDERMAN_CARRIED_BLOCK_DATA")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Enderman {
             return Enderman(session, entityType, data, position, rotation)

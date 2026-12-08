@@ -110,7 +110,7 @@ object LanguageUtil {
 
     fun load(language: String, version: Version?, assets: AssetsManager, path: ResourceLocation = ResourceLocation.of("lang/"), integrated: Boolean = true): Translator {
         val name = language.lowercase()
-        val json = version != null && version.jsonLanguage
+        val json = version != null
 
         val translators: MutableList<Translator> = mutableListOf()
 

@@ -22,7 +22,6 @@ import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.tags.MinecraftTagTypes.BLOCK
 import org.libreblock.tags.MinecraftTagTypes.ENTITY_TYPE
@@ -42,27 +41,15 @@ class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     init {
         val tags: MutableMap<ResourceLocation, TagList<*>> = mutableMapOf()
-        if (buffer.versionId < ProtocolVersions.V_20W51A) {
-            tags[BLOCK] = buffer.readBlockTags()
-            tags[ITEM] = buffer.readItemTags()
-            tags[FLUID] = buffer.readFluidTags() // ToDo: when was this added? Was not available in 18w01
-            if (buffer.versionId >= ProtocolVersions.V_18W43A) {
-                tags[ENTITY_TYPE] = buffer.readEntityTypeTags()
-            }
-            if (buffer.versionId >= ProtocolVersions.V_20W49A) {
-                tags[GAME_EVENT] = buffer.readGameEventTags()
-            }
-        } else {
-            for (i in 0 until buffer.readVarInt()) {
-                val identifier = buffer.readResourceLocation()
-                tags[identifier] = when (identifier) {
-                    BLOCK -> buffer.readBlockTags()
-                    ITEM -> buffer.readItemTags()
-                    FLUID -> buffer.readFluidTags()
-                    ENTITY_TYPE -> buffer.readEntityTypeTags()
-                    GAME_EVENT -> buffer.readGameEventTags()
-                    else -> buffer.readTagList(Registry())
-                }
+        for (i in 0 until buffer.readVarInt()) {
+            val identifier = buffer.readResourceLocation()
+            tags[identifier] = when (identifier) {
+                BLOCK -> buffer.readBlockTags()
+                ITEM -> buffer.readItemTags()
+                FLUID -> buffer.readFluidTags()
+                ENTITY_TYPE -> buffer.readEntityTypeTags()
+                GAME_EVENT -> buffer.readGameEventTags()
+                else -> buffer.readTagList(Registry())
             }
         }
         this.tags = TagManager(tags.unsafeCast())

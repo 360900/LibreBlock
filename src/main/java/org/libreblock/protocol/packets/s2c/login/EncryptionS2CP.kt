@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.s2c.login
 
 import de.bixilon.kutil.base64.Base64Util.toBase64
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.primitive.LongUtil.toByteArray
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -22,13 +21,10 @@ import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.encryption.CryptManager
-import org.libreblock.protocol.protocol.encryption.EncryptionSignatureData
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.math.BigInteger
-import java.nio.ByteOrder
-import java.security.SecureRandom
 import javax.crypto.Cipher
 
 class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
@@ -50,20 +46,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val decryptCipher = CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, secretKey)
 
         val encryptedSecretKey = CryptManager.encryptData(publicKey, secretKey.encoded)
-        val privateKey = session.player.keyManagement.key
-        if (session.version.requiresSignedLogin && privateKey != null) {
-            val salt = SecureRandom().nextLong()
-
-            val signature = CryptManager.createSignature(session.version)
-            signature.initSign(privateKey.private)
-            signature.update(nonce)
-            signature.update(salt.toByteArray(ByteOrder.BIG_ENDIAN))
-            val signed = signature.sign()
-
-            session.connection.send(EncryptionC2SP(encryptedSecretKey, EncryptionSignatureData(salt, signed)))
-        } else {
-            session.connection.send(EncryptionC2SP(encryptedSecretKey, CryptManager.encryptData(publicKey, nonce)))
-        }
+        session.connection.send(EncryptionC2SP(encryptedSecretKey, CryptManager.encryptData(publicKey, nonce)))
 
         session.connection.unsafeCast<NetworkConnection>().client!!.setupEncryption(encryptCipher, decryptCipher)
     }

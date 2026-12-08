@@ -14,7 +14,6 @@
 package org.libreblock.recipes.heat
 
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.recipes.Ingredient
 import org.libreblock.recipes.RecipeCategories
@@ -27,7 +26,7 @@ interface HeatRecipeFactory<T : HeatRecipe> : RecipeFactory<HeatRecipe> {
     override fun build(buffer: PlayInByteBuffer): T {
         return build(
             group = buffer.readString(),
-            category = if (buffer.versionId >= ProtocolVersions.V_22W42A) RecipeCategories[buffer.readVarInt()] else null,
+            category = RecipeCategories[buffer.readVarInt()],
             ingredient = buffer.readIngredient(),
             result = buffer.readItemStack(),
             experience = buffer.readFloat(),

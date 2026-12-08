@@ -35,9 +35,7 @@ class BedBlockEntity(session: PlaySession, position: BlockPosition, state: Block
         override val identifier = minecraft("bed")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState): BedBlockEntity? {
-            if (session.version.flattened) return null
-
-            return BedBlockEntity(session, position, state)
+            return null
         }
     }
 }

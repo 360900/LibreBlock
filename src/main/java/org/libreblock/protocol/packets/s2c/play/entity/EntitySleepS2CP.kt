@@ -13,7 +13,6 @@
 package org.libreblock.protocol.packets.s2c.play.entity
 
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -21,11 +20,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntitySleepS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readInt()
-    val blockPosition = if (buffer.versionId < ProtocolVersions.V_14W04A) {
-        buffer.readByteBlockPosition()
-    } else {
-        buffer.readBlockPosition()
-    }
+    val blockPosition = buffer.readBlockPosition()
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity sleep (entityId=$entityId, blocKPosition=$blockPosition)" }

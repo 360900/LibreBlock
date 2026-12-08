@@ -12,10 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
-import de.bixilon.kutil.bit.BitByte.isBit
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.json.JsonUtil.asJsonObject
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.data.types.GlobalPositionEntityDataType
@@ -24,12 +22,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
-import org.libreblock.protocol.network.session.play.channel.vanila.BrandHandler.sendBrand
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_2_PRE1
-import org.libreblock.protocol.protocol.ProtocolVersions.V_20W27A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W31A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -68,94 +61,24 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     init {
         entityId = buffer.readInt()
 
-        if (buffer.versionId < V_20W27A) {
-            val gamemodeRaw = buffer.readUnsignedByte()
-            isHardcore = gamemodeRaw.isBit(3)
-            // remove hardcore bit and get gamemode
-            gamemode = Gamemodes[(gamemodeRaw and (0x8.inv()))]
-        } else {
-            isHardcore = buffer.readBoolean()
-            if (buffer.versionId < V_23W31A) {
-                gamemode = Gamemodes[buffer.readUnsignedByte()]
-            }
-        }
+        isHardcore = buffer.readBoolean()
 
-        if (buffer.versionId < ProtocolVersions.V_1_9_1) {
-            dimension = buffer.session.registries.dimension[buffer.readByte().toInt()].properties
-            difficulty = Difficulties[buffer.readUnsignedByte()]
-            buffer.readUnsignedByte() // max players
-            if (buffer.versionId >= ProtocolVersions.V_13W42B) {
-                buffer.readString() // level type
-            }
-            if (buffer.versionId >= ProtocolVersions.V_14W29A) {
-                reducedDebugScreen = buffer.readBoolean()
-            }
-        } else {
-            if (buffer.versionId >= ProtocolVersions.V_1_16_PRE6 && buffer.versionId < V_23W31A) {
-                buffer.readByte() // previous game mode
-            }
-            if (buffer.versionId >= ProtocolVersions.V_20W22A) {
-                buffer.readArray { buffer.readResourceLocation() } // list of worlds
-            }
-            if (buffer.versionId < ProtocolVersions.V_20W21A) {
-                dimension = buffer.session.registries.dimension[buffer.readInt()].properties
-            } else if (buffer.versionId < V_23W31A) {
-                registries = buffer.readNBT().asJsonObject()
-                if (buffer.versionId < ProtocolVersions.V_1_16_2_PRE3 || buffer.versionId >= ProtocolVersions.V_22W19A) {
-                    dimensionName = buffer.readResourceLocation() // dimension type
-                } else {
-                    dimension = DimensionProperties.deserialize(null, buffer.readNBT().asJsonObject())
-                }
-                this.world = buffer.readResourceLocation()
-            }
-
-            if (buffer.versionId >= ProtocolVersions.V_19W36A && buffer.versionId < V_23W31A) {
-                hashedSeed = buffer.readLong()
-            }
-            if (buffer.versionId < ProtocolVersions.V_19W11A) {
-                difficulty = Difficulties[buffer.readUnsignedByte()]
-            }
-            if (buffer.versionId < ProtocolVersions.V_1_16_2_RC1) {
-                buffer.readUnsignedByte() // max players
-            } else {
-                buffer.readVarInt() // max players
-            }
-            if (buffer.versionId < ProtocolVersions.V_20W20A) {
-                buffer.readString() // level type
-            }
-            if (buffer.versionId >= ProtocolVersions.V_19W13A) {
-                viewDistance = buffer.readVarInt()
-            }
-            if (buffer.versionId >= ProtocolVersions.V_21W40A) {
-                simulationDistance = buffer.readVarInt()
-            }
-            if (buffer.versionId >= ProtocolVersions.V_20W20A && buffer.versionId < V_23W31A) {
-                buffer.readBoolean() // isDebug
-                buffer.readBoolean() // flat
-            }
-            reducedDebugScreen = buffer.readBoolean()
-            if (buffer.versionId >= ProtocolVersions.V_19W36A) {
-                respawnScreen = buffer.readBoolean()
-            }
-            if (buffer.versionId >= V_1_20_2_PRE1) {
-                buffer.readBoolean() // limited crafting
-            }
-            if (buffer.versionId >= V_23W31A) {
-                dimensionName = buffer.readResourceLocation()
-                world = buffer.readResourceLocation()
-                hashedSeed = buffer.readLong()
-                gamemode = Gamemodes[buffer.readUnsignedByte()]
-                buffer.readByte() // previous gamemode
-                buffer.readBoolean() // isDebug
-                buffer.readBoolean() // isFlat
-            }
-            if (buffer.versionId >= ProtocolVersions.V_1_19_PRE2) {
-                lastDeathPosition = buffer.readOptional { GlobalPositionEntityDataType.read(buffer) }
-            }
-            if (buffer.versionId >= ProtocolVersions.V_1_20_PRE1) {
-                portalCooldown = buffer.readVarInt()
-            }
-        }
+        buffer.readArray { buffer.readResourceLocation() } // list of worlds
+        buffer.readVarInt() // max players
+        viewDistance = buffer.readVarInt()
+        simulationDistance = buffer.readVarInt()
+        reducedDebugScreen = buffer.readBoolean()
+        respawnScreen = buffer.readBoolean()
+        buffer.readBoolean() // limited crafting
+        dimensionName = buffer.readResourceLocation()
+        world = buffer.readResourceLocation()
+        hashedSeed = buffer.readLong()
+        gamemode = Gamemodes[buffer.readUnsignedByte()]
+        buffer.readByte() // previous gamemode
+        buffer.readBoolean() // isDebug
+        buffer.readBoolean() // isFlat
+        lastDeathPosition = buffer.readOptional { GlobalPositionEntityDataType.read(buffer) }
+        portalCooldown = buffer.readVarInt()
     }
 
     override fun handle(session: PlaySession) {
@@ -182,16 +105,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.biomes.updateNoise(hashedSeed)
         session.world.border.reset()
 
-        if (session.version < V_1_20_2_PRE1) {
-            session.settingsManager.sendClientSettings()
-        }
-        if (!session.version.hasConfigurationState) {
-            session.sendBrand()
-        }
-
-        if (session.version >= ProtocolVersions.V_1_19_4) { // TODO: find out version
-            session.util.signer.reset()
-        }
+        session.util.signer.reset()
         session.player.keyManagement.sendSession()
 
         session.state = PlaySessionStates.SPAWNING

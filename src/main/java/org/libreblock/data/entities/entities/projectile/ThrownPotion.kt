@@ -16,24 +16,18 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
-import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 
 class ThrownPotion(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ThrowableItemProjectile(session, entityType, data, position, rotation) {
 
     @get:SynchronizedEntityData
     override val item: ItemStack?
-        get() = if (session.version.versionId > ProtocolVersions.V_20W09A) {
-            super.item
-        } else {
-            data.get<ItemStack?>(POTION_ITEM_DATA, null) ?: defaultItem
-        }
+        get() = super.item
     override val defaultItemType: ResourceLocation
         get() = throw NullPointerException()
 
@@ -41,7 +35,6 @@ class ThrownPotion(session: PlaySession, entityType: EntityType, data: EntityDat
 
     companion object : EntityFactory<ThrownPotion> {
         override val identifier = minecraft("potion")
-        private val POTION_ITEM_DATA = EntityDataField("THROWN_POTION_ITEM")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ThrownPotion {
             return ThrownPotion(session, entityType, data, position, rotation)

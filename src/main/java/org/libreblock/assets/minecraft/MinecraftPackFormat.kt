@@ -13,23 +13,6 @@
 
 package org.libreblock.assets.minecraft
 
-import org.libreblock.protocol.protocol.ProtocolVersions.V_15W31A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_16W32A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_17W47A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_15_PRE1
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_16_2_RC1
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_19_4_PRE1
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_2_PRE2
-import org.libreblock.protocol.protocol.ProtocolVersions.V_20W45A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_21W39A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W11A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W42A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W45A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W14A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W17A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W31A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W32A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W42A
 import org.libreblock.protocol.versions.Version
 
 object MinecraftPackFormat {
@@ -37,25 +20,6 @@ object MinecraftPackFormat {
     const val LATEST = 19
 
     val Version.packFormat: Int
-        get() = when {
-            versionId < V_15W31A -> 1
-            versionId < V_16W32A -> 2
-            versionId < V_17W47A -> 3 // corrected: it was 17w48a but they forgot to increment it
-            versionId < V_1_15_PRE1 -> FLATTENING
-            versionId < V_1_16_2_RC1 -> 5 // TODO: That should be lower, walls changed earlier
-            versionId < V_20W45A -> 6
-            versionId < V_21W39A -> 7
-            versionId < V_22W11A -> 8
-            versionId < V_22W42A -> 9
-            versionId < V_22W45A -> 11
-            versionId < V_1_19_4_PRE1 -> 12
-            versionId < V_23W14A -> 13
-            versionId < V_23W17A -> 14
-            versionId < V_23W31A -> 15
-            versionId < V_23W32A -> 16
-            versionId < V_1_20_2_PRE2 -> 17
-            versionId < V_23W42A -> 18
-            else -> LATEST
-        }
+        get() = LATEST
 
 }

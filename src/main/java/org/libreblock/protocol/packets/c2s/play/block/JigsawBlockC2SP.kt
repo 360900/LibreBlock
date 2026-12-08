@@ -14,8 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.block
 
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_20W13A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W43A
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -35,22 +33,13 @@ class JigsawBlockC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeBlockPosition(position)
-        if (buffer.versionId < V_20W13A) {
-            buffer.writeString(attachmentType)
-        } else {
-            buffer.writeString(name)
-            buffer.writeString(target)
-        }
+        buffer.writeString(name)
+        buffer.writeString(target)
         buffer.writeString(targetPool)
         buffer.writeString(finalState)
-
-        if (buffer.versionId >= V_20W13A) {
-            buffer.writeString(jointType)
-        }
-        if (buffer.versionId >= V_23W43A) {
-            buffer.writeVarInt(selectionPriority)
-            buffer.writeVarInt(placementPriority)
-        }
+        buffer.writeString(jointType)
+        buffer.writeVarInt(selectionPriority)
+        buffer.writeVarInt(placementPriority)
     }
 
     override fun log(reducedLog: Boolean) {

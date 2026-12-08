@@ -14,8 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.entity.player
 
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_14W06B
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels

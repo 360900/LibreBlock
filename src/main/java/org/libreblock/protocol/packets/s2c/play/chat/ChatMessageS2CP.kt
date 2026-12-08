@@ -23,7 +23,6 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.KUtil
 import org.libreblock.util.logging.Log
@@ -41,16 +40,7 @@ class ChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         private set
 
     init {
-        if (buffer.versionId >= ProtocolVersions.V_14W04A) {
-            if (buffer.versionId >= ProtocolVersions.V_1_19_1_PRE2) {
-                overlay = buffer.readBoolean()
-            } else {
-                type = buffer.readRegistryItem(buffer.session.registries.messageType)
-                if (buffer.versionId >= ProtocolVersions.V_20W21A && buffer.versionId < ProtocolVersions.V_22W17A) {
-                    sender = buffer.readUUID()
-                }
-            }
-        }
+        overlay = buffer.readBoolean()
         text.setFallbackColor(ChatColors.WHITE)
     }
 

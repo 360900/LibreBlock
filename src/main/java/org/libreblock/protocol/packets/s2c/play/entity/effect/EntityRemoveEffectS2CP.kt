@@ -17,7 +17,6 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.effects.StatusEffectType
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -25,7 +24,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityRemoveEffectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    val effect: StatusEffectType = buffer.session.registries.statusEffect[if (buffer.versionId >= ProtocolVersions.V_1_18_2_PRE1) buffer.readVarInt() else buffer.readUnsignedByte()]
+    val effect: StatusEffectType = buffer.session.registries.statusEffect[buffer.readVarInt()]
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId]?.nullCast<LivingEntity>() ?: return

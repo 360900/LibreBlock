@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.world
 import org.libreblock.data.Trade
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -32,24 +31,15 @@ class VillagerTradesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val xp = buffer.readInt()
         val specialPrice = buffer.readInt()
         val priceMultiplier = buffer.readFloat()
-        var demand = 0
-        if (buffer.versionId >= ProtocolVersions.V_1_14_4_PRE5) {
-            demand = buffer.readInt()
-        }
+        val demand = buffer.readInt()
 
         Trade(input1, input2, enabled, usages, maxUsages, xp, specialPrice, priceMultiplier, demand)
     }.toList()
     val level = buffer.readVarInt()
     val experience = buffer.readVarInt()
     val regularVillager = buffer.readBoolean()
-    var canRestock = false
+    var canRestock = buffer.readBoolean()
         private set
-
-    init {
-        if (buffer.versionId >= ProtocolVersions.V_1_14_3_PRE1) {
-            canRestock = buffer.readBoolean()
-        }
-    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Villager trades (containerId=$containerId, trades=$trades, level=$level, experience=$experience, regularVillager=$regularVillager, canRestock=$canRestock)" }

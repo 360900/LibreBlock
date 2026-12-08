@@ -20,7 +20,6 @@ import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.properties.primitives.BooleanProperty
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.builder.BlockStateBuilder
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.fluid.water.WaterloggableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
@@ -31,11 +30,8 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
 import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
 import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
-import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.NeighbourBlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
@@ -51,33 +47,7 @@ abstract class FenceBlock(identifier: ResourceLocation, settings: BlockSettings)
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
         super<Block>.registerProperties(version, list)
-
-        if (!version.flattened) { // TODO: in flattening versions too?
-            list += NORTH
-            list += SOUTH
-            list += WEST
-            list += EAST
-        }
     }
-
-    override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {
-        if (version.flattened) return super<Block>.buildState(version, settings)
-
-        return settings.build(this, collisionShape = AABB.BLOCK, outlineShape = AABB.BLOCK) // TODO: outline/collision shape (also remove in BlockStateBuilder)
-    }
-
-    override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
-        if (context.session.version.flattened) return super.bakeModel(context, model)
-
-        val all = model.choose(mapOf(), true)?.bake()
-        val north = model.choose(mapOf(NORTH to true), false)?.bake()
-        val south = model.choose(mapOf(SOUTH to true), false)?.bake()
-        val west = model.choose(mapOf(WEST to true), false)?.bake()
-        val east = model.choose(mapOf(EAST to true), false)?.bake()
-
-        this.model = FenceRenderer(all, arrayOf(north, south, west, east))
-    }
-
 
     private class FenceRenderer(
         val none: BlockRender?,

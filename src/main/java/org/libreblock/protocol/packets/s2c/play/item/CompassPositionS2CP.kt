@@ -15,21 +15,14 @@ package org.libreblock.protocol.packets.s2c.play.item
 import org.libreblock.data.entities.entities.player.compass.CompassPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CompassPositionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    var position = if (buffer.versionId < ProtocolVersions.V_14W03B) {
-        buffer.readIntBlockPosition()
-    } else {
-        buffer.readBlockPosition()
-    }
-    var angle = if (buffer.versionId >= ProtocolVersions.V_21W08A) {
-        buffer.readFloat()
-    } else null
+    var position = buffer.readBlockPosition()
+    var angle = buffer.readFloat()
 
     override fun handle(session: PlaySession) {
         session.player.compass = CompassPosition(position, angle)

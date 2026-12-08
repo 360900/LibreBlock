@@ -22,7 +22,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.registry.PacketExtraHandler
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.packets.s2c.play.block.chunk.light.LightPacketUtil.readLightPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -32,15 +31,9 @@ class ChunkLightS2CP(
     buffer: PlayInByteBuffer,
     val position: ChunkPosition = ChunkPosition(buffer.readVarInt(), buffer.readVarInt()),
 ) : PlayS2CPacket {
-    var recalculateNeighbours: Boolean = false
-        private set
     val prototype: ChunkData
 
     init {
-        if (buffer.versionId >= ProtocolVersions.V_1_16_PRE3 && buffer.versionId < ProtocolVersions.V_23W17A) {
-            recalculateNeighbours = buffer.readBoolean()
-        }
-
         val skyLightMask = buffer.readBitSet()
         val blockLightMask = buffer.readBitSet()
         val emptySkyLightMask = buffer.readBitSet()

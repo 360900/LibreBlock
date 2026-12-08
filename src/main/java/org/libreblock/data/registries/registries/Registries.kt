@@ -90,8 +90,8 @@ class Registries(
     val shape = ShapeRegistry()
 
     val motif: Registry<Motif> = register("motif", Registry(codec = Motif, fixer = MotifFixer))
-    val block = register("block", BlockRegistry(flattened = version.flattened))
-    val item: ItemRegistry = register("item", ItemRegistry(flattened = version.flattened))
+    val block = register("block", BlockRegistry())
+    val item: ItemRegistry = register("item", ItemRegistry())
     val enchantment: Registry<Enchantment> = register("enchantment", Registry(codec = PixLyzerEnchantment, integrated = IntegratedEnchantments))
     val particleType: Registry<ParticleType> = register("particle_type", Registry(codec = ParticleType))
     val statusEffect: Registry<StatusEffectType> = register("mob_effect", Registry(codec = PixlyzerStatusEffectType, integrated = IntegratedStatusEffects))
@@ -122,7 +122,7 @@ class Registries(
 
     val soundGroup: FakeEnumRegistry<SoundGroup> = FakeEnumRegistry(codec = SoundGroup)
 
-    val blockState = BlockStateRegistry(flattened = version.flattened)
+    val blockState = BlockStateRegistry(true)
 
     val entityDataIndexMap: MutableMap<EntityDataField, Int> = mutableMapOf()
     val entityType: Registry<EntityType> = register("entity_type", Registry(codec = EntityType, fixer = EntityTypeFixer))

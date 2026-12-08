@@ -42,7 +42,6 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions.V_19W12A
 import java.util.*
 
 abstract class PlayerEntity(
@@ -59,7 +58,7 @@ abstract class PlayerEntity(
 
     override fun getDimensions(pose: Poses): Vec2f? {
         if (pose == Poses.SNEAKING) {
-            return if (session.version < V_19W12A) SNEAKING_LEGACY else SNEAKING
+            return SNEAKING
         }
         return DIMENSIONS[pose]
     }
@@ -178,7 +177,6 @@ abstract class PlayerEntity(
         private val LAST_DEATH_POSITION_DATA = EntityDataField("PLAYER_LAST_DEATH_POSITION")
 
         private val SNEAKING = Vec2f(0.6f, 1.5f)
-        private val SNEAKING_LEGACY = Vec2f(0.6f, 1.65f)
 
         private val DIMENSIONS: Map<Poses, Vec2f> = EnumMap(mapOf(
             Poses.STANDING to Vec2f(0.6f, 1.8f),

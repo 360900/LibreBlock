@@ -13,15 +13,11 @@
 
 package org.libreblock.data.entities.data.types
 
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_13
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object IntEntityDataType : EntityDataType<Int> {
 
     override fun read(buffer: PlayInByteBuffer): Int {
-        if (buffer.versionId < V_1_13) { // ToDo: Version
-            return buffer.readInt()
-        }
         return buffer.readVarInt()
     }
 }

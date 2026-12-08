@@ -15,18 +15,16 @@ package org.libreblock.protocol.packets.s2c.play.block
 import org.libreblock.data.entities.block.BlockActionEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolDefinition.FLATTENING_VERSION
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class BlockActionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val position = if (buffer.versionId < ProtocolVersions.V_14W03B) buffer.readShortBlockPosition() else buffer.readBlockPosition()
+    val position = buffer.readBlockPosition()
     val type = buffer.readByte().toInt()
     val data = buffer.readByte().toInt()
-    val block = if (buffer.versionId < FLATTENING_VERSION) buffer.readRegistryItem(buffer.session.registries.blockState)?.block else buffer.readRegistryItem(buffer.session.registries.block)
+    val block = buffer.readRegistryItem(buffer.session.registries.block)
 
     override fun handle(session: PlaySession) {
         val entity = session.world.getBlockEntity(position) ?: return

@@ -18,7 +18,6 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.breaking.executor.SequencedExecutor
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,13 +28,8 @@ class BlockS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val state: BlockState?
 
     init {
-        if (buffer.versionId < ProtocolVersions.V_14W03B) {
-            position = buffer.readByteBlockPosition()
-            state = buffer.session.registries.blockState.getOrNull(buffer.readVarInt() shl 4 or buffer.readByte().toInt()) // ToDo: When was the meta "compacted"? (between 1.7.10 - 1.8)
-        } else {
-            position = buffer.readBlockPosition()
-            state = buffer.session.registries.blockState.getOrNull(buffer.readVarInt())
-        }
+        position = buffer.readBlockPosition()
+        state = buffer.session.registries.blockState.getOrNull(buffer.readVarInt())
     }
 
     override fun handle(session: PlaySession) {

@@ -18,10 +18,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.modding.event.events.PlaySoundEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_16W02A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_17W15A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_17W18A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W14A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -42,28 +38,13 @@ class NamedSoundS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         private set
 
     init {
-        if (buffer.versionId in V_17W15A until V_17W18A) {
-            this.category = SoundCategories[buffer.readVarInt()]
-        }
         soundEvent = buffer.readResourceLocation()
-        if (buffer.versionId in V_17W15A until V_17W18A) {
-            buffer.readString() // parrot entity type
-        }
-        if (buffer.versionId < V_16W02A) {
-            position = Vec3d(buffer.readInt() * 4, buffer.readInt() * 4, buffer.readInt() * 4)
-        }
-        if (buffer.versionId >= V_16W02A && (buffer.versionId !in V_17W15A until V_17W18A)) {
-            this.category = SoundCategories[buffer.readVarInt()]
-        }
-        if (buffer.versionId >= V_16W02A) {
-            position = Vec3d(buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4)
-        }
+        this.category = SoundCategories[buffer.readVarInt()]
+        position = Vec3d(buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4)
         volume = buffer.readFloat()
         pitch = buffer.readSoundPitch()
 
-        if (buffer.versionId >= V_22W14A) {
-            seed = buffer.readLong()
-        }
+        seed = buffer.readLong()
     }
 
     override fun handle(session: PlaySession) {

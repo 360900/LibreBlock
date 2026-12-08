@@ -19,7 +19,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -27,11 +26,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class HealthS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val hp: Float = buffer.readFloat()
-    val hunger = if (buffer.versionId < ProtocolVersions.V_14W04A) {
-        buffer.readUnsignedShort()
-    } else {
-        buffer.readVarInt()
-    }
+    val hunger = buffer.readVarInt()
     val saturation: Float = buffer.readFloat()
 
     override fun handle(session: PlaySession) {

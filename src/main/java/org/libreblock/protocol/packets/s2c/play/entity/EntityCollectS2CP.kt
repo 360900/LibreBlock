@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.entity
 import org.libreblock.modding.event.events.CollectItemAnimationEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,16 +22,8 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityCollectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val itemEntityId: Int = buffer.readEntityId()
-    var collectorEntityId: Int = if (buffer.versionId < ProtocolVersions.V_14W04A) {
-        buffer.readInt()
-    } else {
-        buffer.readVarInt()
-    }
-    var count = if (buffer.versionId >= ProtocolVersions.V_16W32A) {
-        buffer.readVarInt()
-    } else {
-        1
-    }
+    var collectorEntityId: Int = buffer.readVarInt()
+    var count = buffer.readVarInt()
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[itemEntityId] ?: return

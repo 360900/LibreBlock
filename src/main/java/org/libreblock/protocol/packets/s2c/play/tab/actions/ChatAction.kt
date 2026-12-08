@@ -14,16 +14,11 @@
 package org.libreblock.protocol.packets.s2c.play.tab.actions
 
 import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W17A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object ChatAction : AbstractAction {
 
     override fun read(buffer: PlayInByteBuffer, entry: AdditionalDataUpdate) {
-        if (buffer.versionId < V_22W17A) {
-            return
-        }
-        entry.publicKey = if (buffer.versionId >= ProtocolVersions.V_22W43A) buffer.readOptional { buffer.readPlayerPublicKey() } else buffer.readPlayerPublicKey()
+        entry.publicKey = buffer.readOptional { buffer.readPlayerPublicKey() }
     }
 }

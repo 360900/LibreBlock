@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.s2c.play.sound
 
 import org.libreblock.data.SoundCategories
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -26,7 +25,7 @@ class EntitySoundS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readVarInt()
     val volume: Float = buffer.readFloat()
     val pitch: Float = buffer.readFloat()
-    val seed: Long = if (buffer.versionId >= ProtocolVersions.V_22W14A) buffer.readLong() else 0L
+    val seed: Long = buffer.readLong()
 
 
     override fun log(reducedLog: Boolean) {

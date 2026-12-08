@@ -18,26 +18,18 @@ import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_14W03B
-import org.libreblock.protocol.protocol.ProtocolVersions.V_19W02A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_14
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_8_9
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class OpenContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val id = if (buffer.versionId <= V_1_14) buffer.readUnsignedByte() else buffer.readVarInt()  // ToDo: This is completely guessed, it has changed between 1.13 and 1.14, same as #L38
-    val containerType: ContainerType = when {
-        buffer.versionId < V_14W03B -> buffer.session.registries.containerType[buffer.readUnsignedByte()]
-        buffer.versionId < V_1_14 -> buffer.readLegacyRegistryItem(buffer.session.registries.containerType)!! // TODO: version completely guessed
-        else -> buffer.readRegistryItem(buffer.session.registries.containerType)
-    }
+    val id = buffer.readVarInt()
+    val containerType: ContainerType = buffer.readRegistryItem(buffer.session.registries.containerType)
     val title: ChatComponent = buffer.readNbtChatComponent()
-    val slotCount: Int = if (buffer.versionId <= V_19W02A) buffer.readUnsignedByte() else 0 // ToDo: This is completely guessed, it is not present in 1.16.5 (unchecked)
-    val hasTitle: Boolean = if (buffer.versionId > V_14W03B && buffer.versionId <= V_1_8_9) buffer.readBoolean() else true // TODO: upper version (1.8) is probably wrong. it changed between 1.7.10..1.8
-    var entityId: Int? = if ((buffer.versionId >= V_19W02A && containerType.identifier == DefaultInventoryTypes.HORSE) || buffer.versionId < V_14W03B) {
+    val slotCount: Int = 0
+    val hasTitle: Boolean = true
+    var entityId: Int? = if (containerType.identifier == DefaultInventoryTypes.HORSE) {
         buffer.readInt()
     } else {
         null

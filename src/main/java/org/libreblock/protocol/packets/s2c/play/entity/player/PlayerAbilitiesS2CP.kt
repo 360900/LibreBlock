@@ -16,7 +16,6 @@ import de.bixilon.kutil.bit.BitByte.isBit
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -35,13 +34,8 @@ class PlayerAbilitiesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val flags = buffer.readUnsignedByte()
         flying = flags.isBit(1)
         allowFly = flags.isBit(2)
-        if (buffer.versionId < ProtocolVersions.V_14W03B) { // ToDo: Find out correct version
-            invulnerable = flags.isBit(0)
-            creative = flags.isBit(3)
-        } else {
-            creative = flags.isBit(0)
-            invulnerable = flags.isBit(3)
-        }
+        creative = flags.isBit(0)
+        invulnerable = flags.isBit(3)
         flyingSpeed = buffer.readFloat()
         walkingSpeed = buffer.readFloat()
     }

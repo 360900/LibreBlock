@@ -13,7 +13,6 @@
 package org.libreblock.protocol.packets.c2s.play.entity.move.vehicle
 
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,19 +28,14 @@ class VehicleInputC2SP(
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeFloat(sideways)
         buffer.writeFloat(forward)
-        if (buffer.versionId < ProtocolVersions.V_14W04A) {
-            buffer.writeBoolean(jump)
-            buffer.writeBoolean(unmount)
-        } else {
-            var flags = 0
-            if (jump) {
-                flags = flags or 0x1
-            }
-            if (unmount) {
-                flags = flags or 0x2
-            }
-            buffer.writeByte(flags)
+        var flags = 0
+        if (jump) {
+            flags = flags or 0x1
         }
+        if (unmount) {
+            flags = flags or 0x2
+        }
+        buffer.writeByte(flags)
     }
 
     override fun log(reducedLog: Boolean) {

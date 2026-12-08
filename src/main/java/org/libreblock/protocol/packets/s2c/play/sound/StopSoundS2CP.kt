@@ -17,7 +17,6 @@ import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -30,17 +29,12 @@ class StopSoundS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     init {
         var category: SoundCategories? = null
         var sound: ResourceLocation? = null
-        if (buffer.versionId < ProtocolVersions.V_17W45A) { // ToDo: these 2 values need to be switched in before 1.12.2
-            category = SoundCategories.valueOf(buffer.readString().uppercase())
+        val flags = buffer.readByte()
+        if (isBitMask(flags.toInt(), 0x01)) {
+            category = SoundCategories[buffer.readVarInt()]
+        }
+        if (isBitMask(flags.toInt(), 0x02)) {
             sound = buffer.readResourceLocation()
-        } else {
-            val flags = buffer.readByte()
-            if (isBitMask(flags.toInt(), 0x01)) {
-                category = SoundCategories[buffer.readVarInt()]
-            }
-            if (isBitMask(flags.toInt(), 0x02)) {
-                sound = buffer.readResourceLocation()
-            }
         }
         this.category = category
         this.sound = sound

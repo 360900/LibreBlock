@@ -34,14 +34,6 @@ import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
 import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.models.block.BlockModelPrototype
-import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
-import org.libreblock.gui.rendering.models.block.state.apply.BlockStateApply
-import org.libreblock.gui.rendering.models.block.state.variant.BlockVariant
-import org.libreblock.gui.rendering.models.block.state.variant.PropertyVariantBlockModel
-import org.libreblock.gui.rendering.models.loader.BlockLoader
-import org.libreblock.gui.rendering.models.loader.BlockLoader.Companion.blockState
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.protocol.versions.Version
@@ -51,33 +43,6 @@ abstract class SlabBlock(identifier: ResourceLocation, settings: BlockSettings) 
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
         list += TYPE
-        if (!version.flattened) {
-            list += HALF
-        }
-    }
-
-    override fun loadModel(loader: BlockLoader, version: Version): BlockModelPrototype? {
-        if (version.flattened) return super.loadModel(loader, version)
-        val doubleFile = ResourceLocation(identifier.namespace, identifier.path.removeSuffix("_slab") + "_double_slab").blockState()
-
-        val double = loader.loadState(this, doubleFile) ?: return null
-        val single = super.loadModel(loader, version) ?: return null
-
-        return StonePrototype(single.model, double.model)
-    }
-
-    override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
-        if (context.session.version.flattened) return super.bakeModel(context, model)
-
-        // type was renamed to half
-        for (state in states) {
-            val properties = state.properties
-            val patched = properties.toMutableMap()
-            patched.remove(TYPE)?.let { patched.put(HALF, it) }
-
-            val apply = model.choose(patched) ?: continue
-            state.model = apply.bake()
-        }
     }
 
     override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {
@@ -97,22 +62,6 @@ abstract class SlabBlock(identifier: ResourceLocation, settings: BlockSettings) 
         private val TOP_SHAPE = AABB(0.0, 0.5, 0.0, 1.0, 1.0, 1.0)
         val TYPE = EnumProperty("type", Halves)
         val HALF = EnumProperty("half", Halves) // <1.13
-    }
-
-    private class StonePrototype(single: DirectBlockModel, val double: DirectBlockModel) : BlockModelPrototype(single) {
-
-        override fun bake(context: RenderContext, block: Block) {
-            if (block !is SlabBlock) return
-
-            block.bakeModel(context, model)
-            if (double is PropertyVariantBlockModel) {
-                // butt ugly hack
-                if (double.variants.size != 1) return
-                val map = double.variants.unsafeCast<MutableMap<BlockVariant, BlockStateApply>>()
-                map.remove(emptyMap())?.let { map[mapOf(HALF to Halves.DOUBLE)] = it }
-            }
-            block.bakeModel(context, double)
-        }
     }
 
     abstract class Wooden(identifier: ResourceLocation, settings: BlockSettings) : SlabBlock(identifier, settings), AxeRequirement, HandBreakable {

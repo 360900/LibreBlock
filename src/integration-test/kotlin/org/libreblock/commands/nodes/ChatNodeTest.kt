@@ -19,13 +19,12 @@ import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.suggestion.Suggestion
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.chat.signature.signer.DummyMessageSigner
-import org.libreblock.modding.event.master.EventMaster
-import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.network.session.play.util.SessionUtil
-import org.libreblock.protocol.packets.c2s.play.chat.ChatMessageC2SP
-import org.libreblock.protocol.versions.Versions
+import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
+import org.libreblock.protocol.packets.c2s.play.chat.SignedChatMessageC2SP
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
@@ -48,15 +47,12 @@ class ChatNodeTest {
     }
 
     private fun ChatNode.execute(command: String): CommandStack {
-        val session = PlaySession::class.java.allocate()
-        session::version.forceSet(Versions.AUTOMATIC)
-        session::events.forceSet(EventMaster())
+        val session = SessionTestUtil.createSession()
         val util = SessionUtil::class.java.allocate()
         util::signer.forceSet(DummyMessageSigner)
         util::class.java.getFieldOrNull("session")!!.forceSet(util, session)
         util::class.java.getFieldOrNull("random")!!.forceSet(util, SecureRandom())
         session::util.forceSet(util)
-        session::connection.forceSet(TestNetwork(session))
         session.commands = root
         val stack = CommandStack(session)
         execute(CommandReader(command), stack)
@@ -73,8 +69,8 @@ class ChatNodeTest {
     fun `normal chat sending`() {
         val node = create(true)
         val stack = node.execute("chat message")
-        val packet: ChatMessageC2SP = stack.session.assertPacket(ChatMessageC2SP::class.java)
-        assertEquals(packet.message, "chat message")
+        val packet: SignedChatMessageC2SP = stack.session.assertPacket(SignedChatMessageC2SP::class.java)
+        assertEquals(packet.message.decodeToString(), "chat message")
     }
 
     fun `command chat sending`() {
@@ -82,8 +78,8 @@ class ChatNodeTest {
         val previous = cmd
         val stack = node.execute("/cmd")
         assertTrue(cmd == previous + 1)
-        val packet: ChatMessageC2SP = stack.session.assertPacket(ChatMessageC2SP::class.java) // old version
-        assertEquals(packet.message, "/cmd")
+        val packet: CommandC2SP = stack.session.assertPacket(CommandC2SP::class.java)
+        assertEquals(packet.command, "cmd")
     }
 
     fun `internal execution`() {

@@ -21,7 +21,6 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.modding.event.events.scoreboard.team.TeamUpdateEvent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -48,48 +47,17 @@ class UpdateTeamS2CP(
         private set
 
     init {
-        if (buffer.versionId < ProtocolVersions.V_18W01A) {
-            this.prefix = buffer.readChatComponent()
-            this.suffix = buffer.readChatComponent()
+        buffer.readUnsignedByte().let {
+            this.friendlyFire = it.isBitMask(0x01)
+            this.canSeeInvisibleTeam = it.isBitMask(0x02)
         }
 
-        if (buffer.versionId < ProtocolVersions.V_16W06A) { // ToDo
-            setLegacyFriendlyFire(buffer.readUnsignedByte())
-        } else {
-            buffer.readUnsignedByte().let {
-                this.friendlyFire = it.isBitMask(0x01)
-                this.canSeeInvisibleTeam = it.isBitMask(0x02)
-            }
-        }
+        this.nameTagVisibility = NameTagVisibilities[buffer.readString()]
+        this.collisionRule = TeamCollisionRules[buffer.readString()]
+        this.color = ChatColors.getOrNull(buffer.readVarInt())?.rgb()
 
-        if (buffer.versionId >= ProtocolVersions.V_14W07A) {
-            this.nameTagVisibility = NameTagVisibilities[buffer.readString()]
-            if (buffer.versionId >= ProtocolVersions.V_16W06A) { // ToDo
-                this.collisionRule = TeamCollisionRules[buffer.readString()]
-            }
-            if (buffer.versionId < ProtocolVersions.V_18W01A) {
-                this.color = ChatColors.getOrNull(buffer.readUnsignedByte())?.rgb()
-            } else {
-                this.color = ChatColors.getOrNull(buffer.readVarInt())?.rgb()
-            }
-        }
-
-        if (buffer.versionId >= ProtocolVersions.V_18W20A) {
-            prefix = buffer.readNbtChatComponent()
-            suffix = buffer.readNbtChatComponent()
-        }
-    }
-
-    private fun setLegacyFriendlyFire(data: Int) {
-        when (data) {
-            0 -> this.friendlyFire = false
-            1 -> this.friendlyFire = true
-            2 -> {
-                this.friendlyFire = false
-                this.canSeeInvisibleTeam = true
-            }
-        }
-        // ToDo: seeFriendlyInvisibles for case 0 and 1
+        prefix = buffer.readNbtChatComponent()
+        suffix = buffer.readNbtChatComponent()
     }
 
 

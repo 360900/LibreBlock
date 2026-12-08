@@ -35,6 +35,7 @@ import org.libreblock.protocol.network.network.client.netty.pipeline.length.Leng
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -94,7 +95,7 @@ class NettyClient(
             // enable or update
             val inflater = pipeline[PacketInflater.NAME]?.nullCast<PacketInflater>()
             if (inflater == null) {
-                pipeline.addAfter(LengthDecoder.NAME, PacketInflater.NAME, PacketInflater(session.version!!.maxPacketLength))
+                pipeline.addAfter(LengthDecoder.NAME, PacketInflater.NAME, PacketInflater(ProtocolDefinition.PACKET_MAX_SIZE))
             }
             val deflater = pipeline[PacketDeflater.NAME]?.nullCast<PacketDeflater>()
             if (deflater == null) {

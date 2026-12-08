@@ -21,7 +21,6 @@ import org.libreblock.commands.suggestion.Suggestion
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W03A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import kotlin.time.Duration
 
@@ -64,9 +63,6 @@ class TimeParser(val minimum: Duration = Duration.ZERO) : ArgumentParser<Duratio
         override val identifier = minecraft("time")
 
         override fun read(buffer: PlayInByteBuffer): TimeParser {
-            if (buffer.versionId < V_23W03A) {
-                return TimeParser()
-            }
             return TimeParser(buffer.readInt().ticks.duration)
         }
     }

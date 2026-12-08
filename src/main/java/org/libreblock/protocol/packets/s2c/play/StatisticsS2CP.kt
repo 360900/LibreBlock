@@ -16,7 +16,6 @@ package org.libreblock.protocol.packets.s2c.play
 import org.libreblock.data.registries.statistics.Statistic
 import org.libreblock.data.registries.statistics.StatisticUnits
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolDefinition.FLATTENING_VERSION
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,21 +28,16 @@ class StatisticsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val statistics: MutableMap<Statistic, MutableMap<Any, Int>> = mutableMapOf()
 
         for (i in 0 until buffer.readVarInt()) {
-            if (buffer.versionId < FLATTENING_VERSION) { // ToDo: See https://wiki.vg/index.php?title=Protocol&oldid=14204
-                val name = buffer.readResourceLocation()
-                val value = buffer.readVarInt()
-            } else {
-                val type = buffer.readRegistryItem(buffer.session.registries.statistic)
-                val keyId = buffer.readVarInt()
-                val key: Any = when (type.unit) {
-                    StatisticUnits.BLOCK -> buffer.session.registries.block[keyId]
-                    StatisticUnits.ITEM -> buffer.session.registries.item[keyId]
-                    StatisticUnits.ENTITY_TYPE -> buffer.session.registries.entityType[keyId]
-                    StatisticUnits.CUSTOM -> keyId
-                }
-                val value = buffer.readVarInt()
-                statistics.getOrPut(type) { mutableMapOf() }[key] = value
+            val type = buffer.readRegistryItem(buffer.session.registries.statistic)
+            val keyId = buffer.readVarInt()
+            val key: Any = when (type.unit) {
+                StatisticUnits.BLOCK -> buffer.session.registries.block[keyId]
+                StatisticUnits.ITEM -> buffer.session.registries.item[keyId]
+                StatisticUnits.ENTITY_TYPE -> buffer.session.registries.entityType[keyId]
+                StatisticUnits.CUSTOM -> keyId
             }
+            val value = buffer.readVarInt()
+            statistics.getOrPut(type) { mutableMapOf() }[key] = value
         }
 
         this.statistics = statistics

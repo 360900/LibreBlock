@@ -43,8 +43,8 @@ object ChatUtil {
         if (ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX in message) {
             throw IllegalArgumentException("Chat message must not contain formatting (${ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX}): $message")
         }
-        if (message.length > session.version.maxChatMessageSize) {
-            throw IllegalArgumentException("Message length (${message.length} can not exceed ${session.version.maxChatMessageSize})")
+        if (message.length > 256) {
+            throw IllegalArgumentException("Message length (${message.length} can not exceed 256)")
         }
     }
 

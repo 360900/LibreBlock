@@ -28,7 +28,6 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.SessionDataC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.util.account.minecraft.MinecraftPrivateKey
 import java.time.Instant
 import kotlin.time.Duration.Companion.milliseconds
@@ -92,7 +91,6 @@ class SignatureKeyManagement(
 
     fun sendSession() {
         val key = key?.playerKey ?: return
-        if (session.version.versionId < ProtocolVersions.V_22W43A) return
         if (session.connection !is NetworkConnection) return
         if (session.connection.state != ProtocolStates.PLAY) return
         if (!session.connection.client!!.encrypted) {

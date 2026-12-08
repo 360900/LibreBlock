@@ -22,9 +22,6 @@ import org.libreblock.data.registries.registries.registry.MetaTypes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.PlayerPublicKey
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_18W43A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W31A
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import java.time.Instant
 import java.util.*
@@ -34,20 +31,16 @@ class PlayOutByteBuffer(val session: PlaySession) : OutByteBuffer() {
 
 
     override fun writeByteArray(data: ByteArray) {
-        if (versionId < ProtocolVersions.V_14W21A) {
-            writeShort(data.size.toShort())
-        } else {
-            writeVarInt(data.size)
-        }
+        writeVarInt(data.size)
         super.writeBareByteArray(data)
     }
 
     fun writeBlockPosition(position: BlockPosition?) {
-        when {
-            position == null -> writeLong(0L) // 0,0,0
-            versionId < V_18W43A -> writeLong(position.x.toLong() and 0x3FFFFFF shl 38 or (position.z.toLong() and 0x3FFFFFF) or (position.y.toLong() and 0xFFF shl 26))
-            else -> writeLong((position.x.toLong() and 0x3FFFFFF shl 38) or ((position.z).toLong() and 0x3FFFFFF shl 12) or (position.y.toLong() and 0xFFF))
+        if (position == null) {
+            writeLong(0L) // 0,0,0
+            return
         }
+        writeLong((position.x.toLong() and 0x3FFFFFF shl 38) or ((position.z).toLong() and 0x3FFFFFF shl 12) or (position.y.toLong() and 0xFFF))
     }
 
     fun writeLegacyItemStack(stack: ItemStack?) {
@@ -64,9 +57,6 @@ class PlayOutByteBuffer(val session: PlaySession) : OutByteBuffer() {
     }
 
     fun writeItemStack(stack: ItemStack?) {
-        if (versionId < ProtocolVersions.V_1_13_2_PRE1) {
-            return writeLegacyItemStack(stack)
-        }
         val valid = stack != null
         writeBoolean(valid)
         if (!valid) return
@@ -76,43 +66,27 @@ class PlayOutByteBuffer(val session: PlaySession) : OutByteBuffer() {
     }
 
     fun writeEntityId(entityId: Int) {
-        if (versionId < ProtocolVersions.V_14W04A) {
-            writeInt(entityId)
-        } else {
-            writeVarInt(entityId)
-        }
+        writeVarInt(entityId)
     }
 
     fun writeNBT(nbt: Any?) {
         if (nbt is Map<*, *> && nbt.isEmpty()) return writeNBT(null)
-        return writeNBT(nbt, versionId < ProtocolVersions.V_14W28B, versionId < V_23W31A)
+        return writeNBT(nbt, false, false)
     }
 
     fun writePublicKey(key: PlayerPublicKey) {
-        if (versionId <= ProtocolVersions.V_22W18A) { // ToDo: find version
-            writeNBT(key.toNbt())
-        } else {
-            writeInstant(key.expiresAt)
-            writeByteArray(key.publicKey.encoded)
-            writeByteArray(key.signature)
-        }
+        writeInstant(key.expiresAt)
+        writeByteArray(key.publicKey.encoded)
+        writeByteArray(key.signature)
     }
 
     fun writeSignatureData(signature: ByteArray) {
-        if (versionId < ProtocolVersions.V_22W42A) {
-            writeByteArray(signature)
-            return
-        }
         check(signature.size == ChatSignatureProperties.SIGNATURE_SIZE) { "Signature size mismatch!" }
         writeBareByteArray(signature)
     }
 
     fun writeInstant(instant: Instant) {
-        if (versionId >= ProtocolVersions.V_22W19A) {
-            writeLong(instant.toEpochMilli())
-        } else {
-            writeLong(instant.epochSecond)
-        }
+        writeLong(instant.toEpochMilli())
     }
 
     fun writeLastSeenMessage(signatureData: MessageSignatureData) {
@@ -125,11 +99,6 @@ class PlayOutByteBuffer(val session: PlaySession) : OutByteBuffer() {
     }
 
     fun writeAcknowledgement(acknowledgement: Acknowledgement) {
-        if (versionId < ProtocolVersions.V_22W42A) {
-            writeLastSeenMessageList(acknowledgement.lastSeen)
-            writeOptional(acknowledgement.lastReceived) { writeLastSeenMessage(it) }
-            return
-        }
         writeVarInt(acknowledgement.offset)
         writeBitSet(acknowledgement.acknowledged, 20)
     }

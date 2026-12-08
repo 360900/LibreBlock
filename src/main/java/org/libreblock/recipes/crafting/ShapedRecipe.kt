@@ -14,8 +14,6 @@
 package org.libreblock.recipes.crafting
 
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W45A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.recipes.Ingredient
 import org.libreblock.recipes.RecipeCategories
@@ -36,24 +34,14 @@ class ShapedRecipe(
         override val identifier = "crafting_shaped".toResourceLocation()
 
         override fun build(buffer: PlayInByteBuffer): ShapedRecipe {
-            var width = 0
-            var height = 0
-
-            if (buffer.versionId < V_23W45A) {
-                width = buffer.readVarInt()
-                height = buffer.readVarInt()
-            }
             val group = buffer.readString()
-            val category = if (buffer.versionId >= ProtocolVersions.V_22W42A) RecipeCategories[buffer.readVarInt()] else null
-
-            if (buffer.versionId >= V_23W45A) {
-                width = buffer.readVarInt()
-                height = buffer.readVarInt()
-            }
+            val category = RecipeCategories[buffer.readVarInt()]
+            val width = buffer.readVarInt()
+            val height = buffer.readVarInt()
 
             val ingredients = buffer.readArray(width * height) { buffer.readIngredient() }
             val result = buffer.readItemStack()
-            val notification = if (buffer.versionId >= ProtocolVersions.V_1_19_4) buffer.readBoolean() else true // TODO: unknown version
+            buffer.readBoolean()
             return ShapedRecipe(
                 width = width,
                 height = height,

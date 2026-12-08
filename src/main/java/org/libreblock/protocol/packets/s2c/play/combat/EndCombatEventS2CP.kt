@@ -13,7 +13,6 @@
 
 package org.libreblock.protocol.packets.s2c.play.combat
 
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_PRE3
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -21,7 +20,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class EndCombatEventS2CP(buffer: PlayInByteBuffer) : CombatEventS2CP {
     val duration = buffer.readVarInt()
-    val entityId = if (buffer.versionId >= V_1_20_PRE3) -1 else buffer.readInt()
+    val entityId = -1
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Combat end event (entityId=$entityId, duration=$duration)" }

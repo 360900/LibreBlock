@@ -14,7 +14,6 @@
 package org.libreblock.data.registries.particle.data.vibration
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_1
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class EntitySource(
@@ -27,7 +26,7 @@ class EntitySource(
 
         override fun read(buffer: PlayInByteBuffer): EntitySource {
             val entityId = buffer.readEntityId()
-            val yOffset = if (buffer.versionId >= V_1_20_1) buffer.readFloat() else 0.0f // TODO: version guessed. Present in 1.20.2
+            val yOffset = buffer.readFloat()
 
             return EntitySource(entityId, yOffset)
         }

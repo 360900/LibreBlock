@@ -17,7 +17,6 @@ import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -31,20 +30,10 @@ class PlayerActionC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        if (buffer.versionId < ProtocolVersions.V_15W31A) { // ToDo
-            buffer.writeByte(action.ordinal)
-        } else {
-            buffer.writeVarInt(action.ordinal)
-        }
-        if (buffer.versionId < ProtocolVersions.V_14W04A) {
-            buffer.writeByteBlockPosition(position)
-        } else {
-            buffer.writeBlockPosition(position)
-        }
+        buffer.writeVarInt(action.ordinal)
+        buffer.writeBlockPosition(position)
         buffer.writeByte(direction.ordinal)
-        if (buffer.versionId >= ProtocolVersions.V_22W11A) {
-            buffer.writeVarInt(sequence)
-        }
+        buffer.writeVarInt(sequence)
     }
 
     override fun log(reducedLog: Boolean) {

@@ -19,31 +19,18 @@ import org.libreblock.modding.event.events.ResourcePackRequestEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_3_PRE1
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    var uuid = if (buffer.versionId > V_1_20_3_PRE1) buffer.readUUID() else null
+    var uuid = buffer.readUUID()
     val url: String = buffer.readString().apply { toURL().checkWeb() }
     val hash: String = buffer.readString()
-    val forced = if (buffer.versionId >= ProtocolVersions.V_20W45A) {
-        buffer.readBoolean()
-    } else {
-        false
-    }
-    var promptText: ChatComponent? = null
+    val forced = buffer.readBoolean()
+    var promptText: ChatComponent? = buffer.readOptional { buffer.readNbtChatComponent() }
         private set
-
-
-    init {
-        if (buffer.versionId >= ProtocolVersions.V_21W15A) {
-            promptText = buffer.readOptional { buffer.readNbtChatComponent() }
-        }
-    }
 
     override fun handle(session: PlaySession) {
         val event = ResourcePackRequestEvent(session, this)

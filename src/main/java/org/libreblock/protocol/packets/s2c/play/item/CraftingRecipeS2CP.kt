@@ -13,7 +13,6 @@
 package org.libreblock.protocol.packets.s2c.play.item
 
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,16 +22,8 @@ class CraftingRecipeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val containerId = buffer.readUnsignedByte()
     var recipeId: Int? = null
         private set
-    var recipeName: String? = null
+    var recipeName: String? = buffer.readString()
         private set
-
-    init {
-        if (buffer.versionId < ProtocolVersions.V_17W47A) { // ToDo: was this really in 346?
-            recipeId = buffer.readVarInt()
-        } else {
-            recipeName = buffer.readString()
-        }
-    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Crafting recipe (containerId=$containerId, recipeId=$recipeId, recipeName=$recipeName)" }

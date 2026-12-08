@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.chat
 
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -28,16 +27,12 @@ class CommandSuggestionsC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeString(text)
-        if (buffer.versionId >= ProtocolVersions.V_15W31A) {
-            buffer.writeBoolean(assumeCommand)
-        }
-        if (buffer.versionId >= ProtocolVersions.V_14W33A) {
-            position?.let {
-                buffer.writeBoolean(true)
-                buffer.writeBlockPosition(position)
-            } ?: let {
-                buffer.writeBoolean(false)
-            }
+        buffer.writeBoolean(assumeCommand)
+        position?.let {
+            buffer.writeBoolean(true)
+            buffer.writeBlockPosition(position)
+        } ?: let {
+            buffer.writeBoolean(false)
         }
     }
 

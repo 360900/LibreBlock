@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.entity.player
 
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -31,11 +30,6 @@ class ToggleFlyC2SP(
             flags = flags or 2
         }
         buffer.writeByte(flags)
-        if (buffer.versionId < ProtocolVersions.V_1_16_PRE4) {
-            // only fly matters, everything else ignored
-            buffer.writeFloat(abilities.flyingSpeed)
-            buffer.writeFloat(abilities.walkingSpeed) // walkingSpeed
-        }
     }
 
     override fun log(reducedLog: Boolean) {

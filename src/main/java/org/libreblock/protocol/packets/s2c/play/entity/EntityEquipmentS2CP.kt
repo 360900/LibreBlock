@@ -18,7 +18,6 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -30,22 +29,11 @@ class EntityEquipmentS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     init {
         val equipment: MutableMap<EquipmentSlots, ItemStack?> = mutableMapOf()
-        if (buffer.versionId < ProtocolVersions.V_1_16_PRE7) {
-            val slotId = if (buffer.versionId < ProtocolVersions.V_15W31A) {
-                buffer.readUnsignedShort()
-            } else {
-                buffer.readVarInt()
-            }
-            buffer.readItemStack()?.let {
-                equipment[buffer.session.registries.equipmentSlot[slotId]!!] = it
-            }
-        } else {
-            while (true) {
-                val slotId = buffer.readByte().toInt()
-                equipment[buffer.session.registries.equipmentSlot[slotId and 0x7F]!!] = buffer.readItemStack()
-                if (slotId >= 0) {
-                    break
-                }
+        while (true) {
+            val slotId = buffer.readByte().toInt()
+            equipment[buffer.session.registries.equipmentSlot[slotId and 0x7F]!!] = buffer.readItemStack()
+            if (slotId >= 0) {
+                break
             }
         }
         this.equipment = equipment

@@ -13,7 +13,6 @@
 
 package org.libreblock.protocol.packets.c2s.play.recipe.book
 
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -33,12 +32,10 @@ class RecipeBookStatesC2SP(
 
         buffer.writeBoolean(craftingBookOpen)
         buffer.writeBoolean(craftingFilter)
-        if (buffer.versionId >= ProtocolVersions.V_18W50A) {
-            buffer.writeBoolean(blastingBookOpen)
-            buffer.writeBoolean(blastingFilter)
-            buffer.writeBoolean(smokingBookOpen)
-            buffer.writeBoolean(smokingFilter)
-        }
+        buffer.writeBoolean(blastingBookOpen)
+        buffer.writeBoolean(blastingFilter)
+        buffer.writeBoolean(smokingBookOpen)
+        buffer.writeBoolean(smokingFilter)
     }
 
     override fun log(reducedLog: Boolean) {

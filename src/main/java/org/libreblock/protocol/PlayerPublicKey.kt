@@ -17,7 +17,6 @@ import de.bixilon.kutil.base64.Base64Util.fromBase64
 import de.bixilon.kutil.base64.Base64Util.toBase64
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.LongUtil.toLong
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_19_1_PRE4
 import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.protocol.protocol.encryption.CryptManager.encodeNetwork
 import org.libreblock.util.account.minecraft.key.MinecraftKeyPair
@@ -57,7 +56,7 @@ class PlayerPublicKey(
     }
 
     fun isSignatureCorrect(versionId: Int, uuid: UUID): Boolean {
-        return if (versionId < V_1_19_1_PRE4) isLegacySignatureCorrect() else isSignatureCorrect(uuid)
+        return isSignatureCorrect(uuid)
     }
 
     fun requireSignature(versionId: Int, uuid: UUID) {

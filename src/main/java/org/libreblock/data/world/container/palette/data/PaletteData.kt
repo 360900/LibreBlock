@@ -27,10 +27,10 @@ interface PaletteData {
     fun free()
 
     companion object {
-        fun create(versionId: Int, bits: Int, size: Int): PaletteData {
+        fun create(bits: Int, size: Int): PaletteData {
             return when (bits) {
                 0 -> EmptyPaletteData(size)
-                else -> ArrayPaletteData(versionId, bits, size)
+                else -> ArrayPaletteData(bits, size)
             }
         }
     }

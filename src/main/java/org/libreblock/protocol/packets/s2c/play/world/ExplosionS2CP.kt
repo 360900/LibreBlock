@@ -12,7 +12,6 @@
  */
 package org.libreblock.protocol.packets.s2c.play.world
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.ValuesEnum
 import de.bixilon.kutil.enums.ValuesEnum.Companion.names
 import org.libreblock.data.world.World
@@ -23,23 +22,20 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.modding.event.events.ExplosionEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_17
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W45A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ExplosionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val position = if (buffer.versionId >= ProtocolVersions.V_22W42A) buffer.readVec3d() else Vec3d(buffer.readVec3f())
+    val position = buffer.readVec3d()
     val power = buffer.readFloat()
-    val blocks: Array<BlockPosition> = buffer.readArray(if (buffer.versionId < V_1_17) buffer.readInt() else buffer.readVarInt()) { BlockPosition(buffer.readByte().toInt(), buffer.readByte().toInt(), buffer.readByte().toInt()) } // ToDo: Find out version
+    val blocks: Array<BlockPosition> = buffer.readArray(buffer.readVarInt()) { BlockPosition(buffer.readByte().toInt(), buffer.readByte().toInt(), buffer.readByte().toInt()) } // ToDo: Find out version
     val velocity = buffer.readVec3f()
-    val destruct = if (buffer.versionId >= V_23W45A) buffer.readEnum(DestructionTypes) else DestructionTypes.DESTROY
-    val particle = if (buffer.versionId >= V_23W45A) buffer.readParticleData() else null
-    val emitter = if (buffer.versionId >= V_23W45A) buffer.readParticleData() else null
-    val sound = if (buffer.versionId >= V_23W45A) buffer.readNamedSound() else null
+    val destruct = buffer.readEnum(DestructionTypes)
+    val particle = buffer.readParticleData()
+    val emitter = buffer.readParticleData()
+    val sound = buffer.readNamedSound()
 
     override fun check(session: PlaySession) {
         require(power <= 100.0f) {

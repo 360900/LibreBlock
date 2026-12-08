@@ -14,8 +14,6 @@ package org.libreblock.protocol.packets.c2s.common
 
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolDefinition.FLATTENING_VERSION
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
@@ -30,21 +28,8 @@ class ChannelC2SP(
     constructor(channel: ResourceLocation, buffer: OutByteBuffer) : this(channel, buffer.toArray())
 
     override fun write(buffer: PlayOutByteBuffer) {
-        if (buffer.versionId <= FLATTENING_VERSION) {
-            buffer.writeLegacyResourceLocation(channel)
-        } else {
-            buffer.writeResourceLocation(channel)
-        }
-        if (buffer.versionId < ProtocolVersions.V_14W29A) {
-            buffer.writeShort(data.size)
-        } else if (buffer.versionId < ProtocolVersions.V_14W31A) {
-            buffer.writeVarInt(data.size)
-        }
-        if (buffer.versionId < ProtocolVersions.V_1_8_9) { // TODO: guessed
-            buffer.writeBareByteArray(data)
-        } else {
-            buffer.writeByteArray(data)
-        }
+        buffer.writeResourceLocation(channel)
+        buffer.writeByteArray(data)
     }
 
     override fun log(reducedLog: Boolean) {

@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.c2s.login
 import de.bixilon.kutil.base64.Base64Util.toBase64
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.protocol.encryption.EncryptionSignatureData
 import org.libreblock.util.logging.Log
@@ -32,19 +31,7 @@ class EncryptionC2SP private constructor(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeByteArray(secret)
-        if (buffer.versionId < ProtocolVersions.V_22W17A || buffer.versionId >= ProtocolVersions.V_22W43A) {
-            buffer.writeByteArray(nonce.nullCast<ByteArray>() ?: throw IllegalArgumentException("In nonce must be a bytearray!"))
-        } else {
-            if (nonce is ByteArray) {
-                buffer.writeBoolean(true)
-                buffer.writeByteArray(nonce)
-            } else {
-                buffer.writeBoolean(false)
-                val nonce = nonce as EncryptionSignatureData
-                buffer.writeLong(nonce.salt)
-                buffer.writeByteArray(nonce.signature)
-            }
-        }
+        buffer.writeByteArray(nonce.nullCast<ByteArray>() ?: throw IllegalArgumentException("In nonce must be a bytearray!"))
     }
 
     override fun log(reducedLog: Boolean) {

@@ -27,7 +27,7 @@ object PalettedContainerReader {
         val palette = factory.createPalette(registry, bits, buffer.versionId)
         palette.read(buffer)
 
-        val data = PaletteData.create(buffer.versionId, palette.bits, factory.containerSize)
+        val data = PaletteData.create(palette.bits, factory.containerSize)
         data.read(buffer)
 
         return PalettedContainer(factory.edgeBits, palette, data)
@@ -39,7 +39,7 @@ object PalettedContainerReader {
         val palette = factory.createPalette(registry, bits, buffer.versionId)
         palette.read(buffer)
 
-        val data = PaletteData.create(buffer.versionId, palette.bits, factory.containerSize)
+        val data = PaletteData.create(palette.bits, factory.containerSize)
         try {
             data.read(buffer)
             if (factory == BlockStatePaletteFactory && data.isEmpty) { // id 0 is air

@@ -21,12 +21,6 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.Ticks
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_14W04A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_14W06B
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_18_2_PRE1
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_9_4
-import org.libreblock.protocol.protocol.ProtocolVersions.V_22W12A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -43,33 +37,17 @@ class EntityEffectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
 
     init {
-        var isAmbient = true
-        var hideParticles = true
-        var showIcon = true
-        if (buffer.versionId >= V_14W04A) {
-            if (buffer.versionId in V_14W06B until V_1_9_4) { // ToDo
-                hideParticles = buffer.readBoolean()
-            } else {
-                val flags = buffer.readByte()
-                isAmbient = isBitMask(flags.toInt(), 0x01)
-                hideParticles = !isBitMask(flags.toInt(), 0x02)
-                if (buffer.versionId >= ProtocolVersions.V_1_14_4) { // ToDo
-                    showIcon = isBitMask(flags.toInt(), 0x04)
-                }
-            }
-        }
-        this.isAmbient = isAmbient
-        this.hideParticles = hideParticles
-        this.showIcon = showIcon
-        if (buffer.versionId >= V_22W12A) {
-            factorCalculationData = buffer.readOptional { buffer.readNBT().toJsonObject() }
-        }
+        val flags = buffer.readByte()
+        this.isAmbient = isBitMask(flags.toInt(), 0x01)
+        this.hideParticles = !isBitMask(flags.toInt(), 0x02)
+        this.showIcon = isBitMask(flags.toInt(), 0x04)
+        factorCalculationData = buffer.readOptional { buffer.readNBT().toJsonObject() }
     }
 
     private fun PlayInByteBuffer.readStatusEffectInstance(): StatusEffectInstance {
-        val effectId = if (versionId < V_1_18_2_PRE1) readUnsignedByte() else readVarInt()
+        val effectId = readVarInt()
         val amplifier = readUnsignedByte()
-        val duration = Ticks(if (versionId < V_14W04A) readUnsignedShort() else readVarInt())
+        val duration = Ticks(readVarInt())
 
         return StatusEffectInstance(session.registries.statusEffect[effectId], amplifier, duration)
     }

@@ -14,15 +14,11 @@
 package org.libreblock.data.entities.data.types
 
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object Vec3iEntityDataType : EntityDataType<BlockPosition> {
 
     override fun read(buffer: PlayInByteBuffer): BlockPosition {
-        if (buffer.versionId < ProtocolVersions.V_1_8_PRE3) {
-            return BlockPosition(buffer.readInt(), buffer.readInt(), buffer.readInt())
-        }
         return buffer.readBlockPosition()
     }
 }

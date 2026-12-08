@@ -21,17 +21,12 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 
 class Piglin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractPiglin(session, entityType, data, position, rotation) {
 
     @get:SynchronizedEntityData
     override val isImmuneToZombification: Boolean
-        get() = if (session.version.versionId < ProtocolVersions.V_20W27A) {
-            super.isImmuneToZombification
-        } else {
-            data.getBoolean(IMMUNE_TO_ZOMBIFICATION_DATA, false)
-        }
+        get() = data.getBoolean(IMMUNE_TO_ZOMBIFICATION_DATA, false)
 
     @get:SynchronizedEntityData
     val isBaby: Boolean

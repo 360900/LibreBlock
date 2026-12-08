@@ -20,8 +20,6 @@ import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.advancements.AdvancementProgress
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W18A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W35A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -61,14 +59,9 @@ class AdvancementsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     fun PlayInByteBuffer.readAdvancement(): Advancement {
         val parent = readOptional { readResourceLocation() }
         val display = readOptional { readDisplay() }
-        var criteria = emptySet<String>()
-        if (versionId < V_23W35A) {
-            criteria = readSet { readString() }
-        }
+        val criteria = emptySet<String>()
         val requirements = readSet { readSet { readString() } }
-        if (versionId >= V_23W18A) { // TODO: not 100% sure
-            val sendTelemetry = readBoolean()
-        }
+        readBoolean() // send telemetry
 
         return Advancement(
             parent = parent,

@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -35,19 +34,9 @@ class EntityInteractPositionC2SP(
     override fun write(buffer: PlayOutByteBuffer) {
         super.write(buffer)
 
-        if (buffer.versionId >= ProtocolVersions.V_14W32A) {
-            // position
-            buffer.writeVec3f(position)
-
-            if (buffer.versionId >= ProtocolVersions.V_15W31A) {
-                buffer.writeVarInt(hand.ordinal)
-            }
-
-            if (buffer.versionId >= ProtocolVersions.V_1_16_PRE3) {
-                buffer.writeBoolean(sneaking)
-            }
-        }
-
+        buffer.writeVec3f(position)
+        buffer.writeVarInt(hand.ordinal)
+        buffer.writeBoolean(sneaking)
     }
 
     override fun log(reducedLog: Boolean) {

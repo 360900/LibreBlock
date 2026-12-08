@@ -18,9 +18,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.input.interaction.KeyHandler
-import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
-import org.libreblock.protocol.protocol.ProtocolVersions.V_15W31A
 
 class UseHandler(
     val interactions: InteractionManager,
@@ -80,10 +78,6 @@ class UseHandler(
         // check both hands if we can interact
         // if we can, stop further interactions
         for (hand in Hands.VALUES) {
-            if (hand == Hands.OFF && !session.version.hasOffhand) {
-                // only one hand available
-                return
-            }
             val stack = session.player.items.inventory[hand]
 
             if (target != null && short.tryUse(hand, target, stack)) {
@@ -123,9 +117,6 @@ class UseHandler(
 
 
     fun sendItemUse(hand: Hands, stack: ItemStack) {
-        if (session.version < V_15W31A) {
-            session.connection.send(BlockInteractC2SP(null, null, null, stack, hand, false, 1))
-        }
         session.connection.send(UseItemC2SP(hand, interactions.session.sequence.getAndIncrement()))
     }
 

@@ -17,11 +17,6 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.world.map.MapPin
 import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_15W34A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_18W19A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_19W02A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_12_2
-import org.libreblock.protocol.protocol.ProtocolVersions.V_20W46A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -30,35 +25,15 @@ import org.libreblock.util.logging.LogMessageType
 class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val id = buffer.readVarInt()
     val scale = buffer.readUnsignedByte()
-    val trackPosition = if (buffer.versionId in V_15W34A until V_20W46A) buffer.readBoolean() else true
-    val locked = if (buffer.versionId >= V_19W02A) buffer.readBoolean() else true
+    val trackPosition = true
+    val locked = buffer.readBoolean()
     val pins: Map<Vec2i, MapPin>
 
 
     init {
-        val pinCount = when {
-            buffer.versionId < V_20W46A -> buffer.readVarInt()
-            else -> buffer.readOptional { buffer.readVarInt() } ?: 0
-        }
+        val pinCount = buffer.readOptional { buffer.readVarInt() } ?: 0
         val pins: MutableMap<Vec2i, MapPin> = mutableMapOf()
         for (i in 0 until pinCount) {
-            if (buffer.versionId < V_18W19A) {
-                val rawDirection = buffer.readUnsignedByte()
-                val position = Vec2i(buffer.readByte().toInt(), buffer.readByte().toInt())
-
-                val direction: Int
-                val type: MapPinTypes
-                if (buffer.versionId >= V_1_12_2) { // ToDo
-                    type = MapPinTypes[rawDirection shr 4]
-                    direction = rawDirection and 0x0F
-                } else {
-                    direction = rawDirection shr 4
-                    type = MapPinTypes[rawDirection and 0x0F]
-                }
-
-                pins[position] = MapPin(direction, type)
-                continue
-            }
             val type = MapPinTypes[buffer.readVarInt()]
             val position = Vec2i(buffer.readByte().toInt(), buffer.readByte().toInt())
             val direction = buffer.readUnsignedByte()

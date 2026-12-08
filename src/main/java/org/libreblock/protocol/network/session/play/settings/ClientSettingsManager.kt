@@ -22,7 +22,6 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_2_PRE1
 
 class ClientSettingsManager(
     private val session: PlaySession,
@@ -72,7 +71,7 @@ class ClientSettingsManager(
     private fun canSendSettings(): Boolean {
         // TODO: what if not a NetworkConnection
         if (session.connection.nullCast<NetworkConnection>()?.state == ProtocolStates.PLAY) return true
-        if (session.version > V_1_20_2_PRE1 && session.connection.nullCast<NetworkConnection>()?.state == ProtocolStates.CONFIGURATION) return true
+        if (session.connection.nullCast<NetworkConnection>()?.state == ProtocolStates.CONFIGURATION) return true
         return false
     }
 

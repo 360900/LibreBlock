@@ -32,7 +32,6 @@ import org.libreblock.modding.event.events.chat.ChatMessageSendEvent
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.chat.ChatMessageC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.SignedChatMessageC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
@@ -70,9 +69,6 @@ class SessionUtil(
             return
         }
         Log.log(LogMessageType.CHAT_OUT) { trimmed }
-        if (!session.version.requiresSignedChat) {
-            return session.connection.send(ChatMessageC2SP(trimmed))
-        }
 
         val keyManagement = session.player.keyManagement
         keyManagement.acquire()
@@ -106,7 +102,7 @@ class SessionUtil(
     }
 
     fun sendCommand(command: String, stack: CommandStack) {
-        if (!session.version.requiresSignedChat || session.profiles.session.signature.sendCommandAsMessage) {
+        if (session.profiles.session.signature.sendCommandAsMessage) {
             return sendChatMessage(command)
         }
         val trimmed = ChatUtil.trimChatMessage(command).removePrefix(COMMAND_PREFIX.toString())

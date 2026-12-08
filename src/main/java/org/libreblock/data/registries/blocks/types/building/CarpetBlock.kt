@@ -28,7 +28,6 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
-import org.libreblock.protocol.versions.Version
 
 abstract class CarpetBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, CollidableBlock, DyedBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
@@ -128,13 +127,7 @@ abstract class CarpetBlock(identifier: ResourceLocation, settings: BlockSettings
     open class LightGray(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : CarpetBlock(identifier, settings), CustomModel {
         override val color: DyeColors get() = DyeColors.LIGHT_GRAY
 
-        override fun getModelName(version: Version): ResourceLocation? {
-            if (!version.flattened) return LEGACY_MODEL
-            return super.getModelName(version)
-        }
-
         companion object : BlockFactory<LightGray> {
-            val LEGACY_MODEL = minecraft("silver_carpet")
             override val identifier = minecraft("light_gray_carpet")
 
             override fun build(registries: Registries, settings: BlockSettings) = LightGray(settings = settings)

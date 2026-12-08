@@ -16,7 +16,6 @@ import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_17_1_PRE1
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -24,13 +23,9 @@ import org.libreblock.util.logging.LogMessageType
 
 class ContainerItemsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val containerId = buffer.readUnsignedByte()
-    val revision: Int = if (buffer.versionId >= V_1_17_1_PRE1) {
-        buffer.readVarInt()
-    } else {
-        -1
-    }
-    val items: Array<ItemStack?> = buffer.readArray(if (buffer.versionId >= V_1_17_1_PRE1) buffer.readVarInt() else buffer.readUnsignedShort()) { buffer.readItemStack() }
-    val floatingItem = if (buffer.versionId >= V_1_17_1_PRE1) buffer.readItemStack() else null
+    val revision: Int = buffer.readVarInt()
+    val items: Array<ItemStack?> = buffer.readArray(buffer.readVarInt()) { buffer.readItemStack() }
+    val floatingItem = buffer.readItemStack()
 
     override fun handle(session: PlaySession) {
         val container = session.player.items.containers[containerId] ?: return

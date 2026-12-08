@@ -14,25 +14,13 @@ package org.libreblock.protocol.packets.s2c.play.entity.spawn
 
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_17_1_RC1
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class EntityDestroyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val entityIds: IntArray = if (buffer.versionId < ProtocolVersions.V_21W17A || buffer.versionId >= V_1_17_1_RC1) {
-        buffer.readEntityIdArray(
-            if (buffer.versionId < ProtocolVersions.V_14W04A) {
-                buffer.readUnsignedByte()
-            } else {
-                buffer.readVarInt()
-            }
-        )
-    } else {
-        intArrayOf(buffer.readVarInt())
-    }
+    val entityIds: IntArray = buffer.readEntityIdArray(buffer.readVarInt())
 
 
     override fun handle(session: PlaySession) {

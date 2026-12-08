@@ -16,7 +16,6 @@ package org.libreblock.util.account.minecraft
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import de.bixilon.kutil.base64.Base64Util.fromBase64
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.util.account.minecraft.key.MinecraftKeyPair
 import org.libreblock.util.yggdrasil.YggdrasilUtil
 import java.nio.charset.StandardCharsets
@@ -61,9 +60,6 @@ data class MinecraftPrivateKey(
     }
 
     fun getSignature(versionId: Int): ByteArray {
-        if (versionId < ProtocolVersions.V_1_19_1_PRE4) {
-            return signatureBytes ?: throw IllegalStateException("v1 signature required")
-        }
         return signatureBytesV2
     }
 }

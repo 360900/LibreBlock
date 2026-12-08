@@ -14,10 +14,8 @@ package org.libreblock.protocol.packets.s2c.play.chat
 
 import org.libreblock.data.chat.ChatUtil.getMessageSender
 import org.libreblock.data.chat.filter.ChatFilter
-import org.libreblock.data.chat.filter.Filter
 import org.libreblock.data.chat.message.SignedChatMessage
 import org.libreblock.data.chat.signature.lastSeen.IndexedMessageSignatureData
-import org.libreblock.data.chat.signature.lastSeen.MessageSignatureData
 import org.libreblock.data.chat.signature.verifyer.MessageVerifyUtil
 import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.text.ChatComponent
@@ -25,8 +23,6 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ChatMessageSender
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -38,15 +34,6 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val message = buffer.readSignedMessage()
 
 
-    fun PlayInByteBuffer.readSender(): ChatMessageSender {
-        return ChatMessageSender(readUUID(), readChatComponent(), if (versionId >= ProtocolVersions.V_22W18A) readOptional { readChatComponent() } else null)
-    }
-
-
-    fun PlayInByteBuffer.readLastSeenMessage(): MessageSignatureData {
-        return MessageSignatureData(readUUID(), readByteArray())
-    }
-
     fun PlayInByteBuffer.readIndexedLastSeenMessage(): IndexedMessageSignatureData {
         val id = readVarInt() - 1
         var signature: ByteArray? = null
@@ -56,61 +43,21 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         return IndexedMessageSignatureData(id, signature)
     }
 
-    private fun PlayInByteBuffer.readLegacySignedMessage(): SignedChatMessage {
-        val parameters: MutableMap<ChatParameter, ChatComponent> = mutableMapOf()
-        val message = readString()
-        parameters[ChatParameter.CONTENT] = TextComponent(message)
-
-        val unsigned = if (versionId >= ProtocolVersions.V_22W19A) readOptional { readString() } else null
-        val type = readRegistryItem(session.registries.messageType)
-        val sender = readSender()
-
-        parameters[ChatParameter.SENDER] = sender.name
-        sender.team?.let { parameters[ChatParameter.TARGET] = it }
-
-        val sent = readInstant()
-        val salt = readLong()
-        val signature = readSignatureData()
-
-        val received = Instant.now()
-
-        val error = MessageVerifyUtil.verifyMessage(session.version, sent, received, versionId, salt, message, sender.uuid)
-
-
-        return SignedChatMessage(session, message, type, session.getMessageSender(sender.uuid), parameters, null, error, sent, received)
-    }
-
     fun PlayInByteBuffer.readSignedMessage(): SignedChatMessage {
-        if (versionId < ProtocolVersions.V_1_19_1_PRE4) {
-            return readLegacySignedMessage()
-        }
-
         val parameters: MutableMap<ChatParameter, ChatComponent> = mutableMapOf()
-        val senderUUID: UUID = if (versionId >= ProtocolVersions.V_22W42A) {
-            readUUID()
-        } else {
-            val header = readMessageHeader()
-            header.sender
-        }
-        val index: Int = if (versionId >= ProtocolVersions.V_22W42A) readVarInt() else -1
-        val signature = if (versionId >= ProtocolVersions.V_22W42A) readOptional { readSignatureData() } else readSignatureData()
-
+        val senderUUID: UUID = readUUID()
+        readVarInt() // index
+        readOptional { readSignatureData() } // signature
 
         val message = readChatComponent().message
-        if (versionId >= ProtocolVersions.V_1_19_1_PRE5 && versionId < ProtocolVersions.V_22W42A) {
-            readOptional { readNbtChatComponent() } // formatted text
-        }
 
         val sent = readInstant()
         val salt = readLong()
-        val lastSeen = readArray { if (versionId >= ProtocolVersions.V_22W42A) readIndexedLastSeenMessage() else readLastSeenMessage() }
+        readArray { readIndexedLastSeenMessage() } // last seen
 
         parameters[ChatParameter.CONTENT] = TextComponent(message)
-        val unsigned = readOptional { readNbtChatComponent() }
-        var filter: Filter? = null
-        if (versionId >= ProtocolVersions.V_1_19_1_RC3) {
-            filter = ChatFilter[readVarInt()].reader.invoke(this)
-        }
+        readOptional { readNbtChatComponent() } // unsigned
+        val filter = ChatFilter[readVarInt()].reader.invoke(this)
         val type = readRegistryItem(session.registries.messageType)
 
         readChatMessageParameters(parameters)

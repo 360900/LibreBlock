@@ -48,12 +48,6 @@ abstract class TorchBlock(identifier: ResourceLocation, registries: Registries, 
 
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
 
-    override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
-        if (context.session.version.flattened || this is WallTorch) return super.bakeModel(context, model)
-
-        this.model = model.choose(mapOf(BlockProperties.FACING to Directions.UP))?.bake()
-    }
-
     private fun spawnSmokeParticles(session: PlaySession, blockPosition: BlockPosition) {
         val particle = session.world.particle ?: return
         val particlePosition = Vec3d(0.5, 0.7, 0.5) + blockPosition

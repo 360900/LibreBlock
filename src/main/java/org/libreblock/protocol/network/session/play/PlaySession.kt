@@ -210,7 +210,7 @@ class PlaySession(
             }
 
             val keyManagement = SignatureKeyManagement(this, account)
-            if (version.requiresSignedChat && !profiles.session.signature.disableKeys && connection is NetworkConnection) {
+            if (!profiles.session.signature.disableKeys && connection is NetworkConnection) {
                 worker += { keyManagement.init(latch) }
             }
 

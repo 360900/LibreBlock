@@ -22,14 +22,11 @@ import org.libreblock.data.registries.blocks.types.properties.hardness.HardnessB
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_15
 
 interface EndStoneBrick : HardnessBlock {
     override val hardness get() = 3.0f
 
     open class Block(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : RockBlock(identifier, settings), EndStoneBrick {
-        override val hardness = if (settings.version >= V_1_15) super.hardness else 0.8f
-
         companion object : BlockFactory<Block> {
             override val identifier = minecraft("end_stone_bricks")
 
@@ -38,8 +35,6 @@ interface EndStoneBrick : HardnessBlock {
     }
 
     class Slab(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : SlabBlock.Stone(identifier, settings), EndStoneBrick {
-        override val hardness = if (settings.version >= V_1_15) super.hardness else 0.8f
-
         companion object : BlockFactory<Slab> {
             override val identifier = minecraft("end_stone_brick_slab")
 

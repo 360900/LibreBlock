@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.chat
 
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -39,12 +38,7 @@ class CommandC2SP(
             buffer.writeString(argument)
             buffer.writeSignatureData(signature)
         }
-        if (buffer.versionId >= ProtocolVersions.V_1_19_PRE1 && buffer.versionId < ProtocolVersions.V_22W42A) {
-            buffer.writeBoolean(signedPreview)
-        }
-        if (buffer.versionId >= ProtocolVersions.V_1_19_1_PRE5) {
-            buffer.writeAcknowledgement(acknowledgement!!)
-        }
+        buffer.writeAcknowledgement(acknowledgement!!)
     }
 
     override fun log(reducedLog: Boolean) {

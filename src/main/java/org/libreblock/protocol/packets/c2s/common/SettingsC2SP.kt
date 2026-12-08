@@ -16,9 +16,7 @@ import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.SkinParts
-import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -40,25 +38,14 @@ class SettingsC2SP(
         buffer.writeByte(viewDistance) // render Distance
         buffer.writeByte(chatMode.ordinal) // chat settings
         buffer.writeBoolean(chatColors) // chat colors
-        if (buffer.versionId < ProtocolVersions.V_14W03B) {
-            buffer.writeByte(Difficulties.NORMAL.ordinal.toByte()) // difficulty
-            buffer.writeBoolean(skinParts.contains(SkinParts.CAPE)) // cape
-        } else {
-            var skinParts = 0
-            for (skinPart in this.skinParts) {
-                skinParts = skinParts or skinPart.bitmask
-            }
-            buffer.writeByte(skinParts)
+        var skinParts = 0
+        for (skinPart in this.skinParts) {
+            skinParts = skinParts or skinPart.bitmask
         }
-        if (buffer.versionId >= ProtocolVersions.V_15W31A) {
-            buffer.writeVarInt(mainArm.ordinal)
-        }
-        if (buffer.versionId >= ProtocolVersions.V_21W07A) {
-            buffer.writeBoolean(disableTextFiltering)
-        }
-        if (buffer.versionId >= ProtocolVersions.V_21W44A) {
-            buffer.writeBoolean(allowListing)
-        }
+        buffer.writeByte(skinParts)
+        buffer.writeVarInt(mainArm.ordinal)
+        buffer.writeBoolean(disableTextFiltering)
+        buffer.writeBoolean(allowListing)
     }
 
     override fun log(reducedLog: Boolean) {

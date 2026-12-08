@@ -53,7 +53,6 @@ import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.protocol.DefaultPacketMapping
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
-import org.libreblock.protocol.versions.Versions
 import org.libreblock.recipes.RecipeFactories
 import org.libreblock.util.account.microsoft.MicrosoftOAuthUtils
 import org.libreblock.util.url.ResourceURLHandler
@@ -245,7 +244,7 @@ object KUtil {
         val data = readRemaining()
         this.offset = offset
 
-        val path = "/home/moritz/${name}_${Versions.getById(this.versionId)?.name?.replace(".", "_")}.bin"
+        val path = "/home/moritz/${name}_1_20_4.bin"
         val stream = FileOutputStream(path)
         stream.write(data)
         stream.close()

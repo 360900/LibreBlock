@@ -13,7 +13,6 @@
 package org.libreblock.protocol.protocol.encryption
 
 import de.bixilon.kutil.base64.Base64Util.fromBase64
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.versions.Version
 import java.nio.charset.StandardCharsets
 import java.security.*
@@ -92,7 +91,7 @@ object CryptManager {
     }
 
     fun createSignature(version: Version): Signature {
-        return Signature.getInstance(if (version.versionId == ProtocolVersions.V_22W17A) "SHA1withRSA" else "SHA256withRSA")
+        return Signature.getInstance("SHA256withRSA")
     }
 
     fun PublicKey.encodeNetwork(): String {

@@ -15,7 +15,6 @@ package org.libreblock.protocol.protocol.buffers.play
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import de.bixilon.kutil.enums.ValuesEnum
-import de.bixilon.kutil.json.JsonUtil.asJsonObject
 import de.bixilon.kutil.json.JsonUtil.toMutableJsonObject
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.chat.signature.ChatSignatureProperties
@@ -40,22 +39,10 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.PlayerPublicKey
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.sound.PlayedSound
-import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolDefinition.VELOCITY_NETWORK_DIVIDER
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_14W04A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_14W21A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_14W28B
-import org.libreblock.protocol.protocol.ProtocolVersions.V_15W31A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_17W45A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_18W43A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_13_2_PRE1
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_9_1_PRE1
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W31A
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.recipes.Ingredient
-import org.libreblock.util.KUtil
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -81,9 +68,7 @@ class PlayInByteBuffer : InByteBuffer {
 
 
     fun readByteArray(): ByteArray {
-        val length = if (versionId < V_14W21A) readUnsignedShort() else readVarInt()
-
-        return super.readByteArray(length)
+        return super.readByteArray(readVarInt())
     }
 
 
@@ -91,15 +76,8 @@ class PlayInByteBuffer : InByteBuffer {
         // ToDo: protocol id 7
         val raw = readLong()
         val x = (raw shr 38).toInt()
-        val y: Int
-        val z: Int
-        if (versionId < V_18W43A) {
-            y = (raw shr 26 and 0xFFF).toInt()
-            z = (raw shl 38 shr 38).toInt()
-        } else {
-            y = (raw shl 52 shr 52).toInt()
-            z = (raw shl 26 shr 38).toInt()
-        }
+        val y = (raw shl 52 shr 52).toInt()
+        val z = (raw shl 26 shr 38).toInt()
         return BlockPosition(x, y, z)
     }
 
@@ -112,9 +90,6 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readNbtChatComponent(): ChatComponent {
-        if (versionId < ProtocolVersions.V_23W40A) {
-            return readChatComponent()
-        }
         val nbt = readNBT()
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(nbt)) }
@@ -132,12 +107,6 @@ class PlayInByteBuffer : InByteBuffer {
         type.factory?.read(session, this, type)?.let { return it }
 
         // TODO: Implement those particles
-        if (this.versionId < V_17W45A) return when (type.identifier.toString()) {
-            "minecraft:iconcrack" -> ItemParticleData.read(this, type)
-            "minecraft:blockcrack", "minecraft:blockdust", "minecraft:falling_dust" -> BlockParticleData.read(this, type)
-            else -> ParticleData(type)
-        }
-
         return when (type.identifier.toString()) {
             "minecraft:falling_dust", "minecraft:block_marker" -> BlockParticleData.read(this, type)
             "minecraft:item" -> ItemParticleData.read(this, type)
@@ -149,30 +118,10 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readNBT(): Any? {
-        return readNBTTag(versionId < V_14W28B, versionId < V_23W31A)
-    }
-
-    private fun readLegacyItemStack(): ItemStack? {
-        val id = readShort().toInt()
-        if (id <= ProtocolDefinition.AIR_ID) {
-            return null
-        }
-        val count = readUnsignedByte()
-        var meta = 0
-        if (!session.version.flattened) {
-            meta = readUnsignedShort()
-        }
-        val nbt = readNBT()?.toMutableJsonObject()
-        val item = session.registries.item.getOrNull(id shl 16 or meta) ?: return null // TODO: only if item is not an ItemWithMeta
-
-        return ItemStackUtil.of(item, count, meta, session, nbt ?: mutableMapOf())
+        return readNBTTag(false, false)
     }
 
     fun readItemStack(): ItemStack? {
-        if (versionId < V_1_13_2_PRE1) {
-            return readLegacyItemStack()
-        }
-
         return readOptional {
             val item = readRegistryItemOrNull(session.registries.item)
             val count = readUnsignedByte()
@@ -186,19 +135,9 @@ class PlayInByteBuffer : InByteBuffer {
 
     fun readEntityData(): Int2ObjectOpenHashMap<Any?> {
         val data: Int2ObjectOpenHashMap<Any?> = Int2ObjectOpenHashMap()
-        if (versionId < V_15W31A) { // ToDo: This version was 48, but this one does not exist!
-            var item = readUnsignedByte()
-            while (item != 0x7F) {
-                val index = item and 0x1F
-                val type = session.registries.entityDataTypes[item and 0xFF shr 5]!!
-                data[index] = type.type.read(this)
-                item = readUnsignedByte()
-            }
-            return data
-        }
         var index = readUnsignedByte()
         while (index != 0xFF) {
-            val id: Int = if (versionId < V_1_9_1_PRE1) readUnsignedByte() else readVarInt()
+            val id = readVarInt()
             val type = session.registries.entityDataTypes[id] ?: throw IllegalArgumentException("Can not get entity data type (id=$id)")
             data[index] = type.type.read(this)
             index = readUnsignedByte()
@@ -211,11 +150,7 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readEntityId(): Int {
-        return if (versionId < V_14W04A) {
-            readInt()
-        } else {
-            readVarInt()
-        }
+        return readVarInt()
     }
 
     fun readEntityIdArray(length: Int = readVarInt()): IntArray {
@@ -232,11 +167,7 @@ class PlayInByteBuffer : InByteBuffer {
         for (i in 0 until readVarInt()) {
             val name = readString()
             val value = readString()
-            val signature = if (versionId < V_14W21A) {
-                readString()
-            } else {
-                readOptional { readString() }
-            }
+            val signature = readOptional { readString() }
             when (name) {
                 PlayerProperties.TEXTURE_PROPERTIES -> {
                     check(textures == null) { "Textures duplicated" }
@@ -254,19 +185,11 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readInstant(): Instant {
-        val time = readLong()
-        if (versionId >= ProtocolVersions.V_22W19A) {
-            return Instant.ofEpochMilli(time)
-        }
-        return Instant.ofEpochSecond(time)
+        return Instant.ofEpochMilli(readLong())
     }
 
     fun readBitSet(): BitSet {
-        return if (versionId < ProtocolVersions.V_20W49A) {
-            KUtil.bitSetOf(readVarLong())
-        } else {
-            BitSet.valueOf(readLongArray())
-        }
+        return BitSet.valueOf(readLongArray())
     }
 
     fun readBitSet(size: Int): BitSet {
@@ -293,24 +216,11 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readSignatureData(): ByteArray {
-        if (versionId < ProtocolVersions.V_22W42A) {
-            return readByteArray()
-        }
         return readByteArray(ChatSignatureProperties.SIGNATURE_SIZE)
     }
 
     fun readPlayerPublicKey(): PlayerPublicKey? {
-        if (versionId <= ProtocolVersions.V_22W18A) { // ToDo: find version
-            return readNBT()?.let { PlayerPublicKey(it.asJsonObject()) }
-        }
-        if (versionId > ProtocolVersions.V_22W42A) {
-            readUUID()
-        }
-        if (versionId < ProtocolVersions.V_22W43A) {
-            if (!readBoolean()) {
-                return null
-            }
-        }
+        readUUID()
         return PlayerPublicKey(readInstant(), CryptManager.getPlayerPublicKey(readByteArray()), readByteArray())
     }
 
@@ -353,24 +263,14 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readSoundPitch(): Float {
-        return if (versionId < ProtocolVersions.V_16W20A) {
-            readByte() * ProtocolDefinition.SOUND_PITCH_DIVIDER / 100.0f
-        } else {
-            readFloat()
-        }
+        return readFloat()
     }
 
     override fun readVec3d(): Vec3d {
-        if (versionId < ProtocolVersions.V_16W06A) {
-            return Vec3d(readFixedPointNumberInt(), readFixedPointNumberInt(), readFixedPointNumberInt())
-        }
         return super.readVec3d()
     }
 
     fun readPositionDelta(): Vec3d {
-        if (versionId < ProtocolVersions.V_16W06A) {
-            return Vec3d(readFixedPointNumberByte(), readFixedPointNumberByte(), readFixedPointNumberByte())
-        }
         return Vec3d(readShort() / 4096.0, readShort() / 4096.0, readShort() / 4096.0) // / 128 / 32
     }
 
@@ -391,9 +291,6 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readSound(): PlayedSound {
-        if (versionId < ProtocolVersions.V_1_19_3_RC1) {
-            return PlayedSound(readRegistryItem(session.registries.soundEvent))
-        }
         val id = readVarInt()
         if (id != 0) {
             return PlayedSound(session.registries.soundEvent[id - 1])

@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.c2s.play.entity
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -31,11 +30,7 @@ class EntityActionC2SP(
         buffer.writeEntityId(entityId)
         buffer.writeVarInt(buffer.session.registries.entityActions.getId(action))
 
-        if (buffer.versionId < ProtocolVersions.V_14W04A) {
-            buffer.writeInt(parameter)
-        } else {
-            buffer.writeVarInt(parameter)
-        }
+        buffer.writeVarInt(parameter)
     }
 
     override fun log(reducedLog: Boolean) {

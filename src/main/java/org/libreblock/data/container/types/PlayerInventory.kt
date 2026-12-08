@@ -40,8 +40,6 @@ import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
-import org.libreblock.protocol.protocol.ProtocolVersions.V_17W13B
 
 // https://c4k3.github.io/wiki.vg/images/1/13/Inventory-slots.png
 class PlayerInventory(
@@ -99,12 +97,6 @@ class PlayerInventory(
     fun set(vararg slots: Pair<EquipmentSlots, ItemStack?>) {
         for ((slot, stack) in slots) {
             items[slot.slot] = stack
-        }
-    }
-
-    override fun onOpen() {
-        if (session.version < V_17W13B) {
-            session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.OPEN_INVENTORY))
         }
     }
 

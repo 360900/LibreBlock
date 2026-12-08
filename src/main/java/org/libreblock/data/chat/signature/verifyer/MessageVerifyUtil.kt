@@ -15,7 +15,6 @@ package org.libreblock.data.chat.signature.verifyer
 
 import org.libreblock.data.chat.signature.ChatSignatureProperties
 import org.libreblock.data.chat.signature.errors.MessageExpiredError
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.versions.Version
 import java.time.Instant
 import java.util.*
@@ -40,7 +39,7 @@ object MessageVerifyUtil {
         content: String,
         sender: UUID,
     ): Exception? {
-        checkExpired(sent, received, version >= ProtocolVersions.V_22W42A)?.let { return it }
+        checkExpired(sent, received, true)?.let { return it }
 
         // TODO: Verify signature
 

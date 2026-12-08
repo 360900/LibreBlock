@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.common
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.HeartbeatC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,15 +22,7 @@ import org.libreblock.util.logging.LogMessageType
 
 
 class HeartbeatS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    var id: Long = when {
-        buffer.versionId < ProtocolVersions.V_14W31A -> {
-            buffer.readInt().toLong()
-        }
-        buffer.versionId < ProtocolVersions.V_1_12_2_PRE2 -> {
-            buffer.readVarInt().toLong()
-        }
-        else -> buffer.readLong()
-    }
+    var id: Long = buffer.readLong()
 
     override fun handle(session: PlaySession) {
         session.connection.send(HeartbeatC2SP(id))

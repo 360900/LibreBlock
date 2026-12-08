@@ -21,7 +21,6 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -36,18 +35,8 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     private var dismountVehicle = true
 
     init {
-        if (buffer.versionId < ProtocolVersions.V_14W03B) {
-            onGround = buffer.readBoolean()
-        } else {
-            flags = buffer.readUnsignedByte()
-
-            if (buffer.versionId >= ProtocolVersions.V_15W42A) {
-                teleportId = buffer.readVarInt()
-            }
-            if (buffer.versionId >= ProtocolVersions.V_21W05A && buffer.versionId < ProtocolVersions.V_1_19_4_PRE1) {
-                dismountVehicle = buffer.readBoolean()
-            }
-        }
+        flags = buffer.readUnsignedByte()
+        teleportId = buffer.readVarInt()
     }
 
     override fun handle(session: PlaySession) {
@@ -85,9 +74,7 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         entity.forceTeleport(position.unsafe)
         entity.forceRotate(EntityRotation(yaw, pitch))
 
-        if (session.version.versionId >= ProtocolVersions.V_15W42A) {
-            session.connection.send(ConfirmTeleportC2SP(teleportId))
-        }
+        session.connection.send(ConfirmTeleportC2SP(teleportId))
         session.connection.send(PositionRotationC2SP(position.unsafe, position.y + entity.physics.eyeHeight, rotation, onGround))
 
         if (session.state == PlaySessionStates.SPAWNING) {

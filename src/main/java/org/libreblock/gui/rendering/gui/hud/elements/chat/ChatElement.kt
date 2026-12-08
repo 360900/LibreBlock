@@ -40,7 +40,7 @@ import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
 class ChatElement(guiRenderer: GUIRenderer) : AbstractChatElement(guiRenderer), LayoutedElement, Skippable {
     private val chatProfile = profile.chat
-    private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = session.version.maxChatMessageSize).apply { parent = this@ChatElement }
+    private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = 256).apply { parent = this@ChatElement }
     private val internal = InternalChatElement(guiRenderer).apply { parent = this@ChatElement }
     private val history: MutableList<String> = mutableListOf()
     private var historyIndex = -1

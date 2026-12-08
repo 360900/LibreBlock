@@ -21,6 +21,7 @@ object ProtocolDefinition {
     const val DEFAULT_PORT = 25565
     val SOCKET_TIMEOUT = 30.seconds
     const val STATUS_PROTOCOL_PACKET_MAX_SIZE = 1 shl 16
+    const val PACKET_MAX_SIZE = 1 shl 23
     const val ROTATION_ANGLE_DIVIDER = EntityRotation.CIRCLE_DEGREE / 256.0f
     const val SOUND_PITCH_DIVIDER = 100.0f / 63.0f
 

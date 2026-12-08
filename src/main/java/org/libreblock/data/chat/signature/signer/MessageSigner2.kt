@@ -15,10 +15,8 @@ package org.libreblock.data.chat.signature.signer
 
 import de.bixilon.kutil.hash.HashUtil.sha256
 import org.libreblock.data.chat.signature.LastSeenMessageList
-import org.libreblock.data.chat.signature.signer.MessageSigningUtil.getJsonSignatureBytes
 import org.libreblock.data.chat.signature.signer.MessageSigningUtil.update
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.protocol.versions.Version
@@ -40,21 +38,15 @@ class MessageSigner2(
         val buffer = OutByteBuffer()
         buffer.writeLong(salt)
         buffer.writeLong(time.epochSecond)
-        if (version.versionId >= ProtocolVersions.V_1_19_2) { // ToDo: This changed somewhere after 1.19.1-pre5
-            buffer.writeBareString(message)
-        } else {
-            buffer.writeBareByteArray(message.getJsonSignatureBytes())
-        }
+        buffer.writeBareString(message)
 
-        if (version.versionId >= ProtocolVersions.V_1_19_1_PRE5) {
+        buffer.writeByte(0x46)
+        // ToDo: send preview text (optional)
+
+        for (entry in lastSeen.entries) {
             buffer.writeByte(0x46)
-            // ToDo: send preview text (optional)
-
-            for (entry in lastSeen.entries) {
-                buffer.writeByte(0x46)
-                buffer.writeUUID(entry.sender)
-                buffer.writeBareByteArray(entry.signature)
-            }
+            buffer.writeUUID(entry.sender)
+            buffer.writeBareByteArray(entry.signature)
         }
         val hash = buffer.toArray().sha256()
 

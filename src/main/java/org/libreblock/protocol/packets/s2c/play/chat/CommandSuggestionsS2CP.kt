@@ -13,23 +13,13 @@
 package org.libreblock.protocol.packets.s2c.play.chat
 
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CommandSuggestionsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    var matches: Array<String> = when {
-        buffer.versionId < ProtocolVersions.V_14W33A -> {
-            buffer.readVarInt() // ToDo:  count?
-            arrayOf(buffer.readString())
-        }
-        buffer.versionId < ProtocolVersions.V_17W45A -> {
-            buffer.readArray { buffer.readString() }
-        }
-        else -> TODO()
-    }
+    var matches: Array<String> = TODO()
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Command suggestions (matches=$matches)" }

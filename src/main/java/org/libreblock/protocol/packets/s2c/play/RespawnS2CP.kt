@@ -12,7 +12,6 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
-import de.bixilon.kutil.json.JsonUtil.asJsonObject
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.data.types.GlobalPositionEntityDataType
@@ -22,8 +21,6 @@ import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W31A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -49,54 +46,16 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         private set
 
     init {
-        dimension = when {
-            buffer.versionId < ProtocolVersions.V_20W21A -> {
-                val id = buffer.readInt()
-                buffer.session.registries.dimension[id].properties
-            }
-
-            buffer.versionId < ProtocolVersions.V_1_16_2_PRE3 || buffer.versionId >= ProtocolVersions.V_22W19A -> {
-                buffer.readLegacyRegistryItem(buffer.session.registries.dimension)!!.properties
-            }
-
-            else -> DimensionProperties.deserialize(null, buffer.readNBT().asJsonObject())
-        }
-        if (buffer.versionId < ProtocolVersions.V_19W11A) {
-            difficulty = Difficulties[buffer.readUnsignedByte()]
-        }
-        if (buffer.versionId >= ProtocolVersions.V_20W22A) {
-            world = buffer.readResourceLocation()
-        }
-        if (buffer.versionId >= ProtocolVersions.V_19W36A) {
-            hashedSeed = buffer.readLong()
-        }
+        dimension = buffer.readLegacyRegistryItem(buffer.session.registries.dimension)!!.properties
+        world = buffer.readResourceLocation()
+        hashedSeed = buffer.readLong()
         gamemode = Gamemodes[buffer.readUnsignedByte()]
-        if (buffer.versionId >= ProtocolVersions.V_1_16_PRE6) {
-            buffer.readByte() // previous game mode
-        }
-        if (buffer.versionId >= ProtocolVersions.V_13W42B && buffer.versionId < ProtocolVersions.V_20W20A) {
-            buffer.readString() // level type
-        }
-        if (buffer.versionId >= ProtocolVersions.V_20W20A) {
-            buffer.readBoolean() // debug
-            buffer.readBoolean() // flat
-        }
-        if (buffer.versionId >= ProtocolVersions.V_20W18A && buffer.versionId < V_23W31A) {
-            if (buffer.versionId >= ProtocolVersions.V_1_19_3_RC3) {
-                keepFlags = buffer.readByte()
-            } else {
-                keepAttributes = buffer.readBoolean()
-            }
-        }
-        if (buffer.versionId >= ProtocolVersions.V_1_19_PRE2) {
-            lastDeathPosition = buffer.readOptional { GlobalPositionEntityDataType.read(buffer) }
-        }
-        if (buffer.versionId >= ProtocolVersions.V_1_20_PRE1) {
-            portalCooldown = buffer.readVarInt()
-        }
-        if (buffer.versionId >= V_23W31A) {
-            keepFlags = buffer.readByte()
-        }
+        buffer.readByte() // previous game mode
+        buffer.readBoolean() // debug
+        buffer.readBoolean() // flat
+        lastDeathPosition = buffer.readOptional { GlobalPositionEntityDataType.read(buffer) }
+        portalCooldown = buffer.readVarInt()
+        keepFlags = buffer.readByte()
     }
 
     override fun handle(session: PlaySession) {

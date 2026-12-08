@@ -26,7 +26,6 @@ import org.libreblock.commands.parser.libreblock.dummy.DummyParser
 import org.libreblock.commands.suggestion.factory.SuggestionFactories
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -75,7 +74,7 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             builder.name = readString()
         }
         if (type == ArgumentNodes.ARGUMENT) {
-            val parserName = if (versionId >= ProtocolVersions.V_22W12A) session.registries.argumentType[readVarInt()] else readResourceLocation()
+            val parserName = session.registries.argumentType[readVarInt()]
             val parser = ArgumentParserFactories[parserName]
             if (parser == null) {
                 Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Can not find parser: $parserName" }

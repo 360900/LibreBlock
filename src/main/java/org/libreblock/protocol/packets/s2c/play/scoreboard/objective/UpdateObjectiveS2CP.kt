@@ -18,7 +18,6 @@ import org.libreblock.modding.event.events.scoreboard.ScoreboardObjectiveUpdateE
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.NumberFormat
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.NumberFormats.readNumberFormat
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -37,25 +36,10 @@ class UpdateObjectiveS2CP(
         private set
 
     init {
-        if (buffer.versionId >= ProtocolVersions.V_14W04A) { // ToDo
-            this._displayName = buffer.readNbtChatComponent()
-        }
-        if (buffer.versionId >= ProtocolVersions.V_14W08A) {
-            when {
-                buffer.versionId >= ProtocolVersions.V_17W47A && buffer.versionId < ProtocolVersions.V_17W49A -> {
-                }
-                buffer.versionId < ProtocolVersions.V_17W49A -> {
-                    unit = CreateObjectiveS2CP.ObjectiveUnits[buffer.readString()]
-                }
-                else -> {
-                    unit = CreateObjectiveS2CP.ObjectiveUnits[buffer.readVarInt()]
-                }
-            }
-        }
+        this._displayName = buffer.readNbtChatComponent()
+        unit = CreateObjectiveS2CP.ObjectiveUnits[buffer.readVarInt()]
 
-        if (buffer.versionId >= ProtocolVersions.V_23W46A) {
-            format = buffer.readOptional { buffer.readNumberFormat() }
-        }
+        format = buffer.readOptional { buffer.readNumberFormat() }
     }
 
     override fun log(reducedLog: Boolean) {

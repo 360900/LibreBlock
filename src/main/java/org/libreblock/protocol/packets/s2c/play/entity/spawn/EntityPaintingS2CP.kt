@@ -18,7 +18,6 @@ import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.KUtil.startInit
 import org.libreblock.util.logging.Log
@@ -28,25 +27,16 @@ import java.util.*
 
 class EntityPaintingS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     private val entityId: Int = buffer.readVarInt()
-    private var entityUUID: UUID? = if (buffer.versionId >= ProtocolVersions.V_16W02A) buffer.readUUID() else null
+    private var entityUUID: UUID? = buffer.readUUID()
     val entity: Painting
 
 
     init {
-        val motif = if (buffer.versionId < ProtocolVersions.V_18W02A) {
-            buffer.readLegacyRegistryItem(buffer.session.registries.motif)
-        } else {
-            buffer.readRegistryItem(buffer.session.registries.motif)
-        }
+        val motif = buffer.readRegistryItem(buffer.session.registries.motif)
         val position: BlockPosition
         val direction: Directions
-        if (buffer.versionId < ProtocolVersions.V_14W04B) {
-            position = buffer.readIntBlockPosition()
-            direction = Directions[buffer.readInt()]
-        } else {
-            position = buffer.readBlockPosition()
-            direction = Directions[buffer.readUnsignedByte()]
-        }
+        position = buffer.readBlockPosition()
+        direction = Directions[buffer.readUnsignedByte()]
         val type = buffer.session.registries.entityType[Painting.identifier]!!
         entity = Painting(buffer.session, type, EntityData(buffer.session), position, direction, motif)
         entity.startInit()

@@ -94,7 +94,7 @@ class ColorParser(
         override val identifier = minecraft("color")
 
         override fun read(buffer: PlayInByteBuffer): ColorParser {
-            return ColorParser(buffer.session.version.supportsRGBChat)
+            return ColorParser()
         }
     }
 }

@@ -15,14 +15,13 @@ package org.libreblock.protocol.packets.s2c.play.block.chunk
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_20_1
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class UnloadChunkS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val position: ChunkPosition = if (buffer.versionId < V_1_20_1) buffer.readChunkPosition() else buffer.readLongChunkPosition() // TODO: find out exact version
+    val position: ChunkPosition = buffer.readLongChunkPosition()
 
     override fun handle(session: PlaySession) {
         session.world.chunks -= position

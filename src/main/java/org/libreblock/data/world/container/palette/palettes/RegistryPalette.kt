@@ -15,7 +15,6 @@ package org.libreblock.data.world.container.palette.palettes
 
 import de.bixilon.kutil.math.simple.IntMath.binaryBase
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_12_2
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class RegistryPalette<T>(
@@ -27,9 +26,6 @@ class RegistryPalette<T>(
         get() = false
 
     override fun read(buffer: PlayInByteBuffer) {
-        if (buffer.versionId <= V_1_12_2) { // TODO: find out exact version
-            buffer.readVarInt() // no data
-        }
     }
 
     override fun getOrNull(id: Int): T? {

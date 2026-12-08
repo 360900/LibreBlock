@@ -26,7 +26,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.physics.entities.vehicle.horse.HorsePhysics
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 
 class Horse(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHorse(session, entityType, data, position, rotation) {
 
@@ -44,17 +43,7 @@ class Horse(session: PlaySession, entityType: EntityType, data: EntityData, posi
     // ToDo
     @get:SynchronizedEntityData
     val armor: Item?
-        get() {
-            if (session.version.versionId <= ProtocolVersions.V_1_8_9) { // ToDo
-                return session.registries.item[when (this.data.get(LEGACY_ARMOR_DATA, 0)) {
-                    1 -> LEGACY_IRON_ARMOR
-                    2 -> LEGACY_GOLD_ARMOR
-                    3 -> LEGACY_DIAMOND_ARMOR
-                    else -> null
-                }]
-            }
-            return null
-        }
+        get() = null
 
     override fun createPhysics() = HorsePhysics(this)
 
@@ -91,11 +80,6 @@ class Horse(session: PlaySession, entityType: EntityType, data: EntityData, posi
     companion object : EntityFactory<Horse> {
         override val identifier = minecraft("horse")
         private val VARIANT_DATA = EntityDataField("HORSE_VARIANT")
-        private val LEGACY_ARMOR_DATA = EntityDataField("LEGACY_HORSE_ARMOR")
-
-        private val LEGACY_IRON_ARMOR = minecraft("iron_horse_armor")
-        private val LEGACY_GOLD_ARMOR = minecraft("golden_horse_armor")
-        private val LEGACY_DIAMOND_ARMOR = minecraft("diamond_horse_armor")
 
         private val LEGACY_SPECIAL_TYPE_DATA = EntityDataField("LEGACY_HORSE_SPECIAL_TYPE")
 
@@ -105,7 +89,7 @@ class Horse(session: PlaySession, entityType: EntityType, data: EntityData, posi
         }
 
         override fun tweak(session: PlaySession, data: EntityData?, versionId: Int): ResourceLocation {
-            if (data == null || versionId <= ProtocolVersions.V_1_8_9) {
+            if (data == null) {
                 return identifier
             }
             val specialType = data.get(LEGACY_SPECIAL_TYPE_DATA, 0)

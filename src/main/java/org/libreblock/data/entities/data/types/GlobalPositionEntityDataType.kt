@@ -14,20 +14,15 @@
 package org.libreblock.data.entities.data.types
 
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3iUtil.blockPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3iUtil.toVec3i
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object GlobalPositionEntityDataType : EntityDataType<GlobalPosition> {
 
     override fun read(buffer: PlayInByteBuffer): GlobalPosition? {
-        if (buffer.versionId < ProtocolVersions.V_1_19_PRE2) { // ToDo: find out version
-            return buffer.readNBT()?.toJsonObject()?.toGlobalPosition(buffer.session)
-        }
         val dimension = buffer.readLegacyRegistryItem(buffer.session.registries.dimension)
         val position = buffer.readBlockPosition()
         return GlobalPosition(dimension, position)

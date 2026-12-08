@@ -46,15 +46,8 @@ import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
 import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.registries.shapes.shape.Shape
-import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.data.world.positions.InChunkPosition
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
-import org.libreblock.gui.rendering.models.block.state.render.BlockRender
-import org.libreblock.gui.rendering.models.block.state.render.PickedBlockRender
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -71,8 +64,6 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
     }
 
     override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {
-        if (!version.flattened) return super<Block>.buildState(version, settings) // they depend on the other block in <1.13
-
         val hinge = settings.properties[HINGE].unsafeCast<Sides>()
         val open = settings.properties[OPEN].toBoolean()
         val facing = settings.properties[FACING].unsafeCast<Directions>()
@@ -80,12 +71,6 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
         val shape = getShape(hinge, open, facing)
 
         return settings.build(this, collisionShape = shape, outlineShape = shape)
-    }
-
-    private fun legacyCycleOpen(chunk: Chunk, inChunk: InChunkPosition, state: BlockState) {
-        val next = state.withProperties(OPEN to !state[OPEN])
-
-        chunk[inChunk] = next
     }
 
     fun cycleOpen(session: PlaySession, position: BlockPosition, state: BlockState) {
@@ -99,12 +84,6 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
         val otherPosition = inChunk + if (top) Directions.DOWN else Directions.UP
         val otherState = chunk[otherPosition] ?: return
         if (otherState.block !is DoorBlock) return
-
-
-        if (!session.version.flattened) {
-            legacyCycleOpen(chunk, if (top) otherPosition else inChunk, if (top) otherState else state)
-            return
-        }
 
         val nextOpen = !state[OPEN]
 
@@ -124,50 +103,6 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
         return SHAPES[direction.ordinal - Directions.SIDE_OFFSET]
     }
 
-    private fun getLegacyShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? {
-        val isTop = isTop(state, session)
-        val other = session.world[position + if (isTop) Directions.DOWN else Directions.UP]
-        if (other == null || other.block !is DoorBlock) return null
-        if (isTop(other, session) == isTop) return null  // impossible
-
-
-        val top = if (isTop) state else other
-        val bottom = if (isTop) other else state
-
-
-        val hinge = top[HINGE]
-        val facing = bottom[FACING]
-        val open = bottom[OPEN]
-
-        return getShape(hinge, open, facing)
-    }
-
-    override fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? {
-        if (session.version.flattened) return super.getOutlineShape(session, position, state)
-
-        return getLegacyShape(session, position, state)
-    }
-
-    override fun getCollisionShape(session: PlaySession, context: CollisionContext, position: BlockPosition, state: BlockState): Shape? {
-        if (session.version.flattened) return super.getCollisionShape(session, context, position, state)
-
-        return getLegacyShape(session, position, state)
-    }
-
-
-    override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
-        if (context.session.version.flattened) return super.bakeModel(context, model)
-
-        val models: MutableMap<Map<BlockProperty<*>, Any>, BlockRender?> = hashMapOf()
-        for (properties in this.properties.unpack()) {
-            val renderer = model.choose(properties)?.bake() ?: continue
-            models[properties] = renderer
-        }
-        if (models.isEmpty()) return
-
-        this.model = DoorModel(models)
-    }
-
     companion object {
         val HINGE = EnumProperty("hinge", Sides.Companion)
         val POWERED = BlockProperties.POWERED
@@ -180,36 +115,6 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
             AABB(0.0, 0.0, 0.0, 0.1875, 1.0, 1.0),
             AABB(0.8125, 0.0, 0.0, 1.0, 1.0, 1.0),
         )
-    }
-
-    private class DoorModel(
-        val models: Map<Map<BlockProperty<*>, Any>, BlockRender?>
-    ) : PickedBlockRender {
-        override val default: BlockRender?
-            get() = null
-
-        fun pick(half: Halves, hinge: Sides, powered: Boolean, facing: Directions, open: Boolean): BlockRender? {
-            return models[mapOf(HALF to half, HINGE to hinge, POWERED to powered, FACING to facing, OPEN to open)]
-        }
-
-        override fun pick(state: BlockState, neighbours: Array<BlockState?>): BlockRender? {
-            val half = state[HALF]
-
-            val other = if (half == Halves.UPPER) neighbours[Directions.O_DOWN] else neighbours[Directions.O_UP]
-            if (other == null || other.block !is DoorBlock) return null
-            if (other[HALF] == half) return null // double door is invalid
-
-            val top = if (half == Halves.UPPER) state else other
-            val bottom = if (half == Halves.UPPER) other else state
-
-            val hinge = top[HINGE]
-            val powered = top[POWERED]
-            val facing = bottom[FACING]
-            val open = bottom[OPEN]
-
-            return pick(half, hinge, powered, facing, open)
-        }
-
     }
 
     abstract class WoodenDoor(identifier: ResourceLocation, settings: BlockSettings) : DoorBlock(identifier, settings), HandBreakable, AxeRequirement {

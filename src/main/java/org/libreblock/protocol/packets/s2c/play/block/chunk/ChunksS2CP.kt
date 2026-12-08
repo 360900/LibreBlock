@@ -12,12 +12,10 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
-import de.bixilon.kutil.compression.zlib.ZlibUtil.decompress
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,26 +27,6 @@ class ChunksS2CP : PlayS2CPacket {
 
     constructor(buffer: PlayInByteBuffer) {
         val dimension = buffer.session.world.dimension
-        if (buffer.versionId < ProtocolVersions.V_14W26A) {
-            val size = buffer.readUnsignedShort()
-            val dataLength = buffer.readInt()
-            val skylight = buffer.readBoolean()
-
-            // decompress chunk data
-            val decompressed: PlayInByteBuffer = if (buffer.versionId < ProtocolVersions.V_14W28A) {
-                PlayInByteBuffer(buffer.readByteArray(dataLength).decompress(), buffer.session)
-            } else {
-                buffer
-            }
-
-            for (i in 0 until size) {
-                val chunkPosition = buffer.readChunkPosition()
-                val sectionBitMask = buffer.readLegacyBitSet(2) // ToDo: Test
-                val addBitMask = buffer.readLegacyBitSet(2)// ToDo: Test
-                chunks[chunkPosition] = ChunkPacketUtil.readLegacyChunk(decompressed, dimension, sectionBitMask, addBitMask, true, skylight)
-            }
-            return
-        }
         val skylight = buffer.readBoolean()
         val size = buffer.readVarInt()
         val bitSets: MutableMap<ChunkPosition, BitSet> = mutableMapOf()

@@ -15,8 +15,6 @@ package org.libreblock.protocol.packets.c2s.login
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.protocol.PlayerPublicKey
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W31A
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -34,21 +32,7 @@ class StartC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeString(username)
-        if (buffer.versionId < ProtocolVersions.V_22W43A) {
-            if (buffer.versionId >= ProtocolVersions.V_22W42A) {
-                buffer.writeUUID(sessionId)
-            }
-            if (buffer.versionId >= ProtocolVersions.V_22W17A) {
-                buffer.writeOptional(publicKey) { buffer.writePublicKey(it) }
-            }
-        }
-        if (buffer.versionId >= ProtocolVersions.V_1_19_1_PRE2) {
-            if (buffer.versionId >= V_23W31A) {
-                buffer.writeUUID(profileUUID!!)
-            } else {
-                buffer.writeOptional(profileUUID) { buffer.writeUUID(it) }
-            }
-        }
+        buffer.writeUUID(profileUUID!!)
     }
 
     override fun log(reducedLog: Boolean) {

@@ -17,13 +17,11 @@ import de.bixilon.kutil.enums.ValuesEnum
 import de.bixilon.kutil.enums.ValuesEnum.Companion.names
 import org.libreblock.data.direction.DirectionUtil.rotateY
 import org.libreblock.data.direction.Directions
-import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.blocks.properties.EnumProperty
 import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.builder.BlockStateBuilder
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.fluid.water.WaterloggableBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
@@ -34,14 +32,6 @@ import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
 import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
 import org.libreblock.data.registries.item.items.tool.properties.requirement.HandBreakable
-import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.text.formatting.color.RGBArray
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
-import org.libreblock.gui.rendering.models.block.state.render.BlockRender
-import org.libreblock.gui.rendering.models.block.state.render.NeighbourBlockRender
-import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
 import org.libreblock.protocol.versions.Version
 
@@ -55,32 +45,6 @@ abstract class StairsBlock(identifier: ResourceLocation, settings: BlockSettings
         list += FACING
         list += HALF
         list += SHAPE
-    }
-
-    override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {
-        if (version.flattened) return super<Block>.buildState(version, settings)
-
-        return settings.build(this, collisionShape = AABB.BLOCK, outlineShape = AABB.BLOCK) // TODO: outline/collision shape (also remove in BlockStateBuilder)
-    }
-
-
-    override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
-        if (context.session.version.flattened) return super.bakeModel(context, model)
-
-
-        for (state in this.states) {
-            val models = arrayOf(
-                model.choose(state.properties + mapOf(SHAPE to Shapes.STRAIGHT), false)?.bake(),
-
-                model.choose(state.properties + mapOf(SHAPE to Shapes.INNER_LEFT), false)?.bake(),
-                model.choose(state.properties + mapOf(SHAPE to Shapes.INNER_RIGHT), false)?.bake(),
-
-                model.choose(state.properties + mapOf(SHAPE to Shapes.OUTER_LEFT), false)?.bake(),
-                model.choose(state.properties + mapOf(SHAPE to Shapes.OUTER_RIGHT), false)?.bake()
-            )
-
-            state.model = StairsRenderer(models)
-        }
     }
 
     private fun getShape(state: BlockState, a: BlockState?, b: BlockState?, map: Array<Shapes>): Shapes? {
@@ -110,23 +74,6 @@ abstract class StairsBlock(identifier: ResourceLocation, settings: BlockSettings
 
         return shape
     }
-
-    private inner class StairsRenderer(
-        val models: Array<BlockRender?>,
-    ) : NeighbourBlockRender {
-        override val default: BlockRender? get() = models[Shapes.STRAIGHT.ordinal]
-
-        init {
-            assert(models.size == Shapes.VALUES.size)
-        }
-
-
-        override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
-            val model = models[getShape(state, props.neighbours).ordinal]
-            return model?.render(props, position, state, entity, tints) ?: false
-        }
-    }
-
 
     abstract class Wooden(identifier: ResourceLocation, settings: BlockSettings) : StairsBlock(identifier, settings), HandBreakable, AxeRequirement {
         override val hardness get() = 2.0f

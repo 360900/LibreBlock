@@ -37,7 +37,6 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.block.state.render.property.FullBlockPropertyRenderer
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.versions.Version
 
 open class ShulkerBoxBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), StorageBlock<ShulkerBoxBlockEntity>, CollidableBlock, OutlinedBlock, BlockWithItem<Item>, LightedBlock, CustomModel {
     override val item: Item = this::item.inject(identifier)
@@ -153,13 +152,7 @@ open class ShulkerBoxBlock(identifier: ResourceLocation, settings: BlockSettings
     open class LightGray(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : ShulkerBoxBlock(identifier, settings), DyedBlock {
         override val color: DyeColors get() = DyeColors.LIGHT_GRAY
 
-        override fun getModelName(version: Version): ResourceLocation? {
-            if (!version.flattened) return LEGACY_MODEL
-            return super.getModelName(version)
-        }
-
         companion object : BlockFactory<LightGray> {
-            val LEGACY_MODEL = minecraft("silver_shulker_box")
             override val identifier = minecraft("light_gray_shulker_box")
 
             override fun build(registries: Registries, settings: BlockSettings) = LightGray(settings = settings)

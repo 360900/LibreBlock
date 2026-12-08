@@ -14,7 +14,6 @@
 package org.libreblock.data.registries.registries
 
 import de.bixilon.kutil.latch.AbstractLatch
-import org.libreblock.assets.properties.version.PreFlattening
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.registries.fallback.FallbackRegistries
 import org.libreblock.protocol.versions.Version
@@ -22,7 +21,7 @@ import org.libreblock.protocol.versions.Version
 object RegistriesLoader {
 
     fun load(profile: ResourcesProfile, version: Version, latch: AbstractLatch): Registries {
-        val registries = if (!version.flattened) PreFlattening.loadRegistry(profile, version, latch) else PixLyzerUtil.loadRegistry(version, profile, latch) // TODO: prioritize pixlyzer and if it fails load meta
+        val registries = PixLyzerUtil.loadRegistry(version, profile, latch) // TODO: prioritize pixlyzer and if it fails load meta
 
         registries.setDefaultParents(version)
 

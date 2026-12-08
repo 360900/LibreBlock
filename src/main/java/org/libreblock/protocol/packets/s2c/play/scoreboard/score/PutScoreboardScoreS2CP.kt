@@ -17,8 +17,6 @@ import org.libreblock.data.scoreboard.ScoreboardScore
 import org.libreblock.modding.event.events.scoreboard.ScoreboardScorePutEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.NumberFormats.readNumberFormat
-import org.libreblock.protocol.protocol.ProtocolVersions
-import org.libreblock.protocol.protocol.ProtocolVersions.V_23W46A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,13 +27,9 @@ class PutScoreboardScoreS2CP(
     val objective: String?,
     buffer: PlayInByteBuffer,
 ) : ScoreboardScoreS2CP {
-    val value: Int = if (buffer.versionId < ProtocolVersions.V_14W04A) { // ToDo
-        buffer.readInt()
-    } else {
-        buffer.readVarInt()
-    }
-    val display = if (buffer.versionId >= V_23W46A) buffer.readOptional { buffer.readNbtChatComponent() } else null
-    val format = if (buffer.versionId >= V_23W46A) buffer.readOptional { buffer.readNumberFormat() } else null
+    val value: Int = buffer.readVarInt()
+    val display = buffer.readOptional { buffer.readNbtChatComponent() }
+    val format = buffer.readOptional { buffer.readNumberFormat() }
 
     constructor(buffer: PlayInByteBuffer) : this(buffer.readString(), buffer.readString(), buffer)
 

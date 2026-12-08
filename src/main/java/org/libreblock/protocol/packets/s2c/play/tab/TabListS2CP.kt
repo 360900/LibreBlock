@@ -22,8 +22,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.packets.s2c.play.tab.actions.AbstractAction
 import org.libreblock.protocol.packets.s2c.play.tab.actions.Actions
-import org.libreblock.protocol.packets.s2c.play.tab.actions.LegacyActions
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -35,7 +33,7 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
 
     init {
-        val actions = if (buffer.versionId < ProtocolVersions.V_22W42A) LegacyActions[buffer.readVarInt()].actions else buffer.readEnumSet(Actions, Actions.VALUES_22W42A).actions()
+        val actions = buffer.readEnumSet(Actions, Actions.VALUES_22W42A).actions()
         val entries: MutableMap<UUID, AdditionalDataUpdate?> = mutableMapOf()
 
         for (index in 0 until buffer.readVarInt()) {

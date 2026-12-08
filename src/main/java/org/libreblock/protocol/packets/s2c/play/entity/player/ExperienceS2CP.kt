@@ -15,7 +15,6 @@ package org.libreblock.protocol.packets.s2c.play.entity.player
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -27,13 +26,8 @@ class ExperienceS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val total: Int
 
     init {
-        if (buffer.versionId < ProtocolVersions.V_14W04A) {
-            level = buffer.readUnsignedShort()
-            total = buffer.readUnsignedShort()
-        } else {
-            level = buffer.readVarInt()
-            total = buffer.readVarInt()
-        }
+        level = buffer.readVarInt()
+        total = buffer.readVarInt()
     }
 
     override fun check(session: PlaySession) {

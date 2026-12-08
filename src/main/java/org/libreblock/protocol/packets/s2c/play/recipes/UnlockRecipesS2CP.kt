@@ -16,9 +16,6 @@ package org.libreblock.protocol.packets.s2c.play.recipes
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_17W48A
-import org.libreblock.protocol.protocol.ProtocolVersions.V_1_12
-import org.libreblock.protocol.protocol.ProtocolVersions.V_20W27A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.recipes.Recipe
 import org.libreblock.util.logging.Log
@@ -26,12 +23,12 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class UnlockRecipesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val action = Actions[if (buffer.versionId < V_1_12) buffer.readInt() else buffer.readVarInt()]
+    val action = Actions[buffer.readVarInt()]
 
     val crafting = RecipeBookState(buffer)
-    val smelting: RecipeBookState? = if (buffer.versionId >= V_17W48A) RecipeBookState(buffer) else null // ToDo
-    val blasting: RecipeBookState? = if (buffer.versionId >= V_20W27A) RecipeBookState(buffer) else null
-    val smoking: RecipeBookState? = if (buffer.versionId >= V_20W27A) RecipeBookState(buffer) else null
+    val smelting: RecipeBookState? = RecipeBookState(buffer) // ToDo
+    val blasting: RecipeBookState? = RecipeBookState(buffer)
+    val smoking: RecipeBookState? = RecipeBookState(buffer)
 
 
     val listed: List<Recipe>
@@ -40,7 +37,7 @@ class UnlockRecipesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val listed: MutableList<Recipe> = mutableListOf()
         val recipes = buffer.session.registries.recipes
         for (i in 0 until buffer.readVarInt()) {
-            val recipe = if (buffer.versionId < V_17W48A) recipes.getOrNull(buffer.readVarInt()) else recipes[buffer.readResourceLocation()]
+            val recipe = recipes[buffer.readResourceLocation()]
             listed += recipe ?: continue
         }
         this.listed = listed
@@ -53,7 +50,7 @@ class UnlockRecipesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (action == Actions.INITIALIZE) {
             val recipes = buffer.session.registries.recipes
             for (i in 0 until buffer.readVarInt()) {
-                tagged += recipes[if (buffer.versionId < V_17W48A) buffer.readVarInt() else buffer.readResourceLocation()] ?: continue
+                tagged += recipes[buffer.readResourceLocation()] ?: continue
             }
         }
         this.tagged = tagged

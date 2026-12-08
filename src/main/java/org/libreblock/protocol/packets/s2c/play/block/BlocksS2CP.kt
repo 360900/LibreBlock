@@ -20,7 +20,6 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -31,61 +30,20 @@ class BlocksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val updates: Array<ProposedBlockChange>
 
     init {
-        when {
-            buffer.versionId < ProtocolVersions.V_14W26C -> {
-                chunkPosition = if (buffer.versionId < ProtocolVersions.V_1_7_5) ChunkPosition(buffer.readVarInt(), buffer.readVarInt()) else buffer.readChunkPosition()
-                val size = buffer.readUnsignedShort()
-                buffer.readInt() // data size, always 4*size
-                updates = arrayOfNulls<ProposedBlockChange>(size).cast()
-                for (i in 0 until size) {
-                    val combined = buffer.readInt()
-                    val position = InChunkPosition(
-                        x = (combined ushr 24 and 0x0F),
-                        y = (combined ushr 16 and 0xFF),
-                        z = (combined ushr 28 and 0x0F),
-                    )
-                    val state = buffer.session.registries.blockState.getOrNull(combined and 0xFFFF)
+        val raw = buffer.readLong()
+        chunkPosition = ChunkPosition((raw shr 42).toInt(), (raw shl 22 shr 42).toInt())
+        val yOffset = ((raw shl 44 shr 44) * ChunkSize.SECTION_HEIGHT_Y).toInt()
+        val data = buffer.readVarLongArray()
+        updates = arrayOfNulls<ProposedBlockChange>(data.size).cast()
+        for ((index, entry) in data.withIndex()) {
+            val position = InChunkPosition(
+                (entry shr 8 and 0x0F).toInt(),
+                (entry and 0x0F).toInt() + yOffset,
+                (entry shr 4 and 0xF).toInt()
+            )
+            val state = buffer.session.registries.blockState.getOrNull((entry ushr 12).toInt())
 
-                    updates[i] = ProposedBlockChange(position, state)
-                }
-            }
-
-            buffer.versionId < ProtocolVersions.V_20W28A -> {
-                chunkPosition = buffer.readChunkPosition()
-                val size = buffer.readVarInt()
-                updates = arrayOfNulls<ProposedBlockChange>(size).cast()
-                for (i in 0 until size) {
-                    val combined = buffer.readByte().toInt()
-                    val y = buffer.readUnsignedByte()
-                    val blockId = buffer.readVarInt()
-
-                    val position = InChunkPosition(combined ushr 4 and 0x0F, y, combined and 0x0F)
-                    val state = buffer.session.registries.blockState.getOrNull(blockId)
-
-                    updates[i] = ProposedBlockChange(position, state)
-                }
-            }
-
-            else -> {
-                val raw = buffer.readLong()
-                chunkPosition = ChunkPosition((raw shr 42).toInt(), (raw shl 22 shr 42).toInt())
-                val yOffset = ((raw shl 44 shr 44) * ChunkSize.SECTION_HEIGHT_Y).toInt()
-                if (buffer.versionId > ProtocolVersions.V_1_16_2_PRE3 && buffer.versionId < ProtocolVersions.V_23W17A) {
-                    buffer.readBoolean() // ignore light updates
-                }
-                val data = buffer.readVarLongArray()
-                updates = arrayOfNulls<ProposedBlockChange>(data.size).cast()
-                for ((index, entry) in data.withIndex()) {
-                    val position = InChunkPosition(
-                        (entry shr 8 and 0x0F).toInt(),
-                        (entry and 0x0F).toInt() + yOffset,
-                        (entry shr 4 and 0xF).toInt()
-                    )
-                    val state = buffer.session.registries.blockState.getOrNull((entry ushr 12).toInt())
-
-                    updates[index] = ProposedBlockChange(position, state)
-                }
-            }
+            updates[index] = ProposedBlockChange(position, state)
         }
     }
 

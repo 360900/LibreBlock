@@ -14,12 +14,10 @@
 package org.libreblock.data.registries.blocks.types.building.plants
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.light.TransparentProperty
-import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -41,8 +39,6 @@ import org.libreblock.data.registries.item.items.tool.properties.requirement.Han
 import org.libreblock.data.registries.item.items.tool.shears.ShearsRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.PickedBlockRender
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
@@ -68,28 +64,8 @@ abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings
         list += HALF
     }
 
-    override fun isTop(state: BlockState, session: PlaySession): Boolean {
-        if (session.version.flattened) return super.isTop(state, session)
-        return state.block is UpperBlock
-    }
-
-    override fun getTop(state: BlockState, session: PlaySession): BlockState {
-        if (session.version.flattened) return super.getTop(state, session)
-        return session.registries.block[UpperBlock]!!.states.default
-    }
-
     override fun getBottom(state: BlockState, session: PlaySession): BlockState {
-        if (session.version.flattened) return super.getTop(state, session)
-        Broken("Not enough information to get bottom!")
-    }
-
-    override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
-        if (context.session.version.flattened) return super.bakeModel(context, model)
-
-        val top = model.choose(mapOf(HALF to Halves.UPPER))?.bake()
-        val bottom = model.choose(mapOf(HALF to Halves.LOWER))?.bake()
-
-        this.model = DoublePlantRenderer(top, bottom)
+        return super.getTop(state, session)
     }
 
     class DoublePlantRenderer(

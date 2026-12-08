@@ -14,7 +14,6 @@
 package org.libreblock.protocol.packets.c2s.play.entity.interact
 
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 
 abstract class EntityInteractC2SP(
@@ -25,14 +24,7 @@ abstract class EntityInteractC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeVarInt(entityId)
-
-        val realAction = if (buffer.versionId < ProtocolVersions.V_14W32A && this.action == EntityInteractionActions.POSITION) {
-            EntityInteractionActions.EMPTY
-        } else {
-            action
-        }
-
-        buffer.writeVarInt(realAction.ordinal)
+        buffer.writeVarInt(action.ordinal)
     }
 
 

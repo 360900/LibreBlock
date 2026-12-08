@@ -16,7 +16,6 @@ package org.libreblock.protocol.packets.s2c.play.recipes
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions.V_19W03A
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.recipes.OtherRecipe
 import org.libreblock.recipes.Recipe
@@ -33,13 +32,8 @@ class RecipesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         for (i in 0 until buffer.readVarInt()) {
             val id: ResourceLocation
             val type: ResourceLocation
-            if (buffer.versionId >= V_19W03A) {
-                type = buffer.readResourceLocation()
-                id = buffer.readResourceLocation()
-            } else {
-                id = buffer.readResourceLocation()
-                type = buffer.readResourceLocation()
-            }
+            type = buffer.readResourceLocation()
+            id = buffer.readResourceLocation()
             val factory = RecipeFactories[type]
             if (factory == null) {
                 Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Can not find recipe type $type" }

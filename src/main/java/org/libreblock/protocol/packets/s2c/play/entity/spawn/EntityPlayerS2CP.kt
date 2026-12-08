@@ -17,16 +17,13 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
-import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.KUtil.startInit
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import java.util.*
 
 class EntityPlayerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
@@ -36,35 +33,19 @@ class EntityPlayerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     init {
         entityId = buffer.readVarInt()
-        var name = ""
-
-        var properties: PlayerProperties? = null
-        if (buffer.versionId < ProtocolVersions.V_14W21A) {
-            entityUUID = buffer.readUUIDString()
-            name = buffer.readString()
-            properties = buffer.readPlayerProperties()
-        } else {
-            entityUUID = buffer.readUUID()
-        }
+        entityUUID = buffer.readUUID()
 
         val position: Vec3d = buffer.readVec3d()
 
         val rotation = buffer.readEntityRotation()
-        if (buffer.versionId < ProtocolVersions.V_15W31A) {
-            buffer.session.registries.item.getOrNull(buffer.readUnsignedShort()) // current item
-        }
 
-        var data: Int2ObjectOpenHashMap<Any?>? = null
-        if (buffer.versionId < ProtocolVersions.V_19W34A) {
-            data = buffer.readEntityData()
-        }
         entity = RemotePlayerEntity(
             session = buffer.session,
             entityType = buffer.session.registries.entityType[RemotePlayerEntity.identifier]!!,
-            data = EntityData(buffer.session, data),
+            data = EntityData(buffer.session, null),
             position = position,
             rotation = rotation,
-            additional = buffer.session.tabList.uuid[entityUUID] ?: PlayerAdditional(name = name, properties = properties),
+            additional = buffer.session.tabList.uuid[entityUUID] ?: PlayerAdditional(name = ""),
         )
         entity.startInit()
     }

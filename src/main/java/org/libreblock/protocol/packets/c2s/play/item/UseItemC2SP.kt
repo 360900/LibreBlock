@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.c2s.play.item
 
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
-import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -27,9 +26,7 @@ data class UseItemC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeVarInt(hand.ordinal)
-        if (buffer.versionId >= ProtocolVersions.V_22W11A) {
-            buffer.writeVarInt(sequence)
-        }
+        buffer.writeVarInt(sequence)
     }
 
     override fun log(reducedLog: Boolean) {
