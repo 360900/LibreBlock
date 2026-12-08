@@ -1,0 +1,46 @@
+pkgname=libreblock-bin
+_pkgname=libreblock
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Free game client for Minecraft Java Edition servers (release build)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/360900/LibreBlock"
+license=('GPL-3.0-or-later')
+depends=('java-runtime>=21' 'libgl' 'gtk3' 'hicolor-icon-theme')
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+_release="$url/releases/download/v$pkgver"
+_raw="https://raw.githubusercontent.com/360900/LibreBlock/v$pkgver"
+_id=org.libreblock.LibreBlock
+source=("$_pkgname-$pkgver.desktop::$_raw/packaging/linux/$_id.desktop"
+        "$_pkgname-$pkgver.metainfo.xml::$_raw/packaging/linux/$_id.metainfo.xml"
+        "$_pkgname-$pkgver.svg::$_raw/packaging/linux/icons/scalable.svg"
+        "$_pkgname-$pkgver-16.png::$_raw/packaging/linux/icons/16.png"
+        "$_pkgname-$pkgver-32.png::$_raw/packaging/linux/icons/32.png"
+        "$_pkgname-$pkgver-48.png::$_raw/packaging/linux/icons/48.png"
+        "$_pkgname-$pkgver-64.png::$_raw/packaging/linux/icons/64.png"
+        "$_pkgname-$pkgver-128.png::$_raw/packaging/linux/icons/128.png"
+        "$_pkgname-$pkgver-256.png::$_raw/packaging/linux/icons/256.png"
+        "$_pkgname-$pkgver-512.png::$_raw/packaging/linux/icons/512.png"
+        "$_pkgname-$pkgver-LICENSE.md::$_raw/LICENSE.md")
+source_x86_64=("$_pkgname-$pkgver-x86_64.jar::$_release/$_pkgname-linux-amd64-$pkgver.jar")
+source_aarch64=("$_pkgname-$pkgver-aarch64.jar::$_release/$_pkgname-linux-aarch64-$pkgver.jar")
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+  install -Dm644 "$_pkgname-$pkgver-$CARCH.jar" "$pkgdir/usr/share/java/$_pkgname/$_pkgname.jar"
+  install -d "$pkgdir/usr/bin"
+  printf '#!/bin/sh\nexec java -jar /usr/share/java/%s/%s.jar "$@"\n' "$_pkgname" "$_pkgname" > "$pkgdir/usr/bin/$_pkgname"
+  chmod 755 "$pkgdir/usr/bin/$_pkgname"
+
+  local size
+  install -Dm644 "$_pkgname-$pkgver.desktop" "$pkgdir/usr/share/applications/$_id.desktop"
+  install -Dm644 "$_pkgname-$pkgver.metainfo.xml" "$pkgdir/usr/share/metainfo/$_id.metainfo.xml"
+  install -Dm644 "$_pkgname-$pkgver.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$_id.svg"
+  for size in 16 32 48 64 128 256 512; do
+    install -Dm644 "$_pkgname-$pkgver-$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x$size/apps/$_id.png"
+  done
+  install -Dm644 "$_pkgname-$pkgver-LICENSE.md" "$pkgdir/usr/share/licenses/$_pkgname/LICENSE.md"
+}

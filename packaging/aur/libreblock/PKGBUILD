@@ -1,0 +1,33 @@
+pkgname=libreblock
+pkgver=0.0.1
+pkgrel=1
+pkgdesc="Free game client for Minecraft Java Edition servers"
+arch=('x86_64' 'aarch64')
+url="https://github.com/360900/LibreBlock"
+license=('GPL-3.0-or-later')
+depends=('java-runtime>=21' 'libgl' 'gtk3' 'hicolor-icon-theme')
+makedepends=('java-environment>=21' 'git')
+source=("$pkgname::git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname"
+  export GRADLE_USER_HOME="$srcdir/gradle"
+  ./gradlew --no-daemon installDist
+}
+
+package() {
+  cd "$pkgname"
+  install -d "$pkgdir/usr/share/java/$pkgname" "$pkgdir/usr/bin"
+  cp -r build/install/$pkgname/. "$pkgdir/usr/share/java/$pkgname/"
+  ln -s "/usr/share/java/$pkgname/bin/$pkgname" "$pkgdir/usr/bin/$pkgname"
+
+  local id=org.libreblock.LibreBlock size
+  install -Dm644 packaging/linux/$id.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 packaging/linux/$id.metainfo.xml -t "$pkgdir/usr/share/metainfo"
+  install -Dm644 packaging/linux/icons/scalable.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/$id.svg"
+  for size in 16 32 48 64 128 256 512; do
+    install -Dm644 packaging/linux/icons/$size.png "$pkgdir/usr/share/icons/hicolor/${size}x$size/apps/$id.png"
+  done
+  install -Dm644 LICENSE.md -t "$pkgdir/usr/share/licenses/$pkgname"
+}
