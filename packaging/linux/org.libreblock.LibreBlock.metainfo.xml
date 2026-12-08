@@ -45,5 +45,7 @@
     <content_attribute id="social-chat">intense</content_attribute>
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
-  <releases/>
+  <releases>
+    <release version="0.1.0-alpha" date="2026-12-08" type="development"/>
+  </releases>
 </component>
