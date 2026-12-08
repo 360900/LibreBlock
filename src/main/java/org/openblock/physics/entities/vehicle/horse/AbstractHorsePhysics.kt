@@ -16,6 +16,7 @@ package org.openblock.physics.entities.vehicle.horse
 import org.openblock.data.entities.EntityRotation
 import org.openblock.data.entities.Poses
 import org.openblock.data.entities.entities.animal.horse.AbstractHorse
+import org.openblock.data.entities.entities.player.PlayerEntity
 import org.openblock.data.registries.effects.attributes.MinecraftAttributes
 import org.openblock.physics.entities.living.LivingEntityPhysics
 import org.openblock.physics.input.MovementInput
@@ -23,6 +24,7 @@ import org.openblock.physics.parts.climbing.ClimbablePhysics
 
 abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntityPhysics<E>(entity), ClimbablePhysics {
     override fun canClimb() = false
+    override val stepHeight get() = if (entity.primaryPassenger is PlayerEntity) maxOf(super.stepHeight, 1.0f) else super.stepHeight
 
     override fun getActiveEyeHeight(pose: Poses): Float {
         return entity.dimensions.y * 0.95f
