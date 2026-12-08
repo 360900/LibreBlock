@@ -686,6 +686,7 @@ tasks.register<Sync>("runtimeImage") {
     group = "distribution"
     with(distributions.main.get().contents)
     from(jlinkRuntime) { into("runtime") }
+    doFirst { destinationDir.walk().forEach { it.setWritable(true) } } // jlink marks legal files read-only
     into(layout.buildDirectory.dir("image/${project.name}"))
 }
 
