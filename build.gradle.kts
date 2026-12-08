@@ -594,7 +594,7 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
     exclude("com/sun/jna/*riscv*/**")
     exclude("com/sun/jna/*s390x*/**")
 
-    if (PlatformInfo.OS != OSTypes.WINDOWS) {
+    if (os != OSTypes.WINDOWS) {
         exclude("com/sun/jna/win32*/**")
         exclude("com/sun/jna/platform/win32/**")
         exclude("com/sun/jna/platform/wince/**")
@@ -603,7 +603,7 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
         exclude("oshi/hardware/platform/windows/**")
         exclude("oshi/driver/windows/**")
     }
-    if (PlatformInfo.OS != OSTypes.MAC) {
+    if (os != OSTypes.MAC) {
         exclude("com/sun/jna/darwin*/**")
         exclude("com/sun/jna/platform/mac/**")
         exclude("org/lwjgl/system/macosx/**")
@@ -611,7 +611,7 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
         exclude("oshi/hardware/platform/mac/**")
         exclude("oshi/driver/mac/**")
     }
-    if (PlatformInfo.OS != OSTypes.UNIX) {
+    if (os != OSTypes.UNIX) {
         exclude("com/sun/jna/aix*/**")
         exclude("com/sun/jna/sunos*/**")
         exclude("com/sun/jna/freebsd*/**")
@@ -623,10 +623,10 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
         exclude("oshi/driver/unix/**")
         exclude("org/lwjgl/system/freebsd/**")
     }
-    if (PlatformInfo.OS != OSTypes.MAC && PlatformInfo.OS != OSTypes.UNIX) {
+    if (os != OSTypes.MAC && os != OSTypes.UNIX) {
         exclude("com/sun/jna/platform/unix/**")
     }
-    if (PlatformInfo.OS != OSTypes.LINUX) {
+    if (os != OSTypes.LINUX) {
         exclude("com/sun/jna/platform/linux/**")
         exclude("com/sun/jna/linux*/**")
         exclude("org/lwjgl/system/linux/**")
@@ -637,16 +637,16 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
 
     exclude("com/sun/jna/*loongarch64/**")
     exclude("com/sun/jna/*armel/**")
-    if (PlatformInfo.ARCHITECTURE != Architectures.AMD64) {
+    if (architecture != Architectures.AMD64) {
         exclude("com/sun/jna/*x86-64/**")
     }
-    if (PlatformInfo.ARCHITECTURE != Architectures.X86) {
+    if (architecture != Architectures.X86) {
         exclude("com/sun/jna/*x86/**")
     }
-    if (PlatformInfo.ARCHITECTURE != Architectures.ARM) {
+    if (architecture != Architectures.ARM) {
         exclude("com/sun/jna/*arm/**")
     }
-    if (PlatformInfo.ARCHITECTURE != Architectures.AARCH64) {
+    if (architecture != Architectures.AARCH64) {
         exclude("com/sun/jna/*aarch64/**")
     }
 
