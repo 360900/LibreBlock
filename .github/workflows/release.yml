@@ -47,9 +47,11 @@ jobs:
           - arch: amd64
             runner: ubuntu-24.04
             nfpm_arch: amd64
+            appimage_arch: x86_64
           - arch: aarch64
             runner: ubuntu-24.04-arm
             nfpm_arch: arm64
+            appimage_arch: aarch64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -78,6 +80,12 @@ jobs:
           nfpm package -f packaging/linux/nfpm.yaml -p deb -t dist/
           nfpm package -f packaging/linux/nfpm.yaml -p rpm -t dist/
           tar -C build/image -czf "dist/libreblock-linux-${{ matrix.arch }}-${VERSION}.tar.gz" libreblock
+
+      - name: AppImage
+        run: |
+          curl -sSfLo appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.appimage_arch }}.AppImage"
+          chmod +x appimagetool
+          PATH="$PWD:$PATH" APPIMAGE_EXTRACT_AND_RUN=1 packaging/appimage/build.sh "${GITHUB_REF_NAME#v}" ${{ matrix.appimage_arch }} "dist/libreblock-linux-${{ matrix.arch }}-${GITHUB_REF_NAME#v}.AppImage"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -133,4 +141,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag dist/*
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag ${{ contains(github.ref_name, '-') && '--prerelease' || '' }} dist/*
