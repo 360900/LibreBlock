@@ -3,7 +3,7 @@ id: protocol/short-name
 title: One line naming the behavior
 area: protocol
 source: test
-game-version: "1.20.4"
+game-version: "26.4"
 status: draft
 author: model and session that wrote this
 reviewer: ""
