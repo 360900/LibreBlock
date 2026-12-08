@@ -72,7 +72,7 @@ class Press {
         assertTrue(state.satisfied)
     }
 
-    fun `wrong key`() {
+    fun `other key release ends combination`() {
         val state = KeyBindingFilterState(true)
         KeyActionFilter.Press.check(
             state, setOf(KeyCodes.KEY_0), input(), name,
@@ -115,7 +115,7 @@ class Press {
 @Test(groups = ["input"])
 class Release {
 
-    fun `simple release`() {
+    fun `release ends combination`() {
         val state = KeyBindingFilterState(true)
         KeyActionFilter.Release.check(
             state, setOf(KeyCodes.KEY_0), input(), name,
@@ -129,7 +129,7 @@ class Release {
         assertTrue(state.satisfied)
     }
 
-    fun `wrong key`() {
+    fun `other key release ends combination`() {
         val state = KeyBindingFilterState(false)
         KeyActionFilter.Release.check(
             state, setOf(KeyCodes.KEY_0), input(), name,
@@ -185,7 +185,7 @@ class Change {
         assertTrue(state.satisfied)
     }
 
-    fun `simple release`() {
+    fun `release ends combination`() {
         val state = KeyBindingFilterState(false)
         KeyActionFilter.Change.check(
             state, setOf(KeyCodes.KEY_0), input(), name,
@@ -198,7 +198,7 @@ class Change {
         assertTrue(state.satisfied)
     }
 
-    fun `wrong key`() {
+    fun `other key release ends combination`() {
         val state = KeyBindingFilterState(false)
         KeyActionFilter.Change.check(
             state, setOf(KeyCodes.KEY_0), input(), name,
@@ -241,7 +241,7 @@ class Modifier {
         assertTrue(state.satisfied)
     }
 
-    fun `simple release`() {
+    fun `release ends combination`() {
         val state = KeyBindingFilterState(false)
         KeyActionFilter.Modifier.check(
             state, setOf(KeyCodes.KEY_0), input(), name,
@@ -251,10 +251,10 @@ class Modifier {
             now(),
         )
 
-        assertFalse(state.satisfied)
+        assertTrue(state.satisfied)
     }
 
-    fun `wrong key`() {
+    fun `other key release ends combination`() {
         val state = KeyBindingFilterState(false)
         KeyActionFilter.Modifier.check(
             state, setOf(KeyCodes.KEY_0), input(), name,
@@ -264,7 +264,7 @@ class Modifier {
             now(),
         )
 
-        assertFalse(state.satisfied)
+        assertTrue(state.satisfied)
     }
 
     fun `multiple keys, one pressed`() {
@@ -330,7 +330,7 @@ class Sticky {
         assertFalse(state.satisfied)
     }
 
-    fun `wrong key`() {
+    fun `other key release ends combination`() {
         val state = KeyBindingFilterState(false)
         KeyActionFilter.Sticky.check(
             state, setOf(KeyCodes.KEY_1), input(), name,

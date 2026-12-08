@@ -64,16 +64,7 @@ interface KeyActionFilter {
     object Modifier : KeyActionFilter {
 
         override fun check(filter: KeyBindingFilterState, codes: Set<KeyCodes>, input: InputManager, name: ResourceLocation, state: KeyBindingState, code: KeyCodes, pressed: Boolean, time: ValueTimeMark) {
-            if (!pressed) {
-                // On release, check if the released key is a modifier key for this binding
-                // Just having filter.satisfied = false breaks combination keys when player stops holding the keys.
-                if (code in codes) {
-                    // A modifier key was released, allow the binding deactivation
-                    filter.result = false
-                    return
-                }
-                return
-            }
+            if (!pressed) return // releasing any key of a combination ends it
             if (code in codes) return
             if (input.areKeysDown(codes)) return
 
