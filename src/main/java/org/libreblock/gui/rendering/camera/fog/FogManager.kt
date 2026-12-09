@@ -79,7 +79,7 @@ class FogManager(
 
     private fun update() {
         val effects = context.session.world.dimension.effects.fog
-        val enabled = effects != null && context.session.profiles.rendering.fog.enabled
+        val enabled = effects != null && context.environment.profiles.rendering.fog.enabled
         if (state.enabled != enabled) {
             state.revision++
         }

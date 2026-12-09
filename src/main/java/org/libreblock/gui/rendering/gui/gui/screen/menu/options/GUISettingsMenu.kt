@@ -26,7 +26,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 
 class GUISettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val guiProfile = guiRenderer.context.session.profiles.gui
+    private val guiProfile = guiRenderer.context.environment.profiles.gui
     private val wawlaProfile = guiProfile.hud.wawla
 
     private val hudScaleButton: ButtonElement

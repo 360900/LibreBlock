@@ -106,23 +106,22 @@ class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEle
     }
 
     override fun postInit() {
-        val session = context.session
 
-        session.events.listen<TitleResetEvent> {
+        context.environment.events.listen<TitleResetEvent> {
             this.reset()
         }
-        session.events.listen<TitleHideEvent> {
+        context.environment.events.listen<TitleHideEvent> {
             this.hide()
         }
-        session.events.listen<TitleSetEvent> {
+        context.environment.events.listen<TitleSetEvent> {
             this.title.text = it.title
             this.show()
         }
-        session.events.listen<TitleSubtitleSetEvent> {
+        context.environment.events.listen<TitleSubtitleSetEvent> {
             this.subtitle.text = it.subtitle
             this.show()
         }
-        session.events.listen<TitleTimesSetEvent> {
+        context.environment.events.listen<TitleTimesSetEvent> {
             this.times = FadingTimes(it.fadeIn, it.stay, it.fadeOut)
         }
     }

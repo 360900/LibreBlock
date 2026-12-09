@@ -30,7 +30,7 @@ import org.libreblock.gui.rendering.util.mesh.integrated.SimpleTextureMeshBuilde
 class FireOverlay(
     private val context: RenderContext,
 ) : Overlay {
-    private val config = context.session.profiles.rendering.overlay.fire
+    private val config = context.environment.profiles.rendering.overlay.fire
     private val player = context.session.player
     private val shader = context.shaders.genericTexture2dShader
     private var texture: Texture = context.textures.static.create(TEXTURE)

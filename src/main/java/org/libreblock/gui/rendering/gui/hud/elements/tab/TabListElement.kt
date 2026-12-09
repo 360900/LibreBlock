@@ -219,7 +219,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         val session = context.session
         session.tabList::header.observe(this) { header.text = it }
         session.tabList::footer.observe(this) { footer.text = it }
-        session.events.listen<TabListEntryChangeEvent> {
+        context.environment.events.listen<TabListEntryChangeEvent> {
             for ((uuid, entry) in it.entries) {
                 if (entry == null) {
                     remove(uuid)

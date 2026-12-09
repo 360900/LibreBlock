@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.util.KUtil.toResourceLocation
 
 class PumpkinOverlay(context: RenderContext) : FirstPersonOverlay(context) {
-    private val config = context.session.profiles.rendering.overlay
+    private val config = context.environment.profiles.rendering.overlay
     override val texture: Texture = context.textures.static.create(OVERLAY_TEXTURE)
     override val render: Boolean
         get() {

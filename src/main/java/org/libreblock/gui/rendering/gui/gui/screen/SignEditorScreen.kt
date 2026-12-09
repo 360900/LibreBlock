@@ -64,7 +64,7 @@ class SignEditorScreen(
     private val backgroundElement = getFront()
     private val lines = Array(SignBlockEntity.LINES) { TextInputElement(guiRenderer, blockEntity?.get(side)?.text?.get(it)?.message ?: "", SIGN_MAX_CHARS, properties = TEXT_PROPERTIES, background = null, cutAtSize = true, parent = this) }
     private val doneButton = ButtonElement(guiRenderer, "Done") { guiRenderer.gui.pop() }.apply { size = Vec2f(BACKGROUND_SIZE.x, size.y);parent = this@SignEditorScreen }
-    private val lengthLimitSwitch = SwitchElement(guiRenderer, "Limit length", guiRenderer.session.profiles.gui.sign.limitLength, parent = this) { guiRenderer.session.profiles.gui.sign.limitLength = it; forceSilentApply() }
+    private val lengthLimitSwitch = SwitchElement(guiRenderer, "Limit length", guiRenderer.environment.profiles.gui.sign.limitLength, parent = this) { guiRenderer.environment.profiles.gui.sign.limitLength = it; forceSilentApply() }
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
     private var activeLine = 0
@@ -234,7 +234,7 @@ class SignEditorScreen(
 
         fun register(guiRenderer: GUIRenderer) {
             guiRenderer.atlas.load(ATLAS)
-            guiRenderer.session.events.listen<OpenSignEditorEvent> { guiRenderer.gui.push(SignEditorScreen(guiRenderer, it.position, it.side)) }
+            guiRenderer.environment.events.listen<OpenSignEditorEvent> { guiRenderer.gui.push(SignEditorScreen(guiRenderer, it.position, it.side)) }
         }
     }
 }

@@ -103,12 +103,12 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             layout += AutoTextElement(guiRenderer) { "P t=${size.format()}" }
         }
 
-        val audioProfile = session.profiles.audio
+        val audioProfile = context.environment.profiles.audio
 
         layout += AutoTextElement(guiRenderer) {
             BaseComponent().apply {
                 this += "S "
-                if (session.profiles.audio.skipLoading || !audioProfile.enabled) {
+                if (context.environment.profiles.audio.skipLoading || !audioProfile.enabled) {
                     this += "§cdisabled"
                 } else {
                     val audioPlayer = context.rendering.audioPlayer
@@ -124,7 +124,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         layout += LineSpacerElement(guiRenderer)
 
-        layout += TextElement(guiRenderer, BaseComponent("Account ", session.account.username))
+        layout += TextElement(guiRenderer, BaseComponent("Account ", context.environment.account.username))
         layout += TextElement(guiRenderer, BaseComponent("Address ", session.connection.identifier))
         layout += TextElement(guiRenderer, BaseComponent("Network version ", session.version))
         layout += TextElement(guiRenderer, BaseComponent("Server brand ", session.serverInfo.brand)).apply { session.serverInfo::brand.observe(this@DebugHUDElement) { this.text = BaseComponent("Server brand ", it.truncate(50)) } }
@@ -243,7 +243,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         layout += LineSpacerElement(guiRenderer)
 
-        layout += TextElement(guiRenderer, "${session.events.size.format()}x listeners", properties = RIGHT)
+        layout += TextElement(guiRenderer, "${context.environment.events.size.format()}x listeners", properties = RIGHT)
 
         layout += LineSpacerElement(guiRenderer)
 

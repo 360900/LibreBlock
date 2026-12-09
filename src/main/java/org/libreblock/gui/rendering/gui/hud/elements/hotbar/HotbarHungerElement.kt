@@ -31,7 +31,7 @@ import java.util.concurrent.ThreadLocalRandom
 
 class HotbarHungerElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Pollable {
     private val random = ThreadLocalRandom.current()
-    private val profile = guiRenderer.session.profiles.gui
+    private val profile = guiRenderer.environment.profiles.gui
     private val hungerProfile = profile.hud.hotbar.hunger
     private var ticks = 0
 

@@ -29,7 +29,7 @@ class ChunkMesher(
     private val renderer: ChunkRenderer,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private val profile = renderer.context.session.profiles.block.lod
+    private val profile = renderer.context.environment.profiles.block.lod
     private val solid = SolidSectionMesher(renderer.context)
     private val fluid = FluidSectionMesher(renderer.context)
 

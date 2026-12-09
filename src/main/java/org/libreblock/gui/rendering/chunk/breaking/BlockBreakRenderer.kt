@@ -80,7 +80,7 @@ class BlockBreakRenderer(
     }
 
     override fun init(latch: AbstractLatch) {
-        context.session.events.listen<BlockBreakAnimationEvent> {
+        context.environment.events.listen<BlockBreakAnimationEvent> {
             if (it.progress == null) {
                 unload(it.id)
                 return@listen
@@ -136,7 +136,7 @@ class BlockBreakRenderer(
         const val SELF_ID = -1
 
         override fun build(session: PlaySession, context: RenderContext): BlockBreakRenderer? {
-            val animation = ignoreAll { BreakAnimation.load(context.textures, context.session.assets) } ?: return null
+            val animation = ignoreAll { BreakAnimation.load(context.textures, context.environment.assets) } ?: return null
 
             return BlockBreakRenderer(context, animation)
         }

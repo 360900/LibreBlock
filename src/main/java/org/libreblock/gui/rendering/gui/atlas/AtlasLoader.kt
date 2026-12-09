@@ -31,7 +31,7 @@ class AtlasLoader(val context: RenderContext) {
     fun loadElement(data: JsonObject): RawAtlasElement? {
         val textureName = data["texture"]?.toResourceLocation()?.texture() ?: throw IllegalArgumentException("Missing texture!")
 
-        val assets = context.session.assets.getAssetsManager(textureName) ?: return null
+        val assets = context.environment.assets.getAssetsManager(textureName) ?: return null
 
         return RawAtlasElement.deserialize(textureName, assets, data)
     }
@@ -61,7 +61,7 @@ class AtlasLoader(val context: RenderContext) {
     }
 
     fun load(name: ResourceLocation) {
-        val all = context.session.assets.getAll(name.atlas())
+        val all = context.environment.assets.getAll(name.atlas())
         val data: MutableJsonObject = mutableMapOf()
 
         for (file in all) {

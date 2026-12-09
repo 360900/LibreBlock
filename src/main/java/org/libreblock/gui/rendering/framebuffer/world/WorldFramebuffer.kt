@@ -49,7 +49,7 @@ class WorldFramebuffer(
         super.init() // TODO: init defaultShader
 
         overlay.init()
-        context.session.profiles.rendering.quality.resolution::worldScale.observe(this, instant = true) { this.scale = it }
+        context.environment.profiles.rendering.quality.resolution::worldScale.observe(this, instant = true) { this.scale = it }
     }
 
     override fun create() = context.system.createFramebuffer(this.size, this.scale, texture = TextureModes.NEAREST, depth = DepthModes.DEPTH24)

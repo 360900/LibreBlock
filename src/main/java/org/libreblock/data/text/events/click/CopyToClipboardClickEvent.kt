@@ -29,7 +29,7 @@ class CopyToClipboardClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
-        if (!guiRenderer.session.profiles.gui.confirmation.copyToClipboard) {
+        if (!guiRenderer.environment.profiles.gui.confirmation.copyToClipboard) {
             SystemUtil.api?.setClipboard(text)
             return
         }

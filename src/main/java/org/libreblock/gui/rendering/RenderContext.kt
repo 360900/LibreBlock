@@ -42,7 +42,10 @@ class RenderContext(
     val rendering: Rendering,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    val profile = session.profiles.rendering
+    private var _environment: RenderEnvironment? = null
+    val environment: RenderEnvironment
+        get() = _environment ?: RenderEnvironment.from(session).also { _environment = it }
+    val profile = environment.profiles.rendering
 
     val window = WindowFactory.factory?.create(this) ?: throw IllegalStateException("Expected a window factory, but none is set.")
     val system = RenderSystemFactory.factory?.create(this) ?: throw IllegalStateException("Expected a rendering api factory, but none is set.")
@@ -50,7 +53,7 @@ class RenderContext(
 
     val input = InputManager(this)
     val screenshotTaker = ScreenshotTaker(this)
-    val tints = TintManager(session)
+    val tints = TintManager(session, environment)
     val textures = system.createTextureManager()
 
     val queue = Queue() // TODO: kutil 1.32: catch=false

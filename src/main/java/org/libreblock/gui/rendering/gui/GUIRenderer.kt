@@ -41,7 +41,8 @@ class GUIRenderer(
     override val context: RenderContext,
 ) : AsyncRenderer, InputHandler, Drawable, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private val profile = session.profiles.gui
+    val environment get() = context.environment
+    private val profile = environment.profiles.gui
     var scaledSize: Vec2f by observed(Vec2f(context.window.size))
     val gui = GUIManager(this)
     val hud = HUDManager(this)

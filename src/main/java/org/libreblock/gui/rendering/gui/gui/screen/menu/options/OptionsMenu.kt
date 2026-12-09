@@ -31,7 +31,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugMenu
 
 class OptionsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val renderingProfile = guiRenderer.context.profile
-    private val audioProfile = guiRenderer.context.session.profiles.audio
+    private val audioProfile = guiRenderer.context.environment.profiles.audio
 
     init {
         this += TextElement(guiRenderer, "menu.options.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))

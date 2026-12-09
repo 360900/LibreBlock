@@ -62,7 +62,7 @@ class ChunkRenderer(
 ) : WorldRenderer, AsyncRenderer, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     override val layers = LayerSettings()
-    private val profile = session.profiles.block
+    private val profile = context.environment.profiles.block
     private val shader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
     private val textShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
     val world = session.world
@@ -100,7 +100,7 @@ class ChunkRenderer(
         textShader.load()
 
 
-        session.events.listen<VisibilityGraphChangeEvent> { visibility.invalidate(VisibilityGraphInvalidReason.VISIBILITY_GRAPH) }
+        context.environment.events.listen<VisibilityGraphChangeEvent> { visibility.invalidate(VisibilityGraphInvalidReason.VISIBILITY_GRAPH) }
 
         ChunkRendererChangeListener.register(this)
 
@@ -126,7 +126,7 @@ class ChunkRenderer(
 
         profile.rendering::antiMoirePattern.observe(this) { invalidate(world) }
 
-        val profile = session.profiles.rendering
+        val profile = context.environment.profiles.rendering
         profile.light::ambientOcclusion.observe(this) { invalidate(world) }
         profile.performance::limitChunkTransferTime.observe(this) { this.limitChunkTransferTime = it }
     }

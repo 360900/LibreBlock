@@ -48,7 +48,7 @@ class ParticleRenderer(
     override val heldObservers = ObserverOwner.holder()
     override val random = Random()
     override val layers = LayerSettings()
-    private val profile = session.profiles.particle
+    private val profile = context.environment.profiles.particle
     private val shader = context.system.shader.create(libreblock("particle")) { ParticleShader(it) }
 
     private val meshData = FloatListUtil.direct(1024 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
@@ -92,7 +92,7 @@ class ParticleRenderer(
 
     private fun loadTextures() {
         for (particle in session.registries.particleType) {
-            val textures = session.assets.getOrNull(particle.identifier.prefix("particles/").suffix(".json"))?.readJsonObject()?.get("textures")?.listCast<String>() ?: continue
+            val textures = context.environment.assets.getOrNull(particle.identifier.prefix("particles/").suffix(".json"))?.readJsonObject()?.get("textures")?.listCast<String>() ?: continue
             particle.loadedTextures = textures.map { context.textures.static.create(it.toResourceLocation().prefix("particle/").texture()) }.toTypedArray()
         }
     }
@@ -103,7 +103,7 @@ class ParticleRenderer(
 
         // TODO: unload particles when renderer is paused
 
-        session.events.listen<CameraMatrixChangeEvent> { matrixUpdate = true }
+        context.environment.events.listen<CameraMatrixChangeEvent> { matrixUpdate = true }
 
 
         loadTextures()
@@ -179,7 +179,7 @@ class ParticleRenderer(
         const val MAXIMUM_AMOUNT = 50000
 
         override fun build(session: PlaySession, context: RenderContext): ParticleRenderer? {
-            if (session.profiles.particle.skipLoading) {
+            if (context.environment.profiles.particle.skipLoading) {
                 return null
             }
             return ParticleRenderer(session, context)

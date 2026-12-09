@@ -54,10 +54,10 @@ class InputManager(
     fun init() {
         interaction.register()
 
-        session.events.listen<CharInputEvent> { onChar(it.char) }
-        session.events.listen<KeyInputEvent> { onKey(it.code, it.change) }
-        session.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { scroll(it.offset) }
-        session.events.listen<MouseMoveEvent> { onMouse(it.delta, it.position) }
+        context.environment.events.listen<CharInputEvent> { onChar(it.char) }
+        context.environment.events.listen<KeyInputEvent> { onKey(it.code, it.change) }
+        context.environment.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { scroll(it.offset) }
+        context.environment.events.listen<MouseMoveEvent> { onMouse(it.delta, it.position) }
 
         cameraInput.init()
     }

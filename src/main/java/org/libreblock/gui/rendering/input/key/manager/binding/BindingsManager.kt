@@ -30,8 +30,7 @@ class BindingsManager(
     val input: InputManager,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private val session = input.context.session
-    private val profile = session.profiles.controls
+    private val profile = input.context.environment.profiles.controls
 
     private val bindings: SynchronizedMap<ResourceLocation, KeyBindingState> = synchronizedMapOf()
     private val pressed: MutableSet<ResourceLocation> = mutableSetOf()

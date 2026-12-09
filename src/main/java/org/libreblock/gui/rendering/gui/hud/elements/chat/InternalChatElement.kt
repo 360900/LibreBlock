@@ -47,7 +47,7 @@ class InternalChatElement(guiRenderer: GUIRenderer) : AbstractChatElement(guiRen
 
 
     override fun postInit() {
-        session.events.listen<ChatMessageEvent> {
+        context.environment.events.listen<ChatMessageEvent> {
             if (it.message !is InternalChatMessage || profile.chat.internal.hidden) {
                 return@listen
             }

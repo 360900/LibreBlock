@@ -50,7 +50,7 @@ class UnihexFontType(
         }
 
         fun load(context: RenderContext, hexFile: ResourceLocation, sizes: List<SizeOverride>): UnihexFontType? {
-            val stream = ZipInputStream(context.session.assets[hexFile])
+            val stream = ZipInputStream(context.environment.assets[hexFile])
             val buffered = BufferedInputStream(stream)
 
             val chars = Int2ObjectOpenHashMap<ByteArray>()

@@ -20,7 +20,7 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.texture.dynamic.OpenGlDynamicTextureArray
 
 class OpenGlTextureManager(system: OpenGlRenderSystem) : TextureManager() {
-    private val config = system.context.session.profiles.rendering.textures
+    private val config = system.context.environment.profiles.rendering.textures
     override val static = OpenGlTextureArray(system, true, config.mipmaps)
     override val dynamic = OpenGlDynamicTextureArray(system, resolution = 64, mipmaps = config.mipmaps)
     override val font = OpenGlFontTextureArray(system, config.fontCompression)

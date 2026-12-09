@@ -25,6 +25,7 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.time.DayPhases
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.data.world.weather.WorldWeather
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.light.LightmapBuffer
 import org.libreblock.gui.rendering.light.updater.LightmapUpdater
 import org.libreblock.gui.rendering.sky.SkyRenderer
@@ -41,9 +42,10 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
  */
 class NormalLightmapUpdater(
     private val session: PlaySession,
+    private val environment: RenderEnvironment,
     private val skyRenderer: SkyRenderer?,
 ) : LightmapUpdater {
-    private val profile = session.profiles.rendering.light
+    private val profile = environment.profiles.rendering.light
     private var force = true
 
 

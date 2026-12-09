@@ -38,7 +38,7 @@ class OpenURLClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
-        if (!guiRenderer.session.profiles.gui.confirmation.openURL) {
+        if (!guiRenderer.environment.profiles.gui.confirmation.openURL) {
             SystemUtil.api?.openURL(url)
             return
         }

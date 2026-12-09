@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderConstants
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.ShaderUniforms
@@ -26,7 +27,6 @@ import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureAr
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
-import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class TextureManager {
     abstract val static: StaticTextureArray
@@ -48,9 +48,9 @@ abstract class TextureManager {
         whiteTexture = CodeTexturePart(texture = static.create(libreblock("white").texture(), mipmaps = false), uvStart = Vec2f(0.0f, 0.0f), uvEnd = Vec2f(0.001f, 0.001f), size = Vec2i(16, 16))
     }
 
-    fun initializeSkins(session: PlaySession) {
+    fun initializeSkins(environment: RenderEnvironment) {
         skins = SkinManager(this)
-        skins.initialize(session.account, session.assets)
+        skins.initialize(environment.account, environment.assets)
     }
 
     fun use(shader: TextureShader, name: String = ShaderUniforms.TEXTURES) {

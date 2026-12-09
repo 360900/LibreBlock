@@ -33,7 +33,7 @@ import org.libreblock.util.collections.floats.FloatListUtil
 import org.libreblock.util.collections.ints.IntListUtil
 
 class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRenderer) {
-    private val profile = guiRenderer.session.profiles.gui
+    private val profile = guiRenderer.environment.profiles.gui
     private val crosshairProfile = profile.hud.crosshair
     private val data = FloatListUtil.direct(42, false)
     private val index = IntListUtil.direct(42, false) // TODO

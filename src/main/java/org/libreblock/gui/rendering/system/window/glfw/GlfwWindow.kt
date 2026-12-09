@@ -63,7 +63,7 @@ import org.lwjgl.system.MemoryUtil
 
 class GlfwWindow(
     private val context: RenderContext,
-    private val eventMaster: AbstractEventMaster = context.session.events,
+    private val eventMaster: AbstractEventMaster = context.environment.events,
 ) : Window {
     override val heldObservers = ObserverOwner.holder()
     private var mouse = Vec2f.EMPTY
@@ -437,10 +437,10 @@ class GlfwWindow(
     private fun fire(event: RenderEvent): Boolean {
         // It looks like glfwPollEvents is mixing threads
         if (Rendering.currentContext != event.context) {
-            event.context.queue += { event.context.session.events.fire(event) }
+            event.context.queue += { event.context.environment.events.fire(event) }
             return false
         }
-        return event.context.session.events.fire(event)
+        return event.context.environment.events.fire(event)
     }
 
     companion object {

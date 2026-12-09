@@ -35,6 +35,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
@@ -70,7 +71,7 @@ class SolidSectionMesherTest {
         context::session.forceSet(session)
         context::system.forceSet(DummyRenderSystem(context))
         context::camera.forceSet(Camera(context))
-        context::tints.forceSet(TintManager(session))
+        context::tints.forceSet(TintManager(session, RenderEnvironment.from(session)))
 
 
         return context

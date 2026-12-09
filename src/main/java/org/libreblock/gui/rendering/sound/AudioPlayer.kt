@@ -49,8 +49,9 @@ class AudioPlayer(
     val rendering: Rendering,
 ) : AbstractAudioPlayer, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private val profile = session.profiles.audio
-    private val soundManager = SoundManager(session)
+    private val environment get() = rendering.context.environment
+    private val profile = environment.profiles.audio
+    private val soundManager = SoundManager(environment)
     var initialized = false
         private set
 
@@ -93,19 +94,19 @@ class AudioPlayer(
 
         listener = SoundListener()
 
-        val volumeConfig = session.profiles.audio.volume
+        val volumeConfig = environment.profiles.audio.volume
 
         listener.masterVolume = volumeConfig.master
         volumeConfig::master.observe(this) { queue += { listener.masterVolume = it } }
 
-        session.events.listen<CameraPositionChangeEvent> {
+        environment.events.listen<CameraPositionChangeEvent> {
             queue += {
                 listener.position = Vec3f(it.position)
                 listener.setOrientation(it.context.camera.view.view.front, CAMERA_UP_VEC3)
             }
         }
 
-        DefaultAudioBehavior.register(session)
+        DefaultAudioBehavior.register(session, environment)
 
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "OpenAL loaded!" }
 
@@ -134,7 +135,7 @@ class AudioPlayer(
     }
 
     override fun play2D(sound: ResourceLocation, volume: Float, pitch: Float) {
-        if (!session.profiles.audio.gui.enabled) {
+        if (!environment.profiles.audio.gui.enabled) {
             return
         }
         super.play2D(sound, volume, pitch)
@@ -201,7 +202,7 @@ class AudioPlayer(
         }
         position?.let { if (!shouldPlay(sound, position)) return }
         queue += add@{
-            sound.load(session.assets)
+            sound.load(environment.assets)
             position?.let { if (!shouldPlay(sound, position)) return@add }
             val source = getAvailableSource()
             if (source == null) {

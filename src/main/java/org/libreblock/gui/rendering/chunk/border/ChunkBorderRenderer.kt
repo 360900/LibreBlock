@@ -45,7 +45,7 @@ class ChunkBorderRenderer(
     override val context: RenderContext,
 ) : WorldRenderer, AsyncRenderer, MeshSwapper<Mesh> {
     override val layers = LayerSettings()
-    private val profile = session.profiles.rendering
+    private val profile = context.environment.profiles.rendering
     private var offset = BlockPosition()
     private var chunkPosition: ChunkPosition? = null
     private var sectionHeight: Int = Int.MIN_VALUE

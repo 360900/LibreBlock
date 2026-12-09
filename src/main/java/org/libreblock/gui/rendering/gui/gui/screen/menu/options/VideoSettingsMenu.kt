@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 
 class VideoSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val renderingProfile = guiRenderer.context.profile
-    private val blockProfile = guiRenderer.session.profiles.block
+    private val blockProfile = guiRenderer.environment.profiles.block
     private val lightProfile = renderingProfile.light
     private val cameraProfile = renderingProfile.camera
     private val skyProfile = renderingProfile.sky

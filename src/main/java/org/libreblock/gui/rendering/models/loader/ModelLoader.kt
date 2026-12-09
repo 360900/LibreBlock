@@ -28,7 +28,7 @@ import org.libreblock.util.logging.LogMessageType
 class ModelLoader(
     val context: RenderContext,
 ) {
-    val packFormat = context.session.assets.properties.pack.format
+    val packFormat = context.environment.assets.properties.pack.format
     val fluids = FluidModelLoader(this)
     val block = BlockLoader(this)
     val item = ItemLoader(this)

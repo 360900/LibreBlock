@@ -55,7 +55,7 @@ class CreditsScreen(
     companion object {
 
         fun register(guiRenderer: GUIRenderer) {
-            guiRenderer.session.events.listen<WinGameEvent> {
+            guiRenderer.environment.events.listen<WinGameEvent> {
                 if (!it.showCredits) {
                     return@listen
                 }

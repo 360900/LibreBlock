@@ -40,7 +40,7 @@ class GUIFramebuffer(
 
     override fun init() {
         super.init()
-        context.session.profiles.rendering.quality.resolution::guiScale.observe(this, instant = true) { this.scale = it }
+        context.environment.profiles.rendering.quality.resolution::guiScale.observe(this, instant = true) { this.scale = it }
     }
 
     override fun create() = context.system.createFramebuffer(this.size, this.scale, texture = TextureModes.NEAREST)

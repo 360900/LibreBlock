@@ -36,7 +36,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class BlockLoader(private val loader: ModelLoader) {
     private val cache: MutableMap<ResourceLocation, BlockModel> = LockMap(HashMap(loader.context.session.registries.block.size))
-    val assets = loader.context.session.assets
+    val assets = loader.context.environment.assets
     val version = loader.context.session.version
 
     fun loadBlock(name: ResourceLocation): BlockModel? {

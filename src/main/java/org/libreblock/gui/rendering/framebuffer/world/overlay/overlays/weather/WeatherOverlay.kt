@@ -30,7 +30,7 @@ import java.util.*
 
 class WeatherOverlay(private val context: RenderContext) : Overlay {
     private val world = context.session.world
-    private val config = context.session.profiles.rendering.overlay.weather
+    private val config = context.environment.profiles.rendering.overlay.weather
     private val rain = context.textures.static.create(RAIN)
     private val snow = context.textures.static.create(SNOW)
     private val precipitation get() = context.session.player.physics.positionInfo.biome?.precipitation

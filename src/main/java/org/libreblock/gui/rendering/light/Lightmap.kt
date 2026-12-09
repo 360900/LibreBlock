@@ -25,7 +25,7 @@ import org.libreblock.gui.rendering.sky.SkyRenderer
 
 class Lightmap(private val light: RenderLight) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private val profile = light.context.session.profiles.rendering
+    private val profile = light.context.environment.profiles.rendering
     val buffer = LightmapBuffer(light.context.system)
     private var updater: LightmapUpdater = FullbrightLightUpdater
         set(value) {
@@ -37,7 +37,7 @@ class Lightmap(private val light: RenderLight) : ObserverOwner {
     private lateinit var defaultUpdater: LightmapUpdater
 
     fun init() {
-        defaultUpdater = NormalLightmapUpdater(light.context.session, light.context.renderer[SkyRenderer])
+        defaultUpdater = NormalLightmapUpdater(light.context.session, light.context.environment, light.context.renderer[SkyRenderer])
         // defaultUpdater = LegacyLightmapUpdater(light.context.session)
         buffer.init()
         profile.light::fullbright.observe(this) { setLightmapUpdater() }

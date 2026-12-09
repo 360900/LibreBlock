@@ -41,7 +41,7 @@ class SkyRenderer(
     private val renderer: MutableList<SkyChildRenderer> = mutableListOf()
     var effects by observed(session.world.dimension.effects)
     var matrix by observed(Mat4f())
-    val profile = session.profiles.rendering.sky
+    val profile = context.environment.profiles.rendering.sky
     var time = session.world.time
         private set
     private var updateTime: Boolean = true
@@ -67,7 +67,7 @@ class SkyRenderer(
             renderer.postInit()
         }
         session.world::time.observe(this) { updateTime = true }
-        session.events.listen<CameraMatrixChangeEvent> {
+        context.environment.events.listen<CameraMatrixChangeEvent> {
             matrix = it.projectionMatrix * Mat4f(Mat3f(it.viewMatrix))
         }
         session.world::dimension.observe(this) { effects = it.effects }

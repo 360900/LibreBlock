@@ -122,7 +122,7 @@ class RenderLoop(
 
     fun startLoop() {
         Log.log(LogMessageType.RENDERING) { "Starting loop" }
-        context.session.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
+        context.environment.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
         while (true) {
             if (context.state == RenderingStates.QUITTING || context.session.established || !context.state.active) {
                 break

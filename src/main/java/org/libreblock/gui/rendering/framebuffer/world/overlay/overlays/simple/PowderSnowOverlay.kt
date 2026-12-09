@@ -23,7 +23,7 @@ import org.libreblock.util.KUtil.toResourceLocation
 import kotlin.time.Duration.Companion.seconds
 
 class PowderSnowOverlay(context: RenderContext) : SimpleOverlay(context) {
-    private val config = context.session.profiles.rendering.overlay
+    private val config = context.environment.profiles.rendering.overlay
     override val texture: Texture = context.textures.static.create(OVERLAY_TEXTURE)
     private val strength = FloatAverage(1.seconds, 0.0f)
     override var render: Boolean = false
@@ -54,7 +54,7 @@ class PowderSnowOverlay(context: RenderContext) : SimpleOverlay(context) {
         private val OVERLAY_TEXTURE = "misc/powder_snow_outline".toResourceLocation().texture()
 
         override fun build(context: RenderContext): PowderSnowOverlay? {
-            if (!context.session.assets.contains(OVERLAY_TEXTURE)) {
+            if (!context.environment.assets.contains(OVERLAY_TEXTURE)) {
                 // overlay not yet available (< 1.17)
                 return null
             }

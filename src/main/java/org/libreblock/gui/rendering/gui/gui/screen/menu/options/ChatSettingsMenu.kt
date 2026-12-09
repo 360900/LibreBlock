@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.buttons.BooleanDelegateB
 import org.libreblock.gui.rendering.gui.gui.screen.menu.buttons.EnumDelegateButton
 
 class ChatSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val chatProfile = guiRenderer.context.session.profiles.gui.chat
+    private val chatProfile = guiRenderer.context.environment.profiles.gui.chat
 
     private val hiddenButton: ButtonElement
     private val chatColorsButton: ButtonElement

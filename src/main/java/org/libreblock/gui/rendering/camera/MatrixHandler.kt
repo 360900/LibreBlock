@@ -40,7 +40,7 @@ class MatrixHandler(
     private val camera: Camera,
 ) {
     private val session = context.session
-    private val profile = context.session.profiles.rendering.camera
+    private val profile = context.environment.profiles.rendering.camera
     val shaking = CameraShaking(camera, profile.shaking)
 
     private var matrixPosition = Vec3f.EMPTY
@@ -143,9 +143,9 @@ class MatrixHandler(
             camera.occlusion.update(cameraBlockPosition.sectionPosition)
         }
 
-        session.events.fire(CameraPositionChangeEvent(context, useEyePosition))
+        context.environment.events.fire(CameraPositionChangeEvent(context, useEyePosition))
 
-        session.events.fire(CameraMatrixChangeEvent(
+        context.environment.events.fire(CameraMatrixChangeEvent(
             context = context,
             viewMatrix = viewMatrix,
             projectionMatrix = projectionMatrix,

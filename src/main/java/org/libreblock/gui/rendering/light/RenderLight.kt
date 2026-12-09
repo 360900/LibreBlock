@@ -50,9 +50,9 @@ class RenderLight(val context: RenderContext) {
                 KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4),
                 KeyActions.STICKY to setOf(KeyCodes.KEY_C),
             ),
-            pressed = session.profiles.rendering.light.fullbright,
+            pressed = context.environment.profiles.rendering.light.fullbright,
         ) {
-            session.profiles.rendering.light.fullbright = it
+            context.environment.profiles.rendering.light.fullbright = it
             session.util.sendDebugMessage("Fullbright: ${it.format()}")
         }
         if (DebugOptions.LIGHTMAP_DEBUG_WINDOW) {

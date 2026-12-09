@@ -30,13 +30,14 @@ import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InChunkPosition
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.tint.sampler.TintSampler
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.FoliageTintCalculator
 import org.libreblock.protocol.network.session.play.PlaySession
 
-class TintManager(val session: PlaySession) {
-    private val profile = session.profiles.rendering.biome
+class TintManager(val session: PlaySession, val environment: RenderEnvironment) {
+    private val profile = environment.profiles.rendering.biome
     val grass = GrassTintCalculator()
     val foliage = FoliageTintCalculator()
 

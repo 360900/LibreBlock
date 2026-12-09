@@ -42,7 +42,7 @@ class Rendering(private val session: PlaySession) {
     }
 
     private fun startAudioPlayerThread(latch: AbstractLatch) {
-        if (session.profiles.audio.skipLoading) {
+        if (context.environment.profiles.audio.skipLoading) {
             latch.dec()
             return
         }
@@ -86,7 +86,7 @@ class Rendering(private val session: PlaySession) {
         } catch (exception: Throwable) {
             exception.printStackTrace()
             try {
-                session.events.fire(WindowCloseEvent(context, window = context.window))
+                context.environment.events.fire(WindowCloseEvent(context, window = context.window))
             } catch (_: Throwable) {
             }
             session.error = exception

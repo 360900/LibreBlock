@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.particle
 
 import org.libreblock.config.profile.profiles.particle.ParticleProfile
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.particle.types.norender.ExplosionEmitterParticle
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.explosion.ExplosionParticle
 import org.libreblock.modding.event.events.ExplosionEvent
@@ -23,15 +24,16 @@ import org.libreblock.protocol.network.session.play.PlaySession
 object DefaultParticleBehavior {
 
     fun register(session: PlaySession, renderer: ParticleRenderer) {
-        val profile = session.profiles.particle
-        session.explosion(renderer, profile)
+        val environment = renderer.context.environment
+        val profile = environment.profiles.particle
+        session.explosion(renderer, profile, environment)
     }
 
-    private fun PlaySession.explosion(renderer: ParticleRenderer, profile: ParticleProfile) {
+    private fun PlaySession.explosion(renderer: ParticleRenderer, profile: ParticleProfile, environment: RenderEnvironment) {
         val explosion = registries.particleType[ExplosionParticle] ?: return
         val emitter = registries.particleType[ExplosionEmitterParticle] ?: return
 
-        this.events.listen<ExplosionEvent> {
+        environment.events.listen<ExplosionEvent> {
             if (!profile.types.explosions) {
                 return@listen
             }

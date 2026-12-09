@@ -174,7 +174,7 @@ abstract class AbstractButtonElement(
     abstract fun submit()
 
     private fun _submit() {
-        if (guiRenderer.session.profiles.audio.gui.button) {
+        if (guiRenderer.environment.profiles.audio.gui.button) {
             guiRenderer.session.world.audio?.play2D(CLICK_SOUND)
         }
         submit()

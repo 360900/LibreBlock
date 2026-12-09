@@ -77,7 +77,7 @@ class ChatElement(guiRenderer: GUIRenderer) : AbstractChatElement(guiRenderer), 
 
 
     override fun postInit() {
-        session.events.listen<ChatMessageEvent> {
+        context.environment.events.listen<ChatMessageEvent> {
             if (it.message.type.position == ChatTextPositions.HOTBAR) {
                 return@listen
             }

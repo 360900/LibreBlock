@@ -80,7 +80,7 @@ class GLSLShaderCode(
 
                         }
 
-                        val includeCode = GLSLShaderCode(context, context.session.assets[include].readAsString())
+                        val includeCode = GLSLShaderCode(context, context.environment.assets[include].readAsString())
 
                         code.appendLine()
                         code.append("// ").append(STAR).appendLine()

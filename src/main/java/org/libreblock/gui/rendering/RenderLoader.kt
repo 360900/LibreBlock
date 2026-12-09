@@ -61,8 +61,8 @@ object RenderLoader {
         val stopwatch = Stopwatch()
         registerRenderer()
 
-        window.init(session.profiles.rendering)
-        ignoreAll { window.setDefaultIcon(session.assets) }
+        window.init(environment.profiles.rendering)
+        ignoreAll { window.setDefaultIcon(environment.assets) }
 
         camera.init()
 
@@ -77,9 +77,9 @@ object RenderLoader {
         // Init stage
         val initLatch = ParentLatch(1, renderLatch)
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Generating font, gathering textures and loading models (after ${stopwatch.lab().format()})..." }
-        initLatch.inc(); runAsync { tints.init(session.assets); initLatch.dec() }
+        initLatch.inc(); runAsync { tints.init(environment.assets); initLatch.dec() }
         textures.dynamic.load(initLatch); textures.dynamic.upload(initLatch)
-        textures.initializeSkins(session)
+        textures.initializeSkins(environment)
         textures.loadDefaultTextures()
 
         initLatch.inc(); runAsync { font = FontManager.create(this, initLatch); initLatch.dec() }

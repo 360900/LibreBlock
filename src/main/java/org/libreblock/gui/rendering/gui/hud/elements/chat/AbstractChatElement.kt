@@ -24,8 +24,8 @@ import org.libreblock.util.Initializable
 import kotlin.time.Duration.Companion.seconds
 
 abstract class AbstractChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Initializable, AbstractLayout<Element> {
-    protected val session = context.session
-    protected val profile = session.profiles.gui
+    protected val environment = context.environment
+    protected val profile = environment.profiles.gui
     protected val messages = TextFlowElement(guiRenderer, 20.seconds).apply { parent = this@AbstractChatElement }
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null

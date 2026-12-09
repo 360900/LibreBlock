@@ -29,7 +29,7 @@ import org.libreblock.modding.event.listener.CallbackEventListener.Companion.lis
 import org.libreblock.util.Initializable
 
 class BossbarLayout(guiRenderer: GUIRenderer) : RowLayout(guiRenderer, HorizontalAlignments.CENTER, 2.0f), LayoutedElement, Initializable {
-    private val session = context.session
+    private val environment = context.environment
     private val bossbars: MutableMap<Bossbar, BossbarElement> = synchronizedMapOf()
 
     override val layoutOffset: Vec2f
@@ -39,25 +39,25 @@ class BossbarLayout(guiRenderer: GUIRenderer) : RowLayout(guiRenderer, Horizonta
     val atlas = guiRenderer.atlas[ATLAS]?.let { BossbarAtlas(it) }
 
     override fun postInit() {
-        session.events.listen<BossbarAddEvent> {
+        environment.events.listen<BossbarAddEvent> {
             val element = BossbarElement(guiRenderer, it.bossbar, atlas)
             this += element
             val previous = bossbars.put(it.bossbar, element) ?: return@listen
             this -= previous
         }
 
-        session.events.listen<BossbarRemoveEvent> {
+        environment.events.listen<BossbarRemoveEvent> {
             val element = bossbars.remove(it.bossbar) ?: return@listen
             this -= element
         }
 
-        session.events.listen<BossbarValueSetEvent> {
+        environment.events.listen<BossbarValueSetEvent> {
             bossbars[it.bossbar]?.apply()
         }
-        session.events.listen<BossbarTitleSetEvent> {
+        environment.events.listen<BossbarTitleSetEvent> {
             bossbars[it.bossbar]?.apply()
         }
-        session.events.listen<BossbarStyleSetEvent> {
+        environment.events.listen<BossbarStyleSetEvent> {
             bossbars[it.bossbar]?.apply()
         }
     }

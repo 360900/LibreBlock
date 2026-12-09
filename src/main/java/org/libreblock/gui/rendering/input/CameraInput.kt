@@ -32,8 +32,7 @@ class CameraInput(
     private val context: RenderContext,
     val matrixHandler: MatrixHandler,
 ) {
-    private val session = context.session
-    private val controlsProfile = session.profiles.controls
+    private val controlsProfile = context.environment.profiles.controls
 
     private var changeFly = false
 

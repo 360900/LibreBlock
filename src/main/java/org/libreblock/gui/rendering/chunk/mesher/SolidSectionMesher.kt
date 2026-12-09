@@ -52,12 +52,12 @@ class SolidSectionMesher(
     val context: RenderContext,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private val profile = context.session.profiles.block.rendering
+    private val profile = context.environment.profiles.block.rendering
     private val tints = context.tints
     private var ambientOcclusion = false
 
     init {
-        val profile = context.session.profiles.rendering
+        val profile = context.environment.profiles.rendering
         profile.light::ambientOcclusion.observe(this, true) { this.ambientOcclusion = it }
     }
 

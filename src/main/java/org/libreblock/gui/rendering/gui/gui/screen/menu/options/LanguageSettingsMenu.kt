@@ -28,10 +28,10 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 
 class LanguageSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val profile = guiRenderer.context.session.profiles.eros.general
+    private val profile = guiRenderer.context.environment.profiles.eros.general
     private val title = TextElement(guiRenderer, "menu.options.language.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
     private val done = ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
-    private val buttons = guiRenderer.context.session.assets.languages().entries.sortedBy { it.value }.map { (code, name) -> LanguageButton(code, name) }
+    private val buttons = guiRenderer.context.environment.assets.languages().entries.sortedBy { it.value }.map { (code, name) -> LanguageButton(code, name) }
 
     init {
         val list = ScrollListElement(guiRenderer, ROW_HEIGHT)

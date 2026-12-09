@@ -160,7 +160,7 @@ open class SwitchElement(
 
     open fun switchState() {
         state = !state
-        if (guiRenderer.session.profiles.audio.gui.button) {
+        if (guiRenderer.environment.profiles.audio.gui.button) {
             guiRenderer.session.world.audio?.play2D(CLICK_SOUND)
         }
     }

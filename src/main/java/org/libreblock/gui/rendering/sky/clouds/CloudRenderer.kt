@@ -64,7 +64,7 @@ class CloudRenderer(
     }
 
     override fun asyncInit(latch: AbstractLatch) {
-        matrix.load(session.assets)
+        matrix.load(context.environment.assets)
 
         context.camera.offset::offset.observe(this) { reset() }
     }
@@ -73,7 +73,7 @@ class CloudRenderer(
         if (!sky.effects.clouds) return true
         if (!sky.profile.clouds.enabled) return true
         if (cloudLayers.isEmpty()) return true
-        if (session.profiles.block.viewDistance < 3) return true
+        if (context.environment.profiles.block.viewDistance < 3) return true
         if ((session.camera.entity.physics.position.y + 10) < session.world.dimension.minY) return true
 
         return false
@@ -175,7 +175,7 @@ class CloudRenderer(
     }
 
     private fun draw() {
-        val fullbright = context.session.profiles.rendering.light.fullbright
+        val fullbright = context.environment.profiles.rendering.light.fullbright
         shader.cloudsColor = if (fullbright) WHITE else color.calculate()
         setYOffset()
 

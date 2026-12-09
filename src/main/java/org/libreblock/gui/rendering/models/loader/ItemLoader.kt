@@ -34,7 +34,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class ItemLoader(private val loader: ModelLoader) {
     private val cache: MutableMap<ResourceLocation, ItemModel> = HashMap(loader.context.session.registries.item.size)
-    val assets = loader.context.session.assets
+    val assets = loader.context.environment.assets
     val version = loader.context.session.version
 
     fun loadItem(name: ResourceLocation): ItemModel? {

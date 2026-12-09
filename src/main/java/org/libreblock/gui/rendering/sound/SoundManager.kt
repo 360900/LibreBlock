@@ -19,7 +19,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.sound.sounds.Sound
 import org.libreblock.gui.rendering.sound.sounds.SoundType
-import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -27,14 +27,14 @@ import org.libreblock.util.logging.LogMessageType
 import java.util.*
 
 class SoundManager(
-    private val session: PlaySession,
+    private val environment: RenderEnvironment,
 ) {
     private val random = Random()
     private val sounds: MutableMap<ResourceLocation, SoundType> = mutableMapOf()
 
 
     fun load() {
-        val soundsIndex = session.assets.getOrNull(SOUNDS_INDEX_FILE)?.readJsonObject()
+        val soundsIndex = environment.assets.getOrNull(SOUNDS_INDEX_FILE)?.readJsonObject()
         if (soundsIndex == null) {
             Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not find $SOUNDS_INDEX_FILE. Can not load audio files!" }
             return
@@ -62,7 +62,7 @@ class SoundManager(
                 if (!sound.preload) {
                     continue
                 }
-                sound.load(session.assets)
+                sound.load(environment.assets)
             }
         }
     }

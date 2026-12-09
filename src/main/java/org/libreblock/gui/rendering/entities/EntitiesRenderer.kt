@@ -34,7 +34,7 @@ class EntitiesRenderer(
     override val context: RenderContext,
 ) : WorldRenderer, AsyncRenderer {
     override val layers = LayerSettings()
-    val profile = session.profiles.entity
+    val profile = context.environment.profiles.entity
     val features = EntityRenderFeatures(this)
     val renderers = EntityRendererManager(this)
     val visibility = VisibilityManager(this)
@@ -99,7 +99,7 @@ class EntitiesRenderer(
     companion object : RendererBuilder<EntitiesRenderer> {
 
         override fun build(session: PlaySession, context: RenderContext): EntitiesRenderer? {
-            if (!session.profiles.entity.general.enabled) return null
+            if (!context.environment.profiles.entity.general.enabled) return null
             return EntitiesRenderer(session, context)
         }
     }

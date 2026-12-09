@@ -33,7 +33,7 @@ object FontLoader {
 
 
     fun load(context: RenderContext, manager: FontManager, fontIndex: ResourceLocation, latch: AbstractLatch?): Font? {
-        val fontIndex = context.session.assets.getOrNull(fontIndex)?.readJsonObject() ?: return null
+        val fontIndex = context.environment.assets.getOrNull(fontIndex)?.readJsonObject() ?: return null
 
         val providersRaw = fontIndex["providers"].listCast<Map<String, Any>>()!!
         val providers: Array<FontType?> = arrayOfNulls(providersRaw.size)

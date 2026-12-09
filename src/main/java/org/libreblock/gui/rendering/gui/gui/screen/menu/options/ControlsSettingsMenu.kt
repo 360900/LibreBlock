@@ -43,7 +43,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val controlsProfile = guiRenderer.context.session.profiles.controls
+    private val controlsProfile = guiRenderer.context.environment.profiles.controls
     private val listItems: MutableList<ListItem> = mutableListOf()
     private val keyBindingEntries: MutableList<KeyBindingEntry> = mutableListOf()
     private val list = ScrollListElement(guiRenderer, ENTRY_HEIGHT + ENTRY_Y_MARGIN)

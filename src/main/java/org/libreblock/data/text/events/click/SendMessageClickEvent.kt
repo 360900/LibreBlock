@@ -29,7 +29,7 @@ class SendMessageClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
-        if (!guiRenderer.session.profiles.gui.confirmation.sendMessage) {
+        if (!guiRenderer.environment.profiles.gui.confirmation.sendMessage) {
             guiRenderer.session.util.typeChat(message)
             return
         }

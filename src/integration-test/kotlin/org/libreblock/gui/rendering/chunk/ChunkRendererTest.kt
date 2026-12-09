@@ -18,9 +18,14 @@ import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.time.TimeUtil.sleep
+import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.registries.Registries
@@ -30,6 +35,7 @@ import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.occlusion.OcclusionGraph
@@ -124,6 +130,8 @@ class ChunkRendererTest {
         val session = PlaySession::class.java.allocate()
         session::player.forceSet(player)
         session::profiles.forceSet(createProfiles())
+        session::assets.forceSet(SessionAssetsManager(AssetsManagerProperties(PackProperties(IT.VERSION.packFormat))))
+        session::account.forceSet(TestAccount)
         session::world.forceSet(World((session)).apply { view.viewDistance = 10 })
         session::events.forceSet(EventMaster())
         session::registries.forceSet(Registries(version = IT.VERSION).apply { parent = IT.REGISTRIES })
@@ -143,7 +151,7 @@ class ChunkRendererTest {
         context::light.forceSet(RenderLight(context))
         context::camera.forceSet(Camera(context))
         context::state.forceSet(DataObserver(RenderingStates.RUNNING))
-        context::tints.forceSet(TintManager(session))
+        context::tints.forceSet(TintManager(session, RenderEnvironment.from(session)))
 
 
         return ChunkRenderer(session, context)

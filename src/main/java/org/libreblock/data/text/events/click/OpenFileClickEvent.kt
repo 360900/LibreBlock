@@ -40,7 +40,7 @@ class OpenFileClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
-        if (!guiRenderer.session.profiles.gui.confirmation.openFile) {
+        if (!guiRenderer.environment.profiles.gui.confirmation.openFile) {
             SystemUtil.api?.openFile(file)
             return
         }

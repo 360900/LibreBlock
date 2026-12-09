@@ -96,7 +96,7 @@ class SignBlockEntityRenderer(
         val textPosition = (offset + blockOffset).unsafe
         val light = if (text.glowing) 0xFF else light
         val rotation = Vec3f(0.0f, -yRotation, 0.0f)
-        val alignment = context.session.profiles.block.rendering.entities.sign.fontAlignment
+        val alignment = context.environment.profiles.block.rendering.entities.sign.fontAlignment
         val properties = if (alignment == TEXT_PROPERTIES.alignment) TEXT_PROPERTIES else TEXT_PROPERTIES.copy(alignment = alignment)
 
         mesh.ensureSize(text)

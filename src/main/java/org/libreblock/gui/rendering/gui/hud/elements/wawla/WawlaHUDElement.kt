@@ -35,7 +35,7 @@ import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 class WawlaHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, Skippable {
     private var element: WawlaElement? = null
 
-    val profile = guiRenderer.session.profiles.gui.hud.wawla
+    val profile = guiRenderer.environment.profiles.gui.hud.wawla
 
     override val layoutOffset: Vec2f
         get() = Vec2f((guiRenderer.scaledSize.x - ((element?.size?.x ?: 0.0f) + BACKGROUND_SIZE)) / 2, BACKGROUND_SIZE)

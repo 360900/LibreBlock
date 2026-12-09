@@ -48,7 +48,7 @@ class BlockOutlineRenderer(
 ) : WorldRenderer, AsyncRenderer, MeshSwapper<Mesh>, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     override val layers = LayerSettings()
-    private val profile = session.profiles.block.outline
+    private val profile = context.environment.profiles.block.outline
 
     private var position: BlockPosition? = null
     private var state: BlockState? = null
