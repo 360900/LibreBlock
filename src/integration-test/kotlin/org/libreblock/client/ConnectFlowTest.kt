@@ -1,0 +1,170 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
+import org.libreblock.modding.event.events.KickEvent
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+@Test(groups = ["rendering"])
+class ConnectFlowTest {
+
+    fun `connecting, playing, disconnect, retry, cancel, kick and error`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            val window = context.window
+
+            var session = createPlaySession()
+            client.connect({ session }, starter = {})
+            assertEquals(client.state, ClientStates.CONNECTING)
+            awaitFrames(context, 2)
+            assertSame(screen<ConnectScreen>(guiRenderer)?.session, session)
+
+            session.state = PlaySessionStates.LOADING_ASSETS
+            awaitFrames(context, 2)
+            assertEquals(screen<ConnectScreen>(guiRenderer)?.status?.text, PlaySessionStates.LOADING_ASSETS)
+            session.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            assertSame(context.session, session)
+            awaitFrames(context, 2)
+            assertTrue(guiRenderer.gui.elementOrder.isEmpty())
+
+            session.state = PlaySessionStates.DISCONNECTED
+            awaitState(client, ClientStates.DISCONNECTED)
+            assertNull(context.session)
+            awaitFrames(context, 2)
+            val disconnected = screen<DisconnectedScreen>(guiRenderer)
+            assertNotNull(disconnected)
+            assertEquals(disconnected!!.reasonText.message, "You were disconnected")
+            assertEquals(disconnected.titleText.message, "Disconnected")
+            assertSame(context.window, window)
+
+            session = createPlaySession()
+            client.retry()
+            assertEquals(client.state, ClientStates.CONNECTING)
+            awaitFrames(context, 2)
+            assertNotNull(screen<ConnectScreen>(guiRenderer))
+            screen<ConnectScreen>(guiRenderer)!!.cancel()
+            awaitState(client, ClientStates.TITLE)
+            assertNull(context.session)
+            awaitFrames(context, 2)
+            assertTrue(screen<TitleScreen>(guiRenderer) != null)
+            assertSame(context.window, window)
+
+            client.retry()
+            assertEquals(client.state, ClientStates.TITLE)
+
+            session = createPlaySession()
+            client.connect({ session }, starter = {})
+            session.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            awaitFrames(context, 2)
+
+            val reason = ChatComponent.of("Kicked for testing")
+            session.events.fire(KickEvent(session, reason))
+            session.state = PlaySessionStates.KICKED
+            awaitState(client, ClientStates.DISCONNECTED)
+            assertNull(context.session)
+            awaitFrames(context, 2)
+            val kicked = screen<DisconnectedScreen>(guiRenderer)
+            assertNotNull(kicked)
+            assertEquals(kicked!!.reasonText.message, reason.message)
+            assertEquals(kicked.titleText.message, "Kicked from server")
+
+            client.backToTitle()
+            assertEquals(client.state, ClientStates.TITLE)
+            awaitFrames(context, 2)
+            assertTrue(screen<TitleScreen>(guiRenderer) != null)
+            assertSame(context.window, window)
+
+            session = createPlaySession()
+            client.connect({ session }, starter = {})
+            session.error = RuntimeException("boom")
+            session.state = PlaySessionStates.ERROR
+            awaitState(client, ClientStates.DISCONNECTED)
+            assertNull(context.session)
+            awaitFrames(context, 2)
+            val errored = screen<DisconnectedScreen>(guiRenderer)
+            assertNotNull(errored)
+            assertEquals(errored!!.reasonText.message, "boom")
+            assertEquals(errored.titleText.message, "Session errored!")
+
+            client.backToTitle()
+            awaitFrames(context, 2)
+            assertTrue(screen<TitleScreen>(guiRenderer) != null)
+            assertSame(context.window, window)
+        } finally {
+            client.stop()
+        }
+    }
+
+    private inline fun <reified T> screen(guiRenderer: GUIRenderer): T? {
+        return (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
+    }
+
+    private fun createPlaySession(): PlaySession {
+        val session = createSession()
+        session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
+        session.assets.load()
+        session::error.forceSet(DataObserver(null))
+        session.state = PlaySessionStates.LOADING
+        return session
+    }
+
+    private fun awaitFrames(context: RenderContext, frames: Int) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + frames) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun awaitState(client: Client, state: ClientStates) {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (client.state != state) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $state, got ${client.state}" }
+            Thread.sleep(20)
+        }
+    }
+}

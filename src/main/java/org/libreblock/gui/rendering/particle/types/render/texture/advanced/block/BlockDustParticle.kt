@@ -22,6 +22,7 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.asGray
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.particle.ParticleFactory
 import org.libreblock.gui.rendering.particle.types.render.texture.advanced.AdvancedTextureParticle
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
@@ -39,7 +40,7 @@ class BlockDustParticle(session: PlaySession, position: Vec3d, velocity: MVec3d,
         gravityStrength = 1.0f
         color = 0.6f.asGray().rgba()
 
-        session.rendering?.context?.tints?.getParticleTint(data.blockState, blockPosition)?.let {
+        Rendering.current?.tints?.getParticleTint(data.blockState, blockPosition)?.let {
             color = RGBAColor(color.redf * it.redf, color.greenf * it.greenf, color.bluef * it.bluef)
         }
         scale /= 2.0f

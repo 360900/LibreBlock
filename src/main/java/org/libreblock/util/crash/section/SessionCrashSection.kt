@@ -13,6 +13,7 @@
 
 package org.libreblock.util.crash.section
 
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -35,7 +36,7 @@ class SessionCrashSection(
             builder.appendProperty(intent, "Encrypted", connection.client?.encrypted)
         }
         builder.appendProperty(intent, "Was connected", entry.established)
-        builder.appendProperty(intent, "Rendering", entry.rendering != null)
+        builder.appendProperty(intent, "Rendering", Rendering.current?.session === entry)
         builder.appendProperty(intent, "Error", entry.error)
     }
 }

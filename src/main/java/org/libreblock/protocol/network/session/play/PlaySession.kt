@@ -21,7 +21,6 @@ import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalWorker
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.AbstractLatch.Companion.child
-import de.bixilon.kutil.latch.CallbackLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -45,8 +44,6 @@ import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.World
 import org.libreblock.gui.eros.dialog.ErosErrorReport.Companion.report
-import org.libreblock.gui.rendering.Rendering
-import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
 import org.libreblock.modding.event.events.session.play.PlaySessionCreateEvent
@@ -100,13 +97,14 @@ class PlaySession(
     lateinit var language: Translator
 
 
-    @Deprecated("will be removed once split into modules")
-    var rendering: Rendering? = null
-        private set
     val player: LocalPlayerEntity = unsafeNull()
     val camera = SessionCamera(this)
 
     var retry = true
+
+    @Volatile
+    var closed = false
+        private set
 
     var state by observed(PlaySessionStates.WAITING)
 
@@ -187,9 +185,17 @@ class PlaySession(
 
     fun connect(latch: AbstractLatch? = null) {
         check(!established) { "Session was already connected!" }
+        if (closed) {
+            latch?.dec()
+            return
+        }
         try {
             state = PlaySessionStates.WAITING_MODS
             DefaultModPhases.BOOT.await()
+            if (closed) {
+                establish(latch)
+                return
+            }
 
             state = PlaySessionStates.LOADING_ASSETS
             var error: Throwable? = null
@@ -217,6 +223,11 @@ class PlaySession(
             worker.work(latch)
             error?.let { throw it }
 
+            if (closed) {
+                establish(latch)
+                return
+            }
+
             state = PlaySessionStates.LOADING
 
             language = LanguageUtil.load(profiles.session.language ?: profiles.eros.general.language, version, assets)
@@ -228,12 +239,7 @@ class PlaySession(
 
             camera.init()
 
-
-            if (RenderingOptions.disabled) {
-                establish(latch)
-            } else {
-                establishRendering(latch)
-            }
+            establish(latch)
         } catch (exception: Throwable) {
             Log.log(LogMessageType.LOADING, level = LogLevels.FATAL) { exception }
             if (this::assets.isInitialized) {
@@ -246,23 +252,16 @@ class PlaySession(
 
     private fun establish(latch: AbstractLatch?) {
         latch?.dec() // remove initial value
+        if (closed) {
+            if (this::assets.isInitialized) assets.unload()
+            return
+        }
         state = PlaySessionStates.ESTABLISHING
         connection.connect(this)
     }
 
-    private fun establishRendering(latch: AbstractLatch?) {
-        val rendering = Rendering(this)
-        this.rendering = rendering
-        val renderLatch = CallbackLatch(1, latch)
-        rendering.start(renderLatch)
-        renderLatch.waitIfLess(2)
-        renderLatch += latch@{
-            if (renderLatch.count > 0) return@latch
-            establish(latch)
-        }
-    }
-
     override fun terminate() {
+        closed = true
         connection.disconnect()
         state = PlaySessionStates.DISCONNECTED
     }

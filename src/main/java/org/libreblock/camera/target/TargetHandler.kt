@@ -31,6 +31,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.ShapeRaycastHit
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.raycastDistance
@@ -46,8 +47,9 @@ class TargetHandler(
 
     fun update() {
         val entity = camera.entity
-        val position = if (camera.session.rendering == null) entity.physics.position + Vec3d(0.0f, entity.eyeHeight, 0.0f) else entity.renderInfo.eyePosition
-        val front = (if (entity is LocalPlayerEntity || camera.session.rendering == null) entity.physics.rotation else entity.renderInfo.rotation).front.let { Vec3d(it) }
+        val rendered = Rendering.current?.session === camera.session
+        val position = if (!rendered) entity.physics.position + Vec3d(0.0f, entity.eyeHeight, 0.0f) else entity.renderInfo.eyePosition
+        val front = (if (entity is LocalPlayerEntity || !rendered) entity.physics.rotation else entity.renderInfo.rotation).front.let { Vec3d(it) }
 
         val (target, fluid) = this.raycast(position, front)
         this.target = target

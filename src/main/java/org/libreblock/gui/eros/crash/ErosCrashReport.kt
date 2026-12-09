@@ -27,6 +27,7 @@ import org.libreblock.gui.eros.ErosOptions
 import org.libreblock.gui.eros.controller.JavaFXWindowController
 import org.libreblock.gui.eros.util.JavaFXInitializer
 import org.libreblock.gui.eros.util.JavaFXUtil
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.crash.CrashReportUtil
@@ -103,8 +104,8 @@ class ErosCrashReport : JavaFXWindowController() {
             catchAll {
                 for (session in PlaySession.ACTIVE_CONNECTIONS.toSynchronizedSet()) {
                     session.terminate()
-                    session?.rendering?.context?.window?.destroy()
                 }
+                Rendering.current?.window?.destroy()
             }
             catchAll {
                 for (window in Window.getWindows().toSynchronizedSet()) {

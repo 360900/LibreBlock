@@ -14,18 +14,19 @@
 package org.libreblock.terminal.commands.rendering
 
 import org.libreblock.commands.nodes.LiteralNode
+import org.libreblock.gui.rendering.Rendering
 
 object ReloadCommand : RenderingCommand {
     override var node = LiteralNode("reload", setOf("rl"))
         .addChild(LiteralNode("shaders", executor = {
-            val context = it.session.rendering?.context ?: throw IllegalStateException("Rendering is not loaded!")
+            val context = Rendering.current ?: throw IllegalStateException("Rendering is not loaded!")
             context.queue += {
                 context.system.shader.reload()
                 it.session.util.sendDebugMessage("Shaders reloaded!")
             }
         }))
         .addChild(LiteralNode("textures", executor = {
-            val context = it.session.rendering?.context ?: throw IllegalStateException("Rendering is not loaded!")
+            val context = Rendering.current ?: throw IllegalStateException("Rendering is not loaded!")
             context.queue += {
                 context.textures.reload()
                 it.session.util.sendDebugMessage("Textures reloaded!")

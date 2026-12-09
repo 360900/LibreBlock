@@ -18,9 +18,8 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.gui.RenderLoop
-import org.libreblock.gui.rendering.RenderLoader.awaitPlaying
 import org.libreblock.gui.rendering.RenderLoader.attachPlay
-import org.libreblock.gui.rendering.RenderLoader.load
+import org.libreblock.gui.rendering.RenderLoader.loadBase
 import org.libreblock.gui.rendering.RenderLoader.unloadPlay
 import org.libreblock.gui.rendering.RenderUtil.unload
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -36,11 +35,9 @@ import org.lwjgl.Version
 
 class Rendering(
     val environment: RenderEnvironment,
-    session: PlaySession? = null,
 ) {
-    private val sessionBound = session != null
-    val context: RenderContext = RenderContext(this, environment, session)
-    var audioPlayer: AudioPlayer? = session?.let { AudioPlayer(it, this) }
+    val context: RenderContext = RenderContext(this, environment)
+    var audioPlayer: AudioPlayer? = null
 
     var loop: RenderLoop? = null
         private set
@@ -51,8 +48,6 @@ class Rendering(
     private var playListeners: Set<EventListener> = emptySet()
     private var playBindings: Set<ResourceLocation> = emptySet()
     private var playShaders: Set<Shader> = emptySet()
-
-    constructor(session: PlaySession) : this(RenderEnvironment.from(session), session)
 
     fun start(latch: AbstractLatch, render: Boolean = true, audio: Boolean = true) {
         Log.log(LogMessageType.RENDERING, LogLevels.INFO) { "Hello LWJGL ${Version.getVersion()}!" }
@@ -116,16 +111,13 @@ class Rendering(
         try {
             Thread.currentThread().priority = Thread.MAX_PRIORITY
             contexts.set(context)
-            context.load(latch)
+            current = context
+            context.loadBase(latch)
             latch.dec()
-            val loop = RenderLoop(context, exitOnSessionEnd = sessionBound)
+            val loop = RenderLoop(context)
             this.loop = loop
-            if (context.session != null) {
-                context.awaitPlaying()
-            } else {
-                context.state = RenderingStates.RUNNING
-                context.window.visible = true
-            }
+            context.state = RenderingStates.RUNNING
+            context.window.visible = true
             started.dec()
             loop.startLoop()
         } catch (exception: Throwable) {
@@ -158,6 +150,7 @@ class Rendering(
 
             loop = null
             contexts.remove()
+            current = null
         }
     }
 
@@ -261,6 +254,10 @@ class Rendering(
 
     companion object {
         private val contexts = ThreadLocal<RenderContext>()
+
+        @Volatile
+        var current: RenderContext? = null
+            private set
 
         val currentContext: RenderContext? get() = contexts.get()
 

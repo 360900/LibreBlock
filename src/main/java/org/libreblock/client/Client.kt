@@ -13,28 +13,55 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
+import org.libreblock.modding.event.events.KickEvent
+import org.libreblock.modding.event.listener.CallbackEventListener
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 
 class Client(
     val profiles: SelectedProfiles = SelectedProfiles(),
     val environment: RenderEnvironment = ClientAssets.create(profiles),
-) {
+) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
+
     val rendering = Rendering(environment)
     val context get() = rendering.context
 
     lateinit var loop: RenderLoop
         private set
 
+    @Volatile
     var state: ClientStates = ClientStates.BOOTING
         private set
+
+    @Volatile
+    var session: PlaySession? = null
+        private set
+    @Volatile
+    private var retryAction: (() -> Unit)? = null
+    private var kickListener: CallbackEventListener<KickEvent>? = null
+    @Volatile
+    private var lastReason: ChatComponent? = null
+    @Volatile
+    private var lastTitle: ChatComponent? = null
 
     fun start(audio: Boolean = true) {
         state = ClientStates.BOOTING
@@ -44,8 +71,85 @@ class Client(
         openTitle()
     }
 
+    fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }) {
+        check(this.session == null) { "A session is already connecting" }
+        val retry = { connect(supplier, starter) }
+        val session = try {
+            supplier()
+        } catch (error: Throwable) {
+            fail(error, retry)
+            return
+        }
+        connect(session, retry, starter)
+    }
+
+    fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }) {
+        check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
+        check(this.session == null) { "A session is already connecting" }
+        this.session = session
+        retryAction = retry
+        lastReason = null
+        lastTitle = null
+        state = ClientStates.CONNECTING
+
+        session::state.observe(this, instant = true) { onSessionState(session, it) }
+        session::error.observe(this) { error ->
+            if (error == null) return@observe
+            lastReason = ChatComponent.of(error.message ?: error.toString())
+            lastTitle = ChatComponent.of("session.play.state.error".i18n())
+        }
+        kickListener = session.events.listen<KickEvent> { event ->
+            lastReason = event.reason
+            lastTitle = ChatComponent.of("session.kick.title".i18n())
+        }
+
+        context.queue += {
+            if (this.session === session && state == ClientStates.CONNECTING) {
+                gui()?.let { ConnectScreen.open(it, session) { cancel(session) } }
+            }
+        }
+
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+            try {
+                starter(session)
+            } catch (error: Throwable) {
+                if (session.error == null) session.error = error
+                disconnect(session)
+            }
+        }
+    }
+
+    private fun onSessionState(session: PlaySession, sessionState: PlaySessionStates) {
+        if (this.session !== session) return
+        when {
+            // never block the observer lock on the render thread
+            sessionState == PlaySessionStates.PLAYING -> DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { attach(session) }
+            sessionState.disconnected -> {
+                if (sessionState == PlaySessionStates.ERROR && session.error != null) {
+                    lastReason = ChatComponent.of(session.error!!.message ?: session.error.toString())
+                    lastTitle = ChatComponent.of("session.play.state.error".i18n())
+                }
+                DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { disconnect(session) }
+            }
+        }
+    }
+
+    private fun attach(session: PlaySession) {
+        if (this.session !== session) return
+        try {
+            enterPlay(session)
+        } catch (error: Throwable) {
+            lastReason = ChatComponent.of(error.message ?: error.toString())
+            lastTitle = ChatComponent.of("session.play.state.error".i18n())
+            disconnect(session)
+        }
+    }
+
+    @Synchronized
     fun enterPlay(session: PlaySession) {
+        if (context.session === session) return
         check(context.session == null) { "A session is already attached" }
+        this.session = session
         state = ClientStates.CONNECTING
         try {
             rendering.attachSession(session)
@@ -53,25 +157,101 @@ class Client(
             state = ClientStates.DISCONNECTED
             throw error
         }
-        rendering.runOnRenderThread { context.renderer[GUIRenderer]?.gui?.clear() }
+        rendering.runOnRenderThread { gui()?.gui?.clear() }
         state = ClientStates.PLAYING
     }
 
-    fun leavePlay() {
-        rendering.detachSession()
+    @Synchronized
+    private fun disconnect(session: PlaySession) {
+        if (this.session !== session) return
+        release(session)
+        session.terminate()
+        state = ClientStates.DISCONNECTED
+
+        val title = lastTitle ?: ChatComponent.of("disconnect.title".i18n())
+        val reason = lastReason ?: ChatComponent.of("disconnect.generic".i18n())
+        val retry = retryAction
+        context.queue += {
+            if (state == ClientStates.DISCONNECTED) {
+                gui()?.let { DisconnectedScreen.open(it, title, reason, retry, ::backToTitle) }
+            }
+        }
+    }
+
+    private fun fail(error: Throwable, retry: (() -> Unit)?) {
+        retryAction = retry
+        state = ClientStates.DISCONNECTED
+        val reason = ChatComponent.of(error.message ?: error.toString())
+        context.queue += {
+            gui()?.let { DisconnectedScreen.open(it, ChatComponent.of("disconnect.title".i18n()), reason, retry, ::backToTitle) }
+        }
+    }
+
+    private fun cancel(session: PlaySession) {
+        if (this.session !== session) return
+        release(session)
+        session.terminate()
         state = ClientStates.TITLE
+        retryAction = null
         openTitle()
     }
 
-    private fun openTitle() {
-        rendering.runOnRenderThread { context.renderer[GUIRenderer]?.gui?.open(TitleScreen) }
+    fun retry() {
+        if (session != null) return
+        retryAction?.invoke()
     }
 
-    fun stop() {
+    fun backToTitle() {
+        release(session)
+        state = ClientStates.TITLE
+        retryAction = null
+        openTitle()
+    }
+
+    fun leavePlay() {
+        val active = session
+        release(active)
+        active?.terminate()
+        backToTitle()
+    }
+
+    private fun openTitle() {
+        rendering.runOnRenderThread { gui()?.gui?.open(TitleScreen) }
+    }
+
+    private fun release(session: PlaySession?) {
+        if (session == null) return
+        kickListener?.let { session.events.unregister(it) }
+        kickListener = null
+        if (this.session === session) this.session = null
         if (context.session != null) {
             rendering.detachSession()
         }
+    }
+
+    fun stop() {
+        val active = session
+        release(active)
+        active?.terminate()
         state = ClientStates.QUITTING
         rendering.stop()
+        if (instance === this) instance = null
+    }
+
+    private fun gui(): GUIRenderer? = context.renderer[GUIRenderer]
+
+    companion object {
+        @Volatile
+        private var instance: Client? = null
+
+        fun obtain(profiles: SelectedProfiles = SelectedProfiles(), audio: Boolean = true): Client {
+            instance?.let { return it }
+            return synchronized(this) {
+                instance ?: Client(profiles).also {
+                    it.start(audio)
+                    instance = it
+                }
+            }
+        }
     }
 }

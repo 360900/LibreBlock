@@ -20,10 +20,14 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.shutdown.AbstractShutdownReason
 import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.string.WhitespaceUtil.removeWhitespaces
+import org.libreblock.client.Client
+import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.gui.eros.ErosOptions
+import org.libreblock.gui.rendering.RenderingOptions
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.logging.Log
@@ -61,17 +65,24 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Checking account $account..." }
         account.tryCheck(null)
 
-        val session = connect.create(version, account)
-
-        if (ErosOptions.disabled) {
-            session::state.observe(this) {
-                if (it.disconnected) {
-                    Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Disconnected from server, exiting..." }
-                    ShutdownManager.shutdown()
+        fun create(): PlaySession {
+            val session = connect.create(version, account)
+            if (RenderingOptions.disabled && ErosOptions.disabled) {
+                session::state.observe(this) {
+                    if (it.disconnected) {
+                        Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Disconnected from server, exiting..." }
+                        ShutdownManager.shutdown()
+                    }
                 }
+                session::error.observe(this) { ShutdownManager.shutdown(reason = AbstractShutdownReason.CRASH) }
             }
-            session::error.observe(this) { ShutdownManager.shutdown(reason = AbstractShutdownReason.CRASH) }
+            return session
         }
-        session.connect()
+
+        if (RenderingOptions.disabled) {
+            create().connect()
+            return
+        }
+        Client.obtain(SelectedProfiles()).connect(::create)
     }
 }

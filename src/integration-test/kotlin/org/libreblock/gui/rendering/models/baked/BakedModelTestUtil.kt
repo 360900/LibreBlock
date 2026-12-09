@@ -20,6 +20,7 @@ import org.libreblock.LibreBlock
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.TestAssetsManager.box
 import org.libreblock.data.direction.Directions
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
@@ -37,7 +38,7 @@ object BakedModelTestUtil {
     private val texture = LibreBlock::class.java.getResourceAsStream("/assets/libreblock/textures/debug.png")!!.readAll()
     private val session by lazy { createSession() }
     private val rendering by lazy {
-        val rendering = Rendering(session)
+        val rendering = Rendering(RenderEnvironment.from(session))
         rendering.context.textures::debugTexture.forceSet(Texture(MemoryLoader { RGBA8Buffer(Vec2i(0, 0)) }))
         return@lazy rendering
     }

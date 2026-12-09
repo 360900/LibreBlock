@@ -15,12 +15,15 @@ package org.libreblock.terminal.commands
 
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.client.Client
 import org.libreblock.commands.nodes.ArgumentNode
 import org.libreblock.commands.nodes.LiteralNode
 import org.libreblock.commands.parser.brigadier.string.StringParser
 import org.libreblock.commands.stack.print.PrintTarget
+import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.accounts.Account
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -53,7 +56,11 @@ object ConnectCommand : Command {
     private fun connect(print: PrintTarget, address: ServerAddress, version: Version, account: Account) {
         print.print("Connecting to $address")
 
-        val session = PlaySession(NetworkConnection(address, true), account, version) // TODO: native network
-        session.connect()
+        val create = { PlaySession(NetworkConnection(address, true), account, version) } // TODO: native network
+        if (RenderingOptions.disabled) {
+            create().connect()
+        } else {
+            Client.obtain(SelectedProfiles()).connect(create)
+        }
     }
 }

@@ -28,14 +28,12 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
-import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.util.Stopwatch
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import kotlin.time.measureTime
 
 object RenderLoader {
 
@@ -44,15 +42,6 @@ object RenderLoader {
             throw IllegalStateException("Thread is already set!")
         }
         this::thread.forceSet(Thread.currentThread())
-    }
-
-    fun RenderContext.load(latch: AbstractLatch) {
-        val renderLatch = ParentLatch(1, latch)
-        initBase(renderLatch)
-        if (session != null) {
-            loadPlay(renderLatch)
-        }
-        finish(renderLatch)
     }
 
     fun RenderContext.loadBase(latch: AbstractLatch) {
@@ -201,10 +190,6 @@ object RenderLoader {
         input.init()
         DefaultKeyBindings.register(this)
         DebugKeyBindings.register(this)
-        if (session != null) {
-            input.initPlay()
-            DebugKeyBindings.registerPlay(this)
-        }
         window::size.observeRendering(this, true) { system.viewport = it }
 
         this::state.observe(this) {
@@ -217,24 +202,5 @@ object RenderLoader {
         latch.await()
 
         Log.log(LogMessageType.RENDERING) { "Rendering is fully prepared" }
-    }
-
-    fun RenderContext.awaitPlaying() {
-        state = RenderingStates.AWAITING
-
-        val latch = SimpleLatch(1)
-
-        requireSession()::state.observe(this, instant = true) {
-            if (it == PlaySessionStates.PLAYING && latch.count > 0) {
-                latch.dec()
-            }
-        }
-
-        val time = measureTime {
-            latch.await()
-            state = RenderingStates.RUNNING
-            window.visible = true
-        }
-        Log.log(LogMessageType.RENDERING) { "Showing window after ${time.format()}" }
     }
 }

@@ -34,13 +34,14 @@ class RenderTestLoader {
         session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
         session.assets.load(latch)
         session::error.forceSet(DataObserver(null))
-        RenderTestUtil.rendering = Rendering(session)
+        RenderTestUtil.rendering = Rendering(RenderEnvironment.from(session))
         RenderTestUtil.rendering.start(latch, audio = false)
         latch.dec()
         while (latch.count > 0) {
             sleep(10.milliseconds)
             session.error?.let { throw it }
         }
+        RenderTestUtil.rendering.attachSession(session)
         val context = RenderTestUtil.rendering.context
         assertTrue(context.window is DummyWindow)
         assertTrue(context.system is DummyRenderSystem)

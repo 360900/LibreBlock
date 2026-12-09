@@ -19,6 +19,7 @@ import de.bixilon.kutil.concurrent.pool.DefaultThreadPool.async
 import de.bixilon.kutil.latch.CallbackLatch
 import de.bixilon.kutil.primitive.IntUtil.thousands
 import de.bixilon.kutil.unit.UnitFormatter.format
+import org.libreblock.client.Client
 import org.libreblock.client.server.ServerCard
 import org.libreblock.client.server.ServerFilter
 import org.libreblock.client.server.ServerListService
@@ -45,6 +46,7 @@ import org.libreblock.gui.eros.main.play.server.card.ServerCardController
 import org.libreblock.gui.eros.modding.invoker.JavaFXEventListener
 import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.eros.util.JavaFXUtil.ctext
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -205,7 +207,11 @@ class ServerListController : EmbeddedJavaFXController<Pane>(), Refreshable {
             }
 
 
-            session.connect(latch)
+            if (RenderingOptions.disabled) {
+                session.connect(latch)
+            } else {
+                Client.obtain(profiles).connect(session, retry = { connect(serverCard) }) { it.connect(latch) }
+            }
         }
     }
 
