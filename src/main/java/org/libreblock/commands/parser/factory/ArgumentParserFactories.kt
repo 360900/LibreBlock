@@ -40,7 +40,9 @@ import org.libreblock.commands.parser.minecraft.target.TargetParser
 import org.libreblock.commands.parser.minecraft.time.TimeParser
 import org.libreblock.commands.parser.minecraft.uuid.UUIDParser
 import org.libreblock.commands.parser.libreblock.dummy.DummyParser
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.factory.DefaultFactory
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object ArgumentParserFactories : DefaultFactory<ArgumentParserFactory<*>>(
     BooleanParser,
@@ -108,4 +110,28 @@ object ArgumentParserFactories : DefaultFactory<ArgumentParserFactory<*>>(
     minecraft:nbt_tag
     minecraft:nbt_compound_tag
      */
-)
+) {
+    init {
+        add(minecraft("integer"), IntParser)
+        add(minecraft("float"), FloatParser)
+        add(minecraft("double"), DoubleParser)
+        add(minecraft("long"), LongParser)
+        add(minecraft("bool"), BooleanParser)
+        add(minecraft("greedy_string"), object : ArgumentParserFactory<StringParser> {
+            override val identifier = minecraft("greedy_string")
+            override fun read(buffer: PlayInByteBuffer) = StringParser(StringParser.StringModes.GREEDY)
+        })
+
+        add(minecraft("block_predicate"), DummyParser)
+        add(minecraft("column_pos"), DummyParser)
+        add(minecraft("dialog"), DummyParser)
+        add(minecraft("dimension"), DummyParser)
+        add(minecraft("entity_anchor"), DummyParser)
+        add(minecraft("feature"), DummyParser)
+        add(minecraft("game_profile"), DummyParser)
+        add(minecraft("heightmap"), DummyParser)
+        add(minecraft("nbt_path"), DummyParser)
+        add(minecraft("objective"), DummyParser)
+        add(minecraft("swizzle"), DummyParser)
+    }
+}

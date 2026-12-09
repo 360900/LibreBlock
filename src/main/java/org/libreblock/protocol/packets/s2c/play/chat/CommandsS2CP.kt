@@ -22,18 +22,25 @@ import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.commands.nodes.builder.ArgumentNodes
 import org.libreblock.commands.nodes.builder.CommandNodeBuilder
 import org.libreblock.commands.parser.factory.ArgumentParserFactories
-import org.libreblock.commands.parser.libreblock.dummy.DummyParser
-import org.libreblock.commands.suggestion.factory.SuggestionFactories
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.*
 
 class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val nodes = buffer.readArray { buffer.readCommandNode() }.build()
-    val rootNode = buffer.readVarInt().let { if (nodes.isEmpty()) null else nodes[it] }.nullCast<SessionNode?>()
+    val nodes = try {
+        buffer.readArray { buffer.readCommandNode() }.build()
+    } catch (error: UnsupportedCommandData) {
+        if (unsupported.add(error.reason)) {
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unsupported command data (${error.reason}), skipping command tree" }
+        }
+        buffer.offset = buffer.data.offset + buffer.size
+        emptyArray()
+    }
+    val rootNode = if (nodes.isEmpty()) null else buffer.readVarInt().let { nodes.getOrNull(it) }.nullCast<SessionNode?>()
 
 
     override fun handle(session: PlaySession) {
@@ -65,7 +72,7 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     fun PlayInByteBuffer.readCommandNode(): CommandNodeBuilder {
         val builder = CommandNodeBuilder()
         val flags = readUnsignedByte()
-        val type = ArgumentNodes.VALUES[flags and 0x03]
+        val type = ArgumentNodes.VALUES.getOrNull(flags and 0x03) ?: throw UnsupportedCommandData("node type ${flags and 0x03}")
         builder.type = type
         builder.children = readVarIntArray()
         builder.redirectNode = if (flags.isBitMask(0x08)) readVarInt() else null
@@ -75,22 +82,10 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
         if (type == ArgumentNodes.ARGUMENT) {
             val parserName = session.registries.argumentType[readVarInt()]
-            val parser = ArgumentParserFactories[parserName]
-            if (parser == null) {
-                Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Can not find parser: $parserName" }
-                builder.parser = DummyParser
-            } else {
-                builder.parser = parser.read(this)
-            }
+            builder.parser = ArgumentParserFactories[parserName]?.read(this) ?: throw UnsupportedCommandData(parserName.toString())
 
             if (flags.isBitMask(0x10)) {
-                val suggestionName = readResourceLocation()
-                val suggestionType = SuggestionFactories[suggestionName]
-                if (suggestionType == null) {
-                    Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Can not find suggestion type: $suggestionName" }
-                } else {
-                    builder.suggestionType = suggestionType.build(this.session, this)
-                }
+                readVarInt() // 26.4: suggestion type is an id, not an identifier
             }
         }
 
@@ -99,5 +94,11 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Commands (nodes=$nodes, rootNode=$rootNode)" }
+    }
+
+    private class UnsupportedCommandData(val reason: String) : Exception(reason)
+
+    companion object {
+        private val unsupported = Collections.synchronizedSet(HashSet<String>())
     }
 }

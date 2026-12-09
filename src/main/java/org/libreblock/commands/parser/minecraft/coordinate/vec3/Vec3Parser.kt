@@ -28,5 +28,8 @@ object Vec3Parser : ArgumentParser<Vec3Coordinate>, ArgumentParserFactory<Vec3Pa
         return Vec3Coordinate(reader.readCoordinate(), reader.readCoordinate(), reader.readCoordinate())
     }
 
-    override fun read(buffer: PlayInByteBuffer) = this
+    override fun read(buffer: PlayInByteBuffer): Vec3Parser {
+        buffer.readBoolean() // 26.4: center flag
+        return this
+    }
 }

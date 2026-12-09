@@ -31,7 +31,7 @@ class IntRangeParser(
     }
 
     companion object : ArgumentParserFactory<IntRangeParser> {
-        override val identifier = minecraft("float_range")
+        override val identifier = minecraft("int_range")
 
         override fun read(buffer: PlayInByteBuffer) = IntRangeParser()
 
