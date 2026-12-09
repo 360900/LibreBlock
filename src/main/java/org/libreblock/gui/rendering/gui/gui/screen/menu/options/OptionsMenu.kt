@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.profile.ProfilesScreen
 
 class OptionsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val renderingProfile = guiRenderer.context.profile
@@ -55,6 +56,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH)
         )
 
         this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
+        this += ButtonElement(guiRenderer, "profiles.title".i18n()) { ProfilesScreen.open(guiRenderer) }
         this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
     }
 

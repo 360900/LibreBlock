@@ -204,6 +204,23 @@ libreblock:profiles.profile.disk_path=Disk path
 libreblock:profiles.profile.list.button.edit=Edit
 libreblock:profiles.profile.list.button.set_primary=Set primary
 libreblock:profiles.profile.list.button.create=Create profile
+libreblock:profiles.profile.list.button.settings=Settings...
+libreblock:profiles.profile.delete.title=Delete profile?
+
+libreblock:profiles.title=Profiles
+libreblock:profiles.manager.account=Accounts
+libreblock:profiles.manager.audio=Audio
+libreblock:profiles.manager.block=Blocks
+libreblock:profiles.manager.controls=Controls
+libreblock:profiles.manager.entity=Entities
+libreblock:profiles.manager.eros=General
+libreblock:profiles.manager.gui=GUI
+libreblock:profiles.manager.other=Other
+libreblock:profiles.manager.particle=Particles
+libreblock:profiles.manager.rendering=Rendering
+libreblock:profiles.manager.resources=Resources
+libreblock:profiles.manager.session=Session
+libreblock:profiles.manager.singleplayer=Singleplayer
 
 
 # In-game

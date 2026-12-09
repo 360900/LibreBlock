@@ -49,10 +49,13 @@ abstract class Menu(
     override fun forceSilentApply() {
         val elementWidth = maxOf(minOf(preferredElementWidth, size.x - 2 * BUTTON_Y_MARGIN), 0.0f)
         var maxElementWidth = elementWidth
-        val lists = elements.filterIsInstance<ScrollListElement>()
-        if (lists.isNotEmpty()) {
+        val listRows = rows.filter { row -> row.any { it is ScrollListElement } }
+        if (listRows.isNotEmpty()) {
             val fixed = rows.filter { row -> row.none { it is ScrollListElement } }.sumOf { it.height.toDouble() }.toFloat() + (rows.size - 1) * BUTTON_Y_MARGIN + 2 * SCREEN_MARGIN
-            for (list in lists) list.fit((size.y - fixed) / lists.size)
+            val height = (size.y - fixed) / listRows.size
+            for (row in listRows) {
+                for (list in row.filterIsInstance<ScrollListElement>()) list.fit(height)
+            }
         }
 
         var totalHeight = 0.0f

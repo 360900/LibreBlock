@@ -47,7 +47,7 @@ class RenderContext(
     var environment: RenderEnvironment
         get() = _environment ?: RenderEnvironment.from(requireSession()).also { _environment = it }
         set(value) { _environment = value }
-    val profile = this.environment.profiles.rendering
+    var profile = this.environment.profiles.rendering
 
     fun requireSession(): PlaySession = session ?: throw IllegalStateException("No play session is attached to this render context")
 

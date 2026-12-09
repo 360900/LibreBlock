@@ -20,7 +20,7 @@ import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 
 data class RenderEnvironment(
-    val profiles: SelectedProfiles,
+    var profiles: SelectedProfiles,
     val assets: SessionAssetsManager,
     val account: Account?,
     val events: EventMaster,
