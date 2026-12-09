@@ -35,6 +35,7 @@ INSTRUCTIONS = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
 MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar",
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
+EX_TEMPFAIL = 75  # usage limit reached
 MODELS = {"dirty": "claude-opus-5-5", "review": "claude-opus-5-5"}  # spec accuracy bounds everything built on it
 # dirty-room roles run on Claude Code: no user memory or instructions, file tools and the spec check only, confined and offline
 CLAUDE_SETTINGS = {
@@ -139,8 +140,12 @@ def agent(role: str, name: str, brief: Path):
     # transcripts name the game's code: logged inside, only changed draft ids come out
     before = {path: path.stat().st_mtime for path in (DIRTY / "drafts").rglob("*.md")}
     (DIRTY / "logs").mkdir(exist_ok=True)
-    with open(DIRTY / "logs" / f"{role}-{name}.log", "w") as log:
-        code = subprocess.run(command, cwd=DIRTY, env=environment, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode
+    log = DIRTY / "logs" / f"{role}-{name}.log"
+    with open(log, "w") as output:
+        code = subprocess.run(command, cwd=DIRTY, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT).returncode
+    if limit := re.search(r"hit your [^\n]*limit[^\n]*", log.read_text(errors="replace")):  # nothing was done: callers wait and retry
+        print(limit.group(0), file=sys.stderr)
+        sys.exit(EX_TEMPFAIL)
     for path in sorted((DIRTY / "drafts").rglob("*.md")):
         if before.get(path) != path.stat().st_mtime:
             print(path.relative_to(DIRTY / "drafts").with_suffix(""))
