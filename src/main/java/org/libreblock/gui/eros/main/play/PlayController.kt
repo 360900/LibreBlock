@@ -13,12 +13,13 @@
 
 package org.libreblock.gui.eros.main.play
 
+import org.libreblock.client.server.ServerType
+import org.libreblock.client.server.ServerTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.eros.controller.EmbeddedJavaFXController
 import org.libreblock.gui.eros.main.play.server.Refreshable
 import org.libreblock.gui.eros.main.play.server.ServerListController
 import org.libreblock.gui.eros.main.play.server.type.ServerTypeCardController
-import org.libreblock.gui.eros.main.play.server.type.types.ServerType
 import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.eros.util.JavaFXUtil.clickable
 import org.libreblock.gui.eros.util.JavaFXUtil.text
@@ -44,12 +45,7 @@ class PlayController : EmbeddedJavaFXController<Pane>(), Refreshable {
 
     override fun init() {
         playTypeListViewFX.setCellFactory { ServerTypeCardController.build() }
-        for (type in ServerType.TYPES) { // ToDo: Listen for changes
-            if (type.hidden) {
-                continue
-            }
-            playTypeListViewFX.items += type
-        }
+        playTypeListViewFX.items += ServerType.visible(ServerTypes.TYPES)
         // ToDo
         check(playTypeListViewFX.items.size > 0)
 

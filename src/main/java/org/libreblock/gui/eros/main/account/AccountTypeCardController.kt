@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.eros.main.account
 
+import org.libreblock.client.account.AccountService
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -48,15 +49,8 @@ class AccountTypeCardController : AbstractCardController<ErosAccountType<*>>() {
     }
 
     private fun recalculate(type: ErosAccountType<*>) {
-        var count = 0
         val profile = ErosProfileManager.selected.general.accountProfile
-        for (account in profile.entries.values) {
-            if (account.type != type.identifier) {
-                continue
-            }
-            count++
-        }
-        textFX.text = "$count accounts" // ToDo: Update on the fly
+        textFX.text = "${AccountService.count(profile, type.identifier)} accounts" // ToDo: Update on the fly
     }
 
 

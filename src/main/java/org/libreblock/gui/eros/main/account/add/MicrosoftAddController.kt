@@ -14,6 +14,7 @@
 package org.libreblock.gui.eros.main.account.add
 
 import de.bixilon.kutil.latch.CallbackLatch
+import org.libreblock.client.account.AccountService
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
 import org.libreblock.data.language.IntegratedLanguage
@@ -78,11 +79,7 @@ class MicrosoftAddController(
 
         try {
             val account = MicrosoftOAuthUtils.loginToMicrosoftAccount(response, latch)
-            account.storage = profile.storage
-            profile.entries[account.id] = account
-            if (this.account == null) {
-                profile.selected = account
-            }
+            AccountService.add(profile, account, select = this.account == null)
             latch.dec()
             JavaFXUtil.runLater {
                 checkingDialog.close()

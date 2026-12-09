@@ -13,17 +13,20 @@
 
 package org.libreblock.gui.eros.main.account
 
+import org.libreblock.client.account.AccountType
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.language.translate.Translatable
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.kordamp.ikonli.Ikon
 
-data class ErosAccountType<T : Account>(
-    override val identifier: ResourceLocation,
-    override val translationKey: ResourceLocation? = null,
-    val icon: Ikon,
-    val additionalDetails: List<Pair<ResourceLocation, (account: T) -> Any?>> = emptyList(),
+class ErosAccountType<T : Account>(
+    val type: AccountType<T>,
     val addHandler: ((accountController: AccountController) -> Unit)? = null,
     val refreshHandler: ((accountController: AccountController, account: T) -> Unit)? = null,
-) : Identified, Translatable
+) : Identified, Translatable {
+    override val identifier: ResourceLocation get() = type.identifier
+    override val translationKey: ResourceLocation? get() = type.translationKey
+    val icon: Ikon get() = type.icon
+    val additionalDetails: List<Pair<ResourceLocation, (account: T) -> Any?>> get() = type.additionalDetails
+}

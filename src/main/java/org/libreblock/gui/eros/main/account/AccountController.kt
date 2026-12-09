@@ -20,11 +20,11 @@ import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.CallbackLatch
 import de.bixilon.kutil.observer.map.MapChange.Companion.values
+import org.libreblock.client.account.AccountService
+import org.libreblock.client.account.AccountTypes
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountStates
-import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
-import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -47,8 +47,6 @@ import javafx.geometry.Insets
 import javafx.scene.control.Button
 import javafx.scene.control.ListView
 import javafx.scene.layout.*
-import org.kordamp.ikonli.fontawesome5.FontAwesomeBrands
-import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
 class AccountController : EmbeddedJavaFXController<Pane>() {
     @FXML private lateinit var accountTypeListViewFX: ListView<ErosAccountType<*>>
@@ -89,10 +87,7 @@ class AccountController : EmbeddedJavaFXController<Pane>() {
         val selected = accountListViewFX.selectionModel.selectedItem
         accountListViewFX.items.clear()
         val profile = ErosProfileManager.selected.general.accountProfile
-        for (account in profile.entries.values) {
-            if (account.type != type.identifier) {
-                continue
-            }
+        for (account in AccountService.accounts(profile, type.identifier)) {
             accountListViewFX.items += account
         }
         profile::entries.observeMapFX(this) {
@@ -123,7 +118,7 @@ class AccountController : EmbeddedJavaFXController<Pane>() {
             }
 
             if (select) {
-                profile.selected = account
+                AccountService.select(profile, account)
             }
             return
         }
@@ -137,10 +132,7 @@ class AccountController : EmbeddedJavaFXController<Pane>() {
         DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
             latch.dec()
             try {
-                account.tryCheck(latch) // ToDo: Show error
-                if (select) {
-                    profile.selected = account
-                }
+                AccountService.check(account, profile, select, latch) // ToDo: Show error
                 if (account.state == AccountStates.WORKING) {
                     Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Account is working: $account" }
                 }
@@ -202,10 +194,7 @@ class AccountController : EmbeddedJavaFXController<Pane>() {
             it.add(Button("Delete").apply {
                 setOnAction {
                     ConfirmationDialog(onConfirm = {
-                        if (profile.selected == account) {
-                            profile.selected = null
-                        }
-                        profile.entries -= account.id
+                        AccountService.remove(profile, account)
                         JavaFXUtil.runLater { refreshList() }
                     }).show()
                 }
@@ -255,20 +244,13 @@ class AccountController : EmbeddedJavaFXController<Pane>() {
         )
 
         val ACCOUNT_TYPES = listOf(
-            ErosAccountType<MicrosoftAccount>(
-                identifier = MicrosoftAccount.identifier,
-                translationKey = libreblock("main.account.type.microsoft"),
-                additionalDetails = listOf(
-                    libreblock("main.account.account_info.uuid") to { it.uuid },
-                ),
-                icon = FontAwesomeBrands.MICROSOFT,
+            ErosAccountType(
+                type = AccountTypes.MICROSOFT,
                 addHandler = { MicrosoftAddController(it).request() },
                 refreshHandler = { controller, account -> MicrosoftAddController(controller, account).request() }
             ),
-            ErosAccountType<OfflineAccount>(
-                identifier = OfflineAccount.identifier,
-                translationKey = libreblock("main.account.type.offline"),
-                icon = FontAwesomeSolid.MAP,
+            ErosAccountType(
+                type = AccountTypes.OFFLINE,
                 addHandler = { OfflineAddController(it).show() },
             ),
         )

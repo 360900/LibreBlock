@@ -16,14 +16,15 @@ package org.libreblock.gui.eros.main.play.server.card
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.primitive.IntUtil.thousands
 import de.bixilon.kutil.unit.UnitFormatter.format
+import org.libreblock.client.server.FaviconManager.favicon
+import org.libreblock.client.server.FaviconManager.saveFavicon
+import org.libreblock.client.server.ServerCard
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.eros.card.AbstractCardController
 import org.libreblock.gui.eros.card.CardFactory
 import org.libreblock.gui.eros.main.play.server.ServerListController
-import org.libreblock.gui.eros.main.play.server.card.FaviconManager.favicon
-import org.libreblock.gui.eros.main.play.server.card.FaviconManager.saveFavicon
 import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.eros.util.JavaFXUtil.ctext
 import org.libreblock.gui.eros.util.JavaFXUtil.text
@@ -75,7 +76,7 @@ class ServerCardController : AbstractCardController<ServerCard>() {
 
         item.ping()
 
-        item.server.favicon?.let { faviconFX.image = it }
+        item.server.favicon?.let { faviconFX.image = Image(ByteArrayInputStream(it)) }
 
         val ping = item.ping
 

@@ -25,7 +25,7 @@ import org.libreblock.data.registries.fallback.FallbackRegistries
 import org.libreblock.data.registries.fallback.tags.FallbackTags
 import org.libreblock.datafixer.DataFixer
 import org.libreblock.modding.loader.phase.DefaultModPhases
-import org.libreblock.protocol.protocol.LANServerListener
+import org.libreblock.client.server.LANServerListener
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.updater.UpdateKey

@@ -13,11 +13,11 @@
 
 package org.libreblock.gui.eros.main.play.server.type
 
+import org.libreblock.client.server.ServerType
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.eros.card.AbstractCardController
 import org.libreblock.gui.eros.card.CardFactory
-import org.libreblock.gui.eros.main.play.server.type.types.ServerType
 import org.libreblock.gui.eros.util.JavaFXUtil.text
 import org.libreblock.util.delegate.JavaFXDelegate.observeListFX
 import javafx.fxml.FXML

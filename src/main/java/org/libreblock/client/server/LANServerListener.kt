@@ -10,7 +10,7 @@
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
-package org.libreblock.protocol.protocol
+package org.libreblock.client.server
 
 import de.bixilon.kutil.collections.map.bi.MutableBiMap
 import de.bixilon.kutil.latch.AbstractLatch
@@ -22,7 +22,6 @@ import org.libreblock.config.profile.profiles.eros.server.entries.LANServer
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.gui.eros.main.play.server.type.types.LANServerType
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -88,7 +87,7 @@ object LANServerListener {
                             // This guy sent us already a server, maybe just the regular 1.5 second interval, a duplicate or a DOS attack...We don't care
                             continue
                         }
-                        val server = getServerByBroadcast(sender, broadcast)
+                        val server = getServerByBroadcast(sender.hostAddress, broadcast)
                         if (SERVERS.containsValue(server)) {
                             continue
                         }
@@ -117,7 +116,7 @@ object LANServerListener {
         this.listeningThread = thread
     }
 
-    private fun getServerByBroadcast(address: InetAddress, broadcast: String): AbstractServer {
+    fun getServerByBroadcast(hostAddress: String, broadcast: String): AbstractServer {
         // example: [MOTD]Bixilon - New World[/MOTD][AD]41127[/AD]
         for (mustContain in BROADCAST_MUST_CONTAIN) {
             require(broadcast.contains(mustContain)) { "Broadcast is invalid!" }
@@ -130,7 +129,7 @@ object LANServerListener {
         val port = rawAddress.toInt()
         check(port in 1024 until 65535) { "Invalid port: $port" }
         val motd = broadcast.getBetween(MOTD_START_STRING, MOTD_END_STRING)
-        return LANServer(address = address.hostAddress + ":" + rawAddress, name = BaseComponent("LAN: #${SERVERS.size}: ", ChatComponent.of(motd)))
+        return LANServer(address = "$hostAddress:$rawAddress", name = BaseComponent("LAN: #${SERVERS.size}: ", ChatComponent.of(motd)))
     }
 
 

@@ -11,7 +11,7 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.eros.main.play.server.card
+package org.libreblock.client.server
 
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
@@ -43,6 +43,10 @@ class ServerCard(
         pinged = true
     }
 
+    fun refresh() {
+        ping.terminate()
+        ping.ping()
+    }
 
     fun canConnect(account: Account?): ConnectError? {
         if (account == null) return ConnectError.NO_ACCOUNT
@@ -51,6 +55,10 @@ class ServerCard(
             return ConnectError.UNKNOWN_VERSION
         }
         return null
+    }
+
+    fun hide(filter: ServerFilter): Boolean {
+        return filter.hides(ping.error != null, ping.status?.usedSlots, ping.status?.slots)
     }
 
 

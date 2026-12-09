@@ -11,7 +11,7 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.eros.main.play.server.type.types
+package org.libreblock.client.server
 
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
@@ -25,8 +25,6 @@ import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
 import org.libreblock.config.profile.profiles.eros.server.entries.ErosServer
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.text.ChatComponent
-import org.libreblock.gui.eros.main.play.server.card.ServerCard
 import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.versions.Version
 import org.kordamp.ikonli.Ikon
@@ -61,19 +59,16 @@ object CustomServerType : ServerType {
             if (ping.state != StatusSessionStates.PING_DONE && ping.state != StatusSessionStates.ERROR) {
                 continue
             }
-            DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
-                ping.terminate()
-                ping.ping()
-            }
+            DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { serverCard.refresh() }
         }
     }
 
     override fun remove(server: AbstractServer) {
-        profile?.server?.entries?.remove(server)
+        profile?.let { ServerListService.remove(it, server) }
     }
 
     override fun add(name: String, address: String, forcedVersion: Version?, profiles: Map<ResourceLocation, String>, queryVersion: Boolean) {
         val profile = this.profile ?: return
-        profile.server.entries += ErosServer(profile = profile, name = ChatComponent.of(name), address = address, forcedVersion = forcedVersion, profiles = profiles.toMutableMap(), queryVersion = queryVersion)
+        ServerListService.add(profile, name, address, forcedVersion, profiles, queryVersion)
     }
 }

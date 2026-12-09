@@ -11,7 +11,7 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.eros.main.play.server.type.types
+package org.libreblock.client.server
 
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedListOf
 import de.bixilon.kutil.exception.Broken
@@ -19,8 +19,6 @@ import de.bixilon.kutil.observer.list.ListObserver.Companion.observedList
 import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.eros.main.play.server.card.ServerCard
-import org.libreblock.protocol.protocol.LANServerListener
 import org.libreblock.protocol.versions.Version
 import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid

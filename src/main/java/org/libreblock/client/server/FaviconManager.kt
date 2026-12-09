@@ -11,27 +11,28 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.eros.main.play.server.card
+package org.libreblock.client.server
 
+import com.github.luben.zstd.ZstdInputStream
 import com.github.luben.zstd.ZstdOutputStream
 import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.file.FileUtil.mkdirParent
 import de.bixilon.kutil.hash.HashUtil.sha256
 import org.libreblock.assets.util.FileAssetsTypes
-import org.libreblock.assets.util.FileUtil
-import org.libreblock.assets.util.FileUtil.readImage
 import org.libreblock.assets.util.PathUtil
 import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
-import javafx.scene.image.Image
+import java.io.BufferedInputStream
+import java.io.FileInputStream
 import java.io.FileOutputStream
 
 object FaviconManager {
 
-    val AbstractServer.favicon: Image?
+    val AbstractServer.favicon: ByteArray?
         get() {
             val hash = this.faviconHash ?: return null
             try {
-                return FileUtil.readFile(PathUtil.getAssetsPath(hash = hash, type = FileAssetsTypes.FAVICON)).readImage()
+                val file = PathUtil.getAssetsPath(hash = hash, type = FileAssetsTypes.FAVICON).toFile()
+                return ZstdInputStream(BufferedInputStream(FileInputStream(file))).use { it.readBytes() }
             } catch (exception: Throwable) {
                 this.faviconHash = null
             }

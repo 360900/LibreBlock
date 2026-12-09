@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.eros.main.account.add
 
+import org.libreblock.client.account.AccountService
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -82,8 +83,7 @@ class OfflineAddController(
         }
         val profile = accountProfile
         val account = OfflineAccount(usernameFX.text, profile.storage)
-        profile.entries[account.id] = account
-        profile.selected = account
+        AccountService.add(profile, account)
 
         accountController.refreshList()
         close()

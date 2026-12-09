@@ -19,6 +19,10 @@ import de.bixilon.kutil.concurrent.pool.DefaultThreadPool.async
 import de.bixilon.kutil.latch.CallbackLatch
 import de.bixilon.kutil.primitive.IntUtil.thousands
 import de.bixilon.kutil.unit.UnitFormatter.format
+import org.libreblock.client.server.ServerCard
+import org.libreblock.client.server.ServerFilter
+import org.libreblock.client.server.ServerListService
+import org.libreblock.client.server.ServerType
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.manager.ProfileManagers
@@ -27,7 +31,6 @@ import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
 import org.libreblock.config.profile.profiles.eros.server.entries.ErosServer
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TranslatableComponents
 import org.libreblock.gui.eros.Eros
 import org.libreblock.gui.eros.controller.EmbeddedJavaFXController
@@ -38,10 +41,7 @@ import org.libreblock.gui.eros.dialog.session.LoadingDialog
 import org.libreblock.gui.eros.dialog.session.VerifyAssetsDialog
 import org.libreblock.gui.eros.dialog.simple.ConfirmationDialog
 import org.libreblock.gui.eros.main.InfoPane
-import org.libreblock.gui.eros.main.play.server.card.FaviconManager.saveFavicon
-import org.libreblock.gui.eros.main.play.server.card.ServerCard
 import org.libreblock.gui.eros.main.play.server.card.ServerCardController
-import org.libreblock.gui.eros.main.play.server.type.types.ServerType
 import org.libreblock.gui.eros.modding.invoker.JavaFXEventListener
 import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.eros.util.JavaFXUtil.ctext
@@ -50,7 +50,6 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
-import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.util.DNSUtil
 import org.libreblock.util.delegate.JavaFXDelegate.observeFX
@@ -75,6 +74,8 @@ class ServerListController : EmbeddedJavaFXController<Pane>(), Refreshable {
     @FXML private lateinit var serverInfoFX: InfoPane<ServerCard>
 
     private val toRemove: MutableSet<ServerCard> = mutableSetOf() // workaround for crash when calling onPingUpdate in the event listener from onPingUpdate
+    private val filter: ServerFilter
+        get() = ServerFilter(hideOfflineFX.isSelected, hideFullFX.isSelected, hideEmptyFX.isSelected)
 
     var serverType: ServerType? = null
         set(value) {
@@ -255,7 +256,7 @@ class ServerListController : EmbeddedJavaFXController<Pane>(), Refreshable {
         val wasSelected = serverListViewFX.selectionModel.selectedItem === card
         // Platform.runLater {serverListViewFX.items.remove(card)}
 
-        if (card.ping.hide) {
+        if (card.hide(filter)) {
             return
         }
 
@@ -303,25 +304,7 @@ class ServerListController : EmbeddedJavaFXController<Pane>(), Refreshable {
                         return@setOnAction
                     }
                     ServerModifyDialog(server = server, onUpdate = { name, address, forcedVersion, profiles, queryVersion ->
-                        server.name = ChatComponent.of(name)
-                        server.forcedVersion = forcedVersion
-                        server.profiles = profiles.toMutableMap()
-                        server.queryVersion = queryVersion
-                        val ping = serverCard.ping
-                        ping.forcedVersion = if (queryVersion) null else forcedVersion
-                        if (server.address != address) {
-                            server.faviconHash?.let { hash -> server.saveFavicon(null, hash) }
-
-                            server.address = address
-
-                            // disconnect all ping connections, re ping
-                            // ToDo: server.connections.clear()
-
-                            ping.terminate()
-                            ping.reset()
-                            ping.hostname = server.address
-                            ping.ping()
-                        }
+                        ServerListService.edit(server, serverCard, name, address, forcedVersion, profiles, queryVersion)
                         JavaFXUtil.runLater { refreshList() }
                     }).show()
                 }
@@ -329,10 +312,7 @@ class ServerListController : EmbeddedJavaFXController<Pane>(), Refreshable {
             },
             Button("Refresh").apply {
                 setOnAction {
-                    async {
-                        serverCard.ping.terminate()
-                        serverCard.ping.ping()
-                    }
+                    async { serverCard.refresh() }
                 }
                 ctext = TranslatableComponents.GENERAL_REFRESH
             },
@@ -359,30 +339,9 @@ class ServerListController : EmbeddedJavaFXController<Pane>(), Refreshable {
         serverInfoFX.update(serverCard, SERVER_INFO_PROPERTIES, actions)
     }
 
-    val StatusSession.hide: Boolean
-        get() {
-            if (hideOfflineFX.isSelected && error != null) {
-                return true
-            }
-
-            status?.let { status ->
-                val usedSlots = status.usedSlots ?: 0
-                val slots = status.slots ?: 0
-                if (hideFullFX.isSelected && usedSlots >= slots && slots > 0) {
-                    return true
-                }
-
-                if (hideEmptyFX.isSelected && usedSlots == 0 && slots > 0) {
-                    return true
-                }
-            }
-            return false
-        }
-
     fun onPingUpdate(card: ServerCard) {
-        val ping = card.ping
         val selected = serverListViewFX.selectionModel.selectedItem
-        if (ping.hide) {
+        if (card.hide(filter)) {
             toRemove += card
             if (toRemove.size != 1) { // isNotEmpty
                 return

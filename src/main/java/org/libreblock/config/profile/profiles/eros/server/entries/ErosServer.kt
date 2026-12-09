@@ -67,10 +67,10 @@ class ErosServer(
 
     @get:JsonProperty("forcedVersion")
     @get:JsonInclude(JsonInclude.Include.NON_NULL)
-    private var _forcedVersion: String? by SimpleDelegate(profile, null)
+    private var _forcedVersion: String? by SimpleDelegate(profile, (forcedVersion as Version?)?.name)
 
     @get:JsonIgnore
-    override var forcedVersion: Version? by SimpleDelegate(profile, null)
+    override var forcedVersion: Version? by SimpleDelegate(profile, forcedVersion as Version?)
 
     init {
         this::forcedVersion.observe(this) { _forcedVersion = it?.name }
