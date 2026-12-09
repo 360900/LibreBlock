@@ -24,6 +24,7 @@ import java.nio.file.Path
 import java.util.Locale
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class ManagedProcess(
@@ -110,6 +111,15 @@ class ManagedProcess(
         val exited = process.waitFor(timeout.inWholeMilliseconds, MILLISECONDS)
         if (exited) updateAfterExit()
         return exited
+    }
+
+    fun awaitOutput(timeout: Duration = 500.milliseconds) {
+        val deadline = System.nanoTime() + timeout.inWholeNanoseconds
+        for (pump in pumps.toList()) {
+            val remaining = (deadline - System.nanoTime()) / 1_000_000
+            if (remaining <= 0) return
+            pump.join(remaining)
+        }
     }
 
     @Synchronized
