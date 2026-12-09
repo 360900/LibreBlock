@@ -14,6 +14,7 @@ package org.libreblock.data.registries.particle.data
 
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class DustParticleData(val color: RGBAColor, val scale: Float, type: ParticleType) : ParticleData(type) {
@@ -24,7 +25,7 @@ class DustParticleData(val color: RGBAColor, val scale: Float, type: ParticleTyp
 
     companion object : ParticleDataFactory<DustParticleData> {
         override fun read(buffer: PlayInByteBuffer, type: ParticleType): DustParticleData {
-            return DustParticleData(RGBAColor(buffer.readFloat(), buffer.readFloat(), buffer.readFloat()), buffer.readFloat(), type)
+            return DustParticleData(buffer.readInt().rgb().rgba(), buffer.readFloat(), type)
         }
     }
 }

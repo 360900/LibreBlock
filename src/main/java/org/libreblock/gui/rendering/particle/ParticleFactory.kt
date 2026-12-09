@@ -16,17 +16,13 @@ package org.libreblock.gui.rendering.particle
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.registries.identified.Identified
-import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.gui.rendering.particle.types.Particle
-import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 interface ParticleFactory<T : Particle> : Identified {
 
     fun build(session: PlaySession, position: Vec3d, velocity: MVec3d, data: ParticleData = session.registries.particleType[identifier]!!.default()): T?
 
 
-    fun read(session: Session, buffer: PlayInByteBuffer, type: ParticleType): ParticleData = ParticleData(type)
 }

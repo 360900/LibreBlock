@@ -18,7 +18,6 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -26,9 +25,7 @@ import org.libreblock.data.text.formatting.color.RGBColor.Companion.asGray
 import org.libreblock.gui.rendering.particle.ParticleFactory
 import org.libreblock.gui.rendering.particle.types.render.texture.advanced.AdvancedTextureParticle
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
-import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import java.util.*
 
 class BlockDustParticle(session: PlaySession, position: Vec3d, velocity: MVec3d, data: BlockParticleData) : AdvancedTextureParticle(session, position, velocity, data) {
@@ -54,7 +51,6 @@ class BlockDustParticle(session: PlaySession, position: Vec3d, velocity: MVec3d,
         maxUV = Vec2f(randomU, randomV + 1.0f) / 4.0f
     }
 
-
     companion object : ParticleFactory<BlockDustParticle> {
         override val identifier = minecraft("block")
 
@@ -66,8 +62,5 @@ class BlockDustParticle(session: PlaySession, position: Vec3d, velocity: MVec3d,
             return BlockDustParticle(session, position, velocity, data)
         }
 
-        override fun read(session: Session, buffer: PlayInByteBuffer, type: ParticleType): ParticleData {
-            return BlockParticleData.read(buffer, type)
-        }
     }
 }

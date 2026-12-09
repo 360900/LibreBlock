@@ -17,14 +17,11 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.DustParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.particle.ParticleFactory
-import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class DustParticle(session: PlaySession, position: Vec3d, velocity: MVec3d, data: DustParticleData) : AbstractDustParticle(session, position, velocity, data) {
 
@@ -35,8 +32,5 @@ class DustParticle(session: PlaySession, position: Vec3d, velocity: MVec3d, data
             return DustParticle(session, position, velocity, data.nullCast<DustParticleData>() ?: DustParticleData(ChatColors.WHITE, 1.0f, data.type))
         }
 
-        override fun read(session: Session, buffer: PlayInByteBuffer, type: ParticleType): ParticleData {
-            return DustParticleData.read(buffer, type)
-        }
     }
 }

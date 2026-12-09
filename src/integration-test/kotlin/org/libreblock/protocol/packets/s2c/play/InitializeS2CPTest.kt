@@ -24,8 +24,7 @@ class InitializeS2CPTest {
     fun vanilla_1_20_2() {
         val packet = PacketReadingTestUtil.read("initialize/vanilla_1_20_2", "1.20.4", constructor = ::InitializeS2CP)
         assertEquals(packet.gamemode, Gamemodes.SURVIVAL)
-        assertEquals(packet.dimensionName, OverworldEffects.identifier)
-        assertNull(packet.registries)
+        assertEquals(packet.world, OverworldEffects.identifier)
     }
 }
 

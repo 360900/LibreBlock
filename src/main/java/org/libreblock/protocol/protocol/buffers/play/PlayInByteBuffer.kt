@@ -99,20 +99,7 @@ class PlayInByteBuffer : InByteBuffer {
         return readParticleData(type)
     }
 
-    @Deprecated("Should be made with factories")
-    fun readParticleData(type: ParticleType): ParticleData {
-        type.factory?.read(session, this, type)?.let { return it }
-
-        // TODO: Implement those particles
-        return when (type.identifier.toString()) {
-            "minecraft:falling_dust", "minecraft:block_marker" -> BlockParticleData.read(this, type)
-            "minecraft:item" -> ItemParticleData.read(this, type)
-            "minecraft:shriek" -> ShriekParticleData.read(this, type)
-            "minecraft:sculk_charge" -> SculkChargeParticleData.read(this, type)
-            "minecraft:vibration" -> VibrationParticleData.read(this, type)
-            else -> ParticleData(type)
-        }
-    }
+    fun readParticleData(type: ParticleType) = ParticleDataFactories.read(this, type)
 
     fun readNBT(): Any? {
         return readNBTTag(false, false)
