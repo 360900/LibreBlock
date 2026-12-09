@@ -218,6 +218,29 @@ libreblock:menu.quit=Quit Game
 libreblock:menu.no_account=Not signed in
 libreblock:menu.version=LibreBlock %1$s
 
+### Multiplayer
+
+libreblock:multiplayer.title=Play Multiplayer
+libreblock:multiplayer.tab.online=Online
+libreblock:multiplayer.tab.lan=LAN
+libreblock:multiplayer.status.unknown=???
+libreblock:selectServer.select=Join Server
+libreblock:selectServer.add=Add Server
+libreblock:selectServer.edit=Edit
+libreblock:selectServer.delete=Delete
+libreblock:selectServer.refresh=Refresh
+libreblock:selectServer.deleteQuestion=Do you really want to delete this server?
+libreblock:selectServer.deleteWarning=Are you sure you want to remove %1$s?\nIt can't be undone!
+libreblock:selectServer.deleteButton=Delete
+libreblock:addServer.title=Server Settings
+libreblock:addServer.enterName=Server Name
+libreblock:addServer.enterIp=Server Address
+libreblock:addServer.add=Done
+libreblock:server_edit.version=Version: %1$s
+libreblock:server_profiles.default=Default
+libreblock:gui.cancel=Cancel
+libreblock:gui.done=Done
+
 ### Pause
 
 libreblock:menu.pause.back_to_game=Back to game

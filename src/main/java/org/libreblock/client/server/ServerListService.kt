@@ -37,18 +37,22 @@ object ServerListService {
     }
 
     fun edit(server: ErosServer, card: ServerCard?, name: String, address: String, forcedVersion: Version?, profiles: Map<ResourceLocation, String>, queryVersion: Boolean) {
+        val previousAddress = server.address
+        val previousQueryVersion = server.queryVersion
+        val previousForcedVersion = server.forcedVersion
+
         server.name = ChatComponent.of(name)
         server.forcedVersion = forcedVersion
         server.profiles = profiles.toMutableMap()
         server.queryVersion = queryVersion
 
-        if (card != null) {
-            card.ping.forcedVersion = if (queryVersion) null else forcedVersion
-        }
-        if (server.address == address) {
+        val refresh = previousAddress != address || previousQueryVersion != queryVersion || previousForcedVersion != forcedVersion
+        if (!refresh) {
             return
         }
-        server.faviconHash?.let { hash -> server.saveFavicon(null, hash) }
+        if (previousAddress != address) {
+            server.faviconHash?.let { hash -> server.saveFavicon(null, hash) }
+        }
         server.address = address
         if (card == null) {
             return
@@ -56,6 +60,7 @@ object ServerListService {
         card.ping.terminate()
         card.ping.reset()
         card.ping.hostname = server.address
+        card.ping.forcedVersion = if (queryVersion) null else forcedVersion
         card.ping.ping()
     }
 

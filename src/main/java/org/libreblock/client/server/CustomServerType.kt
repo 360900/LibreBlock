@@ -40,9 +40,10 @@ object CustomServerType : ServerType {
     private var profile: ErosProfile? = null
 
     init {
-        ErosProfileManager::selected.observe(this, true) { profile ->
+        ErosProfileManager::selected.observe(this, true) { profile: ErosProfile? ->
+            if (profile == null) return@observe
             servers.clear()
-            servers += ErosProfileManager.selected.server.entries
+            servers += profile.server.entries
             this.profile = profile
 
             profile.server::entries.observeList(this) {

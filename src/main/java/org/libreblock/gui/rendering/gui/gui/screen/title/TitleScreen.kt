@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.protocol.versions.Versions
@@ -37,7 +38,7 @@ class TitleScreen(
 ) : Menu(guiRenderer, TitleButtonElement.WIDTH) {
     val buttons = listOf(
         TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) {},
-        TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) {},
+        TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerScreen.open(guiRenderer) },
         TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) {},
         TitleButtonElement(guiRenderer, "menu.options".i18n()) {},
         TitleButtonElement(guiRenderer, "menu.quit".i18n()) { ShutdownManager.shutdown() },
