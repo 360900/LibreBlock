@@ -42,6 +42,7 @@ data class DimensionProperties(
     val ultraWarm: Boolean = false,
     val height: Int = DEFAULT_HEIGHT,
     val supports3DBiomes: Boolean = true,
+    val defaultClock: ResourceLocation? = null,
 ) {
     val maxY = height + minY - 1
     val sections = height / ChunkSize.SECTION_HEIGHT_Y
@@ -77,6 +78,7 @@ data class DimensionProperties(
                 ultraWarm = data["ultrawarm"]?.toBoolean() ?: false,
                 height = data["height"]?.toInt() ?: DEFAULT_HEIGHT,
                 supports3DBiomes = data["supports_3d_biomes"]?.toBoolean() ?: true,
+                defaultClock = data["default_clock"]?.toString()?.toResourceLocation(),
             )
         }
     }

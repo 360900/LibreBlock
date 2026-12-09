@@ -133,6 +133,7 @@ class Registries(
 
     val argumentType: ResourceLocationRegistry = ResourceLocationRegistry()
     val dataComponentType: ResourceLocationRegistry = ResourceLocationRegistry()
+    val worldClock: ResourceLocationRegistry = register("world_clock", ResourceLocationRegistry())
     val messageType: Registry<ChatMessageType> = register("chat_type", Registry(codec = ChatMessageType))
 
     val misc = MiscData()

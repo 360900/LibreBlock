@@ -23,16 +23,19 @@ import org.libreblock.util.logging.LogMessageType
 
 class TimeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val age = buffer.readLong()
-    val time = buffer.readLong()
+    val clocks = buffer.readArray { Clock(buffer.readVarInt(), buffer.readVarLong(), buffer.readFloat(), buffer.readFloat()) }
 
     override fun handle(session: PlaySession) {
-        if (DebugOptions.SIMULATE_TIME) {
-            return
-        }
-        session.world.time = WorldTime(time = (time % WorldTime.TICKS_PER_DAY).toInt(), age = age)
+        if (DebugOptions.SIMULATE_TIME) return
+        val id = session.world.dimension.defaultClock?.let { session.registries.worldClock.getId(it) }
+        val old = session.world.time
+        val clock = clocks.find { it.id == id }
+        session.world.time = clock?.let { WorldTime(it.time, age, it.fraction, it.rate) } ?: WorldTime(old.time.toLong(), age, old.fraction, old.rate)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Time (time=$time, age=$age)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Time (age=$age, clocks=${clocks.contentToString()})" }
     }
+
+    data class Clock(val id: Int, val time: Long, val fraction: Float, val rate: Float)
 }

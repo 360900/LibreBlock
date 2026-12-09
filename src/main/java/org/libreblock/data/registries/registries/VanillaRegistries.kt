@@ -27,6 +27,12 @@ import org.libreblock.protocol.versions.Version
 object VanillaRegistries {
     private val ENTITIES = libreblock("entities/types.json")
 
+    /** Game event packet ids, named by their effect on the client (id 1 ends rain, id 2 starts it). */
+    private val GAME_EVENTS = listOf(
+        "no_respawn_block", "rain_stop", "rain_start", "gamemode_change", "win_game", "demo_event", "arrow_hit_player",
+        "rain_gradient_set", "thunder_gradient_set", "pufferfish_sting", "elder_guardian_effect", "immediate_respawn", "limited_crafting", "level_chunks_load_start",
+    )
+
     /** Entity data serializer ids, from the public protocol documentation; variants and states are plain ids. */
     private val ENTITY_DATA_TYPES = listOf(
         "BYTE", "VAR_INT", "LONG", "FLOAT", "STRING", "TEXT_COMPONENT", "OPTIONAL_TEXT_COMPONENT", "ITEM_STACK", "BOOLEAN", "ROTATION",
@@ -55,7 +61,8 @@ object VanillaRegistries {
             "fluids" to ids("fluid"),
             "villager_professions" to ids("villager_profession"),
             "villager_types" to ids("villager_type"),
-            "game_events" to ids("game_event"),
+            "game_events" to GAME_EVENTS.withIndex().associate { "minecraft:${it.value}" to mapOf("id" to it.index) },
+            "vibration_source" to ids("position_source_type"),
             "container_types" to ids("menu"),
             "argument_type" to ids("command_argument_type"),
             "data_component_types" to ids("data_component_type"),

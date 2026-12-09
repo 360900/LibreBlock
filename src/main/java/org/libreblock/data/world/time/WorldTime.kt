@@ -16,11 +16,13 @@ package org.libreblock.data.world.time
 import kotlin.math.abs
 
 class WorldTime(
-    time: Int = 0,
+    time: Long = 0L,
     age: Long = 0L,
+    val fraction: Float = 0.0f,
+    val rate: Float = 0.0f,
 ) {
-    val time = abs(time) % TICKS_PER_DAY
-    val cycling = time >= 0
+    val time = Math.floorMod(time, TICKS_PER_DAY.toLong()).toInt()
+    val cycling get() = rate != 0.0f
 
     val age = abs(age)
 
@@ -30,6 +32,13 @@ class WorldTime(
 
     val day = (this.age + 6000) / TICKS_PER_DAY // day changes at midnight (18k)
 
+
+    /** One client tick later: the clock advances by [rate], the age by one. */
+    fun tick(): WorldTime {
+        val advanced = fraction + rate
+        val whole = kotlin.math.floor(advanced)
+        return WorldTime(time + whole.toLong(), age + 1, advanced - whole, rate)
+    }
 
     companion object {
         const val TICKS_PER_DAY = 24000

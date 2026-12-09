@@ -69,6 +69,10 @@ class ResourceLocationRegistry(
         }
     }
 
+    override fun updateNbt(data: List<JsonObject>, version: Version, registries: Registries?) {
+        for (entry in data) addItem(entry["name"].toString().toResourceLocation(), entry["id"].toInt())
+    }
+
     override fun add(identifier: ResourceLocation, id: Int?, data: JsonObject, version: Version, registries: Registries?) = Broken()
 
     fun addItem(identifier: ResourceLocation, id: Int) {
