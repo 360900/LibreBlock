@@ -390,7 +390,7 @@ private fun movingPistonCollision(context: ShapeContext): List<Box> {
     val piston = context.movingPiston ?: return emptyList()
     val base = if (!piston.extending && piston.source) {
         val moved = BlockShapes[piston.moved] ?: return emptyList()
-        if (moved.rule == Rule.PISTON) moved.collisionBoxes(piston.movedProperties + ("extended" to true)) else emptyList()
+        if (moved.rule == Rule.PISTON) listOf(box(0.0, 0.0, 4.0, 16.0, 16.0, 16.0)).allDirections(piston.direction) else emptyList()
     } else emptyList()
 
     if (context.movingDirection == piston.direction && piston.progress < 1.0) return base

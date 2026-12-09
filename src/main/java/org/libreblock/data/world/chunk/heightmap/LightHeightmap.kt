@@ -50,6 +50,12 @@ class LightHeightmap(chunk: Chunk) : ChunkHeightmap(chunk) {
         val light = state.block.getLightProperties(state)
         if (!light.skylightEnters) return HeightmapPass.ABOVE
 
+        val flags = state.stateFlags
+        if (flags != null && flags.lightShape) {
+            if (flags.face(Directions.UP.ordinal).isFull) return HeightmapPass.ABOVE
+            if (flags.face(Directions.DOWN.ordinal).isFull) return HeightmapPass.IN
+        }
+
         if (light.filtersSkylight) return HeightmapPass.IN
         if (!light.propagatesLight(Directions.DOWN)) return HeightmapPass.IN
 

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.models.block.state.baked.cull
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.SideProperties
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
@@ -26,6 +27,9 @@ object FaceCulling {
     fun canCull(state: BlockState, properties: FaceProperties?, direction: Directions, neighbour: BlockState?, aggressive: Boolean): Boolean {
         if (neighbour == null) return false
         if (properties == null) return false
+        val stateFlags = state.stateFlags
+        val neighbourFlags = neighbour.stateFlags
+        if (stateFlags != null && neighbourFlags != null) return StateFlags.canCull(stateFlags, neighbourFlags, direction)
         if (BlockStateFlags.FULL_OPAQUE in neighbour.flags) return true
 
         val model = neighbour.model ?: neighbour.block.model ?: return false

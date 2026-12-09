@@ -15,6 +15,7 @@ package org.libreblock.data.registries.materials
 
 enum class PushReactions {
     NORMAL,
+    PUSH_ONLY,
     DESTROY,
     BLOCK,
 }

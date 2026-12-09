@@ -15,8 +15,11 @@ package org.libreblock.data.registries.blocks.state
 import de.bixilon.kutil.array.ArrayUtil.next
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.enums.inline.IntInlineSet
+import org.libreblock.data.registries.blocks.flags.BlockFlags
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.light.LightProperties
 import org.libreblock.data.registries.blocks.light.OpaqueProperty
+import org.libreblock.data.registries.blocks.light.StateLightProperties
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.Rule
 import org.libreblock.data.registries.blocks.properties.BlockProperty
@@ -40,20 +43,29 @@ class BlockState(
     @Deprecated("access only via block") internal val outlineShape: Shape? = null,
     @Deprecated("access only via block") internal val lightProperties: LightProperties? = null,
 ) {
+    val stateFlags: StateFlags? = BlockFlags.state(block.identifier, properties.entries.associate { it.key.name to it.value })
+    val derivedLightProperties: LightProperties? = stateFlags?.let { StateLightProperties(it) }
     val flags = updateFlags(flags)
     private val hashCode = _hashCode()
     var model: BlockRender? = null
 
     private fun updateFlags(flags: IntInlineSet): IntInlineSet {
         var flags = flags
+        val state = stateFlags
 
-        if (BlockStateFlags.FULL_OPAQUE !in flags && block.getLightProperties(this) == OpaqueProperty) flags += BlockStateFlags.FULL_OPAQUE
+        if (state != null) {
+            if (state.solid) flags += BlockStateFlags.FULL_OPAQUE else flags -= BlockStateFlags.FULL_OPAQUE
+            if (state.full) flags += BlockStateFlags.FULL_COLLISION else flags -= BlockStateFlags.FULL_COLLISION
+            if (!state.fluid.empty) flags += BlockStateFlags.FLUID
+        }
+
+        if (state == null && BlockStateFlags.FULL_OPAQUE !in flags && block.getLightProperties(this) == OpaqueProperty) flags += BlockStateFlags.FULL_OPAQUE
         // TODO: we don't know if there is no collision or we need to provide more data
         // if (BlockStateFlags.FULL_COLLISION !in flags && BlockStateFlags.COLLISIONS in flags && block is CollidableBlock && block.getCollisionShape(this) == null) flags -= BlockStateFlags.COLLISIONS
         // if (BlockStateFlags.FULL_OUTLINE !in flags && BlockStateFlags.OUTLINE in flags && block is OutlinedBlock && block.getOutlineShape(this) == null) flags -= BlockStateFlags.OUTLINE
 
         if (BlockStateFlags.OFFSET !in flags) {
-            if (BlockStateFlags.COLLISIONS in flags && BlockStateFlags.FULL_COLLISION !in flags && block is CollidableBlock && block.getCollisionShape(this) == AABB.BLOCK) flags += BlockStateFlags.FULL_COLLISION
+            if (state == null && BlockStateFlags.COLLISIONS in flags && BlockStateFlags.FULL_COLLISION !in flags && block is CollidableBlock && block.getCollisionShape(this) == AABB.BLOCK) flags += BlockStateFlags.FULL_COLLISION
             if (BlockStateFlags.OUTLINE in flags && BlockStateFlags.FULL_OUTLINE !in flags && block is OutlinedBlock && block.getOutlineShape(this) == AABB.BLOCK) flags += BlockStateFlags.FULL_OUTLINE
         }
 

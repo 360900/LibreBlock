@@ -21,5 +21,5 @@ interface LightedBlock {
     val lightProperties: LightProperties? get() = null
 
     @Suppress("DEPRECATION")
-    fun getLightProperties(state: BlockState) = lightProperties ?: state.lightProperties ?: TransparentProperty
+    fun getLightProperties(state: BlockState) = state.derivedLightProperties ?: lightProperties ?: state.lightProperties ?: TransparentProperty
 }

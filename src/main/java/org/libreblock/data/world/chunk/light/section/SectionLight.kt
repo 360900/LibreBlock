@@ -14,6 +14,7 @@
 package org.libreblock.data.world.chunk.light.section
 
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.light.TransparentProperty
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.ChunkSection
@@ -37,8 +38,14 @@ class SectionLight(
         val luminance = state?.luminance ?: 0
 
         if (previousLuminance == luminance) {
+            val previousProperties = previous?.block?.getLightProperties(previous)
             val nowProperties = state?.block?.getLightProperties(state)
-            if (previous?.block?.getLightProperties(previous)?.propagatesLight == nowProperties?.propagatesLight) {
+            if (previous?.stateFlags != null || state?.stateFlags != null) {
+                if (!BlockFlags.lightUpdate(previous?.stateFlags, state?.stateFlags, previousLuminance, luminance)) {
+                    // no change for light data
+                    return
+                }
+            } else if (previousProperties?.propagatesLight == nowProperties?.propagatesLight) {
                 // no change for light data
                 return
             }
@@ -162,7 +169,7 @@ class SectionLight(
             return
         }
 
-        val neighbourLuminance = nextLuminance - 1
+        val neighbourLuminance = nextLuminance - maxOf(1, lightProperties.damp)
 
         if (target == null || (target != Directions.UP && lightProperties.propagatesLight(Directions.DOWN))) {
             if (position.y > 0) {
@@ -350,7 +357,7 @@ class SectionLight(
             return
         }
 
-        val nextNeighbourLevel = nextLevel - 1
+        val nextNeighbourLevel = nextLevel - maxOf(1, lightProperties.damp)
 
         if (target != Directions.UP && (target == null || lightProperties.propagatesLight(Directions.DOWN))) {
             if (position.y > 0) {

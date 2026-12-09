@@ -1,0 +1,83 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.registries.blocks.flags
+
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.aabb.AABBList
+import org.libreblock.data.registries.shapes.shape.Shape
+
+/** A 2D cross-section of an occlusion shape, see spec `block/state-flags` "Face shape". */
+class FaceShape(private val rectangles: List<Rect>) {
+    val empty get() = rectangles.isEmpty()
+
+    private val full by lazy { covers(UNIT) }
+    val isFull get() = full
+
+    fun covers(other: FaceShape): Boolean {
+        if (other.empty) return true
+        if (empty) return false
+        for (rect in other.rectangles) {
+            if (!covers(rect)) return false
+        }
+        return true
+    }
+
+    private fun covers(target: Rect): Boolean {
+        val us = (rectangles.map { it.u1 } + rectangles.map { it.u2 } + target.u1 + target.u2).distinct().sorted()
+        val vs = (rectangles.map { it.v1 } + rectangles.map { it.v2 } + target.v1 + target.v2).distinct().sorted()
+        for (u in us.zipWithNext()) {
+            for (v in vs.zipWithNext()) {
+                val uCenter = (u.first + u.second) / 2
+                val vCenter = (v.first + v.second) / 2
+                if (!target.contains(uCenter, vCenter)) continue
+                if (rectangles.none { it.contains(uCenter, vCenter) }) return false
+            }
+        }
+        return true
+    }
+
+    data class Rect(val u1: Double, val v1: Double, val u2: Double, val v2: Double) {
+        fun contains(u: Double, v: Double) = u >= u1 && u <= u2 && v >= v1 && v <= v2
+        override fun toString() = "($u1,$v1)-($u2,$v2)"
+    }
+
+    override fun toString() = rectangles.toString()
+
+    companion object {
+        private val UNIT = FaceShape(listOf(Rect(0.0, 0.0, 1.0, 1.0)))
+        private const val EPSILON = 1.0E-7
+
+        val EMPTY = FaceShape(emptyList())
+
+        fun of(shape: Shape?, direction: String): FaceShape {
+            val boxes = when (shape) {
+                null -> emptyList()
+                is AABB -> listOf(shape)
+                is AABBList -> shape.aabbs.toList()
+                else -> emptyList()
+            }
+            val rectangles = boxes.mapNotNull { box(it, direction) }
+            return if (rectangles.isEmpty()) EMPTY else FaceShape(rectangles)
+        }
+
+        private fun box(box: AABB, direction: String): Rect? = when (direction) {
+            "down" -> if (box.min.y > EPSILON) null else Rect(box.min.x, box.min.z, box.max.x, box.max.z)
+            "up" -> if (box.max.y < 1.0 - EPSILON) null else Rect(box.min.x, box.min.z, box.max.x, box.max.z)
+            "north" -> if (box.min.z > EPSILON) null else Rect(box.min.x, box.min.y, box.max.x, box.max.y)
+            "south" -> if (box.max.z < 1.0 - EPSILON) null else Rect(box.min.x, box.min.y, box.max.x, box.max.y)
+            "west" -> if (box.min.x > EPSILON) null else Rect(box.min.z, box.min.y, box.max.z, box.max.y)
+            else -> if (box.max.x < 1.0 - EPSILON) null else Rect(box.min.z, box.min.y, box.max.z, box.max.y)
+        }
+    }
+}

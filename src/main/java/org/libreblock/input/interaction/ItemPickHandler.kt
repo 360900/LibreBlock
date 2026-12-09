@@ -23,7 +23,9 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 
 class ItemPickHandler(
@@ -42,9 +44,16 @@ class ItemPickHandler(
         when (target) {
             is BlockTarget -> {
                 val block = target.state.block
-                if (block !is BlockWithItem<*>) return null
+                val data = BlockFlags[block.identifier]
+                val itemId = when {
+                    data?.dynamicPick == true -> if (target.state.properties.entries.firstOrNull { it.key.name == "type" }?.value?.toString()?.lowercase() == "sticky") minecraft("sticky_piston") else minecraft("piston")
+                    data != null -> data.pick
+                    block is BlockWithItem<*> -> block.item.identifier
+                    else -> null
+                } ?: return null
+                val item = session.registries.item[itemId] ?: return null
                 val nbt = if (copyNBT) session.world.getBlockEntity(target.blockPosition)?.toNbt() else null
-                return ItemStackUtil.of(block.item, 1, session, nbt = nbt)
+                return ItemStackUtil.of(item, 1, session, nbt = nbt)
             }
 
             is EntityTarget -> {

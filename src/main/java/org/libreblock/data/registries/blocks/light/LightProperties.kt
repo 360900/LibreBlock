@@ -20,6 +20,8 @@ interface LightProperties {
 
     val skylightEnters: Boolean
     val filtersSkylight: Boolean
+    val damp: Int get() = if (propagatesLight) 1 else 15
+    val lightShape: Boolean get() = false
 
 
     fun propagatesLight(direction: Directions): Boolean
