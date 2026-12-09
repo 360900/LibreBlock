@@ -180,7 +180,7 @@ class Rendering(
                 profiles = environment.profiles,
                 assets = session.assets,
                 account = session.account,
-                events = environment.events,
+                events = session.events,
             )
             context.models.updateEnvironment()
             try {

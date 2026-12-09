@@ -56,6 +56,7 @@ data class BlockModel(
 
     fun getOrNullTexture(name: String, textures: TextureManager): Texture? {
         this.loadedTextures[name]?.let { return it }
+        if (name == "#missing") return textures.debugTexture
 
         val texture = createTexture(name, textures) ?: return null
 
@@ -79,13 +80,22 @@ data class BlockModel(
 
     companion object {
 
+        private val unknownPositions = Collections.synchronizedSet(HashSet<String>())
+
         fun display(data: JsonObject, parent: Map<DisplayPositions, ModelDisplay>?): Map<DisplayPositions, ModelDisplay>? {
             if (data.isEmpty()) return parent
 
             val display: MutableMap<DisplayPositions, ModelDisplay> = parent?.toMutableMap() ?: EnumMap(DisplayPositions::class.java)
 
             for ((key, value) in data) {
-                display[DisplayPositions[key]] = ModelDisplay.deserialize(value.asJsonObject())
+                val position = DisplayPositions.getOrNull(key)
+                if (position == null) {
+                    if (unknownPositions.add(key)) {
+                        Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unknown display position $key, skipping" }
+                    }
+                    continue
+                }
+                display[position] = ModelDisplay.deserialize(value.asJsonObject())
             }
 
             return display
@@ -112,7 +122,8 @@ data class BlockModel(
             val textures: MutableMap<String, Any> = parent?.toMutableMap() ?: mutableMapOf()
 
             for ((name, value) in data) {
-                val string = value.toString()
+                val raw = (value as? Map<*, *>)?.get("sprite") ?: value
+                val string = raw.toString()
                 if (!string.startsWith('#')) {
                     // not a variable
                     textures[name] = string.toResourceLocation().texture()

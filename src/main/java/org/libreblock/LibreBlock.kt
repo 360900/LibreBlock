@@ -137,7 +137,7 @@ object LibreBlock {
         if (ErosOptions.disabled) {
             if (titleScreen()) {
                 Log.log(LogMessageType.GENERAL, LogLevels.INFO) { "Eros is disabled, starting the in-game title screen!" }
-            } else {
+            } else if (RenderingOptions.disabled) {
                 Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Eros is disabled, no gui will show up! Use the cli to connect to servers!" }
             }
         }

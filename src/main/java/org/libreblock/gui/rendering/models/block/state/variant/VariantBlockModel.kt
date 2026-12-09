@@ -28,7 +28,7 @@ interface VariantBlockModel : DirectBlockModel {
 
     companion object {
 
-        private fun parseVariant(block: Block, variant: String): BlockVariant {
+        private fun parseVariant(block: Block, variant: String): BlockVariant? {
             val properties: MutableMap<BlockProperty<*>, Any> = mutableMapOf()
             for (pair in variant.split(',')) {
                 val equals = pair.indexOf('=')
@@ -40,7 +40,8 @@ interface VariantBlockModel : DirectBlockModel {
                     val (property, value) = BlockProperties.parseProperty(block, key, rawValue)
                     properties[property] = value
                 } catch (error: Throwable) {
-                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { error }
+                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Skipping block state variant $variant: $error" }
+                    return null
                 }
             }
 
@@ -59,7 +60,8 @@ interface VariantBlockModel : DirectBlockModel {
                     // no further conditions
                     return SingleVariantBlockModel(apply)
                 }
-                variants[parseVariant(block, variant)] = apply
+                val parsed = parseVariant(block, variant) ?: continue
+                variants[parsed] = apply
             }
 
             if (variants.isEmpty()) return null

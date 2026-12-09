@@ -27,6 +27,7 @@ interface OpenGlVendor : GPUVendor {
             "nvidia" in vendor -> NvidiaOpenGlVendor
             "intel" in vendor -> IntelOpenGlVendor
             "amd" in vendor || "ati" in vendor -> AmdOpenGlVendor
+            "mesa" in vendor -> OtherOpenGlVendor
             else -> {
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not detect gpu type from vendor: $vendor" }
                 OtherOpenGlVendor

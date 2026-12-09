@@ -134,7 +134,12 @@ class TintManager(val context: RenderContext) {
         }
 
         fun Any?.jsonTint(): RGBColor? {
-            val rgb = this?.toInt() ?: return null
+            val value = this ?: return null
+            val rgb = when (value) {
+                is Number -> value.toInt()
+                is String -> value.removePrefix("#").toIntOrNull(16) ?: return null
+                else -> value.toString().toIntOrNull() ?: return null
+            }
             return getJsonColor(rgb)
         }
     }

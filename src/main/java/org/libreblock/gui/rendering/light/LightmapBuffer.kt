@@ -18,13 +18,19 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.lwjgl.system.MemoryUtil.memAllocFloat
 
-class LightmapBuffer(system: RenderSystem) {
-    val buffer = system.createFloatUniformBuffer(memAllocFloat(UNIFORM_BUFFER_SIZE))
+class LightmapBuffer(private val system: RenderSystem) {
+    var buffer = createBuffer()
     private var upload = false
 
+    private fun createBuffer() = system.createFloatUniformBuffer(memAllocFloat(UNIFORM_BUFFER_SIZE))
+
     fun init() {
+        if (buffer.state == GpuBufferStates.UNLOADED) {
+            buffer = createBuffer()
+        }
         // Set Alpha for all of them
         for (i in 0 until UNIFORM_BUFFER_SIZE / 4) {
             buffer.data.put(i * 4 + 3, 1.0f)

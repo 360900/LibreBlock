@@ -28,6 +28,7 @@ enum class DisplayPositions(vararg names: String = arrayOf()) : AliasableEnum {
     GROUND,
     FIXED,
     WORLD,
+    ON_SHELF("on_shelf"),
     ;
 
     override val names: Array<String> = names.unsafeCast()

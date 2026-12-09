@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.models
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.models.ModelTestUtil.block
 import org.libreblock.gui.rendering.models.ModelTestUtil.createAssets
 import org.libreblock.gui.rendering.models.ModelTestUtil.createLoader
@@ -100,6 +101,18 @@ class BlockModelTest {
         assertEquals(fallbackUV(Directions.SOUTH, start, end), FaceUV(5, 13, 15, 3))
         assertEquals(fallbackUV(Directions.WEST, start, end), FaceUV(1, 13, 11, 3))
         assertEquals(fallbackUV(Directions.EAST, start, end), FaceUV(5, 13, 15, 3))
+    }
+
+    fun spriteTexture() {
+        val model = loadModel("""{"textures":{"particle":{"sprite":"block/stone"}}}""")
+
+        assertEquals(minecraft("textures/block/stone.png"), model.textures?.get("particle"))
+    }
+
+    fun unknownDisplayPosition() {
+        val model = loadModel("""{"display":{"on_shelf":{},"future_position":{}}}""")
+
+        assertEquals(setOf(DisplayPositions.ON_SHELF), model.display?.keys)
     }
 
     fun fallbackUV4() {

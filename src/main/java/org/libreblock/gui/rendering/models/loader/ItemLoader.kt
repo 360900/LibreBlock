@@ -37,6 +37,7 @@ class ItemLoader(private val loader: ModelLoader) {
     val version get() = loader.context.requireSession().version
 
     fun loadItem(name: ResourceLocation): ItemModel? {
+        if (name.path.startsWith("builtin/")) return null // built-in models have no json file
         val file = name.model()
         cache[file]?.let { return it }
         val data = assets.getOrNull(file)?.readJsonObject()
@@ -86,6 +87,6 @@ class ItemLoader(private val loader: ModelLoader) {
     }
 
     private fun ResourceLocation.itemModel(): ResourceLocation {
-        return this.prefix("item/").model()
+        return this.prefix("item/")
     }
 }

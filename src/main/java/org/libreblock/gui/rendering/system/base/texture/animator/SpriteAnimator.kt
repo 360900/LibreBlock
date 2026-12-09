@@ -32,6 +32,7 @@ import kotlin.time.Duration
 class SpriteAnimator(val context: RenderContext) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val animations: MutableList<TextureAnimation> = ArrayList()
+    private val invalidFrames = java.util.Collections.synchronizedSet(HashSet<String>())
     private var enabled = true
     private var previous = TimeUtil.NULL
     val size get() = animations.size
@@ -101,7 +102,9 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         for ((index, frame) in data.frames.withIndex()) {
             var sprite = sprites.getOrNull(frame.texture)
             if (sprite == null) {
-                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Animation is referencing invalid frame: $texture (frame=${frame.texture})" }
+                if (invalidFrames.add(texture.toString())) {
+                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Animation is referencing invalid frame: $texture (frame=${frame.texture})" }
+                }
                 sprite = sprites.first()
             }
             frames[index] = AnimationFrame(frame.time, texture.createData(buffer = sprite))

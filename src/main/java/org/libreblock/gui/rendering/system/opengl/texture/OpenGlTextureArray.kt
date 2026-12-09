@@ -29,7 +29,9 @@ import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureUtil.glTy
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.lwjgl.opengl.GL11.glGetInteger
 import org.lwjgl.opengl.GL13.*
+import org.lwjgl.opengl.GL30.GL_MAX_ARRAY_TEXTURE_LAYERS
 import org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY
 import java.nio.ByteBuffer
 
@@ -144,18 +146,21 @@ class OpenGlTextureArray(
     override fun upload(latch: AbstractLatch?) {
         val first = state == TextureArrayStates.LOADED
         super.upload(latch)
+        val maxLayers = maxOf(1, glGetInteger(GL_MAX_ARRAY_TEXTURE_LAYERS))
         var total = 0
         for ((index, textures) in resolution.withIndex()) {
             if (textures.isEmpty()) continue
 
-            val active = system.allocateTextureIndex()
-            indices += active
-            if (!first) {
-                sessionIndices += active
-            }
+            for (shard in textures.toList().chunked(maxLayers)) {
+                val active = system.allocateTextureIndex()
+                indices += active
+                if (!first) {
+                    sessionIndices += active
+                }
 
-            handles[active] = upload(active, RESOLUTIONS[index], textures)
-            total += textures.size
+                handles[active] = upload(active, RESOLUTIONS[index], shard)
+                total += shard.size
+            }
             textures.clear()
         }
 
