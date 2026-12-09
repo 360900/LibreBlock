@@ -107,7 +107,8 @@ data class EntityType(
             }
 
             if (factory == null) {
-                throw NullPointerException("Can not find entity factory for $identifier")
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Entity $identifier is not implemented" }
+                return null
             }
 
             val attributes: MutableMap<AttributeType, Double> = mutableMapOf()

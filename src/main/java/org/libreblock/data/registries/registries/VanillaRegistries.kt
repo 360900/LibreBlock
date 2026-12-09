@@ -14,13 +14,17 @@
 package org.libreblock.data.registries.registries
 
 import de.bixilon.kutil.latch.AbstractLatch
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.Rarities
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.versions.Version
 
 /** Registries of a release built from its data generator, in the entry format [Registries.load] reads. */
 object VanillaRegistries {
+    private val ENTITIES = libreblock("entities/types.json")
 
     fun load(version: Version, latch: AbstractLatch): Registries {
         val registries = Registries(version = version)
@@ -33,6 +37,7 @@ object VanillaRegistries {
         return mapOf(
             "blocks" to blocks(),
             "items" to items(),
+            "entities" to entities(),
             "sound_events" to ids("sound_event"),
             "particles" to ids("particle_type"),
             "status_effects" to ids("mob_effect"),
@@ -54,6 +59,11 @@ object VanillaRegistries {
             "states" to block.states.entries.associate { (state, properties) -> state.toString() to mapOf("properties" to properties) },
             "default_state" to block.default,
         )
+    }
+
+    private fun VanillaData.entities(): Map<String, Map<String, Any>> {
+        val table: Map<String, Map<String, Any>> = IntegratedAssets.DEFAULT[ENTITIES].readJson()
+        return registries["minecraft:entity_type"]!!.mapValues { (id, registryId) -> mapOf("id" to registryId) + (table[id] ?: emptyMap()) }
     }
 
     private fun VanillaData.items() = registries["minecraft:item"]!!.mapValues { (id, registryId) ->
