@@ -54,6 +54,7 @@ DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [
     *({"action": action, "resource": "*", "effect": "allow"} for action in ("read", "edit", "glob", "grep")),
     {"action": "shell", "resource": "python3 tools/check_spec.py *", "effect": "allow"},
     {"action": "external_directory", "resource": "*", "effect": "deny"},
+    *({"action": "edit", "resource": path, "effect": "deny"} for path in ("*.opencode*", "*AGENTS.md", "*.claude*")),
 ], "policies": [{"action": "tool.use", "resource": "opencode_*", "effect": "deny"},
                 *({"action": action, "resource": "*", "effect": "deny"} for action in ("mcp.use", "skill.use", "websearch.use"))]}
 DECLARATION = re.compile(r"\b(?:class|interface|enum|record)\s+(\w+)|(\w+)\s*\(|(\w+)\s*(?:=|;)")
@@ -140,13 +141,17 @@ def agent(role: str, name: str, brief: Path):
         sys.exit(subprocess.run(["opencode", "run", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name, prompt], cwd=REPO).returncode)
     environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
     if "/" in model:  # opencode provider/model: a private server without the user's config, confined by the room's; its session is deleted afterwards
-        for stale in (DIRTY / ".opencode", DIRTY / ".opencode-home"):  # agents can write here: nothing they leave may load next time
-            shutil.rmtree(stale, ignore_errors=True)
-            stale.mkdir()
-        (DIRTY / "AGENTS.md").unlink(missing_ok=True)
-        (DIRTY / ".opencode/opencode.json").write_text(json.dumps(DIRTY_OPENCODE, indent=2) + "\n")
-        environment |= {"XDG_CONFIG_HOME": str(DIRTY / ".opencode-home"), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
         session = f"ses_dirty_{secrets.token_hex(8)}"
+        (DIRTY / ".opencode").mkdir(exist_ok=True)
+        for stale in [*(DIRTY / ".opencode").iterdir(), DIRTY / "AGENTS.md"]:  # nothing an agent left may load
+            if stale.name != "opencode.json" and stale.suffix != ".tmp":  # .tmp: another run's config being written
+                shutil.rmtree(stale, ignore_errors=True) if stale.is_dir() else stale.unlink(missing_ok=True)
+        config = DIRTY / f".opencode/{session}.tmp"
+        config.write_text(json.dumps(DIRTY_OPENCODE, indent=2) + "\n")
+        config.replace(DIRTY / ".opencode/opencode.json")
+        home = DIRTY / ".opencode-home" / session
+        home.mkdir(parents=True)
+        environment |= {"XDG_CONFIG_HOME": str(home), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
         instructions = INSTRUCTIONS.read_text() + "\n\n" if INSTRUCTIONS.exists() else ""
         command = ["opencode", "run", "--standalone", "-m", model, "--session", session, "--archived", "--auto", "--log-level", "error",
                    "--title", f"{role}: {name}", instructions + prompt]
@@ -154,6 +159,7 @@ def agent(role: str, name: str, brief: Path):
             return finish(role, name, command, environment)
         finally:
             subprocess.run(["opencode", "session", "delete", session], cwd=DIRTY, capture_output=True)
+            shutil.rmtree(home, ignore_errors=True)
     command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk", "--permission-prompts", "none",
                "--tools", "Read,Grep,Glob,Edit,Write,Bash", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash(python3 tools/check_spec.py *)",
                "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", json.dumps(CLAUDE_SETTINGS)]
