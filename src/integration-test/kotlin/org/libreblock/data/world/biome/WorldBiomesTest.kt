@@ -18,16 +18,12 @@ import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.TestBiomes
 import org.libreblock.data.world.World
 import org.libreblock.data.world.WorldTestUtil.initialize
-import org.libreblock.data.world.biome.accessor.SourceBiomeAccessor
-import org.libreblock.data.world.biome.accessor.noise.NoiseBiomeAccessor
 import org.libreblock.data.world.biome.source.BiomeSource
 import org.libreblock.data.world.biome.source.BiomeSourceFlags
 import org.libreblock.data.world.biome.source.DummyBiomeSource
-import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
-import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
@@ -38,16 +34,15 @@ class WorldBiomesTest {
     private val b2 = TestBiomes.TEST2
     private val b3 = TestBiomes.TEST3
 
-    private fun create(noise: ((PlaySession) -> NoiseBiomeAccessor)?, source: (ChunkPosition) -> BiomeSource): World {
+    private fun create(source: (ChunkPosition) -> BiomeSource): World {
         val session = createSession(0)
-        session.world.biomes.accessor = noise?.invoke(session) ?: SourceBiomeAccessor
         session.world.initialize(1, source)
 
         return session.world
     }
 
     fun `from world`() {
-        val world = create(null) { if (it.x == 0 && it.z == 0) PositionedSource(InChunkPosition(1, 2, 3), b1, b3) else DummyBiomeSource(b2) }
+        val world = create { if (it.x == 0 && it.z == 0) PositionedSource(InChunkPosition(1, 2, 3), b1, b3) else DummyBiomeSource(b2) }
         assertEquals(world.biomes[BlockPosition(1, 2, 3)], b1)
         assertEquals(world.biomes[BlockPosition(1, 2, 4)], b3)
         assertEquals(world.biomes[BlockPosition(16, 2, 4)], b2)
@@ -57,60 +52,29 @@ class WorldBiomesTest {
     }
 
     fun `from world with chunk `() {
-        val world = create(null) { if (it.x == 0 && it.z == 0) PositionedSource(InChunkPosition(1, 2, 3), b1, b3) else DummyBiomeSource(b2) }
+        val world = create { if (it.x == 0 && it.z == 0) PositionedSource(InChunkPosition(1, 2, 3), b1, b3) else DummyBiomeSource(b2) }
         val chunk = world.chunks[0, 0]!!
         assertEquals(world.biomes.accessor[chunk, InChunkPosition(1, 2, 3)], b1)
         assertEquals(world.biomes.accessor[chunk, InChunkPosition(1, 2, 4)], b3)
     }
 
     fun `from world with negative coordinates`() {
-        val world = create(null) { if (it.x == -1 && it.z == -1) PositionedSource(InChunkPosition(15, 2, 14), b1, b3) else DummyBiomeSource(b2) }
+        val world = create { if (it.x == -1 && it.z == -1) PositionedSource(InChunkPosition(15, 2, 14), b1, b3) else DummyBiomeSource(b2) }
         assertEquals(world.biomes[BlockPosition(-1, 2, -2)], b1)
         assertEquals(world.biomes[BlockPosition(-1, 2, -6)], b3)
         assertEquals(world.biomes[BlockPosition(1, 2, 6)], b2)
         assertEquals(world.biomes[BlockPosition(-1, 2, -2)], b1)
     }
 
-    fun `cache is disabled when not using noise`() {
+    fun `biomes are read from the container on every lookup`() {
         val source = CounterSource(b1)
-        val world = create(null) { source }
-        val chunk = world.chunks[0, 0]!!
-        chunk.sections.create(0)
+        val world = create { source }
+        world.chunks[0, 0]!!.sections.create(0)
 
         assertEquals(source.counter, 0)
         assertEquals(world.biomes[BlockPosition(1, 2, 3)], b1)
         assertEquals(source.counter, 1)
         assertEquals(world.biomes[BlockPosition(1, 2, 3)], b1)
-        assertEquals(source.counter, 2)
-    }
-
-    fun `cache is used with noise`() {
-        val source = CounterSource(b1)
-        val world = create({ FastNoiseAccessor(it.world) }) { source }
-        val chunk = world.chunks[0, 0]!!
-        chunk.sections.create(0)
-
-        assertEquals(source.counter, 0) // biomes are on demand
-        assertEquals(world.biomes[BlockPosition(1, 2, 3)], b1)
-        assertEquals(source.counter, 1)
-        assertEquals(world.biomes[BlockPosition(1, 2, 3)], b1)
-        assertEquals(source.counter, 1) // don't query again
-    }
-
-    fun `ensure cache is properly cleared`() {
-        val source = CounterSource(b1)
-        val world = create({ FastNoiseAccessor(it.world) }) { source }
-        val chunk = world.chunks[0, 0]!!
-        chunk.sections.create(0)
-
-        assertEquals(world.biomes[BlockPosition(1, 2, 3)], b1)
-        assertEquals(source.counter, 1)
-        source.biome = b2
-        assertEquals(world.biomes[BlockPosition(1, 2, 3)], b1) // cache is still the old one
-
-        world.biomes.resetCache()
-        assertEquals(source.counter, 1)
-        assertEquals(world.biomes[BlockPosition(1, 2, 3)], b2)
         assertEquals(source.counter, 2)
     }
 
@@ -135,14 +99,6 @@ class WorldBiomesTest {
         override fun get(position: InChunkPosition): Biome? {
             counter++
             return biome
-        }
-    }
-
-
-    private class FastNoiseAccessor(world: World) : NoiseBiomeAccessor(world, 0L) {
-
-        override fun get(x: Int, y: Int, z: Int, chunk: Chunk): Biome? {
-            return chunk.biomeSource?.get(InChunkPosition(x, y, z))
         }
     }
 }

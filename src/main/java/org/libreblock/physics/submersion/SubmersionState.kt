@@ -64,6 +64,9 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     }
 
     private fun getFluidUpdate(fluid: Fluid, aabb: AABB, pushable: Boolean): FluidUpdate? {
+        val wide = AABB(aabb.min.x - 1, aabb.min.y, aabb.min.z - 1, aabb.max.x + 1, aabb.max.y, aabb.max.z + 1)
+        if (!world.hasFluid(wide)) return null
+
         var totalHeight = 0.0
         val totalVelocity = MVec3d()
         var count = 0

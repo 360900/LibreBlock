@@ -59,6 +59,7 @@ class ChunkSection(
         if (chunk.world.dimension.light) {
             chunk.light.onBlockChange(InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z), this, previous, state)
         }
+        chunk.heightmaps?.onBlockChange(InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z))
 
         SingleBlockUpdate(chunk, BlockPosition.of(chunk.position, height, position), previous, state).fire(chunk.world.session)
     }

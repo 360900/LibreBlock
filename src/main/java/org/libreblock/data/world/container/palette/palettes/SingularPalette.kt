@@ -25,10 +25,12 @@ class SingularPalette<T>(private val registry: AbstractRegistry<T?>) : Palette<T
         get() = item == null
 
     override fun read(buffer: PlayInByteBuffer) {
-        item = registry.getOrNull(buffer.readVarInt())
+        val id = buffer.readVarInt()
+        if (!registry.contains(id)) throw IllegalArgumentException("Unknown palette id $id")
+        item = registry.getOrNull(id)
     }
 
-    override fun getOrNull(id: Int): T? {
+    override fun getEntry(id: Int): T? {
         return item
     }
 }

@@ -19,6 +19,7 @@ import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.heightmap.FixedHeightmap
 import org.libreblock.data.world.chunk.heightmap.LightHeightmap
+import org.libreblock.data.world.chunk.light.PendingLightLayers
 import org.libreblock.data.world.chunk.light.section.ChunkLightUtil.hasSkyLight
 import org.libreblock.data.world.chunk.light.section.border.BottomSectionLight
 import org.libreblock.data.world.chunk.light.section.border.TopSectionLight
@@ -37,6 +38,17 @@ class ChunkLight(
     val heightmap = if (chunk.world.dimension.hasSkyLight()) LightHeightmap(chunk) else FixedHeightmap.MAX_VALUE
 
     var initial = false
+    var enabled = false
+    var pending: PendingLightLayers? = null
+
+    fun handoff(layers: PendingLightLayers) {
+        val pending = this.pending ?: PendingLightLayers(maxSection - minSection + 1).also { this.pending = it }
+        for (index in pending.sky.indices) {
+            layers.sky[index]?.let { pending.sky[index] = it }
+            layers.block[index]?.let { pending.block[index] = it }
+        }
+        enabled = true
+    }
 
 
     val bottom = BottomSectionLight(chunk)

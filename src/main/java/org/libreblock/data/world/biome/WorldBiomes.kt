@@ -13,53 +13,39 @@
 
 package org.libreblock.data.world.biome
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.world.World
 import org.libreblock.data.world.biome.accessor.BiomeAccessor
 import org.libreblock.data.world.biome.accessor.SourceBiomeAccessor
-import org.libreblock.data.world.biome.accessor.noise.NoiseBiomeAccessor
-import org.libreblock.data.world.biome.accessor.noise.VoronoiBiomeAccessor
+import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
 
-class WorldBiomes(val world: World) : ObserverOwner {
-    override val heldObservers = ObserverOwner.holder()
-    var accessor: BiomeAccessor = SourceBiomeAccessor
-        set(value) {
-            field = value
-            resetCache()
-        }
+class WorldBiomes(val world: World) {
+    val accessor: BiomeAccessor = SourceBiomeAccessor
 
     operator fun get(position: BlockPosition): Biome? {
-        val chunk = world.chunks[position.chunkPosition] ?: return null
-        val inChunk = position.inChunkPosition
-        return accessor.get(chunk, inChunk)
-    }
-
-    fun updateNoise(seed: Long) {
-        val session = world.session
-        val fast = session.profiles.rendering.performance.fastBiomeNoise
-
-        this.accessor = when {
-            fast -> SourceBiomeAccessor
-            else -> VoronoiBiomeAccessor(world, seed)
-        }
-    }
-
-    fun init() {
-        world.session.profiles.rendering.performance::fastBiomeNoise.observe(this) {
-            updateNoise(this.accessor.nullCast<NoiseBiomeAccessor>()?.seed ?: 0L)
-        }
+        val chunk = world.chunks[position.chunkPosition] ?: return world.session.registries.biome["minecraft:plains"]
+        val dimension = world.dimension
+        val y = position.y.coerceIn(dimension.minY, dimension.maxY)
+        return accessor.get(chunk, position.with(y = y).inChunkPosition)
     }
 
     fun resetCache() = world.lock.locked {
         world.chunks.forEach { chunk ->
-            chunk.sections.forEach { section ->
-                section.biomes.clear()
-            }
+            resetCache(chunk)
+        }
+    }
+
+    fun resetCache(position: ChunkPosition) {
+        val chunk = world.chunks.stored(position) ?: return
+        resetCache(chunk)
+    }
+
+    private fun resetCache(chunk: Chunk) {
+        chunk.sections.forEach { section ->
+            section.biomes.clear()
         }
     }
 }

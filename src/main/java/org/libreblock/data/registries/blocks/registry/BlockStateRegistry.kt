@@ -72,6 +72,11 @@ class BlockStateRegistry : AbstractRegistry<BlockState?> {
         return state
     }
 
+    override fun contains(id: Int): Boolean {
+        if (id == ProtocolDefinition.AIR_ID) return true
+        return forceGet(id) != null
+    }
+
     override fun getId(value: BlockState?): Int {
         TODO("Not yet implemented")
     }

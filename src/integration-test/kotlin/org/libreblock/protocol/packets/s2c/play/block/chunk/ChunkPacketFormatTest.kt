@@ -1,0 +1,242 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.packets.s2c.play.block.chunk
+
+import org.libreblock.data.entities.block.sign.SignBlockEntity
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.world.biome.source.PalettedBiomeArray
+import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.chunk.BlockEntityData
+import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.InChunkPosition
+import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
+import org.libreblock.test.IT
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+@Test(groups = ["chunk-format"])
+class ChunkPacketFormatTest {
+    private val small = DimensionProperties(minY = 0, height = 16)
+
+    fun `chunk with light packet`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val body = concat(ByteArray(9), bytes("08"), ByteArray(15))
+
+        ChunkS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session)
+
+        val chunk = session.world.chunks[ChunkPosition(0, 0)]!!
+        assertEquals(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)], null)
+        assertEquals(chunk.biomeSource!!.get(InChunkPosition(0, 0, 0))!!.identifier.path, "test_biome_0")
+        assertTrue(chunk.heightmaps[1]!!.all { it == 0 })
+        assertTrue(chunk.heightmaps[4]!!.all { it == 0 })
+        assertTrue(chunk.heightmaps[5]!!.all { it == 0 })
+
+        session.world.lightTasks.tick()
+        assertTrue(chunk.light.enabled)
+        assertTrue(chunk.light.pending!!.sky.all { it == null })
+        assertTrue(chunk.light.pending!!.block.all { it == null })
+    }
+
+    fun `sending a chunk again replaces sections and keeps omitted heightmaps`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val heightmap = concat(bytes("01 04 16"), ChunkFormatTestUtil.long(5), ByteArray(21 * 8))
+        val stone = bytes("10 00 00 00 00 01 00 00")
+        val first = concat(ChunkFormatTestUtil.int(0), ChunkFormatTestUtil.int(0), heightmap, ChunkFormatTestUtil.varInt(stone.size), stone, ByteArray(7))
+        ChunkS2CP(ChunkFormatTestUtil.buffer(session, first)).handle(session)
+
+        val chunk = session.world.chunks[ChunkPosition(0, 0)]!!
+        assertEquals(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)]!!.block.identifier.path, "stone")
+        assertEquals(chunk.heightmaps[4]!![0], 5)
+
+        val air = bytes("00 00 00 00 00 00 00 00")
+        val second = concat(ChunkFormatTestUtil.int(0), ChunkFormatTestUtil.int(0), bytes("00"), ChunkFormatTestUtil.varInt(air.size), air, ByteArray(7))
+        ChunkS2CP(ChunkFormatTestUtil.buffer(session, second)).handle(session)
+
+        assertNull(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)])
+        assertEquals(chunk.heightmaps[4]!![0], 5)
+    }
+
+    fun `block entity entry`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val entities = BlockEntityReader.read(ChunkFormatTestUtil.buffer(session, bytes("01 5D 00 46 01 00")))
+
+        assertEquals(entities.size, 1)
+        val entity = entities[0]
+        assertEquals(entity.position.x, 5)
+        assertEquals(entity.position.y, 70)
+        assertEquals(entity.position.z, 13)
+        assertEquals(2 * 16 + entity.position.x, 37)
+        assertEquals(-1 * 16 + entity.position.z, -3)
+        assertEquals(entity.type.identifier.path, "chest")
+        assertNull(entity.nbt)
+    }
+
+    fun `block entity empty compound`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val entities = BlockEntityReader.read(ChunkFormatTestUtil.buffer(session, bytes("01 5D 00 46 01 0A 00")))
+
+        assertEquals(entities[0].nbt, emptyMap<String, Any>())
+    }
+
+    fun `block entity negative position`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val entity = BlockEntityReader.read(ChunkFormatTestUtil.buffer(session, bytes("01 F0 FF F6 01 00")))[0]
+
+        assertEquals(2 * 16 + entity.position.x, 47)
+        assertEquals(entity.position.y, -10)
+        assertEquals(-1 * 16 + entity.position.z, -16)
+    }
+
+    fun `block entity nbt at the byte quota`() {
+        val session = ChunkFormatTestUtil.session()
+        val entities = readEntityNbt(session, compoundWithByteArray(BlockEntityReader.MAX_NBT_BYTES - 9))
+
+        assertEquals(entities.size, 1)
+    }
+
+    fun `block entity nbt above the byte quota`() {
+        val session = ChunkFormatTestUtil.session()
+        val nbt = compoundWithByteArray(BlockEntityReader.MAX_NBT_BYTES - 8)
+
+        assertNotNull(runCatching { readEntityNbt(session, nbt) }.exceptionOrNull())
+    }
+
+    fun `block entity nbt at the depth limit`() {
+        val session = ChunkFormatTestUtil.session()
+        val entities = readEntityNbt(session, nestedCompound(BlockEntityReader.MAX_NBT_DEPTH))
+
+        assertEquals(entities.size, 1)
+    }
+
+    fun `block entity nbt above the depth limit`() {
+        val session = ChunkFormatTestUtil.session()
+        val nbt = nestedCompound(BlockEntityReader.MAX_NBT_DEPTH + 1)
+
+        assertNotNull(runCatching { readEntityNbt(session, nbt) }.exceptionOrNull())
+    }
+
+    fun `sign entry keeps its data despite the block name mismatch`() {
+        val session = ChunkFormatTestUtil.session()
+        val blocks = arrayOfNulls<Array<BlockState?>?>(session.world.dimension.sections)
+        val sign = session.registries.blockState.forceGet(ChunkFormatTestUtil.blockId(session, "oak_sign"))!!
+        blocks[4 - session.world.dimension.minSection] = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION).also {
+            it[InSectionPosition(5, 6, 13).index] = sign
+        }
+        val data = ChunkData(
+            blocks = blocks,
+            blockEntities = listOf(BlockEntityData(InChunkPosition(5, 70, 13), ChunkFormatTestUtil.blockEntityType(session, "sign"), mapOf("is_waxed" to 1.toByte()))),
+        )
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), data, false)
+        val entity = chunk.getBlockEntity(InChunkPosition(5, 70, 13)) as SignBlockEntity
+
+        assertTrue(entity.waxed)
+    }
+
+    fun `chunk biomes packet`() {
+        val session = ChunkFormatTestUtil.session(small)
+        session.world.chunks.update(ChunkPosition(1, -2), ChunkData(), false)
+
+        ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 FF FF FF FE 00 00 00 01 02 00 03"))).handle(session)
+
+        val chunk = session.world.chunks[ChunkPosition(1, -2)]!!
+        assertEquals(chunk.biomeSource!!.get(InChunkPosition(0, 0, 0))!!.identifier.path, "test_biome_3")
+    }
+
+    fun `chunk biomes entry for an unloaded chunk is ignored`() {
+        val session = ChunkFormatTestUtil.session(small)
+        ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 00 00 00 00 00 00 00 00 02 00 03"))).handle(session)
+
+        assertNull(session.world.chunks[ChunkPosition(0, 0)])
+    }
+
+    fun `chunk biomes negative count`() {
+        val session = ChunkFormatTestUtil.session(small)
+        assertEquals(runCatching { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("FF FF FF FF 0F"))) }.exceptionOrNull() != null, true)
+    }
+
+    fun `chunk biomes negative size`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val body = bytes("01 00 00 00 00 00 00 00 00 FF FF FF FF 0F")
+        assertEquals(runCatching { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, body)) }.exceptionOrNull() != null, true)
+    }
+
+    fun `chunk biomes running out of bytes keeps earlier replacements`() {
+        val session = ChunkFormatTestUtil.session(DimensionProperties(minY = 0, height = 32))
+        val old = 9
+        val oldBiome = session.registries.biome[old]!!
+        val first = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(biomeSource = source(oldBiome, 2)), false)
+        val second = session.world.chunks.update(ChunkPosition(1, 0), ChunkData(biomeSource = source(oldBiome, 2)), false)
+        val cached = session.registries.biome[7]!!
+        first.sections.create(0)!!.biomes[InSectionPosition(0, 0, 0)] = cached
+
+        val body = bytes("02 00 00 00 00 00 00 00 00 04 00 03 00 04 00 00 00 00 00 00 00 01 03 00 05 00")
+        val error = runCatching { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session) }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(first.biomeSource!!.get(InChunkPosition(0, 0, 0))!!.identifier.path, "test_biome_3")
+        assertEquals(first.biomeSource!!.get(InChunkPosition(0, 16, 0))!!.identifier.path, "test_biome_4")
+        assertEquals(second.biomeSource!!.get(InChunkPosition(0, 0, 0))!!.identifier.path, "test_biome_5")
+        assertEquals(second.biomeSource!!.get(InChunkPosition(0, 16, 0))!!.identifier.path, "test_biome_$old")
+        assertEquals(first.sections[0]!!.biomes.getCached(InSectionPosition(0, 0, 0)), cached) // load step did not run
+    }
+
+    fun `biome replacement seeds from the old palette entry zero`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        chunk.biomeSource = PalettedBiomeArray(arrayOf(arrayOfNulls(4096)), 0, 4)
+
+        val body = bytes("01 00 00 00 00 00 00 00 00 02 00 03")
+        assertNotNull(runCatching { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session) }.exceptionOrNull())
+        assertNull(chunk.biomeSource!!.get(InChunkPosition(0, 0, 0)))
+    }
+
+    fun `section replacement before a biome lookup error`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        chunk.sections.create(0)!!.blocks[InSectionPosition(0, 0, 0)] = IT.BLOCK_1
+        chunk.biomeSource = PalettedBiomeArray(arrayOf(arrayOfNulls(4096)), 0, 4)
+
+        // section: non-air 0, fluid 0, block single air, biome indirect with no ids
+        val section = bytes("00 00 00 00 00 00 00 03")
+        val body = concat(ByteArray(9), ChunkFormatTestUtil.varInt(section.size), section, ByteArray(7))
+        assertNotNull(runCatching { ChunkS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session) }.exceptionOrNull())
+        assertNull(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)])
+    }
+
+    private fun readEntityNbt(session: PlaySession, nbt: ByteArray): List<BlockEntityData> {
+        return BlockEntityReader.read(ChunkFormatTestUtil.buffer(session, concat(bytes("01 00 00 00 01"), nbt)))
+    }
+
+    private fun compoundWithByteArray(size: Int): ByteArray {
+        return concat(bytes("0A 07 00 00"), ChunkFormatTestUtil.int(size), ByteArray(size), bytes("00"))
+    }
+
+    private fun nestedCompound(depth: Int): ByteArray {
+        return concat(bytes("0A"), ChunkFormatTestUtil.repeat("0A 00 00", depth), ByteArray(depth + 1))
+    }
+
+    private fun source(biome: Biome, sections: Int): PalettedBiomeArray {
+        return PalettedBiomeArray(Array<Array<Biome?>?>(sections) { Array<Biome?>(4096) { biome } }, 0, 4)
+    }
+}

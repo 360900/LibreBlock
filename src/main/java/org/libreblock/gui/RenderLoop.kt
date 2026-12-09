@@ -86,6 +86,7 @@ class RenderLoop(
 
         context.profiler("light") {
             if (context.session != null) {
+                context.session!!.world.lightTasks.frame()
                 context.light.updateAsync() // TODO: do async
                 context.light.update()
             }

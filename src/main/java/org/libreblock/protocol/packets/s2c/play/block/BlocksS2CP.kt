@@ -41,9 +41,11 @@ class BlocksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 (entry and 0x0F).toInt() + yOffset,
                 (entry shr 4 and 0xF).toInt()
             )
-            val state = buffer.session.registries.blockState.getOrNull((entry ushr 12).toInt())
+            val id = (entry ushr 12).toInt()
+            val registry = buffer.session.registries.blockState
+            val unknown = !registry.contains(id)
 
-            updates[index] = ProposedBlockChange(position, state)
+            updates[index] = ProposedBlockChange(position, if (unknown) null else registry.getOrNull(id), unknown)
         }
     }
 

@@ -18,6 +18,8 @@ import org.libreblock.data.world.positions.InSectionPosition
 
 abstract class AbstractSectionLight {
     open var update = false
+    /** Light status: "empty" when the section's sent non-air count is 0. */
+    var empty = true
 
 
     abstract operator fun get(position: InSectionPosition): LightLevel

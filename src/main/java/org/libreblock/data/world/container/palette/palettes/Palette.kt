@@ -21,9 +21,10 @@ interface Palette<T> {
 
     fun read(buffer: PlayInByteBuffer)
 
-    fun get(id: Int): T {
-        return getOrNull(id) ?: throw NullPointerException("Can not get entry with id $id")
-    }
+    /** The entry at [id], `null` only for an air-like entry the registry knows. Unknown ids are a lookup error. */
+    fun getEntry(id: Int): T?
 
-    fun getOrNull(id: Int): T?
+    fun get(id: Int): T {
+        return getEntry(id) ?: throw NullPointerException("Can not get entry with id $id")
+    }
 }

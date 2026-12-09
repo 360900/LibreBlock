@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,14 +14,12 @@ package org.libreblock.protocol.packets.s2c.play.block.chunk.light
 
 
 import org.libreblock.config.StaticConfiguration
-import org.libreblock.data.world.chunk.ChunkSize
-import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.light.LightData
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.registry.PacketExtraHandler
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.packets.s2c.play.block.chunk.light.LightPacketUtil.readLightPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -31,16 +29,7 @@ class ChunkLightS2CP(
     buffer: PlayInByteBuffer,
     val position: ChunkPosition = ChunkPosition(buffer.readVarInt(), buffer.readVarInt()),
 ) : PlayS2CPacket {
-    val prototype: ChunkData
-
-    init {
-        val skyLightMask = buffer.readBitSet()
-        val blockLightMask = buffer.readBitSet()
-        val emptySkyLightMask = buffer.readBitSet()
-        val emptyBlockLightMask = buffer.readBitSet()
-
-        prototype = readLightPacket(buffer, skyLightMask, emptySkyLightMask, blockLightMask, emptyBlockLightMask, buffer.session.world.dimension)
-    }
+    val light: LightData = LightData.read(buffer)
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
@@ -50,12 +39,10 @@ class ChunkLightS2CP(
     }
 
     override fun handle(session: PlaySession) {
-        session.world.chunks.update(position, this.prototype, false)
+        session.world.lightTasks.update(position, light)
     }
 
     companion object : PacketExtraHandler {
-        const val LIGHT_SIZE = ChunkSize.BLOCKS_PER_SECTION / 2
-
         override fun skip(session: Session) = StaticConfiguration.IGNORE_SERVER_LIGHT
     }
 }

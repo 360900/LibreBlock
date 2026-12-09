@@ -86,6 +86,9 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.util.resetWorld()
+        session.world.view.serverViewDistance = viewDistance
+        session.world.view.serverSimulationDistance = simulationDistance
+        session.world.chunks.setRadius(viewDistance)
         session.util.prepareSpawn()
         val playerEntity = session.player
         val previousGamemode = playerEntity.additional.gamemode
@@ -104,7 +107,6 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.entities.clear(session, local = true)
         session.world.entities.add(entityId, null, playerEntity)
         playerEntity.id = entityId
-        session.world.biomes.updateNoise(hashedSeed)
         session.world.border.reset()
 
         session.util.signer.reset()

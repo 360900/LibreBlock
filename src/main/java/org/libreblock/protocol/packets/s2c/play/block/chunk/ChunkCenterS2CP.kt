@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,6 +22,10 @@ import org.libreblock.util.logging.LogMessageType
 
 class ChunkCenterS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     private val position = ChunkPosition(buffer.readVarInt(), buffer.readVarInt())
+
+    override fun handle(session: PlaySession) {
+        session.world.chunks.setCenter(position)
+    }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) return

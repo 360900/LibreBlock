@@ -19,4 +19,5 @@ import org.libreblock.data.world.positions.InChunkPosition
 data class ProposedBlockChange(
     val position: InChunkPosition,
     val state: BlockState?,
+    val unknown: Boolean = false,
 )

@@ -168,6 +168,10 @@ class ChunkRenderer(
 
     fun invalidate(world: World) = world.lock.acquired {
         for (chunk in world.chunks.chunks.unsafe.values) {
+            if (world.chunks[chunk.position] !== chunk) {
+                unload(chunk)
+                continue
+            }
             invalidate(chunk)
         }
     }

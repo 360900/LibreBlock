@@ -27,6 +27,11 @@ abstract class SectionDataProvider<T>(
         private set
     var count: Int = 0
         private set
+
+    /** Overrides the recounted value with a value the server sent. */
+    protected fun setCount(value: Int) {
+        count = value
+    }
     val isEmpty get() = data == null || count == 0
     var minPosition = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
         private set

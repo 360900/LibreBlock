@@ -22,6 +22,7 @@ import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.World
 import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.world.chunk.heightmap.ChunkHeightmaps
 import org.libreblock.data.world.chunk.chunk.ChunkSectionManagement
 import org.libreblock.data.world.chunk.light.section.ChunkLight
 import org.libreblock.data.world.chunk.neighbours.ChunkNeighbours
@@ -61,6 +62,7 @@ object LightTestingUtil {
         chunk::position.forceSet(position.raw)
         chunk::world.forceSet(world)
         chunk::light.forceSet(ChunkLight(chunk))
+        chunk::heightmaps.forceSet(ChunkHeightmaps(chunk))
         chunk::neighbours.forceSet(ChunkNeighbours(chunk))
         chunk::sections.forceSet(ChunkSectionManagement(chunk))
 

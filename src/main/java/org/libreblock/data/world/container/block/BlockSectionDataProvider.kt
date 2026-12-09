@@ -29,6 +29,7 @@ class BlockSectionDataProvider(
     val section: ChunkSection,
 ) : SectionDataProvider<BlockState>(lock, true) {
     val fullOpaque = ArrayBitSet(ChunkSize.BLOCKS_PER_SECTION)
+    private var emptyOverride = false
     var fluidCount = 0
         private set
     var entityCount = 0
@@ -44,6 +45,18 @@ class BlockSectionDataProvider(
     }
 
     override fun create() = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION)
+
+    /** Sent counts are authoritative: a non-air count of 0 hides the container for every lookup. */
+    fun overrideCounts(nonAir: Int, fluid: Int) {
+        emptyOverride = nonAir == 0
+        setCount(nonAir)
+        fluidCount = fluid
+    }
+
+    override operator fun get(position: InSectionPosition): BlockState? {
+        if (emptyOverride) return null
+        return super.get(position)
+    }
 
     override fun recalculate() {
         recalculate(true)
@@ -136,6 +149,7 @@ class BlockSectionDataProvider(
 
     override fun unsafeSet(position: InSectionPosition, value: BlockState?): BlockState? {
         val previous = super.unsafeSet(position, value)
+        if (emptyOverride && value != null) emptyOverride = false
 
         updateFluidCounter(previous, value)
         updateEntitiesCounter(previous, value)

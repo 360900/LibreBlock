@@ -17,25 +17,35 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
-class ArrayPalette<T>(private val registry: AbstractRegistry<T?>, override val bits: Int) : Palette<T> {
+class ArrayPalette<T>(
+    private val registry: AbstractRegistry<T?>,
+    override val bits: Int,
+    private val maxSize: Int? = null,
+) : Palette<T> {
     private var array: Array<Any?> = arrayOfNulls(0)
 
     override var isEmpty: Boolean = true
         private set
 
     override fun read(buffer: PlayInByteBuffer) {
-        array = arrayOfNulls(buffer.readVarInt())
+        val length = buffer.readVarInt()
+        val size = if (length < 0) 0 else length
+        if (maxSize != null && size > maxSize) throw IllegalArgumentException("Palette too long: $size > $maxSize")
+        array = arrayOfNulls(size)
 
-        for (i in array.indices) {
-            val item = registry.getOrNull(buffer.readVarInt()) ?: continue
-            if (isEmpty) {
+        for (i in 0 until size) {
+            val id = buffer.readVarInt()
+            if (!registry.contains(id)) throw IllegalArgumentException("Unknown palette id $id")
+            val item = registry.getOrNull(id)
+            if (item != null) {
                 isEmpty = false
             }
             array[i] = item
         }
     }
 
-    override fun getOrNull(id: Int): T? {
-        return array.getOrNull(id).unsafeCast()
+    override fun getEntry(id: Int): T? {
+        if (id !in array.indices) throw NullPointerException("Can not get entry with id $id")
+        return array[id].unsafeCast()
     }
 }

@@ -22,6 +22,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.World
 import org.libreblock.data.world.biome.source.BiomeSource
 import org.libreblock.data.world.chunk.ChunkSection
+import org.libreblock.data.world.chunk.heightmap.ChunkHeightmaps
 import org.libreblock.data.world.chunk.light.section.ChunkLight
 import org.libreblock.data.world.chunk.neighbours.ChunkNeighbours
 import org.libreblock.data.world.chunk.update.block.ChunkLocalBlockUpdate
@@ -40,6 +41,7 @@ class Chunk(
 ) : Tickable {
     val lock = ReentrantRWLock()
     val light = ChunkLight(this)
+    val heightmaps = ChunkHeightmaps(this)
     val sections = ChunkSectionManagement(this)
     var biomeSource: BiomeSource? = null
 
@@ -64,6 +66,12 @@ class Chunk(
     }
 
     fun apply(update: ProposedBlockChange) {
+        if (update.unknown) {
+            if (update.position.sectionHeight in world.dimension.minSection..world.dimension.maxSection) {
+                throw NullPointerException("Unknown block state at ${update.position}")
+            }
+            return
+        }
         this[update.position] = update.state
     }
 
@@ -73,6 +81,13 @@ class Chunk(
         for (update in updates) {
             val (position, state) = update
             val sectionHeight = position.sectionHeight
+
+            if (update.unknown) {
+                if (sectionHeight in world.dimension.minSection..world.dimension.maxSection) {
+                    throw NullPointerException("Unknown block state at $position")
+                }
+                continue
+            }
 
             var section = this[sectionHeight]
             if (state == null && section == null) continue

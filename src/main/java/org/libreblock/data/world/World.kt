@@ -14,6 +14,7 @@ package org.libreblock.data.world
 
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.RWLock
+import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalWorker
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.Tickable
@@ -29,6 +30,7 @@ import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.border.WorldBorder
 import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.world.chunk.light.LightTaskQueue
 import org.libreblock.data.world.chunk.light.section.ChunkLightUtil.hasSkyLight
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.chunk.manager.ChunkManager
@@ -56,6 +58,7 @@ class World(
     val random = Random()
     val biomes = WorldBiomes(this)
     val chunks = ChunkManager(this, 1000)
+    val lightTasks = LightTaskQueue(this)
     val entities = WorldEntities()
     var hardcore by observed(false)
     var dimension: DimensionProperties by observed(DimensionProperties())
@@ -86,6 +89,7 @@ class World(
     fun clear() {
         lock.lock()
         chunks.clear()
+        lightTasks.reset()
         time = WorldTime()
         weather = WorldWeather.SUNNY
         border.reset()
@@ -118,6 +122,7 @@ class World(
     }
 
     override fun tick() {
+        lightTasks.tick()
         val simulationDistance = view.simulationDistance
         val cameraPosition = session.player.physics.positionInfo.chunkPosition
         lock.acquired { chunks.tick(simulationDistance, cameraPosition) }
@@ -158,6 +163,28 @@ class World(
             return !iterator.hasCollisions(fluids)
         }
         return !iterator.hasCollisions(entity, aabb, fluids)
+    }
+
+    /** Whether a section overlapped by [aabb] has a positive fluid count and every overlapped chunk is loaded. */
+    fun hasFluid(aabb: AABB): Boolean {
+        val minX = aabb.min.x.floor.toInt() shr 4
+        val maxX = aabb.max.x.floor.toInt() shr 4
+        val minZ = aabb.min.z.floor.toInt() shr 4
+        val maxZ = aabb.max.z.floor.toInt() shr 4
+        val minSection = aabb.min.y.floor.toInt() shr 4
+        val maxSection = aabb.max.y.floor.toInt() shr 4
+
+        for (chunkX in minX..maxX) {
+            for (chunkZ in minZ..maxZ) {
+                val chunk = chunks[ChunkPosition(chunkX, chunkZ)] ?: return false
+                for (sectionHeight in minSection..maxSection) {
+                    val section = chunk[sectionHeight] ?: continue
+                    if (section.blocks.isEmpty) continue
+                    if (section.blocks.fluidCount > 0) return true
+                }
+            }
+        }
+        return false
     }
 
     fun getLight(position: BlockPosition): LightLevel {

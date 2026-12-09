@@ -16,13 +16,14 @@ package org.libreblock.data.world.container.palette.palettes
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 
 object BiomePaletteFactory : PaletteFactory {
-    override val edgeBits get() = 2
+    override val edgeBits get() = 4
 
     override fun <T : Any?> createPalette(registry: AbstractRegistry<T?>, bits: Int, version: Int): Palette<T> {
         return when (bits) {
             0 -> SingularPalette(registry)
-            1, 2, 3 -> ArrayPalette(registry, bits)
-            else -> RegistryPalette(registry)
+            1, 2, 3, 4 -> ArrayPalette(registry, bits, 1 shl bits)
+            5, 6, 7, 8 -> ArrayPalette(registry, bits)
+            else -> RegistryPalette(registry) // direct, own global bits
         }
     }
 }

@@ -15,14 +15,13 @@ package org.libreblock.data.world.container.palette
 
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.data.world.container.palette.data.PaletteData
-import org.libreblock.data.world.container.palette.palettes.BlockStatePaletteFactory
 import org.libreblock.data.world.container.palette.palettes.PaletteFactory
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object PalettedContainerReader {
 
     fun <T> read(buffer: PlayInByteBuffer, registry: AbstractRegistry<T?>, factory: PaletteFactory): PalettedContainer<T> {
-        val bits = buffer.readUnsignedByte()
+        val bits = buffer.readByte().toInt()
 
         val palette = factory.createPalette(registry, bits, buffer.versionId)
         palette.read(buffer)
@@ -34,7 +33,7 @@ object PalettedContainerReader {
     }
 
     inline fun <reified T> unpack(buffer: PlayInByteBuffer, registry: AbstractRegistry<T?>, factory: PaletteFactory): Array<T?>? {
-        val bits = buffer.readUnsignedByte()
+        val bits = buffer.readByte().toInt()
 
         val palette = factory.createPalette(registry, bits, buffer.versionId)
         palette.read(buffer)
@@ -42,12 +41,9 @@ object PalettedContainerReader {
         val data = PaletteData.create(palette.bits, factory.containerSize)
         try {
             data.read(buffer)
-            if (factory == BlockStatePaletteFactory && data.isEmpty) { // id 0 is air
-                return null
-            }
+            if (palette.bits == 0 && palette.isEmpty) return null // single value air
             val container = PalettedContainer(factory.edgeBits, palette, data)
 
-            if (container.isEmpty) return null
             val unpacked = container.unpack<T>()
 
             if (unpacked.isAllNull()) return null

@@ -21,10 +21,10 @@ object BlockStatePaletteFactory : PaletteFactory {
     override fun <T : Any?> createPalette(registry: AbstractRegistry<T?>, bits: Int, version: Int): Palette<T> {
         when (bits) {
             0 -> return SingularPalette(registry)
-            1, 2, 3, 4 -> return ArrayPalette(registry, 4)
+            1, 2, 3, 4 -> return ArrayPalette(registry, 4, 16) // 1 to 3 are sent mispacked as 4 bits
             5, 6, 7, 8 -> return ArrayPalette(registry, bits)
         }
 
-        return RegistryPalette(registry) // flattened
+        return RegistryPalette(registry) // direct, own global bits
     }
 }

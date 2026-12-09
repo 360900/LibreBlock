@@ -27,7 +27,8 @@ class RegistryPalette<T>(
     override fun read(buffer: PlayInByteBuffer) {
     }
 
-    override fun getOrNull(id: Int): T? {
+    override fun getEntry(id: Int): T? {
+        if (!registry.contains(id)) throw NullPointerException("Can not get entry with id $id")
         return registry.getOrNull(id)
     }
 }

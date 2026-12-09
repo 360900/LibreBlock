@@ -26,13 +26,13 @@ class PalettedContainer<T>(
 
 
     fun get(x: Int, y: Int, z: Int): T {
-        return palette.get(data.get((((y shl bits) or z) shl bits) or x))
+        return palette.getEntry(data.get((((y shl bits) or z) shl bits) or x)) ?: throw NullPointerException("Air entry")
     }
 
     inline fun <reified V : T> unpack(): Array<V?> {
         val array = arrayOfNulls<V>(data.size)
         for (index in array.indices) {
-            array[index] = palette.getOrNull(data.get(index)) as V?
+            array[index] = palette.getEntry(data.get(index)) as V?
         }
         return array
     }

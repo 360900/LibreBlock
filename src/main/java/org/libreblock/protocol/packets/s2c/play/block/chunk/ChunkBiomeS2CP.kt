@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -12,10 +12,9 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.registries.biomes.Biome
-import org.libreblock.data.world.biome.source.SpatialBiomeArray
+import org.libreblock.data.world.biome.source.PalettedBiomeArray
 import org.libreblock.data.world.container.palette.PalettedContainerReader
 import org.libreblock.data.world.container.palette.palettes.BiomePaletteFactory
 import org.libreblock.data.world.positions.ChunkPosition
@@ -27,8 +26,21 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ChunkBiomeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val data = buffer.readArray { ChunkBiomeData(buffer.readLongChunkPosition(), buffer.readByteArray()) }
+    val data: List<ChunkBiomeData>
 
+    init {
+        val count = buffer.readVarInt()
+        check(count >= 0) { "Negative chunk biome count: $count" }
+        val data = ArrayList<ChunkBiomeData>(count)
+        for (i in 0 until count) {
+            val position = buffer.readLongChunkPosition()
+            val size = buffer.readVarInt()
+            check(size >= 0) { "Negative chunk biome size: $size" }
+            check(size <= ChunkS2CP.MAX_DATA) { "Chunk biome size $size above ${ChunkS2CP.MAX_DATA}" }
+            data += ChunkBiomeData(position, buffer.readByteArray(size))
+        }
+        this.data = data
+    }
 
     data class ChunkBiomeData(
         val position: ChunkPosition,
@@ -36,18 +48,25 @@ class ChunkBiomeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     )
 
     override fun handle(session: PlaySession) {
-        if (data.isEmpty()) return
-
-        // TODO: Test implementation
-        for ((position, data) in data) {
+        for ((position, data) in this.data) {
             val chunk = session.world.chunks[position] ?: continue
-            val source = chunk.biomeSource.nullCast<SpatialBiomeArray>() ?: continue
+            val dimension = session.world.dimension
             val buffer = PlayInByteBuffer(data, session)
+            val source = chunk.biomeSource as? PalettedBiomeArray ?: PalettedBiomeArray(arrayOfNulls<Array<Biome?>?>(dimension.sections), dimension.minSection, BiomePaletteFactory.edgeBits).also { chunk.biomeSource = it }
 
-            source.data = PalettedContainerReader.unpack<Biome?>(buffer, buffer.session.registries.biome.unsafeCast(), factory = BiomePaletteFactory) ?: continue
+            for (index in 0 until dimension.sections) {
+                source.seed(index) // lookup error before the new bytes are read
+                source.set(index, PalettedContainerReader.unpack(buffer, session.registries.biome.unsafeCast(), factory = BiomePaletteFactory))
+            }
         }
 
-        session.world.biomes.resetCache() // TODO (performance): Only for potentially affected chunks
+        // load step for every listed entry, even one whose data was ignored
+        for ((position, _) in data) {
+            session.world.biomes.resetCache(position)
+        }
+        for ((position, _) in data) {
+            session.world.chunks.markForRender(position)
+        }
     }
 
     override fun log(reducedLog: Boolean) {

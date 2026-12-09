@@ -12,94 +12,56 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
-import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.json.JsonUtil.asJsonObject
-import de.bixilon.kutil.json.JsonUtil.toJsonObject
-import de.bixilon.kutil.memory.allocator.ByteAllocator
-import org.libreblock.config.StaticConfiguration
-import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.chunk.light.LightData
 import org.libreblock.data.world.positions.ChunkPosition
-import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.packets.s2c.play.block.chunk.light.ChunkLightS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 
 class ChunkS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position: ChunkPosition
-    val prototype: ChunkData = ChunkData()
-    var action: ChunkAction = ChunkAction.CREATE
-        private set
-    private var readingData: ChunkReadingData? = null
+    private val session = buffer.session
+    private val dimension = session.world.dimension
+    private val heightmaps: Map<Int, IntArray?>
+    private val data: ByteArray
+    private val entities: List<BlockEntityData>
+    val light: LightData
+    private var sections: Array<ChunkSectionData>? = null
 
     init {
-        val dimension = buffer.session.world.dimension
         position = buffer.readChunkPosition()
-        buffer.readArray { buffer.readVarInt(); buffer.readLongArray() } // heightmaps
+        heightmaps = HeightmapReader.read(buffer, dimension.height)
+
         val length = buffer.readVarInt()
-        val data = ALLOCATOR.allocate(length)
-        buffer.readByteArray(data, 0, length)
-        readingData = ChunkReadingData(data, PlayInByteBuffer(data, buffer.session), dimension)
+        check(length >= 0) { "Negative chunk data size: $length" }
+        check(length <= MAX_DATA) { "Chunk data size $length above $MAX_DATA" }
+        data = ByteArray(length).also { buffer.readByteArray(it) }
 
-        // set position to expected read positions; the server sometimes sends a bunch of useless zeros (~ 190k), thanks @pokechu22
-
-        this.prototype.entities = buffer.readBlockEntities()
-
-        if (StaticConfiguration.IGNORE_SERVER_LIGHT) {
-            buffer.offset = buffer.data.offset + buffer.size
-        } else {
-            this.prototype.update(ChunkLightS2CP(buffer, position).prototype)
-        }
+        entities = BlockEntityReader.read(buffer)
+        light = LightData.read(buffer)
     }
 
-    private fun PlayInByteBuffer.readBlockEntities(): Int2ObjectOpenHashMap<JsonObject>? {
-        val count = readVarInt()
-        if (count <= 0) return null
-        val entities = Int2ObjectOpenHashMap<JsonObject>(count)
-
-        for (i in 0 until count) {
-            val xz = readUnsignedByte()
-            val y = readShort()
-            val type = session.registries.blockEntityType.getOrNull(readVarInt())
-            val nbt = readNBT()?.asJsonObject() ?: continue
-            if (nbt.isEmpty()) continue
-            if (type == null) continue
-
-            entities[InChunkPosition(xz shr 4, y.toInt(), xz and 0x0F).raw] = nbt
-        }
-        if (entities.isEmpty()) return null
-
-        return entities
-    }
-
-
-    private fun ChunkReadingData.readChunkData() {
-        val chunkData = ChunkPacketUtil.readPaletteChunk(buffer, dimension, null, complete = true, skylight = false)
-        ALLOCATOR.free(data)
-        this@ChunkS2CP.prototype.update(chunkData)
-    }
-
+    /** Decodes the section bytes; done off the network thread. Running out of bytes is a decode error. */
     fun parse() {
-        this.readingData?.readChunkData()
+        if (sections != null) return
+        sections = ChunkPacketUtil.readSections(PlayInByteBuffer(data, session), dimension)
     }
 
     override fun handle(session: PlaySession) {
-        handleChunk(session)
-        session.util.chunkReceiver.onChunk()
-    }
-
-    private fun handleChunk(session: PlaySession) {
-        if (action == ChunkAction.UNLOAD) {
-            session.world.chunks -= position
-            return
-        }
         parse()
-        session.world.chunks.update(position, prototype, action == ChunkAction.CREATE)
+        if (session.world.chunks.isInWindow(position)) {
+            val chunkData = ChunkData(sections = sections, blockEntities = entities, heightmaps = heightmaps)
+            session.world.chunks.update(position, chunkData, false)
+            session.world.biomes.resetCache(position)
+        }
+        session.world.lightTasks.chunk(position, light)
+        session.util?.chunkReceiver?.onChunk()
     }
 
     override fun log(reducedLog: Boolean) {
@@ -109,13 +71,7 @@ class ChunkS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Chunk (position=$position)" }
     }
 
-    private class ChunkReadingData(
-        val data: ByteArray,
-        val buffer: PlayInByteBuffer,
-        val dimension: DimensionProperties,
-    )
-
     companion object {
-        val ALLOCATOR = ByteAllocator()
+        const val MAX_DATA = 2097152
     }
 }

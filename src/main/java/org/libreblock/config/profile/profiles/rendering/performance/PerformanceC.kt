@@ -19,14 +19,6 @@ import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 class PerformanceC(profile: RenderingProfile) {
 
     /**
-     * Disables the voronoi noise for biome cache building.
-     * Biomes may not match anymore.
-     * If true, chunk receiving is way faster.
-     * Only affects 19w36+ (~1.14.4)
-     */
-    var fastBiomeNoise by BooleanDelegate(profile, false)
-
-    /**
      * Sleeps 100 ms if the rendering window is not in focus anymore
      */
     var slowRendering by BooleanDelegate(profile, true)

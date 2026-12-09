@@ -26,6 +26,7 @@ import org.libreblock.data.world.border.WorldBorder
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.light.LightTaskQueue
 import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.container.SectionDataProvider
 import org.libreblock.data.world.entities.WorldEntities
@@ -46,6 +47,7 @@ object WorldTestUtil {
         world::occlusion.forceSet(DataObserver(0))
         world::lock.forceSet(RWLock.rwlock())
         world::chunks.forceSet(ChunkManager(world, maxOf(0, capacity)))
+        world::lightTasks.forceSet(LightTaskQueue(world))
         world::border.forceSet(WorldBorder())
         world::dimension.forceSet(DataObserver((dimension ?: DimensionProperties()).copy(light = light, skyLight = light)))
         world::session.forceSet(session)
@@ -101,8 +103,6 @@ object WorldTestUtil {
             }
         }
 
-        if (!dimension.light && !dimension.skyLight) return // no need for occlusion when light is ignored
-
         if (superUnsafe) {
             for (x in (start.x shr 4)..(end.x shr 4)) {
                 for (z in (start.z shr 4)..(end.z shr 4)) {
@@ -119,6 +119,7 @@ object WorldTestUtil {
                 }
             }
         }
+        if (!dimension.light && !dimension.skyLight) return // no need for light when it is ignored
         recalculateLight(heightmap = true) // yah, might break the result, don't use fill if you want to test light
     }
 

@@ -1,0 +1,110 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.packets.s2c.play.block.chunk
+
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.long
+import org.libreblock.test.IT
+import org.testng.Assert.assertEquals
+import org.testng.annotations.Test
+
+@Test(groups = ["chunk-format"])
+class HeightmapFormatTest {
+    private val session by lazy { ChunkFormatTestUtil.session() }
+    private var next = 100
+
+    private fun chunk(state: BlockState? = null): Chunk {
+        val blocks = arrayOfNulls<Array<BlockState?>?>(session.world.dimension.sections)
+        if (state != null) {
+            blocks[4] = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION).also {
+                it[InSectionPosition(1, 0, 0).index] = state
+            }
+        }
+        return session.world.chunks.update(ChunkPosition(next++, 0), ChunkData(blocks = blocks), false)
+    }
+
+    private fun read(data: ByteArray) = HeightmapReader.read(ChunkFormatTestUtil.buffer(session, data), session.world.dimension.height)
+
+    fun `values are heights above min y`() {
+        val chunk = chunk()
+        val data = concat(bytes("01 04 25"), long(0x0000000000010280), long(1), ByteArray(35 * 8))
+        chunk.heightmaps.apply(read(data))
+
+        val map = chunk.heightmaps[4]!!
+        assertEquals(map[0], 128)
+        assertEquals(map[1], 129)
+        assertEquals(map[7], 1)
+        assertEquals(map[2], 0)
+        assertEquals(chunk.heightmaps[1]!![0], 0)
+        assertEquals(chunk.heightmaps[5]!![0], 0)
+    }
+
+    fun `wrong length is recomputed from the blocks`() {
+        val chunk = chunk(IT.BLOCK_1)
+        chunk.heightmaps.apply(read(concat(bytes("01 04 24"), ByteArray(36 * 8))))
+
+        assertEquals(chunk.heightmaps[4]!![1], 65)
+        assertEquals(chunk.heightmaps[4]!![0], 0)
+    }
+
+    fun `type zero is recomputed with its own rule`() {
+        val chunk = chunk(IT.REGISTRIES.block["minecraft:water"]!!.states.default)
+        chunk.heightmaps.apply(read(concat(bytes("02 00 24"), ByteArray(36 * 8), bytes("02 24"), ByteArray(36 * 8))))
+
+        assertEquals(chunk.heightmaps[0]!![1], 65)
+        assertEquals(chunk.heightmaps[2]!![1], 0)
+    }
+
+    fun `recompute keeps old values in columns without a matching block`() {
+        val chunk = chunk(IT.BLOCK_1)
+        chunk.heightmaps[4]!![0] = 129
+        chunk.heightmaps[4]!![2] = 70
+        chunk.heightmaps.apply(read(concat(bytes("01 04 24"), ByteArray(36 * 8))))
+
+        assertEquals(chunk.heightmaps[4]!![1], 65)
+        assertEquals(chunk.heightmaps[4]!![0], 129)
+        assertEquals(chunk.heightmaps[4]!![2], 70)
+    }
+
+    fun `unknown type id reads as world surface`() {
+        val chunk = chunk()
+        val data = concat(bytes("01 09 25"), long(1), ByteArray(36 * 8))
+        val maps = read(data)
+
+        assertEquals(maps.keys, setOf(0))
+        chunk.heightmaps.apply(maps)
+        assertEquals(chunk.heightmaps[0]!![0], 1)
+    }
+
+    fun `omitted type keeps its values`() {
+        val chunk = chunk()
+        chunk.heightmaps[1]!![4] = 7
+        chunk.heightmaps.apply(read(concat(bytes("01 04 25"), long(1), ByteArray(36 * 8))))
+
+        assertEquals(chunk.heightmaps[1]!![4], 7)
+        assertEquals(chunk.heightmaps[4]!![0], 1)
+    }
+
+    fun `long count above the bytes left is a decode error`() {
+        val data = concat(bytes("01 04 FF FF FF FF 0F"), ByteArray(8))
+        assertEquals(runCatching { read(data) }.exceptionOrNull() != null, true)
+    }
+}

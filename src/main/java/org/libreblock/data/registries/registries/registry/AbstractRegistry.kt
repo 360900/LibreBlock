@@ -30,6 +30,9 @@ interface AbstractRegistry<T> : Iterable<T>, Clearable, Parentable<AbstractRegis
 
     fun getOrNull(id: Int): T?
 
+    /** Whether [id] is an entry of this registry, even when its value reads as `null` (air). */
+    fun contains(id: Int): Boolean = getOrNull(id) != null
+
     fun getId(value: T): Int
 
     fun add(identifier: ResourceLocation, id: Int?, data: JsonObject, version: Version, registries: Registries?): T?

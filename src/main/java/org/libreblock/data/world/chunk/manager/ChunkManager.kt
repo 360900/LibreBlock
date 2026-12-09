@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -28,6 +28,8 @@ import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
 import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.chunk.update.chunk.NeighbourSetUpdate
 import org.libreblock.data.world.positions.ChunkPosition
+import java.lang.Math.floorMod
+import kotlin.math.abs
 
 class ChunkManager(
     val world: World,
@@ -38,13 +40,74 @@ class ChunkManager(
     val ticker = ChunkTicker(this)
     var revision by observed(0)
 
+    /** `null` until a server view distance arrives, then chunks are kept in fixed slots around [center]. */
+    private var slots: Array<Chunk?>? = null
+    private var distance: Int? = null
+    var radius = Int.MAX_VALUE
+        private set
+    var center = ChunkPosition.EMPTY
+        private set
 
-    operator fun get(position: ChunkPosition) = chunks[position]
+
+    operator fun get(position: ChunkPosition): Chunk? {
+        val slots = this.slots ?: return chunks[position]
+        if (!isInWindow(position)) return null
+        return slots[slot(position)]?.takeIf { it.position == position }
+    }
+
     operator fun get(x: Int, z: Int) = this[ChunkPosition(x, z)]
 
+    /** A chunk kept in storage, even when it is outside the current window and therefore not loaded. */
+    fun stored(position: ChunkPosition): Chunk? = chunks[position]
+
+    fun isInWindow(position: ChunkPosition): Boolean {
+        if (slots == null) return true
+        return abs(position.x - center.x) <= radius && abs(position.z - center.z) <= radius
+    }
+
+    private fun slot(position: ChunkPosition): Int {
+        val width = 2 * radius + 1
+        return floorMod(position.z, width) * width + floorMod(position.x, width)
+    }
+
+    fun setCenter(center: ChunkPosition) {
+        this.center = center
+    }
+
+    /** d is the server view distance; r = max(2, d) + 3. */
+    fun setRadius(distance: Int) {
+        val radius = maxOf(2, distance) + 3
+        this.distance = distance
+        if (radius == this.radius && slots != null) return
+        this.radius = radius
+
+        val width = 2 * radius + 1
+        val next = arrayOfNulls<Chunk>(width * width)
+        val previous = this.slots
+        this.slots = next
+        val held = previous?.filterNotNull() ?: chunks.unsafe.values
+        for (chunk in held) {
+            if (!isInWindow(chunk.position)) continue
+            next[slot(chunk.position)] = chunk
+        }
+        revision++
+    }
+
     fun unload(position: ChunkPosition) {
+        if (get(position) == null) return
+        remove(position)
+    }
+
+    /** Removes a stored chunk without the loaded check, for replacing a slot or a loaded chunk. */
+    private fun remove(position: ChunkPosition) {
         val chunk = world.lock.locked {
             val chunk = chunks.unsafe.remove(position) ?: return
+            slots?.let { slots ->
+                val slot = slot(position)
+                if (slots[slot] === chunk) slots[slot] = null
+            }
+            chunk.sections.forEach { it.entities.clear() }
+            chunk.light.enabled = false
             size.onUnload(position)
             return@locked chunk
         }
@@ -68,7 +131,12 @@ class ChunkManager(
     operator fun minusAssign(position: ChunkPosition) = unload(position)
 
     fun clear() {
-        chunks.unsafe.clear()
+        world.lock.locked {
+            chunks.unsafe.clear()
+            center = ChunkPosition.EMPTY
+            val width = 2 * radius + 1
+            slots = if (distance == null) null else arrayOfNulls(width * width)
+        }
         size.clear()
         world.view.updateServerDistance()
         revision++
@@ -86,19 +154,33 @@ class ChunkManager(
         }
 
         this.chunks.unsafe[position] = chunk
+        world.lightTasks.adopt(position, chunk)
 
         return chunk
     }
 
     fun update(position: ChunkPosition, data: ChunkData, replace: Boolean): Chunk {
         var created = false
+        var occupant: Chunk? = null
         val chunk = world.lock.locked {
-            chunks.unsafe[position]?.let { return@locked it }
+            val slots = this.slots
+            if (slots == null) {
+                return@locked chunks.unsafe[position]
+            }
+            val candidate = slots[slot(position)]
+            if (candidate?.position == position) return@locked candidate
+            occupant = candidate
+            null
+        } ?: run {
+            occupant?.let { remove(it.position) }
             created = true
-
-            return@locked create(position)
+            world.lock.locked {
+                chunks.unsafe[position]?.let { chunks.unsafe.remove(it.position) }
+                val created = create(position)
+                slots?.let { slots -> slots[slot(position)] = created }
+                created
+            }
         }
-
 
         val affected = data.update(chunk, replace && !created)
 
@@ -144,6 +226,22 @@ class ChunkManager(
 
     fun tick(simulationDistance: Int, cameraPosition: ChunkPosition) {
         ticker.tick(simulationDistance, cameraPosition)
+    }
+
+    /** Re-render marks for a loaded chunk and its eight neighbours. */
+    fun markForRender(position: ChunkPosition) {
+        val chunk = get(position) ?: return
+        markChunk(chunk)
+        for (neighbour in chunk.neighbours.array) {
+            if (neighbour == null) continue
+            markChunk(neighbour)
+        }
+    }
+
+    private fun markChunk(chunk: Chunk) {
+        val sections = chunk.sections.sections.filterNotNull().toSet()
+        if (sections.isEmpty()) return
+        ChunkDataUpdate(chunk, sections).fire(world.session)
     }
 
     inline fun forEach(consumer: (Chunk) -> Unit) {

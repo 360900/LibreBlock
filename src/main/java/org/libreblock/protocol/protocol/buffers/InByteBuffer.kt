@@ -123,7 +123,14 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
     }
 
     fun readNBTTag(tagType: NBTTagTypes): Any? {
-        return when (tagType) {
+        return readNBTTag(tagType, 0, offset, Int.MAX_VALUE, Int.MAX_VALUE)
+    }
+
+    /** Reads one tag, failing when the nesting reaches past [maxDepth] or the bytes read since [start] pass [maxBytes]. */
+    protected fun readNBTTag(tagType: NBTTagTypes, depth: Int, start: Int, maxBytes: Int, maxDepth: Int): Any? {
+        check(depth <= maxDepth) { "NBT depth $depth above $maxDepth" }
+
+        val tag = when (tagType) {
             NBTTagTypes.END -> null
             NBTTagTypes.BYTE -> readByte()
             NBTTagTypes.SHORT -> readShort()
@@ -138,7 +145,7 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
                 val length = readInt()
                 val out: MutableList<Any> = mutableListOf()
                 for (i in 0 until length) {
-                    readNBTTag(listType)?.let { out.add(it) }
+                    readNBTTag(listType, depth + 1, start, maxBytes, maxDepth)?.let { out.add(it) }
                 }
                 out
             }
@@ -152,7 +159,7 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
                         break
                     }
                     val tagName: String = readString(readUnsignedShort())
-                    val tag = readNBTTag(compoundTagType) ?: continue
+                    val tag = readNBTTag(compoundTagType, depth + 1, start, maxBytes, maxDepth) ?: continue
                     out[tagName] = tag
                 }
                 out
@@ -161,6 +168,9 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
             NBTTagTypes.INT_ARRAY -> readIntArray(readInt())
             NBTTagTypes.LONG_ARRAY -> readLongArray(readInt())
         }
+
+        check(offset - start <= maxBytes) { "NBT size ${offset - start} above $maxBytes" }
+        return tag
     }
 
     fun readNBTTag(compressed: Boolean, named: Boolean): Any? {

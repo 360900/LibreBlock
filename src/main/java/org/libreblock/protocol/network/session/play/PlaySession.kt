@@ -156,7 +156,6 @@ class PlaySession(
                     ProtocolStates.STATUS -> Broken("Invalid state!")
                     ProtocolStates.LOGIN -> {
                         this.state = PlaySessionStates.LOGGING_IN
-                        world.biomes.init()
                         connection.send(StartC2SP(this.player, this.sessionId))
                     }
 

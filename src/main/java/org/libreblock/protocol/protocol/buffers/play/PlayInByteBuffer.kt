@@ -44,6 +44,7 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.nbt.tag.NBTTagTypes
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import java.time.Instant
 import java.util.*
@@ -103,6 +104,12 @@ class PlayInByteBuffer : InByteBuffer {
 
     fun readNBT(): Any? {
         return readNBTTag(false, false)
+    }
+
+    fun readNBT(maxBytes: Int, maxDepth: Int): Any? {
+        val start = offset
+        val type = NBTTagTypes[readUnsignedByte()]
+        return readNBTTag(type, 0, start, maxBytes, maxDepth)
     }
 
     fun readItemStack() = SlotCodec.read(this)

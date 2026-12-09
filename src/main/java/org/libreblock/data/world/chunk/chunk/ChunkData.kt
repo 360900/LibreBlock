@@ -14,13 +14,14 @@
 package org.libreblock.data.world.chunk.chunk
 
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.config.StaticConfiguration
+import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.registries.blocks.entites.BlockEntityType
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.world.biome.source.BiomeSource
+import org.libreblock.data.world.biome.source.PalettedBiomeArray
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
-import org.libreblock.data.world.chunk.light.types.LightArray
 import org.libreblock.data.world.positions.InChunkPosition
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
@@ -29,9 +30,9 @@ class ChunkData(
     var blocks: Array<Array<BlockState?>?>? = null,
     var entities: Int2ObjectOpenHashMap<JsonObject>? = null,
     var biomeSource: BiomeSource? = null,
-    var light: Array<LightArray?>? = null,
-    var bottomLight: LightArray? = null,
-    var topLight: LightArray? = null,
+    var sections: Array<ChunkSectionData>? = null,
+    var blockEntities: List<BlockEntityData>? = null,
+    var heightmaps: Map<Int, IntArray?>? = null,
 ) {
 
     @Deprecated("useless")
@@ -39,9 +40,9 @@ class ChunkData(
         data.blocks?.let { this.blocks = it }
         data.entities?.let { this.entities = it }
         data.biomeSource?.let { this.biomeSource = it }
-        data.light?.let { this.light = it }
-        data.bottomLight?.let { this.bottomLight = it }
-        data.topLight?.let { this.topLight = it }
+        data.sections?.let { this.sections = it }
+        data.blockEntities?.let { this.blockEntities = it }
+        data.heightmaps?.let { this.heightmaps = it }
     }
 
 
@@ -73,6 +74,50 @@ class ChunkData(
         this.light.heightmap.recalculate()
     }
 
+    private fun Chunk.updateSections(sections: Array<ChunkSectionData>, affected: MutableSet<ChunkSection>?) {
+        val minSection = world.dimension.minSection
+        for ((index, data) in sections.withIndex()) {
+            val height = index + minSection
+            var section = this.sections[height]
+            if (section == null) {
+                section = this.sections.create(height, false) ?: continue
+            }
+            section.blocks.clear()
+            section.entities.clear()
+
+            section.blocks.setData(data.blocks ?: arrayOfNulls(ChunkSize.BLOCKS_PER_SECTION))
+            section.blocks.overrideCounts(data.nonAirCount, data.fluidCount)
+
+            affected?.add(section)
+        }
+
+        this.light.heightmap.recalculate()
+    }
+
+    private fun Chunk.updateBiomes(sections: Array<ChunkSectionData>?, source: BiomeSource?, affected: MutableSet<ChunkSection>?) {
+        if (sections != null) {
+            val minSection = world.dimension.minSection
+            val array = this.biomeSource as? PalettedBiomeArray ?: PalettedBiomeArray(arrayOfNulls(sections.size), minSection, 4).also { this.biomeSource = it }
+            for ((index, data) in sections.withIndex()) {
+                array.seed(index) // lookup error before the new bytes are used
+                array.set(index, data.biomes)
+                val section = this.sections[index + minSection] ?: continue
+                section.biomes.clear()
+                affected?.add(section)
+            }
+            return
+        }
+
+        source?.let {
+            this.biomeSource = it
+            this.sections.forEach { section ->
+                if (section.biomes.isEmpty) return@forEach
+                section.biomes.clear()
+                affected?.add(section)
+            }
+        }
+    }
+
     private fun Chunk.update(data: Int2ObjectMap<JsonObject>?, affected: MutableSet<ChunkSection>?) {
         sections.forEach { section ->
             if (data == null && affected != null && section !in affected) return@forEach
@@ -92,29 +137,35 @@ class ChunkData(
         }
     }
 
+    private fun Chunk.updateBlockEntities(data: List<BlockEntityData>, affected: MutableSet<ChunkSection>?) {
+        for (entry in data) {
+            val position = entry.position
+            val section = this.sections[position.sectionHeight] ?: continue
+            if (position.y !in world.dimension.minY..world.dimension.maxY) continue
+            val entity = section.entities.update(position.inSectionPosition) ?: continue
+            if (entry.nbt == null || !entity.accepts(entry.type)) continue
+            entity.updateNBT(entry.nbt)
+            affected?.add(section)
+        }
+    }
+
+    /** The later block/entities spec will compare the sent type with the block's own block entity type. */
+    private fun BlockEntity.accepts(type: BlockEntityType<*>): Boolean = true
+
     private fun Chunk.update(replace: Boolean, affected: MutableSet<ChunkSection>?) {
         val blocks = this@ChunkData.blocks
         val entities = this@ChunkData.entities
 
-        blocks?.let { update(it, replace, affected) }
-        if (blocks != null || entities != null) { // this operation is expensive, only do it if data has changed
+        this@ChunkData.sections?.let { updateSections(it, affected) } ?: blocks?.let { update(it, replace, affected) }
+        updateBiomes(this@ChunkData.sections, this@ChunkData.biomeSource, affected)
+
+        if (blockEntities != null) {
+            updateBlockEntities(blockEntities!!, affected)
+        } else if (blocks != null || entities != null) { // this operation is expensive, only do it if data has changed
             update(entities, affected)
         }
 
-        this@ChunkData.biomeSource?.let {
-            biomeSource = it
-            sections.forEach { section ->
-                if (section.biomes.isEmpty) return@forEach
-                section.biomes.clear()
-                affected?.add(section)
-            }
-        }
-
-        if (!StaticConfiguration.IGNORE_SERVER_LIGHT) {
-            this@ChunkData.topLight?.let { light.top.update(it) }
-            // TODO: section light, update affected
-            this@ChunkData.bottomLight?.let { light.bottom.update(it) }
-        }
+        this@ChunkData.heightmaps?.let { heightmaps.apply(it) }
     }
 
 
