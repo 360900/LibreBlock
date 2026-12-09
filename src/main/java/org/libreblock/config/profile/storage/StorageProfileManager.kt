@@ -22,6 +22,7 @@ import de.bixilon.kutil.collections.CollectionUtil.mutableBiMapOf
 import de.bixilon.kutil.collections.map.bi.AbstractMutableBiMap
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.exception.Broken
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.file.FileUtil.div
 import de.bixilon.kutil.file.FileUtil.mkdirParent
 import de.bixilon.kutil.file.PathUtil.div
@@ -43,7 +44,13 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.nio.file.StandardWatchEventKinds.ENTRY_CREATE
 import java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY
 
@@ -65,6 +72,7 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
 
     open fun migrate(version: Int, data: ObjectNode) = Unit
+    open fun onLoadError(file: File, error: Throwable): Boolean = false
     open fun migrate(data: ObjectNode): Int {
         val version = data[VERSION]?.intValue() ?: throw IllegalArgumentException("Data has no version set!")
         when {
@@ -142,8 +150,12 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
                 val profile = load(name, file)
                 profiles[name] = profile
             } catch (error: Throwable) {
-                Log.log(LogMessageType.PROFILES, LogLevels.FATAL) { error }
-                throw error
+                if (onLoadError(file, error)) {
+                    Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Skipping profile $file: $error" }
+                } else {
+                    Log.log(LogMessageType.PROFILES, LogLevels.FATAL) { error }
+                    throw error
+                }
             } finally {
                 lock.unlock()
             }
@@ -228,15 +240,30 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         storage.invalid = false // do it before actually saving it. If the data changes while writing it gets saved another time
         storage.saved++
 
-        val node = Jackson.MAPPER.valueToTree<ObjectNode>(profile) // TODO: cache jacksonType
-        node.put(VERSION, latestVersion)
-        val string = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node)
-
-        val stream = FileOutputStream(path)
-        stream.write(string.encodeNetwork())
-        stream.close()
-
-        profile.lock.release()
+        val target = path.toPath()
+        val temporary = target.resolveSibling("${target.fileName}.tmp")
+        try {
+            val node = Jackson.MAPPER.valueToTree<ObjectNode>(profile) // TODO: cache jacksonType
+            node.put(VERSION, latestVersion)
+            val string = Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(node)
+            val bytes = string.encodeNetwork()
+            FileChannel.open(temporary, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { channel ->
+                val buffer = ByteBuffer.wrap(bytes)
+                while (buffer.hasRemaining()) channel.write(buffer)
+                channel.force(true)
+            }
+            try {
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: IOException) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (error: Throwable) {
+            ignoreAll { Files.deleteIfExists(temporary) }
+            storage.invalid = true
+            throw error
+        } finally {
+            profile.lock.release()
+        }
     }
 
     fun delete(name: String) {

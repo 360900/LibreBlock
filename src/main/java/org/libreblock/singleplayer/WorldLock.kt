@@ -1,0 +1,118 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.singleplayer
+
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+data class WorldLockOwner(
+    val pid: Long,
+    val started: Instant? = null,
+)
+
+class WorldLockedException(
+    val owner: WorldLockOwner?,
+) : IOException("World is already locked" + (owner?.let { " by pid ${it.pid}" + (it.started?.let { started -> " since $started" } ?: "") } ?: ""))
+
+class WorldLock private constructor(
+    val path: Path,
+    val owner: WorldLockOwner,
+    private val channel: FileChannel,
+    private val lock: FileLock,
+) : AutoCloseable {
+    @Volatile
+    private var closed = false
+
+    val isHeld: Boolean get() = !closed
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        ignoreAll { lock.release() }
+        ignoreAll { channel.close() }
+    }
+
+    companion object {
+        const val FILE = "world.lock"
+
+        fun acquire(directory: Path, owner: WorldLockOwner = currentOwner()): WorldLock {
+            Files.createDirectories(directory)
+            val path = directory.resolve(FILE)
+            val channel = FileChannel.open(path, CREATE, READ, WRITE)
+            val lock = try {
+                channel.tryLock()
+            } catch (_: OverlappingFileLockException) {
+                null
+            }
+
+            if (lock == null) {
+                val existing = readOwner(directory)
+                channel.close()
+                throw WorldLockedException(existing)
+            }
+
+            try {
+                channel.truncate(0)
+                val buffer = ByteBuffer.wrap(serialize(owner).toByteArray(UTF_8))
+                while (buffer.hasRemaining()) channel.write(buffer)
+                channel.force(true)
+            } catch (error: Throwable) {
+                ignoreAll { lock.release() }
+                channel.close()
+                throw error
+            }
+            return WorldLock(path, owner, channel, lock)
+        }
+
+        fun currentOwner(): WorldLockOwner {
+            return WorldLockOwner(ProcessHandle.current().pid(), Clock.System.now())
+        }
+
+        fun readOwner(directory: Path): WorldLockOwner? {
+            val file = directory.resolve(FILE)
+            if (!Files.isRegularFile(file)) return null
+            val data = try {
+                Files.readString(file)
+            } catch (_: Throwable) {
+                return null
+            }
+            val values = data.lineSequence()
+                .mapNotNull { line ->
+                    val index = line.indexOf('=')
+                    if (index <= 0) null else line.substring(0, index) to line.substring(index + 1)
+                }
+                .toMap()
+            val pid = values["pid"]?.toLongOrNull() ?: return null
+            val seconds = values["started"]?.toLongOrNull()
+            val started = seconds?.takeIf { it >= 0 }?.let { Instant.fromEpochSeconds(it) }
+            return WorldLockOwner(pid, started)
+        }
+
+        private fun serialize(owner: WorldLockOwner): String {
+            return "pid=${owner.pid}\nstarted=${owner.started?.epochSeconds ?: -1}\n"
+        }
+    }
+}

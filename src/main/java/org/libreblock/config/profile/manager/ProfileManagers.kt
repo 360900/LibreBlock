@@ -37,6 +37,7 @@ import org.libreblock.config.profile.storage.ProfileIOManager
 import org.libreblock.config.profile.storage.StorageProfileManager
 import org.libreblock.data.registries.factory.DefaultFactory
 import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
+import org.libreblock.singleplayer.SingleplayerProfileManager
 import java.nio.file.Files
 
 object ProfileManagers : DefaultFactory<StorageProfileManager<*>>(
@@ -52,6 +53,7 @@ object ProfileManagers : DefaultFactory<StorageProfileManager<*>>(
     GUIProfileManager,
     ControlsProfileManager,
     OtherProfileManager,
+    SingleplayerProfileManager.INSTANCE,
 ) {
 
 
