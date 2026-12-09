@@ -49,7 +49,7 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
 
 
         return PlaySession(
-            connection = NetworkConnection(ping.address!!, true), // TODO: native network (from config)
+            connection = NetworkConnection(ping.address!!, true, address), // TODO: native network (from config)
             account = account,
             version = ping.serverVersion!!,
         )
@@ -61,7 +61,7 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
         }
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Connecting to $address, with version $version using account $account..." }
         return PlaySession(
-            connection = NetworkConnection(DNSUtil.resolve(address).first(), true), // TODO: native network (from config)
+            connection = NetworkConnection(DNSUtil.resolve(address).first(), true, address), // TODO: native network (from config)
             account = account,
             version = version,
         )

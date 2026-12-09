@@ -29,6 +29,8 @@ interface ClientNetwork {
 
     var pendingLoginExchange: LoginKeyExchange?
     var pendingCompression: Int?
+    var loginKeyReceived: Boolean
+    var loginKeySent: Boolean
 
     val receiver: PacketReceiver
     val sender: PacketSender
@@ -39,7 +41,8 @@ interface ClientNetwork {
 
     fun setupEncryption(encrypt: Cipher, decrypt: Cipher)
     fun setupCompression(threshold: Int)
-    fun applyLoginOptions(options: Byte)
+    fun applyInboundOptions(options: Byte)
+    fun applyOutboundOptions(options: Byte)
 
     fun send(packet: C2SPacket) = sender.send(packet)
     fun forceSend(packet: C2SPacket)

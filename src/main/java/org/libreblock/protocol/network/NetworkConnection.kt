@@ -31,6 +31,10 @@ import org.libreblock.util.logging.LogMessageType
 class NetworkConnection(
     val address: ServerAddress,
     val native: Boolean,
+    val serverAddress: String = address.toString(),
+    val transferProperties: Map<String, String> = emptyMap(),
+    val transfer: Boolean = false,
+    val transferPort: Int = address.port,
 ) : ServerConnection {
     var client: ClientNetwork? = null
         private set

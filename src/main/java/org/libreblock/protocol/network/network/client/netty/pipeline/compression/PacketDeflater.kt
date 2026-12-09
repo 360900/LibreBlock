@@ -16,6 +16,8 @@ package org.libreblock.protocol.network.network.client.netty.pipeline.compressio
 import de.bixilon.kutil.buffer.ByteBufferUtil.createBuffer
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import org.libreblock.protocol.network.network.client.netty.NetworkAllocator
+import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical.InvalidPacketSizeError
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import io.netty.channel.ChannelHandlerContext
 import io.netty.handler.codec.MessageToMessageEncoder
@@ -28,6 +30,7 @@ class PacketDeflater(
 ) : MessageToMessageEncoder<ArbitraryByteArray>() {
 
     fun encode(data: ArbitraryByteArray): ArbitraryByteArray {
+        if (data.size > ProtocolDefinition.PACKET_MAX_SIZE) throw InvalidPacketSizeError(data.size, ProtocolDefinition.PACKET_MAX_SIZE)
         val compress = data.size >= threshold
 
         if (compress) {

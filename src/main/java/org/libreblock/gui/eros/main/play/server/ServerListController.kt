@@ -142,7 +142,7 @@ class ServerListController : EmbeddedJavaFXController<Pane>(), Refreshable {
             }
             val profiles = SelectedProfiles(override)
             val session = PlaySession(
-                connection = NetworkConnection(ping.address ?: DNSUtil.getServerAddress(server.address), native = profiles.other.nativeNetwork),
+                connection = NetworkConnection(ping.address ?: DNSUtil.getServerAddress(server.address), profiles.other.nativeNetwork, server.address),
                 account = account,
                 version = version,
                 profiles = profiles

@@ -28,7 +28,7 @@ class CompressionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val client = session.connection.unsafeCast<NetworkConnection>().client!!
-        if (modern && threshold >= 0) {
+        if (modern) {
             client.pendingCompression = threshold
             return
         }

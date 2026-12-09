@@ -26,8 +26,10 @@ class ApplyOptionsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val options: Byte = buffer.readByte()
 
     override fun handle(session: PlaySession) {
+        val client = session.connection.unsafeCast<NetworkConnection>().client!!
+        client.applyInboundOptions(options)
         session.connection.send(OptionsAppliedC2SP())
-        session.connection.unsafeCast<NetworkConnection>().client!!.applyLoginOptions(options)
+        client.applyOutboundOptions(options)
     }
 
     override fun log(reducedLog: Boolean) {

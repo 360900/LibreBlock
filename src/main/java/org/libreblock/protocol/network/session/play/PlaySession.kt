@@ -51,6 +51,7 @@ import org.libreblock.modding.event.listener.CallbackEventListener.Companion.lis
 import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.modding.loader.phase.DefaultModPhases
 import org.libreblock.protocol.ServerConnection
+import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.channel.DefaultChannelHandlers
@@ -101,6 +102,7 @@ class PlaySession(
     val camera = SessionCamera(this)
 
     var retry = true
+    var transferHandler: ((String, Int, Map<String, String>) -> Unit)? = null
 
     @Volatile
     var closed = false
@@ -136,7 +138,12 @@ class PlaySession(
                 if (connection is NetworkConnection) {
                     state = PlaySessionStates.HANDSHAKING
                     val address = connection.unsafeCast<NetworkConnection>().address
-                    connection.send(HandshakeC2SP(address.hostname, address.port, HandshakeC2SP.Actions.PLAY, version.protocolId))
+                    val handshake = if (connection.transfer) {
+                        AddressBuilder.transfer(connection.serverAddress, connection.transferPort, connection.transferProperties, address.hostname, address.port)
+                    } else {
+                        AddressBuilder.typed(connection.serverAddress, address.hostname, address.port)
+                    }
+                    connection.send(HandshakeC2SP(handshake.host, handshake.port, if (connection.transfer) HandshakeC2SP.Actions.TRANSFER else HandshakeC2SP.Actions.PLAY, version.protocolId))
                     // after sending it, switch to next state
                     connection.state = ProtocolStates.LOGIN
                 }

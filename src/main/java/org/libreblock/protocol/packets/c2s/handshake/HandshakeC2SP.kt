@@ -40,6 +40,7 @@ class HandshakeC2SP(
     enum class Actions(val protocolId: Int) {
         STATUS(1),
         PLAY(2),
+        TRANSFER(3),
         ;
     }
 }

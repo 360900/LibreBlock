@@ -15,6 +15,7 @@ package org.libreblock.protocol.network.network.client.netty.pipeline.compressio
 
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import de.bixilon.kutil.compression.zlib.ZlibUtil.compress
+import org.libreblock.protocol.network.network.client.netty.pipeline.compression.exception.SizeMismatchInflaterException
 import org.testng.Assert.*
 import org.testng.annotations.Test
 
@@ -24,6 +25,16 @@ class PacketInflaterTest {
     private fun ArbitraryByteArray.decode(): ArbitraryByteArray {
         val inflater = PacketInflater(0xFF)
         return inflater.decode(this)
+    }
+
+    private fun hex(value: String): ArbitraryByteArray {
+        val bytes = value.replace(" ", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        return ArbitraryByteArray(0, bytes.size, bytes)
+    }
+
+    private fun assertBytes(data: ArbitraryByteArray, vararg expected: Int) {
+        assertEquals(data.size, expected.size)
+        for (index in expected.indices) assertEquals(data.array[data.offset + index].toInt() and 0xFF, expected[index])
     }
 
     fun `uncompressed packet without data`() {
@@ -69,5 +80,33 @@ class PacketInflaterTest {
         assertNotSame(decoded.array, data.array)
         assertEquals(decoded.size, 1)
         assertEquals(decoded.offset, 0)
+    }
+
+    fun `compressed data below threshold`() {
+        assertBytes(hex("03 78 01 01 03 00 FC FF 01 02 03 00 0D 00 07").decode(), 1, 2, 3)
+    }
+
+    fun `wrong adler trailer`() {
+        assertThrows(SizeMismatchInflaterException::class.java) {
+            hex("03 78 01 01 03 00 FC FF 01 02 03 00 0D 00 08").decode()
+        }
+    }
+
+    fun `truncated trailer after enough output`() {
+        assertBytes(hex("03 78 01 01 03 00 FC FF 01 02 03").decode(), 1, 2, 3)
+    }
+
+    fun `declared length above produced`() {
+        assertThrows(SizeMismatchInflaterException::class.java) {
+            hex("04 78 01 01 03 00 FC FF 01 02 03").decode()
+        }
+    }
+
+    fun `declared length below produced`() {
+        assertBytes(hex("02 78 01 01 03 00 FC FF 01 02 03").decode(), 1, 2)
+    }
+
+    fun `uncompressed frame below threshold`() {
+        assertBytes(hex("00 01 02 03").decode(), 1, 2, 3)
     }
 }

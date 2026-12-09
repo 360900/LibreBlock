@@ -14,6 +14,7 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.CookieResponseC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -26,7 +27,7 @@ class CookieRequestS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val key: ResourceLocation = buffer.readResourceLocation()
 
     override fun handle(session: PlaySession) {
-        session.connection.send(CookieResponseC2SP(key, null)) // cookies are not stored
+        session.connection.send(CookieResponseC2SP(key, CookieStorage.get(key)))
     }
 
     override fun log(reducedLog: Boolean) {

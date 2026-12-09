@@ -40,8 +40,8 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     init {
         if (modern) {
             salt = buffer.readLong()
-            serverId = buffer.readString()
-            publicKey = buffer.readByteArray()
+            serverId = buffer.readString().also { require(it.length <= 20) { "Server name too long" } }
+            publicKey = buffer.readKey()
             nonce = ByteArray(0)
             authenticate = buffer.readBoolean()
         } else {
@@ -54,6 +54,10 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
+        val client = client(session)
+        check(!client.loginKeyReceived) { "Duplicate login key" }
+        client.loginKeyReceived = true
+
         if (authenticate && AccountCapabilities.ENCRYPTION !in session.account.capabilities && !session.profiles.account.ignoreNotEncryptedAccount) {
             throw IllegalAccessError("Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
         }
@@ -67,9 +71,10 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 serverKey = CryptManager.decodeX25519PublicKey(publicKey),
                 authenticationRequested = authenticate,
             )
+            client.pendingLoginExchange = exchange
             if (authenticate) session.account.join(exchange.authenticationDigest())
             session.connection.send(EncryptionC2SP(exchange.clientKey.encoded, signature = exchange.integrityDigest()))
-            client(session).pendingLoginExchange = exchange
+            client.loginKeySent = true
             return
         }
 
@@ -96,4 +101,10 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     companion object {
         const val MODERN_PROTOCOL = 778
     }
+}
+
+private fun PlayInByteBuffer.readKey(): ByteArray {
+    val length = readVarInt()
+    require(length in 0..384) { "Login key too long: $length" }
+    return readByteArray(length)
 }

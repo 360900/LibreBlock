@@ -68,12 +68,7 @@ class LoginKeyExchange private constructor(
     }
 
     /** (server -> client, client -> server) initialisation vectors */
-    fun ivs(): Pair<ByteArray, ByteArray> {
-        val random = java.util.Random(java.util.Arrays.hashCode(integrityDigest()).toLong())
-        val serverToClient = ByteArray(16).also { random.nextBytes(it) }
-        val clientToServer = ByteArray(16).also { random.nextBytes(it) }
-        return serverToClient to clientToServer
-    }
+    fun ivs(): Pair<ByteArray, ByteArray> = ivs(integrityDigest())
 
     fun encryptKey(): SecretKey = streamBToA
     fun decryptKey(): SecretKey = streamAToB
@@ -85,6 +80,33 @@ class LoginKeyExchange private constructor(
             .putLong(8302438179253405948L)
             .putLong(6794457759077931664L)
             .array()
+
+        private const val GENERATOR_MULTIPLIER = 0x5DEECE66DL
+        private const val GENERATOR_INCREMENT = 11L
+        private const val GENERATOR_MASK = (1L shl 48) - 1
+
+        fun ivs(digest: ByteArray): Pair<ByteArray, ByteArray> {
+            var hash = 1
+            for (byte in digest) hash = 31 * hash + byte
+            var state = (hash.toLong() xor GENERATOR_MULTIPLIER) and GENERATOR_MASK
+            val words = ByteArray(32)
+            for (index in 0 until 8) {
+                state = nextGeneratorState(state)
+                val word = generatorWord(state)
+                val offset = index * 4
+                words[offset] = word.toByte()
+                words[offset + 1] = (word ushr 8).toByte()
+                words[offset + 2] = (word ushr 16).toByte()
+                words[offset + 3] = (word ushr 24).toByte()
+            }
+            return words.copyOfRange(0, 16) to words.copyOfRange(16, 32)
+        }
+
+        fun generatorState(hash: Int): Long = (hash.toLong() xor GENERATOR_MULTIPLIER) and GENERATOR_MASK
+
+        fun nextGeneratorState(state: Long): Long = (state * GENERATOR_MULTIPLIER + GENERATOR_INCREMENT) and GENERATOR_MASK
+
+        fun generatorWord(state: Long): Int = (state ushr 16).toInt()
 
         fun create(clientName: String, protocolId: Int, salt: Long, serverName: String, serverKey: PublicKey, authenticationRequested: Boolean): LoginKeyExchange {
             val generator = KeyPairGenerator.getInstance("XDH")
@@ -141,11 +163,11 @@ class LoginKeyExchange private constructor(
     }
 }
 
-private object Base32 {
+object Base32 {
     private val ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUV".toCharArray()
 
     fun encode(data: ByteArray): String {
-        val builder = StringBuilder((data.size + 4) / 5 * 8)
+        val builder = StringBuilder((data.size * 8 + 4) / 5)
         var buffer = 0
         var bits = 0
         for (byte in data) {
@@ -159,9 +181,6 @@ private object Base32 {
         }
         if (bits > 0) {
             builder.append(ALPHABET[(buffer shl (5 - bits)) and 0x1F])
-        }
-        while (builder.length % 8 != 0) {
-            builder.append('=')
         }
         return builder.toString()
     }

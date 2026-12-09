@@ -61,5 +61,41 @@ class PacketDeflaterTest {
         assertEquals(decoded, byteArrayOf(0x01) + compressed)
     }
 
-    // TODO: exact threshold, more data
+    fun `exact threshold is compressed`() {
+        val data = ArbitraryByteArray(0, 3, byteArrayOf(0x11, 0x22, 0x33))
+        val decoded = data.encode(3)
+
+        Assert.assertEquals(decoded.array[0].toInt() and 0xFF, 3)
+    }
+
+    fun `255 bytes below threshold`() {
+        val data = ArbitraryByteArray(0, 255, ByteArray(255) { 0x11 })
+        val decoded = data.encode(256)
+
+        Assert.assertEquals(decoded.size, 256)
+        Assert.assertEquals(decoded.array[0].toInt() and 0xFF, 0)
+    }
+
+    fun `256 bytes at threshold`() {
+        val data = ArbitraryByteArray(0, 256, ByteArray(256) { 0x11 })
+        val decoded = data.encode(256)
+
+        Assert.assertEquals(decoded.array[0].toInt() and 0xFF, 0x80)
+        Assert.assertEquals(decoded.array[1].toInt() and 0xFF, 0x02)
+    }
+
+    fun `300 bytes above threshold`() {
+        val data = ArbitraryByteArray(0, 300, ByteArray(300) { 0x11 })
+        val decoded = data.encode(256)
+
+        Assert.assertEquals(decoded.array[0].toInt() and 0xFF, 0xAC)
+        Assert.assertEquals(decoded.array[1].toInt() and 0xFF, 0x02)
+    }
+
+    fun `negative threshold compresses`() {
+        val data = ArbitraryByteArray(0, 1, byteArrayOf(0x11))
+        val decoded = data.encode(-1)
+
+        Assert.assertEquals(decoded.array[0].toInt() and 0xFF, 1)
+    }
 }

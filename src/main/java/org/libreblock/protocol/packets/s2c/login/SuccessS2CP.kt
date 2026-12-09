@@ -35,9 +35,12 @@ class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val options: Byte? = if (buffer.session.version.protocolId >= 778) buffer.readByte() else null
 
     override fun handle(session: PlaySession) {
-        session.connection.send(ConfigureC2SP())
         val connection = session.connection.unsafeCast<NetworkConnection>()
-        options?.let { connection.client!!.applyLoginOptions(it) }
+        val client = connection.client!!
+        check(!client.loginKeyReceived || client.loginKeySent) { "Login finished while the key exchange was still running" }
+        options?.let { client.applyInboundOptions(it) }
+        session.connection.send(ConfigureC2SP())
+        options?.let { client.applyOutboundOptions(it) }
         connection.state = ProtocolStates.CONFIGURATION
         session.sendBrand()
         session.settingsManager.sendClientSettings()

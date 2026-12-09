@@ -18,6 +18,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.modding.event.events.session.status.StatusSessionCreateEvent
 import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.protocol.AddressResolver
+import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.Session
@@ -74,7 +75,8 @@ class StatusSession(
             when (it) {
                 ProtocolStates.HANDSHAKE -> {
                     // send handshake
-                    send(HandshakeC2SP(hostname, this.address.port, HandshakeC2SP.Actions.STATUS, forcedVersion?.protocolId ?: Versions.AUTOMATIC.protocolId))
+                    val handshake = AddressBuilder.typed(hostname, this.address.hostname, this.address.port)
+                    send(HandshakeC2SP(handshake.host, handshake.port, HandshakeC2SP.Actions.STATUS, forcedVersion?.protocolId ?: Versions.AUTOMATIC.protocolId))
                     state = ProtocolStates.STATUS
                 }
 

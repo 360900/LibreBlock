@@ -43,7 +43,7 @@ object ServerConnector {
         addOverrides(overrides, card.server.profiles)
         val selected = profiles.overriding(overrides)
         return PlaySession(
-            connection = NetworkConnection(card.ping.address ?: DNSUtil.getServerAddress(card.server.address), native = selected.other.nativeNetwork),
+            connection = NetworkConnection(card.ping.address ?: DNSUtil.getServerAddress(card.server.address), selected.other.nativeNetwork, card.server.address),
             account = account,
             version = version,
             profiles = selected,

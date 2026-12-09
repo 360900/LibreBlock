@@ -27,7 +27,7 @@ import io.netty.channel.socket.SocketChannel
 import io.netty.handler.timeout.ReadTimeoutHandler
 
 class NetworkPipeline(private val client: NettyClient) : ChannelInitializer<SocketChannel>() {
-    private val maxLength = if (client.session.version == null) ProtocolDefinition.STATUS_PROTOCOL_PACKET_MAX_SIZE else ProtocolDefinition.PACKET_MAX_SIZE
+    private val maxLength = if (client.session.version == null) ProtocolDefinition.STATUS_PROTOCOL_PACKET_MAX_SIZE else ProtocolDefinition.FRAME_MAX_SIZE
 
     override fun initChannel(channel: SocketChannel) {
         val pipeline = channel.pipeline()

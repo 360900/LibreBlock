@@ -32,9 +32,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScr
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.listener.CallbackEventListener
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
+import org.libreblock.util.DNSUtil
 
 class Client(
     val profiles: SelectedProfiles = SelectedProfiles(),
@@ -102,6 +104,9 @@ class Client(
             lastReason = event.reason
             lastTitle = ChatComponent.of("session.kick.title".i18n())
         }
+        session.transferHandler = { host, port, properties ->
+            DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { transfer(session, host, port, properties) }
+        }
 
         context.queue += {
             if (this.session === session && state == ClientStates.CONNECTING) {
@@ -159,6 +164,24 @@ class Client(
         }
         rendering.runOnRenderThread { gui()?.gui?.clear() }
         state = ClientStates.PLAYING
+    }
+
+    @Synchronized
+    private fun transfer(session: PlaySession, host: String, port: Int, properties: Map<String, String>) {
+        if (this.session !== session) return
+        val address = if (host.contains(':')) "[$host]:$port" else "$host:$port"
+        val resolved = try {
+            DNSUtil.resolve(address).first()
+        } catch (error: Throwable) {
+            fail(error, null)
+            return
+        }
+        val native = (session.connection as? NetworkConnection)?.native ?: false
+        val next = PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles)
+        release(session)
+        session.terminate()
+        this.session = null
+        connect(next)
     }
 
     @Synchronized
@@ -221,6 +244,7 @@ class Client(
 
     private fun release(session: PlaySession?) {
         if (session == null) return
+        session.transferHandler = null
         kickListener?.let { session.events.unregister(it) }
         kickListener = null
         if (this.session === session) this.session = null

@@ -56,11 +56,13 @@ class NettyClient(
 ) : SimpleChannelInboundHandler<Any>(), ClientNetwork {
     override val sender = PacketSender(this)
     override val receiver = PacketReceiver(this, session)
-    override var compressionThreshold = -1
+    override var compressionThreshold = 0
     override var encrypted: Boolean = false
         private set
     override var pendingLoginExchange: LoginKeyExchange? = null
     override var pendingCompression: Int? = null
+    override var loginKeyReceived: Boolean = false
+    override var loginKeySent: Boolean = false
     private var channel: Channel? = null
     override var detached = false
         private set
@@ -88,20 +90,38 @@ class NettyClient(
         encrypted = true
     }
 
-    override fun applyLoginOptions(options: Byte) {
-        if (options.toInt() and 0x01 != 0) {
+    override fun applyInboundOptions(options: Byte) {
+        val bits = options.toInt()
+        if (bits and 0x01 != 0) {
             val exchange = pendingLoginExchange ?: throw IllegalStateException("Encryption requested without key exchange")
-            val (serverToClient, clientToServer) = exchange.ivs()
-            setupEncryption(
-                CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, exchange.encryptKey(), clientToServer),
-                CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, exchange.decryptKey(), serverToClient),
+            val (serverToClient) = exchange.ivs()
+            requireChannel().pipeline().addBefore(
+                LengthDecoder.NAME,
+                PacketDecryptor.NAME,
+                PacketDecryptor(CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, exchange.decryptKey(), serverToClient)),
+            )
+            encrypted = true
+        }
+        if (bits and 0x02 != 0) setupInflater((pendingCompression ?: 0).coerceAtLeast(0))
+    }
+
+    override fun applyOutboundOptions(options: Byte) {
+        val bits = options.toInt()
+        if (bits and 0x01 != 0) {
+            val exchange = pendingLoginExchange ?: throw IllegalStateException("Encryption requested without key exchange")
+            val (_, clientToServer) = exchange.ivs()
+            requireChannel().pipeline().addBefore(
+                LengthEncoder.NAME,
+                PacketEncryptor.NAME,
+                PacketEncryptor(CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, exchange.encryptKey(), clientToServer)),
             )
             pendingLoginExchange = null
         }
-        if (options.toInt() and 0x02 != 0 || pendingCompression != null) {
-            val threshold = pendingCompression ?: throw IllegalStateException("Compression requested without threshold")
-            setupCompression(threshold)
-            pendingCompression = null
+        if (bits and 0x02 != 0) {
+            val threshold = (pendingCompression ?: 0).coerceAtLeast(0)
+            compressionThreshold = threshold
+            pendingCompression = threshold
+            setupDeflater(threshold)
         }
     }
 
@@ -110,20 +130,30 @@ class NettyClient(
         val pipeline = channel.pipeline()
         if (threshold < 0) {
             // disable
-            pipeline.remove(PacketDeflater.NAME)
-            pipeline.remove(PacketInflater.NAME)
+            pipeline[PacketDeflater.NAME]?.let { pipeline.remove(PacketDeflater.NAME) }
+            pipeline[PacketInflater.NAME]?.let { pipeline.remove(PacketInflater.NAME) }
         } else {
-            // enable or update
-            val inflater = pipeline[PacketInflater.NAME]?.nullCast<PacketInflater>()
-            if (inflater == null) {
-                pipeline.addAfter(LengthDecoder.NAME, PacketInflater.NAME, PacketInflater(ProtocolDefinition.PACKET_MAX_SIZE))
-            }
-            val deflater = pipeline[PacketDeflater.NAME]?.nullCast<PacketDeflater>()
-            if (deflater == null) {
-                pipeline.addAfter(LengthEncoder.NAME, PacketDeflater.NAME, PacketDeflater(threshold))
-            } else {
-                deflater.threshold = threshold
-            }
+            setupInflater(threshold)
+            setupDeflater(threshold)
+        }
+        compressionThreshold = threshold
+    }
+
+    private fun setupInflater(threshold: Int) {
+        val pipeline = requireChannel().pipeline()
+        if (pipeline[PacketInflater.NAME] == null) {
+            pipeline.addAfter(LengthDecoder.NAME, PacketInflater.NAME, PacketInflater(ProtocolDefinition.PACKET_MAX_SIZE))
+        }
+        compressionThreshold = threshold
+    }
+
+    private fun setupDeflater(threshold: Int) {
+        val pipeline = requireChannel().pipeline()
+        val deflater = pipeline[PacketDeflater.NAME]?.nullCast<PacketDeflater>()
+        if (deflater == null) {
+            pipeline.addAfter(LengthEncoder.NAME, PacketDeflater.NAME, PacketDeflater(threshold))
+        } else {
+            deflater.threshold = threshold
         }
     }
 
@@ -131,7 +161,9 @@ class NettyClient(
         channel?.close()
         encrypted = false
         channel = null
-        compressionThreshold = -1
+        compressionThreshold = 0
+        pendingLoginExchange = null
+        pendingCompression = null
         connection.state = null
     }
 

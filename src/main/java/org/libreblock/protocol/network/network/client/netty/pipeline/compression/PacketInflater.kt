@@ -13,19 +13,18 @@
 
 package org.libreblock.protocol.network.network.client.netty.pipeline.compression
 
-import de.bixilon.kutil.buffer.ByteBufferUtil.createBuffer
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import org.libreblock.protocol.network.network.client.netty.NetworkAllocator
-import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical.InvalidPacketSizeError
 import org.libreblock.protocol.network.network.client.netty.pipeline.compression.exception.SizeMismatchInflaterException
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import io.netty.channel.ChannelHandlerContext
 import io.netty.handler.codec.MessageToMessageDecoder
+import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 
 
 class PacketInflater(
-    private val maxPacketSize: Int,
+    @Suppress("UNUSED_PARAMETER") maxPacketSize: Int,
 ) : MessageToMessageDecoder<ArbitraryByteArray>() {
 
     fun decode(data: ArbitraryByteArray): ArbitraryByteArray {
@@ -35,34 +34,42 @@ class PacketInflater(
         val offset = buffer.offset
         val left = data.size - (offset - data.offset)
 
-        if (length == 0) { // TODO: uncompressed if length < threshold?
+        if (length == 0) {
             // uncompressed
             return ArbitraryByteArray(offset, left, data.array)
         }
+        if (length < 0) throw SizeMismatchInflaterException()
 
-        if (length > maxPacketSize) throw InvalidPacketSizeError(length, maxPacketSize)
         val decompressed = NetworkAllocator.allocate(length)
-        val decompressedLength = data.array.decompress(decompressed, offset, left)
+        val decompressedLength = data.array.decompress(decompressed, offset, left, length)
         NetworkAllocator.free(data.array)
 
 
-        if (length != decompressedLength) throw SizeMismatchInflaterException()
+        if (length != decompressedLength) {
+            NetworkAllocator.free(decompressed)
+            throw SizeMismatchInflaterException()
+        }
 
         return ArbitraryByteArray(0, length, decompressed)
     }
 
-    private fun ByteArray.decompress(output: ByteArray, offset: Int, size: Int): Int {
+    private fun ByteArray.decompress(output: ByteArray, offset: Int, size: Int, length: Int): Int {
         val inflater = Inflater()
-        inflater.setInput(this, offset, size)
-        var pointer = 0
-        val buffer = createBuffer()  // TODO: Buffer allocator
+        try {
+            inflater.setInput(this, offset, size)
+            var pointer = 0
 
-        while (!inflater.finished()) {
-            val length = inflater.inflate(buffer)
-            System.arraycopy(buffer, 0, output, pointer, length)
-            pointer += length
+            while (pointer < length) {
+                val read = inflater.inflate(output, pointer, length - pointer)
+                if (read == 0) break
+                pointer += read
+            }
+            return pointer
+        } catch (error: DataFormatException) {
+            throw SizeMismatchInflaterException()
+        } finally {
+            inflater.end()
         }
-        return pointer
     }
 
     override fun decode(context: ChannelHandlerContext?, data: ArbitraryByteArray, out: MutableList<Any>) {

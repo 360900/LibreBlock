@@ -13,7 +13,7 @@
 package org.libreblock.util
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
-import de.bixilon.kutil.primitive.IntUtil.isIntSafe
+import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.xbill.DNS.Lookup
@@ -21,37 +21,28 @@ import org.xbill.DNS.SRVRecord
 import org.xbill.DNS.Type
 
 object DNSUtil {
+    private val IPV4 = Regex("\\d{1,3}(\\.\\d{1,3}){3}")
 
     fun resolve(hostname: String): List<ServerAddress> {
-        val original = getServerAddress(hostname)
-        if (":" in hostname) {
-            // port provided, skip srv check
-            return listOf(original)
-        }
-        if (hostname.startsWith('[') || hostname.split('.').let { it.size >= 2 && it[0].isIntSafe() != null }) {
+        val parsed = AddressBuilder.parse(fixAddress(hostname))
+        val host = AddressBuilder.ascii(parsed.host)
+        if (host.isEmpty()) return listOf(ServerAddress("localhost", parsed.port))
+        val original = ServerAddress(host, parsed.port)
+        if (parsed.port != ProtocolDefinition.DEFAULT_PORT || host.contains(':') || IPV4.matches(host)) {
+            // port provided or a literal IP, skip srv check
             return listOf(original)
         }
 
-        val query = "_minecraft._tcp.$hostname"
+        val query = "_minecraft._tcp.$host"
         val records = catchAll { Lookup(query, Type.SRV).run() } ?: return listOf(original)
-
-        val addresses: MutableList<ServerAddress> = mutableListOf()
-        for (record in records) {
-            if (record !is SRVRecord) continue
-            addresses += ServerAddress(record.target.toString(true), record.port)
-        }
-        addresses += original
-        return addresses
+        val record = records.firstOrNull { it is SRVRecord } as? SRVRecord ?: return listOf(original)
+        return listOf(ServerAddress(record.target.toString(true), record.port))
     }
 
     fun getServerAddress(hostname: String): ServerAddress {
-        val splitHostname = fixAddress(hostname).split(":", limit = 2)
-
-        return if (splitHostname.size == 1) {
-            ServerAddress(splitHostname[0], ProtocolDefinition.DEFAULT_PORT)
-        } else {
-            ServerAddress(splitHostname[0], splitHostname[1].toInt())
-        }
+        val parsed = AddressBuilder.parse(fixAddress(hostname))
+        val host = AddressBuilder.ascii(parsed.host)
+        return ServerAddress(if (host.isEmpty()) "localhost" else host, parsed.port)
     }
 
     /**

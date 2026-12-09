@@ -287,7 +287,7 @@ object DefaultPackets {
             registerPlay("custom_query", ::ChannelS2CP, ChannelS2CP::class)
             registerPlay("setup_compression", ::CompressionS2CP, CompressionS2CP::class)
             registerPlay("key", ::EncryptionS2CP, EncryptionS2CP::class)
-            registerPlay("cookie_request", ::CookieRequestS2CP)
+            registerPlay("cookie_request", ::CookieRequestS2CP, CookieRequestS2CP::class)
             registerPlay("login_disconnect", ::KickS2CP, KickS2CP::class)
             registerPlay("login_finished", ::SuccessS2CP, SuccessS2CP::class)
             registerPlay("apply_options", ::ApplyOptionsS2CP, ApplyOptionsS2CP::class)

@@ -15,7 +15,9 @@ package org.libreblock.protocol.network.network.client.netty.pipeline.length
 
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import io.netty.buffer.Unpooled
+import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical.InvalidPacketSizeError
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
 
 @Test(groups = ["network"])
@@ -61,5 +63,13 @@ class LengthDecoderTest {
         val decoded = data.decode()!!
 
         assertEquals(decoded.size, 128)
+    }
+
+    fun `zero length is a decode error`() {
+        assertThrows(InvalidPacketSizeError::class.java) { byteArrayOf(0x00).decode() }
+    }
+
+    fun `length longer than three bytes`() {
+        assertThrows(InvalidPacketSizeError::class.java) { byteArrayOf(0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x01).decode() }
     }
 }

@@ -144,11 +144,13 @@ class PlayInByteBuffer : InByteBuffer {
 
     fun readPlayerProperties(): PlayerProperties {
         var textures: PlayerTextures? = null
+        val count = readVarInt()
+        require(count <= 16) { "Too many player properties: $count" }
 
-        for (i in 0 until readVarInt()) {
-            val name = readString()
-            val value = readString()
-            val signature = readOptional { readString() }
+        for (i in 0 until count) {
+            val name = readStringLimit(64)
+            val value = readStringLimit(32767)
+            val signature = readOptional { readStringLimit(1024) }
             when (name) {
                 PlayerProperties.TEXTURE_PROPERTIES -> {
                     check(textures == null) { "Textures duplicated" }
@@ -276,5 +278,13 @@ class PlayInByteBuffer : InByteBuffer {
     fun readLongChunkPosition(): ChunkPosition {
         val long = readLong()
         return ChunkPosition(long.toInt(), (long shr 32).toInt())
+    }
+
+    private fun readStringLimit(max: Int): String {
+        val length = readVarInt()
+        require(length in 0..max * 3) { "String too long: $length" }
+        val value = readString(length)
+        require(value.length <= max) { "String too long: ${value.length} > $max" }
+        return value
     }
 }

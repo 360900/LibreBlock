@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.common
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,8 +22,19 @@ import org.libreblock.util.logging.LogMessageType
 class TransferS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val host = buffer.readString()
     val port = buffer.readVarInt()
+    val properties = HashMap<String, String>().apply {
+        val count = buffer.readVarInt()
+        require(count >= 0) { "Negative transfer property count: $count" }
+        for (index in 0 until count) {
+            this[buffer.readString()] = buffer.readString()
+        }
+    }
+
+    override fun handle(session: PlaySession) {
+        session.transferHandler?.invoke(host, port, properties)
+    }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Transfer (host=$host, port=$port)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Transfer (host=$host, port=$port, properties=$properties)" }
     }
 }

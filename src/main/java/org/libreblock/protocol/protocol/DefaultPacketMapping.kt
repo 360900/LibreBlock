@@ -12,16 +12,20 @@
  */
 package org.libreblock.protocol.protocol
 
+import org.libreblock.protocol.packets.c2s.common.CookieResponseC2SP
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
 import org.libreblock.protocol.packets.c2s.login.ChannelC2SP
 import org.libreblock.protocol.packets.c2s.login.ConfigureC2SP
 import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
+import org.libreblock.protocol.packets.c2s.login.OptionsAppliedC2SP
 import org.libreblock.protocol.packets.c2s.login.StartC2SP
 import org.libreblock.protocol.packets.c2s.status.PingC2SP
 import org.libreblock.protocol.packets.c2s.status.StatusRequestC2SP
 import org.libreblock.protocol.packets.registry.PacketMapping
 import org.libreblock.protocol.packets.s2c.common.CompressionS2CP
+import org.libreblock.protocol.packets.s2c.common.CookieRequestS2CP
 import org.libreblock.protocol.packets.s2c.common.KickS2CP
+import org.libreblock.protocol.packets.s2c.login.ApplyOptionsS2CP
 import org.libreblock.protocol.packets.s2c.login.ChannelS2CP
 import org.libreblock.protocol.packets.s2c.login.EncryptionS2CP
 import org.libreblock.protocol.packets.s2c.login.SuccessS2CP
@@ -39,6 +43,8 @@ object DefaultPacketMapping {
         register(ProtocolStates.LOGIN, EncryptionC2SP::class, 0x01)
         register(ProtocolStates.LOGIN, ChannelC2SP::class, 0x02)
         register(ProtocolStates.LOGIN, ConfigureC2SP::class, 0x03)
+        register(ProtocolStates.LOGIN, CookieResponseC2SP::class, 0x04)
+        register(ProtocolStates.LOGIN, OptionsAppliedC2SP::class, 0x05)
     }
     val S2C_PACKET_MAPPING = PacketMapping(PacketDirections.SERVER_TO_CLIENT).apply {
         register(ProtocolStates.STATUS, StatusS2CP::class, 0x00)
@@ -49,5 +55,7 @@ object DefaultPacketMapping {
         register(ProtocolStates.LOGIN, SuccessS2CP::class, 0x02)
         register(ProtocolStates.LOGIN, CompressionS2CP::class, 0x03)
         register(ProtocolStates.LOGIN, ChannelS2CP::class, 0x04)
+        register(ProtocolStates.LOGIN, CookieRequestS2CP::class, 0x05)
+        register(ProtocolStates.LOGIN, ApplyOptionsS2CP::class, 0x06)
     }
 }

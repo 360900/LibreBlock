@@ -27,9 +27,6 @@ class LengthDecoder(
 ) : ByteToMessageDecoder() {
 
     private fun readLength(buffer: ByteBuf): Int {
-        if (buffer.readableBytes() < 2) { // 1 length byte and 1 packet id byte is the minimum
-            return -1
-        }
         val length: Int
         try {
             length = buffer.readVarInt()
@@ -82,8 +79,8 @@ class LengthDecoder(
                 val value = current and 0x7F
                 data = data or (value shl 7 * count)
                 count++
-                if (count > 5) {
-                    throw IllegalStateException("VarInt is too big")
+                if (count > 3) {
+                    throw InvalidPacketSizeError(0, 0x1FFFFF)
                 }
             } while (current and 0x80 != 0)
 
