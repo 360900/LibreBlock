@@ -33,11 +33,32 @@ class AdvancementsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val showAdvancements: Boolean
 
     init {
-        this.advancements = buffer.readMap(key = { buffer.readResourceLocation() }, value = { buffer.readAdvancement() })
-        this.remove = buffer.readSet { buffer.readResourceLocation() }
+        var advancements: Map<ResourceLocation, Advancement> = emptyMap()
+        var remove: Set<ResourceLocation> = emptySet()
+        var progress: Map<ResourceLocation, Set<AdvancementProgress>> = emptyMap()
+        var showAdvancements = false
+        try {
+            advancements = buffer.readMap(key = { buffer.readResourceLocation() }, value = { buffer.readAdvancement() })
+            remove = buffer.readSet { buffer.readResourceLocation() }
+            progress = buffer.readMap(key = { buffer.readResourceLocation() }, value = { buffer.readSet { buffer.readProgress() } })
+            showAdvancements = buffer.readBoolean()
+        } catch (error: Exception) {
+            if (warned.compareAndSet(false, true)) {
+                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unsupported advancement data, skipping: $error" }
+            }
+            buffer.offset = buffer.data.offset + buffer.size
+        }
+        this.advancements = advancements
+        this.remove = remove
+        this.progress = progress
+        this.showAdvancements = showAdvancements
 
-        this.progress = buffer.readMap(key = { buffer.readResourceLocation() }, value = { buffer.readSet { buffer.readProgress() } })
-        this.showAdvancements = buffer.readBoolean()
+        if (buffer.remaining > 0) {
+            if (warned.compareAndSet(false, true)) {
+                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unsupported advancement data, skipping" }
+            }
+            buffer.offset = buffer.data.offset + buffer.size
+        }
     }
 
     override fun log(reducedLog: Boolean) {
@@ -90,5 +111,9 @@ class AdvancementsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             background = background,
             position = position,
         )
+    }
+
+    companion object {
+        private val warned = java.util.concurrent.atomic.AtomicBoolean()
     }
 }

@@ -22,5 +22,5 @@ abstract class AbstractEntityVariant(
     override val identifier: ResourceLocation,
     data: JsonObject,
 ) : RegistryItem() {
-    val texture = data["texture"].toResourceLocation().texture()
+    val texture = (data["asset_id"] ?: data["texture"]).toResourceLocation().texture()
 }

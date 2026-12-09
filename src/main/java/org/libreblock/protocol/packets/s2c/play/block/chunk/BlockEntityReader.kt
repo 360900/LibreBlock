@@ -17,6 +17,10 @@ import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.util.*
 
 object BlockEntityReader {
 
@@ -28,9 +32,17 @@ object BlockEntityReader {
         for (i in 0 until count) {
             val xz = buffer.readUnsignedByte()
             val y = buffer.readShort().toInt()
-            val type = buffer.session.registries.blockEntityType[buffer.readVarInt()]
+            val id = buffer.readVarInt()
             val nbt = buffer.readNBT(MAX_NBT_BYTES, MAX_NBT_DEPTH)
             if (nbt != null && nbt !is Map<*, *>) throw IllegalArgumentException("Block entity data is not a compound")
+
+            val type = buffer.session.registries.blockEntityType.getOrNull(id)
+            if (type == null) {
+                if (unknown.add(id)) {
+                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Unknown block entity type $id, skipping" }
+                }
+                continue
+            }
 
             entities += BlockEntityData(InChunkPosition(xz shr 4, y, xz and 0x0F), type, nbt?.toJsonObject())
         }
@@ -39,4 +51,6 @@ object BlockEntityReader {
 
     const val MAX_NBT_BYTES = 2097152
     const val MAX_NBT_DEPTH = 512
+
+    private val unknown = Collections.synchronizedSet(HashSet<Int>())
 }

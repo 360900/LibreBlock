@@ -23,6 +23,7 @@ import org.libreblock.data.registries.blocks.properties.primitives.NamedProperty
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.building.SlabBlock
+import org.libreblock.data.registries.blocks.types.building.StairsBlock
 import org.libreblock.data.registries.blocks.types.building.dirt.SnowyBlock
 import org.libreblock.data.registries.blocks.types.building.snow.SnowLayerBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
@@ -46,6 +47,7 @@ object BlockProperties {
     val PISTON_TYPE = EnumProperty("type", PistonTypes).register()
     val PISTON_SHORT = BooleanProperty("short").register()
     val RAILS_SHAPE = EnumProperty("shape", Shapes).register()
+    val STAIRS_SHAPE = EnumProperty("shape", StairsBlock.Shapes).register()
     val SNOWY = SnowyBlock.SNOWY.register()
     val STAGE = IntProperty("stage").register()
     val DISTANCE = IntProperty("distance").register()
@@ -179,7 +181,9 @@ object BlockProperties {
     }
 
     fun parseProperty(block: Block, group: String, value: Any): Pair<BlockProperty<*>, Any> {
-        val property = block.properties[group] ?: return parseFallbackProperty(group, value)
+        val property = block.properties[group]
+            ?: block.states.default.properties.keys.firstOrNull { it.name == group }
+            ?: return parseFallbackProperty(group, value)
 
         return Pair(property, property.parse(value)!!)
     }

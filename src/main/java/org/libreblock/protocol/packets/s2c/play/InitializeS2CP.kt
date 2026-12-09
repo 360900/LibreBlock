@@ -72,10 +72,8 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         buffer.readBoolean() // limited crafting
         dimension = buffer.readRegistryItem(buffer.session.registries.dimension).properties
         world = buffer.readResourceLocation()
-        hashedSeed = buffer.readLong()
-        gamemode = Gamemodes[buffer.readVarInt()]
-        buffer.readVarInt() // previous gamemode
-        buffer.readBoolean() // isDebug
+        gamemode = Gamemodes[buffer.readByte().toInt() and 0xFF]
+        buffer.readByte() // previous gamemode
         buffer.readBoolean() // isFlat
         lastDeathPosition = buffer.readOptional { GlobalPositionEntityDataType.read(buffer) }
         portalCooldown = buffer.readVarInt()

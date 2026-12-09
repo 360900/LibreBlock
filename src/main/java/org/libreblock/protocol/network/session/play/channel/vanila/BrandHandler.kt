@@ -16,7 +16,6 @@ package org.libreblock.protocol.network.session.play.channel.vanila
 import org.libreblock.data.registries.fallback.FallbackRegistries
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.modding.channels.DefaultPluginChannels
-import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.channel.play.PlayChannelHandler
 import org.libreblock.protocol.packets.c2s.common.ChannelC2SP
@@ -37,7 +36,7 @@ object BrandHandler {
 
     private fun PlaySession.sendBrand(channel: ResourceLocation, brand: String) {
         val buffer = PlayOutByteBuffer(this)
-        buffer.writeBareByteArray(brand.encodeNetwork())
+        buffer.writeString(brand)
         connection.send(ChannelC2SP(channel, buffer))
     }
 

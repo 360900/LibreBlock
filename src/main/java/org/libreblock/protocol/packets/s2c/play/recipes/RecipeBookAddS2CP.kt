@@ -23,17 +23,25 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class RecipeBookAddS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val recipes = buffer.readArray {
-        Recipe(
-            id = buffer.readVarInt(),
-            display = buffer.readRecipeDisplay(),
-            groupId = buffer.readVarInt(),
-            categoryId = buffer.readVarInt(),
-            ingredients = buffer.readOptional { buffer.readArray { Codecs.ID_SET.read(buffer) }.toList() },
-            flags = buffer.readByte().toInt(),
-            replace = buffer.readBoolean(),
-        )
-    }.toList()
+    val recipes = try {
+        buffer.readArray {
+            Recipe(
+                id = buffer.readVarInt(),
+                display = buffer.readRecipeDisplay(),
+                groupId = buffer.readVarInt(),
+                categoryId = buffer.readVarInt(),
+                ingredients = buffer.readOptional { buffer.readArray { Codecs.ID_SET.read(buffer) }.toList() },
+                flags = buffer.readByte().toInt(),
+                replace = buffer.readBoolean(),
+            )
+        }.toList()
+    } catch (error: Exception) {
+        if (warned.compareAndSet(false, true)) {
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unsupported recipe book data, skipping: $error" }
+        }
+        buffer.offset = buffer.data.offset + buffer.size
+        emptyList()
+    }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
@@ -52,4 +60,8 @@ class RecipeBookAddS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val flags: Int,
         val replace: Boolean,
     )
+
+    companion object {
+        private val warned = java.util.concurrent.atomic.AtomicBoolean()
+    }
 }

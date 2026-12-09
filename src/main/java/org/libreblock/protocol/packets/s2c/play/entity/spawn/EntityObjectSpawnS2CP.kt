@@ -28,7 +28,7 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readVarInt()
     var entityUUID: UUID? = null
         private set
-    val entity: Entity
+    val entity: Entity?
     val velocity: Vec3d
 
     init {
@@ -42,17 +42,30 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         buffer.readAngle() // head yaw
         val data = buffer.readVarInt()
 
-        entity = buffer.session.registries.entityType[type].build(buffer.session, position, rotation, null, entityUUID)!!
-        entity.startInit()
-        entity.setObjectData(data)
-        entity.physics.velocity.put(velocity)
+        val entityType = buffer.session.registries.entityType.getOrNull(type)
+        entity = if (entityType == null) {
+            if (unknownTypes.add(type)) {
+                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unknown entity type $type, skipping" }
+            }
+            null
+        } else {
+            entityType.build(buffer.session, position, rotation, null, entityUUID)?.also {
+                it.startInit()
+                it.setObjectData(data)
+                it.physics.velocity.put(velocity)
+            }
+        }
     }
 
     override fun handle(session: PlaySession) {
-        session.world.entities.add(entityId, entityUUID, entity)
+        entity?.let { session.world.entities.add(entityId, entityUUID, it) }
     }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity object spawn (entityId=$entityId, entityUUID=$entityUUID, entity=$entity, velocity=$velocity)" }
+    }
+
+    companion object {
+        private val unknownTypes = Collections.synchronizedSet(HashSet<Int>())
     }
 }

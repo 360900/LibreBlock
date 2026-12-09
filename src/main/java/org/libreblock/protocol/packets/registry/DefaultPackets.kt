@@ -24,6 +24,7 @@ import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
 import org.libreblock.protocol.packets.c2s.login.ChannelC2SP
 import org.libreblock.protocol.packets.c2s.login.ConfigureC2SP
 import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
+import org.libreblock.protocol.packets.c2s.login.OptionsAppliedC2SP
 import org.libreblock.protocol.packets.c2s.login.StartC2SP
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 import org.libreblock.protocol.packets.c2s.play.DebugSubscriptionRequestC2SP
@@ -87,6 +88,7 @@ import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
 import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
 import org.libreblock.protocol.packets.s2c.login.ChannelS2CP
 import org.libreblock.protocol.packets.s2c.login.EncryptionS2CP
+import org.libreblock.protocol.packets.s2c.login.ApplyOptionsS2CP
 import org.libreblock.protocol.packets.s2c.login.SuccessS2CP
 import org.libreblock.protocol.packets.s2c.play.*
 import org.libreblock.protocol.packets.s2c.play.LowDiskSpaceWarningS2CP
@@ -174,6 +176,7 @@ object DefaultPackets {
             register("key", EncryptionC2SP::class)
             register("hello", StartC2SP::class)
             register("login_acknowledged", ConfigureC2SP::class)
+            register("options_applied", OptionsAppliedC2SP::class)
             register("cookie_response", CookieResponseC2SP::class)
         },
         ProtocolStates.CONFIGURATION to PacketRegistry(threadSafe = false, extra = PacketExtraHandler.Disconnect).apply {
@@ -287,6 +290,7 @@ object DefaultPackets {
             registerPlay("cookie_request", ::CookieRequestS2CP)
             registerPlay("login_disconnect", ::KickS2CP, KickS2CP::class)
             registerPlay("login_finished", ::SuccessS2CP, SuccessS2CP::class)
+            registerPlay("apply_options", ::ApplyOptionsS2CP, ApplyOptionsS2CP::class)
         },
         ProtocolStates.CONFIGURATION to PacketRegistry(threadSafe = false, extra = PacketExtraHandler.Disconnect).apply {
             registerPlay("custom_payload", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) })
@@ -302,6 +306,16 @@ object DefaultPackets {
             registerPlay("finish_configuration", ::ReadyS2CP)
             registerPlay("registry_data", ::RegistriesS2CP)
             registerPlay("select_known_packs", ::KnownPacksS2CP)
+            registerPlay("reset_chat", { IgnoredS2CP("reset_chat", it) })
+            registerPlay("store_cookie", ::StoreCookieS2CP)
+            registerPlay("transfer", ::TransferS2CP)
+            registerPlay("custom_report_details", ::CustomReportDetailsS2CP)
+            registerPlay("server_links", ::ServerLinksS2CP)
+            registerPlay("clear_dialog", ::ClearDialogS2CP)
+            registerPlay("show_dialog", { IgnoredS2CP("show_dialog", it) })
+            registerPlay("code_of_conduct", { IgnoredS2CP("code_of_conduct", it) })
+            registerPlay("commands", { IgnoredS2CP("commands", it) })
+            registerPlay("post_effects", { org.libreblock.protocol.packets.s2c.play.world.PostEffectsS2CP(it) })
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             registerPlay("custom_payload", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) }, threadSafe = false)

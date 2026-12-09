@@ -126,7 +126,7 @@ class Registries(
     val entityType: Registry<EntityType> = register("entity_type", Registry(codec = EntityType, fixer = EntityTypeFixer))
     val damageType: Registry<DamageType> = register("damage_type", Registry(codec = DamageType))
 
-    val blockEntityType: Registry<BlockEntityType<*>> = Registry(codec = BlockEntityType, fixer = BlockEntityFixer)
+    val blockEntityType: Registry<BlockEntityType<*>> = register("block_entity_type", Registry(codec = BlockEntityType, fixer = BlockEntityFixer))
 
     val containerType: Registry<ContainerType> = Registry(codec = ContainerType, fixer = ContainerTypeFixer)
     val gameEvent: ResourceLocationRegistry = ResourceLocationRegistry()
@@ -244,7 +244,7 @@ class Registries(
             val fixedName = name.toResourceLocation().fixRegistry()
             val registry = this[fixedName]
             if (registry == null) {
-                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find registry: $fixedName" }
+                Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Can not find registry: $fixedName" }
                 continue
             }
             registry.clear()

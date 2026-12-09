@@ -21,14 +21,16 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CompassPositionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+    var dimension = buffer.readResourceLocation()
     var position = buffer.readBlockPosition()
     var angle = buffer.readFloat()
+    var pitch = buffer.readFloat()
 
     override fun handle(session: PlaySession) {
         session.player.compass = CompassPosition(position, angle)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Compass position (position=$position, angle=$angle)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Compass position (dimension=$dimension, position=$position, angle=$angle, pitch=$pitch)" }
     }
 }

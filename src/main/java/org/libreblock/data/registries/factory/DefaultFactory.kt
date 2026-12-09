@@ -37,6 +37,10 @@ open class DefaultFactory<T : Identified>(private vararg val factories: T) : Ite
         map[factory.identifier] = factory
     }
 
+    fun add(identifier: ResourceLocation, factory: T) {
+        map[identifier] = factory
+    }
+
     fun remove(name: ResourceLocation) {
         map -= name
     }

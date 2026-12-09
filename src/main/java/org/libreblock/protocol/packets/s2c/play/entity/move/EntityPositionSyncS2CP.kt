@@ -26,12 +26,24 @@ import org.libreblock.util.logging.LogMessageType
 class EntityPositionSyncS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
     val pathType: PathTypes = PathTypes[buffer.readVarInt()]
-    val steps: List<PositionStep> = when (pathType) {
-        PathTypes.LINEAR -> listOf(PositionStep(buffer.readVec3d(), 0))
-        PathTypes.STEPPED -> buffer.readArray { PositionStep(buffer.readVec3d(), buffer.readVarInt()) }.toList()
+    val steps: List<PositionStep>
+    val startImmediately: Boolean
+    val rotation: EntityRotation
+    val headRotation: Float
+    val onGround: Boolean
+
+    init {
+        if (pathType == PathTypes.STEPPED) {
+            steps = buffer.readArray { PositionStep(buffer.readVec3d(), buffer.readVarInt()) }.toList()
+            startImmediately = buffer.readBoolean()
+        } else {
+            steps = listOf(PositionStep(buffer.readVec3d(), 0))
+            startImmediately = false
+        }
+        rotation = EntityRotation(buffer.readFloat(), buffer.readFloat())
+        headRotation = buffer.readFloat()
+        onGround = buffer.readBoolean()
     }
-    val rotation: EntityRotation = EntityRotation(buffer.readFloat(), buffer.readFloat())
-    val onGround: Boolean = buffer.readBoolean()
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
