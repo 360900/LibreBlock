@@ -41,6 +41,13 @@ class VanillaData(val release: VanillaRelease) {
     /** Packet ids: protocol state -> direction (`clientbound`, `serverbound`) -> packet id -> numeric id. */
     val packets: Map<String, Map<String, Map<String, Int>>> by lazy { report("packets.json").properties().associate { (state, json) -> state to json.properties().associate { (direction, packets) -> direction to packets.properties().associate { (id, packet) -> id to packet["protocol_id"].asInt() } } } }
 
+    /** `reports/<namespace>/components/item/`: default data components by item id. */
+    val items: Map<String, JsonNode> by lazy {
+        Files.list(dir / "reports").use { namespaces -> namespaces.toList() }.filter { Files.isDirectory(it / "components" / "item") }.flatMap { namespace ->
+            Files.list(namespace / "components" / "item").use { it.toList() }.map { "${namespace.fileName}:${it.fileName.toString().removeSuffix(".json")}" to Files.newInputStream(it).use { input -> Jackson.MAPPER.readTree(input)["components"] } }
+        }.toMap()
+    }
+
     /** A file of the built-in data pack, e.g. `minecraft/dimension_type/overworld.json`. */
     fun data(path: String): Path = dir / "data" / path
 

@@ -1,0 +1,68 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.registries.registries
+
+import de.bixilon.kutil.latch.AbstractLatch
+import org.libreblock.data.Rarities
+import org.libreblock.data.vanilla.VanillaData
+import org.libreblock.data.vanilla.VanillaRelease
+import org.libreblock.protocol.versions.Version
+
+/** Registries of a release built from its data generator, in the entry format [Registries.load] reads. */
+object VanillaRegistries {
+
+    fun load(version: Version, latch: AbstractLatch): Registries {
+        val registries = Registries(version = version)
+        registries.load(VanillaRelease(version.name).data.entries(), latch)
+        return registries
+    }
+
+    private fun VanillaData.entries(): Map<String, Any> {
+        fun ids(registry: String) = registries["minecraft:$registry"]!!.mapValues { mapOf("id" to it.value) }
+        return mapOf(
+            "blocks" to blocks(),
+            "items" to items(),
+            "sound_events" to ids("sound_event"),
+            "particles" to ids("particle_type"),
+            "status_effects" to ids("mob_effect"),
+            "fluids" to ids("fluid"),
+            "villager_professions" to ids("villager_profession"),
+            "villager_types" to ids("villager_type"),
+            "game_events" to ids("game_event"),
+            "container_types" to ids("menu"),
+            "argument_type" to ids("command_argument_type"),
+            "misc" to mapOf("fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap()),
+        )
+    }
+
+    private fun VanillaData.blocks() = registries["minecraft:block"]!!.mapValues { (id, registryId) ->
+        val block = blocks[id]!!
+        mapOf(
+            "id" to registryId,
+            "properties" to block.properties,
+            "states" to block.states.entries.associate { (state, properties) -> state.toString() to mapOf("properties" to properties) },
+            "default_state" to block.default,
+        )
+    }
+
+    private fun VanillaData.items() = registries["minecraft:item"]!!.mapValues { (id, registryId) ->
+        val components = items[id]!!
+        mapOf(
+            "id" to registryId,
+            "rarity" to (components["minecraft:rarity"]?.asText()?.let { Rarities.valueOf(it.uppercase()).ordinal } ?: 0),
+            "max_stack_size" to (components["minecraft:max_stack_size"]?.asInt() ?: 64),
+            "max_damage" to (components["minecraft:max_damage"]?.asInt() ?: 0),
+        )
+    }
+}

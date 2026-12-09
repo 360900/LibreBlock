@@ -16,12 +16,13 @@ package org.libreblock.data.registries.registries
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.registries.fallback.FallbackRegistries
+import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.versions.Version
 
 object RegistriesLoader {
 
     fun load(profile: ResourcesProfile, version: Version, latch: AbstractLatch): Registries {
-        val registries = PixLyzerUtil.loadRegistry(version, profile, latch) // TODO: prioritize pixlyzer and if it fails load meta
+        val registries = if (version >= ProtocolVersions.V_26_4) VanillaRegistries.load(version, latch) else PixLyzerUtil.loadRegistry(version, profile, latch)
 
         registries.setDefaultParents(version)
 

@@ -18,25 +18,27 @@ import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.vanilla.VanillaData
-import org.libreblock.parity.ParityUtil.VERSION
 import org.libreblock.parity.ParityUtil.format
 import org.libreblock.parity.ParityUtil.vanillaProperties
 import org.testng.Assert.fail
+import org.libreblock.protocol.versions.VersionLoader
 import org.testng.annotations.BeforeClass
+import org.testng.annotations.DataProvider
+import org.testng.annotations.Factory
 import org.testng.annotations.Test
 
 /**
- * The client's block registry for [VERSION] matches vanilla's `reports/blocks.json`.
+ * The client's block registry for [version] matches vanilla's `reports/blocks.json`.
  * Values are compared by meaning: a vanilla value matches the client value it parses to.
  */
-class BlockStateParityTest {
+class BlockStateParityTest @Factory(dataProvider = "versions") constructor(private val version: String) {
     private lateinit var vanilla: Map<String, VanillaData.Block>
     private lateinit var registries: Registries
 
     @BeforeClass
     fun setup() {
-        vanilla = ParityUtil.release().data.blocks
-        registries = ParityClient.version(VERSION).load(ResourcesProfile(), SimpleLatch(0))
+        vanilla = ParityUtil.release(version).data.blocks
+        registries = ParityClient.version(version).load(ResourcesProfile(), SimpleLatch(0))
     }
 
     @Test
@@ -89,6 +91,12 @@ class BlockStateParityTest {
 
     private fun assertNone(what: String, errors: List<String>) {
         if (errors.isEmpty()) return
-        fail("${errors.size} $what against vanilla $VERSION:\n" + errors.joinToString("\n"))
+        fail("${errors.size} $what against vanilla $version:\n" + errors.joinToString("\n"))
+    }
+
+    companion object {
+        @JvmStatic
+        @DataProvider
+        fun versions() = arrayOf(arrayOf<Any>(ParityUtil.VERSION), arrayOf<Any>(VersionLoader.VANILLA))
     }
 }
