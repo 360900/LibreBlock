@@ -23,6 +23,7 @@ enum class HashTypes(
 ) {
     SHA1("SHA-1", 40),
     SHA256("SHA-256", 64),
+    SHA512("SHA-512", 128),
     ;
 
     fun createDigest(): MessageDigest {

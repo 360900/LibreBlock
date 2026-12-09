@@ -19,6 +19,7 @@ object FileAssetsTypes {
     const val SOUNDS = "sounds"
     const val PIXLYZER = "pixlyzer"
     const val META = "meta"
+    const val RESOURCE_PACK = "resource_packs"
 
     const val FAVICON = "favicon"
 }

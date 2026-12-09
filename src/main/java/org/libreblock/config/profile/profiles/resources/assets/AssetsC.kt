@@ -25,6 +25,7 @@ import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePac
 class AssetsC(profile: ResourcesProfile) {
     var disableJarAssets by BooleanDelegate(profile, false)
     var disableIndexAssets by BooleanDelegate(profile, false)
+    var defaultResourcePack by BooleanDelegate(profile, true)
     val indexAssetsTypes: MutableSet<IndexAssetsType> by SetDelegate(profile, mutableSetOf(*IndexAssetsType.VALUES))
 
     val resourcePacks: List<ResourcePack> by ListDelegate(profile, mutableListOf())

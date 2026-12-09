@@ -20,9 +20,16 @@ import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperty
+import org.libreblock.assets.resource.DefaultResourcePack
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePack
+import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
 import org.libreblock.protocol.versions.Version
+
+internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: ResourcePack?): List<ResourcePack> {
+    return packs.reversed() + listOfNotNull(defaultPack)
+}
 
 object AssetsLoader {
 
@@ -36,9 +43,13 @@ object AssetsLoader {
     }
 
     private fun SessionAssetsManager.addResourcePacks(profile: ResourcesProfile) {
-        for (pack in profile.assets.resourcePacks.reversed()) {
-            val manager = pack.type.creator.invoke(pack)
-            this += manager
+        val defaultPack = if (profile.assets.defaultResourcePack) {
+            DefaultResourcePack.path()?.let { ResourcePack(ResourcePackType.ZIP, it.toString()) }
+        } else {
+            null
+        }
+        for (pack in orderedResourcePacks(profile.assets.resourcePacks, defaultPack)) {
+            this += pack.type.creator.invoke(pack)
         }
     }
 
