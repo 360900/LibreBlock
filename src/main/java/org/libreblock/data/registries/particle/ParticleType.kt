@@ -12,7 +12,6 @@
  */
 package org.libreblock.data.registries.particle
 
-import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.data.ParticleData
@@ -23,13 +22,9 @@ import org.libreblock.gui.rendering.particle.DefaultParticleFactory
 import org.libreblock.gui.rendering.particle.ParticleFactory
 import org.libreblock.gui.rendering.particle.types.Particle
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
-import org.libreblock.util.KUtil.toResourceLocation
-import org.libreblock.util.nbt.tag.NBTUtil.listCast
 
 data class ParticleType(
     override val identifier: ResourceLocation,
-    val textures: List<ResourceLocation>,
     val overrideLimiter: Boolean = false,
     val factory: ParticleFactory<out Particle>? = null,
 ) : RegistryItem() {
@@ -44,16 +39,9 @@ data class ParticleType(
     companion object : IdentifierCodec<ParticleType> {
 
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): ParticleType {
-            val textures: MutableList<ResourceLocation> = mutableListOf()
-            data["render"]?.toJsonObject()?.get("textures")?.listCast<String>()?.let {
-                for (texture in it) {
-                    textures += texture.toResourceLocation().prefix("particle/").texture()
-                }
-            }
             val factory = DefaultParticleFactory[identifier]
             return ParticleType(
                 identifier = identifier,
-                textures = textures,
                 overrideLimiter = data["override_limiter"]?.toBoolean() ?: false,
                 factory = factory,
             )

@@ -147,7 +147,7 @@ class ParticleRendererTest {
 
 
         companion object {
-            val DATA = ParticleData(ParticleType(libreblock("test"), emptyList(), false, null))
+            val DATA = ParticleData(ParticleType(libreblock("test"), false, null))
         }
     }
 }

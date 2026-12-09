@@ -14,10 +14,10 @@
 package org.libreblock.gui.rendering.particle
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.array.ArrayUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.chunk.ChunkUtil.isInViewDistance
 import org.libreblock.data.world.particle.AbstractParticleRenderer
@@ -31,11 +31,13 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.collections.floats.FloatListUtil
+import org.libreblock.util.nbt.tag.NBTUtil.listCast
 import java.util.*
 
 
@@ -90,11 +92,8 @@ class ParticleRenderer(
 
     private fun loadTextures() {
         for (particle in session.registries.particleType) {
-            val loaded: Array<Texture> = arrayOfNulls<Texture?>(particle.textures.size).cast()
-            for ((index, texture) in particle.textures.withIndex()) {
-                loaded[index] = context.textures.static.create(texture)
-            }
-            particle.loadedTextures = loaded
+            val textures = session.assets.getOrNull(particle.identifier.prefix("particles/").suffix(".json"))?.readJsonObject()?.get("textures")?.listCast<String>() ?: continue
+            particle.loadedTextures = textures.map { context.textures.static.create(it.toResourceLocation().prefix("particle/").texture()) }.toTypedArray()
         }
     }
 

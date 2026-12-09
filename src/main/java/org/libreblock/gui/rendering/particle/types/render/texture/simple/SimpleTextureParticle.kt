@@ -31,7 +31,7 @@ abstract class SimpleTextureParticle(session: PlaySession, position: Vec3d, velo
             // Should not happen
             return
         }
-        val totalTextures = data.type.textures.size
+        val totalTextures = data.type.loadedTextures.size
         if (totalTextures <= 1 || spriteDisabled) {
             return
         }
