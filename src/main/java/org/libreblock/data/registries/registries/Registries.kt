@@ -132,6 +132,7 @@ class Registries(
     val vibrationSource: ResourceLocationRegistry = ResourceLocationRegistry()
 
     val argumentType: ResourceLocationRegistry = ResourceLocationRegistry()
+    val dataComponentType: ResourceLocationRegistry = ResourceLocationRegistry()
     val messageType: Registry<ChatMessageType> = register("chat_type", Registry(codec = ChatMessageType))
 
     val misc = MiscData()
@@ -171,6 +172,7 @@ class Registries(
         worker += TreeTask(this::worldEvent.i) { worldEvent.updatePixlyzer(pixlyzerData["world_events"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::vibrationSource.i) { vibrationSource.updatePixlyzer(pixlyzerData["vibration_source"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::argumentType.i) { argumentType.updatePixlyzer(pixlyzerData["argument_type"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::dataComponentType.i) { dataComponentType.updatePixlyzer(pixlyzerData["data_component_types"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::messageType.i) { messageType.updatePixlyzer(pixlyzerData["message_types"]?.toJsonObject(), version, this) }
 
 

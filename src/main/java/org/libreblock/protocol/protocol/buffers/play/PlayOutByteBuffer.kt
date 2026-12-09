@@ -19,6 +19,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.PlayerPublicKey
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
 import java.time.Instant
 import java.util.*
 
@@ -39,14 +40,7 @@ class PlayOutByteBuffer(val session: PlaySession) : OutByteBuffer() {
         writeLong((position.x.toLong() and 0x3FFFFFF shl 38) or ((position.z).toLong() and 0x3FFFFFF shl 12) or (position.y.toLong() and 0xFFF))
     }
 
-    fun writeItemStack(stack: ItemStack?) {
-        val valid = stack != null
-        writeBoolean(valid)
-        if (!valid) return
-        writeVarInt(session.registries.item.getId(stack.item))
-        writeByte(stack.count)
-        writeNBT(stack.toNbt(session.version, session.registries))
-    }
+    fun writeItemStack(stack: ItemStack?) = SlotCodec.write(this, stack)
 
     fun writeEntityId(entityId: Int) {
         writeVarInt(entityId)

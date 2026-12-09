@@ -14,10 +14,15 @@
 package org.libreblock.data.container
 
 import de.bixilon.kutil.json.MutableJsonObject
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.stack.properties.*
 import org.libreblock.data.registries.item.items.DurableItem
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.protocol.network.session.play.PlaySession
 
 object ItemStackUtil {
@@ -53,4 +58,26 @@ object ItemStackUtil {
 
         return ItemStack(item, count, display, durability, enchanting, hide, nbt)
     }
+
+    fun of(item: Item, count: Int, session: PlaySession, components: ItemComponents): ItemStack? {
+        if (count == 0) return null
+        if (components == ItemComponents.EMPTY) return ItemStack(item, count)
+
+        val name = components[CUSTOM_NAME]?.let { ChatComponent.of(it, session.language) }
+        val lore = components[LORE]?.unsafeCast<List<Any?>>()?.map { ChatComponent.of(it, session.language) } ?: emptyList()
+        val color = components[DYED_COLOR]?.let { (it as Int).rgb() }
+        val display = DisplayProperty(name, lore, color)
+
+        val durability = (item as? DurableItem)?.let { DurabilityProperty(it.maxDurability - ((components[DAMAGE] as Int?) ?: 0), UNBREAKABLE in components.added) }
+        val enchanting = components[ENCHANTMENTS]?.unsafeCast<Map<Int, Int>>()?.let { EnchantingProperty(it.mapKeys { (id, _) -> session.registries.enchantment[id] }) } ?: EnchantingProperty.DEFAULT
+
+        return ItemStack(item, count, display, durability, enchanting, components = components)
+    }
+
+    private val CUSTOM_NAME = minecraft("custom_name")
+    private val LORE = minecraft("lore")
+    private val DYED_COLOR = minecraft("dyed_color")
+    private val DAMAGE = minecraft("damage")
+    private val UNBREAKABLE = minecraft("unbreakable")
+    private val ENCHANTMENTS = minecraft("enchantments")
 }

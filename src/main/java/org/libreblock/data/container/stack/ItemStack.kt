@@ -33,6 +33,7 @@ data class ItemStack(
     val enchanting: EnchantingProperty = EnchantingProperty.DEFAULT,
     val hide: HideProperty = HideProperty.DEFAULT,
     val nbt: NbtProperty = NbtProperty.DEFAULT,
+    val components: ItemComponents = ItemComponents.EMPTY,
 ) {
 
     init {

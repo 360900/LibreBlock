@@ -15,11 +15,8 @@ package org.libreblock.protocol.protocol.buffers.play
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import de.bixilon.kutil.enums.ValuesEnum
-import de.bixilon.kutil.json.JsonUtil.toMutableJsonObject
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.chat.signature.ChatSignatureProperties
-import org.libreblock.data.container.ItemStackUtil
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
 import org.libreblock.data.registries.chat.ChatParameter
@@ -40,6 +37,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.sound.PlayedSound
 import org.libreblock.protocol.protocol.ProtocolDefinition.VELOCITY_NETWORK_DIVIDER
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
+import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
 import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.recipes.Ingredient
 import org.libreblock.util.json.Jackson
@@ -120,17 +118,7 @@ class PlayInByteBuffer : InByteBuffer {
         return readNBTTag(false, false)
     }
 
-    fun readItemStack(): ItemStack? {
-        return readOptional {
-            val item = readRegistryItemOrNull(session.registries.item)
-            val count = readUnsignedByte()
-            val nbt = readNBT()?.toMutableJsonObject()
-
-            if (item == null) return null
-
-            ItemStackUtil.of(item, count, session, nbt ?: mutableMapOf())
-        }
-    }
+    fun readItemStack() = SlotCodec.read(this)
 
     fun readEntityData(): Int2ObjectOpenHashMap<Any?> {
         val data: Int2ObjectOpenHashMap<Any?> = Int2ObjectOpenHashMap()

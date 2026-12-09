@@ -47,6 +47,7 @@ object VanillaRegistries {
             "game_events" to ids("game_event"),
             "container_types" to ids("menu"),
             "argument_type" to ids("command_argument_type"),
+            "data_component_types" to ids("data_component_type"),
             "misc" to mapOf("fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap()),
         )
     }
