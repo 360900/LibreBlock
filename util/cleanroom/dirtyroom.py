@@ -48,7 +48,7 @@ APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODE
 # dirty-room roles run on Claude Code: no user memory or instructions, file tools and the spec check only, confined and offline
 CLAUDE_SETTINGS = {
     "permissions": {"blockReadsOutsideWorkingDirectories": True, "blockWritesOutsideWorkingDirectories": True},
-    "sandbox": {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
+    "sandbox": {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False, "autoAllowBashIfSandboxed": False,
                 "filesystem": {"denyRead": ["~/"], "allowRead": [str(DIRTY)]}, "network": {"allowedDomains": []}},
 }
 # dirty-room agents stay inside it and offline; clean agents are kept out by the repository's .opencode config
