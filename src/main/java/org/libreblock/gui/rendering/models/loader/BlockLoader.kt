@@ -37,7 +37,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class BlockLoader(private val loader: ModelLoader) {
     private val cache: MutableMap<ResourceLocation, BlockModel> = LockMap(HashMap())
-    val assets = loader.context.environment.assets
+    var assets = loader.context.environment.assets
     lateinit var version: Version
 
     fun loadBlock(name: ResourceLocation): BlockModel? {
@@ -98,7 +98,7 @@ class BlockLoader(private val loader: ModelLoader) {
     }
 
     fun cleanup() {
-        this::cache.forceSet(null)
+        cache.clear()
     }
 
     fun fixTexturePath(name: ResourceLocation): ResourceLocation {

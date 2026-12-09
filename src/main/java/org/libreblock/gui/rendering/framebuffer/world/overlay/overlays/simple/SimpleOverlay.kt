@@ -65,4 +65,9 @@ abstract class SimpleOverlay(
         shader.use()
         mesh.draw()
     }
+
+    override fun unload() {
+        mesh?.unload()
+        mesh = null
+    }
 }

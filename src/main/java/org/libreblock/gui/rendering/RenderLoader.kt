@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.RenderUtil.pause
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
@@ -118,9 +119,49 @@ object RenderLoader {
         skeletal.init()
 
         renderer.registerPlay()
+        renderer[GUIRenderer]?.initPlay()
         renderer.initPlay(latch)
 
         models.loadDynamic(latch)
+    }
+
+    fun RenderContext.finishPlay(latch: AbstractLatch) {
+        models.bake(latch)
+        models.upload()
+        models.cleanup()
+
+        skeletal.postInit()
+        renderer.postInitPlay(latch)
+        renderer[GUIRenderer]?.postInitPlay()
+        framebuffer.postInitWorld()
+    }
+
+    fun RenderContext.attachPlay() {
+        val latch = SimpleLatch(1)
+        loadPlay(latch)
+        textures.static.load(latch)
+        textures.static.upload(latch)
+        finishPlay(latch)
+
+        input.initPlay()
+        DebugKeyBindings.registerPlay(this)
+
+        textures.static.load(latch)
+        textures.static.upload(latch)
+
+        latch.dec()
+        latch.await()
+    }
+
+    fun RenderContext.unloadPlay() {
+        renderer[GUIRenderer]?.unloadPlay()
+        renderer.unregisterPlay()
+
+        framebuffer.unloadWorld()
+        models.unload()
+        skeletal.unload()
+        light.unload()
+        textures.static.unloadSession()
     }
 
     private fun RenderContext.finish(latch: AbstractLatch) {

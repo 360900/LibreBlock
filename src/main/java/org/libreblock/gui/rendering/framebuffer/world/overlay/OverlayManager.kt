@@ -38,6 +38,13 @@ class OverlayManager(
         }
     }
 
+    fun unload() {
+        for (overlay in overlays) {
+            overlay.unload()
+        }
+        overlays.clear()
+    }
+
     override fun draw() {
         for (overlay in overlays) {
             overlay.update()

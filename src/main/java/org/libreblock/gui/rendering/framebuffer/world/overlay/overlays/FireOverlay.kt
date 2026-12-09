@@ -48,7 +48,8 @@ class FireOverlay(
             }
             return player.isOnFire
         }
-    private val mesh by lazy { createMesh() }
+    private val meshDelegate = lazy { createMesh() }
+    private val mesh get() = meshDelegate.value
 
     private fun createMesh(): Mesh {
         val mesh = SimpleTextureMeshBuilder(context)
@@ -80,6 +81,12 @@ class FireOverlay(
         context.system.reset(blending = true, depthTest = false)
         shader.use()
         mesh.draw()
+    }
+
+    override fun unload() {
+        if (meshDelegate.isInitialized()) {
+            mesh.unload()
+        }
     }
 
 

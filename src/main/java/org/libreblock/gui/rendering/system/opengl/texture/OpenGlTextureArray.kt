@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
@@ -39,22 +38,21 @@ class OpenGlTextureArray(
     async: Boolean,
     mipmaps: Int,
 ) : StaticTextureArray(system.context, async, mipmaps) {
-    private var handles = IntArray(RESOLUTIONS.size) { -1 }
-    private var indices = IntArray(RESOLUTIONS.size) { -1 }
+    private val handles: MutableMap<Int, Int> = mutableMapOf()
+    private val indices: MutableList<Int> = mutableListOf()
+    private val sessionIndices: MutableList<Int> = mutableListOf()
 
     private val resolution = Array<MutableList<Texture>>(RESOLUTIONS.size) { mutableListOf() }
 
 
-    override fun use(shader: TextureShader, name: String) {
+    override fun checkReady() {
         if (state != TextureArrayStates.UPLOADED) throw IllegalStateException("Texture array is not uploaded yet! Are you trying to load a shader in the init phase?")
-        system.log { "Binding static textures to $shader" }
-        shader.use()
+    }
 
-        for (index in indices) {
-            if (index == -1) continue
+    override fun arrayIndices(): Collection<Int> = indices
 
-            shader.native.setTexture("$name[$index]", index)
-        }
+    override fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int) {
+        shader.native.setTexture("$name[$index]", textureUnit)
     }
 
     override fun findResolution(size: Vec2i): Vec2i {
@@ -112,7 +110,7 @@ class OpenGlTextureArray(
     override fun update(texture: Texture) {
         val data = texture.renderData.cast<OpenGlTextureData>()
 
-        val handle = handles[indices.indexOf(data.array)]
+        val handle = handles[data.array] ?: error("Texture array ${data.array} is not uploaded!")
         assert(handle >= 0)
 
         if (system.boundTexture != handle) {
@@ -125,7 +123,7 @@ class OpenGlTextureArray(
 
 
     override fun upload(textures: Collection<Texture>) {
-        if (state != TextureArrayStates.LOADED) throw IllegalStateException("Not loaded!")
+        if (state != TextureArrayStates.LOADED && state != TextureArrayStates.UPLOADED) throw IllegalStateException("Not loaded!")
 
         for (texture in textures) {
             if (texture.size.x > MAX_RESOLUTION || texture.size.y > MAX_RESOLUTION) {
@@ -144,26 +142,47 @@ class OpenGlTextureArray(
     }
 
     override fun upload(latch: AbstractLatch?) {
+        val first = state == TextureArrayStates.LOADED
         super.upload(latch)
         var total = 0
         for ((index, textures) in resolution.withIndex()) {
             if (textures.isEmpty()) continue
 
-            val active = system.nextTextureIndex++
-            indices[index] = active
+            val active = system.allocateTextureIndex()
+            indices += active
+            if (!first) {
+                sessionIndices += active
+            }
 
-            handles[index] = upload(active, RESOLUTIONS[index], textures)
+            handles[active] = upload(active, RESOLUTIONS[index], textures)
             total += textures.size
+            textures.clear()
         }
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loaded ${named.size} textures containing ${animator.size} animated ones, split into $total layers!" }
 
-        this::named.forceSet(null)
-        this::resolution.forceSet(null)
-        this::other.forceSet(null)
+        if (first) {
+            animator.init()
+        }
+        refreshShaders()
+    }
 
-        animator.init()
-        state = TextureArrayStates.UPLOADED
+    override fun arrayCount(): Int = indices.size
+
+    override fun unloadSessionArrays() {
+        for (active in sessionIndices) {
+            val handle = handles.remove(active) ?: continue
+            gl { glDeleteTextures(handle) }
+            indices.remove(active)
+            system.releaseTextureIndex(active)
+            if (system.boundTexture == handle) {
+                system.boundTexture = -1
+            }
+        }
+        sessionIndices.clear()
+        for (textures in resolution) {
+            textures.clear()
+        }
     }
 
     private companion object {

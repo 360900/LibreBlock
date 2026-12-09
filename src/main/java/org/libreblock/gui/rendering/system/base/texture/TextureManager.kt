@@ -60,6 +60,12 @@ abstract class TextureManager {
         font.use(shader, name)
     }
 
+    fun unuse(shader: TextureShader) {
+        static.unuse(shader)
+        dynamic.unuse(shader)
+        font.unuse(shader)
+    }
+
     fun reload() {
         dynamic.reload()
     }

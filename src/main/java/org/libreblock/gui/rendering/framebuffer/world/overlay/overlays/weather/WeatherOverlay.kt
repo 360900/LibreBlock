@@ -109,6 +109,11 @@ class WeatherOverlay(private val context: RenderContext) : Overlay {
         mesh?.draw()
     }
 
+    override fun unload() {
+        mesh?.unload()
+        mesh = null
+    }
+
     companion object : OverlayFactory<WeatherOverlay> {
         private val RAIN = "environment/rain".toResourceLocation().texture()
         private val SNOW = "environment/snow".toResourceLocation().texture()

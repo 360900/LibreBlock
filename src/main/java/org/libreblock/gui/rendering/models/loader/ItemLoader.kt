@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.models.loader
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.minecraft.MinecraftPackFormat
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -34,7 +33,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class ItemLoader(private val loader: ModelLoader) {
     private val cache: MutableMap<ResourceLocation, ItemModel> = HashMap()
-    val assets = loader.context.environment.assets
+    var assets = loader.context.environment.assets
     val version get() = loader.context.requireSession().version
 
     fun loadItem(name: ResourceLocation): ItemModel? {
@@ -79,7 +78,7 @@ class ItemLoader(private val loader: ModelLoader) {
     }
 
     fun cleanup() {
-        this::cache.forceSet(null)
+        cache.clear()
     }
 
     fun fixTexturePath(name: ResourceLocation): ResourceLocation {

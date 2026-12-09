@@ -85,6 +85,11 @@ class ModelLoader(
         skeletal.unload()
     }
 
+    fun updateEnvironment() {
+        block.assets = context.environment.assets
+        item.assets = context.environment.assets
+    }
+
     companion object {
 
         fun ResourceLocation.model(): ResourceLocation {

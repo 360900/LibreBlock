@@ -28,7 +28,10 @@ class AtlasManager(val context: RenderContext) {
     }
 
     fun load(name: ResourceLocation) {
-        val loader = this.loader ?: throw IllegalStateException("Can not load anymore! Is init stage done?")
+        val loader = this.loader ?: run {
+            if (atlas.containsKey(name)) return
+            throw IllegalStateException("Can not load anymore! Is init stage done?")
+        }
         loader.load(name)
     }
 

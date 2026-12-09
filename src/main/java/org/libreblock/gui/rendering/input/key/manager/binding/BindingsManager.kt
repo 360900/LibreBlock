@@ -233,6 +233,17 @@ class BindingsManager(
         }
     }
 
+    fun names(): Set<ResourceLocation> = bindings.keys.toSet()
+
+    fun removeAllExcept(keep: Set<ResourceLocation>) {
+        for (name in bindings.keys.toList()) {
+            if (name in keep) continue
+            bindings.remove(name)
+        }
+    }
+
+    fun count(): Int = bindings.size
+
     fun isDown(name: ResourceLocation): Boolean {
         return name in pressed
     }

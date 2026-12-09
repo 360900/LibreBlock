@@ -44,8 +44,9 @@ class RenderContext(
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private var _environment: RenderEnvironment? = environment
-    val environment: RenderEnvironment
+    var environment: RenderEnvironment
         get() = _environment ?: RenderEnvironment.from(requireSession()).also { _environment = it }
+        set(value) { _environment = value }
     val profile = this.environment.profiles.rendering
 
     fun requireSession(): PlaySession = session ?: throw IllegalStateException("No play session is attached to this render context")

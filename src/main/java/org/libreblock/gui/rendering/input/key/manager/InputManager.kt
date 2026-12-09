@@ -36,10 +36,10 @@ class InputManager(
     val context: RenderContext,
 ) {
     private var time = now()
-    val cameraInput: CameraInput by lazy { CameraInput(context, context.camera.matrix) }
+    lateinit var cameraInput: CameraInput
     val bindings = BindingsManager(this)
     val handler = InputHandlerManager(this)
-    val interaction: InteractionManagerKeys by lazy { InteractionManagerKeys(this, context.requireSession().camera.interactions) }
+    lateinit var interaction: InteractionManagerKeys
 
 
     private val pressed: BitEnumSet<KeyCodes> = KeyCodes.set()
@@ -57,8 +57,15 @@ class InputManager(
     }
 
     fun initPlay() {
+        cameraInput = CameraInput(context, context.camera.matrix)
+        interaction = InteractionManagerKeys(this, context.requireSession().camera.interactions)
         interaction.register()
         cameraInput.init()
+    }
+
+    fun unloadPlay() {
+        pressed.clear()
+        times.clear()
     }
 
     fun clear() {

@@ -19,11 +19,25 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import java.util.TreeSet
 
 class DummyStaticTextureArray(context: RenderContext) : StaticTextureArray(context, false, 0) {
+    private val indices = mutableListOf<Int>()
+    private val sessionIndices = mutableListOf<Int>()
+    private val freeIndices = TreeSet<Int>()
+    private var nextIndex = 0
+
+    val textureIndices: Set<Int> get() = indices.toSet()
 
     override fun upload(textures: Collection<Texture>) {
+        if (textures.isEmpty()) return
+        val index = freeIndices.pollFirst() ?: nextIndex++
+        indices += index
+        if (state == TextureArrayStates.UPLOADED) {
+            sessionIndices += index
+        }
         for (texture in textures) {
             texture.renderData = DummyTextureRenderData
             if (texture.loader !is DummyTextureLoader) continue
@@ -32,13 +46,31 @@ class DummyStaticTextureArray(context: RenderContext) : StaticTextureArray(conte
     }
 
     override fun upload(latch: AbstractLatch?) {
+        val first = state == TextureArrayStates.LOADED
         super.upload(latch)
-        animator.init()
+        if (first) {
+            animator.init()
+        }
+        refreshShaders()
+    }
+
+    override fun arrayCount(): Int = indices.size
+
+    override fun arrayIndices(): Collection<Int> = indices
+
+    override fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int) {
+        shader.native.setTexture("$name[$index]", textureUnit)
+    }
+
+    override fun unloadSessionArrays() {
+        for (index in sessionIndices) {
+            indices.remove(index)
+            freeIndices += index
+        }
+        sessionIndices.clear()
     }
 
     override fun update(texture: Texture) = Unit
 
     override fun findResolution(size: Vec2i) = size
-
-    override fun use(shader: TextureShader, name: String) = Unit
 }

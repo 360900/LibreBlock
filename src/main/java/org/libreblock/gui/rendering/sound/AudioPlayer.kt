@@ -69,6 +69,13 @@ class AudioPlayer(
         get() = sources.size
 
     private var enabled = profile.enabled
+    @Volatile private var running = true
+
+    val isRunning get() = running
+
+    fun stop() {
+        running = false
+    }
 
 
     fun init(latch: AbstractLatch) {
@@ -234,13 +241,13 @@ class AudioPlayer(
     }
 
     fun startLoop() {
-        while (true) {
+        while (running) {
             if (session.established || session.error != null) {
                 break
             }
             queue.workBlocking(500.milliseconds)
             calculateAvailableSources()
-            while (!enabled) {
+            while (!enabled && running) {
                 sleep(1.milliseconds)
                 if (session.established || session.error != null) {
                     break

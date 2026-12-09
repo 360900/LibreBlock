@@ -120,6 +120,10 @@ abstract class DynamicTextureArray(
         unsafeUse(shader, name)
     }
 
+    override fun unuse(shader: TextureShader) {
+        shaders -= shader
+    }
+
 
     private fun getNextIndex(): Int {
         lock.lock()

@@ -55,6 +55,7 @@ import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
 import org.lwjgl.opengl.GL43.glDebugMessageCallback
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import java.util.TreeSet
 
 class OpenGlRenderSystem(
     val context: RenderContext,
@@ -81,7 +82,18 @@ class OpenGlRenderSystem(
     var boundTexture = -1
     var nextUniformBufferIndex = 0
     var nextTextureIndex = 0
+    private val freeTextureIndices = TreeSet<Int>()
     val framebufferTextureIndex = nextTextureIndex++
+
+    fun allocateTextureIndex(): Int {
+        val index = freeTextureIndices.pollFirst() ?: nextTextureIndex++
+        check(index < MAX_TEXTURE_UNITS) { "Texture unit array overflow: $index >= $MAX_TEXTURE_UNITS" }
+        return index
+    }
+
+    fun releaseTextureIndex(index: Int) {
+        freeTextureIndices += index
+    }
 
     override var framebuffer: Framebuffer? = null
         set(value) {
@@ -295,6 +307,8 @@ class OpenGlRenderSystem(
         }
 
     companion object {
+        const val MAX_TEXTURE_UNITS = 16
+
         private val INITIALIZE = GL::class.java.getDeclaredMethod("initialize").apply { setUnsafeAccessible() }
 
         init {

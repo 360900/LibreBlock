@@ -44,13 +44,28 @@ class WorldFramebuffer(
 
     override var size = Vec2i(1, 1)
     override var scale = 1.0f
+    private var initialized = false
 
     override fun init() {
-        super.init() // TODO: init defaultShader
+        if (!initialized) {
+            super.init() // TODO: init defaultShader
+            initialized = true
+            context.environment.profiles.rendering.quality.resolution::worldScale.observe(this, instant = true) { this.scale = it }
+        } else {
+            framebuffer = create()
+            framebuffer.init()
+        }
 
         overlay.init()
-        context.environment.profiles.rendering.quality.resolution::worldScale.observe(this, instant = true) { this.scale = it }
     }
+
+    fun unload() {
+        overlay.unload()
+        `fun`.reset()
+        framebuffer.delete()
+    }
+
+    fun persistentShaders() = setOf(defaultShader)
 
     override fun create() = context.system.createFramebuffer(this.size, this.scale, texture = TextureModes.NEAREST, depth = DepthModes.DEPTH24)
 

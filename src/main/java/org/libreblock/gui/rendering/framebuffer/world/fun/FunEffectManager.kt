@@ -64,4 +64,8 @@ class FunEffectManager(
         effect?.update()
         effect?.preDraw()
     }
+
+    fun reset() {
+        effect = null
+    }
 }

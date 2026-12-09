@@ -38,7 +38,7 @@ import java.nio.ByteBuffer
 
 class OpenGlDynamicTextureArray(
     val system: OpenGlRenderSystem,
-    val index: Int = system.nextTextureIndex++,
+    val index: Int = system.allocateTextureIndex(),
     initialSize: Int = 32,
     val resolution: Int,
     mipmaps: Int,

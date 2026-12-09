@@ -71,6 +71,18 @@ class RendererManager(
         get(GUIRenderer)?.let(::moveToEnd)
     }
 
+    fun unregisterPlay() {
+        for (builder in DefaultRenderer.play) {
+            val renderer = renderers.remove(builder) ?: continue
+            list -= renderer
+            initialized -= renderer
+            postInitialized -= renderer
+            pipeline.remove(renderer)
+            renderer.unload()
+        }
+        pipeline.world.clear()
+    }
+
     private fun moveToEnd(renderer: Renderer) {
         if (!list.remove(renderer)) return
         list += renderer

@@ -23,6 +23,7 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIElementDrawer
@@ -140,6 +141,18 @@ class HUDManager(
 
 
     companion object {
+        val ATLASES = listOf(
+            minecraft("hud/hud"),
+            minecraft("hud/bossbar"),
+            minecraft("hud/hotbar/air"),
+            minecraft("hud/hotbar/hotbar"),
+            minecraft("hud/hotbar/hearts"),
+            minecraft("hud/hotbar/protection"),
+            libreblock("hud/hotbar/hunger"),
+            minecraft("hud/hotbar/experience"),
+            minecraft("hud/tab"),
+        )
+
         val DEFAULT_ELEMENTS = listOf(
             DebugHUDElement,
             CrosshairHUDElement,

@@ -22,6 +22,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.AbstractLatch.Companion.child
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.animator.SpriteAnimator
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
@@ -35,11 +36,54 @@ abstract class StaticTextureArray(
 ) : TextureArray {
     protected val named: MutableMap<ResourceLocation, Texture> = mutableMapOf()
     protected val other: MutableSet<Texture> = mutableSetOf()
+    protected val pending: MutableList<Texture> = mutableListOf()
+    private val session: MutableSet<Texture> = mutableSetOf()
+    private val shaders: MutableMap<TextureShader, MutableSet<String>> = mutableMapOf()
+    private val applied: MutableMap<TextureShader, Set<Int>> = mutableMapOf()
+    private var baseAnimations = 0
     private val lock = RWLock.rwlock()
 
     val animator = SpriteAnimator(context)
     var state: TextureArrayStates = TextureArrayStates.PREPARING
         protected set
+
+    final override fun use(shader: TextureShader, name: String) {
+        shaders.getOrPut(shader) { mutableSetOf() } += name
+        apply(shader, name)
+    }
+
+    override fun unuse(shader: TextureShader) {
+        shaders -= shader
+        applied -= shader
+    }
+
+    protected fun refreshShaders() {
+        for ((shader, names) in shaders) {
+            for (name in names) {
+                apply(shader, name)
+            }
+        }
+    }
+
+    private fun apply(shader: TextureShader, name: String) {
+        checkReady()
+        val current = arrayIndices().toSet()
+        val previous = applied[shader] ?: emptySet()
+        applied[shader] = current
+        shader.use()
+        for (index in previous - current) {
+            setTexture(shader, name, index, 0)
+        }
+        for (index in current) {
+            setTexture(shader, name, index, index)
+        }
+    }
+
+    protected abstract fun arrayIndices(): Collection<Int>
+
+    protected abstract fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int)
+
+    protected open fun checkReady() = Unit
 
 
     operator fun get(name: ResourceLocation): Texture? {
@@ -57,22 +101,31 @@ abstract class StaticTextureArray(
     operator fun plusAssign(texture: Texture) = push(texture)
 
     fun push(texture: Texture) {
-        if (state != TextureArrayStates.PREPARING) throw IllegalStateException("Already loaded!")
-        lock.lock()
-        other += texture
-        lock.unlock()
+        if (state == TextureArrayStates.PREPARING) {
+            lock.lock()
+            other += texture
+            lock.unlock()
+        } else {
+            lock.lock()
+            pending += texture
+            session += texture
+            lock.unlock()
+        }
         if (texture.state != TextureStates.LOADED && async) {
             DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { texture.load(context) }
         }
     }
 
     open fun create(name: ResourceLocation, mipmaps: Boolean = true, loader: TextureLoader = PNGTextureLoader(name)): Texture {
-        if (state != TextureArrayStates.PREPARING) throw IllegalStateException("Already loaded!")
         lock.lock()
         named[name]?.let { lock.unlock(); return it }
         val texture = Texture(loader, if (mipmaps) this.mipmaps else 0)
-
         named[name] = texture
+
+        if (state != TextureArrayStates.PREPARING) {
+            pending += texture
+            session += texture
+        }
         lock.unlock()
         if (async) {
             DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { texture.load(context) }
@@ -98,20 +151,59 @@ abstract class StaticTextureArray(
     abstract fun update(texture: Texture)
 
     override fun load(latch: AbstractLatch?) {
-        if (state != TextureArrayStates.PREPARING) throw IllegalStateException("Already loaded!")
+        if (state == TextureArrayStates.PREPARING) {
+            val latch = latch.child(0)
+            load(latch, named.values)
+            load(latch, other)
+            latch.await()
+            state = TextureArrayStates.LOADED
+            baseAnimations = animator.size
+            return
+        }
+
+        val textures = pending.toList()
+        if (textures.isEmpty()) return
         val latch = latch.child(0)
-        load(latch, named.values)
-        load(latch, other)
+        load(latch, textures)
         latch.await()
-        state = TextureArrayStates.LOADED
     }
 
     override fun upload(latch: AbstractLatch?) {
-        if (state != TextureArrayStates.LOADED) throw IllegalStateException("Not loaded!")
+        when (state) {
+            TextureArrayStates.LOADED -> {
+                upload(named.values)
+                upload(other)
+                named.clear()
+                other.clear()
+                state = TextureArrayStates.UPLOADED
+            }
 
-        upload(named.values)
-        upload(other)
+            TextureArrayStates.UPLOADED -> {
+                val textures = pending.toList()
+                if (textures.isEmpty()) return
+                upload(textures)
+                pending.clear()
+            }
 
-        state = TextureArrayStates.UPLOADED
+            else -> throw IllegalStateException("Not loaded!")
+        }
     }
+
+    fun textureCount(): Int = named.size + other.size + pending.size
+
+    open fun arrayCount(): Int = 0
+
+    open fun unloadSession() {
+        unloadSessionArrays()
+        for (texture in session) {
+            pending.remove(texture)
+            other.remove(texture)
+            named.entries.removeAll { it.value === texture }
+        }
+        session.clear()
+        animator.truncate(baseAnimations)
+        refreshShaders()
+    }
+
+    protected open fun unloadSessionArrays() = Unit
 }

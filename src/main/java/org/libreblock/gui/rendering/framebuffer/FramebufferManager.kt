@@ -46,6 +46,15 @@ class FramebufferManager(
         worldInitialized = true
     }
 
+    fun unloadWorld() {
+        if (!worldInitialized) return
+        world.unload()
+        worldInitialized = false
+        worldPostInitialized = false
+    }
+
+    fun count(): Int = if (worldInitialized) 2 else 1
+
     fun postInit() {
         postInitWorld()
         gui.postInit()
@@ -59,12 +68,12 @@ class FramebufferManager(
 
 
     fun clear() {
-        if (worldInitialized) world.clear()
+        if (context.session != null && worldInitialized) world.clear()
         gui.clear()
     }
 
     fun update() {
-        if (worldInitialized) world.update()
+        if (context.session != null && worldInitialized) world.update()
         gui.update()
     }
 
@@ -73,7 +82,7 @@ class FramebufferManager(
         context.system.framebuffer = null
         context.system.polygonMode = PolygonModes.FILL
 
-        if (worldInitialized) world.draw()
+        if (context.session != null && worldInitialized) world.draw()
         gui.draw()
     }
 }

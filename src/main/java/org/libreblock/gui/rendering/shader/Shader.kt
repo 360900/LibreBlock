@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.shader
 
+import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.uniform.ShaderUniform
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 
@@ -20,6 +21,9 @@ abstract class Shader(override val native: NativeShader) : AbstractShader {
     private val uniforms: MutableMap<String, ShaderUniform> = mutableMapOf()
 
     fun unload() {
+        if (this is TextureShader) {
+            native.context.textures.unuse(this)
+        }
         native.unload()
         native.context.system.shader -= this
     }

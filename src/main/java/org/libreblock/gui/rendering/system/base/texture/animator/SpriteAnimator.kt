@@ -40,6 +40,14 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         context.profile.animations::sprites.observe(this, true) { enabled = it }
     }
 
+    fun truncate(size: Int) {
+        synchronized(this) {
+            while (animations.size > size) {
+                animations.removeAt(animations.lastIndex)
+            }
+        }
+    }
+
     fun updateAsync() {
         if (!enabled) return
         val now = now()

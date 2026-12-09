@@ -59,13 +59,26 @@ class GUIRenderer(
 
     override fun init(latch: AbstractLatch) {
         gui.init()
-        if (context.session != null) {
-            val hud = HUDManager(this)
-            this.hud = hud
-            hud.init()
-        }
         popper.init()
+        for (atlas in HUDManager.ATLASES) {
+            this.atlas.load(atlas)
+        }
         atlas.load()
+    }
+
+    fun initPlay() {
+        val hud = HUDManager(this)
+        this.hud = hud
+        hud.init()
+    }
+
+    fun postInitPlay() {
+        hud?.postInit()
+    }
+
+    fun unloadPlay() {
+        hud?.unload()
+        hud = null
     }
 
     override fun postInit(latch: AbstractLatch) {

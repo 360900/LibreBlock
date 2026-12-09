@@ -34,12 +34,14 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class RenderLoop(
     private val context: RenderContext,
+    private val exitOnSessionEnd: Boolean = context.session != null,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private var slowRendering = context.profile.performance.slowRendering
 
     init {
         context.profile.performance::slowRendering.observe(this) { this.slowRendering = it }
+        context.environment.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
     }
 
     private fun loop() {
@@ -124,9 +126,8 @@ class RenderLoop(
 
     fun startLoop() {
         Log.log(LogMessageType.RENDERING) { "Starting loop" }
-        context.environment.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
         while (true) {
-            if (context.state == RenderingStates.QUITTING || context.session?.established == true || !context.state.active) {
+            if (context.state == RenderingStates.QUITTING || !context.state.active || (exitOnSessionEnd && context.session?.established == true)) {
                 break
             }
             loop()

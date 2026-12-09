@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.models.loader
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
 import de.bixilon.kutil.collections.map.SynchronizedMap
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
@@ -69,7 +68,7 @@ class SkeletalLoader(private val loader: ModelLoader) {
     }
 
     fun cleanup() {
-        this::registered.forceSet(null)
+        this.registered.clear()
     }
 
     operator fun get(name: ResourceLocation): BakedSkeletalModel? {
@@ -86,6 +85,8 @@ class SkeletalLoader(private val loader: ModelLoader) {
         for ((_, baked) in this.baked) {
             baked.unload()
         }
+        baked.clear()
+        loaded = false
     }
 
     private data class RegisteredModel(

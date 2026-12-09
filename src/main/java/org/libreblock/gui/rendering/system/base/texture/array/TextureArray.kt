@@ -24,4 +24,6 @@ interface TextureArray {
 
     @Deprecated("use safe uniforms")
     fun use(shader: TextureShader, name: String = ShaderUniforms.TEXTURES)
+
+    fun unuse(shader: TextureShader) {}
 }
