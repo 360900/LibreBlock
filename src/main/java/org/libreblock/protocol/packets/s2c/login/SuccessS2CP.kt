@@ -31,6 +31,7 @@ class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val uuid: UUID = buffer.readUUID()
     val name: String = buffer.readString()
     val properties: PlayerProperties? = buffer.readPlayerProperties()
+    val sessionId: UUID = buffer.readUUID()
 
     override fun handle(session: PlaySession) {
         session.connection.send(ConfigureC2SP())

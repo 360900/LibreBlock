@@ -13,8 +13,6 @@
 
 package org.libreblock.protocol.packets.s2c.configuration
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.json.JsonObject
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -23,13 +21,14 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class RegistriesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val registries = buffer.readNBT().nullCast<JsonObject>()
+    val registry = buffer.readResourceLocation()
+    val entries = buffer.readArray { buffer.readResourceLocation() to buffer.readOptional { buffer.readNBT() } }
 
     override fun handle(session: PlaySession) {
-        registries?.let { session.registries.updateNbt(session.version, it) }
+        session.registries.updateNbt(session.version, mapOf(registry.toString() to entries.mapIndexed { id, (name, data) -> mapOf("name" to name.toString(), "id" to id, "element" to data) }))
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Registries (size=${registries?.size})" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Registry data (registry=$registry, entries=${entries.size})" }
     }
 }

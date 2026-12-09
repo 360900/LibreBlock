@@ -17,6 +17,8 @@ import org.libreblock.protocol.packets.c2s.common.HeartbeatC2SP
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
+import org.libreblock.protocol.packets.c2s.common.CookieResponseC2SP
+import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
 import org.libreblock.protocol.packets.c2s.configuration.ReadyC2SP
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
 import org.libreblock.protocol.packets.c2s.login.ChannelC2SP
@@ -59,6 +61,8 @@ import org.libreblock.protocol.packets.c2s.status.StatusRequestC2SP
 import org.libreblock.protocol.packets.s2c.common.*
 import org.libreblock.protocol.packets.s2c.common.resourcepack.RemoveResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.common.resourcepack.ResourcepackS2CP
+import org.libreblock.protocol.packets.s2c.common.CookieRequestS2CP
+import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
 import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
 import org.libreblock.protocol.packets.s2c.login.ChannelS2CP
@@ -126,11 +130,10 @@ object DefaultPackets {
         },
         ProtocolStates.LOGIN to PacketRegistry(threadSafe = false, extra = PacketExtraHandler.Disconnect).apply {
             register("custom_query_answer", ChannelC2SP::class)
-            register("custom_query_answer", ChannelC2SP::class)
             register("key", EncryptionC2SP::class)
-            register("login_acknowledged", ConfigureC2SP::class)
             register("hello", StartC2SP::class)
             register("login_acknowledged", ConfigureC2SP::class)
+            register("cookie_response", CookieResponseC2SP::class)
         },
         ProtocolStates.CONFIGURATION to PacketRegistry(threadSafe = false, extra = PacketExtraHandler.Disconnect).apply {
             register("custom_payload", org.libreblock.protocol.packets.c2s.common.ChannelC2SP::class)
@@ -138,11 +141,14 @@ object DefaultPackets {
             register("pong", PongC2SP::class)
             register("resource_pack", ResourcepackC2SP::class)
             register("client_information", SettingsC2SP::class)
+            register("cookie_response", CookieResponseC2SP::class)
 
             register("finish_configuration", ReadyC2SP::class)
+            register("select_known_packs", KnownPacksC2SP::class)
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             register("custom_payload", org.libreblock.protocol.packets.c2s.common.ChannelC2SP::class, threadSafe = false)
+            register("cookie_response", CookieResponseC2SP::class)
             register("keep_alive", HeartbeatC2SP::class)
             register("pong", PongC2SP::class)
             register("resource_pack", ResourcepackC2SP::class)
@@ -224,6 +230,7 @@ object DefaultPackets {
             registerPlay("custom_query", ::ChannelS2CP, ChannelS2CP::class)
             registerPlay("setup_compression", ::CompressionS2CP, CompressionS2CP::class)
             registerPlay("key", ::EncryptionS2CP, EncryptionS2CP::class)
+            registerPlay("cookie_request", ::CookieRequestS2CP)
             registerPlay("login_disconnect", ::KickS2CP, KickS2CP::class)
             registerPlay("login_finished", ::SuccessS2CP, SuccessS2CP::class)
         },
@@ -236,14 +243,17 @@ object DefaultPackets {
             registerPlay("resource_pack_pop", ::RemoveResourcepackS2CP)
             registerPlay("resource_pack_push", ::ResourcepackS2CP)
             registerPlay("update_tags", ::TagsS2CP)
+            registerPlay("cookie_request", ::CookieRequestS2CP)
 
             registerPlay("finish_configuration", ::ReadyS2CP)
             registerPlay("registry_data", ::RegistriesS2CP)
+            registerPlay("select_known_packs", ::KnownPacksS2CP)
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             registerPlay("custom_payload", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) }, threadSafe = false)
             registerPlay("keep_alive", ::HeartbeatS2CP)
             registerPlay("disconnect", ::KickS2CP, threadSafe = false)
+            registerPlay("cookie_request", ::CookieRequestS2CP)
             registerPlay("ping", ::PingS2CP)
             registerPlay("resource_pack_pop", ::RemoveResourcepackS2CP)
             registerPlay("resource_pack_push", ::ResourcepackS2CP)

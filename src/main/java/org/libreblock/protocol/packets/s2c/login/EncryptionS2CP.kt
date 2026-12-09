@@ -31,16 +31,17 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val serverId: String = buffer.readString()
     val publicKey: ByteArray = buffer.readByteArray()
     val nonce: ByteArray = buffer.readByteArray()
+    val authenticate = buffer.readBoolean()
 
     override fun handle(session: PlaySession) {
-        if (AccountCapabilities.ENCRYPTION !in session.account.capabilities && !session.profiles.account.ignoreNotEncryptedAccount) {
+        if (authenticate && AccountCapabilities.ENCRYPTION !in session.account.capabilities && !session.profiles.account.ignoreNotEncryptedAccount) {
             throw IllegalAccessError("Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
         }
 
         val secretKey = CryptManager.createNewSharedKey()
         val publicKey = CryptManager.decodePublicKey(publicKey)
         val serverHash = BigInteger(CryptManager.getServerHash(serverId, publicKey, secretKey)).toString(16)
-        session.account.join(serverHash)
+        if (authenticate) session.account.join(serverHash)
 
         val encryptCipher = CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, secretKey)
         val decryptCipher = CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, secretKey)
@@ -52,6 +53,6 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Encryption (serverId=$serverId, publicKey=${publicKey.toBase64()}, nonce=${nonce.toBase64()})" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Encryption (serverId=$serverId, publicKey=${publicKey.toBase64()}, nonce=${nonce.toBase64()}, authenticate=$authenticate)" }
     }
 }
