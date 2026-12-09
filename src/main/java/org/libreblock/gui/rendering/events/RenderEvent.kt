@@ -14,8 +14,8 @@
 package org.libreblock.gui.rendering.events
 
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.modding.event.events.session.play.PlaySessionEvent
+import org.libreblock.modding.event.events.Event
 
 abstract class RenderEvent(
     val context: RenderContext,
-) : PlaySessionEvent(context.requireSession())
+) : Event

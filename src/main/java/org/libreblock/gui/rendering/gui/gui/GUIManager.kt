@@ -174,7 +174,7 @@ class GUIManager(
     }
 
     fun pause() {
-        if (elementOrder.isNotEmpty()) {
+        if (context.session == null || elementOrder.isNotEmpty()) {
             return
         }
         open(PauseMenu)

@@ -61,7 +61,7 @@ class AtlasLoader(val context: RenderContext) {
     }
 
     fun load(name: ResourceLocation) {
-        val all = context.environment.assets.getAll(name.atlas())
+        val all = context.environment.assets.getAllOrNull(name.atlas()) ?: return
         val data: MutableJsonObject = mutableMapOf()
 
         for (file in all) {
