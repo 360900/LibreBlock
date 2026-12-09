@@ -20,7 +20,7 @@ import org.libreblock.client.account.AccountService
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -46,18 +46,18 @@ import org.libreblock.util.logging.LogMessageType
 class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val profile = guiRenderer.context.environment.profiles.account
     private val list = ScrollListElement(guiRenderer, ROW_HEIGHT)
-    private val addOffline = ButtonElement(guiRenderer, libreblock("main.account.button.add_offline")) { OfflineAccountScreen.open(guiRenderer) }
-    private val addMicrosoft = ButtonElement(guiRenderer, libreblock("main.account.button.add_microsoft")) { MicrosoftAccountScreen.open(guiRenderer) }
-    private val check = ButtonElement(guiRenderer, libreblock("main.account.list.info.button.check")) { check() }
-    private val remove = ButtonElement(guiRenderer, libreblock("main.account.button.remove")) { remove() }
+    private val addOffline = ButtonElement(guiRenderer, "main.account.button.add_offline".i18n()) { OfflineAccountScreen.open(guiRenderer) }
+    private val addMicrosoft = ButtonElement(guiRenderer, "main.account.button.add_microsoft".i18n()) { MicrosoftAccountScreen.open(guiRenderer) }
+    private val check = ButtonElement(guiRenderer, "main.account.list.info.button.check".i18n()) { check() }
+    private val remove = ButtonElement(guiRenderer, "main.account.button.remove".i18n()) { remove() }
     private var entries: List<AccountEntry> = emptyList()
 
     init {
-        this += TextElement(guiRenderer, libreblock("main.account.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += TextElement(guiRenderer, "main.account.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
         this += list
         add(addOffline, addMicrosoft)
         add(check, remove)
-        this += ButtonElement(guiRenderer, libreblock("general.done")) { guiRenderer.gui.pop() }
+        this += ButtonElement(guiRenderer, "general.done".i18n()) { guiRenderer.gui.pop() }
     }
 
     override fun onOpen() {
@@ -171,9 +171,9 @@ class AccountsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WID
     private inner class AccountRemoveMenu(
         guiRenderer: GUIRenderer,
         private val account: Account,
-    ) : AbstractConfirmationMenu(guiRenderer, libreblock("main.account.remove.title"), TextComponent(account.username)) {
+    ) : AbstractConfirmationMenu(guiRenderer, "main.account.remove.title".i18n(), TextComponent(account.username)) {
         override fun createButtons() = arrayOf(
-            ButtonElement(guiRenderer, libreblock("general.delete")) {
+            ButtonElement(guiRenderer, "general.delete".i18n()) {
                 AccountService.remove(profile, account)
                 close()
             },

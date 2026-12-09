@@ -33,9 +33,6 @@ class InputHandlerManager(
             val previous = field
             field = value
             if ((previous == null) == (value == null)) return
-            if (previous == null) {
-                skipMouse = true
-            }
 
             if (value == null) {
                 disable()
@@ -44,15 +41,10 @@ class InputHandlerManager(
             }
         }
     private var skipChar = false
-    private var skipMouse = false
     private var skipKey = false
 
 
     fun onMouse(position: Vec2f): Boolean {
-        if (skipMouse) {
-            skipMouse = false
-            return true
-        }
         val handler = this.handler ?: return false
 
         handler.onMouseMove(position)

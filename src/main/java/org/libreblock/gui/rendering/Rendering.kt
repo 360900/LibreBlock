@@ -17,6 +17,7 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
+import org.libreblock.client.Client
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.RenderLoader.attachPlay
 import org.libreblock.gui.rendering.RenderLoader.loadBase
@@ -35,6 +36,7 @@ import org.lwjgl.Version
 
 class Rendering(
     val environment: RenderEnvironment,
+    val client: Client? = null,
 ) {
     val context: RenderContext = RenderContext(this, environment)
     var audioPlayer: AudioPlayer? = null

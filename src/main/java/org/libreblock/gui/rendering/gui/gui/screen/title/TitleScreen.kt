@@ -26,9 +26,14 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.versions.Versions
 
 class TitleScreen(
@@ -40,11 +45,12 @@ class TitleScreen(
         TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) {},
         TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerScreen.open(guiRenderer) },
         TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) {},
-        TitleButtonElement(guiRenderer, "menu.options".i18n()) {},
+        TitleButtonElement(guiRenderer, "menu.options".i18n()) { guiRenderer.gui.push(OptionsMenu) },
         TitleButtonElement(guiRenderer, "menu.quit".i18n()) { ShutdownManager.shutdown() },
     )
     val accountLabel = TextElement(guiRenderer, account, background = null)
     val versionLabel = TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), version), background = null)
+    private var accountHovered = false
 
     init {
         background.tint = RGBAColor(0, 0, 0, 0)
@@ -52,6 +58,37 @@ class TitleScreen(
         for (button in buttons) {
             this += button
         }
+    }
+
+    override fun tick() {
+        super.tick()
+        val name = guiRenderer.environment.profiles.account.selected?.username ?: "menu.no_account".i18n()
+        if (accountLabel.text != name) {
+            accountLabel.text = name
+            cacheUpToDate = false
+        }
+    }
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        val hovered = overAccountLabel(position)
+        if (hovered != accountHovered) {
+            accountHovered = hovered
+            if (hovered) context.window.cursorShape = CursorShapes.HAND else context.window.resetCursor()
+        }
+        return super.onMouseMove(position, absolute)
+    }
+
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        if (button == MouseButtons.LEFT && action == MouseActions.PRESS && overAccountLabel(position)) {
+            AccountsScreen.open(guiRenderer)
+            return true
+        }
+        return super.onMouseAction(position, button, action, count)
+    }
+
+    private fun overAccountLabel(position: Vec2f): Boolean {
+        val offset = Vec2f(2.0f, size.y - accountLabel.size.y - 2.0f)
+        return position.x >= offset.x && position.y >= offset.y && position.x <= offset.x + accountLabel.size.x && position.y <= offset.y + accountLabel.size.y
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {

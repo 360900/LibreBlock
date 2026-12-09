@@ -42,7 +42,7 @@ class Client(
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
 
-    val rendering = Rendering(environment)
+    val rendering = Rendering(environment, this)
     val context get() = rendering.context
 
     lateinit var loop: RenderLoop

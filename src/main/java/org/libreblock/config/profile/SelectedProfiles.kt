@@ -52,4 +52,20 @@ class SelectedProfiles(
     val gui: GUIProfile = overrides[GUIProfile]?.let { GUIProfileManager[it] } ?: GUIProfileManager.selected,
     val controls: ControlsProfile = overrides[ControlsProfile]?.let { ControlsProfileManager[it] } ?: ControlsProfileManager.selected,
     val other: OtherProfile = overrides[OtherProfile]?.let { OtherProfileManager[it] } ?: OtherProfileManager.selected,
-)
+) {
+    fun overriding(overrides: Map<ProfileType<*>, String>): SelectedProfiles = SelectedProfiles(
+        overrides = overrides,
+        eros = eros,
+        account = overrides[AccountProfile]?.let { AccountProfileManager[it] } ?: account,
+        particle = overrides[ParticleProfile]?.let { ParticleProfileManager[it] } ?: particle,
+        audio = overrides[AudioProfile]?.let { AudioProfileManager[it] } ?: audio,
+        entity = overrides[EntityProfile]?.let { EntityProfileManager[it] } ?: entity,
+        resources = overrides[ResourcesProfile]?.let { ResourcesProfileManager[it] } ?: resources,
+        rendering = overrides[RenderingProfile]?.let { RenderingProfileManager[it] } ?: rendering,
+        block = overrides[BlockProfile]?.let { BlockProfileManager[it] } ?: block,
+        session = overrides[SessionProfile]?.let { SessionProfileManager[it] } ?: session,
+        gui = overrides[GUIProfile]?.let { GUIProfileManager[it] } ?: gui,
+        controls = overrides[ControlsProfile]?.let { ControlsProfileManager[it] } ?: controls,
+        other = overrides[OtherProfile]?.let { OtherProfileManager[it] } ?: other,
+    )
+}

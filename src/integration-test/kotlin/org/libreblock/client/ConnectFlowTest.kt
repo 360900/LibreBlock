@@ -17,7 +17,11 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.server.ServerCard
+import org.libreblock.client.server.ServerConnector
+import org.libreblock.client.server.ServerListService
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
@@ -31,6 +35,7 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
@@ -133,6 +138,76 @@ class ConnectFlowTest {
             awaitFrames(context, 2)
             assertTrue(screen<TitleScreen>(guiRenderer) != null)
             assertSame(context.window, window)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `joining a server from the list connects with a fake session`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val profiles = createProfiles()
+        val account = OfflineAccount("Test", null)
+        profiles.account.entries[account.id] = account
+        profiles.account.selected = account
+        val server = ServerListService.add(profiles.eros, "Local", "127.0.0.1:25565", Versions.AUTOMATIC, emptyMap(), false)
+        val card = ServerCard(server)
+        val client = Client(profiles)
+        try {
+            client.start(audio = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+
+            var next = createPlaySession()
+            ServerConnector.connect(guiRenderer, card) { next }
+            assertEquals(client.state, ClientStates.CONNECTING)
+            awaitFrames(context, 2)
+            assertSame(screen<ConnectScreen>(guiRenderer)?.session, next)
+
+            next.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            assertSame(context.session, next)
+
+            next.state = PlaySessionStates.DISCONNECTED
+            awaitState(client, ClientStates.DISCONNECTED)
+            assertNull(context.session)
+            awaitFrames(context, 2)
+            assertNotNull(screen<DisconnectedScreen>(guiRenderer))
+
+            next = createPlaySession()
+            client.retry()
+            assertEquals(client.state, ClientStates.CONNECTING)
+            awaitFrames(context, 2)
+            assertSame(screen<ConnectScreen>(guiRenderer)?.session, next)
+            screen<ConnectScreen>(guiRenderer)!!.cancel()
+            awaitState(client, ClientStates.TITLE)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `a server that fails to build shows the reason`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val profiles = createProfiles()
+        val account = OfflineAccount("Test", null)
+        profiles.account.entries[account.id] = account
+        profiles.account.selected = account
+        val server = ServerListService.add(profiles.eros, "Broken", "127.0.0.1:25565", Versions.AUTOMATIC, emptyMap(), false)
+        val client = Client(profiles)
+        try {
+            client.start(audio = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+
+            ServerConnector.connect(guiRenderer, ServerCard(server)) { throw RuntimeException("boom") }
+            assertEquals(client.state, ClientStates.DISCONNECTED)
+            awaitFrames(context, 2)
+            val disconnected = screen<DisconnectedScreen>(guiRenderer)
+            assertNotNull(disconnected)
+            assertEquals(disconnected!!.reasonText.message, "boom")
         } finally {
             client.stop()
         }

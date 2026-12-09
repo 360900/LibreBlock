@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.client.account.MicrosoftAccountFlow
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
@@ -37,13 +38,13 @@ class MicrosoftAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFE
     private val description = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
     private val code = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
     private val status = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-    private val cancel = ButtonElement(guiRenderer, libreblock("main.account.add.microsoft.cancel")) { cancel() }
+    private val cancel = ButtonElement(guiRenderer, "main.account.add.microsoft.cancel".i18n()) { cancel() }
     private var shownCode: String? = null
     private var shownStage: MicrosoftAccountFlow.Stage? = null
     private var completed = false
 
     init {
-        this += TextElement(guiRenderer, libreblock("main.account.add.microsoft.screen_title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += TextElement(guiRenderer, "main.account.add.microsoft.screen_title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
         this += description
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
         this += code

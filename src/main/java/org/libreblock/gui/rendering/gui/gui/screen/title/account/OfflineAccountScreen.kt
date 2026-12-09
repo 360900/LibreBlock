@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.account
 import org.libreblock.client.account.AccountService
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -31,13 +32,13 @@ import org.libreblock.protocol.protocol.ProtocolDefinition
 class OfflineAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val profile: AccountProfile = guiRenderer.context.environment.profiles.account
     private val username = TextBoxElement(guiRenderer, "", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("main.account.add.offline.username.placeholder")).message, maxLength = 16, onChangeCallback = { updateAdd() })
-    private val add = ButtonElement(guiRenderer, libreblock("main.account.add.offline.add_button"), true) { add() }
-    private val cancel = ButtonElement(guiRenderer, libreblock("main.account.add.offline.cancel_button")) { guiRenderer.gui.pop() }
+    private val add = ButtonElement(guiRenderer, "main.account.add.offline.add_button".i18n(), true) { add() }
+    private val cancel = ButtonElement(guiRenderer, "main.account.add.offline.cancel_button".i18n()) { guiRenderer.gui.pop() }
 
     init {
-        this += TextElement(guiRenderer, libreblock("main.account.add.offline.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += TextElement(guiRenderer, libreblock("main.account.add.offline.description"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += TextElement(guiRenderer, libreblock("main.account.add.offline.username.label"), background = null)
+        this += TextElement(guiRenderer, "main.account.add.offline.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += TextElement(guiRenderer, "main.account.add.offline.description".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, "main.account.add.offline.username.label".i18n(), background = null)
         this += username
         add(cancel, add)
     }
