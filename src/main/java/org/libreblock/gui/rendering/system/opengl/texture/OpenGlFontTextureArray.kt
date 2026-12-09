@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.system.opengl.texture
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
@@ -83,8 +84,10 @@ class OpenGlFontTextureArray(
             if (compression != FontCompressions.NONE && texture.loader is PNGTextureLoader && next is RGBA8Buffer) {
                 next.copyAlphaToRGB()
             }
+            // sub-images shorter than the layer are rejected by some drivers
+            val upload = if (next.size.y >= RESOLUTION) next else next.create(Vec2i(next.size.x, RESOLUTION)).also { it.put(next, Vec2i.EMPTY, Vec2i.EMPTY, next.size) }
 
-            gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, index - 1, next.size.x, next.size.y, 1, next.glFormat, next.glType, next.data) }
+            gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, index - 1, upload.size.x, upload.size.y, 1, upload.glFormat, upload.glType, upload.data) }
         }
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loaded ${textures.size} font textures" }

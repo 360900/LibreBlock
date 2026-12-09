@@ -83,7 +83,15 @@ class Galmuri7FontTest {
         assertGlyph(font, "é", 4, height = 15, ascent = 12)
         assertGlyph(font, "ç", 4, height = 15, ascent = 12)
         assertGlyph(font, "ğ", 4, height = 15, ascent = 12)
+        assertGlyph(font, "ñ", 4, height = 15, ascent = 12)
         assertGlyph(font, "가", 7)
+    }
+
+    fun `latin-1 and latin extended-a are mapped`() {
+        val font = load()
+        for (code in 0xA0..0x17F) {
+            assertNotNull(font.default[code], "missing glyph U+%04X".format(code))
+        }
     }
 
     fun `space width`() {
