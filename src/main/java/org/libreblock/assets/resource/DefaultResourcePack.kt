@@ -17,12 +17,6 @@ import java.net.URI
 import java.nio.file.Path
 
 object DefaultResourcePack {
-    const val NAME = "Pixel Perfection Legacy"
-    const val AUTHOR = "NovaWostra"
-    const val LICENSE = "CC BY 4.0"
-    const val LINK = "https://modrinth.com/resourcepack/pixel-perfection-legacy"
-    const val FILE_NAME = "Pixel Perfection 26.3-97.2.zip"
-
     private const val URL = "https://cdn.modrinth.com/data/6w3F4SEu/versions/UT4foa3M/Pixel%20Perfection%2026.3-97.2.zip"
     private const val SIZE = 34_824_963L
     private const val SHA512 = "ea6a690ac750c01e836ce28c141faa30b0e7b90e4f6236c5873a32ee6c2bf3f290e9cddd5246ff93c3fd01ef42a6f82fb3476fb0dccc5f276e9b67781bcbca86"

@@ -11,4 +11,4 @@
 - [wiki.vg](https://wiki.vg) (For providing a lot of documentation about old versions)
 - [yarn](https://github.com/fabricmc/yarn) For providing better mappings than mojang thus letting me easier reverse the protocol
 - `#mcdevs` for being available when I needed help
-- [Pixel Perfection Legacy](https://modrinth.com/resourcepack/pixel-perfection-legacy) by NovaWostra, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Used as the default resource pack.
+- [Pixel Perfection Legacy](https://modrinth.com/resourcepack/pixel-perfection-legacy) by NovaWostra, based on [Pixel Perfection](https://www.planetminecraft.com/texture_pack/131pixel-perfection/) by XSSheep, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Downloaded unmodified as the default resource pack.
