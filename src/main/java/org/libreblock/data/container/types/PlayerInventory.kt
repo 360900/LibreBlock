@@ -129,6 +129,8 @@ class PlayerInventory(
 
             EquipmentSlots.MAIN_HAND -> manager.hotbar + HOTBAR_OFFSET
             EquipmentSlots.OFF_HAND -> OFFHAND_SLOT
+
+            EquipmentSlots.BODY, EquipmentSlots.SADDLE -> error("$this is not a player inventory slot")
         }
 
 

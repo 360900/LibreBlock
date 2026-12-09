@@ -21,12 +21,13 @@ import org.libreblock.util.logging.LogMessageType
 
 class RotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
+    val onGround: Boolean = buffer.readBoolean()
     val rotation = buffer.readEntityRotation()
-    val onGround = buffer.readBoolean()
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
         entity.forceRotate(rotation)
+        entity.physics.onGround = onGround
     }
 
     override fun log(reducedLog: Boolean) {

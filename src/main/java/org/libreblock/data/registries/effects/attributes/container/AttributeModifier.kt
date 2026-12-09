@@ -12,26 +12,26 @@
  */
 package org.libreblock.data.registries.effects.attributes.container
 
+import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocation
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.uuid.UUIDUtil.toUUID
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
-import java.util.*
 
 data class AttributeModifier(
     val name: String? = null,
-    val uuid: UUID,
+    val id: ResourceLocation,
     val amount: Double,
     val operation: AttributeOperations,
 ) {
     override fun toString(): String {
-        return name ?: uuid.toString()
+        return name ?: id.toString()
     }
 
     companion object {
         fun deserialize(data: Map<String, Any>): AttributeModifier {
             return AttributeModifier(
                 name = data["name"].unsafeCast(),
-                uuid = data["uuid"].toString().toUUID(),
+                id = data["id"].toString().toResourceLocation(),
                 amount = data["amount"].unsafeCast(),
                 operation = AttributeOperations[data["operation"].unsafeCast<String>()],
             )

@@ -29,24 +29,23 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     var entityUUID: UUID? = null
         private set
     val entity: Entity
-    var velocity: Vec3d? = null
-        private set
+    val velocity: Vec3d
 
     init {
         entityUUID = buffer.readUUID()
         val type: Int = buffer.readVarInt()
         val position = buffer.readVec3d()
+        velocity = buffer.readLpVec3()
         val pitch = buffer.readAngle() // yaw/pitch is swapped
         val yaw = buffer.readAngle()
         val rotation = EntityRotation(yaw, pitch)
         buffer.readAngle() // head yaw
         val data = buffer.readVarInt()
 
-        velocity = buffer.readVelocity()
         entity = buffer.session.registries.entityType[type].build(buffer.session, position, rotation, null, entityUUID)!!
         entity.startInit()
         entity.setObjectData(data)
-        velocity?.let { entity.physics.velocity.put(it) }
+        entity.physics.velocity.put(velocity)
     }
 
     override fun handle(session: PlaySession) {

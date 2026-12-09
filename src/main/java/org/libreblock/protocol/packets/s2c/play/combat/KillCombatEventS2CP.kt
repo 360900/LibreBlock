@@ -20,10 +20,9 @@ import org.libreblock.util.logging.LogMessageType
 
 class KillCombatEventS2CP(buffer: PlayInByteBuffer) : CombatEventS2CP {
     val deadEntityId = buffer.readVarInt()
-    val killerEntityId = -1
     val message = buffer.readNbtChatComponent()
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Combat event kill (deadEntityId=$deadEntityId, killerEntityId=$killerEntityId, message=$message )" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Combat event kill (deadEntityId=$deadEntityId, message=$message)" }
     }
 }

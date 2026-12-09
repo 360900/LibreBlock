@@ -14,8 +14,6 @@ package org.libreblock.protocol.packets.s2c.play.entity.effect
 
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -28,28 +26,23 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityEffectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    var effect: StatusEffectInstance = buffer.readStatusEffectInstance()
+    val effect: StatusEffectInstance
     val isAmbient: Boolean
     val hideParticles: Boolean
     val showIcon: Boolean
-    var factorCalculationData: JsonObject? = null
-        private set
-
+    val blend: Boolean
 
     init {
-        val flags = buffer.readByte()
-        this.isAmbient = isBitMask(flags.toInt(), 0x01)
-        this.hideParticles = !isBitMask(flags.toInt(), 0x02)
-        this.showIcon = isBitMask(flags.toInt(), 0x04)
-        factorCalculationData = buffer.readOptional { buffer.readNBT().toJsonObject() }
-    }
+        val effectId = buffer.readVarInt()
+        val amplifier = buffer.readVarInt()
+        val duration = Ticks(buffer.readVarInt())
+        effect = StatusEffectInstance(buffer.session.registries.statusEffect[effectId], amplifier, duration)
 
-    private fun PlayInByteBuffer.readStatusEffectInstance(): StatusEffectInstance {
-        val effectId = readVarInt()
-        val amplifier = readUnsignedByte()
-        val duration = Ticks(readVarInt())
-
-        return StatusEffectInstance(session.registries.statusEffect[effectId], amplifier, duration)
+        val flags = buffer.readByte().toInt()
+        isAmbient = isBitMask(flags, 0x01)
+        hideParticles = !isBitMask(flags, 0x02)
+        showIcon = isBitMask(flags, 0x04)
+        blend = isBitMask(flags, 0x08)
     }
 
     override fun handle(session: PlaySession) {
@@ -58,6 +51,6 @@ class EntityEffectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Entity effect (entityId=$entityId, effect=$effect, isAmbient=$isAmbient, hideParticles=$hideParticles, showIcon=$showIcon)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Entity effect (entityId=$entityId, effect=$effect, isAmbient=$isAmbient, hideParticles=$hideParticles, showIcon=$showIcon, blend=$blend)" }
     }
 }

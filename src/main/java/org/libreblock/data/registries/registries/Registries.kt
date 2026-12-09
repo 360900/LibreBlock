@@ -133,6 +133,7 @@ class Registries(
 
     val argumentType: ResourceLocationRegistry = ResourceLocationRegistry()
     val dataComponentType: ResourceLocationRegistry = ResourceLocationRegistry()
+    val attribute: ResourceLocationRegistry = ResourceLocationRegistry()
     val worldClock: ResourceLocationRegistry = register("world_clock", ResourceLocationRegistry())
     val messageType: Registry<ChatMessageType> = register("chat_type", Registry(codec = ChatMessageType))
 
@@ -169,6 +170,7 @@ class Registries(
         // id stuff
         // id resource location stuff
         worker += TreeTask(this::containerType.i) { containerType.updatePixlyzer(pixlyzerData["container_types", "container_type"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::attribute.i) { attribute.updatePixlyzer(pixlyzerData["attributes"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::gameEvent.i) { gameEvent.updatePixlyzer(pixlyzerData["game_events"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::worldEvent.i) { worldEvent.updatePixlyzer(pixlyzerData["world_events"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::vibrationSource.i) { vibrationSource.updatePixlyzer(pixlyzerData["vibration_source"]?.toJsonObject(), version, this) }

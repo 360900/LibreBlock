@@ -13,12 +13,12 @@
 
 package org.libreblock.data.registries.effects.attributes.container
 
-import java.util.*
+import org.libreblock.data.registries.identified.ResourceLocation
 
 class AttributeContainerUpdate(
     val base: Double,
 ) {
-    val modifier: MutableMap<UUID, AttributeModifier> = mutableMapOf()
+    val modifier: MutableMap<ResourceLocation, AttributeModifier> = mutableMapOf()
 
     override fun toString(): String {
         return "base=$base, modifiers=$modifier"

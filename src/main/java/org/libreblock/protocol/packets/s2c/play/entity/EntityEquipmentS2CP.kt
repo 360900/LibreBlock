@@ -31,12 +31,24 @@ class EntityEquipmentS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val equipment: MutableMap<EquipmentSlots, ItemStack?> = mutableMapOf()
         while (true) {
             val slotId = buffer.readByte().toInt()
-            equipment[buffer.session.registries.equipmentSlot[slotId and 0x7F]!!] = buffer.readItemStack()
+            equipment[slot(slotId and 0x7F)] = buffer.readItemStack()
             if (slotId >= 0) {
                 break
             }
         }
         this.equipment = equipment
+    }
+
+    private fun slot(id: Int) = when (id) {
+        0 -> EquipmentSlots.MAIN_HAND
+        1 -> EquipmentSlots.OFF_HAND
+        2 -> EquipmentSlots.FEET
+        3 -> EquipmentSlots.LEGS
+        4 -> EquipmentSlots.CHEST
+        5 -> EquipmentSlots.HEAD
+        6 -> EquipmentSlots.BODY
+        7 -> EquipmentSlots.SADDLE
+        else -> error("Unknown equipment slot $id")
     }
 
     override fun handle(session: PlaySession) {

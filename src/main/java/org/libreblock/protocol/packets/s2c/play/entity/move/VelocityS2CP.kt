@@ -22,7 +22,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class VelocityS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    val velocity: Vec3d = buffer.readVelocity()
+    val velocity: Vec3d = buffer.readLpVec3()
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return

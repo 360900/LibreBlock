@@ -20,9 +20,8 @@ import org.libreblock.util.logging.LogMessageType
 
 class EndCombatEventS2CP(buffer: PlayInByteBuffer) : CombatEventS2CP {
     val duration = buffer.readVarInt()
-    val entityId = -1
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Combat end event (entityId=$entityId, duration=$duration)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Combat end event (duration=$duration)" }
     }
 }

@@ -13,12 +13,12 @@
 
 package org.libreblock.data.registries.effects.attributes.integrated
 
-import de.bixilon.kutil.uuid.UUIDUtil.toUUID
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 
 
 object IntegratedAttributeModifiers {
-    val SPRINT_SPEED_BOOST = IntegratedAttribute(MinecraftAttributes.MOVEMENT_SPEED, "Sprinting speed boost", "662A6B8D-DA3E-4C1C-8813-96EA6097278D", 0.3f.toDouble(), AttributeOperations.MULTIPLY_TOTAL)
-    val POWDER_SNOW_SLOW = "1eaf83ff-7207-4596-b37a-d7a07b3ec4ce".toUUID()
+    val SPRINT_SPEED_BOOST = IntegratedAttribute(MinecraftAttributes.MOVEMENT_SPEED, "Sprinting speed boost", minecraft("sprinting"), 0.3f.toDouble(), AttributeOperations.MULTIPLY_TOTAL)
+    val POWDER_SNOW_SLOW = minecraft("powder_snow")
 }

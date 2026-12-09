@@ -22,7 +22,12 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readVarInt()
-    val animation: EntityAnimations = buffer.readEnum(buffer.session.registries.entityAnimation)!!
+    val animation: EntityAnimations? = when (buffer.readUnsignedByte()) {
+        0 -> EntityAnimations.LEAVE_BED
+        1 -> EntityAnimations.CRITICAL_HIT
+        2 -> EntityAnimations.ENCHANTED_HIT
+        else -> null
+    }
 
 
     override fun log(reducedLog: Boolean) {
@@ -31,6 +36,6 @@ class EntityAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
-        entity.handleAnimation(animation)
+        entity.handleAnimation(animation ?: return)
     }
 }

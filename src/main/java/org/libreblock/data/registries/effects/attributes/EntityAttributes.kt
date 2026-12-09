@@ -13,6 +13,7 @@
 
 package org.libreblock.data.registries.effects.attributes
 
+import org.libreblock.data.registries.identified.ResourceLocation
 import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.map.LockMap
 import de.bixilon.kutil.math.simple.DoubleMath.clamp
@@ -20,7 +21,6 @@ import org.libreblock.data.registries.effects.attributes.container.AttributeCont
 import org.libreblock.data.registries.effects.attributes.container.AttributeContainerUpdate
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
 import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttribute
-import java.util.*
 
 class EntityAttributes(
     private val fallback: Map<AttributeType, Double> = emptyMap(),
@@ -44,16 +44,16 @@ class EntityAttributes(
 
     operator fun plusAssign(modifier: IntegratedAttribute) = add(modifier.attribute, modifier.modifier)
 
-    fun remove(type: AttributeType, modifier: UUID) {
+    fun remove(type: AttributeType, modifier: ResourceLocation) {
         attributes[type]?.remove(modifier)
     }
 
-    fun remove(type: AttributeType, modifier: AttributeModifier) = remove(type, modifier.uuid)
-    operator fun minusAssign(modifier: IntegratedAttribute) = remove(modifier.attribute, modifier.modifier.uuid)
+    fun remove(type: AttributeType, modifier: AttributeModifier) = remove(type, modifier.id)
+    operator fun minusAssign(modifier: IntegratedAttribute) = remove(modifier.attribute, modifier.modifier.id)
 
 
     private fun process(attributes: AttributeContainer?): Map<AttributeOperations, Set<AttributeModifier>> {
-        // ToDo: Deduplicate uuids?
+        // ToDo: Deduplicate ids?
         val result: MutableMap<AttributeOperations, MutableSet<AttributeModifier>> = mutableMapOf()
         if (attributes != null) {
             for (modifier in attributes) {

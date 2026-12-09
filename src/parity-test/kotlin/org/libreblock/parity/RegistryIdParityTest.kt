@@ -42,7 +42,7 @@ class RegistryIdParityTest {
         for ((name, registry) in mapOf<String, AbstractRegistry<*>>(
             "block" to registries.block, "item" to registries.item, "sound_event" to registries.soundEvent, "particle_type" to registries.particleType,
             "mob_effect" to registries.statusEffect, "fluid" to registries.fluid, "villager_profession" to registries.villagerProfession, "villager_type" to registries.villagerType,
-            "position_source_type" to registries.vibrationSource, "menu" to registries.containerType, "command_argument_type" to registries.argumentType, "data_component_type" to registries.dataComponentType,
+            "position_source_type" to registries.vibrationSource, "attribute" to registries.attribute, "menu" to registries.containerType, "command_argument_type" to registries.argumentType, "data_component_type" to registries.dataComponentType,
         )) {
             for ((id, protocolId) in vanilla["minecraft:$name"]!!) {
                 if (registry == registries.item && id == "minecraft:air") continue // air stacks are no stacks

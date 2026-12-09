@@ -13,8 +13,18 @@
 package org.libreblock.protocol.packets.s2c.play.entity.move
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_PITCH
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_VELOCITY_X
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_VELOCITY_Y
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_VELOCITY_Z
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_X
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_Y
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_YAW
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_Z
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.ROTATE_VELOCITY
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,23 +33,32 @@ import org.libreblock.util.logging.LogMessageType
 class TeleportS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
     val position: Vec3d = buffer.readVec3d()
-    val rotation = buffer.readEntityRotation()
-    val onGround = buffer.readBoolean()
+    val velocity: Vec3d = buffer.readVec3d()
+    val rotation: EntityRotation = EntityRotation(buffer.readFloat(), buffer.readFloat())
+    val flags: Int = buffer.readInt()
+    val onGround: Boolean = buffer.readBoolean()
+
+    private fun relative(value: Double, current: Double, flag: Int) = if (flags and flag != 0) current + value else value
+    private fun relative(value: Float, current: Float, flag: Int) = if (flags and flag != 0) current + value else value
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
-        entity.forceTeleport(position)
+        val physics = entity.physics
+        entity.forceTeleport(Vec3d(relative(position.x, physics.position.x, RELATIVE_X), relative(position.y, physics.position.y, RELATIVE_Y), relative(position.z, physics.position.z, RELATIVE_Z)))
 
         if (entity.clientControlled) return
 
+        val rotation = EntityRotation(relative(rotation.yaw, physics.rotation.yaw, RELATIVE_YAW), relative(rotation.pitch, physics.rotation.pitch, RELATIVE_PITCH))
+        val current = physics.velocity.unsafe.let { if (flags and ROTATE_VELOCITY != 0) PositionRotationS2CP.rotate(it, physics.rotation, rotation) else it }
+        physics.velocity.put(Vec3d(relative(velocity.x, current.x, RELATIVE_VELOCITY_X), relative(velocity.y, current.y, RELATIVE_VELOCITY_Y), relative(velocity.z, current.z, RELATIVE_VELOCITY_Z)))
         entity.forceRotate(rotation)
-        entity.physics.onGround = onGround
+        physics.onGround = onGround
     }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity teleport (entityId=$entityId, position=$position, rotation=$rotation, onGround=$onGround)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity teleport (entityId=$entityId, position=$position, velocity=$velocity, rotation=$rotation, flags=$flags, onGround=$onGround)" }
     }
 }

@@ -20,17 +20,15 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class EntityAttachS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val entityId: Int = buffer.readInt()
-    val vehicle: Int = buffer.readInt()
-    val leash: Boolean = true
+    val attachedEntityId: Int = buffer.readInt()
+    val holdingEntityId: Int = buffer.readInt()
 
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId] ?: return
-        entity.attachment.vehicle = session.world.entities[vehicle]
-        // ToDo leash support
+        val entity = session.world.entities[attachedEntityId] ?: return
+        entity.attachment.attached = session.world.entities[holdingEntityId]
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity attach (entityId=$entityId, vehicle=$vehicle, leash=$leash)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity attach (attachedEntityId=$attachedEntityId, holdingEntityId=$holdingEntityId)" }
     }
 }

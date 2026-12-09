@@ -24,6 +24,8 @@ import de.bixilon.kutil.enums.ValuesEnum
         LEGS,
         CHEST,
         HEAD,
+        BODY,
+        SADDLE,
         ;
 
         override val names: Array<String> = names.unsafeCast()

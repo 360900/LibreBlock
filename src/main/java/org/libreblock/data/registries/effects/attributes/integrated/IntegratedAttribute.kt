@@ -13,20 +13,18 @@
 
 package org.libreblock.data.registries.effects.attributes.integrated
 
-import de.bixilon.kutil.uuid.UUIDUtil.toUUID
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.AttributeType
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
-import java.util.*
 
 class IntegratedAttribute(
     val attribute: AttributeType,
     name: String,
-    uuid: UUID,
+    id: ResourceLocation,
     amount: Double,
     operation: AttributeOperations,
 ) {
-    val modifier = AttributeModifier(name, uuid, amount, operation)
+    val modifier = AttributeModifier(name, id, amount, operation)
 
-    constructor(type: AttributeType, name: String, uuid: String, amount: Double, operation: AttributeOperations) : this(type, name, uuid.toUUID(), amount, operation)
 }

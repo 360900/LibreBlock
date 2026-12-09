@@ -20,7 +20,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class EntityDestroyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val entityIds: IntArray = buffer.readEntityIdArray(buffer.readVarInt())
+    val entityIds: IntArray = buffer.readEntityIdArray()
 
 
     override fun handle(session: PlaySession) {

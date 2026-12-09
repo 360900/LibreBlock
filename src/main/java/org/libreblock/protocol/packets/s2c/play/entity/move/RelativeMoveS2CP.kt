@@ -12,31 +12,32 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity.move
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.protocol.buffers.play.EntityMovement
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.readEntityMovement
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class RelativeMoveS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    val delta: Vec3d = buffer.readPositionDelta()
-    val onGround = buffer.readBoolean()
+    val movement: EntityMovement = buffer.readEntityMovement()
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
         if (entity.clientControlled) return
 
-        entity.forceMove(delta)
-        entity.physics.onGround = onGround
+        // steps carry tick offsets, but we have nowhere to schedule them
+        for (step in movement.steps) entity.forceMove(step.delta)
+        entity.physics.onGround = movement.onGround
     }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity relative move (entityId=$entityId, delta=$delta, onGround=$onGround)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity relative move (entityId=$entityId, steps=${movement.steps.size}, onGround=${movement.onGround})" }
     }
 }

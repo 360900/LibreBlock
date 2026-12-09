@@ -13,11 +13,11 @@
 
 package org.libreblock.protocol.packets.registry
 
+import org.libreblock.protocol.packets.c2s.common.CookieResponseC2SP
 import org.libreblock.protocol.packets.c2s.common.HeartbeatC2SP
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
-import org.libreblock.protocol.packets.c2s.common.CookieResponseC2SP
 import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
 import org.libreblock.protocol.packets.c2s.configuration.ReadyC2SP
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
@@ -59,9 +59,9 @@ import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
 import org.libreblock.protocol.packets.c2s.status.PingC2SP
 import org.libreblock.protocol.packets.c2s.status.StatusRequestC2SP
 import org.libreblock.protocol.packets.s2c.common.*
+import org.libreblock.protocol.packets.s2c.common.CookieRequestS2CP
 import org.libreblock.protocol.packets.s2c.common.resourcepack.RemoveResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.common.resourcepack.ResourcepackS2CP
-import org.libreblock.protocol.packets.s2c.common.CookieRequestS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
 import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
@@ -84,9 +84,12 @@ import org.libreblock.protocol.packets.s2c.play.combat.EnterCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.combat.KillCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.container.*
 import org.libreblock.protocol.packets.s2c.play.entity.*
+import org.libreblock.protocol.packets.s2c.play.entity.ProjectilePowerS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.effect.EntityEffectS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.effect.EntityRemoveEffectS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.*
+import org.libreblock.protocol.packets.s2c.play.entity.move.EntityPositionSyncS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.move.MoveMinecartAlongTrackS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityAttachS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityPassengerS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.player.*
@@ -318,6 +321,9 @@ object DefaultPackets {
             registerPlay("move_entity_pos", ::RelativeMoveS2CP, threadSafe = false)
             registerPlay("move_entity_rot", ::RotationS2CP, threadSafe = false)
             registerPlay("teleport_entity", ::TeleportS2CP, threadSafe = false)
+            registerPlay("entity_position_sync", ::EntityPositionSyncS2CP, threadSafe = false)
+            registerPlay("move_minecart_along_track", ::MoveMinecartAlongTrackS2CP, threadSafe = false)
+            registerPlay("projectile_power", ::ProjectilePowerS2CP)
             registerPlay("set_entity_motion", ::VelocityS2CP, threadSafe = false)
 
             registerPlay("set_entity_link", ::EntityAttachS2CP, threadSafe = false)

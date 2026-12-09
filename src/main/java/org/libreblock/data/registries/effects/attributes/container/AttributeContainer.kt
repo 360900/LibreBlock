@@ -13,23 +13,24 @@
 
 package org.libreblock.data.registries.effects.attributes.container
 
+import java.util.EnumMap
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
-import java.util.*
 
 class AttributeContainer(
     var base: Double = 1.0,
 ) : Iterable<AttributeModifier> {
-    private val modifier: MutableMap<UUID, AttributeModifier> = mutableMapOf()
+    private val modifier: MutableMap<ResourceLocation, AttributeModifier> = mutableMapOf()
 
-    fun remove(modifier: UUID) {
+    fun remove(modifier: ResourceLocation) {
         this.modifier -= modifier
     }
 
-    operator fun minusAssign(modifier: UUID) = remove(modifier)
-    operator fun minusAssign(modifier: AttributeModifier) = remove(modifier.uuid)
+    operator fun minusAssign(modifier: ResourceLocation) = remove(modifier)
+    operator fun minusAssign(modifier: AttributeModifier) = remove(modifier.id)
 
     fun add(modifier: AttributeModifier) {
-        this.modifier[modifier.uuid] = modifier
+        this.modifier[modifier.id] = modifier
     }
 
     operator fun plusAssign(modifier: AttributeModifier) = add(modifier)
@@ -38,14 +39,14 @@ class AttributeContainer(
     fun update(update: AttributeContainerUpdate) {
         this.base = update.base
         this.modifier.clear()
-        for ((uuid, modifier) in update.modifier) {
-            this.modifier[uuid] = modifier
+        for ((id, modifier) in update.modifier) {
+            this.modifier[id] = modifier
         }
     }
 
 
     fun process(): Map<AttributeOperations, Set<AttributeModifier>> {
-        // ToDo: Deduplicate uuids?
+        // ToDo: Deduplicate ids?
         if (modifier.isEmpty()) return emptyMap()
         val result: MutableMap<AttributeOperations, MutableSet<AttributeModifier>> = EnumMap(AttributeOperations::class.java)
 
@@ -56,7 +57,7 @@ class AttributeContainer(
         return result
     }
 
-    operator fun contains(uuid: UUID) = uuid in modifier
+    operator fun contains(id: ResourceLocation) = id in modifier
 
     override fun iterator(): Iterator<AttributeModifier> {
         return modifier.values.iterator()
