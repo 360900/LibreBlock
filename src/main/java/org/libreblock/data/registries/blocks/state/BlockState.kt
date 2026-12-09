@@ -17,6 +17,8 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import org.libreblock.data.registries.blocks.light.LightProperties
 import org.libreblock.data.registries.blocks.light.OpaqueProperty
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.Rule
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.blocks.types.Block
@@ -60,7 +62,7 @@ class BlockState(
                 flags -= BlockStateFlags.COLLISIONS
                 flags -= BlockStateFlags.FULL_COLLISION
             }
-            if (block.getOutlineShape(this) == null) {
+            if (block.getOutlineShape(this) == null && BlockShapes[block.identifier]?.rule != Rule.LIGHT) {
                 flags -= BlockStateFlags.OUTLINE
                 flags -= BlockStateFlags.FULL_OUTLINE
             }

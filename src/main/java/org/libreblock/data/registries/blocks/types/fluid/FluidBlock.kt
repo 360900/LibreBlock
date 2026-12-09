@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks.types.fluid
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.registries.blocks.light.CustomLightProperties
@@ -26,7 +25,6 @@ import org.libreblock.data.registries.blocks.types.properties.LightedBlock
 import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
@@ -49,9 +47,7 @@ abstract class FluidBlock(identifier: ResourceLocation, settings: BlockSettings)
         this.tintProvider = tinted.tintProvider
     }
 
-    override fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? {
-        return AABB(Vec3d.EMPTY, Vec3d(1.0f, fluid.getHeight(state), 1.0f))
-    }
+    override fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? = null
 
     override val lightProperties get() = LIGHT_PROPERTIES
 

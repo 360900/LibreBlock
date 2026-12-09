@@ -21,6 +21,7 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.blocks.shapes.collision.context.PlacementCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
@@ -54,6 +55,7 @@ open class ScaffoldingBlock(identifier: ResourceLocation = ScaffoldingBlock.iden
     }
 
     override fun getCollisionShape(session: PlaySession, context: CollisionContext, position: BlockPosition, state: BlockState): Shape? {
+        if (context is PlacementCollisionContext) return null
         if (context.isAbove(1.0, position) && (context !is EntityCollisionContext || !context.descending)) {
             return OUTLINE
         }

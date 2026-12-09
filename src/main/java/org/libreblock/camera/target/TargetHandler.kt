@@ -25,6 +25,8 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -102,10 +104,9 @@ class TargetHandler(
         }
         var shape = when {
             BlockStateFlags.FULL_OUTLINE in state.flags -> AABB.BLOCK
-            else -> block.outlineShape ?: block.getOutlineShape(state) ?: block.getOutlineShape(camera.session, position, state)
-        }
-        if (shape == null) {
-            shape = camera.session.world.getBlockEntity(position)?.let { block.getOutlineShape(camera.session, position, state, it) }
+            else -> block.outlineShape ?: block.getOutlineShape(state)
+                ?: camera.session.world.getBlockEntity(position)?.let { block.getOutlineShape(camera.session, position, state, it) }
+                ?: block.getOutlineShape(camera.session, position, state)
         }
         if (shape == null) return null
         if (BlockStateFlags.OFFSET in state.flags && block is OffsetBlock) {
@@ -114,7 +115,10 @@ class TargetHandler(
 
         shape += position
 
-        return shape.raycast(origin, front)
+        val hit = shape.raycast(origin, front) ?: return null
+        val interaction = BlockShapes[block.identifier]?.interaction(state.shapeProperties(), position)?.plus(position)
+        val interactionHit = interaction?.raycast(origin, front)
+        return if (interactionHit != null && interactionHit.distance < hit.distance) hit.copy(direction = interactionHit.direction) else hit
     }
 
     fun raycastBlock(origin: Vec3d, front: Vec3d): Pair<BlockTarget?, FluidTarget?> {

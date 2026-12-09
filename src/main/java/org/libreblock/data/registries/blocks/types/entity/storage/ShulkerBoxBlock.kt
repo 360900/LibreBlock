@@ -50,7 +50,7 @@ open class ShulkerBoxBlock(identifier: ResourceLocation, settings: BlockSettings
 
     override fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState, entity: BlockEntity): Shape {
         if (entity !is ShulkerBoxBlockEntity) return AABB.BLOCK
-        return entity.getOutlineShape()
+        return entity.getOutlineShape() ?: AABB.BLOCK
     }
 
     override fun getCollisionShape(session: PlaySession, context: CollisionContext, position: BlockPosition, state: BlockState, entity: BlockEntity): Shape? {

@@ -131,7 +131,7 @@ class BlockOutlineRenderer(
         }
         val block = state.block
 
-        val outline = block.outlineShape ?: block.getOutlineShape(state) ?: block.getOutlineShape(session, target.blockPosition, state) ?: target.entity?.let { block.getOutlineShape(session, target.blockPosition, state, it) }
+        val outline = block.outlineShape ?: block.getOutlineShape(state) ?: target.entity?.let { block.getOutlineShape(session, target.blockPosition, state, it) } ?: block.getOutlineShape(session, target.blockPosition, state)
 
         outline?.let { mesh.drawShape(it, blockOffset.unsafe, RenderConstants.DEFAULT_LINE_WIDTH, profile.outlineColor.rgba()) }
 

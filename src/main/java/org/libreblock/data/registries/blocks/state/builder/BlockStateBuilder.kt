@@ -22,6 +22,8 @@ import org.libreblock.data.registries.blocks.light.*
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.properties.list.BlockPropertyList
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
@@ -33,6 +35,7 @@ import org.libreblock.data.registries.blocks.types.properties.shape.outline.Outl
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.ShapeRegistry
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.world.positions.BlockPosition
 
 class BlockStateBuilder(
     val properties: Map<BlockProperty<*>, Any>,
@@ -120,8 +123,10 @@ class BlockStateBuilder(
         fun of(block: Block, properties: BlockPropertyList, flags: IntInlineSet, registries: Registries, data: JsonObject, unknown: Map<String, BlockProperty<*>> = emptyMap()): BlockStateBuilder {
             val implemented = !(block is PixLyzerBlock || block is FenceBlock || block is StairsBlock) // TODO: implement missing shapes
             val properties = data.getProperties(properties, unknown) ?: emptyMap()
-            val collisionShape = if (!implemented) data.getCollisionShape(registries.shape) else null
-            val outlineShape = if (!implemented) data.getOutlineShape(registries.shape) else null
+            val shape = BlockShapes[block.identifier]
+            val shapeProperties = properties.mapKeys { it.key.name }.mapValues { it.value }
+            val collisionShape = if (!implemented) shape?.collision(shapeProperties, BlockPosition.EMPTY, ShapeContext.EMPTY, offset = false) ?: data.getCollisionShape(registries.shape) else null
+            val outlineShape = if (!implemented) shape?.outline(shapeProperties, BlockPosition.EMPTY, ShapeContext.EMPTY, offset = false) ?: data.getOutlineShape(registries.shape) else null
 
 
             var flags = BlockStateFlags.update(flags, properties)

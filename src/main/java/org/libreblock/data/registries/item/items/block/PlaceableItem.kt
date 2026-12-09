@@ -20,7 +20,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.handler.entity.BlockPlaceHandler
-import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.blocks.shapes.collision.context.PlacementCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
@@ -67,7 +67,8 @@ interface PlaceableItem : ItemInteractBlockHandler {
 
         val state: BlockState = getPlacementState(session, target, stack)
         if (state.block is CollidableBlock) {
-            val context = EntityCollisionContext.of(player)
+            val aabb = player.physics.aabb
+            val context = aabb?.let { PlacementCollisionContext(it, player.isSneaking, stack.item.identifier) }
             val shape = context?.let { state.block.getCollisionShape(session, it, placePosition, state)?.plus(placePosition) } // TODO: block entity
             if (shape != null && session.world.entities.isEntityIn(shape, true)) {
                 return InteractionResults.INVALID

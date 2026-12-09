@@ -13,8 +13,15 @@
 
 package org.libreblock.data.registries.blocks.types.properties.shape.outline
 
+import de.bixilon.kutil.cast.CastUtil.nullCast
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -25,6 +32,14 @@ interface OutlinedBlock {
 
     @Suppress("DEPRECATION")
     fun getOutlineShape(state: BlockState): Shape? = outlineShape ?: state.outlineShape
-    fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState) = getOutlineShape(state)
+    fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? {
+        val block = this as? Block ?: return getOutlineShape(state)
+        val player = session.player.nullCast<LocalPlayerEntity>()
+        val context = if (player == null) ShapeContext.EMPTY else ShapeContext(
+            item = player.items.inventory[EquipmentSlots.MAIN_HAND]?.item?.identifier,
+            entityBottom = player.physics.aabb?.min?.y ?: ShapeContext.EMPTY_BOTTOM,
+        )
+        return BlockShapes[block.identifier]?.outline(state.shapeProperties(), position, context, offset = false) ?: getOutlineShape(state)
+    }
     fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState, entity: BlockEntity) = getOutlineShape(session, position, state)
 }

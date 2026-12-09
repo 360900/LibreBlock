@@ -14,11 +14,14 @@
 package org.libreblock.data.entities.block.container.storage
 
 import org.libreblock.data.entities.block.BlockEntityFactory
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.entity.storage.ShulkerBoxBlock
 import org.libreblock.data.registries.blocks.types.properties.DyedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -59,8 +62,19 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
         renderer?.close()
     }
 
-    fun getCollisionShape() = AABB.BLOCK // TODO
-    fun getOutlineShape() = AABB.BLOCK // TODO
+    var lidProgress: Float = 0.0f
+        private set
+
+    override fun tick() {
+        val target = if (viewing > 0) 1.0f else 0.0f
+        if (lidProgress == target) return
+        lidProgress = if (lidProgress < target) minOf(target, lidProgress + 0.1f) else maxOf(target, lidProgress - 0.1f)
+    }
+
+    private fun shape(context: ShapeContext): Shape? = BlockShapes[state.block.identifier]?.collision(state.shapeProperties(), context = context)
+
+    fun getCollisionShape(): Shape? = shape(ShapeContext(lid = lidProgress.toDouble()))
+    fun getOutlineShape(): Shape? = BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), context = ShapeContext(lid = lidProgress.toDouble()))
 
     companion object : BlockEntityFactory<ShulkerBoxBlockEntity> {
         override val identifier = minecraft("shulker_box")
