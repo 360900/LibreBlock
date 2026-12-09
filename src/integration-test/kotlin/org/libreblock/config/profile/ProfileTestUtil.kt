@@ -13,7 +13,6 @@
 
 package org.libreblock.config.profile
 
-import org.libreblock.assets.minecraft.index.IndexAssetsType
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.audio.AudioProfile
 import org.libreblock.config.profile.profiles.block.BlockProfile
@@ -31,7 +30,6 @@ object ProfileTestUtil {
 
     private fun createResources(): ResourcesProfile {
         val profile = ResourcesProfile()
-        profile.assets.indexAssetsTypes -= IndexAssetsType.SOUNDS // we can't play them anyways
         profile.verify = false  // this just slows down the process, the pipeline will fail no matter what if anything is corrupted
         return profile
     }

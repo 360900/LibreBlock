@@ -61,4 +61,38 @@ class ResourceProfileMigrationTest {
             )
         ))
     }
+
+    fun `m2 default asset types drop sounds`() {
+        val data = mapOf(
+            "assets" to mapOf(
+                "index_assets_types" to listOf("LANGUAGE", "SOUNDS", "TEXTURES", "OTHER"),
+            )
+        )
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(data)
+        ResourceProfileMigration.migrate2(tree)
+        val map = Jackson.MAPPER.convertValue<JsonObject>(tree, Jackson.JSON_MAP_TYPE)
+
+        assertEquals(map, mapOf(
+            "assets" to mapOf(
+                "index_assets_types" to listOf("LANGUAGE", "TEXTURES", "OTHER"),
+            )
+        ))
+    }
+
+    fun `m2 custom asset types keep sounds`() {
+        val data = mapOf(
+            "assets" to mapOf(
+                "index_assets_types" to listOf("LANGUAGE", "SOUNDS"),
+            )
+        )
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(data)
+        ResourceProfileMigration.migrate2(tree)
+        val map = Jackson.MAPPER.convertValue<JsonObject>(tree, Jackson.JSON_MAP_TYPE)
+
+        assertEquals(map, mapOf(
+            "assets" to mapOf(
+                "index_assets_types" to listOf("LANGUAGE", "SOUNDS"),
+            )
+        ))
+    }
 }

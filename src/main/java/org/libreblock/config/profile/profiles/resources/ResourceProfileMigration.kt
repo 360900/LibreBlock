@@ -13,8 +13,10 @@
 
 package org.libreblock.config.profile.profiles.resources
 
+import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import de.bixilon.kutil.cast.CastUtil.nullCast
+import org.libreblock.assets.minecraft.index.IndexAssetsType
 import org.libreblock.util.json.Jackson
 
 object ResourceProfileMigration {
@@ -36,6 +38,17 @@ object ResourceProfileMigration {
             val array = Jackson.MAPPER.createArrayNode()
             array.add(it)
             source.replace("libreblock_meta", array)
+        }
+    }
+
+    fun migrate2(data: ObjectNode) {
+        val assets = data.get("assets").nullCast<ObjectNode>() ?: return
+        val types = assets.get("index_assets_types").nullCast<ArrayNode>() ?: return
+        val oldDefault = IndexAssetsType.VALUES.map { it.name }.toSet()
+        if (types.map { it.asText() }.toSet() != oldDefault) return
+
+        for (index in types.size() - 1 downTo 0) {
+            if (types[index].asText() == IndexAssetsType.SOUNDS.name) types.remove(index)
         }
     }
 }

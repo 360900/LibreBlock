@@ -13,6 +13,7 @@
 
 package org.libreblock.config.profile.profiles.resources.assets
 
+import com.fasterxml.jackson.annotation.JsonIgnore
 import org.libreblock.assets.minecraft.MinecraftPackFormat.LATEST
 import org.libreblock.assets.minecraft.index.IndexAssetsType
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
@@ -27,7 +28,14 @@ class AssetsC(profile: ResourcesProfile) {
     var disableIndexAssets by BooleanDelegate(profile, false)
     var defaultResourcePack by BooleanDelegate(profile, true)
     var defaultSounds by BooleanDelegate(profile, true)
-    val indexAssetsTypes: MutableSet<IndexAssetsType> by SetDelegate(profile, mutableSetOf(*IndexAssetsType.VALUES))
+    val indexAssetsTypes: MutableSet<IndexAssetsType> by SetDelegate(profile, mutableSetOf(*IndexAssetsType.VALUES).apply { remove(IndexAssetsType.SOUNDS) })
+
+    @get:JsonIgnore
+    var vanillaSounds: Boolean
+        get() = IndexAssetsType.SOUNDS in indexAssetsTypes
+        set(value) {
+            if (value) indexAssetsTypes += IndexAssetsType.SOUNDS else indexAssetsTypes -= IndexAssetsType.SOUNDS
+        }
 
     val resourcePacks: MutableList<ResourcePack> by ListDelegate(profile, mutableListOf())
 

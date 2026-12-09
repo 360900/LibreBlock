@@ -292,6 +292,7 @@ libreblock:menu.pause.exit.confirm=§cClick again to exit
 libreblock:menu.options.title=Options
 libreblock:menu.options.fov=FOV
 libreblock:menu.options.master_volume=Master Volume
+libreblock:menu.options.vanilla_sounds=Vanilla Sounds
 libreblock:menu.options.realms_notifications=Realms Notifications: ON
 libreblock:menu.options.skin_customization=Skin Customization...
 libreblock:menu.options.secret_settings=Super Secret Settings...

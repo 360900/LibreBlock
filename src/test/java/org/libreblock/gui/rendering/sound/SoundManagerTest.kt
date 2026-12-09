@@ -13,9 +13,16 @@
 
 package org.libreblock.gui.rendering.sound
 
+import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.AssetsManager
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.sound.sounds.Sound
+import java.io.FileNotFoundException
+import java.io.InputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class SoundManagerTest {
     private fun event(vararg sounds: String, subtitle: String? = null, replace: Boolean? = null): Map<String, Any> {
@@ -71,5 +78,26 @@ class SoundManagerTest {
         )
 
         assertFalse(merged["block.stone.break"]?.containsKey("subtitle") ?: true)
+    }
+
+    @Test
+    fun `missing sound stays silent`() {
+        val sound = Sound(ResourceLocation("minecraft", "test"), ResourceLocation("minecraft", "sounds/missing.ogg"))
+        sound.load(EmptyAssets)
+        assertNull(sound.data)
+        assertNull(sound.buffer)
+
+        sound.load(EmptyAssets)
+        assertNull(sound.buffer)
+    }
+
+    private object EmptyAssets : AssetsManager {
+        override val loaded = true
+
+        override fun get(path: ResourceLocation): InputStream = throw FileNotFoundException(path.toString())
+        override fun getOrNull(path: ResourceLocation): InputStream? = null
+        override fun load(latch: AbstractLatch?) = Unit
+        override fun unload() = Unit
+        override fun getAssetsManager(path: ResourceLocation): AssetsManager? = null
     }
 }

@@ -23,7 +23,7 @@ import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.io.FileNotFoundException
+import java.io.IOException
 
 data class Sound(
     val soundEvent: ResourceLocation,
@@ -39,10 +39,11 @@ data class Sound(
         private set
     var buffer: OpenALBuffer? = null
         private set
+    private var missing = false
 
     @Synchronized
     fun load(assetsManager: AssetsManager) {
-        if (data != null) {
+        if (data != null || missing) {
             return
         }
         Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Loading audio file: $path" }
@@ -50,8 +51,9 @@ data class Sound(
             val data = SoundData(assetsManager, this)
             this.data = data
             this.buffer = OpenALBuffer(data)
-        } catch (exception: FileNotFoundException) {
-            Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not load sound: $path: $exception" }
+        } catch (exception: IOException) {
+            missing = true
+            Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Missing sound: $path: $exception" }
         }
     }
 
@@ -62,6 +64,7 @@ data class Sound(
 
         buffer?.unload()
         buffer = null
+        missing = false
     }
 
     protected fun finalize() {

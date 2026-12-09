@@ -210,6 +210,7 @@ class AudioPlayer(
         position?.let { if (!shouldPlay(sound, position)) return }
         queue += add@{
             sound.load(environment.assets)
+            if (sound.buffer == null) return@add
             position?.let { if (!shouldPlay(sound, position)) return@add }
             val source = getAvailableSource()
             if (source == null) {
