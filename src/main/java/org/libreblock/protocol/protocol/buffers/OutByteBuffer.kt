@@ -15,10 +15,15 @@ package org.libreblock.protocol.protocol.buffers
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.compression.zlib.GzipUtil.compress
+import kotlin.math.abs
+import kotlin.math.ceil
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.protocol.buffers.InByteBuffer.Companion.LP_CONTINUATION
+import org.libreblock.protocol.protocol.buffers.InByteBuffer.Companion.LP_MAX
+import org.libreblock.protocol.protocol.buffers.InByteBuffer.Companion.LP_SCALE_BITS
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.nbt.tag.NBTTagTypes
 import org.libreblock.util.nbt.tag.NBTUtil.nbtType
@@ -151,6 +156,21 @@ open class OutByteBuffer : de.bixilon.kutil.buffer.bytes.out.OutByteBuffer {
             }
         }
     }
+
+    /** `LpVec3`, see [InByteBuffer.readLpVec3]. */
+    fun writeLpVec3(vec: Vec3d) {
+        val max = maxOf(abs(vec.x), abs(vec.y), abs(vec.z))
+        if (max.isNaN() || max < 1.0 / LP_MAX) return writeByte(0)
+        val scale = ceil(max).toLong()
+        val continuation = scale and LP_SCALE_BITS != scale
+        val packed = (packLp(vec.z / scale) shl 33) or (packLp(vec.y / scale) shl 18) or (packLp(vec.x / scale) shl 3) or (if (continuation) scale and LP_SCALE_BITS or LP_CONTINUATION else scale)
+        writeByte(packed.toInt())
+        writeByte((packed shr 8).toInt())
+        writeInt((packed shr 16).toInt())
+        if (continuation) writeVarInt((scale shr 2).toInt())
+    }
+
+    private fun packLp(value: Double) = Math.round((value * 0.5 + 0.5) * LP_MAX)
 
     fun writeResourceLocation(identifier: ResourceLocation) {
         writeString(identifier.toString())

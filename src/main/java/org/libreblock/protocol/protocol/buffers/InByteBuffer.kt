@@ -101,6 +101,19 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
     }
 
 
+    /** `LpVec3`: three doubles packed relative to their largest magnitude. */
+    fun readLpVec3(): Vec3d {
+        val first = readUnsignedByte()
+        if (first == 0) return Vec3d.EMPTY
+        val second = readUnsignedByte().toLong()
+        val packed = (readInt().toLong() and 0xFFFFFFFFL shl 16) or (second shl 8) or first.toLong()
+        var scale = first.toLong() and LP_SCALE_BITS
+        if (first.toLong() and LP_CONTINUATION != 0L) scale = scale or (readVarInt().toLong() and 0xFFFFFFFFL shl 2)
+        return Vec3d(unpackLp(packed shr 3) * scale, unpackLp(packed shr 18) * scale, unpackLp(packed shr 33) * scale)
+    }
+
+    private fun unpackLp(value: Long) = minOf((value and 0x7FFF).toDouble(), LP_MAX) * 2.0 / LP_MAX - 1.0
+
     fun readResourceLocation(): ResourceLocation {
         return ResourceLocation.of(readString())
     }
@@ -170,5 +183,11 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
     fun <T : Enum<*>> readEnum(universe: ValuesEnum<T>): T {
         val ordinal = readVarInt()
         return universe[ordinal]
+    }
+
+    companion object {
+        const val LP_MAX = 32766.0
+        const val LP_CONTINUATION = 0x04L
+        const val LP_SCALE_BITS = 0x03L
     }
 }
