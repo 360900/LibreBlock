@@ -64,6 +64,8 @@ object AssetsLoader {
 
         manager.addResourcePacks(profile)
 
+        manager += IntegratedAssets.LANGUAGE
+
         if (!profile.assets.disableIndexAssets) {
             manager += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat)
         }

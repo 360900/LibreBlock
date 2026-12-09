@@ -26,3 +26,6 @@ The same run regenerates `SOUNDS.md`. Test with `python3 util/sounds/test_genera
 
 To publish, create the GitHub release `sounds-1` and upload the zip as `libreblock-sounds-1.zip`, then update `URL`, `SIZE` and `SHA256` in `src/main/java/org/libreblock/assets/sounds/DefaultSounds.kt`.
 
+## Missing Language Keys
+
+`python3 util/lang/missing_keys.py <vanilla en_us.json>` prints the keys missing from the integrated English file and the keys it has that the vanilla file no longer has.
