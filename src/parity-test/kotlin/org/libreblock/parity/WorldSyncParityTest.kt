@@ -15,7 +15,7 @@ package org.libreblock.parity
 
 import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.parity.ParityUtil.VERSION
+import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.parity.ParityUtil.await
 import org.libreblock.parity.ParityUtil.format
 import org.testng.Assert.assertEquals
@@ -23,7 +23,7 @@ import org.testng.annotations.AfterClass
 import org.testng.annotations.BeforeClass
 import org.testng.annotations.Test
 
-/** Block changes made on a vanilla [VERSION] server show up in the client's world. */
+/** Block changes made on a vanilla [VersionLoader.VANILLA] server show up in the client's world. */
 class WorldSyncParityTest {
     private lateinit var server: VanillaServer
     private lateinit var client: ParityClient
@@ -31,7 +31,7 @@ class WorldSyncParityTest {
 
     @BeforeClass
     fun setup() {
-        val release = ParityUtil.release()
+        val release = ParityUtil.release(VersionLoader.VANILLA)
         blocks = release.data.blocks
         server = VanillaServer(release)
         client = ParityClient(server)
