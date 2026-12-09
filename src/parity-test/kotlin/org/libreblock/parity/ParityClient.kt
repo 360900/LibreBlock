@@ -77,6 +77,7 @@ class ParityClient(server: VanillaServer, val version: Version = version(server.
             if (booted) return
             val home = Path.of(System.getProperty("libreblock.parity.home") ?: Files.createTempDirectory("libreblock-parity-").toString())
             LogOptions.async = false
+            LogOptions.verbose = System.getenv("LIBREBLOCK_PARITY_VERBOSE") != null
             RunConfiguration.APPLICATION_NAME = "LibreBlock Parity Test"
             RunConfiguration.home = ParityUtil.CACHE / "client"
             ProfileOptions.path = home.resolve("config")

@@ -40,6 +40,7 @@ class VanillaServer(val version: VanillaRelease) : AutoCloseable {
         Files.writeString(dir.resolve("eula.txt"), "eula=true\n")
         val properties = mapOf(
             "online-mode" to "false",
+            "white-list" to "false",
             "enforce-secure-profile" to "false",
             "level-type" to "minecraft\\:flat",
             "level-seed" to SEED,
