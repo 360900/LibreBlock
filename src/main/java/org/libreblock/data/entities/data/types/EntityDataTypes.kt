@@ -16,6 +16,7 @@ package org.libreblock.data.entities.data.types
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.data.types.registry.MotifEntityDataType
+import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.data.entities.data.types.registry.VariantsEntityDataType
 
 enum class EntityDataTypes(val type: EntityDataType<*>) {
@@ -54,6 +55,9 @@ enum class EntityDataTypes(val type: EntityDataType<*>) {
     FROG_VARIANT(VariantsEntityDataType.FrogVariantType),
 
     SNIFFER_STATE(SnifferStateEntityDataType),
+
+    PARTICLES(ParticlesEntityDataType),
+    RESOLVABLE_PROFILE(CodecEntityDataType(ItemComponentCodecs.RESOLVABLE_PROFILE)),
     ;
 
     companion object : ValuesEnum<EntityDataTypes> {

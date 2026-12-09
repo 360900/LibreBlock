@@ -27,6 +27,15 @@ import org.libreblock.protocol.versions.Version
 object VanillaRegistries {
     private val ENTITIES = libreblock("entities/types.json")
 
+    /** Entity data serializer ids, from the public protocol documentation; variants and states are plain ids. */
+    private val ENTITY_DATA_TYPES = listOf(
+        "BYTE", "VAR_INT", "LONG", "FLOAT", "STRING", "TEXT_COMPONENT", "OPTIONAL_TEXT_COMPONENT", "ITEM_STACK", "BOOLEAN", "ROTATION",
+        "VEC3I", "OPTIONAL_VEC3I", "DIRECTION", "OPTIONAL_UUID", "BLOCK_STATE", "OPTIONAL_BLOCK_STATE", "PARTICLE", "PARTICLES", "VILLAGER_DATA", "OPTIONAL_INTEGER",
+        "POSE", "CAT_VARIANT", "VAR_INT", "VAR_INT", "VAR_INT", "VAR_INT", "VAR_INT", "FROG_VARIANT", "VAR_INT", "VAR_INT",
+        "VAR_INT", "VAR_INT", "VAR_INT", "OPTIONAL_GLOBAL_POSITION", "MOTIF", "SNIFFER_STATE", "VAR_INT", "VAR_INT", "VAR_INT", "VEC3F",
+        "QUATERNIONF", "RESOLVABLE_PROFILE", "VAR_INT", "VAR_INT",
+    )
+
     fun load(version: Version, latch: AbstractLatch): Registries {
         val registries = Registries(version = version)
         registries.load(VanillaRelease(version.name).data.entries(), latch)
@@ -50,6 +59,7 @@ object VanillaRegistries {
             "container_types" to ids("menu"),
             "argument_type" to ids("command_argument_type"),
             "data_component_types" to ids("data_component_type"),
+            "entity_data_data_types" to ENTITY_DATA_TYPES,
             "misc" to mapOf("fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap()),
         )
     }

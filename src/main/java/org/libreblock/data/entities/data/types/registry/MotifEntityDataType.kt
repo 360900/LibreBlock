@@ -14,11 +14,17 @@
 package org.libreblock.data.entities.data.types.registry
 
 import org.libreblock.data.registries.Motif
+import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.util.KUtil.toResourceLocation
 
 object MotifEntityDataType : RegistryEntityDataType<Motif> {
 
+    /** `ID or Painting Variant`: inline variants are named after their asset. */
     override fun read(buffer: PlayInByteBuffer): Motif? {
-        return read(buffer, buffer.session.registries.motif)
+        val id = buffer.readVarInt()
+        if (id != 0) return buffer.session.registries.motif.getOrNull(id - 1)
+        val inline = ItemComponentCodecs.PAINTING_VARIANT.read(buffer)
+        return Motif((inline["asset_id"] as String).toResourceLocation(), inline["width"] as Int, inline["height"] as Int)
     }
 }
