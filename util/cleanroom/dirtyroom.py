@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,11 @@ MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar",
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
 EX_TEMPFAIL = 75  # usage limit reached
-MODELS = {"dirty": "claude-opus-5-5", "review": "claude-opus-5-5"}  # spec accuracy bounds everything built on it
+DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash-fast"
+# DeepSeek writes, revises and pre-reviews; Opus alone approves, since spec accuracy bounds everything built on it
+MODELS = {"dirty": DEEPSEEK, "prereview": DEEPSEEK, "review": "claude-opus-5-5"}
+APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODEL}, session <your session id>"` in the draft\'s front matter, and change nothing else.',
+            "prereview": "If approved, change nothing in the draft: a final review decides."}
 # dirty-room roles run on Claude Code: no user memory or instructions, file tools and the spec check only, confined and offline
 CLAUDE_SETTINGS = {
     "permissions": {"blockReadsOutsideWorkingDirectories": True, "blockWritesOutsideWorkingDirectories": True},
@@ -44,11 +49,13 @@ CLAUDE_SETTINGS = {
                 "filesystem": {"denyRead": ["~/"], "allowRead": [str(DIRTY)]}, "network": {"allowedDomains": []}},
 }
 # dirty-room agents stay inside it and offline; clean agents are kept out by the repository's .opencode config
-DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [
+DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [  # last match wins: deny all, then allow file tools and the spec check
+    {"action": "*", "resource": "*", "effect": "deny"},
+    *({"action": action, "resource": "*", "effect": "allow"} for action in ("read", "edit", "glob", "grep")),
+    {"action": "shell", "resource": "python3 tools/check_spec.py *", "effect": "allow"},
     {"action": "external_directory", "resource": "*", "effect": "deny"},
-    {"action": "webfetch", "resource": "*", "effect": "deny"},
-    {"action": "websearch", "resource": "*", "effect": "deny"},
-]}
+], "policies": [{"action": "tool.use", "resource": "opencode_*", "effect": "deny"},
+                *({"action": action, "resource": "*", "effect": "deny"} for action in ("mcp.use", "skill.use", "websearch.use"))]}
 DECLARATION = re.compile(r"\b(?:class|interface|enum|record)\s+(\w+)|(\w+)\s*\(|(\w+)\s*(?:=|;)")
 IDENTIFIER = re.compile(r"[a-z]+[A-Z]\w*|[A-Z][a-z0-9]+[A-Z]\w*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[a-z]+(?:_[a-z0-9]+)+")
 
@@ -107,8 +114,9 @@ def promote(spec: str):
         sys.exit(f"no draft {spec}")
     text = draft.read_text()
     field = lambda key: (re.search(rf"^{key}:\s*\"?([^\"\n]*)", text, re.M) or [None, ""])[1].strip()
-    if field("source") != "decompiled" or field("status") != "approved" or not field("reviewer"):
-        sys.exit("only reviewed drafts (source: decompiled, status: approved, reviewer set) can be promoted")
+    gate = os.environ.get("LIBREBLOCK_REVIEW_MODEL") or MODELS["review"]
+    if field("source") != "decompiled" or field("status") != "approved" or gate not in field("reviewer"):
+        sys.exit(f"only reviewed drafts (source: decompiled, status: approved, reviewer {gate}) can be promoted")
     check = [sys.executable, str(HERE / "check_spec.py")]
     for index in sorted((DIRTY / "versions").glob("*/symbols.txt")):
         check += ["--symbols", str(index)]
@@ -127,18 +135,37 @@ def promote(spec: str):
 def agent(role: str, name: str, brief: Path):
     model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or MODELS.get(role) or os.environ.get("LIBREBLOCK_AGENT_MODEL") \
         or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an opencode provider/model")
-    prompt = (HERE / "roles" / f"{role}.md").read_text().replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
+    prompt = (HERE / "roles" / f"{'review' if role == 'prereview' else role}.md").read_text().replace("{APPROVAL}", APPROVAL.get(role, "")).replace("{MODEL}", model).replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
     if role == "clean":
         sys.exit(subprocess.run(["opencode", "run", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name, prompt], cwd=REPO).returncode)
+    environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+    if "/" in model:  # opencode provider/model: a private server without the user's config, confined by the room's; its session is deleted afterwards
+        for stale in (DIRTY / ".opencode", DIRTY / ".opencode-home"):  # agents can write here: nothing they leave may load next time
+            shutil.rmtree(stale, ignore_errors=True)
+            stale.mkdir()
+        (DIRTY / "AGENTS.md").unlink(missing_ok=True)
+        (DIRTY / ".opencode/opencode.json").write_text(json.dumps(DIRTY_OPENCODE, indent=2) + "\n")
+        environment |= {"XDG_CONFIG_HOME": str(DIRTY / ".opencode-home"), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
+        session = f"ses_dirty_{secrets.token_hex(8)}"
+        instructions = INSTRUCTIONS.read_text() + "\n\n" if INSTRUCTIONS.exists() else ""
+        command = ["opencode", "run", "--standalone", "-m", model, "--session", session, "--archived", "--auto", "--log-level", "error",
+                   "--title", f"{role}: {name}", instructions + prompt]
+        try:
+            return finish(role, name, command, environment)
+        finally:
+            subprocess.run(["opencode", "session", "delete", session], cwd=DIRTY, capture_output=True)
     command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk", "--permission-prompts", "none",
                "--tools", "Read,Grep,Glob,Edit,Write,Bash", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash(python3 tools/check_spec.py *)",
                "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", json.dumps(CLAUDE_SETTINGS)]
     if INSTRUCTIONS.exists():
         command += ["--append-system-prompt", INSTRUCTIONS.read_text()]
     command.append(prompt)
-    environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+    finish(role, name, command, environment)
+
+
+def finish(role: str, name: str, command: list, environment: dict):
     # transcripts name the game's code: logged inside, only changed draft ids come out
-    before = {path: path.stat().st_mtime for path in (DIRTY / "drafts").rglob("*.md")}
+    before = {path: path.read_text() for path in (DIRTY / "drafts").rglob("*.md")}
     (DIRTY / "logs").mkdir(exist_ok=True)
     log = DIRTY / "logs" / f"{role}-{name}.log"
     with open(log, "w") as output:
@@ -147,8 +174,13 @@ def agent(role: str, name: str, brief: Path):
         print(limit.group(0), file=sys.stderr)
         sys.exit(EX_TEMPFAIL)
     for path in sorted((DIRTY / "drafts").rglob("*.md")):
-        if before.get(path) != path.stat().st_mtime:
-            print(path.relative_to(DIRTY / "drafts").with_suffix(""))
+        if before.get(path) == path.read_text():
+            continue
+        if role == "prereview" and path in before:  # only the final review may touch a draft
+            path.write_text(before[path])
+            print(f"reverted the pre-review's edit of {path.relative_to(DIRTY / 'drafts')}", file=sys.stderr)
+            continue
+        print(path.relative_to(DIRTY / "drafts").with_suffix(""))
     sys.exit(code)
 
 
@@ -158,7 +190,7 @@ def main():
     commands.add_parser("init", help="create the workspace, fetch and decompile a version (default: latest release)").add_argument("version", nargs="?")
     commands.add_parser("promote", help="check a reviewed draft and copy it to the local specs").add_argument("spec", help="spec id, e.g. physics/jump")
     run = commands.add_parser("agent", help="run an opencode agent in a role")
-    run.add_argument("role", choices=["dirty", "review", "clean"])
+    run.add_argument("role", choices=["dirty", "prereview", "review", "clean"])
     run.add_argument("name")
     run.add_argument("brief", type=Path)
     commands.add_parser("paths", help="print the workspace and local specs directories")

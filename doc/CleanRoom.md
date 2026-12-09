@@ -29,12 +29,13 @@ Every spec uses [doc/specs/TEMPLATE.md](specs/TEMPLATE.md) and must pass `util/c
 ```sh
 python3 util/cleanroom/dirtyroom.py init [version]       # fetch and decompile a version (default: latest release)
 python3 util/cleanroom/dirtyroom.py agent dirty NAME BRIEF.md
+python3 util/cleanroom/dirtyroom.py agent prereview NAME BRIEF.md
 python3 util/cleanroom/dirtyroom.py agent review NAME BRIEF.md
 python3 util/cleanroom/dirtyroom.py promote area/name    # check a reviewed draft, copy it to the local specs, log it
 python3 util/cleanroom/dirtyroom.py agent clean NAME BRIEF.md
 ```
 
-`agent` gives an agent the role's rules from `util/cleanroom/roles/`. Dirty-room roles run [Claude Code](https://code.claude.com) (`claude-opus-5-5` unless `LIBREBLOCK_<ROLE>_MODEL` says otherwise) inside the dirty room: no CLAUDE.md, memory, MCP or plugins, file tools and the spec check only, reads and writes blocked outside the room, and a network-less [sandbox](https://code.claude.com/docs/en/sandboxing) (needs `bubblewrap` and `socat`). Your own instructions for them go in `~/.config/libreblock/dirtyroom.md`. Their transcripts stay in the room; only the ids of changed drafts come out. It exits with 75 when the usage limit is reached, so a script can wait and retry the step. Clean-room agents run [opencode](https://opencode.ai) with `LIBREBLOCK_CLEAN_MODEL` or `LIBREBLOCK_AGENT_MODEL`, in a worktree of this repository. `.opencode/opencode.json` and `.claude/settings.json` deny agents working here any access to the dirty room.
+`agent` gives an agent the role's rules from `util/cleanroom/roles/`. In the dirty room, the `dirty` and `prereview` roles run [opencode](https://opencode.ai) with DeepSeek, and `review`, the only role that can approve, runs [Claude Code](https://code.claude.com) with `claude-opus-5-5`; `LIBREBLOCK_<ROLE>_MODEL` overrides either (an opencode `provider/model` or a Claude model). `prereview` reviews like `review` but cannot approve, so cheap rounds come before the final review. Each run gets no user config, memory, MCP or plugins, only file tools and the spec check, and no access outside the room; Claude Code also runs in a network-less [sandbox](https://code.claude.com/docs/en/sandboxing) (needs `bubblewrap` and `socat`). Your own instructions for them go in `~/.config/libreblock/dirtyroom.md`. Their transcripts stay in the room; only the ids of changed drafts come out. It exits with 75 when the usage limit is reached, so a script can wait and retry the step. Clean-room agents run opencode with `LIBREBLOCK_CLEAN_MODEL` or `LIBREBLOCK_AGENT_MODEL`, in a worktree of this repository. `.opencode/opencode.json` denies agents working here any access to the dirty room.
 
 ## Audit
 
