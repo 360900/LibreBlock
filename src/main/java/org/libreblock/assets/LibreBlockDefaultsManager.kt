@@ -19,27 +19,31 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import java.io.FileNotFoundException
 import java.io.InputStream
 
-class LanguageAssetsManager(private val assets: AssetsManager) : AssetsManager {
+class LibreBlockDefaultsManager(private val assets: AssetsManager) : AssetsManager {
     override val loaded: Boolean get() = assets.loaded
 
-    private fun ResourceLocation.isLanguage() = namespace == Namespaces.MINECRAFT && path.startsWith("lang/")
+    private fun ResourceLocation.isDefault() = namespace == Namespaces.MINECRAFT && (
+        path.startsWith("lang/") ||
+            path == "font/default.json" ||
+            path.startsWith("textures/font/galmuri7")
+        )
 
     override fun get(path: ResourceLocation): InputStream {
         return getOrNull(path) ?: throw FileNotFoundException("Can not find asset $path")
     }
 
     override fun getOrNull(path: ResourceLocation): InputStream? {
-        return if (path.isLanguage()) assets.getOrNull(path) else null
+        return if (path.isDefault()) assets.getOrNull(path) else null
     }
 
     override fun getAll(path: ResourceLocation, list: MutableList<InputStream>) {
-        if (path.isLanguage()) assets.getAll(path, list)
+        if (path.isDefault()) assets.getAll(path, list)
     }
 
     override fun load(latch: AbstractLatch?) = Unit
     override fun unload() = Unit
 
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
-        return if (path.isLanguage() && assets.getAssetsManager(path) != null) this else null
+        return if (path.isDefault() && assets.getAssetsManager(path) != null) this else null
     }
 }

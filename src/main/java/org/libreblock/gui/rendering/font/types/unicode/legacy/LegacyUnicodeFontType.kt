@@ -129,7 +129,7 @@ class LegacyUnicodeFontType(
 
         private fun JsonObject.loadSizes(assets: AssetsManager): InputStream? {
             val file = this["sizes"]?.toString() ?: throw IllegalArgumentException("sizes missing!")
-            val stream = assets[file.toResourceLocation()]
+            val stream = assets.getOrNull(file.toResourceLocation()) ?: return null
 
             if (stream.available() <= 0) return null
             return stream

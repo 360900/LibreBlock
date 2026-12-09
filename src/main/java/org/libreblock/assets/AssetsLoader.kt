@@ -28,8 +28,8 @@ import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePac
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
 import org.libreblock.protocol.versions.Version
 
-internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: ResourcePack?, defaultSounds: AssetsManager?): List<AssetsManager> {
-    return packs.reversed().map { it.type.creator(it) } + listOfNotNull(defaultPack?.let { it.type.creator(it) }, defaultSounds)
+internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: ResourcePack?, defaultSounds: AssetsManager?, defaults: AssetsManager? = null): List<AssetsManager> {
+    return packs.reversed().map { it.type.creator(it) } + listOfNotNull(defaults, defaultPack?.let { it.type.creator(it) }, defaultSounds)
 }
 
 object AssetsLoader {
@@ -43,14 +43,14 @@ object AssetsLoader {
         return AssetsManagerProperties(PackProperties(packFormat))
     }
 
-    private fun SessionAssetsManager.addResourcePacks(profile: ResourcesProfile) {
+    private fun SessionAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager) {
         val defaultPack = if (profile.assets.defaultResourcePack) {
             DefaultResourcePack.path()?.let { ResourcePack(ResourcePackType.ZIP, it.toString()) }
         } else {
             null
         }
         val defaultSounds = if (profile.assets.defaultSounds) DefaultSounds.pack() else null
-        for (pack in orderedResourcePacks(profile.assets.resourcePacks, defaultPack, defaultSounds)) {
+        for (pack in orderedResourcePacks(profile.assets.resourcePacks, defaultPack, defaultSounds, defaults)) {
             this += pack
         }
     }
@@ -62,9 +62,7 @@ object AssetsLoader {
 
         manager += IntegratedAssets.OVERRIDE
 
-        manager.addResourcePacks(profile)
-
-        manager += IntegratedAssets.LANGUAGE
+        manager.addResourcePacks(profile, IntegratedAssets.DEFAULTS)
 
         if (!profile.assets.disableIndexAssets) {
             manager += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat)
@@ -81,6 +79,7 @@ object AssetsLoader {
         val manager = SessionAssetsManager(profile.createPackProperties(version))
 
         manager += IntegratedAssets.OVERRIDE
+        manager += IntegratedAssets.DEFAULTS
         manager += IntegratedAssets.DEFAULT
 
         return manager

@@ -1,0 +1,98 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.assets
+
+import de.bixilon.kutil.latch.AbstractLatch
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.data.language.LanguageUtil
+import org.libreblock.data.language.lang.LanguageData
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.util.KUtil.toResourceLocation
+import java.io.ByteArrayInputStream
+import java.io.FileNotFoundException
+import java.io.InputStream
+
+class LibreBlockDefaultsTest {
+    private val languagePath = ResourceLocation.of("lang/")
+    private val enUsPath = ResourceLocation(Namespaces.MINECRAFT, "lang/en_us.json")
+    private val fontPath = ResourceLocation(Namespaces.MINECRAFT, "font/default.json")
+
+    private class MemoryAssetsManager(private val files: Map<ResourceLocation, String>) : AssetsManager {
+        override val loaded = true
+
+        override fun get(path: ResourceLocation): InputStream = getOrNull(path) ?: throw FileNotFoundException(path.toString())
+
+        override fun getOrNull(path: ResourceLocation): InputStream? {
+            return files[path]?.toByteArray()?.let { ByteArrayInputStream(it) }
+        }
+
+        override fun load(latch: AbstractLatch?) = Unit
+        override fun unload() = Unit
+        override fun getAssetsManager(path: ResourceLocation): AssetsManager? = if (path in files) this else null
+    }
+
+    private fun pack(language: Map<String, String> = emptyMap(), font: String? = null): MemoryAssetsManager {
+        val files = mutableMapOf<ResourceLocation, String>()
+        if (language.isNotEmpty()) {
+            files[enUsPath] = language.entries.joinToString(",", "{", "}") { (key, value) -> "\"$key\":\"$value\"" }
+        }
+        if (font != null) files[fontPath] = font
+        return MemoryAssetsManager(files)
+    }
+
+    private fun load(user: MemoryAssetsManager? = null, default: MemoryAssetsManager? = null, vanilla: MemoryAssetsManager? = null): PriorityAssetsManager {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        val assets = PriorityAssetsManager()
+        user?.let { assets += it }
+        assets += IntegratedAssets.DEFAULTS
+        default?.let { assets += it }
+        vanilla?.let { assets += it }
+        assets += IntegratedAssets.DEFAULT
+        assets.load()
+        return assets
+    }
+
+    private fun font(assets: AssetsManager) = assets[fontPath].readBytes().decodeToString()
+
+    private fun Translator.text(key: String) = forceTranslate(key.toResourceLocation()).message
+
+    private fun ours(): LanguageData = LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULT[enUsPath].readJsonObject())
+
+    private fun translate(assets: PriorityAssetsManager): Translator = LanguageUtil.loadLanguage("en_us", assets, json = true, languagePath)!!
+
+    @Test
+    fun `user pack overrides our font and language`() {
+        val assets = load(user = pack(mapOf("addServer.add" to "User text"), "User font"))
+        assertEquals("User font", font(assets))
+        assertEquals("User text", translate(assets).text("addServer.add"))
+    }
+
+    @Test
+    fun `our defaults override the default pack`() {
+        val assets = load(default = pack(mapOf("addServer.add" to "Default text"), "Default font"))
+        assertEquals(font(IntegratedAssets.DEFAULTS), font(assets))
+        assertEquals(ours()["addServer.add"], translate(assets).text("addServer.add"))
+    }
+
+    @Test
+    fun `vanilla fills keys our defaults lack`() {
+        val assets = load(vanilla = pack(mapOf("vanilla.only.key" to "Vanilla only")))
+        assertEquals("Vanilla only", translate(assets).text("vanilla.only.key"))
+    }
+}

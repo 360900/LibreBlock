@@ -1,0 +1,99 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.font.types.bitmap
+
+import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.test.ITUtil.allocate
+import org.libreblock.util.KUtil.toResourceLocation
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+@Test(groups = ["font"])
+class Galmuri7FontTest {
+
+    private fun load(): FontManager {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load(null)
+
+        val session = SessionTestUtil.createSession()
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(session.version.packFormat)))
+        assets += IntegratedAssets.DEFAULTS
+        assets += MemoryAssetsManager().apply { push("font/glyph_sizes.bin".toResourceLocation(), ByteArray(0)) }
+        session::assets.forceSet(assets)
+
+        val context = RenderContext::class.java.allocate()
+        context::session.forceSet(session)
+        context::system.forceSet(DummyRenderSystem(context))
+        context::textures.forceSet(DummyTextureManager(context))
+
+        return FontManager.create(context, SimpleLatch(0))
+    }
+
+    private fun assertGlyph(font: FontManager, char: String, width: Int, height: Int = 8, ascent: Int = 7) {
+        val renderer = font.default[char.codePointAt(0)]
+        assertNotNull(renderer)
+        assertTrue(renderer is BitmapCodeRenderer)
+        renderer as BitmapCodeRenderer
+        assertEquals(renderer.width, width.toFloat(), "width of $char")
+        assertEquals(renderer.height, height.toFloat(), "height of $char")
+        assertEquals(renderer.ascent, ascent.toFloat(), "ascent of $char")
+    }
+
+    fun `load generated default font`() {
+        val font = load()
+        assertNotNull(font.default)
+        assertTrue(font.default['A'.code] is BitmapCodeRenderer)
+    }
+
+    fun `ascii glyph widths`() {
+        val font = load()
+        assertGlyph(font, "A", 4)
+        assertGlyph(font, "i", 1)
+        assertGlyph(font, "W", 5)
+        assertGlyph(font, "g", 4)
+    }
+
+    fun `unicode glyph widths`() {
+        val font = load()
+        assertGlyph(font, "é", 4, height = 15, ascent = 12)
+        assertGlyph(font, "ç", 4, height = 15, ascent = 12)
+        assertGlyph(font, "ğ", 4, height = 15, ascent = 12)
+        assertGlyph(font, "가", 7)
+    }
+
+    fun `space width`() {
+        val renderer = load().default[' '.code]
+        assertTrue(renderer is EmptyCodeRenderer)
+        assertEquals((renderer as EmptyCodeRenderer).width, 3)
+    }
+
+    fun `shadow width`() {
+        val renderer = load().default['A'.code] as BitmapCodeRenderer
+        assertEquals(renderer.calculateWidth(1.0f, true), 5.0f)
+    }
+}

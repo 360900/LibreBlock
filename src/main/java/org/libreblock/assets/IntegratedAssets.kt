@@ -18,5 +18,5 @@ import org.libreblock.assets.file.ResourcesAssetsUtil
 object IntegratedAssets {
     val DEFAULT = ResourcesAssetsUtil.create(IntegratedAssets::class.java, canUnload = false)
     val OVERRIDE = ResourcesAssetsUtil.create(IntegratedAssets::class.java, canUnload = false, prefix = "assets_override")
-    val LANGUAGE = LanguageAssetsManager(DEFAULT)
+    val DEFAULTS = LibreBlockDefaultsManager(DEFAULT)
 }

@@ -60,7 +60,7 @@ class LanguageLayersTest {
         if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
         val assets = PriorityAssetsManager()
         if (pack.isNotEmpty()) assets += languageFile(pack)
-        assets += IntegratedAssets.LANGUAGE
+        assets += IntegratedAssets.DEFAULTS
         assets += languageFile(vanilla)
         assets.load()
         return LanguageUtil.loadLanguage("en_us", assets, json = true, languagePath)!!

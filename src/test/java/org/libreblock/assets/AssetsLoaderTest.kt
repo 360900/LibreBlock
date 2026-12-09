@@ -59,6 +59,27 @@ class AssetsLoaderTest {
     }
 
     @Test
+    fun `defaults are below user packs and above default and sounds`() {
+        val root = Files.createTempDirectory("libreblock-defaults-order")
+        try {
+            val user = createPack(root, "user")
+            val defaults = createPack(root, "defaults")
+            val default = createPack(root, "default")
+            val sounds = createPack(root, "sounds")
+            val vanilla = createPack(root, "vanilla")
+            val defaultsManager = defaults.type.creator(defaults)
+            val soundsManager = sounds.type.creator(sounds)
+
+            assertEquals("user", read(orderedResourcePacks(listOf(user), default, soundsManager, defaultsManager), vanilla))
+            assertEquals("defaults", read(orderedResourcePacks(emptyList(), default, soundsManager, defaultsManager), vanilla))
+            assertEquals("default", read(orderedResourcePacks(emptyList(), default, soundsManager, null), vanilla))
+            assertEquals("sounds", read(orderedResourcePacks(emptyList(), null, soundsManager, null), vanilla))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `sounds are below user and default packs and above vanilla`() {
         val root = Files.createTempDirectory("libreblock-sounds-order")
         try {
