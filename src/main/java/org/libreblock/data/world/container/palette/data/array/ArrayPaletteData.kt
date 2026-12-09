@@ -45,13 +45,8 @@ class ArrayPaletteData(
     }
 
     override fun read(buffer: PlayInByteBuffer) {
-        val packetSize = buffer.readVarInt()
-        val longs = calculateLongs()
+        val longs = calculateLongs() // not length prefixed, the size follows from the bits
         this.data = ALLOCATOR.allocate(longs)
-        if (packetSize != longs) {
-            buffer.offset += packetSize * Long.SIZE_BYTES // data is ignored
-            return
-        }
         buffer.readLongArray(this.data, longs)
         this.isEmpty = checkEmpty(longs)
     }

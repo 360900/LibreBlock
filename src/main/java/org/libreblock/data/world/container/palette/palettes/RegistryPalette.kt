@@ -13,13 +13,12 @@
 
 package org.libreblock.data.world.container.palette.palettes
 
-import de.bixilon.kutil.math.simple.IntMath.binaryBase
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 class RegistryPalette<T>(
     private val registry: AbstractRegistry<T?>,
-    override val bits: Int = registry.size.binaryBase,
+    override val bits: Int = Int.SIZE_BITS - (registry.size - 1).countLeadingZeroBits(), // ceil(log2(size)), exact for powers of two
 ) : Palette<T> {
 
     override val isEmpty: Boolean

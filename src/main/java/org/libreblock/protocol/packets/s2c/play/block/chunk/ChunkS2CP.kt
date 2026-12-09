@@ -40,7 +40,7 @@ class ChunkS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     init {
         val dimension = buffer.session.world.dimension
         position = buffer.readChunkPosition()
-        buffer.readNBT()?.toJsonObject() // heightmap
+        buffer.readArray { buffer.readVarInt(); buffer.readLongArray() } // heightmaps
         val length = buffer.readVarInt()
         val data = ALLOCATOR.allocate(length)
         buffer.readByteArray(data, 0, length)

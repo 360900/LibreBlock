@@ -43,6 +43,7 @@ object ChunkPacketUtil {
             }
             val sectionHeight = sectionIndex + dimension.minSection
             buffer.readShort() // non-air block count
+            buffer.readShort() // fluid count
 
 
             sectionBlocks[sectionHeight - dimension.minSection] = PalettedContainerReader.unpack(buffer, buffer.session.registries.blockState, factory = BlockStatePaletteFactory)
