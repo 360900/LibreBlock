@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "deny": [
-      "Read(~/.local/share/libreblock-dirtyroom/**)",
-      "Edit(~/.local/share/libreblock-dirtyroom/**)",
-      "Bash(*libreblock-dirtyroom*)"
-    ]
-  }
-}
