@@ -34,10 +34,10 @@ class SignTextC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeBlockPosition(position)
-        buffer.writeBoolean(side == SignSides.FRONT)
         for (line in lines) {
             buffer.writeString(line.message)
         }
+        buffer.writeVarInt(if (side == SignSides.FRONT) 1 else 0)
     }
 
     override fun log(reducedLog: Boolean) {

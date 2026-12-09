@@ -21,10 +21,8 @@ import org.libreblock.util.logging.LogMessageType
 class PlayStatusS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val motd = buffer.readNbtChatComponent()
     val favicon = buffer.readOptional { buffer.readByteArray() }
-    val previewsChat = false
-    val forcesSecureChat = buffer.readBoolean()
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Play status (motd=\"$motd§r\", favicon=$favicon, previewsChat=$previewsChat, forcesSecureChat=$forcesSecureChat)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Play status (motd=\"$motd§r\", favicon=$favicon)" }
     }
 }

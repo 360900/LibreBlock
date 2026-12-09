@@ -26,7 +26,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.testng.annotations.Test
 
@@ -42,7 +42,7 @@ class UseHandlerInputTest {
         handler.unsafePress()
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertPacket(UseItemC2SP::class.java)
-        session.assertPacket(SwingArmC2SP::class.java)
+        session.assertPacket(PunchC2SP::class.java)
         handler.unsafeRelease()
         session.assertNoPacket()
     }
@@ -56,7 +56,7 @@ class UseHandlerInputTest {
         handler.unsafePress()
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertPacket(UseItemC2SP::class.java)
-        session.assertPacket(SwingArmC2SP::class.java)
+        session.assertPacket(PunchC2SP::class.java)
         session.assertNoPacket()
 
         handler.tick(); session.assertNoPacket()
@@ -67,7 +67,7 @@ class UseHandlerInputTest {
 
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertPacket(UseItemC2SP::class.java)
-        session.assertPacket(SwingArmC2SP::class.java)
+        session.assertPacket(PunchC2SP::class.java)
 
         handler.unsafeRelease()
         session.assertNoPacket()

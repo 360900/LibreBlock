@@ -29,7 +29,7 @@ class ChannelC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeResourceLocation(channel)
-        buffer.writeByteArray(data)
+        buffer.writeBareByteArray(data)
     }
 
     override fun log(reducedLog: Boolean) {

@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2023 Moritz Zwerger
+ * Copyright (C) 2020-2025 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,22 +13,16 @@
 
 package org.libreblock.protocol.packets.c2s.play.advancement.tab
 
-import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class AdvancementOpenTabC2SP(
-    val tabName: String,
-) : AdvancementTabC2SP(Action.OPEN_TAB) {
-
-    override fun write(buffer: PlayOutByteBuffer) {
-        super.write(buffer)
-
-        buffer.writeString(tabName)
-    }
+    tab: ResourceLocation,
+) : AdvancementTabC2SP(Action.OPEN_TAB, tab) {
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Advancement open tab (tab=$tabName)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Advancement open tab (tab=$tab)" }
     }
 }

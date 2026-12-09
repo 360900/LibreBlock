@@ -31,7 +31,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.test.ITUtil.todo
 import org.testng.Assert.*
@@ -305,7 +305,7 @@ class LongUseIT {
         for (i in 0 until 3) {
             session.assertPacket(PositionRotationC2SP::class.java)
             session.assertPacket(UseItemC2SP(Hands.MAIN, 1 + i))
-            session.assertPacket(SwingArmC2SP(Hands.MAIN))
+            session.assertPacket(PunchC2SP())
         }
         session.assertNoPacket()
     }

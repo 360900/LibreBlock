@@ -24,8 +24,8 @@ class ContainerButtonC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeByte(containerId)
-        buffer.writeByte(buttonId)
+        buffer.writeVarInt(containerId)
+        buffer.writeVarInt(buttonId)
     }
 
     override fun log(reducedLog: Boolean) {

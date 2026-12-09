@@ -21,9 +21,9 @@ import org.libreblock.input.interaction.breaking.BreakHandlerTest.Companion.crea
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
-import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityAttackC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.testng.annotations.Test
 
 @Test(groups = ["interaction"])
@@ -34,7 +34,7 @@ class InteractionManagerTest {
         val player = createPlayer(session)
 
         session.camera.interactions.tryAttack(true)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -45,8 +45,8 @@ class InteractionManagerTest {
         session.lookAtPig()
 
         session.camera.interactions.tryAttack(true)
-        session.assertPacket(EntityAttackC2SP::class.java)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP::class.java)
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -58,7 +58,7 @@ class InteractionManagerTest {
 
         session.camera.interactions.tryAttack(true)
         session.assertPacket(PlayerActionC2SP::class.java)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 }

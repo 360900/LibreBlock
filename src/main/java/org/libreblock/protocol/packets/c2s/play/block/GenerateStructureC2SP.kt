@@ -28,6 +28,7 @@ class GenerateStructureC2SP(
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeBlockPosition(position)
         buffer.writeVarInt(levels)
+        buffer.writeBoolean(keepJigsaw)
     }
 
     override fun log(reducedLog: Boolean) {

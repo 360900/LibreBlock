@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.particle.types.norender.emitter.EntityEmitte
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.damage.CritParticle
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.damage.EnchantedHitParticle
 import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
-import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityAttackC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 
 class AttackHandler(
     val interactions: InteractionManager,
@@ -64,7 +64,7 @@ class AttackHandler(
             return
         }
 
-        interactions.session.connection.send(EntityAttackC2SP(target.entity.id ?: return, player.isSneaking))
+        interactions.session.connection.send(AttackC2SP(target.entity.id ?: return))
         if (player.gamemode == Gamemodes.SPECTATOR) {
             return
         }

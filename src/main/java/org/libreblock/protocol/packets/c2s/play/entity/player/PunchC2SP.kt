@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,20 +11,19 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.protocol.packets.s2c.play
+package org.libreblock.protocol.packets.c2s.play.entity.player
 
-import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.registries.dimension.effects.minecraft.OverworldEffects
-import org.testng.Assert.*
-import org.testng.annotations.Test
+import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
-@Test(groups = ["packet"])
-class InitializeS2CPTest {
+class PunchC2SP : PlayC2SPacket {
 
-    fun vanilla_1_20_2() {
-        val packet = PacketReadingTestUtil.read("initialize/vanilla_1_20_2", "1.20.4", constructor = ::InitializeS2CP)
-        assertEquals(packet.gamemode, Gamemodes.SURVIVAL)
-        assertEquals(packet.world, OverworldEffects.identifier)
+    override fun write(buffer: PlayOutByteBuffer) = Unit
+
+    override fun log(reducedLog: Boolean) {
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Punch" }
     }
 }
-

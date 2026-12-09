@@ -23,7 +23,7 @@ class CloseContainerC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeByte(containerId)
+        buffer.writeVarInt(containerId)
     }
 
     override fun log(reducedLog: Boolean) {

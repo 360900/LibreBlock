@@ -52,7 +52,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.test.ITUtil.todo
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
@@ -382,12 +382,12 @@ class BreakHandlerTest {
         handler.unsafePress()
 
         session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.START_DIGGING, BlockPosition(1, 2, 3), Directions.UP, 0))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
-        // vanilla sends 2: session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
+        // vanilla sends 2: session.assertPacket(PunchC2SP())
         session.assertNoPacket()
 
         handler.tick()
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
 
         handler.unsafeRelease()
@@ -407,21 +407,21 @@ class BreakHandlerTest {
         handler.unsafePress()
 
         session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.START_DIGGING, BlockPosition(1, 2, 3), Directions.UP, 0))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
-        // vanilla sends 2: session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
+        // vanilla sends 2: session.assertPacket(PunchC2SP())
         session.assertNoPacket()
 
         handler.tick()
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
 
         handler.tick()
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
 
         handler.tick()
         session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.FINISHED_DIGGING, BlockPosition(1, 2, 3), Directions.UP, 0))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -436,7 +436,7 @@ class BreakHandlerTest {
 
         handler.unsafePress()
         session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.START_DIGGING, BlockPosition(1, 2, 3), Directions.UP, sequence = 0))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -451,7 +451,7 @@ class BreakHandlerTest {
 
         handler.unsafePress()
         session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.START_DIGGING, BlockPosition(1, 2, 3), Directions.UP, sequence = 0))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 

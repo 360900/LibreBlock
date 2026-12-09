@@ -33,7 +33,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertOnlyPac
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
@@ -51,7 +51,7 @@ class ItemUseIT {
 
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.MAIN)
-        session.assertOnlyPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertOnlyPacket(PunchC2SP())
     }
 
     fun eggOnAir2() {
@@ -63,7 +63,7 @@ class ItemUseIT {
 
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.OFF)
-        session.assertOnlyPacket(SwingArmC2SP(Hands.OFF))
+        session.assertOnlyPacket(PunchC2SP())
     }
 
     fun eggOnAir3() {
@@ -76,7 +76,7 @@ class ItemUseIT {
 
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.MAIN)
-        session.assertOnlyPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertOnlyPacket(PunchC2SP())
     }
 
     fun eggOnStone() {
@@ -90,7 +90,7 @@ class ItemUseIT {
         session.assertPacket(BlockInteractC2SP(BlockPosition.EMPTY, Directions.DOWN, Vec3d.EMPTY, ItemStack(EggTest0.item), Hands.MAIN, false))
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.MAIN)
-        session.assertOnlyPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertOnlyPacket(PunchC2SP())
     }
 
     fun eggOnStone2() {
@@ -105,7 +105,7 @@ class ItemUseIT {
         session.assertPacket(BlockInteractC2SP(BlockPosition.EMPTY, Directions.DOWN, Vec3d.EMPTY, ItemStack(EggTest0.item), Hands.OFF, false, 2))
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.OFF)
-        session.assertOnlyPacket(SwingArmC2SP(Hands.OFF))
+        session.assertOnlyPacket(PunchC2SP())
     }
 
     fun eggOnStone3() {
@@ -120,7 +120,7 @@ class ItemUseIT {
         session.assertPacket(BlockInteractC2SP(BlockPosition.EMPTY, Directions.DOWN, Vec3d.EMPTY, ItemStack(EggTest0.item), Hands.MAIN, false))
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.MAIN)
-        session.assertOnlyPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertOnlyPacket(PunchC2SP())
     }
 
 
@@ -138,7 +138,7 @@ class ItemUseIT {
         for (x in 0 until 4) {
             session.assertPacket(PositionRotationC2SP::class.java)
             session.assertPacket(UseItemC2SP(Hands.MAIN, 1 + x))
-            session.assertPacket(SwingArmC2SP(Hands.MAIN))
+            session.assertPacket(PunchC2SP())
         }
         session.assertNoPacket()
     }
@@ -152,7 +152,7 @@ class ItemUseIT {
             use.unsafePress()
             session.assertPacket(PositionRotationC2SP::class.java)
             session.assertPacket(UseItemC2SP(Hands.MAIN, 1 + x))
-            session.assertOnlyPacket(SwingArmC2SP(Hands.MAIN))
+            session.assertOnlyPacket(PunchC2SP())
             use.unsafeRelease()
         }
     }

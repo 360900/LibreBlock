@@ -28,7 +28,7 @@ class EntityActionC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeEntityId(entityId)
-        buffer.writeVarInt(buffer.session.registries.entityActions.getId(action))
+        buffer.writeVarInt(action.ordinal)
 
         buffer.writeVarInt(parameter)
     }
@@ -38,8 +38,6 @@ class EntityActionC2SP(
     }
 
     enum class EntityActions {
-        START_SNEAKING,
-        STOP_SNEAKING,
         LEAVE_BED,
         START_SPRINTING,
         STOP_SPRINTING,

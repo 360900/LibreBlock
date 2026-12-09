@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.packets.c2s.play.entity.interact
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.Hands
@@ -27,15 +28,15 @@ class EntityInteractPositionC2SP(
     val position: Vec3f,
     val hand: Hands,
     override val sneaking: Boolean,
-) : EntityInteractC2SP(entityId, EntityInteractionActions.POSITION) {
+) : EntityInteractC2SP(entityId) {
 
     constructor(session: PlaySession, entity: Entity, position: Vec3f, hand: Hands, sneaking: Boolean) : this(session.world.entities.getId(entity)!!, position, hand, sneaking)
 
     override fun write(buffer: PlayOutByteBuffer) {
         super.write(buffer)
 
-        buffer.writeVec3f(position)
         buffer.writeVarInt(hand.ordinal)
+        buffer.writeLpVec3(Vec3d(position.x, position.y, position.z))
         buffer.writeBoolean(sneaking)
     }
 

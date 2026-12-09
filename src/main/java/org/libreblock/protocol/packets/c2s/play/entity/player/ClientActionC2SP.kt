@@ -35,7 +35,7 @@ class ClientActionC2SP(
     enum class ClientActions {
         PERFORM_RESPAWN,
         REQUEST_STATISTICS,
-        OPEN_INVENTORY, // removed in 17w13b
+        REQUEST_GAME_RULE_VALUES,
         ;
 
         companion object : ValuesEnum<ClientActions> {

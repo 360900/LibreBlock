@@ -28,24 +28,24 @@ class PlayerAbilitiesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val creative: Boolean
 
     val flyingSpeed: Float
-    val walkingSpeed: Float
+    val fovModifier: Float
 
     init {
         val flags = buffer.readUnsignedByte()
+        invulnerable = flags.isBit(0)
         flying = flags.isBit(1)
         allowFly = flags.isBit(2)
-        creative = flags.isBit(0)
-        invulnerable = flags.isBit(3)
+        creative = flags.isBit(3)
         flyingSpeed = buffer.readFloat()
-        walkingSpeed = buffer.readFloat()
+        fovModifier = buffer.readFloat()
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Player abilities (invulnerable=$invulnerable, flying=$flying, allowFly=$allowFly, creative=$creative, flyingSpeed=$flyingSpeed, walkingSpeed=$walkingSpeed)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Player abilities (invulnerable=$invulnerable, flying=$flying, allowFly=$allowFly, creative=$creative, flyingSpeed=$flyingSpeed, fovModifier=$fovModifier)" }
     }
 
     override fun handle(session: PlaySession) {
-        session.player.abilities = Abilities(invulnerable = invulnerable, flying = flying, allowFly = allowFly, flyingSpeed = flyingSpeed, walkingSpeed = walkingSpeed)
+        session.player.abilities = Abilities(invulnerable = invulnerable, flying = flying, allowFly = allowFly, flyingSpeed = flyingSpeed, walkingSpeed = fovModifier)
         session.player.physics().sender.flying = flying
     }
 }

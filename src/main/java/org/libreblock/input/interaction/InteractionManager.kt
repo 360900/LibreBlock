@@ -26,7 +26,7 @@ import org.libreblock.input.interaction.InteractionUtil.canInteract
 import org.libreblock.input.interaction.breaking.BreakHandler
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.network.session.play.tick.TickUtil
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 
 class InteractionManager(val camera: SessionCamera) : Tickable {
     val session = camera.session
@@ -74,7 +74,7 @@ class InteractionManager(val camera: SessionCamera) : Tickable {
 
     fun swingHand(hand: Hands) {
         swingArmRateLimiter += {
-            session.connection.send(SwingArmC2SP(hand))
+            session.connection.send(PunchC2SP())
             session.player.swingHand(hand)
         }
     }

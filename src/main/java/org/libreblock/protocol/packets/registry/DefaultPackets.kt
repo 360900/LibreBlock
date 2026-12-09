@@ -25,23 +25,33 @@ import org.libreblock.protocol.packets.c2s.login.ChannelC2SP
 import org.libreblock.protocol.packets.c2s.login.ConfigureC2SP
 import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
 import org.libreblock.protocol.packets.c2s.login.StartC2SP
+import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
+import org.libreblock.protocol.packets.c2s.play.DebugSubscriptionRequestC2SP
 import org.libreblock.protocol.packets.c2s.play.NextChunkBatchC2SP
+import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
 import org.libreblock.protocol.packets.c2s.play.ReconfigureC2SP
 import org.libreblock.protocol.packets.c2s.play.SessionDataC2SP
+import org.libreblock.protocol.packets.c2s.play.SetGameRuleC2SP
 import org.libreblock.protocol.packets.c2s.play.TradeC2SP
 import org.libreblock.protocol.packets.c2s.play.advancement.tab.AdvancementCloseTabC2SP
 import org.libreblock.protocol.packets.c2s.play.advancement.tab.AdvancementOpenTabC2SP
 import org.libreblock.protocol.packets.c2s.play.block.*
+import org.libreblock.protocol.packets.c2s.play.block.SetTestBlockC2SP
+import org.libreblock.protocol.packets.c2s.play.block.TestInstanceBlockActionC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.*
+import org.libreblock.protocol.packets.c2s.play.chat.ChatCommandSignedC2SP
+import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
+import org.libreblock.protocol.packets.c2s.play.container.ContainerSlotStateChangedC2SP
 import org.libreblock.protocol.packets.c2s.play.difficulty.DifficultyC2SP
 import org.libreblock.protocol.packets.c2s.play.difficulty.LockDifficultyC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntitySpectateC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityAttackC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.SpectatorActionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityEmptyInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityInteractPositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.*
@@ -49,9 +59,13 @@ import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.SteerBoatC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.VehicleInputC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.*
+import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.protocol.packets.c2s.play.item.BookC2SP
+import org.libreblock.protocol.packets.c2s.play.item.BundleItemSelectedC2SP
 import org.libreblock.protocol.packets.c2s.play.item.ItemPickC2SP
 import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
+import org.libreblock.protocol.packets.c2s.play.item.PickItemFromEntityC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.CraftingRecipeC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.DisplayedRecipeC2SP
@@ -207,9 +221,23 @@ object DefaultPackets {
             register("change_difficulty", DifficultyC2SP::class)
             register("lock_difficulty", LockDifficultyC2SP::class)
 
-            register("interact", EntityAttackC2SP::class)
             register("interact", EntityEmptyInteractC2SP::class)
             register("interact", EntityInteractPositionC2SP::class)
+            register("attack", AttackC2SP::class)
+            register("bundle_item_selected", BundleItemSelectedC2SP::class)
+            register("change_game_mode", ChangeGameModeC2SP::class)
+            register("chat_command_signed", ChatCommandSignedC2SP::class, threadSafe = false)
+            register("client_tick_end", ClientTickEndC2SP::class, threadSafe = false)
+            register("container_slot_state_changed", ContainerSlotStateChangedC2SP::class)
+            register("debug_subscription_request", DebugSubscriptionRequestC2SP::class)
+            register("pick_item_from_entity", PickItemFromEntityC2SP::class)
+            register("player_loaded", PlayerLoadedC2SP::class, threadSafe = false)
+            register("punch", PunchC2SP::class)
+            register("set_game_rule", SetGameRuleC2SP::class)
+            register("set_test_block", SetTestBlockC2SP::class)
+            register("spectator_action", SpectatorActionC2SP::class)
+            register("test_instance_block_action", TestInstanceBlockActionC2SP::class)
+            register("custom_click_action", CustomClickActionC2SP::class)
 
             register("move_vehicle", MoveVehicleC2SP::class)
             register("paddle_boat", SteerBoatC2SP::class)
@@ -224,7 +252,6 @@ object DefaultPackets {
             register("client_command", ClientActionC2SP::class)
             register("set_carried_item", HotbarSlotC2SP::class)
             register("player_action", PlayerActionC2SP::class)
-            register("swing", SwingArmC2SP::class)
             register("player_abilities", ToggleFlyC2SP::class)
 
             register("player_command", EntityActionC2SP::class)

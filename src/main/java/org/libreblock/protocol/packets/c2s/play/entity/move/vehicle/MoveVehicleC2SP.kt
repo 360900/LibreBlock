@@ -23,15 +23,17 @@ import org.libreblock.util.logging.LogMessageType
 class MoveVehicleC2SP(
     val position: Vec3d,
     val rotation: EntityRotation,
+    val onGround: Boolean,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeVec3d(position)
         buffer.writeFloat(rotation.yaw)
         buffer.writeFloat(rotation.pitch)
+        buffer.writeBoolean(onGround)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Move vehicle (position=$position, rotation=$rotation)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Move vehicle (position=$position, rotation=$rotation, onGround=$onGround)" }
     }
 }

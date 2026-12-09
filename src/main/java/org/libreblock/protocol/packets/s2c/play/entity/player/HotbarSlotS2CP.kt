@@ -21,7 +21,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class HotbarSlotS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val slot: Int = buffer.readUnsignedByte()
+    val slot: Int = buffer.readVarInt()
 
     override fun check(session: PlaySession) {
         check(slot in 0..PlayerInventory.HOTBAR_SLOTS)

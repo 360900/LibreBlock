@@ -31,12 +31,13 @@ class SettingsC2SP(
     val mainArm: Arms,
     val disableTextFiltering: Boolean,
     val allowListing: Boolean,
+    val particleStatus: ParticleStatuses = ParticleStatuses.ALL,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeString(locale) // locale
         buffer.writeByte(viewDistance) // render Distance
-        buffer.writeByte(chatMode.ordinal) // chat settings
+        buffer.writeVarInt(chatMode.ordinal) // chat settings
         buffer.writeBoolean(chatColors) // chat colors
         var skinParts = 0
         for (skinPart in this.skinParts) {
@@ -46,10 +47,23 @@ class SettingsC2SP(
         buffer.writeVarInt(mainArm.ordinal)
         buffer.writeBoolean(disableTextFiltering)
         buffer.writeBoolean(allowListing)
+        buffer.writeVarInt(particleStatus.ordinal)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Settings (locale=$locale, viewDistance=$viewDistance, chatMode=$chatMode, chatColors=$chatColors, skinParts=${skinParts.contentToString()}, mainHand=$mainArm, disableTextFiltering=$disableTextFiltering, allowListing=$allowListing)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Settings (locale=$locale, viewDistance=$viewDistance, chatMode=$chatMode, chatColors=$chatColors, skinParts=${skinParts.contentToString()}, mainHand=$mainArm, disableTextFiltering=$disableTextFiltering, allowListing=$allowListing, particleStatus=$particleStatus)" }
+    }
+
+    enum class ParticleStatuses {
+        ALL,
+        DECREASED,
+        MINIMAL,
+        ;
+
+        companion object : ValuesEnum<ParticleStatuses> {
+            override val VALUES: Array<ParticleStatuses> = values()
+            override val NAME_MAP: Map<String, ParticleStatuses> = EnumUtil.getEnumValues(VALUES)
+        }
     }
 
     enum class ChatModes {

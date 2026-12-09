@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2025 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.packets.c2s.play.entity.interact
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -25,7 +26,7 @@ class EntityEmptyInteractC2SP(
     entityId: Int,
     val hand: Hands,
     override val sneaking: Boolean,
-) : EntityInteractC2SP(entityId, EntityInteractionActions.EMPTY) {
+) : EntityInteractC2SP(entityId) {
 
     constructor(session: PlaySession, entity: Entity, hand: Hands, sneaking: Boolean) : this(session.world.entities.getId(entity)!!, hand, sneaking)
 
@@ -33,6 +34,7 @@ class EntityEmptyInteractC2SP(
         super.write(buffer)
 
         buffer.writeVarInt(hand.ordinal)
+        buffer.writeLpVec3(Vec3d.EMPTY)
         buffer.writeBoolean(sneaking)
     }
 

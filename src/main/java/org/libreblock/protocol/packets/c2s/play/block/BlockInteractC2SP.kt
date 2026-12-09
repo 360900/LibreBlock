@@ -32,6 +32,7 @@ data class BlockInteractC2SP(
     val hand: Hands,
     val insideBlock: Boolean,
     val sequence: Int = 1,
+    val worldBorderHit: Boolean = false,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
@@ -44,10 +45,11 @@ data class BlockInteractC2SP(
         buffer.writeVec3f(Vec3f(cursorPosition!!))
 
         buffer.writeBoolean(insideBlock)
+        buffer.writeBoolean(worldBorderHit)
         buffer.writeVarInt(sequence)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Block interact (position=$position, direction=$direction, cursor=$cursorPosition, hand=$hand, insideBlock=$insideBlock, sequence=$sequence)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Block interact (position=$position, direction=$direction, cursor=$cursorPosition, hand=$hand, insideBlock=$insideBlock, worldBorderHit=$worldBorderHit, sequence=$sequence)" }
     }
 }

@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,29 +11,28 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.protocol.packets.c2s.play.entity.interact
+package org.libreblock.protocol.packets.c2s.play.block
 
-import org.libreblock.data.entities.entities.Entity
-import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class EntityAttackC2SP(
-    entityId: Int,
-    override val sneaking: Boolean,
-) : EntityInteractC2SP(entityId, EntityInteractionActions.ATTACK) {
-
-    constructor(session: PlaySession, entity: Entity, sneaking: Boolean) : this(session.world.entities.getId(entity)!!, sneaking)
+class SetTestBlockC2SP(
+    val position: BlockPosition,
+    val mode: Int,
+    val message: String,
+) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        super.write(buffer)
-
-        buffer.writeBoolean(this.sneaking)
+        buffer.writeBlockPosition(position)
+        buffer.writeVarInt(mode)
+        buffer.writeString(message)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Entity attack (entityId=$entityId, sneaking=$sneaking)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Set test block (position=$position, mode=$mode, message=$message)" }
     }
 }

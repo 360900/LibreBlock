@@ -52,6 +52,7 @@ class PlayerActionC2SP(
          */
         RELEASE_ITEM,
         SWAP_ITEMS_IN_HAND,
+        STAB,
         ;
 
         companion object : ValuesEnum<Actions> {

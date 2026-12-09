@@ -117,7 +117,7 @@ class UseHandler(
 
 
     fun sendItemUse(hand: Hands, stack: ItemStack) {
-        session.connection.send(UseItemC2SP(hand, interactions.session.sequence.getAndIncrement()))
+        session.connection.send(UseItemC2SP(hand, interactions.session.sequence.getAndIncrement(), session.player.physics.rotation.yaw, session.player.physics.rotation.pitch))
     }
 
     private companion object {

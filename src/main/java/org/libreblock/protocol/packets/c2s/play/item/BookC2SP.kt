@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2023 Moritz Zwerger
+ * Copyright (C) 2020-2025 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,7 +13,6 @@
 
 package org.libreblock.protocol.packets.c2s.play.item
 
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,24 +20,21 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class BookC2SP(
-    val hand: Hands,
+    val slot: Int,
     val pages: Array<String>,
     val title: String?,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeVarInt(hand.ordinal)
+        buffer.writeVarInt(slot)
         buffer.writeVarInt(pages.size)
         for (page in pages) {
             buffer.writeString(page)
         }
-        buffer.writeBoolean(title != null)
-        if (title != null) {
-            buffer.writeString(title)
-        }
+        buffer.writeOptional(title) { buffer.writeString(it) }
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Book (hand=$hand, pages=$pages, title=$title)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Book (slot=$slot, pages=$pages, title=$title)" }
     }
 }

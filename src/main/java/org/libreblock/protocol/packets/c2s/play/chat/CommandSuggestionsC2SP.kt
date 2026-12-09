@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2023 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -10,9 +10,9 @@
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
+
 package org.libreblock.protocol.packets.c2s.play.chat
 
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
@@ -20,23 +20,16 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CommandSuggestionsC2SP(
+    val transactionId: Int,
     val text: String,
-    val assumeCommand: Boolean,
-    val position: BlockPosition? = null,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
+        buffer.writeVarInt(transactionId)
         buffer.writeString(text)
-        buffer.writeBoolean(assumeCommand)
-        position?.let {
-            buffer.writeBoolean(true)
-            buffer.writeBlockPosition(position)
-        } ?: let {
-            buffer.writeBoolean(false)
-        }
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Chat suggestions (text=\"$text\", assumeCommand=$assumeCommand, position=$position)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Chat suggestions (transactionId=$transactionId, text=\"$text\")" }
     }
 }

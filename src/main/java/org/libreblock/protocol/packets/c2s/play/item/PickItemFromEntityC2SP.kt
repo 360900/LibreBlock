@@ -10,27 +10,26 @@
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
-package org.libreblock.protocol.packets.c2s.play.entity.player
 
-import org.libreblock.data.entities.entities.player.Hands
+package org.libreblock.protocol.packets.c2s.play.item
+
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class SwingArmC2SP(
-    val arm: Hands,
+class PickItemFromEntityC2SP(
+    val entityId: Int,
+    val includeData: Boolean,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeVarInt(arm.ordinal)
+        buffer.writeVarInt(entityId)
+        buffer.writeBoolean(includeData)
     }
 
     override fun log(reducedLog: Boolean) {
-        if (reducedLog) {
-            return
-        }
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Swing arm (arm=$arm)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Pick item from entity (entityId=$entityId, includeData=$includeData)" }
     }
 }

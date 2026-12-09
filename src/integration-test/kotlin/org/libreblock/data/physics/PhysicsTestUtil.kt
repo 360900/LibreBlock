@@ -31,6 +31,7 @@ import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
 import org.libreblock.data.registries.effects.movement.MovementEffect
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks
@@ -62,7 +63,7 @@ object PhysicsTestUtil {
     }
 
     fun LocalPlayerEntity.addModifier(type: AttributeType, amount: Double, amplifier: Int, operation: AttributeOperations = AttributeOperations.MULTIPLY_TOTAL) {
-        this.attributes.add(type, AttributeModifier(null, UUID.randomUUID(), amount * (amplifier + 1), operation))
+        this.attributes.add(type, AttributeModifier(null, ResourceLocation("libreblock", "test/${UUID.randomUUID()}"), amount * (amplifier + 1), operation))
     }
 
     fun LocalPlayerEntity.applySpeed(level: Int, duration: Ticks = 10000.ticks) {

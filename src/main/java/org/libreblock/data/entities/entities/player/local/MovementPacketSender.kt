@@ -19,6 +19,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
+import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.GroundChangeC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
@@ -36,7 +37,7 @@ class MovementPacketSender(
 
     var flying = false
     private var sprinting = false
-    private var sneaking = false
+    private var inputFlags = 0
 
     private var position = Vec3d.EMPTY
     private var rotation = EntityRotation.EMPTY
@@ -54,12 +55,13 @@ class MovementPacketSender(
         this.sprinting = sprinting
     }
 
-    private fun sendSneaking(sneaking: Boolean) {
-        if (this.sneaking == sneaking) {
+    private fun sendInput() {
+        val flags = VehicleInputC2SP.flagsOf(player.input)
+        if (flags == inputFlags) {
             return
         }
-        session.connection.send(EntityActionC2SP(player.id, if(sneaking) EntityActionC2SP.EntityActions.START_SNEAKING else EntityActionC2SP.EntityActions.STOP_SNEAKING))
-        this.sneaking = sneaking
+        inputFlags = flags
+        session.connection.send(VehicleInputC2SP(flags))
     }
 
 
@@ -104,7 +106,6 @@ class MovementPacketSender(
 
     private fun sendAll() {
         sendSprinting(player.isSprinting)
-        sendSneaking(player.isSneaking)
 
         if (session.camera.entity == session.player) {
             sendMovement(player.physics.position, player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision)
@@ -113,11 +114,10 @@ class MovementPacketSender(
 
     private fun sendVehicle(vehicle: Entity) {
         session.connection.send(RotationC2SP(player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision))
-        session.connection.send(VehicleInputC2SP(physics.input.sideways, physics.input.forwards, player.input.jump, player.input.sneak))
         if (vehicle == player || !vehicle.clientControlled) {
             return
         }
-        session.connection.send(MoveVehicleC2SP(vehicle.physics.position, vehicle.physics.rotation))
+        session.connection.send(MoveVehicleC2SP(vehicle.physics.position, vehicle.physics.rotation, vehicle.physics.onGround))
         sendSprinting(player.isSprinting)
     }
 
@@ -126,12 +126,14 @@ class MovementPacketSender(
     }
 
     override fun tick() {
+        sendInput()
         val vehicle = player.attachment.getRootVehicle()
         if (vehicle != null) {
             sendVehicle(vehicle)
         } else {
             sendAll()
         }
+        session.connection.send(ClientTickEndC2SP())
     }
 
     companion object {

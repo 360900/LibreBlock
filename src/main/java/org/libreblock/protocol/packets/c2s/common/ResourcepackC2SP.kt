@@ -20,18 +20,17 @@ import org.libreblock.util.logging.LogMessageType
 import java.util.*
 
 class ResourcepackC2SP(
-    val uuid: UUID?,
-    val hash: String,
+    val uuid: UUID,
     val status: ResourcePackStates,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeUUID(uuid!!)
+        buffer.writeUUID(uuid)
         buffer.writeVarInt(status.ordinal)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Resourcepack (hash=$hash, status=$status)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Resourcepack (uuid=$uuid, status=$status)" }
     }
 
     enum class ResourcePackStates {

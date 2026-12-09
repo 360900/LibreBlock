@@ -31,7 +31,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacke
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.test.IT
 import org.testng.SkipException
 import org.testng.annotations.Test
@@ -50,7 +50,7 @@ class BlockPlaceIT {
         use.unsafeRelease()
 
         session.assertPacket(BlockInteractC2SP(BlockPosition.EMPTY, Directions.UP, Vec3d.EMPTY, ItemStack(item, 2), Hands.MAIN, false, 1))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         // TODO: check placed fire?
         session.assertNoPacket()
 

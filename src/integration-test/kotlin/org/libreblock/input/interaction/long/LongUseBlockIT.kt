@@ -32,7 +32,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacke
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.todo
 import org.testng.Assert.assertEquals
@@ -99,9 +99,9 @@ class LongUseBlockIT {
 
         // every 5 ticks
         session.assertPacket(BlockInteractC2SP::class.java)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertPacket(BlockInteractC2SP::class.java)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 }

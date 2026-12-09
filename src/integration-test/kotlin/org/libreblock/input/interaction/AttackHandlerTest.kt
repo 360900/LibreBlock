@@ -29,8 +29,8 @@ import org.libreblock.input.interaction.InteractionTestUtil.lookAtPlayer
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
-import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityAttackC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.testng.annotations.Test
 
 @Test(groups = ["interaction"])
@@ -43,7 +43,7 @@ class AttackHandlerTest {
 
         session.camera.interactions.tryAttack(true)
 
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
         session.camera.interactions.tryAttack(false)
         session.assertNoPacket()
@@ -57,8 +57,8 @@ class AttackHandlerTest {
 
         attack.tryAttack()
 
-        session.assertPacket(EntityAttackC2SP(10, false))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -70,8 +70,8 @@ class AttackHandlerTest {
 
         attack.tryAttack()
 
-        session.assertPacket(EntityAttackC2SP(10, false))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -82,7 +82,7 @@ class AttackHandlerTest {
         session.lookAtPig(3.0)
 
         attack.tryAttack()
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -93,11 +93,11 @@ class AttackHandlerTest {
         session.lookAtPig()
 
         attack.tryAttack()
-        session.assertPacket(EntityAttackC2SP(10, false))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))
+        session.assertPacket(PunchC2SP())
         attack.tryAttack()
-        session.assertPacket(EntityAttackC2SP(10, false))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))
+        session.assertPacket(PunchC2SP())
 
         session.assertNoPacket()
     }
@@ -107,12 +107,12 @@ class AttackHandlerTest {
         val player = createPlayer(session)
 
         session.camera.interactions.tryAttack(true)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
         session.camera.interactions.tryAttack(false)
         session.assertNoPacket()
         session.camera.interactions.tryAttack(true)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket() // on cooldown
         session.camera.interactions.tryAttack(false)
     }
@@ -123,7 +123,7 @@ class AttackHandlerTest {
 
 
         session.camera.interactions.tryAttack(true)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
         session.camera.interactions.tryAttack(false)
         session.assertNoPacket()
@@ -132,8 +132,8 @@ class AttackHandlerTest {
         session.camera.interactions.attack.tick(5)
         session.camera.interactions.attack.tryAttack()
 
-        session.assertPacket(EntityAttackC2SP(10, false))  // TODO
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))  // TODO
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -145,7 +145,7 @@ class AttackHandlerTest {
         session.lookAt(session.registries.entityType[ItemEntity.identifier]!!)
 
         attack.tryAttack()
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -157,8 +157,8 @@ class AttackHandlerTest {
         session.lookAt(session.registries.entityType[PrimedTNT.identifier]!!)
 
         attack.tryAttack()
-        session.assertPacket(EntityAttackC2SP(10, false))  // TODO
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))  // TODO
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket() // TODO
     }
 
@@ -170,8 +170,8 @@ class AttackHandlerTest {
         session.lookAt(session.registries.entityType[ArmorStand.identifier]!!)
 
         attack.tryAttack()
-        session.assertPacket(EntityAttackC2SP(10, false))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
     }
 
@@ -186,7 +186,7 @@ class AttackHandlerTest {
         }
 
         session.camera.interactions.tryAttack(true)
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(PunchC2SP())
         session.assertNoPacket()
         session.camera.interactions.tryAttack(false)
     }
@@ -199,8 +199,8 @@ class AttackHandlerTest {
         session.lookAtPlayer()
 
         attack.tryAttack()
-        session.assertPacket(EntityAttackC2SP(10, false))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))
+        session.assertPacket(PunchC2SP())
 
         session.assertNoPacket()
     }
@@ -214,8 +214,8 @@ class AttackHandlerTest {
         remote.data[Entity.FLAGS_DATA] = 0x20
 
         attack.tryAttack()
-        session.assertPacket(EntityAttackC2SP(10, false))
-        session.assertPacket(SwingArmC2SP(Hands.MAIN))
+        session.assertPacket(AttackC2SP(10))
+        session.assertPacket(PunchC2SP())
 
         session.assertNoPacket()
     }

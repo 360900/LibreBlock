@@ -33,6 +33,7 @@ import org.libreblock.modding.event.events.chat.ChatMessageSendEvent
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.play.chat.ChatCommandSignedC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.SignedChatMessageC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
@@ -76,7 +77,7 @@ class SessionUtil(
         try {
             val key = keyManagement.key
             if (key == null) {
-                session.connection.send(SignedChatMessageC2SP(message.encodeNetwork(), time = Instant.now(), salt = 0, signature = null, false, Acknowledgement.EMPTY))
+                session.connection.send(SignedChatMessageC2SP(message.encodeNetwork(), time = Instant.now(), salt = 0, signature = null, acknowledgement = Acknowledgement.EMPTY))
                 return
             }
             sendSignedMessage(key, trimmed)
@@ -99,7 +100,7 @@ class SessionUtil(
             null
         }
 
-        session.connection.send(SignedChatMessageC2SP(message.encodeNetwork(), time = time, salt = salt, signature = signature, false, acknowledgement))
+        session.connection.send(SignedChatMessageC2SP(message.encodeNetwork(), time = time, salt = salt, signature = signature, acknowledgement = acknowledgement))
     }
 
     fun sendCommand(command: String, stack: CommandStack) {
@@ -110,7 +111,7 @@ class SessionUtil(
         ChatUtil.validateChatMessage(session, trimmed)
         val time = Instant.now()
         if (stack.size == 0) {
-            session.connection.send(CommandC2SP(trimmed, time, 0L, emptyMap(), false, Acknowledgement.EMPTY)) // TODO: remove
+            session.connection.send(CommandC2SP(trimmed)) // TODO: remove
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Command $trimmed failed to parse!" }
             throw IllegalArgumentException("Empty command stack! Did the command fail to parse?")
         }
@@ -128,7 +129,11 @@ class SessionUtil(
                 signature = stack.sign(signer, privateKey.private, salt, time)
             }
 
-            session.connection.send(CommandC2SP(trimmed, time, salt, signature, false, acknowledgement))
+            if (signature.isEmpty()) {
+                session.connection.send(CommandC2SP(trimmed))
+            } else {
+                session.connection.send(ChatCommandSignedC2SP(trimmed, time, salt, signature, acknowledgement))
+            }
         } finally {
             keyManagement.release()
         }

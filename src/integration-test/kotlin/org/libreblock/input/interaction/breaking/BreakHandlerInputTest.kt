@@ -22,7 +22,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacke
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.SwingArmC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.testng.annotations.Test
 
 @Test(groups = ["input"])
@@ -51,7 +51,7 @@ class BreakHandlerInputTest {
 
         handler.unsafePress()
         session.assertPacket(PlayerActionC2SP::class.java)
-        session.assertPacket(SwingArmC2SP::class.java)
+        session.assertPacket(PunchC2SP::class.java)
 
         handler.unsafeRelease()
         session.assertPacket(PlayerActionC2SP::class.java)
@@ -69,15 +69,15 @@ class BreakHandlerInputTest {
 
         handler.unsafePress()
         session.assertPacket(PlayerActionC2SP::class.java)
-        session.assertPacket(SwingArmC2SP::class.java)
+        session.assertPacket(PunchC2SP::class.java)
         session.assertNoPacket()
 
         handler.tick(1)
-        session.assertPacket(SwingArmC2SP::class.java)
+        session.assertPacket(PunchC2SP::class.java)
         session.assertNoPacket()
 
         handler.tick(1)
-        session.assertPacket(SwingArmC2SP::class.java)
+        session.assertPacket(PunchC2SP::class.java)
         session.assertNoPacket()
 
         handler.unsafeRelease()

@@ -26,8 +26,8 @@ class InitializeWorldBorderS2CP(buffer: PlayInByteBuffer) : WorldBorderS2CP {
     val newRadius = buffer.readDouble() / 2.0
     val duration = buffer.readVarLong().milliseconds // TODO: verify unit
     val portalBound = buffer.readVarInt()
-    val warningTime = buffer.readVarInt()
     val warningBlocks = buffer.readVarInt()
+    val warningTime = buffer.readVarInt()
 
     override fun handle(session: PlaySession) {
         session.world.border.center = center
