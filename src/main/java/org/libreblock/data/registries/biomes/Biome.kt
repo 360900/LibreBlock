@@ -44,10 +44,12 @@ data class Biome(
 
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): Biome {
             val effects = data["effects"].toJsonObject() // nbt data
-            val skyColor = (data["sky_color"] ?: effects?.get("sky_color"))?.jsonTint()
-            val fogColor = (data["fog_color"] ?: effects?.get("fog_color"))?.jsonTint()
+            val attributes = data["attributes"].toJsonObject()
+            fun attribute(name: String) = attributes?.get("minecraft:visual/$name")
+            val skyColor = (data["sky_color"] ?: effects?.get("sky_color") ?: attribute("sky_color"))?.jsonTint()
+            val fogColor = (data["fog_color"] ?: effects?.get("fog_color") ?: attribute("fog_color"))?.jsonTint()
             val waterColor = (data["water_color"] ?: effects?.get("water_color"))?.jsonTint()
-            val waterFogColor = (data["water_fog_color"] ?: effects?.get("water_fog_color"))?.jsonTint()
+            val waterFogColor = (data["water_fog_color"] ?: effects?.get("water_fog_color") ?: attribute("water_fog_color"))?.jsonTint()
 
             return Biome(
                 identifier = identifier,
