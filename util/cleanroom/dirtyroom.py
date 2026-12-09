@@ -176,7 +176,7 @@ def finish(role: str, name: str, command: list, environment: dict):
     log = DIRTY / "logs" / f"{role}-{name}.log"
     with open(log, "w") as output:
         code = subprocess.run(command, cwd=DIRTY, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT).returncode
-    if limit := re.search(r"hit your [^\n]*limit[^\n]*", log.read_text(errors="replace")):  # nothing was done: callers wait and retry
+    if limit := re.search(r"(?:hit|reached) your [^\n]*limit[^\n]*", log.read_text(errors="replace")):  # nothing was done: callers wait and retry
         print(limit.group(0), file=sys.stderr)
         sys.exit(EX_TEMPFAIL)
     for path in sorted((DIRTY / "drafts").rglob("*.md")):
