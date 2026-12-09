@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.sound
 
+import de.bixilon.kutil.json.JsonUtil.asJsonList
 import de.bixilon.kutil.json.JsonUtil.asJsonObject
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -34,15 +35,17 @@ class SoundManager(
 
 
     fun load() {
-        val soundsIndex = environment.assets.getOrNull(SOUNDS_INDEX_FILE)?.readJsonObject()
-        if (soundsIndex == null) {
+        val indexes = environment.assets.getAllOrNull(SOUNDS_INDEX_FILE)?.map { it.readJsonObject() }
+        if (indexes == null) {
             Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not find $SOUNDS_INDEX_FILE. Can not load audio files!" }
             return
         }
 
-        for ((name, data) in soundsIndex) {
+        val merged = merge(indexes)
+
+        for ((name, data) in merged) {
             val identifier = name.toResourceLocation()
-            sounds[identifier] = SoundType(identifier, data.asJsonObject())
+            sounds[identifier] = SoundType(identifier, data)
         }
     }
 
@@ -73,5 +76,25 @@ class SoundManager(
 
     companion object {
         private val SOUNDS_INDEX_FILE = minecraft("sounds.json")
+
+        internal fun merge(indexes: List<Map<String, Any>>): Map<String, Map<String, Any>> {
+            val merged = mutableMapOf<String, MutableMap<String, Any>>()
+            for (index in indexes.asReversed()) {
+                for ((name, data) in index) {
+                    val event = data.asJsonObject().toMutableMap()
+                    val previous = merged[name]
+                    when {
+                        previous == null -> merged[name] = event
+                        event["replace"] == true -> merged[name] = event
+                        else -> {
+                            val sounds = previous["sounds"]?.asJsonList().orEmpty() + event["sounds"]?.asJsonList().orEmpty()
+                            previous.putAll(event)
+                            previous["sounds"] = sounds
+                        }
+                    }
+                }
+            }
+            return merged
+        }
     }
 }

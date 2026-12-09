@@ -15,3 +15,14 @@ The script asks you for a version of minecraft, you enter it (can be a snapshot)
 
 Adds a release to the `assets_properties.json` resource: `python3 util/assets_properties_generator.py <version>`.
 It reads the hashes from Mojang's version manifest and runs the `assetsProperties` Gradle task to compute the jar assets hash.
+
+## Sounds
+
+Builds the default sounds resource pack from the repositories at the commits pinned in `util/sounds/mapping.json`: `python3 util/sounds/generate_sounds.py [<mineclonia> <VoxeLibre>] [--output <zip>]`.
+
+Without paths it shallow-fetches the pinned commits into `$XDG_CACHE_HOME/libreblock/sounds` (default `~/.cache/libreblock/sounds`). Existing checkouts can be passed instead. The zip contains the `sounds.json` overlay, the `.ogg` files, `SOUNDS.md` and the license texts; it is deterministic, with sorted entries and fixed timestamps and permissions. The default output is `build/sounds/libreblock-sounds-1.zip`; the command prints its size and sha256.
+
+The same run regenerates `SOUNDS.md`. Test with `python3 util/sounds/test_generate.py`.
+
+To publish, create the GitHub release `sounds-1` and upload the zip as `libreblock-sounds-1.zip`, then update `URL`, `SIZE` and `SHA256` in `src/main/java/org/libreblock/assets/sounds/DefaultSounds.kt`.
+

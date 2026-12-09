@@ -12,3 +12,4 @@
 - [yarn](https://github.com/fabricmc/yarn) For providing better mappings than mojang thus letting me easier reverse the protocol
 - `#mcdevs` for being available when I needed help
 - [Pixel Perfection Legacy](https://modrinth.com/resourcepack/pixel-perfection-legacy) by NovaWostra, based on [Pixel Perfection](https://www.planetminecraft.com/texture_pack/131pixel-perfection/) by XSSheep, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Downloaded unmodified as the default resource pack.
+- Default sounds from [Mineclonia](https://codeberg.org/mineclonia/mineclonia) and [VoxeLibre](https://git.minetest.land/VoxeLibre/VoxeLibre). See [SOUNDS.md](SOUNDS.md) for every file, author and license.

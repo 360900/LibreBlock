@@ -32,10 +32,10 @@ class AssetsLoaderTest {
         return ResourcePack(ResourcePackType.DIRECTORY, directory.toString())
     }
 
-    private fun read(packs: List<ResourcePack>, vanilla: ResourcePack): String {
+    private fun read(managers: List<AssetsManager>, vanilla: ResourcePack): String {
         val manager = PriorityAssetsManager()
-        for (pack in packs) {
-            manager += pack.type.creator(pack)
+        for (pack in managers) {
+            manager += pack
         }
         manager += vanilla.type.creator(vanilla)
         manager.load()
@@ -50,10 +50,27 @@ class AssetsLoaderTest {
             val default = createPack(root, "default")
             val vanilla = createPack(root, "vanilla")
 
-            assertEquals(listOf(user, default), orderedResourcePacks(listOf(user), default))
-            assertEquals("user", read(orderedResourcePacks(listOf(user), default), vanilla))
-            assertEquals("default", read(orderedResourcePacks(emptyList(), default), vanilla))
-            assertEquals("vanilla", read(orderedResourcePacks(emptyList(), null), vanilla))
+            assertEquals("user", read(orderedResourcePacks(listOf(user), default, null), vanilla))
+            assertEquals("default", read(orderedResourcePacks(emptyList(), default, null), vanilla))
+            assertEquals("vanilla", read(orderedResourcePacks(emptyList(), null, null), vanilla))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `sounds are below user and default packs and above vanilla`() {
+        val root = Files.createTempDirectory("libreblock-sounds-order")
+        try {
+            val user = createPack(root, "user")
+            val default = createPack(root, "default")
+            val sounds = createPack(root, "sounds")
+            val vanilla = createPack(root, "vanilla")
+            val soundsManager = sounds.type.creator(sounds)
+
+            assertEquals("user", read(orderedResourcePacks(listOf(user), default, soundsManager), vanilla))
+            assertEquals("default", read(orderedResourcePacks(emptyList(), default, soundsManager), vanilla))
+            assertEquals("sounds", read(orderedResourcePacks(emptyList(), null, soundsManager), vanilla))
         } finally {
             root.toFile().deleteRecursively()
         }

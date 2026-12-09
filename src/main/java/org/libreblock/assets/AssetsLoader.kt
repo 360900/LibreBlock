@@ -22,13 +22,14 @@ import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperty
 import org.libreblock.assets.resource.DefaultResourcePack
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.assets.sounds.DefaultSounds
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePack
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
 import org.libreblock.protocol.versions.Version
 
-internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: ResourcePack?): List<ResourcePack> {
-    return packs.reversed() + listOfNotNull(defaultPack)
+internal fun orderedResourcePacks(packs: List<ResourcePack>, defaultPack: ResourcePack?, defaultSounds: AssetsManager?): List<AssetsManager> {
+    return packs.reversed().map { it.type.creator(it) } + listOfNotNull(defaultPack?.let { it.type.creator(it) }, defaultSounds)
 }
 
 object AssetsLoader {
@@ -48,8 +49,9 @@ object AssetsLoader {
         } else {
             null
         }
-        for (pack in orderedResourcePacks(profile.assets.resourcePacks, defaultPack)) {
-            this += pack.type.creator.invoke(pack)
+        val defaultSounds = if (profile.assets.defaultSounds) DefaultSounds.pack() else null
+        for (pack in orderedResourcePacks(profile.assets.resourcePacks, defaultPack, defaultSounds)) {
+            this += pack
         }
     }
 
