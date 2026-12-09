@@ -13,7 +13,6 @@
 package org.libreblock.protocol.packets.s2c.play
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.data.types.GlobalPositionEntityDataType
@@ -35,10 +34,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         private set
     var world: ResourceLocation? = null
         private set
-    var dimension: DimensionProperties? = null
-        private set
-    var dimensionName: ResourceLocation? = null
-        private set
+    val dimension: DimensionProperties
     var difficulty: Difficulties = Difficulties.NORMAL
         private set
     var viewDistance = 0
@@ -51,11 +47,15 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         private set
     var simulationDistance: Int = -1
         private set
-    var registries: JsonObject? = null
-        private set
     var lastDeathPosition: GlobalPosition? = null
         private set
     var portalCooldown = 0
+        private set
+    var seaLevel = 0
+        private set
+    var onlineMode = false
+        private set
+    var enforcesSecureChat = false
         private set
 
     init {
@@ -70,15 +70,18 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         reducedDebugScreen = buffer.readBoolean()
         respawnScreen = buffer.readBoolean()
         buffer.readBoolean() // limited crafting
-        dimensionName = buffer.readResourceLocation()
+        dimension = buffer.readRegistryItem(buffer.session.registries.dimension).properties
         world = buffer.readResourceLocation()
         hashedSeed = buffer.readLong()
-        gamemode = Gamemodes[buffer.readUnsignedByte()]
-        buffer.readByte() // previous gamemode
+        gamemode = Gamemodes[buffer.readVarInt()]
+        buffer.readVarInt() // previous gamemode
         buffer.readBoolean() // isDebug
         buffer.readBoolean() // isFlat
         lastDeathPosition = buffer.readOptional { GlobalPositionEntityDataType.read(buffer) }
         portalCooldown = buffer.readVarInt()
+        seaLevel = buffer.readVarInt()
+        onlineMode = buffer.readBoolean()
+        enforcesSecureChat = buffer.readBoolean()
     }
 
     override fun handle(session: PlaySession) {
@@ -94,8 +97,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
         session.world.hardcore = isHardcore
 
-        registries?.let { session.registries.updateNbt(session.version, it) }
-        session.world.dimension = dimension ?: session.registries.dimension[dimensionName]?.properties ?: throw NullPointerException("Can not find dimension: $dimensionName")
+        session.world.dimension = dimension
         session.world.name = world
 
 

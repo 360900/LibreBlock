@@ -44,17 +44,20 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         private set
     var portalCooldown = 0
         private set
+    var seaLevel = 0
+        private set
 
     init {
-        dimension = buffer.readLegacyRegistryItem(buffer.session.registries.dimension)!!.properties
+        dimension = buffer.readRegistryItem(buffer.session.registries.dimension).properties
         world = buffer.readResourceLocation()
         hashedSeed = buffer.readLong()
-        gamemode = Gamemodes[buffer.readUnsignedByte()]
-        buffer.readByte() // previous game mode
+        gamemode = Gamemodes[buffer.readVarInt()]
+        buffer.readVarInt() // previous game mode
         buffer.readBoolean() // debug
         buffer.readBoolean() // flat
         lastDeathPosition = buffer.readOptional { GlobalPositionEntityDataType.read(buffer) }
         portalCooldown = buffer.readVarInt()
+        seaLevel = buffer.readVarInt()
         keepFlags = buffer.readByte()
     }
 
