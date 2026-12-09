@@ -15,8 +15,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.eros.Eros
-import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -28,6 +26,7 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugMenu
+import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
 
 class OptionsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val renderingProfile = guiRenderer.context.profile
@@ -51,7 +50,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH)
             ButtonElement(guiRenderer, "menu.options.chat".i18n()) { guiRenderer.gui.push(ChatSettingsMenu) },
         )
         add(
-            ButtonElement(guiRenderer, "menu.options.resource_packs".i18n()) { JavaFXUtil.runLater { Eros.setVisibility(true) } },
+            ButtonElement(guiRenderer, "menu.options.resource_packs".i18n()) { ModsPacksScreen.open(guiRenderer, ModsPacksScreen.Section.PACKS) },
             ButtonElement(guiRenderer, "menu.pause.options.debug".i18n()) { guiRenderer.gui.push(DebugMenu) },
         )
 

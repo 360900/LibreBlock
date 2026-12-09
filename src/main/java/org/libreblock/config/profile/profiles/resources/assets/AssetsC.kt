@@ -29,7 +29,7 @@ class AssetsC(profile: ResourcesProfile) {
     var defaultSounds by BooleanDelegate(profile, true)
     val indexAssetsTypes: MutableSet<IndexAssetsType> by SetDelegate(profile, mutableSetOf(*IndexAssetsType.VALUES))
 
-    val resourcePacks: List<ResourcePack> by ListDelegate(profile, mutableListOf())
+    val resourcePacks: MutableList<ResourcePack> by ListDelegate(profile, mutableListOf())
 
     val packFormat by IntDelegate(profile, -1, arrayOf(-1..-1, 0..LATEST))
 }

@@ -218,6 +218,18 @@ libreblock:menu.quit=Quit Game
 libreblock:menu.no_account=Not signed in
 libreblock:menu.version=LibreBlock %1$s
 
+### Mods & Packs
+
+libreblock:mods_packs.tab.mods=Mods
+libreblock:mods_packs.tab.packs=Resource Packs
+libreblock:mods_packs.select=Select
+libreblock:mods_packs.unselect=Unselect
+libreblock:mods_packs.apply=Apply
+libreblock:mods_packs.default=Pixel Perfection Legacy
+libreblock:mods_packs.no_mods=No mods installed
+libreblock:mods_packs.restart.title=Restart required
+libreblock:mods_packs.restart.text=Resource pack changes are saved.\nRestart LibreBlock to apply them.
+
 ### Multiplayer
 
 libreblock:multiplayer.title=Play Multiplayer
@@ -240,6 +252,12 @@ libreblock:server_edit.version=Version: %1$s
 libreblock:server_profiles.default=Default
 libreblock:gui.cancel=Cancel
 libreblock:gui.done=Done
+libreblock:gui.up=Up
+libreblock:gui.down=Down
+libreblock:gui.ok=OK
+libreblock:pack.available.title=Available
+libreblock:pack.selected.title=Selected
+libreblock:pack.openFolder=Browse Pack Folder
 
 ### Pause
 
@@ -399,12 +417,14 @@ libreblock:mod.description=Description
 libreblock:mod.authors=Author(s)
 libreblock:mod.website=Website
 libreblock:mod.version=Version
+libreblock:mod.main=Main class
 
 libreblock:mod.source=Source
 libreblock:mod.phase=Loading phase
 
-libreblock:mod.depends=Depends
-libreblock:mod.provides=Provides
+libreblock:mod.load.phases=Load phases
+libreblock:mod.load.depends=Depends
+libreblock:mod.load.provides=Provides
 
 
 libreblock:updater.none.title=No updates available

@@ -15,6 +15,10 @@ package org.libreblock.util.system
 
 import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.awt.Desktop
 import java.awt.Taskbar
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -28,7 +32,22 @@ open class DesktopAPI : SystemAPI {
         setTaskbarIcon()
     }
 
-    override fun openFile(file: File) = Unit
+    override fun openFile(file: File) {
+        if (!file.exists()) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open file $file: File does not exist!" }
+            return
+        }
+        try {
+            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open file $file: Desktop is not supported!" }
+                return
+            }
+            Desktop.getDesktop().open(file)
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open file $file: $error" }
+        }
+    }
+
     override fun openURL(url: URL) = Unit
 
     override fun getClipboard(): String? {
