@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "pumpkin": {
+    "version": "0.2.2+26.3-26.60",
+    "protocol": 777,
+    "released": "2026-11-08",
+    "assets": {
+      "linux-x86_64": {
+        "name": "pumpkin-X64-Linux",
+        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-X64-Linux",
+        "size": 128961608,
+        "sha256": "3755df414cdece664223388a93421c5c674682f5b9264387416b8a9074cd8d59"
+      },
+      "linux-x86_64-v3": {
+        "name": "pumpkin-X64-v3-Linux",
+        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-X64-v3-Linux",
+        "size": 129688304,
+        "sha256": "b2d82f6b22014af45153a209a233b9cedf77cce905bdc042d72fe7f6decb1fe2"
+      },
+      "linux-aarch64": {
+        "name": "pumpkin-ARM64-Linux",
+        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-ARM64-Linux",
+        "size": 124906104,
+        "sha256": "9882aa350ee8674d12870ee7c9fa6eed387101c32c34a5f3071a9040b1c29fd3"
+      },
+      "windows-x86_64": {
+        "name": "pumpkin-X64-Windows.exe",
+        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-X64-Windows.exe",
+        "size": 111292216,
+        "sha256": "9a0370da82dd156b88421e74bc87deebdb13601a79b67ef3de0b64e2baae876d"
+      },
+      "windows-x86_64-v3": {
+        "name": "pumpkin-X64-v3-Windows.exe",
+        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-X64-v3-Windows.exe",
+        "size": 112567616,
+        "sha256": "d85fe9829bf6fa7d36c87f127eb3de4c7d936a715c5b016edc79af0a6f1361ae"
+      },
+      "windows-aarch64": {
+        "name": "pumpkin-ARM64-Windows.exe",
+        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-ARM64-Windows.exe",
+        "size": 94929216,
+        "sha256": "38748e5f211ef4a6e3191056b1c7b2663d549a978291b34708b49634f4990bf1"
+      },
+      "macos-aarch64": {
+        "name": "pumpkin-ARM64-macOS",
+        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-ARM64-macOS",
+        "size": 101392320,
+        "sha256": "b9fc3db0dfd41867c60abedc901539ec08da54454d2e8550fbd8e43a1c3447e1"
+      },
+      "android-aarch64": {
+        "name": "pumpkin-aarch64-android",
+        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-aarch64-android",
+        "size": 125817776,
+        "sha256": "77a0fc7f2ec01646b849524509043ba884a246a7687a838c78a7bfb40b171ab1"
+      }
+    }
+  },
+  "viaproxy": {
+    "version": "3.4.14",
+    "max_protocol": 777,
+    "released": "2026-09-27",
+    "assets": {
+      "universal": {
+        "name": "ViaProxy-3.4.14.jar",
+        "url": "https://github.com/ViaVersion/ViaProxy/releases/download/v3.4.14/ViaProxy-3.4.14.jar",
+        "size": 48835170,
+        "sha256": "2894bbfb2f4342f8fde887af6c689313efd5b0e46a8006775eea0e21e2948ab5"
+      },
+      "java8": {
+        "name": "ViaProxy-3.4.14+java8.jar",
+        "url": "https://github.com/ViaVersion/ViaProxy/releases/download/v3.4.14/ViaProxy-3.4.14%2Bjava8.jar",
+        "size": 50902974,
+        "sha256": "f17ba64735d2958b08577704a192e4f002e086bef67d3955a21a0a69d30b1dbf"
+      }
+    }
+  }
+}

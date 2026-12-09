@@ -20,6 +20,7 @@ object FileAssetsTypes {
     const val PIXLYZER = "pixlyzer"
     const val META = "meta"
     const val RESOURCE_PACK = "resource_packs"
+    const val RUNTIME = "runtimes"
 
     const val FAVICON = "favicon"
 }
