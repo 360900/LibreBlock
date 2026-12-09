@@ -62,7 +62,11 @@ open class TextBoxElement(
     private val borderElement = ColorElement(guiRenderer, Vec2f.EMPTY, BORDER_COLOR)
     private val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, BACKGROUND_COLOR)
     
-    val value: String get() = inputElement.value
+    var value: String
+        get() = inputElement.value
+        set(value) {
+            inputElement.value = value
+        }
     
     override val canFocus get() = true
 

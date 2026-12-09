@@ -17,6 +17,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountStates
+import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.registries.identified.ResourceLocation
 
 object AccountService {
@@ -35,6 +36,12 @@ object AccountService {
         if (select) {
             profile.selected = account
         }
+    }
+
+    fun addOffline(profile: AccountProfile, username: String, select: Boolean = true): OfflineAccount {
+        val account = OfflineAccount(username, profile.storage)
+        add(profile, account, select)
+        return account
     }
 
     fun remove(profile: AccountProfile, account: Account) {

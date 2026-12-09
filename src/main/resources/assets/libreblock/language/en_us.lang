@@ -2,6 +2,7 @@ libreblock:general.empty=
 libreblock:general.cancel=Cancel
 libreblock:general.confirm=Confirm
 libreblock:general.delete=Delete
+libreblock:general.done=Done
 libreblock:general.ignore=Ignore
 libreblock:general.exit=Exit
 libreblock:general.refresh=Refresh
@@ -93,9 +94,14 @@ libreblock:server_list.error.unknown_version=The server is using an version that
 
 
 
+libreblock:main.account.title=Accounts
 libreblock:main.account.list.info.button.check=Check
 libreblock:main.account.list.info.button.use=Use
 libreblock:main.account.list.info.button.add=Add account
+libreblock:main.account.button.add_offline=Add Offline Account
+libreblock:main.account.button.add_microsoft=Add Microsoft Account
+libreblock:main.account.button.remove=Remove
+libreblock:main.account.remove.title=Remove account?
 libreblock:main.account.no_account_selected=No account selected
 libreblock:main.account.type.microsoft=Microsoft
 libreblock:main.account.type.offline=Offline
@@ -135,8 +141,14 @@ libreblock:main.account.add.offline.cancel_button=Cancel
 libreblock:main.account.add.microsoft.please_wait.device_code=Obtaining device code...Please wait!
 
 libreblock:main.account.add.microsoft.title=Add microsoft account - LibreBlock
+libreblock:main.account.add.microsoft.screen_title=Add Microsoft Account
 libreblock:main.account.add.microsoft.header=Please use a web browser to open the page %1$s and enter the following code in order to proceed with the login
 libreblock:main.account.add.microsoft.cancel=Cancel
+libreblock:main.account.add.microsoft.status.obtaining=Obtaining device code...
+libreblock:main.account.add.microsoft.status.waiting=Waiting for you to sign in...
+libreblock:main.account.add.microsoft.status.logging_in=Signing in...
+libreblock:main.account.add.microsoft.status.success=Signed in
+libreblock:main.account.add.microsoft.status.error=Sign-in failed: %1$s
 
 libreblock:session.kick.title=Kicked from server
 libreblock:session.kick.header=You got kicked

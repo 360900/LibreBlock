@@ -13,19 +13,33 @@
 
 package org.libreblock.client.account
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.config.profile.profiles.account.AccountProfile
+import org.libreblock.config.profile.profiles.account.AccountProfileManager
+import org.libreblock.config.profile.storage.FileStorage
+import org.libreblock.config.profile.storage.StorageProfileManager.Companion.VERSION
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.accounts.AccountStates
 import org.libreblock.data.accounts.types.microsoft.MicrosoftAccount
+import org.libreblock.data.accounts.types.microsoft.MicrosoftTokens
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.util.account.minecraft.MinecraftTokens
+import org.libreblock.util.account.microsoft.AuthenticationResponse
+import org.libreblock.util.account.microsoft.code.MicrosoftDeviceCode
+import org.libreblock.util.json.Jackson
+import java.net.URL
+import java.nio.file.Files
 import java.util.*
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 
 class AccountServiceTest {
 
@@ -91,6 +105,117 @@ class AccountServiceTest {
         assertEquals(MicrosoftAccount.identifier, AccountTypes.MICROSOFT.identifier)
         assertEquals(OfflineAccount.identifier, AccountTypes.OFFLINE.identifier)
         assertEquals(listOf(AccountTypes.MICROSOFT, AccountTypes.OFFLINE), AccountTypes.ALL)
+    }
+
+    @Test
+    fun `add offline account`() {
+        val profile = AccountProfile()
+
+        val account = AccountService.addOffline(profile, "Test")
+
+        assertEquals(account, profile.entries["Test"])
+        assertEquals(account, profile.selected)
+    }
+
+    @Test
+    fun `save and load account round trip`() {
+        val directory = Files.createTempDirectory("libreblock-accounts").toFile()
+        try {
+            val storage = FileStorage("test", AccountProfileManager, directory.resolve("test.json"))
+            val profile = AccountProfile(storage)
+            storage.profile = profile
+            val account = AccountService.addOffline(profile, "Test")
+
+            val tree = Jackson.MAPPER.valueToTree<ObjectNode>(profile)
+            tree.put(VERSION, AccountProfileManager.latestVersion)
+
+            val loadedStorage = FileStorage("test", AccountProfileManager, directory.resolve("loaded.json"))
+            val loaded = AccountProfile(loadedStorage)
+            loadedStorage.profile = loaded
+            AccountProfileManager.unsafeUpdate(loaded, tree)
+
+            val loadedAccount = loaded.entries[account.id]
+            assertTrue(loadedAccount is OfflineAccount)
+            assertEquals(account.username, loadedAccount?.username)
+            assertEquals(loadedAccount, loaded.selected)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `microsoft flow publishes device code and signs in`() {
+        val profile = AccountProfile()
+        var codeCallback: ((MicrosoftDeviceCode) -> Unit)? = null
+        var successCallback: ((AuthenticationResponse) -> Unit)? = null
+        var errorCallback: ((Throwable) -> Unit)? = null
+        val account = microsoftAccount()
+        val flow = MicrosoftAccountFlow(
+            profile,
+            obtainDeviceCode = { code, error, success ->
+                codeCallback = code
+                errorCallback = error
+                successCallback = success
+            },
+            login = { account },
+        )
+
+        flow.start()
+        assertEquals(MicrosoftAccountFlow.Stage.OBTAINING_CODE, flow.stage)
+
+        val code = MicrosoftDeviceCode("device", "USER-CODE", URL("https://microsoft.com/link"), 900, 5, "message")
+        codeCallback!!.invoke(code)
+        assertEquals(MicrosoftAccountFlow.Stage.WAITING, flow.stage)
+        assertEquals(code, flow.deviceCode)
+
+        successCallback!!.invoke(response())
+        assertEquals(MicrosoftAccountFlow.Stage.DONE, flow.stage)
+        assertEquals(account, flow.account)
+        assertEquals(account, profile.selected)
+        assertEquals(account, profile.entries[account.id])
+    }
+
+    @Test
+    fun `microsoft flow reports errors and ignores cancelled callbacks`() {
+        val profile = AccountProfile()
+        var codeCallback: ((MicrosoftDeviceCode) -> Unit)? = null
+        var successCallback: ((AuthenticationResponse) -> Unit)? = null
+        var errorCallback: ((Throwable) -> Unit)? = null
+        val flow = MicrosoftAccountFlow(
+            profile,
+            obtainDeviceCode = { code, error, success ->
+                codeCallback = code
+                errorCallback = error
+                successCallback = success
+            },
+            login = { error("should not log in") },
+        )
+
+        flow.start()
+        val error = IllegalStateException("denied")
+        errorCallback!!.invoke(error)
+        assertEquals(MicrosoftAccountFlow.Stage.ERROR, flow.stage)
+        assertEquals(error, flow.error)
+
+        flow.cancel()
+        codeCallback!!.invoke(MicrosoftDeviceCode("device", "USER-CODE", URL("https://microsoft.com/link"), 900, 5, "message"))
+        successCallback!!.invoke(response())
+        assertEquals(MicrosoftAccountFlow.Stage.ERROR, flow.stage)
+        assertNull(profile.selected)
+    }
+
+    private fun response() = AuthenticationResponse(AuthenticationResponse.TokenTypes.BEARER, "scope", 3600, "access", null, "refresh")
+
+    private fun microsoftAccount(): MicrosoftAccount {
+        val now = Clock.System.now()
+        return MicrosoftAccount(
+            uuid = UUID.randomUUID(),
+            storage = null,
+            username = "Test",
+            msa = MicrosoftTokens("access", "refresh", now + 1.hours),
+            minecraft = MinecraftTokens("access", now + 1.hours),
+            properties = PlayerProperties(),
+        )
     }
 
     private class TestAccount(username: String, override var state: AccountStates = AccountStates.UNCHECKED) : Account(username, null) {
