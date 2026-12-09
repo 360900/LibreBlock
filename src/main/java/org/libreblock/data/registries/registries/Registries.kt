@@ -101,6 +101,8 @@ class Registries(
     val fluid: FluidRegistry = register("fluid", FluidRegistry())
     val soundEvent: ResourceLocationRegistry = register("sound_event", ResourceLocationRegistry())
     val recipes = RecipeRegistry()
+    val recipeDisplay: ResourceLocationRegistry = ResourceLocationRegistry()
+    val slotDisplay: ResourceLocationRegistry = ResourceLocationRegistry()
 
     val villagerProfession: Registry<VillagerProfession> = register("villager_profession", Registry(codec = VillagerProfession))
     val villagerType: ResourceLocationRegistry = register("villager_type", ResourceLocationRegistry())
@@ -170,6 +172,8 @@ class Registries(
         // id stuff
         // id resource location stuff
         worker += TreeTask(this::containerType.i) { containerType.updatePixlyzer(pixlyzerData["container_types", "container_type"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::recipeDisplay.i) { recipeDisplay.updatePixlyzer(pixlyzerData["recipe_display"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::slotDisplay.i) { slotDisplay.updatePixlyzer(pixlyzerData["slot_display"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::attribute.i) { attribute.updatePixlyzer(pixlyzerData["attributes"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::gameEvent.i) { gameEvent.updatePixlyzer(pixlyzerData["game_events"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::worldEvent.i) { worldEvent.updatePixlyzer(pixlyzerData["world_events"]?.toJsonObject(), version, this) }

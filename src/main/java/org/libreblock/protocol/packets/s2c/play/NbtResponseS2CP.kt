@@ -21,7 +21,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class NbtResponseS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val transactionId: Int = buffer.readVarInt()
-    val nbt: Map<String, Any> = buffer.readNBT().asJsonObject()
+    val nbt: Any? = buffer.readNBT()
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Nbt response (transactionId=$transactionId nbt=$nbt)" }

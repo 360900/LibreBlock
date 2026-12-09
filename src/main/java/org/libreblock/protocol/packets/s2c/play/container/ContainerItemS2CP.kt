@@ -21,7 +21,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ContainerItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val containerId = buffer.readUnsignedByte()
+    val containerId = buffer.readVarInt()
     val revision: Int = buffer.readVarInt()
     val slot = buffer.readShort().toInt()
     val stack = buffer.readItemStack()

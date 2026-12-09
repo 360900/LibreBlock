@@ -21,7 +21,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CloseContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val containerId: Int = buffer.readUnsignedByte()
+    val containerId: Int = buffer.readVarInt()
 
     override fun handle(session: PlaySession) {
         val container = session.player.items.containers[containerId] ?: return

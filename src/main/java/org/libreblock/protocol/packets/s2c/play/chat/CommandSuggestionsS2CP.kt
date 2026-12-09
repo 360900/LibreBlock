@@ -14,14 +14,20 @@ package org.libreblock.protocol.packets.s2c.play.chat
 
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CommandSuggestionsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    var matches: Array<String> = TODO()
+    val id = buffer.readVarInt()
+    val start = buffer.readVarInt()
+    val length = buffer.readVarInt()
+    val matches = buffer.readArray { Match(buffer.readString(), buffer.readOptional { buffer.readNbtChatComponent() }) }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Command suggestions (matches=$matches)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Command suggestions (id=$id, start=$start, length=$length, matches=$matches)" }
     }
+
+    data class Match(val match: String, val tooltip: ChatComponent?)
 }

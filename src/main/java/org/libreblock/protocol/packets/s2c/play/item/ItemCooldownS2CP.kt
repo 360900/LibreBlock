@@ -23,14 +23,15 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ItemCooldownS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val item = buffer.readRegistryItem(buffer.session.registries.item)
+    val group = buffer.readResourceLocation()
     val time = Ticks(buffer.readVarInt())
 
     override fun handle(session: PlaySession) {
+        val item = session.registries.item[group] ?: return
         session.player.items.cooldown[item] = ItemCooldown(now(), time)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Item cooldown set (item=$item, time=$time)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Item cooldown set (group=$group, time=$time)" }
     }
 }

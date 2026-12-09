@@ -22,8 +22,9 @@ import org.libreblock.util.logging.LogMessageType
 
 class VillagerTradesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val containerId: Int = buffer.readVarInt()
-    val trades: List<Trade> = buffer.readArray(buffer.readUnsignedByte()) {
+    val trades: List<Trade> = buffer.readArray {
         val input1 = buffer.readItemStack()
+        val output = buffer.readItemStack()
         val input2: ItemStack? = buffer.readOptional { buffer.readItemStack() }
         val enabled = !buffer.readBoolean()
         val usages = buffer.readInt()
@@ -33,7 +34,7 @@ class VillagerTradesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val priceMultiplier = buffer.readFloat()
         val demand = buffer.readInt()
 
-        Trade(input1, input2, enabled, usages, maxUsages, xp, specialPrice, priceMultiplier, demand)
+        Trade(input1, output, input2, enabled, usages, maxUsages, xp, specialPrice, priceMultiplier, demand)
     }.toList()
     val level = buffer.readVarInt()
     val experience = buffer.readVarInt()

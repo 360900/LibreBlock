@@ -33,7 +33,7 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
 
     init {
-        val actions = buffer.readEnumSet(Actions, Actions.VALUES_22W42A).actions()
+        val actions = buffer.readEnumSet(Actions).actions()
         val entries: MutableMap<UUID, AdditionalDataUpdate?> = mutableMapOf()
 
         for (index in 0 until buffer.readVarInt()) {

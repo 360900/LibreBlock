@@ -23,12 +23,13 @@ enum class Actions(val action: AbstractAction) {
     LISTED(ListedAction),
     LATENCY(LatencyAction),
     DISPLAY_NAME(DisplayNameAction),
+    LIST_PRIORITY(ListPriorityAction),
+    HAT(HatAction),
     ;
 
     companion object : ValuesEnum<Actions> {
         override val VALUES = values()
         override val NAME_MAP = names()
-        val VALUES_22W42A = arrayOf(INITIALIZE, CHAT, GAMEMODE, LISTED, LATENCY, DISPLAY_NAME)
     }
 
 }

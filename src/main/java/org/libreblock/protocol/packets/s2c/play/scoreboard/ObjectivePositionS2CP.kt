@@ -22,17 +22,17 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ObjectivePositionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    private val position: ScoreboardPositions = ScoreboardPositions[buffer.readUnsignedByte()]
-    private val name: String? = buffer.readNullString()
+    private val position: ScoreboardPositions = ScoreboardPositions[buffer.readVarInt()]
+    private val name: String = buffer.readString()
 
     override fun handle(session: PlaySession) {
         val scoreboardManager = session.scoreboard
-        if (name == null) {
+        val objective = scoreboardManager.objectives[name]
+        if (objective == null) {
             scoreboardManager.positions -= position
             session.events.fire(ObjectivePositionSetEvent(session, position, null))
             return
         }
-        val objective = scoreboardManager.objectives[name] ?: return
         scoreboardManager.positions[position] = objective
 
         session.events.fire(ObjectivePositionSetEvent(session, position, objective))

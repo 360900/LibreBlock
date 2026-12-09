@@ -20,7 +20,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class HideMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val id = buffer.readVarInt() - 1
-    val signature = if (id >= 0) buffer.readSignatureData() else null
+    val signature = if (id < 0) buffer.readSignatureData() else null
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Hide message (id=$id, signature=$signature)" }

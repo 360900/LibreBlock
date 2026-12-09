@@ -30,17 +30,19 @@ class AdvancementsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val advancements: Map<ResourceLocation, Advancement>
     val remove: Set<ResourceLocation>
     val progress: Map<ResourceLocation, Set<AdvancementProgress>>
+    val showAdvancements: Boolean
 
     init {
         this.advancements = buffer.readMap(key = { buffer.readResourceLocation() }, value = { buffer.readAdvancement() })
         this.remove = buffer.readSet { buffer.readResourceLocation() }
 
         this.progress = buffer.readMap(key = { buffer.readResourceLocation() }, value = { buffer.readSet { buffer.readProgress() } })
+        this.showAdvancements = buffer.readBoolean()
     }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
-            Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Advancements (reset=$reset, advancements=${advancements.size}, progress=${progress.size})" }
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Advancements (reset=$reset, advancements=${advancements.size}, progress=${progress.size}, show=$showAdvancements)" }
         } else {
             Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Advancements (reset=$reset, advancements=$advancements, progress=$progress)" }
         }

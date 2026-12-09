@@ -22,9 +22,9 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ContainerItemsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val containerId = buffer.readUnsignedByte()
+    val containerId = buffer.readVarInt()
     val revision: Int = buffer.readVarInt()
-    val items: Array<ItemStack?> = buffer.readArray(buffer.readVarInt()) { buffer.readItemStack() }
+    val items: Array<ItemStack?> = buffer.readArray { buffer.readItemStack() }
     val floatingItem = buffer.readItemStack()
 
     override fun handle(session: PlaySession) {

@@ -10,51 +10,35 @@
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
-
 package org.libreblock.protocol.packets.s2c.play.recipes
 
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.codec.Codecs.IdSet
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
-import org.libreblock.recipes.OtherRecipe
-import org.libreblock.recipes.Recipe
-import org.libreblock.recipes.RecipeFactories
+import org.libreblock.protocol.protocol.buffers.play.SlotDisplay
+import org.libreblock.protocol.protocol.buffers.play.readSlotDisplay
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class RecipesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val recipes: Map<ResourceLocation, Recipe>
-
-    init {
-        val recipes: MutableMap<ResourceLocation, Recipe> = mutableMapOf()
-        for (i in 0 until buffer.readVarInt()) {
-            val id: ResourceLocation
-            val type: ResourceLocation
-            type = buffer.readResourceLocation()
-            id = buffer.readResourceLocation()
-            val factory = RecipeFactories[type]
-            if (factory == null) {
-                Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Can not find recipe type $type" }
-            }
-            val recipe = factory?.build(buffer) ?: OtherRecipe(type)
-            recipes[id] = recipe
-        }
-        this.recipes = recipes
-    }
+    val propertySets: List<PropertySet> = buffer.readArray {
+        PropertySet(buffer.readResourceLocation(), buffer.readArray { buffer.readVarInt() }.toList())
+    }.toList()
+    val stonecutterRecipes: List<StonecutterRecipe> = buffer.readArray {
+        StonecutterRecipe(Codecs.ID_SET.read(buffer), buffer.readSlotDisplay())
+    }.toList()
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
-            Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Recipes (count=${recipes.size})" }
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Recipes (propertySets=${propertySets.size}, stonecutter=${stonecutterRecipes.size})" }
         } else {
-            Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Recipes (recipes=$recipes)" }
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Recipes (propertySets=$propertySets, stonecutter=$stonecutterRecipes)" }
         }
     }
 
-    override fun handle(session: PlaySession) {
-        for ((identifier, recipe) in recipes) {
-            session.registries.recipes.add(null, identifier, recipe)
-        }
-    }
+    data class PropertySet(val id: ResourceLocation, val items: List<Int>)
+    data class StonecutterRecipe(val ingredients: IdSet, val result: SlotDisplay)
 }

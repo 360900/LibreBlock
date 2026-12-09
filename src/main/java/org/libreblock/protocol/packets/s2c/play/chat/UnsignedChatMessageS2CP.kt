@@ -19,15 +19,19 @@ import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.readChatType
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class UnsignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val text: ChatComponent = buffer.readNbtChatComponent()
-    val type = buffer.readRegistryItem(buffer.session.registries.messageType)
+    val type = buffer.readChatType()
+    val senderName = buffer.readNbtChatComponent()
+    val targetName = buffer.readOptional { buffer.readNbtChatComponent() }
     val parameters: Map<ChatParameter, ChatComponent> = mutableMapOf<ChatParameter, ChatComponent>().apply {
-        buffer.readChatMessageParameters(this)
+        this[ChatParameter.SENDER] = senderName
+        targetName?.let { this[ChatParameter.TARGET] = it }
         this[ChatParameter.CONTENT] = text
     }
 

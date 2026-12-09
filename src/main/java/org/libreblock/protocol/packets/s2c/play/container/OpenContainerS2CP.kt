@@ -28,17 +28,9 @@ class OpenContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val containerType: ContainerType = buffer.readRegistryItem(buffer.session.registries.containerType)
     val title: ChatComponent = buffer.readNbtChatComponent()
     val slotCount: Int = 0
-    val hasTitle: Boolean = true
-    var entityId: Int? = if (containerType.identifier == DefaultInventoryTypes.HORSE) {
-        buffer.readInt()
-    } else {
-        null
-    }
-    // TODO: the buffer should be supplied to the container for reading custom properties (e.g. entityId)
 
     override fun handle(session: PlaySession) {
         if (id == PlayerInventory.CONTAINER_ID) return
-        val title = if (hasTitle) title else null
         val container = containerType.factory.build(session, containerType, title, slotCount, id)
 
         session.player.items.containers[id] = container
@@ -46,6 +38,6 @@ class OpenContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Open container (id=$id, containerType=$containerType, title=\"$title\", slotCount=$slotCount, hasTitle=$hasTitle, entityId=$entityId)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Open container (id=$id, containerType=$containerType, title=\"$title\", slotCount=$slotCount)" }
     }
 }

@@ -39,7 +39,9 @@ class UpdateObjectiveS2CP(
         this._displayName = buffer.readNbtChatComponent()
         unit = CreateObjectiveS2CP.ObjectiveUnits[buffer.readVarInt()]
 
-        format = buffer.readOptional { buffer.readNumberFormat() }
+        if (buffer.readBoolean()) {
+            format = buffer.readNumberFormat()
+        }
     }
 
     override fun log(reducedLog: Boolean) {

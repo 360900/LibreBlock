@@ -22,10 +22,10 @@ import org.libreblock.util.logging.LogMessageType
 
 class ChatSuggestionsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val action = Actions[buffer.readVarInt()]
-    val matches = buffer.readArray { buffer.readString() }
+    val entries = buffer.readArray { buffer.readString() }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Chat suggestions (action=$action, matches=$matches)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Chat suggestions (action=$action, entries=$entries)" }
     }
 
     enum class Actions {

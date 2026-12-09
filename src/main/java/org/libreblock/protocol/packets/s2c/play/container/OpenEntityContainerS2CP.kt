@@ -20,8 +20,8 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class OpenEntityContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val containerId = buffer.readUnsignedByte()
-    val slotCount: Int = buffer.readVarInt()
+    val containerId = buffer.readVarInt()
+    val columns: Int = buffer.readVarInt()
     val entityId: Int = buffer.readInt()
 
     override fun handle(session: PlaySession) {
@@ -32,6 +32,6 @@ class OpenEntityContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Open entity container (containerId=$containerId, slotCount=$slotCount, entityId=$entityId)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Open entity container (containerId=$containerId, columns=$columns, entityId=$entityId)" }
     }
 }

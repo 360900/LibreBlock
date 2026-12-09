@@ -64,6 +64,8 @@ object VanillaRegistries {
             "game_events" to GAME_EVENTS.withIndex().associate { "minecraft:${it.value}" to mapOf("id" to it.index) },
             "vibration_source" to ids("position_source_type"),
             "attributes" to ids("attribute"),
+            "recipe_display" to ids("recipe_display"),
+            "slot_display" to ids("slot_display"),
             "container_types" to ids("menu"),
             "argument_type" to ids("command_argument_type"),
             "data_component_types" to ids("data_component_type"),

@@ -15,13 +15,12 @@ package org.libreblock.protocol.packets.s2c.play.scoreboard.teams
 
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedSet
-import org.libreblock.data.scoreboard.NameTagVisibilities
-import org.libreblock.data.scoreboard.TeamCollisionRules
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.scoreboard.team.TeamVisibility
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.protocol.protocol.buffers.play.readNameTagVisibility
+import org.libreblock.protocol.protocol.buffers.play.readTeamCollisionRule
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.modding.event.events.scoreboard.team.TeamCreateEvent
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -35,38 +34,16 @@ class CreateTeamS2CP(
     buffer: PlayInByteBuffer,
 ) : TeamsS2CP {
     val displayName = buffer.readNbtChatComponent()
-    lateinit var prefix: ChatComponent
-        private set
-    lateinit var suffix: ChatComponent
-        private set
-    var friendlyFire = false
-        private set
-    var canSeeInvisibleTeam = false
-        private set
-    var collisionRule = TeamCollisionRules.NEVER
-        private set
-    var nameTagVisibility = NameTagVisibilities.ALWAYS
-        private set
-    var color: RGBColor? = null
-        private set
-    val members: Set<String>
-
-
-    init {
-        buffer.readUnsignedByte().let {
-            this.friendlyFire = it.isBitMask(0x01)
-            this.canSeeInvisibleTeam = it.isBitMask(0x02)
-        }
-
-        this.nameTagVisibility = buffer.readString().let { if (it.isBlank()) NameTagVisibilities.ALWAYS else NameTagVisibilities[it] }
-        this.collisionRule = TeamCollisionRules[buffer.readString()]
-        this.color = ChatColors.getOrNull(buffer.readVarInt())?.rgb()
-
-        prefix = buffer.readNbtChatComponent()
-        suffix = buffer.readNbtChatComponent()
-
-        members = buffer.readArray(buffer.readVarInt()) { buffer.readString() }.toSet()
-    }
+    val prefix = buffer.readNbtChatComponent()
+    val suffix = buffer.readNbtChatComponent()
+    val nameTagVisibility = buffer.readNameTagVisibility()
+    val collisionRule = buffer.readTeamCollisionRule()
+    val colorId = buffer.readVarInt()
+    val color: RGBColor? = ChatColors.getOrNull(colorId)?.rgb()
+    private val flags = buffer.readUnsignedByte()
+    val friendlyFire = flags.isBitMask(0x01)
+    val canSeeInvisibleTeam = flags.isBitMask(0x02)
+    val members: Set<String> = buffer.readArray(buffer.readVarInt()) { buffer.readString() }.toSet()
 
 
     override fun handle(session: PlaySession) {

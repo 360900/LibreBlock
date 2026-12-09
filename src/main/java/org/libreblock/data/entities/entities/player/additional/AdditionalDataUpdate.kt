@@ -30,5 +30,7 @@ data class AdditionalDataUpdate(
     var removeFromTeam: Boolean = false,
     var publicKey: PlayerPublicKey? = null,
     var listed: Boolean? = null,
+    var listPriority: Int? = null,
+    var hat: Boolean? = null,
     var remove: Boolean = false,
 )

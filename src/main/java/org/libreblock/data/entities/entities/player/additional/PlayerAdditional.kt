@@ -32,6 +32,8 @@ class PlayerAdditional(
     team: Team? = null,
     publicKey: PlayerPublicKey? = null,
     listed: Boolean = true,
+    listPriority: Int = 0,
+    hat: Boolean = true,
 ) : Comparable<PlayerAdditional> {
     var name by observed(name)
     var ping by observed(ping)
@@ -41,6 +43,8 @@ class PlayerAdditional(
     var team by observed(team)
     var publicKey by observed(publicKey)
     var listed by observed(listed)
+    var listPriority by observed(listPriority)
+    var hat by observed(hat)
 
     var tabDisplayName: ChatComponent = unsafeNull()
         private set
@@ -76,6 +80,8 @@ class PlayerAdditional(
         }
         data.team?.let { team = it }
         data.listed?.let { listed = it }
+        data.listPriority?.let { listPriority = it }
+        data.hat?.let { hat = it }
     }
 
     override fun compareTo(other: PlayerAdditional): Int {

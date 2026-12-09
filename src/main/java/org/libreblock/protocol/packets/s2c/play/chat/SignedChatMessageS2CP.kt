@@ -24,15 +24,49 @@ import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.readChatType
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.time.Instant
-import java.util.*
 
 class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val message = buffer.readSignedMessage()
+    val globalIndex = buffer.readVarInt()
+    val sender = buffer.readUUID()
+    val index = buffer.readVarInt()
+    val signature = buffer.readOptional { buffer.readSignatureData() }
+    val content = buffer.readString()
+    val sent = buffer.readInstant()
+    val salt = buffer.readLong()
+    val previousMessages = buffer.readArray { buffer.readIndexedLastSeenMessage() }
+    val unsignedContent = buffer.readOptional { buffer.readNbtChatComponent() }
+    val filter = ChatFilter[buffer.readVarInt()].reader.invoke(buffer)
+    val type = buffer.readChatType()
+    val senderName = buffer.readNbtChatComponent()
+    val targetName = buffer.readOptional { buffer.readNbtChatComponent() }
 
+    val parameters: Map<ChatParameter, ChatComponent> = mutableMapOf<ChatParameter, ChatComponent>().apply {
+        this[ChatParameter.SENDER] = senderName
+        targetName?.let { this[ChatParameter.TARGET] = it }
+        this[ChatParameter.CONTENT] = unsignedContent ?: TextComponent(content)
+    }
+
+    val message: SignedChatMessage
+
+    init {
+        val received = Instant.now()
+        message = SignedChatMessage(
+            session = buffer.session,
+            message = content,
+            type = type,
+            sender = buffer.session.getMessageSender(sender),
+            parameters = parameters,
+            filter = filter,
+            error = MessageVerifyUtil.verifyMessage(sent, received, salt, content, sender),
+            sent = sent,
+            received = received,
+        )
+    }
 
     fun PlayInByteBuffer.readIndexedLastSeenMessage(): IndexedMessageSignatureData {
         val id = readVarInt() - 1
@@ -41,43 +75,6 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             signature = readSignatureData()
         }
         return IndexedMessageSignatureData(id, signature)
-    }
-
-    fun PlayInByteBuffer.readSignedMessage(): SignedChatMessage {
-        val parameters: MutableMap<ChatParameter, ChatComponent> = mutableMapOf()
-        val senderUUID: UUID = readUUID()
-        readVarInt() // index
-        readOptional { readSignatureData() } // signature
-
-        val message = readChatComponent().message
-
-        val sent = readInstant()
-        val salt = readLong()
-        readArray { readIndexedLastSeenMessage() } // last seen
-
-        parameters[ChatParameter.CONTENT] = TextComponent(message)
-        readOptional { readNbtChatComponent() } // unsigned
-        val filter = ChatFilter[readVarInt()].reader.invoke(this)
-        val type = readRegistryItem(session.registries.messageType)
-
-        readChatMessageParameters(parameters)
-
-        val sender = session.getMessageSender(senderUUID)
-        val received = Instant.now()
-
-        val error = MessageVerifyUtil.verifyMessage(sent, received, salt, message, senderUUID)
-
-        return SignedChatMessage(
-            session = session,
-            message = message,
-            type = type,
-            sender = sender,
-            parameters = parameters,
-            filter = filter,
-            error = error,
-            sent = sent,
-            received = received
-        )
     }
 
     override fun handle(session: PlaySession) {

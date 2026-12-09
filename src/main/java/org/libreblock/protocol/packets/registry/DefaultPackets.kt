@@ -92,6 +92,8 @@ import org.libreblock.protocol.packets.s2c.play.combat.EndCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.combat.EnterCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.combat.KillCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.container.*
+import org.libreblock.protocol.packets.s2c.play.container.SetCursorItemS2CP
+import org.libreblock.protocol.packets.s2c.play.container.SetPlayerInventoryS2CP
 import org.libreblock.protocol.packets.s2c.play.debug.DebugBlockValueS2CP
 import org.libreblock.protocol.packets.s2c.play.debug.DebugChunkValueS2CP
 import org.libreblock.protocol.packets.s2c.play.debug.DebugEntityValueS2CP
@@ -114,6 +116,9 @@ import org.libreblock.protocol.packets.s2c.play.item.CompassPositionS2CP
 import org.libreblock.protocol.packets.s2c.play.item.CraftingRecipeS2CP
 import org.libreblock.protocol.packets.s2c.play.item.ItemCooldownS2CP
 import org.libreblock.protocol.packets.s2c.play.map.MapS2CP
+import org.libreblock.protocol.packets.s2c.play.recipes.RecipeBookAddS2CP
+import org.libreblock.protocol.packets.s2c.play.recipes.RecipeBookRemoveS2CP
+import org.libreblock.protocol.packets.s2c.play.recipes.RecipeBookSettingsS2CP
 import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
 import org.libreblock.protocol.packets.s2c.play.recipes.UnlockRecipesS2CP
 import org.libreblock.protocol.packets.s2c.play.scoreboard.ObjectivePositionS2CP
@@ -343,6 +348,11 @@ object DefaultPackets {
             registerPlay("entity_position_sync", ::EntityPositionSyncS2CP, threadSafe = false)
             registerPlay("move_minecart_along_track", ::MoveMinecartAlongTrackS2CP, threadSafe = false)
             registerPlay("projectile_power", ::ProjectilePowerS2CP)
+            registerPlay("set_cursor_item", ::SetCursorItemS2CP, threadSafe = false)
+            registerPlay("set_player_inventory", ::SetPlayerInventoryS2CP, threadSafe = false)
+            registerPlay("recipe_book_add", ::RecipeBookAddS2CP, threadSafe = false)
+            registerPlay("recipe_book_remove", ::RecipeBookRemoveS2CP, threadSafe = false)
+            registerPlay("recipe_book_settings", ::RecipeBookSettingsS2CP, threadSafe = false)
             registerPlay("debug/block_value", ::DebugBlockValueS2CP)
             registerPlay("debug/chunk_value", ::DebugChunkValueS2CP)
             registerPlay("debug/entity_value", ::DebugEntityValueS2CP)

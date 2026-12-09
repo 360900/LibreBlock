@@ -14,18 +14,16 @@ package org.libreblock.protocol.packets.s2c.play.item
 
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.readRecipeDisplay
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CraftingRecipeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val containerId = buffer.readUnsignedByte()
-    var recipeId: Int? = null
-        private set
-    var recipeName: String? = buffer.readString()
-        private set
+    val containerId = buffer.readVarInt()
+    val display = buffer.readRecipeDisplay()
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Crafting recipe (containerId=$containerId, recipeId=$recipeId, recipeName=$recipeName)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Crafting recipe (containerId=$containerId, display=$display)" }
     }
 }
