@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.SignEditorScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.input.DraggableHandler
 import org.libreblock.gui.rendering.input.InputHandler
@@ -73,6 +74,7 @@ class GUIManager(
         }
         guiRenderer.atlas.load(SwitchElement.ATLAS)
         guiRenderer.atlas.load(ButtonElement.ATLAS)
+        guiRenderer.atlas.load(TitleButtonElement.ATLAS)
     }
 
     override fun postInit() {

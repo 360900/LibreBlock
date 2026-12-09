@@ -20,6 +20,8 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
@@ -57,6 +59,7 @@ class ClientLifecycleTest {
             val guiRenderer = context.renderer[GUIRenderer]
             assertNotNull(guiRenderer)
             assertNull(guiRenderer?.hud)
+            assertTrue((guiRenderer?.gui?.elementOrder?.singleOrNull() as? LayoutedGUIElement<*>)?.layout is TitleScreen)
 
             awaitFrames(context, 2)
             assertSamplers(context)
@@ -69,6 +72,7 @@ class ClientLifecycleTest {
                 assertEquals(client.state, ClientStates.PLAYING)
                 assertEquals(context.session, session)
                 assertNotNull(guiRenderer?.hud)
+                assertTrue(guiRenderer?.gui?.elementOrder?.isEmpty() == true)
                 assertTrue(context.renderer.count() > base.renderers)
                 assertTrue(context.framebuffer.count() > base.framebuffers)
                 assertTrue(context.textures.static.textureCount() > base.textures)
@@ -83,6 +87,7 @@ class ClientLifecycleTest {
                 assertEquals(client.state, ClientStates.TITLE)
                 assertNull(context.session)
                 assertNull(guiRenderer?.hud)
+                assertTrue((guiRenderer?.gui?.elementOrder?.singleOrNull() as? LayoutedGUIElement<*>)?.layout is TitleScreen)
                 awaitFrames(context, 2)
                 assertSamplers(context)
                 val current = Snapshot.of(context)

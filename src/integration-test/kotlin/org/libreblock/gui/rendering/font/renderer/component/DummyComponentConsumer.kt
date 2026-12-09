@@ -41,7 +41,9 @@ class DummyComponentConsumer : GuiVertexConsumer {
         quads += RenderedQuad(Vec2f(start.unsafe), Vec2f(end.unsafe))
     }
 
-    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) = Broken() // dummy code point renderer (below)
+    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
+        quads += RenderedQuad(Vec2f(start.unsafe), Vec2f(end.unsafe))
+    }
 
     data class RenderedCodePoint(val start: Vec2f)
     data class RenderedQuad(val start: Vec2f, val end: Vec2f)

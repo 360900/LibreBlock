@@ -39,18 +39,19 @@ class AccountsScreenTest {
             client.start(audio = false)
             val guiRenderer = client.context.renderer[GUIRenderer]!!
             val gui = guiRenderer.gui
+            val title = gui.elementOrder.size
 
             runOnRenderThread(client.context) { gui.push(AccountsScreen) }
             awaitFrames(client.context, 2)
-            assertEquals(gui.elementOrder.size, 1)
+            assertEquals(gui.elementOrder.size, title + 1)
 
             runOnRenderThread(client.context) { gui.push(OfflineAccountScreen) }
             awaitFrames(client.context, 2)
-            assertEquals(gui.elementOrder.size, 2)
+            assertEquals(gui.elementOrder.size, title + 2)
 
             runOnRenderThread(client.context) { gui.pop() }
             awaitFrames(client.context, 2)
-            assertEquals(gui.elementOrder.size, 1)
+            assertEquals(gui.elementOrder.size, title + 1)
         } finally {
             client.stop()
         }

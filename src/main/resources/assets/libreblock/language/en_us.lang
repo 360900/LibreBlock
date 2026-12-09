@@ -202,6 +202,16 @@ libreblock:profiles.profile.list.button.create=Create profile
 
 # In-game
 
+### Title Screen
+
+libreblock:menu.singleplayer=Singleplayer
+libreblock:menu.multiplayer=Multiplayer
+libreblock:menu.mods_packs=Mods & Packs
+libreblock:menu.options=Options...
+libreblock:menu.quit=Quit Game
+libreblock:menu.no_account=Not signed in
+libreblock:menu.version=LibreBlock %1$s
+
 ### Pause
 
 libreblock:menu.pause.back_to_game=Back to game

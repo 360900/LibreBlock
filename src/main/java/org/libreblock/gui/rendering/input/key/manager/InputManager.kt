@@ -77,6 +77,7 @@ class InputManager(
     private fun onMouse(delta: Vec2f, position: Vec2f) {
         this.mousePosition = position
         if (handler.onMouse(position)) return
+        if (context.session == null) return
         cameraInput.updateMouse(delta)
     }
 

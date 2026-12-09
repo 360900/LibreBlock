@@ -34,6 +34,7 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
     val version by option("--protocol-version").default(Versions.AUTOMATIC.name) // Versions might not be loaded yet
     val account by option("--account")
 
+    val requested: Boolean get() = connect.invoke() != null
 
     private fun getAccount(): Account {
         val profile = AccountProfileManager.selected

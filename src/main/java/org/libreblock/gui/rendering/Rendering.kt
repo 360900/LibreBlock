@@ -243,7 +243,7 @@ class Rendering(
         }
     }
 
-    private fun runOnRenderThread(action: () -> Unit) {
+    fun runOnRenderThread(action: () -> Unit) {
         if (Thread.currentThread() === context.thread) {
             action()
             return

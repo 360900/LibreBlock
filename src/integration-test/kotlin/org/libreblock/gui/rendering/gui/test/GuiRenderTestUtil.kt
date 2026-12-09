@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -50,6 +51,7 @@ object GuiRenderTestUtil {
         renderer::halfSize.forceSet((size / 2.0f)._0)
 
         renderer::context.forceSet(createContext())
+        renderer::atlas.forceSet(AtlasManager(renderer.context))
 
         return renderer
     }

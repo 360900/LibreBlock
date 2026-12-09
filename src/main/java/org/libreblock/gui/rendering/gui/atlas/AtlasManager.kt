@@ -39,4 +39,9 @@ class AtlasManager(val context: RenderContext) {
         if (loader != null) throw IllegalStateException("Atlas is still in loading phase!")
         return this.atlas[atlas]
     }
+
+    fun getOrNull(atlas: ResourceLocation): Atlas? {
+        if (loader != null) return null
+        return this.atlas[atlas]
+    }
 }

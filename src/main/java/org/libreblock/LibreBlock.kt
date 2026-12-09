@@ -33,6 +33,7 @@ import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.client.Client
 import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
@@ -134,11 +135,21 @@ object LibreBlock {
         checkForUpdates()
 
         if (ErosOptions.disabled) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Eros is disabled, no gui will show up! Use the cli to connect to servers!" }
+            if (titleScreen()) {
+                Log.log(LogMessageType.GENERAL, LogLevels.INFO) { "Eros is disabled, starting the in-game title screen!" }
+            } else {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Eros is disabled, no gui will show up! Use the cli to connect to servers!" }
+            }
         }
 
-        CommandLineArguments.connect.connect()
+        if (titleScreen()) {
+            Client().start()
+        } else {
+            CommandLineArguments.connect.connect()
+        }
     }
+
+    private fun titleScreen() = ErosOptions.disabled && !RenderingOptions.disabled && !CommandLineArguments.connect.requested
 
     private fun javafx(taskWorker: TaskTreeBuilder) {
         taskWorker += TreeTask(identifier = BootTasks.JAVAFX, executor = { JavaFXInitializer.start(); async(ThreadPool.Priorities.HIGHER) { javafx.scene.text.Font.getDefault() } })

@@ -19,6 +19,8 @@ import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Client(
@@ -39,6 +41,7 @@ class Client(
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
         state = ClientStates.TITLE
+        openTitle()
     }
 
     fun enterPlay(session: PlaySession) {
@@ -50,12 +53,18 @@ class Client(
             state = ClientStates.DISCONNECTED
             throw error
         }
+        rendering.runOnRenderThread { context.renderer[GUIRenderer]?.gui?.clear() }
         state = ClientStates.PLAYING
     }
 
     fun leavePlay() {
         rendering.detachSession()
         state = ClientStates.TITLE
+        openTitle()
+    }
+
+    private fun openTitle() {
+        rendering.runOnRenderThread { context.renderer[GUIRenderer]?.gui?.open(TitleScreen) }
     }
 
     fun stop() {
