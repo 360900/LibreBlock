@@ -27,6 +27,9 @@ import org.libreblock.protocol.packets.s2c.S2CPacket
 import org.libreblock.protocol.protocol.DefaultPacketMapping
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.versions.Version
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import io.netty.channel.ChannelHandlerContext
 import io.netty.handler.codec.MessageToMessageDecoder
 import java.lang.reflect.InvocationTargetException
@@ -45,7 +48,14 @@ class PacketDecoder(
         val packetId = buffer.readVarInt()
 
         val state = client.connection.state ?: return null
-        val type = version?.s2c?.get(state, packetId) ?: DefaultPacketMapping.S2C_PACKET_MAPPING[state, packetId] ?: throw UnknownPacketIdException(packetId, state, version)
+        val type = version?.s2c?.get(state, packetId) ?: DefaultPacketMapping.S2C_PACKET_MAPPING[state, packetId]
+        if (type == null) {
+            if ((state == org.libreblock.protocol.protocol.ProtocolStates.CONFIGURATION || state == org.libreblock.protocol.protocol.ProtocolStates.PLAY) && UNKNOWN.add("$state:$packetId")) {
+                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Skipping unknown packet $packetId in $state" }
+            }
+            NetworkAllocator.free(data.array)
+            return null
+        }
 
         val length = data.size - (buffer.offset - data.offset)
         try {
@@ -83,5 +93,6 @@ class PacketDecoder(
 
     companion object {
         const val NAME = "packet_decoder"
+        private val UNKNOWN = java.util.Collections.synchronizedSet(HashSet<String>())
     }
 }

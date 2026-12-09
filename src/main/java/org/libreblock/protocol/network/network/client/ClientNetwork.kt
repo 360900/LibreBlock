@@ -17,6 +17,7 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.PacketReceiver
 import org.libreblock.protocol.network.network.client.netty.packet.sender.PacketSender
 import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import javax.crypto.Cipher
 
 interface ClientNetwork {
@@ -25,6 +26,9 @@ interface ClientNetwork {
     val detached: Boolean
 
     val compressionThreshold: Int
+
+    var pendingLoginExchange: LoginKeyExchange?
+    var pendingCompression: Int?
 
     val receiver: PacketReceiver
     val sender: PacketSender
@@ -35,6 +39,7 @@ interface ClientNetwork {
 
     fun setupEncryption(encrypt: Cipher, decrypt: Cipher)
     fun setupCompression(threshold: Int)
+    fun applyLoginOptions(options: Byte)
 
     fun send(packet: C2SPacket) = sender.send(packet)
     fun forceSend(packet: C2SPacket)

@@ -37,6 +37,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -57,6 +59,8 @@ class NettyClient(
     override var compressionThreshold = -1
     override var encrypted: Boolean = false
         private set
+    override var pendingLoginExchange: LoginKeyExchange? = null
+    override var pendingCompression: Int? = null
     private var channel: Channel? = null
     override var detached = false
         private set
@@ -82,6 +86,23 @@ class NettyClient(
         pipeline.addBefore(LengthEncoder.NAME, PacketEncryptor.NAME, PacketEncryptor(encrypt))
         pipeline.addBefore(LengthDecoder.NAME, PacketDecryptor.NAME, PacketDecryptor(decrypt))
         encrypted = true
+    }
+
+    override fun applyLoginOptions(options: Byte) {
+        if (options.toInt() and 0x01 != 0) {
+            val exchange = pendingLoginExchange ?: throw IllegalStateException("Encryption requested without key exchange")
+            val (serverToClient, clientToServer) = exchange.ivs()
+            setupEncryption(
+                CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, exchange.encryptKey(), clientToServer),
+                CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, exchange.decryptKey(), serverToClient),
+            )
+            pendingLoginExchange = null
+        }
+        if (options.toInt() and 0x02 != 0 || pendingCompression != null) {
+            val threshold = pendingCompression ?: throw IllegalStateException("Compression requested without threshold")
+            setupCompression(threshold)
+            pendingCompression = null
+        }
     }
 
     override fun setupCompression(threshold: Int) {

@@ -23,10 +23,16 @@ import org.libreblock.util.logging.LogMessageType
 
 class CompressionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val threshold: Int = buffer.readVarInt()
+    private val modern = buffer.session.version.protocolId >= 778
 
 
     override fun handle(session: PlaySession) {
-        session.connection.unsafeCast<NetworkConnection>().client!!.setupCompression(threshold)
+        val client = session.connection.unsafeCast<NetworkConnection>().client!!
+        if (modern && threshold >= 0) {
+            client.pendingCompression = threshold
+            return
+        }
+        client.setupCompression(threshold)
     }
 
     override fun log(reducedLog: Boolean) {

@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -21,6 +21,7 @@ import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -28,31 +29,71 @@ import java.math.BigInteger
 import javax.crypto.Cipher
 
 class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val serverId: String = buffer.readString()
-    val publicKey: ByteArray = buffer.readByteArray()
-    val nonce: ByteArray = buffer.readByteArray()
-    val authenticate = buffer.readBoolean()
+    private val modern = buffer.session.version.protocolId >= MODERN_PROTOCOL
+
+    val salt: Long
+    val serverId: String
+    val publicKey: ByteArray
+    val nonce: ByteArray
+    val authenticate: Boolean
+
+    init {
+        if (modern) {
+            salt = buffer.readLong()
+            serverId = buffer.readString()
+            publicKey = buffer.readByteArray()
+            nonce = ByteArray(0)
+            authenticate = buffer.readBoolean()
+        } else {
+            salt = 0
+            serverId = buffer.readString()
+            publicKey = buffer.readByteArray()
+            nonce = buffer.readByteArray()
+            authenticate = buffer.readBoolean()
+        }
+    }
 
     override fun handle(session: PlaySession) {
         if (authenticate && AccountCapabilities.ENCRYPTION !in session.account.capabilities && !session.profiles.account.ignoreNotEncryptedAccount) {
             throw IllegalAccessError("Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
         }
 
+        if (modern) {
+            val exchange = LoginKeyExchange.create(
+                clientName = session.account.username,
+                protocolId = session.version.protocolId,
+                salt = salt,
+                serverName = serverId,
+                serverKey = CryptManager.decodeX25519PublicKey(publicKey),
+                authenticationRequested = authenticate,
+            )
+            if (authenticate) session.account.join(exchange.authenticationDigest())
+            session.connection.send(EncryptionC2SP(exchange.clientKey.encoded, signature = exchange.integrityDigest()))
+            client(session).pendingLoginExchange = exchange
+            return
+        }
+
         val secretKey = CryptManager.createNewSharedKey()
-        val publicKey = CryptManager.decodePublicKey(publicKey)
-        val serverHash = BigInteger(CryptManager.getServerHash(serverId, publicKey, secretKey)).toString(16)
+        val decodedKey = CryptManager.decodePublicKey(publicKey)
+        val serverHash = BigInteger(CryptManager.getServerHash(serverId, decodedKey, secretKey)).toString(16)
         if (authenticate) session.account.join(serverHash)
 
         val encryptCipher = CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, secretKey)
         val decryptCipher = CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, secretKey)
 
-        val encryptedSecretKey = CryptManager.encryptData(publicKey, secretKey.encoded)
-        session.connection.send(EncryptionC2SP(encryptedSecretKey, CryptManager.encryptData(publicKey, nonce)))
+        val encryptedSecretKey = CryptManager.encryptData(decodedKey, secretKey.encoded)
+        session.connection.send(EncryptionC2SP(encryptedSecretKey, CryptManager.encryptData(decodedKey, nonce)))
 
         session.connection.unsafeCast<NetworkConnection>().client!!.setupEncryption(encryptCipher, decryptCipher)
     }
 
+    private fun client(session: PlaySession) = session.connection.unsafeCast<NetworkConnection>().client!!
+
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Encryption (serverId=$serverId, publicKey=${publicKey.toBase64()}, nonce=${nonce.toBase64()}, authenticate=$authenticate)" }
+    }
+
+    companion object {
+        const val MODERN_PROTOCOL = 778
     }
 }

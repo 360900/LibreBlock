@@ -32,10 +32,13 @@ class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val name: String = buffer.readString()
     val properties: PlayerProperties? = buffer.readPlayerProperties()
     val sessionId: UUID = buffer.readUUID()
+    val options: Byte? = if (buffer.session.version.protocolId >= 778) buffer.readByte() else null
 
     override fun handle(session: PlaySession) {
         session.connection.send(ConfigureC2SP())
-        session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.CONFIGURATION
+        val connection = session.connection.unsafeCast<NetworkConnection>()
+        options?.let { connection.client!!.applyLoginOptions(it) }
+        connection.state = ProtocolStates.CONFIGURATION
         session.sendBrand()
         session.settingsManager.sendClientSettings()
 
@@ -47,6 +50,6 @@ class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Login success (uuid=$uuid, name=$name, properties=$properties)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Login success (uuid=$uuid, name=$name, properties=$properties, options=$options)" }
     }
 }

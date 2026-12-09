@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -20,16 +20,21 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class EncryptionC2SP(
-    val secret: ByteArray,
-    val nonce: ByteArray,
+    val key: ByteArray,
+    val nonce: ByteArray = ByteArray(0),
+    val signature: ByteArray? = null,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeByteArray(secret)
-        buffer.writeByteArray(nonce)
+        buffer.writeByteArray(key)
+        if (signature != null) {
+            buffer.writeBareByteArray(signature)
+        } else {
+            buffer.writeByteArray(nonce)
+        }
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Encryption (secret=${secret.toBase64()}, nonce=${nonce.toBase64()})" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Encryption (key=${key.toBase64()}, nonce=${nonce.toBase64()}, signature=${signature?.toBase64()})" }
     }
 }

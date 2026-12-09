@@ -51,6 +51,10 @@ object CryptManager {
         return keyFactory.generatePublic(keySpec)
     }
 
+    fun decodeX25519PublicKey(key: ByteArray): PublicKey {
+        return KeyFactory.getInstance("XDH").generatePublic(X509EncodedKeySpec(key))
+    }
+
     fun encryptData(key: Key, data: ByteArray): ByteArray {
         return cipherOperation(Cipher.ENCRYPT_MODE, key, data)
     }
@@ -68,6 +72,12 @@ object CryptManager {
     fun createNetCipherInstance(opMode: Int, key: Key): Cipher {
         val cipher = Cipher.getInstance("AES/CFB8/NoPadding")
         cipher.init(opMode, key, IvParameterSpec(key.encoded))
+        return cipher
+    }
+
+    fun createNetCipherInstance(opMode: Int, key: Key, iv: ByteArray): Cipher {
+        val cipher = Cipher.getInstance("AES/CFB8/NoPadding")
+        cipher.init(opMode, key, IvParameterSpec(iv))
         return cipher
     }
 
