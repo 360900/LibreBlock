@@ -47,4 +47,5 @@ data class ExitRecord(
     val code: Int? = null,
     val expected: Boolean = false,
     val time: Instant = Clock.System.now(),
+    val log: String? = null,
 )

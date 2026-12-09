@@ -19,6 +19,7 @@ object RuntimeCompatibility {
     const val CLIENT_PROTOCOL = VersionLoader.PROTOCOL
     const val PUMPKIN_PROTOCOL = 777
     const val BRIDGE_PROTOCOL = 777
+    const val PUMPKIN_VERSION = "26.3"
 
     fun check(
         clientProtocol: Int = CLIENT_PROTOCOL,

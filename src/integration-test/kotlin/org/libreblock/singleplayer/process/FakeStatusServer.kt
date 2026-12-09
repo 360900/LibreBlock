@@ -40,6 +40,7 @@ object FakeStatusServer {
         val echo = "--echo" in options
         val unsupportedAbove = option(options, "--unsupported-above")
         val crashAfter = option(options, "--crash-after")
+        val exitAfter = option(options, "--exit-after")
         val silent = "--silent" in options
 
         if ("--crash" in options) {
@@ -73,6 +74,14 @@ object FakeStatusServer {
                 Thread.sleep(crashAfter.toLong())
                 println("panicked at fake")
                 exitProcess(1)
+            }
+        }
+
+        if (exitAfter != null) {
+            thread(isDaemon = true) {
+                Thread.sleep(exitAfter.toLong())
+                println("Fake server exiting")
+                exitProcess(0)
             }
         }
 

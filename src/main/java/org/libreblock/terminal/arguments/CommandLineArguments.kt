@@ -27,6 +27,7 @@ import org.libreblock.terminal.arguments.connect.AutoConnectArgument
 import org.libreblock.terminal.arguments.connect.AutoConnectFactory
 import org.libreblock.terminal.arguments.connect.ConnectArgument
 import org.libreblock.terminal.arguments.connect.LocalArgument
+import org.libreblock.terminal.arguments.connect.SingleplayerArgument
 import org.libreblock.terminal.arguments.ui.ErosArgument
 import org.libreblock.terminal.arguments.ui.RenderingArgument
 import org.libreblock.terminal.arguments.ui.UiArgument
@@ -44,11 +45,13 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     val rendering by RenderingArgument()
     val ui by UiArgument()
 
+    val singleplayer by SingleplayerArgument()
+
     private val connector: AutoConnectFactory? by option().groupSwitch(
         "--local" to LocalArgument(),
         "--connect" to ConnectArgument(),
     )
-    val connect by AutoConnectArgument { connector }
+    val connect by AutoConnectArgument { connector ?: singleplayer.factory }
 
     var raw: List<String> = unsafeNull()
 
@@ -73,6 +76,10 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         eros.apply()
         rendering.apply()
         ui.apply()
+
+        if (connector != null && singleplayer.world != null) {
+            throw IllegalArgumentException("--singleplayer can not be combined with --local or --connect")
+        }
     }
 
     override fun run() = apply()

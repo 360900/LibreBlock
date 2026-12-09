@@ -16,6 +16,7 @@ package org.libreblock.singleplayer.bridge
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.singleplayer.process.ProcessState
+import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerProcess
 import org.libreblock.singleplayer.process.StatusResponse
 import org.libreblock.singleplayer.runtime.RuntimeCompatibility
@@ -29,26 +30,26 @@ class ViaProxyServer(
     command: List<String>,
     protocol: Int = RuntimeCompatibility.PUMPKIN_PROTOCOL,
     readyTimeout: Duration = 60.seconds,
-) : AutoCloseable {
+) : ServerHandle {
     private val process = ServerProcess(NAME, directory, command, config.bindPort, protocol, readyTimeout)
 
-    val port: Int get() = config.bindPort
-    val pid: Long get() = process.pid
-    val isAlive: Boolean get() = process.isAlive
-    val state: ProcessState get() = process.state
-    val exitCode: Int? get() = process.exitCode
+    override val port: Int get() = config.bindPort
+    override val pid: Long get() = process.pid
+    override val isAlive: Boolean get() = process.isAlive
+    override val state: ProcessState get() = process.state
+    override val exitCode: Int? get() = process.exitCode
     val isCrashed: Boolean get() = process.isCrashed
-    val logPath: Path get() = process.logPath
-    val logTail: List<String> get() = process.logTail
+    override val logPath: Path get() = process.logPath
+    override val logTail: List<String> get() = process.logTail
 
-    fun start(): StatusResponse = process.start()
+    override fun start(): StatusResponse = process.start()
 
-    fun awaitExit(timeout: Duration = 30.seconds): Boolean = process.awaitExit(timeout)
+    override fun awaitExit(timeout: Duration): Boolean = process.awaitExit(timeout)
 
-    fun stop(
-        graceful: Duration = 10.seconds,
-        terminate: Duration = 5.seconds,
-        force: Duration = 5.seconds,
+    override fun stop(
+        graceful: Duration,
+        terminate: Duration,
+        force: Duration,
     ) {
         process.stop(ServerProcess.STOP, graceful, terminate, force)
     }

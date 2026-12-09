@@ -1,0 +1,76 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.terminal.arguments.connect
+
+import com.github.ajalt.clikt.parameters.groups.OptionGroup
+import com.github.ajalt.clikt.parameters.options.option
+import org.libreblock.data.accounts.Account
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.Versions
+import org.libreblock.singleplayer.SingleplayerException
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.WorldStore
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.util.UUID
+
+class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
+    val world by option("--singleplayer")
+
+    val factory: AutoConnectFactory? get() = if (world == null) null else this
+
+    override fun create(version: Version, account: Account): PlaySession {
+        val raw = world ?: throw IllegalArgumentException("--singleplayer requires a world id")
+        val id = try {
+            UUID.fromString(raw)
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("--singleplayer expects a world id (UUID), got '$raw'")
+        }
+
+        val store = WorldStore()
+        val world = store.get(id) ?: throw IllegalArgumentException("No singleplayer world with id $id")
+        Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Starting singleplayer world \"${world.name}\" ($id)..." }
+
+        val manager = SingleplayerManager(store)
+        val endpoint = try {
+            manager.start(world)
+        } catch (failure: SingleplayerException) {
+            Log.log(LogMessageType.AUTO_CONNECT, LogLevels.FATAL) {
+                buildString {
+                    append(failure.message)
+                    failure.hint?.let { append(". ").append(it) }
+                    failure.report?.let { append(" Crash log: ").append(it.logFile) }
+                }
+            }
+            throw failure
+        }
+        val play = try {
+            PlaySession(
+                connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true),
+                account = account,
+                version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded"),
+            )
+        } catch (failure: Throwable) {
+            manager.stop()
+            throw failure
+        }
+        manager.attach(play)
+        return play
+    }
+}

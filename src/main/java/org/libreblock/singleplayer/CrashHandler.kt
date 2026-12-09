@@ -1,0 +1,113 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.singleplayer
+
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Instant
+
+enum class CrashKind(val retryable: Boolean, val message: String, val hint: String?) {
+    BIND_CONFLICT(true, "could not bind its loopback port", "Another process is using the port. Retry with a new port."),
+    OUT_OF_MEMORY(false, "ran out of memory", "Close other worlds or free memory before retrying."),
+    PANIC(true, "crashed", "Retry once. Report the crash log upstream if it repeats."),
+    EXIT_WITHOUT_STOP(true, "exited without a stop request", "Retry to restart the world."),
+    UNKNOWN(true, "stopped unexpectedly", "Retry once. Check the crash log for details."),
+    CONFIGURATION(false, "has an invalid configuration", "Fix the world settings before retrying."),
+}
+
+data class CrashReport(
+    val world: UUID,
+    val component: String,
+    val kind: CrashKind,
+    val exitCode: Int?,
+    val uptime: Duration,
+    val time: Instant,
+    val logFile: Path,
+    val sourceLog: Path?,
+    val tail: List<String>,
+) {
+    val summary: String get() = "$component ${kind.message}"
+    val hint: String? get() = kind.hint
+}
+
+class CrashHandler(
+    private val clock: () -> Instant = { Clock.System.now() },
+    private val retain: Int = 5,
+    private val limit: Long = 50L * 1024 * 1024,
+) {
+    init {
+        require(retain > 0) { "Retain must be positive" }
+        require(limit > 0) { "Limit must be positive" }
+    }
+
+    fun capture(
+        directory: Path,
+        world: UUID,
+        component: String,
+        exitCode: Int?,
+        uptime: Duration,
+        sourceLog: Path?,
+        lines: List<String>,
+        kind: CrashKind = classify(lines, exitCode),
+    ): CrashReport {
+        val time = clock()
+        val tail = lines.takeLast(MAX_LINES)
+        val crashDirectory = directory.resolve(CRASH_DIR)
+        Files.createDirectories(crashDirectory)
+        val file = crashDirectory.resolve("${time.toEpochMilliseconds()}-$component.log")
+        val content = buildString {
+            appendLine("world=$world")
+            appendLine("component=$component")
+            appendLine("kind=$kind")
+            appendLine("exit=${exitCode ?: "unknown"}")
+            appendLine("uptimeMs=${uptime.inWholeMilliseconds}")
+            appendLine("time=$time")
+            appendLine("sourceLog=${sourceLog ?: "unknown"}")
+            appendLine("---")
+            for (line in tail) appendLine(line)
+        }
+        Files.writeString(file, content, UTF_8)
+        prune(crashDirectory)
+        return CrashReport(world, component, kind, exitCode, uptime, time, file, sourceLog, tail)
+    }
+
+    private fun prune(directory: Path) {
+        val files = Files.newDirectoryStream(directory, "*.log").use { it.toList() }
+            .sortedBy { Files.getLastModifiedTime(it).toMillis() }
+        var total = files.sumOf { Files.size(it) }
+        var index = 0
+        while (files.size - index > retain || total > limit) {
+            val file = files[index++]
+            total -= Files.size(file)
+            Files.deleteIfExists(file)
+        }
+    }
+
+    companion object {
+        const val CRASH_DIR = "crash"
+        const val MAX_LINES = 200
+
+        fun classify(lines: List<String>, exitCode: Int?): CrashKind {
+            if (lines.any { it.contains("Address already in use", ignoreCase = true) }) return CrashKind.BIND_CONFLICT
+            if (lines.any { it.contains("OutOfMemoryError", ignoreCase = true) }) return CrashKind.OUT_OF_MEMORY
+            if (lines.any { it.contains("panicked at", ignoreCase = true) }) return CrashKind.PANIC
+            if (exitCode == 0) return CrashKind.EXIT_WITHOUT_STOP
+            return CrashKind.UNKNOWN
+        }
+    }
+}
