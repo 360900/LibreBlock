@@ -39,4 +39,4 @@ python3 util/cleanroom/dirtyroom.py agent clean NAME BRIEF.md
 
 ## Audit
 
-Each promotion appends the spec id, draft hash, author, reviewer and game version to the dirty room's `log.jsonl`. Each draft's `.sources` file lists the decompiled files it was written from. Implementations name their spec ids in commit messages and in the spec's `implemented-in`.
+Each promotion appends the spec id, draft hash, author, reviewer and game version to the dirty room's `log.jsonl`. Each draft's `.sources` file lists the decompiled files it was written from. `history/` keeps every version of a draft that a revision replaced. Implementations name their spec ids in commit messages and in the spec's `implemented-in`.

@@ -164,7 +164,12 @@ def agent(role: str, name: str, brief: Path):
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
             print(f"reverted the pre-review's edit of {path.relative_to(DIRTY / 'drafts')}", file=sys.stderr)
             continue
-        print(path.relative_to(DIRTY / "drafts").with_suffix(""))
+        spec = path.relative_to(DIRTY / "drafts").with_suffix("")
+        if stat:  # revisions can drop reviewed text: keep what they replaced
+            old = DIRTY / "history" / spec / f"{datetime.datetime.fromtimestamp(stat.st_mtime):%Y%m%d-%H%M%S}.md"
+            old.parent.mkdir(parents=True, exist_ok=True)
+            old.write_text(text)
+        print(spec)
     sys.exit(code)
 
 
