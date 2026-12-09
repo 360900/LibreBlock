@@ -171,7 +171,7 @@ def agent(role: str, name: str, brief: Path):
 
 def finish(role: str, name: str, command: list, environment: dict):
     # transcripts name the game's code: logged inside, only changed draft ids come out
-    before = {path: path.read_text() for path in (DIRTY / "drafts").rglob("*.md")}
+    before = {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
     (DIRTY / "logs").mkdir(exist_ok=True)
     log = DIRTY / "logs" / f"{role}-{name}.log"
     with open(log, "w") as output:
@@ -180,10 +180,12 @@ def finish(role: str, name: str, command: list, environment: dict):
         print(limit.group(0), file=sys.stderr)
         sys.exit(EX_TEMPFAIL)
     for path in sorted((DIRTY / "drafts").rglob("*.md")):
-        if before.get(path) == path.read_text():
+        text, stat = before.get(path, (None, None))
+        if text == path.read_text():
             continue
-        if role == "prereview" and path in before:  # only the final review may touch a draft
-            path.write_text(before[path])
+        if role == "prereview" and stat:  # only the final review may touch a draft; keeping its time keeps it older than the review
+            path.write_text(text)
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
             print(f"reverted the pre-review's edit of {path.relative_to(DIRTY / 'drafts')}", file=sys.stderr)
             continue
         print(path.relative_to(DIRTY / "drafts").with_suffix(""))

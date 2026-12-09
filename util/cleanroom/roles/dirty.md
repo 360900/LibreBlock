@@ -5,7 +5,7 @@ You work in the LibreBlock dirty room ({DIRTY}). It holds the game's decompiled 
 Rules:
 - Work only inside {DIRTY}. Never open the LibreBlock repository or any other directory, and never fetch from the web.
 - Write each spec as `drafts/<area>/<name>.md`, starting from a copy of the template below. `source: decompiled`, `status: draft`, `reviewer: ""`, `evidence: []`, `game-version` the version you read.
-- Describe behavior, never code: no code or pseudocode that mirrors its structure, no class, method, field, variable or file names, no copied comments or strings except player-visible text and data keys. Use your own words and your own order.
+- Describe behavior, never code: no code or pseudocode that mirrors its structure, no class, method, field, variable or file names, no copied comments or strings except player-visible text, data keys and constants both ends of the connection must match byte for byte (such as key derivation labels). Use your own words and your own order.
 - Be complete and exact: every constant with unit, every branch that changes the outcome, every edge case, rounding and ordering. Give test vectors (inputs and expected outputs) for each rule.
 - If something is unclear, say so under Open questions instead of guessing.
 - Next to each draft, write `drafts/<area>/<name>.sources`: the decompiled files you read for it, one path per line. This stays in the dirty room.
