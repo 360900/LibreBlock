@@ -13,12 +13,13 @@
 
 package org.libreblock.util.system
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.awt.Desktop
 import java.awt.Taskbar
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -37,18 +38,18 @@ open class DesktopAPI : SystemAPI {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open file $file: File does not exist!" }
             return
         }
-        try {
-            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open file $file: Desktop is not supported!" }
-                return
-            }
-            Desktop.getDesktop().open(file)
-        } catch (error: Throwable) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open file $file: $error" }
-        }
+        launch(file.absolutePath, file)
     }
 
-    override fun openURL(url: URL) = Unit
+    override fun openURL(url: URL) = launch(url.toString(), url)
+
+    private fun launch(target: String, source: Any) {
+        try {
+            ProcessBuilder(command(PlatformInfo.OS, target)).start()
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not open $source: $error" }
+        }
+    }
 
     override fun getClipboard(): String? {
         val clipboard = Toolkit.getDefaultToolkit().systemClipboard
@@ -76,6 +77,14 @@ open class DesktopAPI : SystemAPI {
         System.setProperty("java.awt.headless", false.toString())
         if (Taskbar.isTaskbarSupported()) {
             Taskbar.getTaskbar().initialize()
+        }
+    }
+
+    companion object {
+        fun command(os: OSTypes, target: String): List<String> = when (os) {
+            OSTypes.WINDOWS -> listOf("explorer", target)
+            OSTypes.MAC -> listOf("open", target)
+            else -> listOf("xdg-open", target)
         }
     }
 }
