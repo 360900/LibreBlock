@@ -29,7 +29,7 @@ Every spec uses [doc/specs/TEMPLATE.md](specs/TEMPLATE.md) and must pass `util/c
 ```sh
 python3 util/cleanroom/dirtyroom.py init [version]       # fetch and decompile a version (default: latest release)
 python3 util/cleanroom/dirtyroom.py agent dirty NAME BRIEF.md
-python3 util/cleanroom/dirtyroom.py agent prereview NAME BRIEF.md
+python3 util/cleanroom/dirtyroom.py agent prereview NAME BRIEF.md --spec area/name  # reverts only that draft if the pre-review edits it
 python3 util/cleanroom/dirtyroom.py agent review NAME BRIEF.md
 python3 util/cleanroom/dirtyroom.py promote area/name    # check a reviewed draft, copy it to the local specs, log it
 python3 util/cleanroom/dirtyroom.py agent clean NAME BRIEF.md

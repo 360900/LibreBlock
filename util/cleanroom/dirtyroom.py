@@ -136,7 +136,7 @@ def promote(spec: str):
     print(target)
 
 
-def agent(role: str, name: str, brief: Path):
+def agent(role: str, name: str, brief: Path, spec: str | None = None):
     model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or MODELS.get(role) or os.environ.get("LIBREBLOCK_AGENT_MODEL") \
         or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an opencode provider/model")
     fallback = os.environ.get("LIBREBLOCK_FALLBACK_MODEL")  # opencode provider/model used while an opencode model's usage limit lasts
@@ -159,17 +159,18 @@ def agent(role: str, name: str, brief: Path):
         text, stat = before.get(path, (None, None))
         if text == path.read_text():
             continue
-        if role == "prereview" and stat:  # only the final review may touch a draft; keeping its time keeps it older than the review
+        draft = path.relative_to(DIRTY / "drafts").with_suffix("")
+        if role == "prereview" and stat and spec in (None, draft.as_posix()):  # other drafts may be another agent's revision
+            # only the final review may touch a draft; keeping its time keeps it older than the review
             path.write_text(text)
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-            print(f"reverted the pre-review's edit of {path.relative_to(DIRTY / 'drafts')}", file=sys.stderr)
+            print(f"reverted the pre-review's edit of {draft}", file=sys.stderr)
             continue
-        spec = path.relative_to(DIRTY / "drafts").with_suffix("")
         if stat:  # revisions can drop reviewed text: keep what they replaced
-            old = DIRTY / "history" / spec / f"{datetime.datetime.fromtimestamp(stat.st_mtime):%Y%m%d-%H%M%S}.md"
+            old = DIRTY / "history" / draft / f"{datetime.datetime.fromtimestamp(stat.st_mtime):%Y%m%d-%H%M%S}.md"
             old.parent.mkdir(parents=True, exist_ok=True)
             old.write_text(text)
-        print(spec)
+        print(draft)
     sys.exit(code)
 
 
@@ -250,6 +251,7 @@ def main():
     run.add_argument("role", choices=["dirty", "prereview", "review", "clean"])
     run.add_argument("name")
     run.add_argument("brief", type=Path)
+    run.add_argument("--spec", help="the spec a pre-review checks: only its draft is reverted, so concurrent revisions of others survive")
     commands.add_parser("paths", help="print the workspace and local specs directories")
     args = parser.parse_args()
     if args.command == "init":
@@ -257,7 +259,7 @@ def main():
     elif args.command == "promote":
         promote(args.spec)
     elif args.command == "agent":
-        agent(args.role, args.name, args.brief)
+        agent(args.role, args.name, args.brief, args.spec)
     else:
         print(f"dirty room: {DIRTY}\nlocal specs: {SPECS}")
 
