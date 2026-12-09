@@ -15,10 +15,12 @@ package org.libreblock.parity
 
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.protocol.versions.VersionLoader
+import org.testng.Assert.assertEquals
 import org.testng.Assert.fail
 import org.testng.annotations.BeforeClass
 import org.testng.annotations.Test
@@ -52,5 +54,11 @@ class RegistryIdParityTest {
             }
         }
         if (errors.isNotEmpty()) fail("${errors.size} id mismatches:\n" + errors.joinToString("\n"))
+    }
+
+    @Test
+    fun `entity data indices follow the class hierarchy`() {
+        assertEquals(registries.getEntityDataIndex(Entity.FLAGS_DATA), 0)
+        assertEquals(registries.getEntityDataIndex(Entity.TICKS_FROZEN_DATA), 7)
     }
 }

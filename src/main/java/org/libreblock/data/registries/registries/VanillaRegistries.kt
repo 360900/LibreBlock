@@ -17,6 +17,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.Rarities
+import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.data.vanilla.VanillaRelease
@@ -29,6 +30,7 @@ object VanillaRegistries {
     fun load(version: Version, latch: AbstractLatch): Registries {
         val registries = Registries(version = version)
         registries.load(VanillaRelease(version.name).data.entries(), latch)
+        EntityDataLayout.load(registries)
         return registries
     }
 
