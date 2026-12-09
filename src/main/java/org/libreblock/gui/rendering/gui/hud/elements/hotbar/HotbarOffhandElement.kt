@@ -34,11 +34,11 @@ class HotbarOffhandElement(guiRenderer: GUIRenderer) : Element(guiRenderer) {
         atlas["offhand_left"],
     )
 
-    val offArm = guiRenderer.context.session.player.mainArm.opposite // ToDo: Support arm change
+    val offArm = guiRenderer.context.requireSession().player.mainArm.opposite // ToDo: Support arm change
     private val frame = frames[offArm.ordinal]
 
     private var frameImage = AtlasImageElement(guiRenderer, frame)
-    private val containerElement = ContainerItemsElement(guiRenderer, guiRenderer.context.session.player.items.inventory, frame?.slots ?: Int2ObjectOpenHashMap())
+    private val containerElement = ContainerItemsElement(guiRenderer, guiRenderer.context.requireSession().player.items.inventory, frame?.slots ?: Int2ObjectOpenHashMap())
 
     init {
         _size = Vec2f(frame?.size ?: Vec2i.EMPTY)

@@ -56,8 +56,8 @@ class SignEditorScreen(
     guiRenderer: GUIRenderer,
     val blockPosition: BlockPosition,
     val side: SignSides,
-    val blockState: BlockState? = guiRenderer.session.world[blockPosition],
-    val blockEntity: SignBlockEntity? = guiRenderer.session.world.getBlockEntity(blockPosition).nullCast(),
+    val blockState: BlockState? = guiRenderer.context.requireSession().world[blockPosition],
+    val blockEntity: SignBlockEntity? = guiRenderer.context.requireSession().world.getBlockEntity(blockPosition).nullCast(),
 ) : Screen(guiRenderer), AbstractLayout<Element> {
     private val headerElement = TextElement(guiRenderer, "Edit sign message", background = null, properties = TextRenderProperties(scale = 3.0f), parent = this)
     private val positionElement = TextElement(guiRenderer, "at $blockPosition", background = null, parent = this)
@@ -129,7 +129,7 @@ class SignEditorScreen(
     override fun onClose() {
         super.onClose()
         val text = getText()
-        guiRenderer.session.connection.send(SignTextC2SP(blockPosition, this.side, text))
+        guiRenderer.context.requireSession().connection.send(SignTextC2SP(blockPosition, this.side, text))
     }
 
     override fun forceSilentApply() {

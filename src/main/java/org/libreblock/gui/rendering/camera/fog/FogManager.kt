@@ -36,7 +36,7 @@ class FogManager(
     private val context: RenderContext,
 ) {
     private val sampler = GaussianTintSampler()
-    private val player = context.session.player
+    private val player = context.requireSession().player
 
     private var interpolation = FogInterpolationStart()
     val state = FogState()
@@ -61,15 +61,15 @@ class FogManager(
         val fluid = player.physics.submersion.eye
 
         return when {
-            fluid is FoggedFluid -> fluid.getFogOptions(context.session.world, player.physics.positionInfo)
+            fluid is FoggedFluid -> fluid.getFogOptions(context.requireSession().world, player.physics.positionInfo)
             player.effects[VisionEffect.Blindness] != null -> VisionEffect.Blindness.FOG_OPTIONS
-            player.physics.positionInfo.eyePosition.y + 3 < context.session.world.dimension.minY -> VOID_FOG
+            player.physics.positionInfo.eyePosition.y + 3 < context.requireSession().world.dimension.minY -> VOID_FOG
             // TODO: powder snow
             else -> {
-                val end = context.session.world.view.viewDistance.toFloat() * ChunkSize.SECTION_WIDTH_X
+                val end = context.requireSession().world.view.viewDistance.toFloat() * ChunkSize.SECTION_WIDTH_X
                 val distance = end / 8.0f
 
-                val position = context.session.camera.entity.physics.positionInfo
+                val position = context.requireSession().camera.entity.physics.positionInfo
                 val color = position.chunk?.let { sampler.getCustomColor(it, position.eyePosition, Biome::fogColor) }
 
                 FogOptions(effects.start * (end - distance), end, color = color)
@@ -78,7 +78,7 @@ class FogManager(
     }
 
     private fun update() {
-        val effects = context.session.world.dimension.effects.fog
+        val effects = context.requireSession().world.dimension.effects.fog
         val enabled = effects != null && context.environment.profiles.rendering.fog.enabled
         if (state.enabled != enabled) {
             state.revision++

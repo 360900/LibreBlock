@@ -17,7 +17,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 
-class LocalInventoryScreen(guiRenderer: GUIRenderer) : InventoryScreen(guiRenderer, guiRenderer.session.player.items.inventory) {
+class LocalInventoryScreen(guiRenderer: GUIRenderer) : InventoryScreen(guiRenderer, guiRenderer.context.requireSession().player.items.inventory) {
 
     companion object : GUIBuilder<LayoutedGUIElement<LocalInventoryScreen>> {
 

@@ -18,4 +18,4 @@ import org.libreblock.modding.event.events.session.play.PlaySessionEvent
 
 abstract class RenderEvent(
     val context: RenderContext,
-) : PlaySessionEvent(context.session)
+) : PlaySessionEvent(context.requireSession())

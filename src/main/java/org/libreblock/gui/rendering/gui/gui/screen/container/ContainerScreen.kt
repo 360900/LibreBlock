@@ -61,7 +61,7 @@ abstract class ContainerScreen<C : Container>(
     }
 
     override fun onOpen() {
-        guiRenderer.session.player.items.opened = container
+        guiRenderer.context.requireSession().player.items.opened = container
     }
 
     override fun onClose() {

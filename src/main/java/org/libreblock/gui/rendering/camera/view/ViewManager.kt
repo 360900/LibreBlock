@@ -47,7 +47,7 @@ class ViewManager(private val camera: Camera) {
         ) {
             this.isDebug = it
             updateView()
-            camera.context.session.util.sendDebugMessage("Camera debug view: ${it.format()}")
+            camera.context.requireSession().util.sendDebugMessage("Camera debug view: ${it.format()}")
         }
 
         camera.context.input.bindings.register(

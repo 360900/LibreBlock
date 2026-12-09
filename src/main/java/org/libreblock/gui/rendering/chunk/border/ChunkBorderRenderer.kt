@@ -87,7 +87,7 @@ class ChunkBorderRenderer(
         unload = true
         val mesh = LineMeshBuilder(context)
 
-        val dimension = context.session.world.dimension
+        val dimension = context.requireSession().world.dimension
         val basePosition = (chunkPosition * ChunkSize.SECTION_WIDTH_X) - ChunkPosition(offset.x, offset.z)
 
         mesh.drawInnerChunkLines(Vec3i(basePosition.x, -offset.y, basePosition.z), dimension)
@@ -218,8 +218,8 @@ class ChunkBorderRenderer(
         private const val OUTER_CHUNK_SIZE = 3
 
 
-        override fun build(session: PlaySession, context: RenderContext): ChunkBorderRenderer {
-            return ChunkBorderRenderer(session, context)
+        override fun build(context: RenderContext): ChunkBorderRenderer {
+            return ChunkBorderRenderer(context.requireSession(), context)
         }
     }
 }

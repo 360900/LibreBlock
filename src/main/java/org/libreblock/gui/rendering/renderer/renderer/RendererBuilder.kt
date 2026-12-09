@@ -14,9 +14,8 @@
 package org.libreblock.gui.rendering.renderer.renderer
 
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.protocol.network.session.play.PlaySession
 
 interface RendererBuilder<T : Renderer> {
 
-    fun build(session: PlaySession, context: RenderContext): T?
+    fun build(context: RenderContext): T?
 }

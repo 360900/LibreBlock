@@ -38,22 +38,25 @@ import org.libreblock.gui.rendering.util.ScreenshotTaker
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class RenderContext(
-    val session: PlaySession,
     val rendering: Rendering,
+    environment: RenderEnvironment? = null,
+    var session: PlaySession? = null,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private var _environment: RenderEnvironment? = null
+    private var _environment: RenderEnvironment? = environment
     val environment: RenderEnvironment
-        get() = _environment ?: RenderEnvironment.from(session).also { _environment = it }
-    val profile = environment.profiles.rendering
+        get() = _environment ?: RenderEnvironment.from(requireSession()).also { _environment = it }
+    val profile = this.environment.profiles.rendering
+
+    fun requireSession(): PlaySession = session ?: throw IllegalStateException("No play session is attached to this render context")
 
     val window = WindowFactory.factory?.create(this) ?: throw IllegalStateException("Expected a window factory, but none is set.")
     val system = RenderSystemFactory.factory?.create(this) ?: throw IllegalStateException("Expected a rendering api factory, but none is set.")
-    val camera = Camera(this)
+    lateinit var camera: Camera
 
     val input = InputManager(this)
     val screenshotTaker = ScreenshotTaker(this)
-    val tints = TintManager(session, environment)
+    val tints = TintManager(this)
     val textures = system.createTextureManager()
 
     val queue = Queue() // TODO: kutil 1.32: catch=false
@@ -65,7 +68,7 @@ class RenderContext(
 
     val light = RenderLight(this)
 
-    val skeletal = SkeletalManager(this)
+    lateinit var skeletal: SkeletalManager
 
     var renderStats: AbstractRenderStats = RenderStats()
         private set

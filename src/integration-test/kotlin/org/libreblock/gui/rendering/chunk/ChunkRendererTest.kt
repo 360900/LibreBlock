@@ -151,7 +151,7 @@ class ChunkRendererTest {
         context::light.forceSet(RenderLight(context))
         context::camera.forceSet(Camera(context))
         context::state.forceSet(DataObserver(RenderingStates.RUNNING))
-        context::tints.forceSet(TintManager(session, RenderEnvironment.from(session)))
+        context::tints.forceSet(TintManager(context))
 
 
         return ChunkRenderer(session, context)

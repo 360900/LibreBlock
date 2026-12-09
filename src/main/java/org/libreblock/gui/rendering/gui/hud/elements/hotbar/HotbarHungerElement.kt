@@ -107,7 +107,7 @@ class HotbarHungerElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Poll
     }
 
     override fun tick() {
-        val healthCondition = guiRenderer.context.session.player.healthCondition
+        val healthCondition = guiRenderer.context.requireSession().player.healthCondition
 
         animate = healthCondition.saturation <= 0.0f && ticks++ % (healthCondition.hunger * 3 + 1) == 0
 
@@ -115,12 +115,12 @@ class HotbarHungerElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Poll
     }
 
     override fun poll(): Boolean {
-        val healthCondition = guiRenderer.context.session.player.healthCondition
+        val healthCondition = guiRenderer.context.requireSession().player.healthCondition
 
         val hunger = healthCondition.hunger
         val saturation = healthCondition.saturation
 
-        val hungerEffect = guiRenderer.context.session.player.effects[OtherEffect.Hunger] != null
+        val hungerEffect = guiRenderer.context.requireSession().player.effects[OtherEffect.Hunger] != null
 
         if (this.hunger == hunger && this.saturation == saturation && this.hungerEffect == hungerEffect) {
             return false

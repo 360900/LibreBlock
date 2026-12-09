@@ -81,7 +81,7 @@ class EntityWawlaElement(wawla: WawlaHUDElement, private val target: EntityTarge
     private fun createAdditionalInformation(): TextElement? {
         if (target.entity !is EntityWawlaProvider) return null
 
-        val text = target.entity.getWawlaInformation(context.session, target)
+        val text = target.entity.getWawlaInformation(context.requireSession(), target)
 
         if (text is BaseComponent) text.removeTrailingNewlines()
         if (text.length == 0) return null // isEmpty

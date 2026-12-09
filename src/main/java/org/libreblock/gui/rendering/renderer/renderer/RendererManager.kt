@@ -22,6 +22,7 @@ import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.reflection.ReflectionUtil.realName
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderUtil.runAsync
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
@@ -36,7 +37,8 @@ class RendererManager(
     private val list: MutableList<Renderer> = mutableListOf()
     private val renderers: MutableMap<RendererBuilder<*>, Renderer> = linkedMapOf()
     private val pipeline = RendererPipeline(this)
-    private val session = context.session
+    private val initialized: MutableSet<Renderer> = mutableSetOf()
+    private val postInitialized: MutableSet<Renderer> = mutableSetOf()
 
 
     fun <T : Renderer> register(renderer: T): T {
@@ -46,7 +48,7 @@ class RendererManager(
     }
 
     fun <T : Renderer> register(builder: RendererBuilder<T>): T? {
-        val renderer = builder.build(session, context) ?: return null
+        val renderer = builder.build(context) ?: return null
         val previous = renderers.put(builder, renderer)
         if (previous != null) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Renderer $previous ($builder) got replaced by $renderer!" }
@@ -54,6 +56,25 @@ class RendererManager(
         list += renderer
         pipeline += renderer
         return renderer
+    }
+
+    fun registerBase() {
+        for (builder in DefaultRenderer.base) {
+            register(builder)
+        }
+    }
+
+    fun registerPlay() {
+        for (builder in DefaultRenderer.play) {
+            register(builder)
+        }
+        get(GUIRenderer)?.let(::moveToEnd)
+    }
+
+    private fun moveToEnd(renderer: Renderer) {
+        if (!list.remove(renderer)) return
+        list += renderer
+        pipeline.moveToEnd(renderer)
     }
 
     operator fun plusAssign(builder: RendererBuilder<*>) {
@@ -64,34 +85,54 @@ class RendererManager(
         return renderers[builder].unsafeCast()
     }
 
-    private fun runAsync(latch: AbstractLatch?, runnable: (Renderer, AbstractLatch) -> Unit) {
+    private fun runAsync(latch: AbstractLatch?, renderers: Collection<Renderer>, runnable: (Renderer, AbstractLatch) -> Unit) {
         val inner = if (latch == null) SimpleLatch(0) else ParentLatch(0, latch)
 
         val worker = UnconditionalWorker()
-        for (renderer in list) {
+        for (renderer in renderers) {
             worker += { runnable.invoke(renderer, inner) }
         }
         worker.work(inner)
     }
 
-    fun init(latch: AbstractLatch) {
-        for (renderer in list) {
+    private fun init(latch: AbstractLatch, renderers: List<Renderer>) {
+        if (renderers.isEmpty()) return
+        for (renderer in renderers) {
             if (renderer !is WorldRenderer) continue
             renderer.registerLayers()
         }
         pipeline.world.rebuild()
 
-        runAsync(latch, Renderer::asyncInit)
+        runAsync(latch, renderers, Renderer::asyncInit)
 
-        for (renderer in list) {
+        for (renderer in renderers) {
             renderer.init(latch)
         }
+        initialized += renderers
+    }
+
+    fun init(latch: AbstractLatch) {
+        init(latch, list.filter { it !in initialized })
+    }
+
+    fun initPlay(latch: AbstractLatch) {
+        init(latch, list.filter { it !in initialized })
+    }
+
+    private fun postInit(latch: AbstractLatch, renderers: List<Renderer>) {
+        if (renderers.isEmpty()) return
+        for (renderer in renderers) {
+            renderer.postInit(latch)
+        }
+        postInitialized += renderers
     }
 
     fun postInit(latch: AbstractLatch) {
-        for (renderer in list) {
-            renderer.postInit(latch)
-        }
+        postInit(latch, list.filter { it !in postInitialized })
+    }
+
+    fun postInitPlay(latch: AbstractLatch) {
+        postInit(latch, list.filter { it !in postInitialized })
     }
 
     private fun prepare() {

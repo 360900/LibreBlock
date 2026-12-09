@@ -29,7 +29,7 @@ class FirstPersonView(override val camera: Camera) : PersonView {
     override val renderSelf: Boolean get() = false
     override val renderArm: Boolean
         get() {
-            val entity = camera.context.session.camera.entity
+            val entity = camera.context.requireSession().camera.entity
             if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) {
                 return false
             }
@@ -50,7 +50,7 @@ class FirstPersonView(override val camera: Camera) : PersonView {
     }
 
     private fun update() {
-        val entity = context.session.camera.entity
+        val entity = context.requireSession().camera.entity
         this.eyePosition = entity.renderInfo.eyePosition
         this.rotation = entity.physics.rotation
         this.front = this.rotation.front

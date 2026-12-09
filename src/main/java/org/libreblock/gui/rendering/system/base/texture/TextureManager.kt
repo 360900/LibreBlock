@@ -49,8 +49,9 @@ abstract class TextureManager {
     }
 
     fun initializeSkins(environment: RenderEnvironment) {
+        val account = environment.account ?: return
         skins = SkinManager(this)
-        skins.initialize(environment.account, environment.assets)
+        skins.initialize(account, environment.assets)
     }
 
     fun use(shader: TextureShader, name: String = ShaderUniforms.TEXTURES) {

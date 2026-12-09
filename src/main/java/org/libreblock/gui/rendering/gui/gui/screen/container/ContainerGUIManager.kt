@@ -32,7 +32,7 @@ object ContainerGUIManager {
         )) { guiRenderer.gui.open(LocalInventoryScreen) }
     }
 
-    fun setContainer(renderer: GUIRenderer, container: Container? = renderer.session.player.items.opened) {
+    fun setContainer(renderer: GUIRenderer, container: Container? = renderer.context.requireSession().player.items.opened) {
         for (element in renderer.gui.elementOrder.toList()) {
             if (element !is LayoutedGUIElement<*>) continue
             if (element.element !is ContainerScreen<*>) continue
@@ -58,6 +58,6 @@ object ContainerGUIManager {
         registerLocalContainerEvent(guiRenderer)
 
         val queue = guiRenderer.context.queue
-        guiRenderer.session.player.items::opened.observe(this, true) { queue += { setContainer(guiRenderer) } }
+        guiRenderer.context.requireSession().player.items::opened.observe(this, true) { queue += { setContainer(guiRenderer) } }
     }
 }

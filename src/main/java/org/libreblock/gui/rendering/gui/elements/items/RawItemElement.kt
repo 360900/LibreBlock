@@ -73,7 +73,7 @@ class RawItemElement(
         val textureSize = size - 1
 
         val item = stack.item
-        val model = item.getModel(guiRenderer.session)
+        val model = item.getModel(guiRenderer.context.requireSession())
 
         if (stack.enchanting.enchantments.isNotEmpty()) {
             ImageElement(guiRenderer, context.textures.whiteTexture.texture, size = this.size, tint = ENCHANTED_COLOR).forceRender(offset, consumer, options)

@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple
 import org.libreblock.gui.rendering.RenderContext
 
 abstract class FirstPersonOverlay(context: RenderContext) : SimpleOverlay(context) {
-    protected val player = context.session.player
+    protected val player = context.requireSession().player
     override val render: Boolean
         get() = context.camera.view.view.renderOverlays
 }

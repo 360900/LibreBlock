@@ -49,7 +49,7 @@ class ThirdPersonView(
     }
 
     private fun update() {
-        val entity = camera.context.session.camera.entity
+        val entity = camera.context.requireSession().camera.entity
         rotation = entity.physics.rotation.update()
         update(entity.renderInfo.eyePosition, rotation.front)
     }
@@ -61,7 +61,7 @@ class ThirdPersonView(
 
     private fun update(position: Vec3d, front: Vec3f) {
         val direction = -front
-        val target = camera.context.session.camera.target.raycastBlock(position, Vec3d(direction)).first
+        val target = camera.context.requireSession().camera.target.raycastBlock(position, Vec3d(direction)).first
         val distance = target?.distance?.let { minOf(it, MAX_DISTANCE) } ?: MAX_DISTANCE
 
         this.eyePosition = if (distance <= 0.0) position else position + (direction * (distance - MIN_MARGIN))

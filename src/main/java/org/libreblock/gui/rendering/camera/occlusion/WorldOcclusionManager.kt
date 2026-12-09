@@ -44,7 +44,7 @@ class WorldOcclusionManager(
     private val context: RenderContext,
     val camera: Camera,
 ) : Drawable {
-    private val session = context.session
+    private val session = context.requireSession()
     private var invalid = true
     private var graph: OcclusionGraph? = null
     private var position = SectionPosition.EMPTY
@@ -94,7 +94,7 @@ class WorldOcclusionManager(
     }
 
     fun update(position: SectionPosition) {
-        val dimension = context.session.world.dimension
+        val dimension = context.requireSession().world.dimension
         this.position = position.with(y = position.y.clamp(dimension.minSection - 1, dimension.maxSection + 1)) // prevent unneeded tracing to chunks
         invalid = true
     }
@@ -127,7 +127,7 @@ class WorldOcclusionManager(
         if (!invalid && graph != null) return
 
 
-        val world = context.session.world
+        val world = context.requireSession().world
         val chunk = world.chunks[this.position.chunkPosition] ?: return // TODO: optimize camera chunk retrieval
         val viewDistance = world.view.viewDistance
 

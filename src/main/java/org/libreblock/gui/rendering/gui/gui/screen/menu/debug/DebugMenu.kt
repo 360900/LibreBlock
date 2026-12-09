@@ -29,7 +29,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 
 class DebugMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
-    private val session = guiRenderer.session
+    private val session = guiRenderer.context.requireSession()
 
     init {
         this += TextElement(guiRenderer, "Debug options", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))

@@ -68,8 +68,8 @@ class RenderLoop(
         }
 
 
-        context.profiler("input") { context.input.draw() }
-        context.profiler("camera") { context.camera.draw() }
+        context.profiler("input") { if (context.session != null) context.input.draw() }
+        context.profiler("camera") { if (context.session != null) context.camera.draw() }
 
         context.profiler("draw") { context.renderer.draw() }
 
@@ -83,8 +83,10 @@ class RenderLoop(
 
 
         context.profiler("light") {
-            context.light.updateAsync() // TODO: do async
-            context.light.update()
+            if (context.session != null) {
+                context.light.updateAsync() // TODO: do async
+                context.light.update()
+            }
         }
 
         context.profiler("animations") {
@@ -100,7 +102,7 @@ class RenderLoop(
         }
 
         for (error in context.system.getErrors()) {
-            context.session.util.sendDebugMessage(error.message)
+            context.session?.util?.sendDebugMessage(error.message)
         }
 
         if (RenderConstants.SHOW_FPS_IN_WINDOW_TITLE) {
@@ -124,7 +126,7 @@ class RenderLoop(
         Log.log(LogMessageType.RENDERING) { "Starting loop" }
         context.environment.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
         while (true) {
-            if (context.state == RenderingStates.QUITTING || context.session.established || !context.state.active) {
+            if (context.state == RenderingStates.QUITTING || context.session?.established == true || !context.state.active) {
                 break
             }
             loop()

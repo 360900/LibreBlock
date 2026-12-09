@@ -49,7 +49,7 @@ class CreditsScreen(
 
     override fun onClose() {
         super.onClose()
-        guiRenderer.session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
+        guiRenderer.context.requireSession().connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }
 
     companion object {

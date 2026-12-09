@@ -30,7 +30,7 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import java.util.*
 
 class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
-    private val player = context.session.player
+    private val player = context.requireSession().player
     override var texture: Texture = unsafeNull()
     private var blockState: BlockState? = null
     private var position: BlockPosition = BlockPosition.EMPTY
@@ -43,9 +43,9 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
             if (blockState.block is FluidBlock || blockState.block !is CollidableBlock) {
                 return false
             }
-            val camera = context.session.camera.entity
+            val camera = context.requireSession().camera.entity
             val context = EntityCollisionContext.of(camera) ?: return false
-            val shape = blockState.block.getCollisionShape(this.context.session, context, position, blockState) ?: return false // TODO: block entity
+            val shape = blockState.block.getCollisionShape(this.context.requireSession(), context, position, blockState) ?: return false // TODO: block entity
             if (!shape.intersects(player.physics.aabb ?: return false)) {
                 return false
             }
@@ -61,7 +61,7 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
 
     override fun update() {
         position = player.renderInfo.eyePosition.blockPosition
-        val blockState = context.session.world[position]
+        val blockState = context.requireSession().world[position]
         if (this.blockState == blockState) return
         this.blockState = blockState
         random.setSeed(position.hash)

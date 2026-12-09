@@ -105,7 +105,7 @@ class ItemElement(
 
         val shiftDown = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
         if (button == MouseButtons.MIDDLE) {
-            if (guiRenderer.session.player.gamemode != Gamemodes.CREATIVE) {
+            if (guiRenderer.context.requireSession().player.gamemode != Gamemodes.CREATIVE) {
                 return true
             }
             itemsElement.container.execute(CloneContainerAction(slotId))
@@ -172,10 +172,10 @@ class ItemElement(
         }
 
         if (key == KeyCodes.KEY_I && context.input.isKeyDown(KeyCodes.KEY_F3)) {
-            val nbt = this.stack?.toNbt(context.session.version, context.session.registries) ?: return false
+            val nbt = this.stack?.toNbt(context.requireSession().version, context.requireSession().registries) ?: return false
             val string = Jackson.MAPPER.writeValueAsString(nbt)
             SystemUtil.api?.setClipboard(string) ?: return false
-            context.session.util.sendDebugMessage("Item NBT copied to clipboard: $string")
+            context.requireSession().util.sendDebugMessage("Item NBT copied to clipboard: $string")
             return true
         }
 

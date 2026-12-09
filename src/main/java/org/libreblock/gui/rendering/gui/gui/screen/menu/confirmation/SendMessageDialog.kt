@@ -28,7 +28,7 @@ class SendMessageDialog(
     override fun createButtons(): Array<ButtonElement> {
         return arrayOf(
             ButtonElement(guiRenderer, "Yes, send it!") {
-                guiRenderer.session.util.typeChat(message)
+                guiRenderer.context.requireSession().util.typeChat(message)
                 close()
             },
             createCopyToClipboardButton(message)

@@ -65,7 +65,7 @@ class HotbarVehicleHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealt
     }
 
     override fun poll(): Boolean {
-        val riddenEntity = guiRenderer.context.session.player.attachment.vehicle
+        val riddenEntity = guiRenderer.context.requireSession().player.attachment.vehicle
         if (riddenEntity == null || riddenEntity !is LivingEntity) {
             if (this.shown) {
                 totalHealth = 0.0f

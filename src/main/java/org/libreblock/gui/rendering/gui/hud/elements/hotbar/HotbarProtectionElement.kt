@@ -58,7 +58,7 @@ class HotbarProtectionElement(guiRenderer: GUIRenderer) : Element(guiRenderer), 
     }
 
     override fun poll(): Boolean {
-        val protection = guiRenderer.context.session.player.equipment.getProtection() // ToDo: Check for equipment change
+        val protection = guiRenderer.context.requireSession().player.equipment.getProtection() // ToDo: Check for equipment change
 
 
         if (this.protection == protection) {

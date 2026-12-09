@@ -29,7 +29,6 @@ import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.modding.EventPriorities
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -37,11 +36,10 @@ class InputManager(
     val context: RenderContext,
 ) {
     private var time = now()
-    val session: PlaySession = context.session
-    val cameraInput = CameraInput(context, context.camera.matrix)
+    val cameraInput: CameraInput by lazy { CameraInput(context, context.camera.matrix) }
     val bindings = BindingsManager(this)
     val handler = InputHandlerManager(this)
-    val interaction = InteractionManagerKeys(this, session.camera.interactions)
+    val interaction: InteractionManagerKeys by lazy { InteractionManagerKeys(this, context.requireSession().camera.interactions) }
 
 
     private val pressed: BitEnumSet<KeyCodes> = KeyCodes.set()
@@ -52,13 +50,14 @@ class InputManager(
 
 
     fun init() {
-        interaction.register()
-
         context.environment.events.listen<CharInputEvent> { onChar(it.char) }
         context.environment.events.listen<KeyInputEvent> { onKey(it.code, it.change) }
         context.environment.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { scroll(it.offset) }
         context.environment.events.listen<MouseMoveEvent> { onMouse(it.delta, it.position) }
+    }
 
+    fun initPlay() {
+        interaction.register()
         cameraInput.init()
     }
 

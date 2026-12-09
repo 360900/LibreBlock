@@ -56,11 +56,11 @@ class BlockWawlaElement(wawla: WawlaHUDElement, val target: BlockTarget) : Wawla
         val component = BaseComponent()
 
         if (target.state.block is BlockWawlaProvider) {
-            component += target.state.block.getWawlaInformation(context.session, target)
+            component += target.state.block.getWawlaInformation(context.requireSession(), target)
             component += "\n"
         }
         if (target.entity is BlockWawlaProvider) {
-            component += target.entity.getWawlaInformation(context.session, target)
+            component += target.entity.getWawlaInformation(context.requireSession(), target)
             component += "\n"
         }
 

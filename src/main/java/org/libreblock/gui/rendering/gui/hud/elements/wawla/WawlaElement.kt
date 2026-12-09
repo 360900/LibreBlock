@@ -55,7 +55,7 @@ abstract class WawlaElement(protected val wawla: WawlaHUDElement) : Element(wawl
     }
 
     protected fun createNameElement(text: ChatComponent?, translationKey: ResourceLocation?, fallback: ChatComponent): TextElement {
-        val name = text ?: wawla.context.session.language.translate(translationKey) ?: fallback
+        val name = text ?: wawla.context.requireSession().language.translate(translationKey) ?: fallback
         name.setFallbackColor(ChatColors.WHITE)
         return TextElement(guiRenderer, name, background = null, properties = TextRenderProperties(scale = 1.25f))
     }

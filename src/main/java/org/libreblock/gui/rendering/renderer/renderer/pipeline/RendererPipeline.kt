@@ -93,4 +93,10 @@ class RendererPipeline(private val renderer: RendererManager) : Drawable {
         if (renderer is PreDrawable) pre += renderer
         if (renderer is PostDrawable) post += renderer
     }
+
+    fun moveToEnd(renderer: Renderer) {
+        if (renderer !is Drawable) return
+        if (!other.remove(renderer)) return
+        other += renderer
+    }
 }

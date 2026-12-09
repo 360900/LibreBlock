@@ -33,7 +33,6 @@ import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.modding.event.events.BlockBreakAnimationEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.protocol.network.session.play.PlaySession
 
 class BlockBreakRenderer(
     override val context: RenderContext,
@@ -57,7 +56,7 @@ class BlockBreakRenderer(
     }
 
     private fun update(id: Int, position: BlockPosition, progress: Float) = lock.locked {
-        val state = context.session.world[position] ?: return unload(id)
+        val state = context.requireSession().world[position] ?: return unload(id)
 
         val existing = instances[id]
 
@@ -87,7 +86,7 @@ class BlockBreakRenderer(
             }
             update(it.id, it.position, it.progress)
         }
-        context.session.camera.interactions.breaking.digging::status.observe(this) {
+        context.requireSession().camera.interactions.breaking.digging::status.observe(this) {
             if (it == null) {
                 unload(SELF_ID)
                 return@observe
@@ -110,7 +109,7 @@ class BlockBreakRenderer(
 
     private fun draw() = lock.locked {
         for (instance in instances.values) {
-            val distance = (instance.position - context.session.camera.entity.renderInfo.position.blockPosition).length2()
+            val distance = (instance.position - context.requireSession().camera.entity.renderInfo.position.blockPosition).length2()
             if (distance > MAX_DISTANCE) continue
 
             if (instance.mesh.state == MeshStates.PREPARING) continue // created after preparing state
@@ -135,7 +134,7 @@ class BlockBreakRenderer(
         const val MAX_INSTANCES = 64
         const val SELF_ID = -1
 
-        override fun build(session: PlaySession, context: RenderContext): BlockBreakRenderer? {
+        override fun build(context: RenderContext): BlockBreakRenderer? {
             val animation = ignoreAll { BreakAnimation.load(context.textures, context.environment.assets) } ?: return null
 
             return BlockBreakRenderer(context, animation)

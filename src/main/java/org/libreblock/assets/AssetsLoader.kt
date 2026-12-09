@@ -72,4 +72,13 @@ object AssetsLoader {
 
         return manager
     }
+
+    fun createIntegrated(profile: ResourcesProfile, version: Version): SessionAssetsManager {
+        val manager = SessionAssetsManager(profile.createPackProperties(version))
+
+        manager += IntegratedAssets.OVERRIDE
+        manager += IntegratedAssets.DEFAULT
+
+        return manager
+    }
 }

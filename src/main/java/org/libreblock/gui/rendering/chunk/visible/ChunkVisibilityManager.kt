@@ -37,7 +37,7 @@ class ChunkVisibilityManager(
         private set
 
     private var reasons: IntInlineEnumSet<VisibilityGraphInvalidReason> = IntInlineEnumSet()
-    private var viewDistance = renderer.context.session.world.view.viewDistance
+    private var viewDistance = renderer.context.requireSession().world.view.viewDistance
 
     init {
         val state = renderer.context.camera.fog.state
@@ -85,7 +85,7 @@ class ChunkVisibilityManager(
     }
 
     private fun onVisibilityChange() {
-        val eyePosition = renderer.context.session.camera.entity.physics.positionInfo.eyePosition
+        val eyePosition = renderer.context.requireSession().camera.entity.physics.positionInfo.eyePosition
 
         if (this.eyePosition != eyePosition) {
             this.eyePosition = eyePosition
@@ -140,7 +140,7 @@ class ChunkVisibilityManager(
     }
 
     private fun updateViewDistance() {
-        val view = renderer.context.session.world.view
+        val view = renderer.context.requireSession().world.view
 
         val current = this.viewDistance
         val next = view.viewDistance

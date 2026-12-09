@@ -37,8 +37,13 @@ object DebugKeyBindings {
     fun register(context: RenderContext) {
         val bindings = context.input.bindings
 
-        bindings.registerNetwork(context.session)
         bindings.registerRendering(context)
+    }
+
+    fun registerPlay(context: RenderContext) {
+        val bindings = context.input.bindings
+
+        bindings.registerNetwork(context.requireSession())
     }
 
     private fun BindingsManager.registerNetwork(session: PlaySession) {
@@ -48,7 +53,7 @@ object DebugKeyBindings {
             ignoreConsumer = true,
         )) {
             val connection = session.connection.nullCast<NetworkConnection>() ?: return@register
-            session.util.sendDebugMessage("Pausing incoming packets: ${it.format()}")
+            session?.util?.sendDebugMessage("Pausing incoming packets: ${it.format()}")
             connection.client!!.receiver.paused = it
         }
 
@@ -58,7 +63,7 @@ object DebugKeyBindings {
             ignoreConsumer = true,
         )) {
             val connection = session.connection.nullCast<NetworkConnection>() ?: return@register
-            session.util.sendDebugMessage("Pausing outgoing packets: ${it.format()}")
+            session?.util?.sendDebugMessage("Pausing outgoing packets: ${it.format()}")
             connection.client!!.sender.paused = it
         }
     }
@@ -72,7 +77,7 @@ object DebugKeyBindings {
         )) {
             val nextMode = if(it) PolygonModes.LINE else PolygonModes.FILL
             context.framebuffer.world.polygonMode = nextMode
-            session.util.sendDebugMessage("Polygon mode: ${nextMode.format()}")
+            session?.util?.sendDebugMessage("Polygon mode: ${nextMode.format()}")
         }
 
 
@@ -87,7 +92,7 @@ object DebugKeyBindings {
                 CursorModes.HIDDEN -> CursorModes.NORMAL
             }
             context.window.cursorMode = next
-            session.util.sendDebugMessage("Cursor mode: ${next.format()}")
+            session?.util?.sendDebugMessage("Cursor mode: ${next.format()}")
         }
     }
 }

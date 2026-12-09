@@ -40,4 +40,6 @@ object AssetsVersionProperties {
     }
 
     operator fun get(version: Version): AssetsVersionProperty? = PROPERTIES[version]
+
+    val latest: Version? get() = PROPERTIES.keys.maxByOrNull { it.sortingId }
 }

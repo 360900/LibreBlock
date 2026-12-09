@@ -96,7 +96,7 @@ class ScreenshotTaker(
             TextureUtil.dump(file, buffer, false, true)
 
             val message = createMessage(file)
-            context.session.util.sendInternal(message)
+            context.session?.util?.sendInternal(message)
         } catch (exception: Exception) {
             exception.fail()
         }
@@ -107,7 +107,7 @@ class ScreenshotTaker(
             val size = context.window.size
             val buffer = context.system.readPixels(Vec2i.EMPTY, size)
 
-            val path = RunConfiguration.home / "screenshots" / context.session.connection.identifier
+            val path = RunConfiguration.home / "screenshots" / (context.session?.connection?.identifier ?: "main")
             val time = Instant.now()
             DefaultIOPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.HIGHER) { store(buffer, path, time) }
         } catch (exception: Exception) {
@@ -117,7 +117,7 @@ class ScreenshotTaker(
 
     private fun Throwable?.fail() {
         this?.printStackTrace()
-        context.session.util.sendInternal("§cFailed to make a screenshot: ${this?.message}")
+        context.session?.util?.sendInternal("§cFailed to make a screenshot: ${this?.message}")
     }
 
     companion object {

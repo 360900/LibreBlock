@@ -66,8 +66,8 @@ class NodeTextInputElement(
 
     private fun createStack(): CommandStack {
         return CommandStack(
-            session = guiRenderer.session,
-            print = PlayerPrintTarget(guiRenderer.session),
+            session = guiRenderer.context.requireSession(),
+            print = PlayerPrintTarget(guiRenderer.context.requireSession()),
         )
     }
 

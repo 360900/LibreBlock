@@ -30,7 +30,7 @@ class SendMessageClickEvent(
             return
         }
         if (!guiRenderer.environment.profiles.gui.confirmation.sendMessage) {
-            guiRenderer.session.util.typeChat(message)
+            guiRenderer.context.requireSession().util.typeChat(message)
             return
         }
         val dialog = SendMessageDialog(guiRenderer, message)

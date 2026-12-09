@@ -27,14 +27,14 @@ interface PersonView : CameraView {
 
     override val fovMultiplier: Float
         get() {
-            val base = if (camera.context.session.camera.entity.isSprinting) 1.3f else 1.0f
+            val base = if (camera.context.requireSession().camera.entity.isSprinting) 1.3f else 1.0f
             // TODO: item using, movement speed, ...
             return base
         }
 
     override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {
-        val isCamera = camera.context.session.camera.entity is LocalPlayerEntity
-        val player = camera.context.session.player
+        val isCamera = camera.context.requireSession().camera.entity is LocalPlayerEntity
+        val player = camera.context.requireSession().player
 
         player.input = if (isCamera) input else PlayerMovementInput()
 
@@ -48,7 +48,7 @@ interface PersonView : CameraView {
     }
 
     fun handleMouse(delta: Vec2f): EntityRotation? {
-        val entity = camera.context.session.camera.entity
+        val entity = camera.context.requireSession().camera.entity
         if (entity !is LocalPlayerEntity) {
             return null
         }

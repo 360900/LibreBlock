@@ -26,17 +26,17 @@ import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 class WorldVisibility(
     val camera: Camera,
 ) {
-    private val world = camera.context.session.world
+    private val world = camera.context.requireSession().world
 
     fun isInViewDistance(position: ChunkPosition): Boolean {
-        return position.isInViewDistance(world.view.viewDistance, camera.context.session.camera.entity.physics.positionInfo.chunkPosition)
+        return position.isInViewDistance(world.view.viewDistance, camera.context.requireSession().camera.entity.physics.positionInfo.chunkPosition)
     }
 
     fun isChunkVisible(position: ChunkPosition): Boolean {
         if (!isInViewDistance(position)) return false
         if (position !in camera.frustum) return false
 
-        val dimension = camera.context.session.world.dimension
+        val dimension = camera.context.requireSession().world.dimension
 
         for (height in dimension.minSection..dimension.maxSection) {
             if (camera.occlusion.isSectionOccluded(SectionPosition.of(position, height))) continue

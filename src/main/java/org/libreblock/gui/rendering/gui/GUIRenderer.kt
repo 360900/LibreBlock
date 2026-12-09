@@ -33,11 +33,9 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
 class GUIRenderer(
-    val session: PlaySession,
     override val context: RenderContext,
 ) : AsyncRenderer, InputHandler, Drawable, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -45,7 +43,8 @@ class GUIRenderer(
     private val profile = environment.profiles.gui
     var scaledSize: Vec2f by observed(Vec2f(context.window.size))
     val gui = GUIManager(this)
-    val hud = HUDManager(this)
+    var hud: HUDManager? = null
+        private set
     val popper = PopperManager(this)
     val dragged = DraggedManager(this)
     var halfSize: Vec2f = Vec2f()
@@ -60,7 +59,11 @@ class GUIRenderer(
 
     override fun init(latch: AbstractLatch) {
         gui.init()
-        hud.init()
+        if (context.session != null) {
+            val hud = HUDManager(this)
+            this.hud = hud
+            hud.init()
+        }
         popper.init()
         atlas.load()
     }
@@ -76,7 +79,7 @@ class GUIRenderer(
         profile::scale.observeRendering(this) { updateResolution(scale = it) }
 
         gui.postInit()
-        hud.postInit()
+        hud?.postInit()
         popper.postInit()
     }
 
@@ -86,7 +89,7 @@ class GUIRenderer(
         resolutionUpdate = true
 
         gui.onScreenChange()
-        hud.onScreenChange()
+        hud?.onScreenChange()
         popper.onScreenChange()
         dragged.onScreenChange()
     }
@@ -123,14 +126,14 @@ class GUIRenderer(
     }
 
     override fun prepareDrawAsync() {
-        hud.drawAsync()
+        hud?.drawAsync()
         gui.drawAsync()
         popper.drawAsync()
         dragged.drawAsync()
     }
 
     override fun draw() {
-        hud.draw()
+        hud?.draw()
         gui.draw()
         popper.draw()
         dragged.draw()
@@ -140,7 +143,7 @@ class GUIRenderer(
     }
 
     override fun unload() {
-        hud.unload()
+        hud?.unload()
         gui.unload()
     }
 
@@ -159,8 +162,8 @@ class GUIRenderer(
 
     companion object : RendererBuilder<GUIRenderer> {
 
-        override fun build(session: PlaySession, context: RenderContext): GUIRenderer {
-            return GUIRenderer(session, context)
+        override fun build(context: RenderContext): GUIRenderer {
+            return GUIRenderer(context)
         }
     }
 }

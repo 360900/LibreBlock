@@ -31,7 +31,7 @@ class PowderSnowOverlay(context: RenderContext) : SimpleOverlay(context) {
     override var color = super.color
 
     override fun update() {
-        val ticksFrozen = context.session.player.ticksFrozen
+        val ticksFrozen = context.requireSession().player.ticksFrozen
         val strength = (minOf(ticksFrozen, FREEZE_DAMAGE_TICKS) / FREEZE_DAMAGE_TICKS.toFloat())
         this.strength += strength
 

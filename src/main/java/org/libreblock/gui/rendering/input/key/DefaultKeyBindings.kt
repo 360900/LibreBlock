@@ -27,7 +27,6 @@ object DefaultKeyBindings {
     fun register(context: RenderContext) {
         val bindings = context.input.bindings
         val window = context.window
-        val session = context.session
 
         bindings.register(SCREENSHOT, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_F2),
@@ -41,7 +40,7 @@ object DefaultKeyBindings {
         )) {
             val next = !window.fullscreen
             window.fullscreen = next
-            session.util.sendDebugMessage("Fullscreen: ${next.format()}")
+            context.session?.util?.sendDebugMessage("Fullscreen: ${next.format()}")
         }
     }
 }

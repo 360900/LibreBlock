@@ -47,7 +47,7 @@ class SkeletalLoaderTest {
 
         val manager = MemoryAssetsManager()
         manager.push(dummyModel, SkeletalLoaderTest::class.java.getResourceAsStream("/model/skeletal/dummy.smodel")!!.readAll())
-        context.session.assets.add(manager)
+        context.requireSession().assets.add(manager)
 
 
         return context

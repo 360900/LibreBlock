@@ -89,8 +89,8 @@ class HotbarHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElemen
     }
 
     override fun poll(): Boolean {
-        val player = guiRenderer.context.session.player
-        val hardcode = guiRenderer.context.session.world.hardcore
+        val player = guiRenderer.context.requireSession().player
+        val hardcode = guiRenderer.context.requireSession().world.hardcore
         val poison = player.effects[DamageEffect.Poison] != null
         val wither = player.effects[DamageEffect.Wither] != null
         val frozen = player.ticksFrozen > 0

@@ -22,10 +22,11 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.gui.rendering.RenderUtil.pause
 import org.libreblock.gui.rendering.RenderUtil.runAsync
+import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
-import org.libreblock.gui.rendering.renderer.renderer.DefaultRenderer
+import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.util.Stopwatch
 import org.libreblock.util.collections.MemoryOptions
@@ -44,27 +45,33 @@ object RenderLoader {
         this::thread.forceSet(Thread.currentThread())
     }
 
-    private fun RenderContext.registerRenderer() {
-        for (builder in DefaultRenderer.list) {
-            this.renderer.register(builder)
+    fun RenderContext.load(latch: AbstractLatch) {
+        val renderLatch = ParentLatch(1, latch)
+        initBase(renderLatch)
+        if (session != null) {
+            loadPlay(renderLatch)
         }
+        finish(renderLatch)
     }
 
-    fun RenderContext.load(latch: AbstractLatch) {
+    fun RenderContext.loadBase(latch: AbstractLatch) {
+        val renderLatch = ParentLatch(1, latch)
+        initBase(renderLatch)
+        finish(renderLatch)
+    }
+
+    private fun RenderContext.initBase(renderLatch: ParentLatch) {
         if (!MemoryOptions.native) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Native memory is disabled! Performance will be degraded!" }
         }
 
-        val renderLatch = ParentLatch(1, latch)
         setThread()
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Creating window..." }
         val stopwatch = Stopwatch()
-        registerRenderer()
+        renderer.registerBase()
 
         window.init(environment.profiles.rendering)
         ignoreAll { window.setDefaultIcon(environment.assets) }
-
-        camera.init()
 
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Creating context (after ${stopwatch.lab().format()})..." }
@@ -77,51 +84,73 @@ object RenderLoader {
         // Init stage
         val initLatch = ParentLatch(1, renderLatch)
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Generating font, gathering textures and loading models (after ${stopwatch.lab().format()})..." }
-        initLatch.inc(); runAsync { tints.init(environment.assets); initLatch.dec() }
         textures.dynamic.load(initLatch); textures.dynamic.upload(initLatch)
-        textures.initializeSkins(environment)
         textures.loadDefaultTextures()
 
         initLatch.inc(); runAsync { font = FontManager.create(this, initLatch); initLatch.dec() }
-        initLatch.inc(); runAsync { models.loadRegistry(latch); initLatch.dec() }
 
 
         framebuffer.init()
 
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Initializing renderer (after ${stopwatch.lab().format()})..." }
-        light.init()
-        skeletal.init()
         renderer.init(initLatch)
 
         // Wait for init stage to complete
         initLatch.dec()
         initLatch.await()
+    }
+
+    fun RenderContext.loadPlay(latch: AbstractLatch) {
+        requireSession()
+        camera = Camera(this)
+        skeletal = SkeletalManager(this)
+
+        camera.init()
+
+        tints.init(environment.assets)
+        textures.initializeSkins(environment)
+        framebuffer.initWorld()
+
+        models.loadRegistry(latch)
+
+        light.init()
+        skeletal.init()
+
+        renderer.registerPlay()
+        renderer.initPlay(latch)
+
         models.loadDynamic(latch)
+    }
+
+    private fun RenderContext.finish(latch: AbstractLatch) {
+        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Finishing up..." }
 
         // Post init stage
-        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loading textures (after ${stopwatch.lab().format()})..." }
+        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loading textures..." }
         // TODO: async load both
-        textures.static.load(renderLatch)
-        textures.font.load(renderLatch)
+        textures.static.load(latch)
+        textures.font.load(latch)
 
-        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Uploading textures (after ${stopwatch.lab().format()})..." }
-        textures.static.upload(renderLatch)
-        textures.font.upload(renderLatch)
+        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Uploading textures..." }
+        textures.static.upload(latch)
+        textures.font.upload(latch)
 
-        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Baking models (after ${stopwatch.lab().format()})..." }
-        font.postInit(renderLatch)
-        models.bake(renderLatch)
-        models.upload()
-        models.cleanup()
+        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Baking models..." }
+        font.postInit(latch)
+        if (session != null) {
+            models.bake(latch)
+            models.upload()
+            models.cleanup()
+        }
 
-        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Post loading renderer (after ${stopwatch.lab().format()})..." }
+        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Post loading renderer..." }
         shaders.postInit()
-        skeletal.postInit()
-        renderer.postInit(renderLatch)
+        if (session != null) {
+            skeletal.postInit()
+        }
+        renderer.postInit(latch)
         framebuffer.postInit()
-
-        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Finishing up (after ${stopwatch.lab().format()})..." }
 
         window::focused.observeRendering(this) { state = if (it) RenderingStates.RUNNING else RenderingStates.BACKGROUND }
 
@@ -131,6 +160,10 @@ object RenderLoader {
         input.init()
         DefaultKeyBindings.register(this)
         DebugKeyBindings.register(this)
+        if (session != null) {
+            input.initPlay()
+            DebugKeyBindings.registerPlay(this)
+        }
         window::size.observeRendering(this, true) { system.viewport = it }
 
         this::state.observe(this) {
@@ -139,10 +172,10 @@ object RenderLoader {
             }
         }
 
-        renderLatch.dec() // initial count from rendering
-        renderLatch.await()
+        latch.dec() // initial count from rendering
+        latch.await()
 
-        Log.log(LogMessageType.RENDERING) { "Rendering is fully prepared in ${stopwatch.elapsed().format()}" }
+        Log.log(LogMessageType.RENDERING) { "Rendering is fully prepared" }
     }
 
     fun RenderContext.awaitPlaying() {
@@ -150,7 +183,7 @@ object RenderLoader {
 
         val latch = SimpleLatch(1)
 
-        session::state.observe(this, instant = true) {
+        requireSession()::state.observe(this, instant = true) {
             if (it == PlaySessionStates.PLAYING && latch.count > 0) {
                 latch.dec()
             }

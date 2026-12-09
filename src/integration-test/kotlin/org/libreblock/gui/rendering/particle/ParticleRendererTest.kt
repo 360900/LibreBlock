@@ -47,7 +47,7 @@ class ParticleRendererTest {
         context::textures.forceSet(DummyTextureManager(context))
         context::light.forceSet(RenderLight(context))
         context::camera.forceSet(Camera(context))
-        val renderer = ParticleRenderer(context.session, context)
+        val renderer = ParticleRenderer(context.requireSession(), context)
         context::thread.forceSet(Thread.currentThread())
 
 
@@ -68,7 +68,7 @@ class ParticleRendererTest {
     fun `draw once`() {
         val renderer = create()
         assertEquals(renderer.size, 0)
-        val particle = TestParticle(renderer.context.session)
+        val particle = TestParticle(renderer.context.requireSession())
         renderer += particle
         renderer.draw()
         assertEquals(particle.vertices, 1)
@@ -79,7 +79,7 @@ class ParticleRendererTest {
 
     fun `draw twice`() {
         val renderer = create()
-        val particle = TestParticle(renderer.context.session)
+        val particle = TestParticle(renderer.context.requireSession())
         renderer += particle
         renderer.draw(); renderer.draw()
         assertEquals(particle.vertices, 2)
@@ -89,7 +89,7 @@ class ParticleRendererTest {
 
     fun kill() {
         val renderer = create()
-        val particle = TestParticle(renderer.context.session)
+        val particle = TestParticle(renderer.context.requireSession())
         renderer += particle
         renderer.draw(); renderer.draw()
         particle.dead = true
@@ -102,8 +102,8 @@ class ParticleRendererTest {
     fun `add 2 particles`() {
         val renderer = create()
         assertEquals(renderer.size, 0)
-        val a = TestParticle(renderer.context.session)
-        val b = TestParticle(renderer.context.session)
+        val a = TestParticle(renderer.context.requireSession())
+        val b = TestParticle(renderer.context.requireSession())
         renderer += a; renderer += b
         assertEquals(renderer.size, 0) // queue not updated yet
         renderer.draw()
@@ -116,8 +116,8 @@ class ParticleRendererTest {
         val renderer = create()
         assertEquals(renderer.size, 0)
         renderer.maxAmount = 1
-        val a = TestParticle(renderer.context.session)
-        val b = TestParticle(renderer.context.session)
+        val a = TestParticle(renderer.context.requireSession())
+        val b = TestParticle(renderer.context.requireSession())
         renderer += a; renderer += b
         assertEquals(renderer.size, 0) // queue not updated yet
         renderer.draw()

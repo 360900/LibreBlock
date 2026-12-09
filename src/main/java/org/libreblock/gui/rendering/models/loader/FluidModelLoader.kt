@@ -27,7 +27,7 @@ class FluidModelLoader(private val loader: ModelLoader) {
     fun load(latch: AbstractLatch) {
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loading fluid models..." }
 
-        for (fluid in context.session.registries.fluid) {
+        for (fluid in context.requireSession().registries.fluid) {
             load(fluid)
         }
     }

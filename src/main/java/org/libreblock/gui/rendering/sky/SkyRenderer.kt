@@ -106,8 +106,8 @@ class SkyRenderer(
 
     companion object : RendererBuilder<SkyRenderer> {
 
-        override fun build(session: PlaySession, context: RenderContext): SkyRenderer {
-            return SkyRenderer(session, context)
+        override fun build(context: RenderContext): SkyRenderer {
+            return SkyRenderer(context.requireSession(), context)
         }
     }
 }

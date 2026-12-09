@@ -49,7 +49,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
     }
 
     override fun draw() {
-        val debugHUDElement: LayoutedGUIElement<DebugHUDElement>? = guiRenderer.hud[DebugHUDElement]
+        val debugHUDElement: LayoutedGUIElement<DebugHUDElement>? = guiRenderer.hud?.get(DebugHUDElement)
 
         val needsDraw = needsDraw
         if (this.needsDraw != needsDraw || debugHUDElement?.enabled != previousDebugEnabled || reapply) {
@@ -73,14 +73,14 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
     private val needsDraw: Boolean
         get() {
             // Custom draw to make the crosshair inverted
-            if (context.session.player.gamemode == Gamemodes.SPECTATOR) {
-                val target = context.session.camera.target.target
+            if (context.requireSession().player.gamemode == Gamemodes.SPECTATOR) {
+                val target = context.requireSession().camera.target.target
                 if (target !is EntityTarget && (target !is BlockTarget || target.state.block !is BlockWithEntity<*>)) {
                     return false
                 }
             }
 
-            val debugHUDElement: LayoutedGUIElement<DebugHUDElement>? = guiRenderer.hud[DebugHUDElement]
+            val debugHUDElement: LayoutedGUIElement<DebugHUDElement>? = guiRenderer.hud?.get(DebugHUDElement)
 
             if (debugHUDElement?.enabled == true) {
                 // ToDo: Debug crosshair

@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering
 
-import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
@@ -29,9 +28,14 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.Version
 
-class Rendering(private val session: PlaySession) {
-    val context: RenderContext = RenderContext(session, this)
-    val audioPlayer: AudioPlayer = AudioPlayer(session, this)
+class Rendering(
+    val environment: RenderEnvironment,
+    session: PlaySession? = null,
+) {
+    val context: RenderContext = RenderContext(this, environment, session)
+    val audioPlayer: AudioPlayer? = session?.let { AudioPlayer(it, this) }
+
+    constructor(session: PlaySession) : this(RenderEnvironment.from(session), session)
 
     fun start(latch: AbstractLatch, render: Boolean = true, audio: Boolean = true) {
         Log.log(LogMessageType.RENDERING, LogLevels.INFO) { "Hello LWJGL ${Version.getVersion()}!" }
@@ -42,10 +46,12 @@ class Rendering(private val session: PlaySession) {
     }
 
     private fun startAudioPlayerThread(latch: AbstractLatch) {
-        if (context.environment.profiles.audio.skipLoading) {
+        val audioPlayer = this.audioPlayer
+        if (audioPlayer == null || context.environment.profiles.audio.skipLoading) {
             latch.dec()
             return
         }
+        val session = context.requireSession()
         val audioLatch = ParentLatch(1, latch)
         Thread({
             Thread.currentThread().priority = Thread.MAX_PRIORITY
@@ -71,7 +77,7 @@ class Rendering(private val session: PlaySession) {
     }
 
     private fun startRenderWindowThread(latch: AbstractLatch) {
-        Thread({ startRenderWindow(latch) }, "Rendering#${session.id}").start()
+        Thread({ startRenderWindow(latch) }, "Rendering#${context.session?.id ?: "title"}").start()
     }
 
     private fun startRenderWindow(latch: AbstractLatch) {
@@ -81,7 +87,12 @@ class Rendering(private val session: PlaySession) {
             context.load(latch)
             latch.dec()
             val loop = RenderLoop(context)
-            context.awaitPlaying()
+            if (context.session != null) {
+                context.awaitPlaying()
+            } else {
+                context.state = RenderingStates.RUNNING
+                context.window.visible = true
+            }
             loop.startLoop()
         } catch (exception: Throwable) {
             exception.printStackTrace()
@@ -89,7 +100,7 @@ class Rendering(private val session: PlaySession) {
                 context.environment.events.fire(WindowCloseEvent(context, window = context.window))
             } catch (_: Throwable) {
             }
-            session.error = exception
+            context.session?.error = exception
         } finally {
             Log.log(LogMessageType.RENDERING) { "Destroying render window..." }
             context.state = RenderingStates.STOPPED
@@ -106,7 +117,7 @@ class Rendering(private val session: PlaySession) {
             Log.log(LogMessageType.RENDERING) { "Render window destroyed!" }
 
             // disconnect
-            context.session.terminate()
+            context.session?.terminate()
 
             contexts.remove()
         }
@@ -116,5 +127,15 @@ class Rendering(private val session: PlaySession) {
         private val contexts = ThreadLocal<RenderContext>()
 
         val currentContext: RenderContext? get() = contexts.get()
+
+        fun <T> runInContext(context: RenderContext, action: () -> T): T {
+            val previous = contexts.get()
+            contexts.set(context)
+            try {
+                return action()
+            } finally {
+                if (previous == null) contexts.remove() else contexts.set(previous)
+            }
+        }
     }
 }

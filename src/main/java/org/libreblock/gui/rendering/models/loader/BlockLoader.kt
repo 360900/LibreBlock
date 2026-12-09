@@ -29,15 +29,16 @@ import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
 import org.libreblock.gui.rendering.models.loader.ModelFixer.fixPrefix
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
+import org.libreblock.protocol.versions.Version
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class BlockLoader(private val loader: ModelLoader) {
-    private val cache: MutableMap<ResourceLocation, BlockModel> = LockMap(HashMap(loader.context.session.registries.block.size))
+    private val cache: MutableMap<ResourceLocation, BlockModel> = LockMap(HashMap())
     val assets = loader.context.environment.assets
-    val version = loader.context.session.version
+    lateinit var version: Version
 
     fun loadBlock(name: ResourceLocation): BlockModel? {
         val file = name.blockModel()
@@ -71,7 +72,7 @@ class BlockLoader(private val loader: ModelLoader) {
     }
 
     fun load(latch: AbstractLatch?) {
-        loader.context.session.registries.block.async(priority = ThreadPool.Priorities.HIGH) {
+        loader.context.requireSession().registries.block.async(priority = ThreadPool.Priorities.HIGH) {
             if (it.model != null) return@async // model already set
             val prototype: BlockModelPrototype
             try {
@@ -88,7 +89,7 @@ class BlockLoader(private val loader: ModelLoader) {
 
     fun bake(latch: AbstractLatch?) {
         val context = loader.context
-        loader.context.session.registries.block.async(priority = ThreadPool.Priorities.HIGH) {
+        loader.context.requireSession().registries.block.async(priority = ThreadPool.Priorities.HIGH) {
             val prototype = it.model.nullCast<BlockModelPrototype>() ?: return@async
             it.model = null
 

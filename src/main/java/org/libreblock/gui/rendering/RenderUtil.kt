@@ -35,8 +35,9 @@ object RenderUtil {
             } catch (error: Throwable) {
                 window.cursorMode = CursorModes.NORMAL
                 error.printStackTrace()
-                this.session.error = error
-                Exception("Exception in rendering: ${session.id}", error).crash()
+                val session = this.session
+                session?.error = error
+                Exception("Exception in rendering: ${session?.id ?: "title"}", error).crash()
             }
         }
     }
@@ -53,10 +54,11 @@ object RenderUtil {
 
     fun RenderContext.unload() {
         renderer.unload()
-        models.unload()
-        skeletal.unload()
-
-        light.unload()
+        if (session != null) {
+            models.unload()
+            skeletal.unload()
+            light.unload()
+        }
 
         queue.work()
     }

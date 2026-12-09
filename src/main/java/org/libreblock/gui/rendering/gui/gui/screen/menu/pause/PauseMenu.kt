@@ -42,11 +42,11 @@ class PauseMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
         this += ButtonElement(guiRenderer, "menu.pause.back_to_game".i18n()) { guiRenderer.gui.popOrPause() }
         this += ButtonElement(guiRenderer, "menu.pause.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }
         this += ButtonElement(guiRenderer, "menu.pause.options.debug".i18n()) { guiRenderer.gui.push(DebugMenu) }
-        this += NeutralizedButtonElement(guiRenderer, "menu.pause.disconnect".i18n(), "menu.pause.disconnect.confirm".i18n()) { guiRenderer.session.terminate() }
+        this += NeutralizedButtonElement(guiRenderer, "menu.pause.disconnect".i18n(), "menu.pause.disconnect.confirm".i18n()) { guiRenderer.context.requireSession().terminate() }
         if (ErosProfileManager.selected.general.hideErosOnceConnected) {
             add(ButtonElement(guiRenderer, "menu.pause.show_eros".i18n()) { JavaFXUtil.runLater { Eros.setVisibility(true) } })
         }
-        this += NeutralizedButtonElement(guiRenderer, "menu.pause.exit".i18n(), "menu.pause.exit.confirm".i18n()) { guiRenderer.session.terminate(); ShutdownManager.shutdown() }
+        this += NeutralizedButtonElement(guiRenderer, "menu.pause.exit".i18n(), "menu.pause.exit.confirm".i18n()) { guiRenderer.context.requireSession().terminate(); ShutdownManager.shutdown() }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<PauseMenu>> {

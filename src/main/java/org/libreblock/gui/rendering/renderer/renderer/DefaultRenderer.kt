@@ -26,8 +26,12 @@ import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 
 object DefaultRenderer {
-    val list = mutableListOf(
-        // order dependent (from back to front)
+    // draw order (from back to front)
+    val base: List<RendererBuilder<*>> = listOf(
+        GUIRenderer,
+    )
+
+    val play: List<RendererBuilder<*>> = listOf(
         SkyRenderer,
         ChunkRenderer,
         BlockOutlineRenderer,
@@ -39,6 +43,5 @@ object DefaultRenderer {
         ChunkBorderRenderer,
         WorldBorderRenderer,
         ArmRenderer,
-        GUIRenderer,
     )
 }

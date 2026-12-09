@@ -112,7 +112,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
         val size = MVec2f(core.size)
 
-        renderOffhand = guiRenderer.context.session.player.items.inventory[EquipmentSlots.OFF_HAND] != null
+        renderOffhand = guiRenderer.context.requireSession().player.items.inventory[EquipmentSlots.OFF_HAND] != null
 
         if (renderOffhand) {
             size.x += offhand.size.x
@@ -121,7 +121,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
 
         val itemTextSize = itemText.size
-        if (context.session.player.gamemode != Gamemodes.SPECTATOR && itemTextSize.length2() > 0.0f) {
+        if (context.requireSession().player.gamemode != Gamemodes.SPECTATOR && itemTextSize.length2() > 0.0f) {
             size.y += itemTextSize.y + ITEM_NAME_OFFSET
             size.x = maxOf(size.x, itemTextSize.x)
             this.itemTextSize = itemTextSize
@@ -143,13 +143,13 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     }
 
     override fun silentApply(): Boolean {
-        val items = guiRenderer.context.session.player.items
+        val items = guiRenderer.context.requireSession().player.items
         val itemSlot = items.hotbar
         val currentItem = items.inventory.getHotbarSlot(itemSlot)
         if (currentItem != lastItemStackNameShown || itemSlot != lastItemSlot) {
             lastItemStackNameShown = currentItem
             lastItemSlot = itemSlot
-            currentItem?.getDisplayName(context.session.language)?.let { itemText._chatComponent = it; itemText.forceSilentApply() }
+            currentItem?.getDisplayName(context.requireSession().language)?.let { itemText._chatComponent = it; itemText.forceSilentApply() }
             if (currentItem == null) {
                 itemText.hide()
             } else {
@@ -178,7 +178,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     override fun postInit() {
         prefMaxSize = Vec2f(-1, -1)
 
-        val session = context.session
+        val session = context.requireSession()
         val player = session.player
 
         player::experienceCondition.observeRendering(this) { core.experience.apply() }

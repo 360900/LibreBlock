@@ -71,7 +71,7 @@ class SolidSectionMesherTest {
         context::session.forceSet(session)
         context::system.forceSet(DummyRenderSystem(context))
         context::camera.forceSet(Camera(context))
-        context::tints.forceSet(TintManager(session, RenderEnvironment.from(session)))
+        context::tints.forceSet(TintManager(context))
 
 
         return context

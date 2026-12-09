@@ -57,7 +57,7 @@ class HotbarAirElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Pollabl
     }
 
     override fun poll(): Boolean {
-        val player = guiRenderer.context.session.player
+        val player = guiRenderer.context.requireSession().player
 
         val air = player.airSupply
 

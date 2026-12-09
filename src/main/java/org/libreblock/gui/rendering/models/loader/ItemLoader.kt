@@ -33,9 +33,9 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ItemLoader(private val loader: ModelLoader) {
-    private val cache: MutableMap<ResourceLocation, ItemModel> = HashMap(loader.context.session.registries.item.size)
+    private val cache: MutableMap<ResourceLocation, ItemModel> = HashMap()
     val assets = loader.context.environment.assets
-    val version = loader.context.session.version
+    val version get() = loader.context.requireSession().version
 
     fun loadItem(name: ResourceLocation): ItemModel? {
         val file = name.model()
@@ -60,7 +60,7 @@ class ItemLoader(private val loader: ModelLoader) {
     }
 
     fun load(latch: AbstractLatch?) {
-        for (item in loader.context.session.registries.item) {
+        for (item in loader.context.requireSession().registries.item) {
             if (item is BlockItem<*> || item is PixLyzerBlockItem) continue // block models are loaded in a different step
             if (item.model != null) continue // already has a model set
             val model = loadItem(item) ?: continue
@@ -71,7 +71,7 @@ class ItemLoader(private val loader: ModelLoader) {
     }
 
     fun bake(latch: AbstractLatch?) {
-        for (item in loader.context.session.registries.item) { // TODO: ConcurrentIterator
+        for (item in loader.context.requireSession().registries.item) { // TODO: ConcurrentIterator
             val prototype = item.model.nullCast<ItemModelPrototype>() ?: continue
 
             item.model = prototype.bake()

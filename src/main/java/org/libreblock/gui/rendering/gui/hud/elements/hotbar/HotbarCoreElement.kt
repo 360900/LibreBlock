@@ -42,7 +42,7 @@ class HotbarCoreElement(guiRenderer: GUIRenderer) : Element(guiRenderer) {
     private val topRight = RowLayout(guiRenderer, HorizontalAlignments.RIGHT, 1.0f) // contains hunger, air
 
 
-    private var gamemode = guiRenderer.context.session.player.additional.gamemode
+    private var gamemode = guiRenderer.context.requireSession().player.additional.gamemode
 
     private var renderElements = setOf(
         base,
@@ -100,7 +100,7 @@ class HotbarCoreElement(guiRenderer: GUIRenderer) : Element(guiRenderer) {
 
         val size = MVec2f.EMPTY
 
-        gamemode = guiRenderer.context.session.player.additional.gamemode
+        gamemode = guiRenderer.context.requireSession().player.additional.gamemode
         if (gamemode != Gamemodes.SPECTATOR) {
             size += base.size
         }

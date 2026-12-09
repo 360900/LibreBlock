@@ -30,14 +30,14 @@ import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InChunkPosition
-import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.tint.sampler.TintSampler
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.FoliageTintCalculator
-import org.libreblock.protocol.network.session.play.PlaySession
 
-class TintManager(val session: PlaySession, val environment: RenderEnvironment) {
-    private val profile = environment.profiles.rendering.biome
+class TintManager(val context: RenderContext) {
+    private val environment get() = context.environment
+    private val profile get() = environment.profiles.rendering.biome
     val grass = GrassTintCalculator()
     val foliage = FoliageTintCalculator()
 
@@ -46,13 +46,16 @@ class TintManager(val session: PlaySession, val environment: RenderEnvironment) 
         grass.init(assetsManager)
         foliage.init(assetsManager)
 
-        for (block in session.registries.block) {
-            if (block !is TintedBlock) continue
-            block.initTint(this)
-        }
-        for (item in session.registries.item) {
-            if (item !is TintedBlock) continue
-            item.initTint(this)
+        val session = context.requireSession()
+        if (session != null) {
+            for (block in session.registries.block) {
+                if (block !is TintedBlock) continue
+                block.initTint(this)
+            }
+            for (item in session.registries.item) {
+                if (item !is TintedBlock) continue
+                item.initTint(this)
+            }
         }
 
         DefaultTints.init(this)
@@ -90,7 +93,7 @@ class TintManager(val session: PlaySession, val environment: RenderEnvironment) 
         val provider = state.block.tintProvider ?: return Colors.WHITE_RGB
 
         // TODO: cache chunk of particle
-        val biome = if (TintProviderFlags.BIOME in provider.flags) session.world.biomes[position] else null
+        val biome = if (TintProviderFlags.BIOME in provider.flags) context.requireSession().world.biomes[position] else null
         return provider.getParticleTint(state, biome, position)
     }
 
@@ -104,7 +107,7 @@ class TintManager(val session: PlaySession, val environment: RenderEnvironment) 
         if (this is TintedBlock && tintProvider != null) return tintProvider
         if (this::class.java == Item::class.java && this !is PixLyzerItem) return null
         // TODO: dirty hack: get block
-        val block = session.registries.block[identifier] ?: return null
+        val block = context.requireSession().registries.block[identifier] ?: return null
         if (block !is TintedBlock) return null
         return block.tintProvider
     }

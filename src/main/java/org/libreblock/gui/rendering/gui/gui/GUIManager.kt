@@ -65,10 +65,12 @@ class GUIManager(
     }
 
     private fun registerDefaultElements() {
-        ContainerGUIManager.register(guiRenderer)
-        SignEditorScreen.register(guiRenderer)
-        RespawnMenu.register(guiRenderer)
-        CreditsScreen.register(guiRenderer)
+        if (context.session != null) {
+            ContainerGUIManager.register(guiRenderer)
+            SignEditorScreen.register(guiRenderer)
+            RespawnMenu.register(guiRenderer)
+            CreditsScreen.register(guiRenderer)
+        }
         guiRenderer.atlas.load(SwitchElement.ATLAS)
         guiRenderer.atlas.load(ButtonElement.ATLAS)
     }
@@ -374,7 +376,7 @@ class GUIManager(
     operator fun <T : GUIElement> get(builder: GUIBuilder<T>): T {
         return elementCache.getOrPut(builder) {
             if (builder is HUDBuilder<*>) {
-                guiRenderer.hud[builder]?.let { return it.unsafeCast() }
+                guiRenderer.hud?.get(builder)?.let { return it.unsafeCast() }
             }
             val element = builder.build(guiRenderer)
             element.init()

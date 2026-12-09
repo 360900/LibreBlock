@@ -27,7 +27,7 @@ import org.libreblock.util.KUtil.format
 import org.libreblock.util.delegate.JavaFXDelegate.observeFX
 
 class RenderLight(val context: RenderContext) {
-    private val session = context.session
+    private val session get() = context.requireSession()
     val map = Lightmap(this)
     private val debugWindow = if (DebugOptions.LIGHTMAP_DEBUG_WINDOW) LightmapDebugWindow(map) else null
 

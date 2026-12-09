@@ -44,7 +44,7 @@ class SkyboxRenderer(
     private var updateTexture = true
     private var updateMatrix = true
 
-    private var time: WorldTime = sky.context.session.world.time
+    private var time: WorldTime = sky.context.requireSession().world.time
 
 
     private var day = -1L
@@ -57,7 +57,7 @@ class SkyboxRenderer(
         sky::matrix.observe(this) { updateMatrix = true }
 
         // ToDo: Sync with lightmap, lightnings, etc
-        sky.context.session.world.entities::entities.observeSet(this) {
+        sky.context.requireSession().world.entities::entities.observeSet(this) {
             val lightnings = it.adds.filterIsInstance<LightningBolt>()
             if (lightnings.isEmpty()) return@observeSet
             color.onStrike(lightnings.maxOf { it.duration.duration })

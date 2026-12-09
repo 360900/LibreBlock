@@ -98,9 +98,9 @@ class EntitiesRenderer(
 
     companion object : RendererBuilder<EntitiesRenderer> {
 
-        override fun build(session: PlaySession, context: RenderContext): EntitiesRenderer? {
+        override fun build(context: RenderContext): EntitiesRenderer? {
             if (!context.environment.profiles.entity.general.enabled) return null
-            return EntitiesRenderer(session, context)
+            return EntitiesRenderer(context.requireSession(), context)
         }
     }
 }

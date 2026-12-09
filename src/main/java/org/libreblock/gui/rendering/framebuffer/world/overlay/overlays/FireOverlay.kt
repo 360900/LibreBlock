@@ -31,10 +31,10 @@ class FireOverlay(
     private val context: RenderContext,
 ) : Overlay {
     private val config = context.environment.profiles.rendering.overlay.fire
-    private val player = context.session.player
+    private val player = context.requireSession().player
     private val shader = context.shaders.genericTexture2dShader
     private var texture: Texture = context.textures.static.create(TEXTURE)
-    private val lava = context.session.registries.fluid[LavaFluid]
+    private val lava = context.requireSession().registries.fluid[LavaFluid]
     override val render: Boolean
         get() {
             if (!config.enabled) {

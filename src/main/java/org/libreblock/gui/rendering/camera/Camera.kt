@@ -32,7 +32,7 @@ class Camera(
     val fog = FogManager(context)
     val matrix = MatrixHandler(context, this)
 
-    val frustum = FrustumCulling(this, matrix, context.session.world)
+    val frustum = FrustumCulling(this, matrix, context.requireSession().world)
     val occlusion = WorldOcclusionManager(context, this)
     val visibility = WorldVisibility(this)
 
@@ -43,11 +43,11 @@ class Camera(
     fun init() {
         matrix.init()
         view.init()
-        context.session.camera::entity.observe(this) { context.session.camera.entity = it }
+        context.requireSession().camera::entity.observe(this) { context.requireSession().camera.entity = it }
     }
 
     fun draw() {
-        val entity = context.session.camera.entity
+        val entity = context.requireSession().camera.entity
         context.profiler("tick") { (entity.attachment.getRootVehicle() ?: entity).tryTick() } // TODO
         val time = now()
         if (entity is LocalPlayerEntity) {
@@ -59,7 +59,7 @@ class Camera(
         matrix.draw()
         val latch = SimpleLatch(2)
         context.profiler("occlusion") { context.runAsync { occlusion.draw(); latch.dec() } }
-        context.profiler("target") { context.runAsync { context.session.camera.target.update(); latch.dec() } }
+        context.profiler("target") { context.runAsync { context.requireSession().camera.target.update(); latch.dec() } }
         fog.draw()
         context.profiler("await") { latch.await() }
     }

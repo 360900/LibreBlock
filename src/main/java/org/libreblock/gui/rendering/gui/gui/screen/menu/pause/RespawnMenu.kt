@@ -34,7 +34,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
         background.tint = RGBAColor(0xFF, 0x00, 0x00, 0x7F)
         add(TextElement(guiRenderer, "You died!", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 3.0f)))
         add(SpacerElement(guiRenderer, Vec2f(0, 20)))
-        if (guiRenderer.session.world.hardcore) {
+        if (guiRenderer.context.requireSession().world.hardcore) {
             add(TextElement(guiRenderer, "This world is hardcore, you cannot respawn!"))
         } else {
             add(ButtonElement(guiRenderer, "Respawn") { respawn() })
@@ -42,7 +42,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
     }
 
     fun respawn() {
-        guiRenderer.session.util.respawn()
+        guiRenderer.context.requireSession().util.respawn()
         canPop = true
         guiRenderer.gui.pop()
     }
@@ -59,7 +59,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
         }
 
         fun register(guiRenderer: GUIRenderer) {
-            guiRenderer.session.player::healthCondition.observe(this) {
+            guiRenderer.context.requireSession().player::healthCondition.observe(this) {
                 if (it.hp <= 0.0f) {
                     guiRenderer.gui.open(this)
                 } else {
@@ -71,7 +71,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
                     guiRenderer.gui.pop(element)
                 }
             }
-            guiRenderer.session::state.observe(this) {
+            guiRenderer.context.requireSession()::state.observe(this) {
                 if (it != PlaySessionStates.SPAWNING) return@observe
 
                 val element = guiRenderer.gui[this]

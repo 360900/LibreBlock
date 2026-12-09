@@ -33,7 +33,7 @@ class HotbarBaseElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Pollab
     private val base = AtlasImageElement(guiRenderer, baseAtlasElement)
     private val frame = AtlasImageElement(guiRenderer, atlas["frame"], size = Vec2i(FRAME_SIZE))
 
-    private val containerElement = ContainerItemsElement(guiRenderer, guiRenderer.context.session.player.items.inventory, baseAtlasElement?.slots ?: Int2ObjectOpenHashMap())
+    private val containerElement = ContainerItemsElement(guiRenderer, guiRenderer.context.requireSession().player.items.inventory, baseAtlasElement?.slots ?: Int2ObjectOpenHashMap())
 
     private var selectedSlot = 0
 
@@ -57,7 +57,7 @@ class HotbarBaseElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Pollab
     }
 
     override fun poll(): Boolean {
-        val selectedSlot = guiRenderer.context.session.player.items.hotbar
+        val selectedSlot = guiRenderer.context.requireSession().player.items.hotbar
 
         if (this.selectedSlot != selectedSlot || containerElement.silentApply()) {
             this.selectedSlot = selectedSlot

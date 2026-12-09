@@ -39,7 +39,7 @@ class CameraShaking(
     val isEmpty: Boolean get() = transform == null
 
     fun draw() {
-        val entity = camera.context.session.camera.entity
+        val entity = camera.context.requireSession().camera.entity
         if (!profile.enabled) {
             transform = null
             return

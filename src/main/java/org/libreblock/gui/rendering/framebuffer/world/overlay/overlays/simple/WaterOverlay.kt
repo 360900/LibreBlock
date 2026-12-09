@@ -23,7 +23,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
 class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
-    private val player = context.session.player
+    private val player = context.requireSession().player
     override val texture: Texture = context.textures.static.create(TEXTURE)
     override val render: Boolean
         get() = player.gamemode != Gamemodes.SPECTATOR && player.physics.submersion.eye is WaterFluid
@@ -31,7 +31,7 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
 
     override fun draw() {
         // TODO: make brightness depend on ambient light (e.g. rain gradient, thunder gradient, time, ...)
-        val brightness = context.session.world.getBrightness(context.session.player.physics.positionInfo.position) * 0.5f
+        val brightness = context.requireSession().world.getBrightness(context.requireSession().player.physics.positionInfo.position) * 0.5f
         val color = RGBAColor(brightness, brightness, brightness, 0.1f)
         if (this.color != color) {
             this.color = color

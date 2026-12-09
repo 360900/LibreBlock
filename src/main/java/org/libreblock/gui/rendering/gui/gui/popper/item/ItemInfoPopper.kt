@@ -46,7 +46,7 @@ class ItemInfoPopper(
 
     override fun forceSilentApply() {
         val text = BaseComponent(
-            stack.getDisplayName(context.session.language),
+            stack.getDisplayName(context.requireSession().language),
         )
         stack.durability?.durability?.let {
             if (stack.item !is DurableItem) return@let
@@ -64,7 +64,7 @@ class ItemInfoPopper(
         }
         stack.enchanting.enchantments.takeIf { it.isNotEmpty() }?.let {
             text += "\n"
-            val language = context.session.language
+            val language = context.requireSession().language
             for ((enchantment, level) in it) {
                 text += ChatComponent.of(enchantment, translator = language).apply { this.setFallbackColor(ChatColors.BLUE) }
                 text += TextComponent(" $level", color = ChatColors.BLUE)

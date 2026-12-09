@@ -93,7 +93,7 @@ class BlockOutlineRenderer(
 
 
     override fun prepareDrawAsync() {
-        val target = context.session.camera.target.target.nullCast<BlockTarget>()
+        val target = context.requireSession().camera.target.target.nullCast<BlockTarget>()
 
         val state = target?.state
         if (state == null || BlockStateFlags.OUTLINE !in state.flags || state.block !is OutlinedBlock || session.world.border.isOutside(target.blockPosition)) {
@@ -165,8 +165,8 @@ class BlockOutlineRenderer(
 
     companion object : RendererBuilder<BlockOutlineRenderer> {
 
-        override fun build(session: PlaySession, context: RenderContext): BlockOutlineRenderer {
-            return BlockOutlineRenderer(session, context)
+        override fun build(context: RenderContext): BlockOutlineRenderer {
+            return BlockOutlineRenderer(context.requireSession(), context)
         }
     }
 }

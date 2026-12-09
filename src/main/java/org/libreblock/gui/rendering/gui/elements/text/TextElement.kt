@@ -79,7 +79,7 @@ open class TextElement(
 
     override var text: Any = text
         set(value) {
-            chatComponent = ChatComponent.of(value, translator = IntegratedLanguage.LANGUAGE /*guiRenderer.session.language*/) // Should the server be allowed to send LibreBlock namespaced translation keys?
+            chatComponent = ChatComponent.of(value, translator = IntegratedLanguage.LANGUAGE /*guiRenderer.context.requireSession().language*/) // Should the server be allowed to send LibreBlock namespaced translation keys?
             field = value
         }
 

@@ -29,11 +29,11 @@ import org.libreblock.util.KUtil.toResourceLocation
 import java.util.*
 
 class WeatherOverlay(private val context: RenderContext) : Overlay {
-    private val world = context.session.world
+    private val world = context.requireSession().world
     private val config = context.environment.profiles.rendering.overlay.weather
     private val rain = context.textures.static.create(RAIN)
     private val snow = context.textures.static.create(SNOW)
-    private val precipitation get() = context.session.player.physics.positionInfo.biome?.precipitation
+    private val precipitation get() = context.requireSession().player.physics.positionInfo.biome?.precipitation
     override val render: Boolean
         get() = world.dimension.effects.weather && world.weather.raining && when (precipitation) { // ToDo: Check if exposed to the sky
             null -> false

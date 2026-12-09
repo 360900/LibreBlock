@@ -76,7 +76,7 @@ class HotbarExperienceBarElement(guiRenderer: GUIRenderer) : Element(guiRenderer
     }
 
     override fun poll(): Boolean {
-        val player = guiRenderer.context.session.player
+        val player = guiRenderer.context.requireSession().player
         val jumping = player.physics().jumpableVehicle != null
         val progress: Float
         val level: Int

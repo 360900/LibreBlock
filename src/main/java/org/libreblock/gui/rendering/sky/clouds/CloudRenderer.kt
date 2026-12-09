@@ -162,7 +162,7 @@ class CloudRenderer(
 
 
     private fun setYOffset() {
-        val y = (context.session.camera.entity.renderInfo.eyePosition.y - context.camera.offset.offset.y).toFloat()
+        val y = (context.requireSession().camera.entity.renderInfo.eyePosition.y - context.camera.offset.offset.y).toFloat()
         var yOffset = 0.0f
         val over = (baseHeight - y)
         if (over > 0.0f) {
@@ -193,9 +193,9 @@ class CloudRenderer(
     companion object : RendererBuilder<CloudRenderer> {
         private val WHITE = Vec3f(1.0f, 1.0f, 1.0f)
 
-        override fun build(session: PlaySession, context: RenderContext): CloudRenderer? {
+        override fun build(context: RenderContext): CloudRenderer? {
             val sky = context.renderer[SkyRenderer] ?: return null
-            return CloudRenderer(sky, session, context)
+            return CloudRenderer(sky, context.requireSession(), context)
         }
     }
 }

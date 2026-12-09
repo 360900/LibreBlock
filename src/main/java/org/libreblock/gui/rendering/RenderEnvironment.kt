@@ -22,7 +22,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 data class RenderEnvironment(
     val profiles: SelectedProfiles,
     val assets: SessionAssetsManager,
-    val account: Account,
+    val account: Account?,
     val events: EventMaster,
 ) {
     companion object {

@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.input.interaction.breaking.survival.BlockBreakProductivity
 
 class WawlaBreakProgressElement(block: BlockWawlaElement) : Element(block.guiRenderer) {
-    private val breaking = context.session.camera.interactions.breaking
+    private val breaking = context.requireSession().camera.interactions.breaking
     private val status = breaking.digging.status
 
     init {

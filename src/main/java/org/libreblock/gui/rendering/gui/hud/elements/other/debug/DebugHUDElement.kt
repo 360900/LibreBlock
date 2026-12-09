@@ -60,7 +60,7 @@ import org.libreblock.util.KUtil.format
 import org.libreblock.util.SystemInformation
 
 class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
-    private val session = context.session
+    private val session = context.requireSession()
     private val layout = GridLayout(guiRenderer, Vec2i(3, 1)).apply { parent = this@DebugHUDElement }
     override val layoutOffset: Vec2f = Vec2f.EMPTY
 
@@ -113,9 +113,9 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                 } else {
                     val audioPlayer = context.rendering.audioPlayer
 
-                    val sources = audioPlayer.sourcesCount
+                    val sources = audioPlayer?.sourcesCount ?: 0
 
-                    this += sources - audioPlayer.availableSources
+                    this += sources - (audioPlayer?.availableSources ?: 0)
                     this += " / "
                     this += sources
                 }
@@ -124,7 +124,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         layout += LineSpacerElement(guiRenderer)
 
-        layout += TextElement(guiRenderer, BaseComponent("Account ", context.environment.account.username))
+        layout += TextElement(guiRenderer, BaseComponent("Account ", context.requireSession().account.username))
         layout += TextElement(guiRenderer, BaseComponent("Address ", session.connection.identifier))
         layout += TextElement(guiRenderer, BaseComponent("Network version ", session.version))
         layout += TextElement(guiRenderer, BaseComponent("Server brand ", session.serverInfo.brand)).apply { session.serverInfo::brand.observe(this@DebugHUDElement) { this.text = BaseComponent("Server brand ", it.truncate(50)) } }
@@ -251,7 +251,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         layout += LineSpacerElement(guiRenderer)
 
-        context.session.camera.target.apply {
+        context.requireSession().camera.target.apply {
             layout += AutoTextElement(guiRenderer, properties = RIGHT) {
                 // ToDo: Tags
                 target ?: "No target"
@@ -263,7 +263,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
     private class DebugWorldInfo(guiRenderer: GUIRenderer) : RowLayout(guiRenderer) {
         private val chunk = Reference<Chunk?>(null)
         private var lastChunk = Reference<Chunk?>(null)
-        private val entity = guiRenderer.context.session.player
+        private val entity = guiRenderer.context.requireSession().player
 
         // TODO: Cleanup this class
 

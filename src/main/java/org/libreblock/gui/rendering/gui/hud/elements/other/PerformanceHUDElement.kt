@@ -50,7 +50,7 @@ class PerformanceHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
     }
 
     override fun poll(): Boolean {
-        val debugHUDElement = guiRenderer.hud[DebugHUDElement]
+        val debugHUDElement = guiRenderer.hud?.get(DebugHUDElement)
         val hide = debugHUDElement?.enabled == true
         val fps = guiRenderer.context.renderStats.smoothAvgFPS.rounded10
         if (this.hide == hide && this.fps == fps) {

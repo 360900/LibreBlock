@@ -251,6 +251,6 @@ class ChunkRenderer(
 
     companion object : RendererBuilder<ChunkRenderer> {
 
-        override fun build(session: PlaySession, context: RenderContext) = ChunkRenderer(session, context)
+        override fun build(context: RenderContext) = ChunkRenderer(context.requireSession(), context)
     }
 }

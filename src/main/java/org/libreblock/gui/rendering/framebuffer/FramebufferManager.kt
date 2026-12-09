@@ -26,9 +26,12 @@ class FramebufferManager(
     val world = WorldFramebuffer(context)
     val gui = GUIFramebuffer(context)
 
+    private var worldInitialized = false
+    private var worldPostInitialized = false
+
 
     fun init() {
-        world.init()
+        if (context.session != null) initWorld()
         gui.init()
 
         context.window::size.observe(this, true) {
@@ -37,19 +40,31 @@ class FramebufferManager(
         }
     }
 
+    fun initWorld() {
+        if (worldInitialized) return
+        world.init()
+        worldInitialized = true
+    }
+
     fun postInit() {
-        world.postInit()
+        postInitWorld()
         gui.postInit()
+    }
+
+    fun postInitWorld() {
+        if (!worldInitialized || worldPostInitialized) return
+        world.postInit()
+        worldPostInitialized = true
     }
 
 
     fun clear() {
-        world.clear()
+        if (worldInitialized) world.clear()
         gui.clear()
     }
 
     fun update() {
-        world.update()
+        if (worldInitialized) world.update()
         gui.update()
     }
 
@@ -58,7 +73,7 @@ class FramebufferManager(
         context.system.framebuffer = null
         context.system.polygonMode = PolygonModes.FILL
 
-        world.draw()
+        if (worldInitialized) world.draw()
         gui.draw()
     }
 }

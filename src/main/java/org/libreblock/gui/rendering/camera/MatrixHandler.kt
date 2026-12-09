@@ -39,7 +39,7 @@ class MatrixHandler(
     private val context: RenderContext,
     private val camera: Camera,
 ) {
-    private val session = context.session
+    private val session = context.requireSession()
     private val profile = context.environment.profiles.rendering.camera
     val shaking = CameraShaking(camera, profile.shaking)
 

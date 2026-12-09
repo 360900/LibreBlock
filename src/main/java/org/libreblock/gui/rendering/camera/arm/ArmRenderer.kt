@@ -40,7 +40,6 @@ import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
-import org.libreblock.protocol.network.session.play.PlaySession
 
 class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     private var perspective = Mat4f()
@@ -84,7 +83,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
 
     override fun draw() {
         if (!context.camera.view.view.renderArm) return
-        val entity = context.session.camera.entity.nullCast<PlayerEntity>() ?: return
+        val entity = context.requireSession().camera.entity.nullCast<PlayerEntity>() ?: return
         val renderer = entity.renderer?.nullCast<PlayerRenderer<*>>() ?: return
         val arm = entity.mainArm
         val skin = renderer.model?.type ?: return
@@ -124,6 +123,6 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         private val LEFT_ARM_SLIM = libreblock("left_arm_slim")
         private val RIGHT_ARM_SLIM = libreblock("right_arm_slim")
 
-        override fun build(session: PlaySession, context: RenderContext) = ArmRenderer(context)
+        override fun build(context: RenderContext) = ArmRenderer(context)
     }
 }

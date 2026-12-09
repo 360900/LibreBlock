@@ -35,7 +35,7 @@ object DefaultEntityModels : DefaultFactory<RegisteredEntityModelFactory<*>>(
     fun load(loader: ModelLoader, latch: AbstractLatch?) {
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loading entity models..." }
 
-        for (type in loader.context.session.registries.entityType) {
+        for (type in loader.context.requireSession().registries.entityType) {
             val factory = this[type.identifier] ?: continue
             factory.register(loader)
             type.modelFactory = factory

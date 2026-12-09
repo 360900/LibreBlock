@@ -144,7 +144,7 @@ class SkyboxColor(
     }
 
     private fun sample(sampler: (Biome) -> RGBColor?): RGBColor? {
-        val position = sky.context.session.camera.entity.physics.positionInfo
+        val position = sky.context.requireSession().camera.entity.physics.positionInfo
         return position.chunk?.let { this.sampler.getCustomColor(it, position.eyePosition, sampler) }
     }
 
@@ -163,7 +163,7 @@ class SkyboxColor(
         }
         // TODO: Check if wither is present
 
-        var weather = sky.context.session.world.weather
+        var weather = sky.context.requireSession().world.weather
         if (!properties.weather) {
             weather = WorldWeather.SUNNY
         }

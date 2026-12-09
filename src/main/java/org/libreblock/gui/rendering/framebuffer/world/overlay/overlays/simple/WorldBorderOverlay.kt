@@ -24,7 +24,7 @@ class WorldBorderOverlay(context: RenderContext) : SimpleOverlay(context) {
     private val config = context.environment.profiles.rendering.overlay
     override val texture: Texture = context.textures.static.create(OVERLAY_TEXTURE)
     override val render: Boolean
-        get() = config.worldBorder && context.session.world.border.isOutside(context.session.player.physics.position)
+        get() = config.worldBorder && context.requireSession().world.border.isOutside(context.requireSession().player.physics.position)
 
     override val color get() = TINT
 

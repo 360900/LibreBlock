@@ -29,7 +29,7 @@ class ParticleTicker(val renderer: ParticleRenderer) {
 
 
     private fun canTick(): Boolean {
-        if (context.session.state != PlaySessionStates.PLAYING) return false
+        if (context.requireSession().state != PlaySessionStates.PLAYING) return false
         if (!renderer.enabled) return false
         if (!context.state.running) return false
 
@@ -48,9 +48,9 @@ class ParticleTicker(val renderer: ParticleRenderer) {
     fun tick(mesh: ParticleMeshBuilder?, translucent: ParticleMeshBuilder?) {
         if (!canTick()) return
 
-        val camera = context.session.camera.entity.physics.positionInfo
+        val camera = context.requireSession().camera.entity.physics.positionInfo
         val cameraPosition = camera.chunkPosition
-        val viewDistance = context.session.world.view.particleViewDistance
+        val viewDistance = context.requireSession().world.view.particleViewDistance
         val start = now()
         var time = start
 
@@ -83,7 +83,7 @@ class ParticleTicker(val renderer: ParticleRenderer) {
     }
 
     fun init() {
-        context.session.ticker += { tick(null, null) }
+        context.requireSession().ticker += { tick(null, null) }
     }
 
     companion object {

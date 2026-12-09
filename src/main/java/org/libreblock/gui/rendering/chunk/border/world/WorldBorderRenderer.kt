@@ -35,7 +35,6 @@ import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.MeshStates
-import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.time.Duration.Companion.seconds
 
 class WorldBorderRenderer(
@@ -44,10 +43,10 @@ class WorldBorderRenderer(
     override val layers = LayerSettings()
     private val shader = context.system.shader.create(libreblock("world/border")) { WorldBorderShader(it) }
     private var mesh: WorldBorderMesh? = null
-    private val border = context.session.world.border
+    private val border = context.requireSession().world.border
     private lateinit var texture: Texture
     private var offsetReset = now()
-    override val skip get() = border.getDistanceTo(context.session.player.physics.position) > MAX_DISTANCE
+    override val skip get() = border.getDistanceTo(context.requireSession().player.physics.position) > MAX_DISTANCE
     private var reload = false
 
     override fun registerLayers() {
@@ -68,7 +67,7 @@ class WorldBorderRenderer(
     }
 
     private fun calculateColor(): RGBAColor {
-        val distance = border.getDistanceTo(context.session.player.physics.position).toFloat() - 1.0f // 1 block padding
+        val distance = border.getDistanceTo(context.requireSession().player.physics.position).toFloat() - 1.0f // 1 block padding
         val strength = 1.0f - distance.clamp(0.0f, MAX_DISTANCE) / MAX_DISTANCE // slowly fade in
         val color = when (border.area.state) {
             WorldBorderState.GROWING -> GROWING_COLOR
@@ -145,6 +144,6 @@ class WorldBorderRenderer(
 
         private val TEXTURE = minecraft("misc/forcefield").texture()
 
-        override fun build(session: PlaySession, context: RenderContext) = WorldBorderRenderer(context)
+        override fun build(context: RenderContext) = WorldBorderRenderer(context)
     }
 }

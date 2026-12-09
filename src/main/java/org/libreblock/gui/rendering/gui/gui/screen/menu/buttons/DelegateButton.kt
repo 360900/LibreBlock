@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import kotlin.reflect.KMutableProperty0
 
 abstract class DelegateButton<T>(guiRenderer: GUIRenderer, key: Translatable, val delegate: KMutableProperty0<T>) : ButtonElement(guiRenderer, "<TBA>", onSubmit = {}) {
-    private val key = ChatComponent.of(key, translator = guiRenderer.session.language)
+    private val key = ChatComponent.of(key, translator = guiRenderer.context.requireSession().language)
     protected var value: T = delegate.get()
         private set
 

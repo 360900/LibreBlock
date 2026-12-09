@@ -197,7 +197,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
     }
 
     fun update(uuid: UUID) {
-        val item = guiRenderer.context.session.tabList.uuid[uuid] ?: return
+        val item = guiRenderer.context.requireSession().tabList.uuid[uuid] ?: return
         val entry = entries.getOrPut(uuid) { TabListEntryElement(guiRenderer, this, uuid, item, 0.0f) }
         lock.lock()
         entry.silentApply()
@@ -216,7 +216,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
 
     override fun postInit() {
-        val session = context.session
+        val session = context.requireSession()
         session.tabList::header.observe(this) { header.text = it }
         session.tabList::footer.observe(this) { footer.text = it }
         context.environment.events.listen<TabListEntryChangeEvent> {

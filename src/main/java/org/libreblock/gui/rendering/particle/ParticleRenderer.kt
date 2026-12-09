@@ -178,11 +178,11 @@ class ParticleRenderer(
     companion object : RendererBuilder<ParticleRenderer> {
         const val MAXIMUM_AMOUNT = 50000
 
-        override fun build(session: PlaySession, context: RenderContext): ParticleRenderer? {
+        override fun build(context: RenderContext): ParticleRenderer? {
             if (context.environment.profiles.particle.skipLoading) {
                 return null
             }
-            return ParticleRenderer(session, context)
+            return ParticleRenderer(context.requireSession(), context)
         }
     }
 }

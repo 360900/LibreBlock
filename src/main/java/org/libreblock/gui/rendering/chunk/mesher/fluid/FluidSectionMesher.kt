@@ -51,7 +51,7 @@ import kotlin.math.atan2
 class FluidSectionMesher(
     val context: RenderContext,
 ) {
-    private val water = context.session.registries.fluid[WaterFluid.Companion]
+    private val water = context.requireSession().registries.fluid[WaterFluid.Companion]
 
     private fun BlockState.getFluid() = when {
         BlockStateFlags.FLUID !in flags -> null

@@ -44,7 +44,7 @@ class WawlaHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
 
     override fun drawAsync() {
-        val target = context.session.camera.target.target
+        val target = context.requireSession().camera.target.target
 
         if (target == null) {
             if (this.element == null) return
@@ -56,7 +56,7 @@ class WawlaHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
 
         val element: WawlaElement? = when {
-            target is BlockTarget && profile.block.enabled && (!profile.limitReach || distance <= context.session.player.reachDistance) -> BlockWawlaElement(this, target)
+            target is BlockTarget && profile.block.enabled && (!profile.limitReach || distance <= context.requireSession().player.reachDistance) -> BlockWawlaElement(this, target)
             target is EntityTarget && profile.entity.enabled && (!profile.limitReach || distance <= 3.0) -> EntityWawlaElement(this, target) // TODO: use constant for distance
             else -> null
         }

@@ -37,8 +37,8 @@ class Lightmap(private val light: RenderLight) : ObserverOwner {
     private lateinit var defaultUpdater: LightmapUpdater
 
     fun init() {
-        defaultUpdater = NormalLightmapUpdater(light.context.session, light.context.environment, light.context.renderer[SkyRenderer])
-        // defaultUpdater = LegacyLightmapUpdater(light.context.session)
+        defaultUpdater = NormalLightmapUpdater(light.context.requireSession(), light.context.environment, light.context.renderer[SkyRenderer])
+        // defaultUpdater = LegacyLightmapUpdater(light.context.requireSession())
         buffer.init()
         profile.light::fullbright.observe(this) { setLightmapUpdater() }
         setLightmapUpdater()
