@@ -37,6 +37,7 @@ cd LibreBlock
 - [Architecture](doc/Architecture.md)
 - [Rendering](doc/rendering/ReadMe.md)
 - [Headless mode](doc/Headless.md)
+- [Singleplayer](doc/Singleplayer.md)
 - [Contributing](Contributing.md)
 - [Credits](Credits.md)
 

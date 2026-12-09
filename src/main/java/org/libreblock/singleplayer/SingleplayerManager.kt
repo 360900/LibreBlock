@@ -40,7 +40,7 @@ class SingleplayerManager(
     private val runtime: SingleplayerRuntime = InstalledRuntime(),
     private val crashes: CrashHandler = CrashHandler(),
     private val retries: RetryPolicy = RetryPolicy(),
-    private val compatibilityCheck: (Int) -> Compatibility = { RuntimeCompatibility.check(it) },
+    private val compatibilityCheck: (Int) -> Compatibility = { RuntimeCompatibility.installed(it) },
 ) {
     var state by observed(SingleplayerState.IDLE)
         private set
@@ -266,7 +266,7 @@ class SingleplayerManager(
             val bridgeConfig = ViaProxyConfig(
                 bindPort = ports.proxy,
                 targetPort = ports.pumpkin,
-                targetVersion = RuntimeCompatibility.PUMPKIN_VERSION,
+                targetVersion = compatibility.pumpkinVersion,
             )
             set(SingleplayerState.STARTING_BRIDGE, "Starting ViaProxy")
             bridge = runtime.bridge(directory.resolve("viaproxy"), bridgeConfig)

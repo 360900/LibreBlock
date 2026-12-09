@@ -14,8 +14,13 @@
 package org.libreblock.singleplayer.runtime
 
 import com.fasterxml.jackson.annotation.JsonProperty
+import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.json.Jackson
 import java.net.URI
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 data class RuntimeManifest(
     val schema: Int,
@@ -27,7 +32,9 @@ data class RuntimeManifest(
         val protocol: Int,
         val released: String,
         val assets: Map<String, RuntimeAsset>,
-    )
+    ) {
+        val gameVersion: String get() = version.substringAfter('+', "").substringBefore('-')
+    }
 
     data class ViaProxy(
         val version: String,
@@ -41,11 +48,39 @@ data class RuntimeManifest(
 
     companion object {
         private const val RESOURCE = "/assets/libreblock/singleplayer/runtime.json"
+        private const val INSTALLED = "manifest.json"
 
         val PINNED by lazy {
             val stream = RuntimeManifest::class.java.getResourceAsStream(RESOURCE)
                 ?: throw IllegalStateException("Missing runtime manifest $RESOURCE")
             Jackson.MAPPER.readValue(stream, RuntimeManifest::class.java)
+        }
+
+        fun installed(root: Path = RunConfiguration.home.resolve("singleplayer")): RuntimeManifest {
+            val file = root.resolve("runtimes").resolve(INSTALLED)
+            if (!Files.isRegularFile(file)) return PINNED
+            return try {
+                Jackson.MAPPER.readValue(file.toFile(), RuntimeManifest::class.java)
+            } catch (_: Exception) {
+                PINNED
+            }
+        }
+
+        fun save(manifest: RuntimeManifest, root: Path = RunConfiguration.home.resolve("singleplayer")) {
+            val directory = root.resolve("runtimes")
+            Files.createDirectories(directory)
+            val part = Files.createTempFile(directory, "manifest", ".tmp")
+            try {
+                Jackson.MAPPER.writeValue(part.toFile(), manifest)
+                val target = directory.resolve(INSTALLED)
+                try {
+                    Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(part, target, StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(part)
+            }
         }
     }
 }

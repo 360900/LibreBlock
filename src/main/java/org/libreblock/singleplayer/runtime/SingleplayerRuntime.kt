@@ -32,7 +32,7 @@ interface SingleplayerRuntime {
 
 class InstalledRuntime(
     private val installer: RuntimeInstaller = RuntimeInstaller(),
-    private val manifest: RuntimeManifest = RuntimeManifest.PINNED,
+    private val manifest: RuntimeManifest = RuntimeManifest.installed(),
 ) : SingleplayerRuntime {
     override val pumpkinVersion: String get() = manifest.pumpkin.version
     override val bridgeVersion: String get() = manifest.viaProxy.version
@@ -46,10 +46,10 @@ class InstalledRuntime(
     }
 
     override fun pumpkin(directory: Path, config: PumpkinConfig): ServerHandle {
-        return PumpkinServer(directory, config, PumpkinServer.command(installer.pumpkin(manifest = manifest)))
+        return PumpkinServer(directory, config, PumpkinServer.command(installer.pumpkin(manifest = manifest)), protocol = manifest.pumpkin.protocol)
     }
 
     override fun bridge(directory: Path, config: ViaProxyConfig): ServerHandle {
-        return ViaProxyServer(directory, config, ViaProxyServer.command(installer.bridge(manifest), config))
+        return ViaProxyServer(directory, config, ViaProxyServer.command(installer.bridge(manifest), config), protocol = manifest.pumpkin.protocol)
     }
 }

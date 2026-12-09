@@ -14,3 +14,5 @@
 - [Pixel Perfection Legacy](https://modrinth.com/resourcepack/pixel-perfection-legacy) by NovaWostra, based on [Pixel Perfection](https://www.planetminecraft.com/texture_pack/131pixel-perfection/) by XSSheep, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Downloaded unmodified as the default resource pack.
 - Default sounds from [Mineclonia](https://codeberg.org/mineclonia/mineclonia) and [VoxeLibre](https://git.minetest.land/VoxeLibre/VoxeLibre). See [SOUNDS.md](SOUNDS.md) for every file, author and license.
 - [Galmuri7](https://github.com/quiple/galmuri) by Lee Minseo (quiple), licensed under the [SIL Open Font License 1.1](https://openfontlicense.org). Rasterized into LibreBlock's default font.
+- [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin), the server for singleplayer, licensed under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). Downloaded unmodified at runtime.
+- [ViaProxy](https://github.com/ViaVersion/ViaProxy), the protocol bridge for singleplayer, licensed under [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html). Downloaded unmodified at runtime.

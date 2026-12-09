@@ -21,17 +21,43 @@ object RuntimeCompatibility {
     const val BRIDGE_PROTOCOL = 777
     const val PUMPKIN_VERSION = "26.3"
 
+    private val PROTOCOLS = mapOf(
+        "26.3" to PUMPKIN_PROTOCOL,
+        "26.4" to CLIENT_PROTOCOL,
+    )
+    private val BRIDGE_PROTOCOLS = mapOf(
+        "3.4.14" to BRIDGE_PROTOCOL,
+    )
+
     fun check(
         clientProtocol: Int = CLIENT_PROTOCOL,
         pumpkinProtocol: Int = PUMPKIN_PROTOCOL,
         bridgeProtocol: Int = BRIDGE_PROTOCOL,
-    ): Compatibility = Compatibility(clientProtocol, pumpkinProtocol, bridgeProtocol)
+        pumpkinVersion: String = PUMPKIN_VERSION,
+    ): Compatibility = Compatibility(clientProtocol, pumpkinProtocol, bridgeProtocol, pumpkinVersion)
+
+    fun check(
+        clientProtocol: Int,
+        manifest: RuntimeManifest,
+    ): Compatibility = Compatibility(
+        clientProtocol,
+        manifest.pumpkin.protocol,
+        manifest.viaProxy.maxProtocol,
+        manifest.pumpkin.gameVersion,
+    )
+
+    fun installed(clientProtocol: Int = CLIENT_PROTOCOL): Compatibility = check(clientProtocol, RuntimeManifest.installed())
+
+    fun protocol(gameVersion: String): Int? = PROTOCOLS[gameVersion]
+
+    fun bridgeProtocol(version: String): Int? = BRIDGE_PROTOCOLS[version]
 }
 
 data class Compatibility(
     val clientProtocol: Int,
     val pumpkinProtocol: Int,
     val bridgeProtocol: Int,
+    val pumpkinVersion: String = RuntimeCompatibility.PUMPKIN_VERSION,
 ) {
     val isSupported = clientProtocol == pumpkinProtocol || bridgeProtocol >= maxOf(clientProtocol, pumpkinProtocol)
     val requiresBridge = isSupported && clientProtocol != pumpkinProtocol

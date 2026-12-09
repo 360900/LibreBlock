@@ -31,6 +31,11 @@ class UpdaterC(profile: OtherProfile) {
     var check by BooleanDelegate(profile, false)
 
     /**
+     * Check for and install new singleplayer runtime releases
+     */
+    var runtimes by BooleanDelegate(profile, false)
+
+    /**
      * Update channel
      * If set to `auto`, it will download the update from the same branch as the running version
      */
