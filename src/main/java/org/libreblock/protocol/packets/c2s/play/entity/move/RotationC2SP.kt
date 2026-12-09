@@ -22,18 +22,19 @@ import org.libreblock.util.logging.LogMessageType
 class RotationC2SP(
     val rotation: EntityRotation,
     val onGround: Boolean,
+    val horizontalCollision: Boolean = false,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeFloat(rotation.yaw)
         buffer.writeFloat(rotation.pitch)
-        buffer.writeBoolean(onGround)
+        buffer.writeMovementFlags(onGround, horizontalCollision)
     }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Rotation (rotation=$rotation, onGround=$onGround)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Rotation (rotation=$rotation, onGround=$onGround, horizontalCollision=$horizontalCollision)" }
     }
 }

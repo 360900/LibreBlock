@@ -314,6 +314,7 @@ object DefaultPackets {
             registerPlay("move_vehicle", ::MoveVehicleS2CP, threadSafe = false)
             registerPlay("player_look_at", ::PlayerFaceS2CP, threadSafe = false)
             registerPlay("player_position", ::PositionRotationS2CP, threadSafe = false)
+            registerPlay("player_rotation", ::PlayerRotationS2CP, threadSafe = false)
             registerPlay("move_entity_pos", ::RelativeMoveS2CP, threadSafe = false)
             registerPlay("move_entity_rot", ::RotationS2CP, threadSafe = false)
             registerPlay("teleport_entity", ::TeleportS2CP, threadSafe = false)

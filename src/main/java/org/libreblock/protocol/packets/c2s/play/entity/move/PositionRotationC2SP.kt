@@ -25,6 +25,7 @@ class PositionRotationC2SP(
     val eyeY: Double,
     val rotation: EntityRotation,
     val onGround: Boolean,
+    val horizontalCollision: Boolean = false,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
@@ -33,13 +34,13 @@ class PositionRotationC2SP(
         buffer.writeDouble(position.z)
         buffer.writeFloat(rotation.yaw)
         buffer.writeFloat(rotation.pitch)
-        buffer.writeBoolean(onGround)
+        buffer.writeMovementFlags(onGround, horizontalCollision)
     }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Position + rotation (position=$position, rotation=$rotation, onGround=$onGround)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Position + rotation (position=$position, rotation=$rotation, onGround=$onGround, horizontalCollision=$horizontalCollision)" }
     }
 }

@@ -23,19 +23,20 @@ class PositionC2SP(
     val position: Vec3d,
     val eyeY: Double,
     val onGround: Boolean,
+    val horizontalCollision: Boolean = false,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeDouble(position.x)
         buffer.writeDouble(position.y)
         buffer.writeDouble(position.z)
-        buffer.writeBoolean(onGround)
+        buffer.writeMovementFlags(onGround, horizontalCollision)
     }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Position (position=$position, eyeY=${eyeY}, onGround=$onGround)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Position (position=$position, eyeY=${eyeY}, onGround=$onGround, horizontalCollision=$horizontalCollision)" }
     }
 }

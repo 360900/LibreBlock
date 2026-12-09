@@ -41,6 +41,7 @@ class MovementPacketSender(
     private var position = Vec3d.EMPTY
     private var rotation = EntityRotation.EMPTY
     private var onGround = false
+    private var horizontalCollision = false
 
     private var lastPacket = 0
 
@@ -72,7 +73,7 @@ class MovementPacketSender(
         session.connection.send(ToggleFlyC2SP(abilities))
     }
 
-    private fun sendMovement(position: Vec3d, rotation: EntityRotation, onGround: Boolean) {
+    private fun sendMovement(position: Vec3d, rotation: EntityRotation, onGround: Boolean, horizontalCollision: Boolean) {
         this.lastPacket++
 
         val positionChange = Vec3dUtil.distance2(position, this.position) > MIN_MOVEMENT_SQUARED
@@ -80,10 +81,10 @@ class MovementPacketSender(
         val sendRotation = rotation != this.rotation
 
         val packet = when {
-            sendPosition && sendRotation -> PositionRotationC2SP(position, physics.eyeY, rotation, onGround)
-            sendPosition -> PositionC2SP(position, physics.eyeY, onGround)
-            sendRotation -> RotationC2SP(rotation, onGround)
-            onGround != this.onGround -> GroundChangeC2SP(onGround)
+            sendPosition && sendRotation -> PositionRotationC2SP(position, physics.eyeY, rotation, onGround, horizontalCollision)
+            sendPosition -> PositionC2SP(position, physics.eyeY, onGround, horizontalCollision)
+            sendRotation -> RotationC2SP(rotation, onGround, horizontalCollision)
+            onGround != this.onGround || horizontalCollision != this.horizontalCollision -> GroundChangeC2SP(onGround, horizontalCollision)
             else -> null
         }
         packet?.let { session.connection.send(it) }
@@ -98,6 +99,7 @@ class MovementPacketSender(
             this.rotation = rotation
         }
         this.onGround = onGround
+        this.horizontalCollision = horizontalCollision
     }
 
     private fun sendAll() {
@@ -105,12 +107,12 @@ class MovementPacketSender(
         sendSneaking(player.isSneaking)
 
         if (session.camera.entity == session.player) {
-            sendMovement(player.physics.position, player.physics.rotation, player.physics.onGround)
+            sendMovement(player.physics.position, player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision)
         }
     }
 
     private fun sendVehicle(vehicle: Entity) {
-        session.connection.send(RotationC2SP(player.physics.rotation, player.physics.onGround))
+        session.connection.send(RotationC2SP(player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision))
         session.connection.send(VehicleInputC2SP(physics.input.sideways, physics.input.forwards, player.input.jump, player.input.sneak))
         if (vehicle == player || !vehicle.clientControlled) {
             return
@@ -120,7 +122,7 @@ class MovementPacketSender(
     }
 
     fun sendPositionRotation() {
-        session.connection.send(PositionRotationC2SP(physics.position, physics.eyeY, physics.rotation, physics.onGround))
+        session.connection.send(PositionRotationC2SP(physics.position, physics.eyeY, physics.rotation, physics.onGround, physics.horizontalCollision))
     }
 
     override fun tick() {

@@ -20,16 +20,17 @@ import org.libreblock.util.logging.LogMessageType
 
 class GroundChangeC2SP(
     val onGround: Boolean,
+    val horizontalCollision: Boolean = false,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeBoolean(onGround)
+        buffer.writeMovementFlags(onGround, horizontalCollision)
     }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Ground change (onGround=$onGround))" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Ground change (onGround=$onGround, horizontalCollision=$horizontalCollision))" }
     }
 }

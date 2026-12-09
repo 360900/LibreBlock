@@ -12,6 +12,8 @@
  */
 package org.libreblock.protocol.packets.c2s.play.entity.move
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
@@ -20,13 +22,20 @@ import org.libreblock.util.logging.LogMessageType
 
 class ConfirmTeleportC2SP(
     val teleportId: Int,
+    val position: Vec3d,
+    val rotation: EntityRotation,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeVarInt(teleportId)
+        buffer.writeDouble(position.x)
+        buffer.writeDouble(position.y)
+        buffer.writeDouble(position.z)
+        buffer.writeFloat(rotation.yaw)
+        buffer.writeFloat(rotation.pitch)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Confirm teleport (teleportId=$teleportId)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Confirm teleport (teleportId=$teleportId, position=$position, rotation=$rotation)" }
     }
 }
