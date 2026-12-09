@@ -23,7 +23,9 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
+import zoneinfo
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,8 +33,9 @@ REPO = HERE.parent.parent
 DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 DIRTY = Path(os.environ.get("LIBREBLOCK_DIRTYROOM") or DATA / "libreblock-dirtyroom")
 SPECS = Path(os.environ.get("LIBREBLOCK_SPECS") or DATA / "libreblock-specs")
-# the user's own instructions for dirty-room agents, which load no CLAUDE.md
-INSTRUCTIONS = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "libreblock/dirtyroom.md"
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+INSTRUCTIONS = CONFIG / "libreblock/dirtyroom.md"  # the user's own instructions for dirty-room agents, which load no CLAUDE.md
+LIMITS = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "libreblock/limits.json"  # usage limit resets, per model
 MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar",
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
@@ -136,48 +139,21 @@ def promote(spec: str):
 def agent(role: str, name: str, brief: Path):
     model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or MODELS.get(role) or os.environ.get("LIBREBLOCK_AGENT_MODEL") \
         or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an opencode provider/model")
-    prompt = (HERE / "roles" / f"{'review' if role == 'prereview' else role}.md").read_text().replace("{APPROVAL}", APPROVAL.get(role, "")).replace("{MODEL}", model).replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
+    fallback = os.environ.get("LIBREBLOCK_FALLBACK_MODEL")  # opencode provider/model used while an opencode model's usage limit lasts
+    resets = json.loads(LIMITS.read_text()) if LIMITS.exists() else {}
+    if fallback and "/" in model and resets.get(model, 0) > time.time():
+        model = fallback
     if role == "clean":
-        sys.exit(subprocess.run(["opencode", "run", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name, prompt], cwd=REPO).returncode)
-    environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
-    if "/" in model:  # opencode provider/model: a private server without the user's config, confined by the room's; its session is deleted afterwards
-        session = f"ses_dirty_{secrets.token_hex(8)}"
-        (DIRTY / ".opencode").mkdir(exist_ok=True)
-        for stale in [*(DIRTY / ".opencode").iterdir(), DIRTY / "AGENTS.md"]:  # nothing an agent left may load
-            if stale.name != "opencode.json" and stale.suffix != ".tmp":  # .tmp: another run's config being written
-                shutil.rmtree(stale, ignore_errors=True) if stale.is_dir() else stale.unlink(missing_ok=True)
-        config = DIRTY / f".opencode/{session}.tmp"
-        config.write_text(json.dumps(DIRTY_OPENCODE, indent=2) + "\n")
-        config.replace(DIRTY / ".opencode/opencode.json")
-        home = DIRTY / ".opencode-home" / session
-        home.mkdir(parents=True)
-        environment |= {"XDG_CONFIG_HOME": str(home), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
-        instructions = INSTRUCTIONS.read_text() + "\n\n" if INSTRUCTIONS.exists() else ""
-        command = ["opencode", "run", "--standalone", "-m", model, "--session", session, "--archived", "--auto", "--log-level", "error",
-                   "--title", f"{role}: {name}", instructions + prompt]
-        try:
-            return finish(role, name, command, environment)
-        finally:
-            subprocess.run(["opencode", "session", "delete", session], cwd=DIRTY, capture_output=True)
-            shutil.rmtree(home, ignore_errors=True)
-    command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk", "--permission-prompts", "none",
-               "--tools", "Read,Grep,Glob,Edit,Write,Bash", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash(python3 tools/check_spec.py *)",
-               "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", json.dumps(CLAUDE_SETTINGS)]
-    if INSTRUCTIONS.exists():
-        command += ["--append-system-prompt", INSTRUCTIONS.read_text()]
-    command.append(prompt)
-    finish(role, name, command, environment)
-
-
-def finish(role: str, name: str, command: list, environment: dict):
-    # transcripts name the game's code: logged inside, only changed draft ids come out
+        sys.exit(subprocess.run(["opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name,
+                                 prompt(role, model, brief)], cwd=REPO).returncode)
     before = {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
-    (DIRTY / "logs").mkdir(exist_ok=True)
-    log = DIRTY / "logs" / f"{role}-{name}.log"
-    with open(log, "w") as output:
-        code = subprocess.run(command, cwd=DIRTY, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT).returncode
-    if limit := re.search(r"(?:hit|reached) your [^\n]*limit[^\n]*", log.read_text(errors="replace")):  # nothing was done: callers wait and retry
-        print(limit.group(0), file=sys.stderr)
+    code, reset = run_agent(role, name, model, brief)
+    if reset and fallback and "/" in model and model != fallback:
+        LIMITS.parent.mkdir(parents=True, exist_ok=True)
+        LIMITS.write_text(json.dumps(resets | {model: reset}))
+        print(f"{model}: usage limit until {datetime.datetime.fromtimestamp(reset):%H:%M}, using {fallback}", file=sys.stderr)
+        code, reset = run_agent(role, name, fallback, brief)
+    if reset:
         sys.exit(EX_TEMPFAIL)
     for path in sorted((DIRTY / "drafts").rglob("*.md")):
         text, stat = before.get(path, (None, None))
@@ -190,6 +166,74 @@ def finish(role: str, name: str, command: list, environment: dict):
             continue
         print(path.relative_to(DIRTY / "drafts").with_suffix(""))
     sys.exit(code)
+
+
+def prompt(role: str, model: str, brief: Path) -> str:
+    return (HERE / "roles" / f"{'review' if role == 'prereview' else role}.md").read_text().replace("{APPROVAL}", APPROVAL.get(role, "")).replace("{MODEL}", model) \
+        .replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
+
+
+def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float | None]:
+    """Runs a dirty-room agent; returns its exit code and, if it hit a usage limit, when that resets."""
+    environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+    instructions = INSTRUCTIONS.read_text() if INSTRUCTIONS.exists() else ""
+    home = None
+    if "/" in model:  # opencode provider/model: a private server without the user's config but their providers, confined by the room's; its session is deleted afterwards
+        session = f"ses_dirty_{secrets.token_hex(8)}"
+        (DIRTY / ".opencode").mkdir(exist_ok=True)
+        for stale in [*(DIRTY / ".opencode").iterdir(), DIRTY / "AGENTS.md"]:  # nothing an agent left may load
+            if stale.name != "opencode.json" and stale.suffix != ".tmp":  # .tmp: another run's config being written
+                shutil.rmtree(stale, ignore_errors=True) if stale.is_dir() else stale.unlink(missing_ok=True)
+        config = DIRTY / f".opencode/{session}.tmp"
+        config.write_text(json.dumps(DIRTY_OPENCODE, indent=2) + "\n")
+        config.replace(DIRTY / ".opencode/opencode.json")
+        home = DIRTY / ".opencode-home" / session
+        home.mkdir(parents=True)
+        environment |= {"XDG_CONFIG_HOME": str(home), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
+        if providers := user_providers():  # through the environment: agents can read the room's files
+            environment["OPENCODE_CONFIG_CONTENT"] = json.dumps({"provider": providers})
+        command = ["opencode", "run", "--standalone", "-m", model, "--session", session, "--archived", "--auto", "--log-level", "error",
+                   "--title", f"{role}: {name}", (instructions + "\n\n" if instructions else "") + prompt(role, model, brief)]
+    else:
+        command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk", "--permission-prompts", "none",
+                   "--tools", "Read,Grep,Glob,Edit,Write,Bash", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash(python3 tools/check_spec.py *)",
+                   "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", json.dumps(CLAUDE_SETTINGS)]
+        command += ["--append-system-prompt", instructions] if instructions else []
+        command.append(prompt(role, model, brief))
+    # transcripts name the game's code: logged inside, only changed draft ids come out
+    (DIRTY / "logs").mkdir(exist_ok=True)
+    log = DIRTY / "logs" / f"{role}-{name}.log"
+    try:
+        with open(log, "w") as output:
+            code = subprocess.run(command, cwd=DIRTY, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT).returncode
+    finally:
+        if home:
+            subprocess.run(["opencode", "session", "delete", session], cwd=DIRTY, capture_output=True)
+            shutil.rmtree(home, ignore_errors=True)
+    limit = re.search(r"(?:hit|reached) your [^\n]*limit[^\n]*", log.read_text(errors="replace"))
+    if limit:
+        print(limit.group(0), file=sys.stderr)
+    return code, limit and reset_time(limit.group(0))
+
+
+def reset_time(message: str) -> float:
+    if at := re.search(r"resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)", message):  # opencode providers
+        return datetime.datetime.fromisoformat(at[1].replace("Z", "+00:00")).timestamp()
+    if at := re.search(r"resets (\d{1,2})(?::(\d\d))?\s*([ap]m)\s*\(([^)]+)\)", message, re.I):  # Claude Code
+        now = datetime.datetime.now(zoneinfo.ZoneInfo(at[4]))
+        time_of_day = now.replace(hour=int(at[1]) % 12 + 12 * (at[3].lower() == "pm"), minute=int(at[2] or 0), second=0, microsecond=0)
+        return (time_of_day if time_of_day > now else time_of_day + datetime.timedelta(days=1)).timestamp()
+    return time.time() + 3600
+
+
+def user_providers() -> dict:
+    for name in ("opencode.json", "opencode.jsonc"):
+        path = CONFIG / "opencode" / name
+        try:
+            return json.loads(re.sub(r"(?m)^\s*//.*$", "", path.read_text())).get("provider") or {}
+        except (OSError, ValueError):
+            continue
+    return {}
 
 
 def main():
