@@ -18,6 +18,7 @@ import de.bixilon.kutil.cast.CollectionCast.asAnyMap
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.IntUtil.toInt
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.properties.list.BlockPropertyList
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -36,9 +37,10 @@ object FlattenedBlockStateCodec {
         val properties: MutableMap<BlockProperty<*>, MutableSet<Any>> = mutableMapOf()
 
         val states: MutableSet<BlockState> = ObjectOpenHashSet()
+        val unknown = data["properties"]?.let { BlockProperties.unknown(propertyList, it.unsafeCast()) } ?: emptyMap()
 
         for ((stateId, stateJson) in data["states"].asAnyMap()) {
-            val settings = BlockStateBuilder.of(block, propertyList, flags, registries, stateJson.unsafeCast())
+            val settings = BlockStateBuilder.of(block, propertyList, flags, registries, stateJson.unsafeCast(), unknown)
             val state = block.buildState(version, settings)
 
             states += state

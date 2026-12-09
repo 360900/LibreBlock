@@ -67,7 +67,7 @@ class BlockStateBuilder(
             return null
         }
 
-        private fun JsonObject.getProperties(list: BlockPropertyList?): Map<BlockProperty<*>, Any>? {
+        private fun JsonObject.getProperties(list: BlockPropertyList?, unknown: Map<String, BlockProperty<*>>): Map<BlockProperty<*>, Any>? {
             val data = this["properties"]?.toJsonObject() ?: return null
             if (data.isEmpty()) return null
 
@@ -79,7 +79,7 @@ class BlockStateBuilder(
                     var property: BlockProperty<*>
                     var value: Any
 
-                    val listProperty = list?.get(group)
+                    val listProperty = list?.get(group) ?: unknown[group]
                     if (listProperty == null) {
                         val pair = BlockProperties.parseFallbackProperty(group, raw)
                         property = pair.first; value = pair.second
@@ -117,9 +117,9 @@ class BlockStateBuilder(
             return lightProperties
         }
 
-        fun of(block: Block, properties: BlockPropertyList, flags: IntInlineSet, registries: Registries, data: JsonObject): BlockStateBuilder {
+        fun of(block: Block, properties: BlockPropertyList, flags: IntInlineSet, registries: Registries, data: JsonObject, unknown: Map<String, BlockProperty<*>> = emptyMap()): BlockStateBuilder {
             val implemented = !(block is PixLyzerBlock || block is FenceBlock || block is StairsBlock) // TODO: implement missing shapes
-            val properties = data.getProperties(properties) ?: emptyMap()
+            val properties = data.getProperties(properties, unknown) ?: emptyMap()
             val collisionShape = if (!implemented) data.getCollisionShape(registries.shape) else null
             val outlineShape = if (!implemented) data.getOutlineShape(registries.shape) else null
 

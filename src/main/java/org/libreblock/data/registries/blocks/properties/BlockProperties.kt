@@ -16,8 +16,10 @@ package org.libreblock.data.registries.blocks.properties
 import de.bixilon.kutil.exception.FastException
 import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.list.BlockPropertyList
 import org.libreblock.data.registries.blocks.properties.primitives.BooleanProperty
 import org.libreblock.data.registries.blocks.properties.primitives.IntProperty
+import org.libreblock.data.registries.blocks.properties.primitives.NamedProperty
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.building.SlabBlock
@@ -165,6 +167,15 @@ object BlockProperties {
         }
 
         return@run map
+    }
+
+    /** Properties of [definitions] (name to all values) that neither [list] nor the known properties can parse. */
+    fun unknown(list: BlockPropertyList, definitions: Map<String, List<String>>) = definitions.filter { (name, values) -> list[name] == null && values.any { runCatching { parseFallbackProperty(name, it) }.isFailure } }.mapValues { (name, values) ->
+        when {
+            values.all { it == "true" || it == "false" } -> BooleanProperty(name)
+            values.all { it.toIntOrNull() != null } -> IntProperty(name, values.minOf { it.toInt() }..values.maxOf { it.toInt() })
+            else -> NamedProperty(name, values)
+        }
     }
 
     fun parseProperty(block: Block, group: String, value: Any): Pair<BlockProperty<*>, Any> {
