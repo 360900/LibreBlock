@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.s2c.play.sound
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.modding.event.events.PlaySoundEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -24,34 +23,12 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class SoundEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    var category: SoundCategories? = null
-        private set
-    val position: Vec3d
-    val sound: ResourceLocation
-    val volume: Float
-    val pitch: Float
-    var seed: Long = 0L
-        private set
-    var attenuationDistance: Float? = null
-        private set
-
-    init {
-        val id = buffer.readVarInt()
-        if (id == 0) {
-            // TODO: this was removed at some point
-            sound = buffer.readResourceLocation()
-            attenuationDistance = buffer.readOptional { readFloat() }
-        } else {
-            sound = buffer.session.registries.soundEvent[id - 1]
-        }
-
-        this.category = SoundCategories[buffer.readVarInt()]
-        position = Vec3d(buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4)
-        volume = buffer.readFloat()
-        pitch = buffer.readSoundPitch()
-
-        seed = buffer.readLong()
-    }
+    val soundEvent = buffer.readSound()
+    val category = SoundCategories[buffer.readVarInt()]
+    val position = Vec3d(buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4, buffer.readFixedPointNumberInt() * 4)
+    val volume = buffer.readFloat()
+    val pitch = buffer.readSoundPitch()
+    val seed = buffer.readLong()
 
     override fun handle(session: PlaySession) {
         if (!session.profiles.audio.types.packet) {
@@ -61,6 +38,6 @@ class SoundEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Sound event (category=$category, position=$position, sound=$sound, volume=$volume, pitch=$pitch)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Sound event (category=$category, position=$position, sound=$soundEvent, volume=$volume, pitch=$pitch, seed=$seed)" }
     }
 }

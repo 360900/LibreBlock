@@ -24,35 +24,41 @@ import org.libreblock.util.logging.LogMessageType
 
 class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val id = buffer.readVarInt()
-    val scale = buffer.readUnsignedByte()
-    val trackPosition = true
+    val scale = buffer.readByte().toInt()
     val locked = buffer.readBoolean()
     val pins: Map<Vec2i, MapPin>
 
+    val columns: Int
+    val rows: Int
+    val xOffset: Int
+    val yOffset: Int
+    val colors: ByteArray
 
     init {
-        val pinCount = buffer.readOptional { buffer.readVarInt() } ?: 0
         val pins: MutableMap<Vec2i, MapPin> = mutableMapOf()
-        for (i in 0 until pinCount) {
-            val type = MapPinTypes[buffer.readVarInt()]
-            val position = Vec2i(buffer.readByte().toInt(), buffer.readByte().toInt())
-            val direction = buffer.readUnsignedByte()
-            val displayName = buffer.readOptional { buffer.readChatComponent() }
-            pins[position] = MapPin(direction, type, displayName)
+        buffer.readOptional {
+            buffer.readArray {
+                val type = MapPinTypes[buffer.readVarInt()]
+                val position = Vec2i(buffer.readByte().toInt(), buffer.readByte().toInt())
+                val direction = buffer.readUnsignedByte()
+                val displayName = buffer.readOptional { buffer.readNbtChatComponent() }
+                pins[position] = MapPin(direction, type, displayName)
+            }
         }
 
         this.pins = pins
-    }
 
-    init {
-        val columns = buffer.readUnsignedByte()
+        columns = buffer.readUnsignedByte()
         if (columns > 0) {
-            val rows = buffer.readUnsignedByte()
-            val xOffset = buffer.readUnsignedByte()
-            val yOffset = buffer.readUnsignedByte()
-            val colors = buffer.readByteArray()
-
-            // ToDo
+            rows = buffer.readUnsignedByte()
+            xOffset = buffer.readUnsignedByte()
+            yOffset = buffer.readUnsignedByte()
+            colors = buffer.readByteArray()
+        } else {
+            rows = 0
+            xOffset = 0
+            yOffset = 0
+            colors = ByteArray(0)
         }
     }
 
@@ -60,6 +66,6 @@ class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Map (id=$id, scale=$scale, trackPosition=$trackPosition, pins=$pins)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Map (id=$id, scale=$scale, pins=$pins)" }
     }
 }

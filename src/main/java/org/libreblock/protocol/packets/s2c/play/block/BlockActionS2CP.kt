@@ -22,8 +22,8 @@ import org.libreblock.util.logging.LogMessageType
 
 class BlockActionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readBlockPosition()
-    val type = buffer.readByte().toInt()
-    val data = buffer.readByte().toInt()
+    val type = buffer.readUnsignedByte()
+    val data = buffer.readUnsignedByte()
     val block = buffer.readRegistryItem(buffer.session.registries.block)
 
     override fun handle(session: PlaySession) {

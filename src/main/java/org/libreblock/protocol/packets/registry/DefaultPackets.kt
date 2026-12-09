@@ -59,7 +59,13 @@ import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
 import org.libreblock.protocol.packets.c2s.status.PingC2SP
 import org.libreblock.protocol.packets.c2s.status.StatusRequestC2SP
 import org.libreblock.protocol.packets.s2c.common.*
+import org.libreblock.protocol.packets.s2c.common.ClearDialogS2CP
 import org.libreblock.protocol.packets.s2c.common.CookieRequestS2CP
+import org.libreblock.protocol.packets.s2c.common.CustomReportDetailsS2CP
+import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
+import org.libreblock.protocol.packets.s2c.common.ShowDialogS2CP
+import org.libreblock.protocol.packets.s2c.common.StoreCookieS2CP
+import org.libreblock.protocol.packets.s2c.common.TransferS2CP
 import org.libreblock.protocol.packets.s2c.common.resourcepack.RemoveResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.common.resourcepack.ResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
@@ -69,9 +75,12 @@ import org.libreblock.protocol.packets.s2c.login.ChannelS2CP
 import org.libreblock.protocol.packets.s2c.login.EncryptionS2CP
 import org.libreblock.protocol.packets.s2c.login.SuccessS2CP
 import org.libreblock.protocol.packets.s2c.play.*
+import org.libreblock.protocol.packets.s2c.play.LowDiskSpaceWarningS2CP
 import org.libreblock.protocol.packets.s2c.play.advancement.AdvancementTabS2CP
 import org.libreblock.protocol.packets.s2c.play.advancement.AdvancementsS2CP
 import org.libreblock.protocol.packets.s2c.play.block.*
+import org.libreblock.protocol.packets.s2c.play.block.AddTransientBlockS2CP
+import org.libreblock.protocol.packets.s2c.play.block.TestInstanceBlockStatusS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.*
 import org.libreblock.protocol.packets.s2c.play.block.chunk.batch.ChunkBatchDoneS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.batch.ChunkBatchStartS2CP
@@ -83,8 +92,14 @@ import org.libreblock.protocol.packets.s2c.play.combat.EndCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.combat.EnterCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.combat.KillCombatEventS2CP
 import org.libreblock.protocol.packets.s2c.play.container.*
+import org.libreblock.protocol.packets.s2c.play.debug.DebugBlockValueS2CP
+import org.libreblock.protocol.packets.s2c.play.debug.DebugChunkValueS2CP
+import org.libreblock.protocol.packets.s2c.play.debug.DebugEntityValueS2CP
+import org.libreblock.protocol.packets.s2c.play.debug.DebugEventS2CP
+import org.libreblock.protocol.packets.s2c.play.debug.DebugSampleS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.*
 import org.libreblock.protocol.packets.s2c.play.entity.ProjectilePowerS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.SwingAnimationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.effect.EntityEffectS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.effect.EntityRemoveEffectS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.*
@@ -117,6 +132,10 @@ import org.libreblock.protocol.packets.s2c.play.tick.TickRateS2CP
 import org.libreblock.protocol.packets.s2c.play.tick.TickStepS2CP
 import org.libreblock.protocol.packets.s2c.play.title.*
 import org.libreblock.protocol.packets.s2c.play.world.*
+import org.libreblock.protocol.packets.s2c.play.world.GameRuleValuesS2CP
+import org.libreblock.protocol.packets.s2c.play.world.GameTestHighlightPosS2CP
+import org.libreblock.protocol.packets.s2c.play.world.PostEffectsS2CP
+import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
 import org.libreblock.protocol.packets.s2c.status.PongS2CP
 import org.libreblock.protocol.packets.s2c.status.StatusS2CP
 import org.libreblock.protocol.protocol.PacketDirections
@@ -324,6 +343,25 @@ object DefaultPackets {
             registerPlay("entity_position_sync", ::EntityPositionSyncS2CP, threadSafe = false)
             registerPlay("move_minecart_along_track", ::MoveMinecartAlongTrackS2CP, threadSafe = false)
             registerPlay("projectile_power", ::ProjectilePowerS2CP)
+            registerPlay("debug/block_value", ::DebugBlockValueS2CP)
+            registerPlay("debug/chunk_value", ::DebugChunkValueS2CP)
+            registerPlay("debug/entity_value", ::DebugEntityValueS2CP)
+            registerPlay("debug/event", ::DebugEventS2CP)
+            registerPlay("debug_sample", ::DebugSampleS2CP)
+            registerPlay("add_transient_block", ::AddTransientBlockS2CP)
+            registerPlay("game_rule_values", ::GameRuleValuesS2CP)
+            registerPlay("game_test_highlight_pos", ::GameTestHighlightPosS2CP)
+            registerPlay("low_disk_space_warning", ::LowDiskSpaceWarningS2CP)
+            registerPlay("post_effects", ::PostEffectsS2CP)
+            registerPlay("store_cookie", ::StoreCookieS2CP)
+            registerPlay("swing_animation", ::SwingAnimationS2CP)
+            registerPlay("test_instance_block_status", ::TestInstanceBlockStatusS2CP)
+            registerPlay("transfer", ::TransferS2CP)
+            registerPlay("custom_report_details", ::CustomReportDetailsS2CP)
+            registerPlay("server_links", ::ServerLinksS2CP)
+            registerPlay("waypoint", ::WaypointS2CP)
+            registerPlay("clear_dialog", ::ClearDialogS2CP)
+            registerPlay("show_dialog", ::ShowDialogS2CP)
             registerPlay("set_entity_motion", ::VelocityS2CP, threadSafe = false)
 
             registerPlay("set_entity_link", ::EntityAttachS2CP, threadSafe = false)

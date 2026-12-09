@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,6 +14,8 @@ package org.libreblock.protocol.packets.s2c.play.world
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.enums.ValuesEnum
+import de.bixilon.kutil.enums.ValuesEnum.Companion.names
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -23,16 +25,16 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val type = buffer.readParticleType()
-    val longDistance = buffer.readBoolean()
-    val position: Vec3d = buffer.readVec3d()
-    val offset: Vec3f = buffer.readVec3f()
-    val speed: Float = buffer.readFloat()
-    val count: Int = buffer.readInt()
+    val type = buffer.readRegistryItem(buffer.session.registries.particleType)
     val data: ParticleData = buffer.readParticleData(type)
+    val overrideLimiter = buffer.readBoolean()
+    val alwaysVisible = buffer.readBoolean()
+    val position: Vec3d = buffer.readVec3d()
+    val distance: Vec3f = buffer.readVec3f()
+    val maxSpeed: Vec3f = buffer.readVec3f()
+    val count = buffer.readVarInt()
+    val randomizationType = buffer.readEnum(RandomizationTypes)
 
-
-    private fun PlayInByteBuffer.readParticleType() = readRegistryItem(session.registries.particleType)
 
     override fun handle(session: PlaySession) {
         if (!session.profiles.particle.types.packet) {
@@ -46,13 +48,25 @@ class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
 
         if (count <= 1) {
-            return spawn(position, Vec3d(offset * speed))
+            return spawn(position, Vec3d(distance.x * maxSpeed.x, distance.y * maxSpeed.y, distance.z * maxSpeed.z))
         }
         for (i in 0 until count) {
-            val offset = Vec3d(offset.x * renderer.random.nextGaussian(), offset.y * renderer.random.nextGaussian(), offset.z * renderer.random.nextGaussian())
-            val velocity = Vec3d(speed * renderer.random.nextGaussian(), speed * renderer.random.nextGaussian(), speed * renderer.random.nextGaussian())
+            val offset = Vec3d(distance.x * renderer.random.nextGaussian(), distance.y * renderer.random.nextGaussian(), distance.z * renderer.random.nextGaussian())
+            val velocity = Vec3d(maxSpeed.x * renderer.random.nextGaussian(), maxSpeed.y * renderer.random.nextGaussian(), maxSpeed.z * renderer.random.nextGaussian())
 
             spawn(position + offset, velocity)
+        }
+    }
+
+    enum class RandomizationTypes {
+        DEFAULT,
+        ALTERNATIVE,
+        ALTERNATIVE_WITH_SPEED,
+        ;
+
+        companion object : ValuesEnum<RandomizationTypes> {
+            override val VALUES = values()
+            override val NAME_MAP = names()
         }
     }
 
@@ -60,6 +74,6 @@ class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Particle (type=$type, longDistance=$longDistance, position=$position, offset=$offset, speed=$speed, count=$count, data=$data)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Particle (type=$type, position=$position, distance=$distance, maxSpeed=$maxSpeed, count=$count, randomization=$randomizationType, data=$data)" }
     }
 }

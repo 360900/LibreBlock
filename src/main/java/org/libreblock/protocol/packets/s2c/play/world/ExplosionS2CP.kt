@@ -12,13 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.world
 
-import de.bixilon.kutil.enums.ValuesEnum
-import de.bixilon.kutil.enums.ValuesEnum.Companion.names
-import org.libreblock.data.world.World
-import org.libreblock.data.world.chunk.chunk.Chunk
-import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
+import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.modding.event.events.ExplosionEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -30,12 +24,12 @@ import org.libreblock.util.logging.LogMessageType
 class ExplosionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readVec3d()
     val power = buffer.readFloat()
-    val blocks: Array<BlockPosition> = buffer.readArray(buffer.readVarInt()) { BlockPosition(buffer.readByte().toInt(), buffer.readByte().toInt(), buffer.readByte().toInt()) } // ToDo: Find out version
-    val velocity = buffer.readVec3f()
-    val destruct = buffer.readEnum(DestructionTypes)
+    val blockCount = buffer.readInt()
+    val playerDeltaVelocity = buffer.readOptional { buffer.readVec3d() }
     val particle = buffer.readParticleData()
-    val emitter = buffer.readParticleData()
-    val sound = buffer.readNamedSound()
+    val sound = buffer.readSound()
+    val blockParticles = buffer.readArray { BlockParticle(buffer.readParticleData(), buffer.readFloat(), buffer.readFloat(), buffer.readVarInt()) }
+    val playSound = buffer.readBoolean()
 
     override fun check(session: PlaySession) {
         require(power <= 100.0f) {
@@ -45,67 +39,14 @@ class ExplosionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
     }
 
-    private fun World.clearBlock(offset: BlockPosition, position: BlockPosition) {
-        this[offset + position] = null
-    }
-
-    private fun World.clearBlocks(offset: BlockPosition, positions: Array<BlockPosition>) {
-        if (positions.isEmpty()) return
-        if (positions.size == 1) {
-            this[offset + positions.first()] = null
-            return
-        }
-
-        val updates: MutableMap<Chunk, MutableSet<ProposedBlockChange>> = HashMap(3 * 3)
-
-        var chunk: Chunk? = null
-
-        for (entry in positions) {
-            val total = offset + entry
-            val chunkPosition = total.chunkPosition
-
-            if (chunk == null) {
-                chunk = this.chunks[chunkPosition] ?: continue // TODO: Don't query same chunk multiple times
-            } else if (chunk.position != chunkPosition) {
-                chunk = chunk.neighbours.traceChunk(chunkPosition - chunk.position) ?: continue
-            }
-
-            val inChunkPosition = total.inChunkPosition
-            if (chunk[inChunkPosition] == null) continue
-
-            val update = ProposedBlockChange(inChunkPosition, null)
-
-            updates.getOrPut(chunk) { HashSet(5) } += update
-        }
-
-        for ((chunk, updates) in updates) {
-            chunk.apply(*updates.toTypedArray())
-        }
-    }
-
     override fun handle(session: PlaySession) {
-        if (destruct == DestructionTypes.DESTROY) { // TODO: handle DECAY, TRIGGER
-            session.world.clearBlocks(position.blockPosition, this.blocks)
-        }
-        session.player.physics.velocity += velocity
-
+        playerDeltaVelocity?.let { session.player.physics.velocity += it }
         session.events.fire(ExplosionEvent(session, this))
     }
 
-    enum class DestructionTypes {
-        KEEP,
-        DESTROY,
-        DECAY,
-        TRIGGER,
-        ;
-
-        companion object : ValuesEnum<DestructionTypes> {
-            override val VALUES = values()
-            override val NAME_MAP = names()
-        }
-    }
-
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Explosion (position=$position, power=$power, explodedBlocks=$blocks, velocity=$velocity)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Explosion (position=$position, power=$power, blockCount=$blockCount, velocity=$playerDeltaVelocity)" }
     }
+
+    class BlockParticle(val particle: ParticleData, val scaling: Float, val speed: Float, val weight: Int)
 }

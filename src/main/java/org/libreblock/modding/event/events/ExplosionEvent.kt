@@ -13,8 +13,6 @@
 package org.libreblock.modding.event.events
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec3.f.Vec3f
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.modding.event.events.session.play.PlaySessionEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.world.ExplosionS2CP
@@ -23,10 +21,9 @@ class ExplosionEvent(
     session: PlaySession,
     val position: Vec3d,
     val power: Float,
-    val explodedBlocks: Array<BlockPosition>,
-    val velocity: Vec3f,
+    val velocity: Vec3d?,
 ) : PlaySessionEvent(session) {
 
-    constructor(session: PlaySession, packet: ExplosionS2CP) : this(session, packet.position, packet.power, packet.blocks, packet.velocity)
+    constructor(session: PlaySession, packet: ExplosionS2CP) : this(session, packet.position, packet.power, packet.playerDeltaVelocity)
 
 }
