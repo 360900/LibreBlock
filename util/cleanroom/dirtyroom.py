@@ -40,7 +40,7 @@ MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar",
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
 EX_TEMPFAIL = 75  # usage limit reached
-DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash-fast"
+DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash"
 # DeepSeek writes, revises and pre-reviews; Opus alone approves, since spec accuracy bounds everything built on it
 MODELS = {"dirty": DEEPSEEK, "prereview": DEEPSEEK, "review": "claude-opus-5-5"}
 APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODEL}, session <your session id>"` in the draft\'s front matter, and change nothing else.',
