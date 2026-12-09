@@ -53,8 +53,8 @@ class ViaProxyConfigTest {
         assertTrue(arguments.containsAll(listOf("--connect-timeout", "1500")))
 
         val command = config.command(Path.of("/java"), Path.of("/ViaProxy.jar"))
-        assertEquals(listOf("/java", "-jar", "/ViaProxy.jar"), command.take(3))
-        assertEquals(arguments, command.drop(3))
+        assertEquals(listOf("/java", "-DskipUpdateCheck", "-jar", "/ViaProxy.jar"), command.take(4))
+        assertEquals(arguments, command.drop(4))
     }
 
     @Test

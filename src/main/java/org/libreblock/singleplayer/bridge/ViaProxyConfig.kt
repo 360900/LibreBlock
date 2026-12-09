@@ -46,7 +46,7 @@ data class ViaProxyConfig(
         "--compression-threshold", compressionThreshold.toString(),
     )
 
-    fun command(java: Path, jar: Path): List<String> = listOf(java.toString(), "-jar", jar.toString()) + arguments()
+    fun command(java: Path, jar: Path): List<String> = listOf(java.toString(), "-DskipUpdateCheck", "-jar", jar.toString()) + arguments()
 
     fun render(): String = buildString {
         appendLine("bind-address: ${yaml(bindAddress)}")

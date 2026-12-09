@@ -87,7 +87,7 @@ class ViaProxyServerTest {
         val command = ViaProxyServer.command(jar, config)
 
         assertEquals(ViaProxyServer.currentJava().toString(), command.first())
-        assertEquals(listOf("-jar", jar.toString()), command.subList(1, 3))
+        assertEquals(listOf("-DskipUpdateCheck", "-jar", jar.toString()), command.subList(1, 4))
         assertTrue(command.contains("--bind-address"))
         assertTrue(command.contains("127.0.0.1:25568"))
         assertTrue(command.contains("--target-version"))
