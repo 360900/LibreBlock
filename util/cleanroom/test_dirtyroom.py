@@ -71,8 +71,7 @@ class AgentTest(unittest.TestCase):
 
         dirty_cfg = json.loads(dirtyroom.agy_dirty_settings())
         self.assertTrue(dirty_cfg["enableTerminalSandbox"])
-        self.assertEqual(dirty_cfg["toolPermission"], "request-review")
-        self.assertIn("command(python3 tools/check_spec.py)", dirty_cfg["permissions"]["allow"])
+        self.assertEqual(dirty_cfg["toolPermission"], "proceed-in-sandbox")
         self.assertIn(f"write_file({self.dirty})", dirty_cfg["permissions"]["allow"])
         self.assertIn(f"read_file({dirtyroom.REPO})", dirty_cfg["permissions"]["deny"])
 

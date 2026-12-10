@@ -151,9 +151,9 @@ def agy_slug(model: str) -> str:
 def agy_dirty_settings() -> str:
     allowed = sorted({str(p) for p in (DIRTY, DIRTY.resolve())})
     blocked = sorted({str(p) for base in (REPO, SPECS, WORKTREES) for p in (base, base.resolve())})
-    allow = ["command(python3 tools/check_spec.py)"] + [f"{act}({p})" for p in allowed for act in ("read_file", "write_file")]
+    allow = [f"{act}({p})" for p in allowed for act in ("read_file", "write_file")]
     deny = ["read_url(*)", "execute_url(*)", "mcp(*)"] + [f"{act}({p})" for p in blocked for act in ("read_file", "write_file")]
-    return json.dumps({"agentMode": "", "enableTerminalSandbox": True, "toolPermission": "request-review",
+    return json.dumps({"agentMode": "accept-edits", "enableTerminalSandbox": True, "toolPermission": "proceed-in-sandbox",
                        "permissions": {"allow": allow, "deny": deny}})
 
 
