@@ -25,7 +25,7 @@ object DummyParser : ArgumentParser<Any>, ArgumentParserFactory<DummyParser> {
     override val examples: List<Any> = listOf("?")
 
     override fun parse(reader: CommandReader): String {
-        return reader.readRest() ?: ""
+        return reader.readString() ?: ""
     }
 
     override fun getSuggestions(reader: CommandReader): List<Suggestion> {

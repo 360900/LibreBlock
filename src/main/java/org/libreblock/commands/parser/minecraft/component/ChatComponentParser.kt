@@ -40,7 +40,7 @@ object ChatComponentParser : ArgumentParser<ChatComponent>, ArgumentParserFactor
         return ChatComponent.of(parser.parse(reader))
     }
 
-    override fun getSuggestions(reader: CommandReader): List<Suggestion> = TODO()
+    override fun getSuggestions(reader: CommandReader): List<Suggestion> = emptyList()
 
     override fun read(buffer: PlayInByteBuffer) = this
 }

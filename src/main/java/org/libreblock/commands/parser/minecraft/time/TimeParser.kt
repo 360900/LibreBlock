@@ -24,12 +24,16 @@ import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import kotlin.time.Duration
 
-// TODO: respect minimum
 class TimeParser(val minimum: Duration = Duration.ZERO) : ArgumentParser<Duration> {
     override val examples: List<Any> = listOf(2400, "3d", "10s")
 
     override fun parse(reader: CommandReader): Duration {
-        reader.readResult { reader.readTime() }.let { return it.result }
+        val result = reader.readResult { reader.readTime() }
+        val time = result.result
+        if (time < minimum) {
+            throw TimeOutOfRangeError(reader, result, minimum)
+        }
+        return time
     }
 
     fun CommandReader.readTime(): Duration {
@@ -47,15 +51,16 @@ class TimeParser(val minimum: Duration = Duration.ZERO) : ArgumentParser<Duratio
     }
 
     override fun getSuggestions(reader: CommandReader): List<Suggestion> {
-        val pointer = reader.pointer
-        reader.readFloat() ?: TODO()
-        val peek = reader.peekNext() ?: TODO()
-        try {
-            TimeUnit.fromUnit(peek)
-        } catch (error: IllegalArgumentException) {
-            throw InvalidTimeUnitError(reader, reader.pointer, peek)
+        if (reader.readFloat() == null) {
+            return emptyList()
         }
-        return emptyList()
+        val pointer = reader.pointer
+        val peek = reader.peekNext() ?: return TimeUnit.UNITS.map { Suggestion(pointer, it) }
+        if (peek == ' '.code) {
+            return emptyList()
+        }
+        val input = String(Character.toChars(peek))
+        return TimeUnit.UNITS.filter { it.startsWith(input) }.map { Suggestion(pointer, it) }
     }
 
 

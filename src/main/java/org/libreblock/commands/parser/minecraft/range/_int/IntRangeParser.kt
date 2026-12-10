@@ -38,10 +38,11 @@ class IntRangeParser(
         fun CommandReader.readIntRange(defaultMin: Int?): IntRange? {
             val (first, second) = readRange { readInt() } ?: return null
             if (first == null) {
-                return null
+                val max = second ?: return null
+                return (defaultMin ?: Int.MIN_VALUE)..max
             }
             if (second == null) {
-                return (defaultMin ?: first)..first
+                return first..Int.MAX_VALUE
             }
             return first..second
         }

@@ -19,5 +19,5 @@ import org.libreblock.commands.util.StringReader
 
 class ScoreHolderParseError(
     reader: StringReader,
-    result: ReadResult<IntRange?>,
+    result: ReadResult<*>,
 ) : ParserError(reader, result)

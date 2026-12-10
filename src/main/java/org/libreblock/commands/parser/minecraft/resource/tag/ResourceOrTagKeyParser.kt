@@ -15,19 +15,34 @@ package org.libreblock.commands.parser.minecraft.resource.tag
 
 import org.libreblock.commands.parser.ArgumentParser
 import org.libreblock.commands.parser.factory.ArgumentParserFactory
+import org.libreblock.commands.parser.minecraft.resource.ResourceParserUtil
+import org.libreblock.commands.parser.minecraft.resource.ResourceParserUtil.readKey
+import org.libreblock.commands.suggestion.Suggestion
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.tags.TagList
 
-@Deprecated("TODO")
+data class ResourceOrTagKey(
+    val identifier: ResourceLocation,
+    val tag: Boolean,
+)
+
 class ResourceOrTagKeyParser(
     val registry: AbstractRegistry<*>?,
-) : ArgumentParser<Any> {
-    override val examples: List<Any> = listOf("TODO")
+    val tags: TagList<*>? = null,
+) : ArgumentParser<ResourceOrTagKey> {
+    override val examples: List<Any> = listOf("minecraft:overworld", "overworld", "#minecraft:is_overworld")
 
-    override fun parse(reader: CommandReader): Any {
-        TODO()
+    override fun parse(reader: CommandReader): ResourceOrTagKey {
+        val (identifier, tag) = reader.readKey(true)
+        return ResourceOrTagKey(identifier, tag)
+    }
+
+    override fun getSuggestions(reader: CommandReader): Collection<Suggestion> {
+        return ResourceParserUtil.suggest(registry, tags, reader, true)
     }
 
 
@@ -38,7 +53,8 @@ class ResourceOrTagKeyParser(
         override fun read(buffer: PlayInByteBuffer): ResourceOrTagKeyParser {
             val registryName = buffer.readResourceLocation()
             val registry = buffer.session.registries[registryName]
-            return ResourceOrTagKeyParser(registry)
+            val tags = buffer.session.tags[registryName] ?: buffer.session.legacyTags[registryName]
+            return ResourceOrTagKeyParser(registry, tags)
         }
     }
 }

@@ -60,4 +60,32 @@ internal class TimeParserTest {
         val reader = CommandReader("48i")
         assertThrows<InvalidTimeUnitError> { TimeParser().parse(reader) }
     }
+
+    @Test
+    fun testFractionalTicksAreRounded() {
+        assertEquals(2.ticks.duration, TimeParser().parse(CommandReader("1.6t")))
+        assertEquals(1.ticks.duration, TimeParser().parse(CommandReader("1.4t")))
+    }
+
+    @Test
+    fun testFractionalDaysAreRounded() {
+        assertEquals((0.5 * WorldTime.TICKS_PER_DAY).toInt().ticks.duration, TimeParser().parse(CommandReader("0.5d")))
+    }
+
+    @Test
+    fun testMinimum() {
+        assertThrows<TimeOutOfRangeError> { TimeParser(10.ticks.duration).parse(CommandReader("5t")) }
+        assertEquals(15.ticks.duration, TimeParser(10.ticks.duration).parse(CommandReader("15t")))
+    }
+
+    @Test
+    fun testSuggestions() {
+        val suggestions = TimeParser().getSuggestions(CommandReader("12"))
+        assertEquals(listOf("t", "s", "d"), suggestions.map { it.text })
+        assertEquals(suggestions.first().offset, 2)
+        assertEquals(listOf("s"), TimeParser().getSuggestions(CommandReader("12s")).map { it.text })
+        assertEquals(emptyList(), TimeParser().getSuggestions(CommandReader("")))
+        assertEquals(emptyList(), TimeParser().getSuggestions(CommandReader("12x")))
+        assertEquals(emptyList(), TimeParser().getSuggestions(CommandReader("12 ")))
+    }
 }

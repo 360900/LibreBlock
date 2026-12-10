@@ -43,6 +43,6 @@ class EnumParser<E : Enum<*>>(
     companion object : ArgumentParserFactory<EnumParser<*>> {
         override val identifier = libreblock("enum")
 
-        override fun read(buffer: PlayInByteBuffer) = TODO("Can not construct enum parser yet!")
+        override fun read(buffer: PlayInByteBuffer): EnumParser<*> = throw IllegalArgumentException("Can not construct enum parser without values")
     }
 }

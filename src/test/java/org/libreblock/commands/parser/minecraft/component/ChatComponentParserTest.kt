@@ -16,6 +16,7 @@ package org.libreblock.commands.parser.minecraft.component
 import org.libreblock.commands.util.CommandReader
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 
 internal class ChatComponentParserTest {
@@ -42,5 +43,11 @@ internal class ChatComponentParserTest {
     fun readWithSpacesBasicJsonText() {
         val reader = CommandReader("""     {"text"   :     "hello world"}""")
         assertEquals(ChatComponentParser.parse(reader).message, "hello world")
+    }
+
+    @Test
+    fun suggestionsDoNotThrow() {
+        assertTrue(ChatComponentParser.getSuggestions(CommandReader("""{"text":"hi"}""")).isEmpty())
+        assertTrue(ChatComponentParser.getSuggestions(CommandReader("")).isEmpty())
     }
 }

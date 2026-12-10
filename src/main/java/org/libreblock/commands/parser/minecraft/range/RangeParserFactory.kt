@@ -35,22 +35,27 @@ object RangeParserFactory : ArgumentParserFactory<ArgumentParser<*>> {
     }
 
 
-    fun <T> CommandReader.readRange(reader: CommandReader.() -> T): Pair<T?, T?>? {
+    fun <T> CommandReader.readRange(reader: CommandReader.() -> T?): Pair<T?, T?>? {
         if (!canPeek()) {
             return null
+        }
+        val start = pointer + peekWhitespaces()
+        if (peekNext(start) == '.'.code && peekNext(start + 1) == '.'.code) {
+            pointer = start + 2
+            val second = reader(this) ?: return null
+            return Pair(null, second)
         }
         val first = reader(this) ?: return null
-        if (!canPeek()) {
+        val dots = pointer + peekWhitespaces()
+        if (peekNext(dots) != '.'.code || peekNext(dots + 1) != '.'.code) {
+            return Pair(first, first)
+        }
+        pointer = dots + 2
+        val next = peekNext()
+        if (next == null || Character.isWhitespace(next) || next == ']'.code || next == ','.code) {
             return Pair(first, null)
         }
-        if (peekNext() != '.'.code || peekNext(pointer + 1) != '.'.code) {
-            return null
-        }
-        readNext()
-        readNext()
-
         val second = reader(this) ?: return null
-
         return Pair(first, second)
     }
 }

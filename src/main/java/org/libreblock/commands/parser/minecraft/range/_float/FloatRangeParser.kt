@@ -38,10 +38,11 @@ class FloatRangeParser(
         fun CommandReader.readFloatRange(defaultMin: Float?): FloatRange? {
             val (first, second) = readRange { readFloat() } ?: return null
             if (first == null) {
-                return null
+                val max = second ?: return null
+                return FloatRange(min = defaultMin ?: -Float.MAX_VALUE, max = max)
             }
             if (second == null) {
-                return FloatRange(min = defaultMin ?: first, max = first)
+                return FloatRange(min = first, max = Float.MAX_VALUE)
             }
             return FloatRange(min = first, max = second)
         }

@@ -47,7 +47,7 @@ open class Registry<T : RegistryItem>(
         is ResourceLocation -> get(any)
         is String -> get(any)
         is Identified -> get(any.identifier)
-        else -> TODO()
+        else -> null
     }
 
     open operator fun get(identifier: ResourceLocation): T? {
@@ -70,7 +70,7 @@ open class Registry<T : RegistryItem>(
             }
         }
 
-        else -> TODO("Can not set $any, value=$value")
+        else -> throw IllegalArgumentException("Can not set $any, value=$value")
     }
 
     open operator fun get(identifier: String): T? {

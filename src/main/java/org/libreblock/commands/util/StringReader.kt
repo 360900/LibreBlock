@@ -256,7 +256,7 @@ open class StringReader(val string: String) {
                 }
                 builder.appendCodePoint(peek)
                 pointer++
-            } else if (decimal && peek == '.'.code && '.' !in builder) {
+            } else if (decimal && peek == '.'.code && '.' !in builder && peekNext(pointer + 1) != '.'.code) {
                 builder.appendCodePoint(peek)
                 pointer++
             } else {

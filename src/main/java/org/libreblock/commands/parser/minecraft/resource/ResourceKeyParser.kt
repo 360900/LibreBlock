@@ -15,19 +15,25 @@ package org.libreblock.commands.parser.minecraft.resource
 
 import org.libreblock.commands.parser.ArgumentParser
 import org.libreblock.commands.parser.factory.ArgumentParserFactory
+import org.libreblock.commands.parser.minecraft.resource.ResourceParserUtil.readKey
+import org.libreblock.commands.suggestion.Suggestion
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
-@Deprecated("TODO")
 class ResourceKeyParser(
     val registry: AbstractRegistry<*>?,
-) : ArgumentParser<Any> {
-    override val examples: List<Any> = listOf("TODO")
+) : ArgumentParser<ResourceLocation> {
+    override val examples: List<Any> = listOf("minecraft:overworld", "overworld")
 
-    override fun parse(reader: CommandReader): Any {
-        TODO()
+    override fun parse(reader: CommandReader): ResourceLocation {
+        return reader.readKey(false).first
+    }
+
+    override fun getSuggestions(reader: CommandReader): Collection<Suggestion> {
+        return ResourceParserUtil.suggest(registry, null, reader, false)
     }
 
     companion object : ArgumentParserFactory<ResourceKeyParser> {

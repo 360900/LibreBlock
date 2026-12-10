@@ -17,13 +17,14 @@ import org.libreblock.commands.parser.minecraft.range._int.IntRangeParser
 import org.libreblock.commands.parser.minecraft.target.targets.selector.EntitySelectorProperties
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 
 data class LevelProperty(
     val range: IntRange,
 ) : EntityTargetProperty {
 
     override fun passes(properties: EntitySelectorProperties, entity: Entity): Boolean {
-        TODO()
+        return entity is LocalPlayerEntity && entity.experienceCondition.level in range
     }
 
     companion object : EntityTargetPropertyFactory<LevelProperty> {

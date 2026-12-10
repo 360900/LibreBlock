@@ -18,7 +18,9 @@ import org.libreblock.commands.parser.minecraft.target.targets.identifier.name.I
 import org.libreblock.commands.parser.minecraft.target.targets.identifier.name.NameEntityTarget
 import org.libreblock.commands.parser.minecraft.target.targets.identifier.uuid.UUIDEntityTarget
 import org.libreblock.commands.parser.minecraft.target.targets.selector.SelectorEntityTarget
+import org.libreblock.commands.parser.minecraft.range._int.IntRangeParseError
 import org.libreblock.commands.parser.minecraft.target.targets.selector.properties.GamemodeProperty
+import org.libreblock.commands.parser.minecraft.target.targets.selector.properties.LevelProperty
 import org.libreblock.commands.parser.minecraft.target.targets.selector.properties.NameProperty
 import org.libreblock.commands.parser.minecraft.uuid.InvalidUUIDError
 import org.libreblock.commands.util.CommandReader
@@ -137,5 +139,29 @@ internal class TargetParserTest {
     @Test
     fun testDuplicatedProperties() {
         assertThrows<DuplicatedKeyMapError> { getSelector("@a[name=Test,name=Test2]") }
+    }
+
+    @Test
+    fun testLevelProperty() {
+        val parsed = getSelector("@a[level=1..10]")
+        assertTrue(parsed.properties["level"] is LevelProperty)
+        assertEquals((parsed.properties["level"] as LevelProperty).range, 1..10)
+    }
+
+    @Test
+    fun testSingleLevelProperty() {
+        val parsed = getSelector("@a[level=3]")
+        assertEquals((parsed.properties["level"] as LevelProperty).range, 3..3)
+    }
+
+    @Test
+    fun testOpenLevelProperty() {
+        val parsed = getSelector("@a[level=3..]")
+        assertEquals((parsed.properties["level"] as LevelProperty).range, 3..Int.MAX_VALUE)
+    }
+
+    @Test
+    fun testInvalidLevelProperty() {
+        assertThrows<IntRangeParseError> { getSelector("@a[level=ten]") }
     }
 }

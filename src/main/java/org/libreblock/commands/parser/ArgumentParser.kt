@@ -20,5 +20,5 @@ interface ArgumentParser<T> {
     val examples: List<Any?>
 
     fun parse(reader: CommandReader): T
-    fun getSuggestions(reader: CommandReader): Collection<Suggestion> = TODO("Can not get suggestions yet")
+    fun getSuggestions(reader: CommandReader): Collection<Suggestion> = emptyList()
 }

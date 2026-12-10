@@ -15,21 +15,33 @@ package org.libreblock.commands.parser.minecraft.resource
 
 import org.libreblock.commands.parser.ArgumentParser
 import org.libreblock.commands.parser.factory.ArgumentParserFactory
-import org.libreblock.commands.parser.minecraft.resource.location.InvalidResourceLocationError
+import org.libreblock.commands.parser.minecraft.resource.ResourceParserUtil.getOrNull
+import org.libreblock.commands.parser.minecraft.resource.ResourceParserUtil.readKey
+import org.libreblock.commands.suggestion.Suggestion
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
-@Deprecated("TODO")
 class ResourceParser(
     val type: ResourceLocation,
+    val registry: AbstractRegistry<*>? = null,
 ) : ArgumentParser<Any> {
-    override val examples: List<Any> = listOf("TODO")
+    override val examples: List<Any> = listOf("minecraft:overworld", "overworld")
 
     override fun parse(reader: CommandReader): Any {
-        reader.readResult { readResourceLocation() }.let { return it.result ?: throw InvalidResourceLocationError(reader, it) }
-        // TODO: validate against registry
+        val result = reader.readResult { reader.readKey(false) }
+        val identifier = result.result.first
+        val value = registry.getOrNull(identifier)
+        if (registry != null && value == null) {
+            throw UnknownResourceError(reader, result, identifier)
+        }
+        return value ?: identifier
+    }
+
+    override fun getSuggestions(reader: CommandReader): Collection<Suggestion> {
+        return ResourceParserUtil.suggest(registry, null, reader, false)
     }
 
     companion object : ArgumentParserFactory<ResourceParser> {
@@ -38,7 +50,7 @@ class ResourceParser(
 
         override fun read(buffer: PlayInByteBuffer): ResourceParser {
             val type = buffer.readResourceLocation()
-            return ResourceParser(type)
+            return ResourceParser(type, buffer.session.registries[type])
         }
     }
 }
