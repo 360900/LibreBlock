@@ -51,6 +51,9 @@ CLAUDE_SETTINGS = {
     "sandbox": {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False, "autoAllowBashIfSandboxed": False,
                 "filesystem": {"denyRead": ["~/"], "allowRead": [str(DIRTY)]}, "network": {"allowedDomains": []}},
 }
+# clean agents on Claude Code: like the repository's .opencode config, kept out of the dirty room
+CLEAN_CLAUDE_SETTINGS = {"permissions": {"deny": [f"{tool}(/{DIRTY}/**)" for tool in ("Read", "Edit", "Write", "Grep", "Glob")] + ["Bash(*libreblock-dirtyroom*)"]}}
+WORKTREES = DATA / "libreblock-worktrees"  # clean agents on Claude Code each work in one
 # dirty-room agents stay inside it and offline; clean agents are kept out by the repository's .opencode config
 DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [  # last match wins: deny all, then allow file tools and the spec check
     {"action": "*", "resource": "*", "effect": "deny"},
@@ -138,15 +141,24 @@ def promote(spec: str):
 
 def agent(role: str, name: str, brief: Path, spec: str | None = None):
     model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or MODELS.get(role) or os.environ.get("LIBREBLOCK_AGENT_MODEL") \
-        or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an opencode provider/model")
+        or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an opencode provider/model or a Claude model")
     fallback = os.environ.get("LIBREBLOCK_FALLBACK_MODEL")  # opencode provider/model used while an opencode model's usage limit lasts
     resets = json.loads(LIMITS.read_text()) if LIMITS.exists() else {}
     if fallback and "/" in model and resets.get(model, 0) > time.time():
         model = fallback
     if role == "clean":
         # prompts go through stdin: a command line is visible to every process
-        sys.exit(subprocess.run(["opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name],
-                                input=prompt(role, model, brief), text=True, cwd=REPO).returncode)
+        if "/" in model:
+            sys.exit(subprocess.run(["opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name],
+                                    input=prompt(role, model, brief), text=True, cwd=REPO).returncode)
+        tree = WORKTREES / name
+        if not tree.exists():
+            subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(tree)], cwd=REPO, check=True)
+        sys.exit(subprocess.run(["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk",
+                                 "--permission-prompts", "none", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--add-dir", str(SPECS),
+                                 "--settings", json.dumps(CLEAN_CLAUDE_SETTINGS)],
+                                input=prompt(role, model, brief), text=True, cwd=tree,
+                                env=os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}).returncode)
     before = {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
     code, reset = run_agent(role, name, model, brief)
     if reset and fallback and "/" in model and model != fallback:
