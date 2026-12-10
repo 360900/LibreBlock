@@ -13,36 +13,29 @@
 
 package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple
 
-import de.bixilon.kutil.avg._float.FloatAverage
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.util.KUtil.toResourceLocation
-import kotlin.time.Duration.Companion.seconds
 
 class PowderSnowOverlay(context: RenderContext) : SimpleOverlay(context) {
     private val config = context.environment.profiles.rendering.overlay
     override val texture: Texture = context.textures.static.create(OVERLAY_TEXTURE)
-    private val strength = FloatAverage(1.seconds, 0.0f)
     override var render: Boolean = false
         get() = config.powderSnow && field
     override var color = super.color
 
     override fun update() {
         val ticksFrozen = context.requireSession().player.ticksFrozen
-        val strength = (minOf(ticksFrozen, FREEZE_DAMAGE_TICKS) / FREEZE_DAMAGE_TICKS.toFloat())
-        this.strength += strength
-
-        val avg = this.strength.avg
-
-        if (avg > 1.0f || avg == 0.0f) {
+        if (ticksFrozen <= 0) {
             this.render = false
             return
         }
         this.render = true
-        val color = RGBAColor(1.0f, 1.0f, 1.0f, avg)
+        val color = RGBAColor(1.0f, 1.0f, 1.0f, HudSpec.freezingAlpha(ticksFrozen))
         if (this.color == color) return
         this.color = color
         invalid = true
@@ -50,7 +43,6 @@ class PowderSnowOverlay(context: RenderContext) : SimpleOverlay(context) {
 
 
     companion object : OverlayFactory<PowderSnowOverlay> {
-        private const val FREEZE_DAMAGE_TICKS = 140
         private val OVERLAY_TEXTURE = "misc/powder_snow_outline".toResourceLocation().texture()
 
         override fun build(context: RenderContext): PowderSnowOverlay? {

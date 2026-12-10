@@ -35,6 +35,11 @@ class OverlayC(profile: RenderingProfile) {
      */
     var worldBorder by BooleanDelegate(profile, true)
 
+    /**
+     * Enables the vignette overlay
+     */
+    var vignette by BooleanDelegate(profile, true)
+
     val fire = FireC(profile)
     val weather = WeatherC(profile)
     val arm = ArmC(profile)

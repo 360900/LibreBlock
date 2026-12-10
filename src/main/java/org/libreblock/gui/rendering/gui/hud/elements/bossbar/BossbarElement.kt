@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 
@@ -36,6 +37,8 @@ class BossbarElement(
 ) : Element(guiRenderer), Pollable {
     private var color: BossbarColors = bossbar.color
     private var notches: BossbarNotches = bossbar.notches
+    private val smoothing = HudSpec.BossLerp()
+    private var value: Float = bossbar.progress
 
     private val titleElement = TextElement(guiRenderer, text = bossbar.title, background = null, parent = this)
     private lateinit var progress: BossbarProgressElement
@@ -43,6 +46,7 @@ class BossbarElement(
     init {
         forceSilentApply()
         setStyle()
+        smoothing.reset(bossbar.progress)
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -79,8 +83,14 @@ class BossbarElement(
         }
 
         val value = bossbar.progress
-        if (progress.progress != value) {
-            progress.progress = value
+        if (this.value != value) {
+            this.value = value
+            smoothing.set(value, System.currentTimeMillis())
+            changes++
+        }
+        val shown = smoothing.value(System.currentTimeMillis())
+        if (progress.progress != shown) {
+            progress.progress = shown
             changes++
         }
 

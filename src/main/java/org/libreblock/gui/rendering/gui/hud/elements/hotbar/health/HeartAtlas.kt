@@ -27,7 +27,20 @@ class HeartAtlas(private val atlas: Atlas?) {
     val frozen = HartType("frozen")
 
 
-    val container = atlas["container"] // TODO: There are multiple containers
+    val container = atlas["container"]
+    private val containers = Array(2) { hardcore ->
+        Array(2) { blinking ->
+            atlas?.get(
+                buildString {
+                    append("container")
+                    if (hardcore > 0) append("_hardcore")
+                    if (blinking > 0) append("_blinking")
+                },
+            )
+        }
+    }
+
+    fun getContainer(hardcore: Boolean, blinking: Boolean): AtlasElement? = containers[hardcore.toInt()][blinking.toInt()]
 
     inner class HartType(type: String) {
         val hearts = Array(2) { full ->

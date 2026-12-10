@@ -76,17 +76,18 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
         offset.y += TEXT_PROPERTIES.lineHeight
 
         this.scores.lock.acquire()
-        val scores = this.scores.unsafe.entries.sortedWith { a, b -> a.value.score.compareTo(b.value.score) }
+        val scores = this.scores.unsafe.entries
+            .filterNot { it.key.startsWith("#") }
+            .sortedWith(
+                compareByDescending<Map.Entry<String, ScoreboardScoreElement>> { it.value.score.value }
+                    .thenBy { it.key.lowercase() },
+            )
+            .take(MAX_SCORES)
         this.scores.lock.release()
 
-        var index = 0
         for ((_, score) in scores) {
             score.render(offset.unsafe, consumer, options)
             offset.y += TEXT_PROPERTIES.lineHeight
-
-            if (++index >= MAX_SCORES) {
-                break
-            }
         }
     }
 
@@ -121,6 +122,13 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
         size.x = maxOf(size.x, nameElement.size.x)
 
         val scores = scores.toSynchronizedMap()
+            .filterKeys { !it.startsWith("#") }
+            .entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, ScoreboardScoreElement>> { it.value.score.value }
+                    .thenBy { it.key.lowercase() },
+            )
+            .take(MAX_SCORES)
 
 
         for ((_, element) in scores) {
@@ -128,7 +136,7 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
             size.x = maxOf(size.x, element.prefSize.x)
         }
 
-        size.y += TEXT_PROPERTIES.lineHeight * minOf(MAX_SCORES, scores.size)
+        size.y += TEXT_PROPERTIES.lineHeight * scores.size
 
 
 

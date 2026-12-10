@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -25,80 +24,39 @@ import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import java.util.concurrent.ThreadLocalRandom
+import java.util.Random
 
 class HotbarHungerElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Pollable {
-    private val random = ThreadLocalRandom.current()
-    private val profile = guiRenderer.environment.profiles.gui
-    private val hungerProfile = profile.hud.hotbar.hunger
-    private var ticks = 0
-
     private val atlas = HungerAtlas(guiRenderer.atlas[ATLAS])
 
     private var hungerEffect = false
-    private var animate = true
-        set(value) {
-            super.cacheEnabled = !value
-            field = value
-        }
+    private var guiTick = 0L
 
     private var hunger = 0
     private var saturation = 0.0f
 
 
     init {
-        _size = Vec2f(HUNGER_CONTAINERS, 1) * HUNGER_SIZE + Vec2f(1, 0) // 1 pixel is overlapping per hunger, so one more
-        hungerProfile::saturationBar.observe(this) { cacheUpToDate = false }
+        _size = Vec2f(HUNGER_CONTAINERS, 1) * HUNGER_SIZE + Vec2f(1, 0)
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        var hungerLeft = hunger
-        var saturationLeft = saturation.toInt()
-
-        for (i in HUNGER_CONTAINERS - 1 downTo 0) {
-            var animateOffset = 0
-
-            if (animate) {
-                animateOffset = random.nextInt(3) - 1
+        val right = guiRenderer.scaledSize.x.toInt() / 2 + 91
+        val base = guiRenderer.scaledSize.y.toInt() - 39
+        val random = Random(HudSpec.healthSeed(guiTick))
+        for (icon in 0 until 10) {
+            val y = base + HudSpec.foodShake(random, saturation, hunger, guiTick)
+            val x = right - icon * 8 - 9
+            val position = Vec2f(x.toFloat(), y.toFloat())
+            AtlasImageElement(guiRenderer, atlas.getContainer(hungerEffect)).render(position, consumer, options)
+            val full = 2 * icon + 1 < hunger
+            val half = 2 * icon + 1 == hunger
+            if (full || half) {
+                AtlasImageElement(guiRenderer, atlas.getHunger(half, hungerEffect)).render(position, consumer, options)
             }
-
-            val hungerOffset = offset + Vec2i(i * HUNGER_SIZE.x, animateOffset)
-
-            if (hungerProfile.saturationBar) {
-                val container = when {
-                    hungerEffect -> atlas.getContainer(true)
-                    saturationLeft == 1 -> {
-                        saturationLeft -= 1
-                        atlas.getSaturationContainer(true)
-                    }
-
-                    saturationLeft > 1 -> {
-                        saturationLeft -= 2
-                        atlas.getSaturationContainer(false)
-                    }
-
-                    else -> atlas.getContainer(false)
-                }
-                AtlasImageElement(guiRenderer, container).render(hungerOffset, consumer, options)
-            }
-
-            if (hungerLeft <= 0) {
-                continue
-            }
-
-            val hungerElement: AtlasElement?
-
-            if (hungerLeft == 1) {
-                hungerLeft--
-                hungerElement = atlas.getHunger(true, hungerEffect)
-            } else {
-                hungerLeft -= 2
-                hungerElement = atlas.getHunger(false, hungerEffect)
-            }
-
-            AtlasImageElement(guiRenderer, hungerElement).render(hungerOffset, consumer, options)
         }
     }
 
@@ -107,10 +65,7 @@ class HotbarHungerElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Poll
     }
 
     override fun tick() {
-        val healthCondition = guiRenderer.context.requireSession().player.healthCondition
-
-        animate = healthCondition.saturation <= 0.0f && ticks++ % (healthCondition.hunger * 3 + 1) == 0
-
+        guiTick++
         apply()
     }
 

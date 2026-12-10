@@ -20,5 +20,11 @@
       "texture": "gui/sprites/hud/air_bursting",
       "resolution": [9, 9]
     }
+  },
+  "empty": {
+    "18": {
+      "texture": "gui/sprites/hud/air_empty",
+      "resolution": [9, 9]
+    }
   }
 }

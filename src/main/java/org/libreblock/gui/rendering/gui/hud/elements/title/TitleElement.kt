@@ -129,7 +129,7 @@ class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEle
     companion object : HUDBuilder<LayoutedGUIElement<TitleElement>> {
         override val identifier = libreblock("title")
         const val SUBTITLE_VERTICAL_OFFSET = 10
-        private val DEFAULT_TIMES = FadingTimes(20.ticks, 60.ticks, 20.ticks) // TODO: default constructor?
+        private val DEFAULT_TIMES = FadingTimes(10.ticks, 70.ticks, 20.ticks)
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<TitleElement> {
             return LayoutedGUIElement(TitleElement(guiRenderer))

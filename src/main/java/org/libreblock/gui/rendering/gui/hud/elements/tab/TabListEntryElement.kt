@@ -125,12 +125,16 @@ class TabListEntryElement(
     }
 
     override fun compareTo(other: TabListEntryElement): Int {
+        if (this.item.listPriority != other.item.listPriority) {
+            return other.item.listPriority.compareTo(this.item.listPriority)
+        }
+
         if (this.gamemode != other.gamemode) {
             if (this.gamemode == Gamemodes.SPECTATOR) {
-                return -1
+                return 1
             }
             if (other.gamemode == Gamemodes.SPECTATOR) {
-                return 1
+                return -1
             }
         }
 

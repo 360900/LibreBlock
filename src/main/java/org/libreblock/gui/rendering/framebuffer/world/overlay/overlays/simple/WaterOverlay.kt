@@ -13,12 +13,15 @@
 
 package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
@@ -28,21 +31,34 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
     override val render: Boolean
         get() = player.gamemode != Gamemodes.SPECTATOR && player.physics.submersion.eye is WaterFluid
     override var color: RGBAColor = super.color
+    override val uvStart: Vec2f get() = Vec2f(u + SPAN, v)
+    override val uvEnd: Vec2f get() = Vec2f(u, v + SPAN)
+
+    private var u = 0.0f
+    private var v = 0.0f
 
     override fun draw() {
-        val color = RGBAColor(0.1f, 0.1f, 0.1f, 0.5f)
-        if (this.color != color) {
+        val physics = player.physics
+        val position = physics.position
+        val eye = BlockPosition(position.x.toInt(), physics.eyeY.toInt(), position.z.toInt())
+        val brightness = context.requireSession().world.getBrightness(eye)
+        val color = HudSpec.waterColor(brightness).let { RGBAColor(it ushr 16 and 0xFF, it ushr 8 and 0xFF, it and 0xFF, it ushr 24 and 0xFF) }
+        val rotation = physics.rotation
+        val u = HudSpec.waterU(rotation.yaw)
+        val v = HudSpec.waterV(rotation.pitch)
+        if (this.color != color || this.u != u || this.v != v) {
             this.color = color
+            this.u = u
+            this.v = v
             invalid = true
         }
-
-        // ToDo: Minecraft sets the uv coordinates according to the yaw and pitch (see InGameOverlayRenderer::renderUnderwaterOverlay)
 
         super.draw()
     }
 
 
     companion object : OverlayFactory<WaterOverlay> {
+        private const val SPAN = 4.0f
         private val TEXTURE = minecraft("misc/underwater").texture()
 
         override fun build(context: RenderContext): WaterOverlay {

@@ -23,7 +23,7 @@ object DefaultOverlays {
         PumpkinOverlay,
         PowderSnowOverlay,
         FireOverlay,
-        WorldBorderOverlay,
+        VignetteOverlay,
         WeatherOverlay,
     )
 }

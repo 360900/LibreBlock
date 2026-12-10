@@ -23,7 +23,7 @@ class NowPlayingState {
         private set
 
     val active get() = remaining > 0.ticks
-    val alpha get() = (remaining.ticks / FADE_OUT_TICKS.toFloat()).coerceIn(0.0f, 1.0f)
+    val alpha get() = (remaining.ticks * 255 / FADE_OUT_TICKS).coerceIn(0, 255) / 255.0f
     val color get() = color(remaining)
 
     fun show() {

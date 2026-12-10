@@ -15,7 +15,8 @@ package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kutil.math.simple.FloatMath.ceil
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -23,91 +24,87 @@ import org.libreblock.gui.rendering.gui.atlas.Atlas.Companion.get
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import java.util.Random
 
 class HotbarAirElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Pollable {
     private val atlas = guiRenderer.atlas[ATLAS]
     private val airBubble = atlas["bubble"]
     private val poppingAirBubble = atlas["popping"]
+    private val emptyAirBubble = atlas["empty"]
 
     init {
         forceSilentApply()
     }
 
-    private var previousBubbles = 0
-    private var bubbles = 0
-    private var poppingCount = 0
+    private var air = HudSpec.Air(0, 0, 0, 0)
+    private var underwater = false
+    private var shown = false
+    private var guiTick = 0L
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (bubbles + poppingCount <= 0) {
-            return
-        }
-
-        for (i in bubbles + poppingCount - 1 downTo 0) {
-            var atlasElement = airBubble
-            if (i < poppingCount) {
-                atlasElement = poppingAirBubble
+        if (!shown) return
+        val right = guiRenderer.scaledSize.x.toInt() / 2 + 91
+        val random = Random(HudSpec.healthSeed(guiTick))
+        for (index in 1..10) {
+            val x = right - (index - 1) * 8 - 9
+            var y = air.line
+            var element = airBubble
+            if (index <= air.full) {
+                element = airBubble
+            } else if (air.popping != air.full && index == air.popping && underwater) {
+                element = poppingAirBubble
+            } else if (index > 10 - air.empty) {
+                element = emptyAirBubble
+                if (air.empty == 10 && guiTick % 2 == 0L) y += random.nextInt(2)
             }
-
-            val image = AtlasImageElement(guiRenderer, atlasElement)
-
-            image.render(offset + Vec2f(i * BUBBLE_SIZE.x, 0), consumer, options)
+            AtlasImageElement(guiRenderer, element).render(
+                Vec2f(x.toFloat(), y.toFloat()), consumer, options,
+            )
         }
     }
 
     override fun poll(): Boolean {
         val player = guiRenderer.context.requireSession().player
-
         val air = player.airSupply
-
-        val submergedFluid = player.physics.submersion.eye
-
-        var bubbles = 0
-        var poppingCount = 0
-
-        if (submergedFluid is WaterFluid || (air in 1 until FULL_AIR)) {
-            bubbles = ((air - 2) / AIR_PER_BUBBLE.toFloat()).ceil // 2 ticks for the popping "animation"
-
-
-            if (bubbles < 0) {
-                bubbles = 0
-            } else if (bubbles > MAX_BUBBLES) {
-                bubbles = MAX_BUBBLES
-            }
-
-            poppingCount = (air / AIR_PER_BUBBLE.toFloat()).ceil - bubbles
+        val underwater = player.physics.submersion.eye is WaterFluid
+        val maximum = 300
+        val mount = player.attachment.vehicle
+        val mountRows = if (mount is LivingEntity && mount.attributes[MinecraftAttributes.MAX_HEALTH] >= 1.0f) {
+            HudSpec.ceilDiv(HudSpec.mountHearts(mount.attributes[MinecraftAttributes.MAX_HEALTH].toFloat()), 10)
+        } else {
+            0
         }
-
-
-        if (this.bubbles != bubbles || this.poppingCount != poppingCount) {
-            previousBubbles = this.bubbles
-            this.bubbles = bubbles
-            this.poppingCount = poppingCount
-            return true
-        }
-
-        return false
+        val metrics = HudSpec.air(
+            guiRenderer.scaledSize.y.toInt(), maximum, air, underwater, mountRows,
+        )
+        val shown = underwater || air < maximum
+        val full = if (shown) metrics else HudSpec.Air(0, 0, 0, 0)
+        if (this.air == full && this.underwater == underwater && this.shown == shown) return false
+        this.air = full
+        this.underwater = underwater
+        this.shown = shown
+        return true
     }
 
     override fun forceSilentApply() {
-        _size = if (bubbles + poppingCount <= 0) {
+        _size = if (!shown) {
             Vec2f.EMPTY
         } else {
-            Vec2f(BUBBLE_SIZE.x * (bubbles + poppingCount), BUBBLE_SIZE.y)
+            Vec2f(BUBBLE_SIZE.x + 8 * 9, BUBBLE_SIZE.y)
         }
         cacheUpToDate = false
     }
 
     override fun tick() {
+        guiTick++
         apply()
     }
 
     companion object {
         val ATLAS = minecraft("hud/hotbar/air")
-        private val BUBBLE_SIZE = Vec2i(8, 9)
-        private const val FULL_AIR = 300
-        private const val MAX_BUBBLES = 10
-        private const val AIR_PER_BUBBLE = FULL_AIR / MAX_BUBBLES
+        private val BUBBLE_SIZE = Vec2i(9, 9)
     }
 }

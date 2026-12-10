@@ -38,7 +38,7 @@ class NowPlayingStateTest {
 
         repeat(10) { assertTrue(state.tick()) }
         assertEquals(state.remaining, 10.ticks)
-        assertEquals(state.alpha, 0.5f)
+        assertEquals(state.alpha, 127.0f / 255.0f)
 
         repeat(9) { assertTrue(state.tick()) }
         assertEquals(state.remaining, 1.ticks)

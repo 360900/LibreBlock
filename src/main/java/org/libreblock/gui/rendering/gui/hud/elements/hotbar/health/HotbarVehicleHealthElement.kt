@@ -24,9 +24,11 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.AbstractHotbarHealthElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import java.lang.Float.max
+import kotlin.math.ceil
 
 class HotbarVehicleHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElement(guiRenderer), Pollable {
     private val atlasManager = guiRenderer.atlas
@@ -44,23 +46,23 @@ class HotbarVehicleHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealt
         if (text) {
             return super.forceRender(offset, consumer, options)
         }
-        drawCanisters(offset, consumer, options, atlas?.getContainer(false))
-
-        var healthLeft = totalHealth
-        var heart = 0
-
-        while (healthLeft >= 0.5f) {
-            val row = heart / HEARTS_PER_ROW
-            val column = heart % HEARTS_PER_ROW
-
-
-            val halfHeart = healthLeft < 1.5f
-            val image = atlas?.getHeart(halfHeart)?.let { AtlasImageElement(guiRenderer, it) }
-
-            image?.render(offset + Vec2f(column, (rows - 1) - row) * HEART_SIZE, consumer, options)
-
-            heart++
-            healthLeft -= if(halfHeart) 1.0f else 2.0f
+        val hearts = HudSpec.mountHearts(totalMaxHealth)
+        val current = ceil(totalHealth).toInt()
+        val right = guiRenderer.scaledSize.x.toInt() / 2 + 91
+        val base = guiRenderer.scaledSize.y.toInt() - 39
+        for (index in 0 until hearts) {
+            val row = index / 10
+            val column = index % 10
+            val x = right - column * 8 - 9
+            val y = base - row * 10
+            val position = Vec2f(x.toFloat(), y.toFloat())
+            AtlasImageElement(guiRenderer, atlas?.getContainer(false)).render(position, consumer, options)
+            val global = index * 2 + 1
+            if (global < current) {
+                AtlasImageElement(guiRenderer, atlas?.getHeart(false)).render(position, consumer, options)
+            } else if (global == current) {
+                AtlasImageElement(guiRenderer, atlas?.getHeart(true)).render(position, consumer, options)
+            }
         }
     }
 

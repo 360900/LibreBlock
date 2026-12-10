@@ -35,7 +35,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
-import org.libreblock.gui.rendering.gui.hud.elements.other.PerformanceHUDElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugChartsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.scoreboard.ScoreboardSideElement
 import org.libreblock.gui.rendering.gui.hud.elements.tab.TabListElement
@@ -156,6 +156,7 @@ class HUDManager(
 
         val DEFAULT_ELEMENTS = listOf(
             DebugHUDElement,
+            DebugChartsElement,
             CrosshairHUDElement,
             BossbarLayout,
             ChatElement,
@@ -163,7 +164,6 @@ class HUDManager(
             TabListElement,
             HotbarElement,
             NowPlayingElement,
-            PerformanceHUDElement,
             TitleElement,
             ScoreboardSideElement,
             WawlaHUDElement,

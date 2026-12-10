@@ -35,11 +35,10 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
 
     override val layoutOffset: Vec2f
         get() {
-            val hotbar = guiRenderer.hud?.get(HotbarElement)
             val size = size
             return Vec2f(
                 (guiRenderer.scaledSize.x - size.x) / 2.0f,
-                guiRenderer.scaledSize.y - (hotbar?.element?.size?.y ?: 0.0f) - size.y - GAP,
+                guiRenderer.scaledSize.y - ACTION_BAR_TOP,
             )
         }
 
@@ -62,20 +61,18 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
         super.tick()
 
         val current = context.requireSession().world.nowPlaying
-        if (current !== seen) {
+        if (current != null && current !== seen) {
             seen = current
             description = current
-            if (current == null) {
-                state.hide()
-                setText(null)
-            } else {
-                state.show()
-                setText(current)
-            }
+            state.show()
+            setText(current)
             return
         }
 
-        if (!state.active) return
+        if (!state.active) {
+            setText(null)
+            return
+        }
         setText(if (state.tick()) description else null)
     }
 
@@ -90,7 +87,7 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
 
     companion object : HUDBuilder<LayoutedGUIElement<NowPlayingElement>> {
         private val KEY = minecraft("record.nowPlaying")
-        private const val GAP = 15.0f
+        private const val ACTION_BAR_TOP = 72.0f
         override val identifier = libreblock("now_playing")
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<NowPlayingElement> {

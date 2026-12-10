@@ -25,10 +25,13 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.AbstractHotbarHealthElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import java.lang.Float.max
-import java.lang.Float.min
+import java.util.Random
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
 
 class HotbarHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElement(guiRenderer), Pollable {
 
@@ -38,6 +41,7 @@ class HotbarHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElemen
     private var poison = false
     private var wither = false
     private var frozen = false
+    private var regeneration = false
 
     private var health = 0.0f
     private var absorptionsAmount = 0.0f
@@ -46,45 +50,69 @@ class HotbarHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElemen
     private var maxHealth = 0.0f
     override var totalMaxHealth = 0.0f
 
+    private var guiTick = 0L
+    private var blinkDeadline = 0L
+    private var delayedHealth = 0
+    private var rememberedHealth = 0
+    private var healthTimer = 0L
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         if (text) {
             return super.forceRender(offset, consumer, options)
         }
-        // ToDo: Damage animation, regeneration, caching, stacking
-        drawCanisters(offset, consumer, options, atlas.container)
+        val health = ceil(this.health).toInt()
+        val old = delayedHealth
+        val maximum = max(health, max(old, ceil(this.maxHealth).toInt()))
+        val absorption = ceil(absorptionsAmount).toInt()
+        val metrics = HudSpec.healthMetrics(guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt(), maximum, absorption)
+        val healthContainers = HudSpec.healthContainers(maximum)
+        val absorptionContainers = HudSpec.absorptionContainers(absorption)
+        val blinking = HudSpec.blink(blinkDeadline, guiTick)
+        val regenerationOffset = HudSpec.regenerationOffset(regeneration, guiTick.toInt(), maximum)
+        val random = Random(HudSpec.healthSeed(guiTick))
 
+        for (index in healthContainers + absorptionContainers - 1 downTo 0) {
+            val row = index / 10
+            val column = index % 10
+            var y = metrics.base - row * metrics.rowHeight
+            if (health + absorption <= 4) y += random.nextInt(2)
+            if (index < healthContainers && index == regenerationOffset) y -= 2
+            val x = metrics.left + column * 8
+            val position = Vec2f(x.toFloat(), y.toFloat())
 
-        var healthLeft = totalHealth
-        var heart = 0
+            AtlasImageElement(guiRenderer, atlas.getContainer(hardcode, blinking)).render(position, consumer, options)
 
-        while (healthLeft >= 0.5f) {
-            val row = heart / HEARTS_PER_ROW
-            val column = heart % HEARTS_PER_ROW
-
-
-            val heartType = when {
-                healthLeft <= absorptionsAmount -> atlas.absorption
-                poison -> atlas.poisoned
-                wither -> atlas.withered
-                frozen -> atlas.frozen
-                else -> atlas.normal
+            if (index >= healthContainers) {
+                val absorptionHalf = 2 * index - 2 * healthContainers
+                if (absorptionHalf < absorption) {
+                    val type = if (wither) atlas.withered else atlas.absorption
+                    val half = absorptionHalf + 1 == absorption
+                    AtlasImageElement(guiRenderer, type.get(!half, hardcode, false)).render(position, consumer, options)
+                }
+            } else {
+                if (blinking && 2 * index < old) {
+                    val half = 2 * index + 1 == old
+                    AtlasImageElement(guiRenderer, heartType().get(!half, hardcode, true)).render(position, consumer, options)
+                }
+                if (2 * index < health) {
+                    val half = 2 * index + 1 == health
+                    AtlasImageElement(guiRenderer, heartType().get(!half, hardcode, false)).render(position, consumer, options)
+                }
             }
-
-
-            val halfHeart = healthLeft < 1.5f
-            val image = heartType.get(!halfHeart, hardcode, false)
-
-            AtlasImageElement(guiRenderer, image).render(offset + Vec2f(column, (rows - 1) - row) * HEART_SIZE, consumer, options)
-
-            heart++
-            healthLeft -= if(halfHeart) 1.0f else 2.0f
         }
+    }
+
+    private fun heartType() = when {
+        poison -> atlas.poisoned
+        wither -> atlas.withered
+        frozen -> atlas.frozen
+        else -> atlas.normal
     }
 
     override fun forceSilentApply() {
         totalHealth = health + absorptionsAmount
 
-        totalMaxHealth = maxHealth + absorptionsAmount
+        totalMaxHealth = ceil(maxHealth).toFloat() + absorptionsAmount
         super.forceSilentApply()
     }
 
@@ -94,6 +122,7 @@ class HotbarHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElemen
         val poison = player.effects[DamageEffect.Poison] != null
         val wither = player.effects[DamageEffect.Wither] != null
         val frozen = player.ticksFrozen > 0
+        val regeneration = player.effects[DamageEffect.Regeneration] != null
 
         val absorptionsAmount = max(0.0f, player.playerAbsorptionHearts)
 
@@ -105,7 +134,7 @@ class HotbarHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElemen
         }
         health = min(health, maxHealth)
 
-        if (this.hardcode == hardcode && this.poison == poison && this.wither == wither && this.frozen == frozen && this.health == health && this.absorptionsAmount == absorptionsAmount && this.maxHealth == maxHealth) {
+        if (this.hardcode == hardcode && this.poison == poison && this.wither == wither && this.frozen == frozen && this.regeneration == regeneration && this.health == health && this.absorptionsAmount == absorptionsAmount && this.maxHealth == maxHealth) {
             return false
         }
 
@@ -113,6 +142,7 @@ class HotbarHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElemen
         this.poison = poison
         this.wither = wither
         this.frozen = frozen
+        this.regeneration = regeneration
         this.health = health
         this.absorptionsAmount = absorptionsAmount
         this.maxHealth = maxHealth
@@ -143,6 +173,22 @@ class HotbarHealthElement(guiRenderer: GUIRenderer) : AbstractHotbarHealthElemen
     }
 
     override fun tick() {
+        val player = guiRenderer.context.requireSession().player
+        guiTick++
+        val now = System.currentTimeMillis()
+        val health = ceil(player.healthCondition.hp).toInt()
+        if (health < rememberedHealth && player.hurtTime > 0) {
+            healthTimer = now
+            blinkDeadline = guiTick + 20
+        } else if (health > rememberedHealth && player.hurtTime > 0) {
+            healthTimer = now
+            blinkDeadline = guiTick + 10
+        }
+        if (now - healthTimer > 1000) {
+            delayedHealth = health
+            healthTimer = now
+        }
+        rememberedHealth = health
         apply()
     }
 

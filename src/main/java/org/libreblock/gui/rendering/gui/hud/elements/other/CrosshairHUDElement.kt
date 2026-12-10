@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
@@ -26,6 +27,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.elements.CustomHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -96,7 +98,10 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         this.mesh = null
 
         val mesh = GuiMeshBuilder(context, guiRenderer.halfSize, this.data, this.index)
-        val start = (guiRenderer.scaledSize - CROSSHAIR_SIZE) / 2
+        val start = Vec2f(
+            HudSpec.crosshairX(guiRenderer.scaledSize.x.toInt()).toFloat(),
+            HudSpec.crosshairY(guiRenderer.scaledSize.y.toInt()).toFloat(),
+        )
         mesh.addQuad(start, start + CROSSHAIR_SIZE, crosshairAtlasElement, crosshairProfile.color.rgba(), null)
         mesh.fixIndex()
 
@@ -115,7 +120,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
 
     companion object : HUDBuilder<CrosshairHUDElement> {
         private val ATLAS = minecraft("hud/hud")
-        const val CROSSHAIR_SIZE = 16
+        const val CROSSHAIR_SIZE = 15
         override val identifier = libreblock("crosshair")
 
         override fun register(gui: GUIRenderer) {

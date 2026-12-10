@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.armor.DefendingArmorItem.Companion.getProtection
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -23,8 +24,10 @@ import org.libreblock.gui.rendering.gui.atlas.Atlas.Companion.get
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import kotlin.math.ceil
 
 class HotbarProtectionElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Pollable {
     private val atlas = ProtectionAtlas(guiRenderer.atlas[ATLAS])
@@ -40,20 +43,22 @@ class HotbarProtectionElement(guiRenderer: GUIRenderer) : Element(guiRenderer), 
             return
         }
 
-        var protectionLeft = protection
+        val player = guiRenderer.context.requireSession().player
+        val maximum = ceil(player.attributes[MinecraftAttributes.MAX_HEALTH]).toInt()
+        val absorption = ceil(player.playerAbsorptionHearts).toInt().coerceAtLeast(0)
+        val metrics = HudSpec.healthMetrics(guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt(), maximum, absorption)
+        val top = HudSpec.armourTop(metrics.base, metrics.rows, metrics.rowHeight)
 
         for (i in 0 until 10) {
             val atlasElement = when {
-                protectionLeft < 1.0f -> atlas.empty
-                protectionLeft < 2.0f -> atlas.half
-                else -> atlas.full
+                protection > 2 * i + 1 -> atlas.full
+                protection == (2 * i + 1).toFloat() -> atlas.half
+                else -> atlas.empty
             }
 
-            val image = AtlasImageElement(guiRenderer, atlasElement)
-
-            image.render(offset + Vec2f(i * ARMOR_SIZE.x, 0), consumer, options)
-
-            protectionLeft -= 2.0f
+            AtlasImageElement(guiRenderer, atlasElement).render(
+                Vec2f((metrics.left + i * 8).toFloat(), top.toFloat()), consumer, options,
+            )
         }
     }
 
