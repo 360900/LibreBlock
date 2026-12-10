@@ -16,7 +16,7 @@ package org.libreblock.terminal.arguments.ui
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
-import org.libreblock.gui.eros.ErosOptions
+import org.libreblock.gui.eros.Eros
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.terminal.arguments.AppliedArgument
 
@@ -25,7 +25,7 @@ class UiArgument() : OptionGroup(), AppliedArgument {
 
 
     override fun apply() {
-        ErosOptions.disabled = headless || ErosOptions.disabled
+        Eros.disabled = headless || Eros.disabled
         RenderingOptions.disabled = headless || RenderingOptions.disabled
     }
 }

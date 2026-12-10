@@ -18,10 +18,7 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import de.bixilon.kutil.shutdown.AbstractShutdownReason
-import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.data.accounts.Account
-import org.libreblock.gui.eros.ErosOptions
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.status.StatusSession
@@ -38,15 +35,16 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
 
     private fun create(account: Account): PlaySession {
         val latch = SimpleLatch(1)
+        var error: Throwable? = null
 
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Pinging server $address to get version..." }
         val ping = StatusSession(address)
-        ping::state.observe(this) { if (it == StatusSessionStates.PING_DONE) latch.dec() }
-        ping::error.observe(this) { it?.printStackTrace(); if (ErosOptions.disabled) ShutdownManager.shutdown(it?.message, AbstractShutdownReason.CRASH) }
+        ping::state.observe(this) { if (it == StatusSessionStates.PING_DONE || it == StatusSessionStates.ERROR) latch.dec() }
+        ping::error.observe(this) { error = it }
         ping.ping()
 
         latch.await()
-
+        error?.let { throw it }
 
         return PlaySession(
             connection = NetworkConnection(ping.address!!, true, address), // TODO: native network (from config)

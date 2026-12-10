@@ -43,7 +43,6 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.World
-import org.libreblock.gui.eros.dialog.ErosErrorReport.Companion.report
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
 import org.libreblock.modding.event.events.session.play.PlaySessionCreateEvent
@@ -124,7 +123,6 @@ class PlaySession(
             ERRORED_CONNECTIONS += this
             cleanupErrors()
             state = PlaySessionStates.ERROR
-            error.report()
             errored = true
         }
         RegistriesFixer.register(this)

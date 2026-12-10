@@ -139,6 +139,7 @@ class StatusSession(
             this.resolver = resolver
         } catch (error: Exception) {
             Log.log(LogMessageType.NETWORK) { "Can not resolve ${this.hostname}" }
+            this.error = error
             return
         }
         tryNext()

@@ -18,10 +18,9 @@ import de.bixilon.kutil.reflection.ReflectionUtil.realName
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.TranslatableComponents.GENERAL_IGNORE
-import org.libreblock.gui.eros.ErosOptions
+import org.libreblock.gui.eros.Eros
 import org.libreblock.gui.eros.controller.DialogController
 import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
-import org.libreblock.gui.eros.util.JavaFXInitializer
 import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.eros.util.JavaFXUtil.ctext
 import org.libreblock.gui.eros.util.JavaFXUtil.text
@@ -73,10 +72,10 @@ class ErosErrorReport : DialogController() {
         private val FATAL_CRASH = libreblock("error.fatal_crash")
 
         fun Throwable?.report() {
-            if (ErosOptions.disabled) {
+            if (Eros.disabled) {
                 return
             }
-            if (!JavaFXInitializer.ensureStarted()) {
+            if (!Eros.ensureStarted()) {
                 this?.printStackTrace()
                 return
             }

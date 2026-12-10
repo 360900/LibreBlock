@@ -13,8 +13,6 @@
 
 package org.libreblock.gui.eros.util
 
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.assets.IntegratedAssets
@@ -40,11 +38,9 @@ class JavaFXInitializer internal constructor() : Application() {
         SystemUtil.api = JavaFXSystemAPI()
 
         JavaFXUtil.LIBREBLOCK_ICONS = SystemUtil.ICONS.map { IntegratedAssets.DEFAULT[it].readImage() }
-        JavaFXUtil.LIBREBLOCK_LOGO = JavaFXUtil.LIBREBLOCK_ICONS.last()
 
         Log.log(LogMessageType.JAVAFX, LogLevels.VERBOSE) { "Initialized JavaFX Toolkit!" }
         LATCH.dec()
-        DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = Int.MIN_VALUE) { JavaFXUtil.BIXILON_LOGO } // lazy value
     }
 
     companion object {
@@ -67,6 +63,8 @@ class JavaFXInitializer internal constructor() : Application() {
                 exception.printStackTrace(Log.FATAL_PRINT_STREAM)
                 exception.crash()
             }
+
+            ShutdownManager += { if (initialized) Platform.exit() }
 
             Log.log(LogMessageType.JAVAFX, LogLevels.VERBOSE) { "Initializing JavaFX Toolkit..." }
             Thread({ launch(JavaFXInitializer::class.java) }, "JavaFX Toolkit Initializing Thread").start()

@@ -25,7 +25,6 @@ import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.types.offline.OfflineAccount
-import org.libreblock.gui.eros.ErosOptions
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
@@ -67,7 +66,7 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
 
         fun create(): PlaySession {
             val session = connect.create(version, account)
-            if (RenderingOptions.disabled && ErosOptions.disabled) {
+            if (RenderingOptions.disabled) {
                 session::state.observe(this) {
                     if (it.disconnected) {
                         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Disconnected from server, exiting..." }
@@ -80,7 +79,12 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
         }
 
         if (RenderingOptions.disabled) {
-            create().connect()
+            try {
+                create().connect()
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.AUTO_CONNECT, LogLevels.FATAL) { error }
+                ShutdownManager.shutdown(error.message, AbstractShutdownReason.CRASH)
+            }
             return
         }
         Client.obtain(SelectedProfiles()).connect(::create)

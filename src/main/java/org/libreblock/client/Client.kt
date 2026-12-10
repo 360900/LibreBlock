@@ -129,9 +129,11 @@ class Client(
                 context.models.updateEnvironment()
                 val gui = context.renderer[GUIRenderer]
                 try {
-                    gui?.unload()
-                    gui?.reloadAtlas()
-                    gui?.gui?.open(TitleScreen)
+                    if (state == ClientStates.TITLE) {
+                        gui?.unload()
+                        gui?.reloadAtlas()
+                        gui?.gui?.open(TitleScreen)
+                    }
                 } finally {
                     previous.assets.unload()
                 }

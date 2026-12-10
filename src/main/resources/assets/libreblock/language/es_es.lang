@@ -96,7 +96,7 @@ libreblock:session.login_kick.description=Te han expulsado mientras iniciabas se
 
 libreblock:error.title=%1$s - LibreBlock
 libreblock:error.header=¡Ha ocurrido un error!
-libreblock:error.description=Ha ocurrido un error en LibreBlock. Puedes continuar como antes, pero el comportamiento puede ser inesperado. Si el error continua, sientete libre de abrir un ticket aquí: https://gitlab.bixilon.de/bixilon/minosoft/-/issues/
+libreblock:error.description=Ha ocurrido un error en LibreBlock. Puedes continuar como antes, pero el comportamiento puede ser inesperado. Si el error continua, sientete libre de abrir un ticket aquí: https://github.com/360900/LibreBlock/issues
 libreblock:error.fatal_crash=Cierre inesperado
 
 

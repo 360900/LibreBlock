@@ -23,9 +23,8 @@ import de.bixilon.kutil.shutdown.AbstractShutdownReason
 import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.time.TimeUtil.format1
 import de.bixilon.kutil.unsafe.UnsafeUtil
-import org.libreblock.gui.eros.ErosOptions
+import org.libreblock.gui.eros.Eros
 import org.libreblock.gui.eros.controller.JavaFXWindowController
-import org.libreblock.gui.eros.util.JavaFXInitializer
 import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -107,9 +106,11 @@ class ErosCrashReport : JavaFXWindowController() {
                 }
                 Rendering.current?.window?.destroy()
             }
-            catchAll {
-                for (window in Window.getWindows().toSynchronizedSet()) {
-                    JavaFXUtil.runLater { window.hide() }
+            if (!Eros.disabled) {
+                catchAll {
+                    for (window in Window.getWindows().toSynchronizedSet()) {
+                        JavaFXUtil.runLater { window.hide() }
+                    }
                 }
             }
 
@@ -133,13 +134,13 @@ class ErosCrashReport : JavaFXWindowController() {
                 crashReportPath = null
             }
 
-            if (ErosOptions.disabled) {
+            if (Eros.disabled) {
                 this?.printStackTrace()
                 ShutdownManager.shutdown(this?.message, AbstractShutdownReason.CRASH)
                 return
             }
 
-            if (!JavaFXInitializer.ensureStarted()) {
+            if (!Eros.ensureStarted()) {
                 Log.log(LogMessageType.JAVAFX, LogLevels.FATAL) { "JavaFX Toolkit still not initialized, can't wait longer. Exit!" }
                 ShutdownManager.shutdown(reason = AbstractShutdownReason.CRASH)
                 return

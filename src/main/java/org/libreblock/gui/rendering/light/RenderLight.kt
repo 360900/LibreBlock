@@ -14,22 +14,16 @@
 package org.libreblock.gui.rendering.light
 
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import org.libreblock.config.DebugOptions
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.RenderingStates
-import org.libreblock.gui.rendering.light.debug.LightmapDebugWindow
 import org.libreblock.util.KUtil.format
-import org.libreblock.util.delegate.JavaFXDelegate.observeFX
 
 class RenderLight(val context: RenderContext) {
     private val session get() = context.requireSession()
     val map = Lightmap(this)
-    private val debugWindow = if (DebugOptions.LIGHTMAP_DEBUG_WINDOW) LightmapDebugWindow(map) else null
 
     fun init() {
         map.init()
@@ -55,15 +49,6 @@ class RenderLight(val context: RenderContext) {
             context.environment.profiles.rendering.light.fullbright = it
             session.util.sendDebugMessage("Fullbright: ${it.format()}")
         }
-        if (DebugOptions.LIGHTMAP_DEBUG_WINDOW) {
-            context::state.observeFX(this) {
-                if (it == RenderingStates.RUNNING) {
-                    JavaFXUtil.runLater { debugWindow?.show() }
-                } else if (it == RenderingStates.QUITTING) {
-                    debugWindow?.close()
-                }
-            }
-        }
     }
 
     fun updateAsync() {
@@ -72,7 +57,6 @@ class RenderLight(val context: RenderContext) {
 
     fun update() {
         map.update()
-        debugWindow?.update()
     }
 
     fun unload() {

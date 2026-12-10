@@ -45,7 +45,6 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.TextFormattable
 import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.gui.eros.util.JavaFXInitializer
 import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -56,7 +55,6 @@ import org.libreblock.recipes.RecipeFactories
 import org.libreblock.util.account.microsoft.MicrosoftOAuthUtils
 import org.libreblock.util.url.ResourceURLHandler
 import io.netty.channel.SimpleChannelInboundHandler
-import javafx.application.Platform
 import java.security.SecureRandom
 import java.util.*
 import javax.net.ssl.SSLContext
@@ -212,11 +210,6 @@ object KUtil {
         ShutdownManager += {
             for (session in PlaySession.ACTIVE_CONNECTIONS.toSynchronizedSet()) {
                 session.terminate()
-            }
-        }
-        ShutdownManager += {
-            if (JavaFXInitializer.initialized) {
-                Platform.exit()
             }
         }
     }

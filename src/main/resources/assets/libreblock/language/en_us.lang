@@ -176,7 +176,7 @@ libreblock:session.login_kick.description=You got kicked while logging in from %
 
 libreblock:error.title=%1$s - LibreBlock
 libreblock:error.header=An error occurred!
-libreblock:error.description=An error in LibreBlock occurred. You can continue like before, but the behavior might not be the expected one. If this error persists, feel free to open an issue here: https://gitlab.bixilon.de/bixilon/minosoft/-/issues/
+libreblock:error.description=An error in LibreBlock occurred. You can continue like before, but the behavior might not be the expected one. If this error persists, feel free to open an issue here: https://github.com/360900/LibreBlock/issues
 libreblock:error.fatal_crash=Fatal crash
 
 libreblock:general.dialog.profile.select.title=Select profiles

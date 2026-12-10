@@ -13,92 +13,48 @@
 
 package org.libreblock.gui.eros.util
 
-import afester.javafx.svg.SvgLoader
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
-import de.bixilon.kutil.exception.ExceptionUtil.catchAll
-import de.bixilon.kutil.reflection.ReflectionUtil.field
-import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
-import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.assets.IntegratedAssets
-import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.eros.controller.EmbeddedJavaFXController
 import org.libreblock.gui.eros.controller.JavaFXController
 import org.libreblock.gui.eros.controller.JavaFXWindowController
 import org.libreblock.gui.eros.util.text.JavaFXTextRenderer
-import org.libreblock.util.KUtil.toResourceLocation
-import org.libreblock.util.crash.freeze.FreezeDumpUtil
-import org.libreblock.util.delegate.JavaFXDelegate.observeFX
 import org.libreblock.util.system.SystemUtil
 import javafx.application.HostServices
 import javafx.application.Platform
-import javafx.beans.property.BooleanPropertyBase
 import javafx.css.StyleableProperty
 import javafx.fxml.FXMLLoader
-import javafx.scene.*
-import javafx.scene.control.*
+import javafx.scene.AccessibleRole
+import javafx.scene.Cursor
+import javafx.scene.Node
+import javafx.scene.Parent
+import javafx.scene.Scene
+import javafx.scene.control.Labeled
 import javafx.scene.image.Image
-import javafx.scene.input.KeyCode
-import javafx.scene.input.KeyEvent
-import javafx.scene.layout.Pane
 import javafx.scene.text.Text
 import javafx.scene.text.TextFlow
 import javafx.stage.Modality
 import javafx.stage.Stage
-import javafx.stage.Window
 import java.io.File
 
 object JavaFXUtil {
     private const val DEFAULT_STYLE = "resource:libreblock:eros/style.css"
-    private val SHOWING_FIELD = Window::class.java.getFieldOrNull("showing")!!
-    private val MARK_INVALID_METHOD = BooleanPropertyBase::class.java.getDeclaredMethod("markInvalid").apply { setUnsafeAccessible() }
-    private val stages = StageList()
     lateinit var JAVA_FX_THREAD: Thread
-    lateinit var LIBREBLOCK_LOGO: Image
     lateinit var LIBREBLOCK_ICONS: List<Image>
     lateinit var HOST_SERVICES: HostServices
-    val BIXILON_LOGO: Group? by lazy { catchAll { SvgLoader().loadSvg(IntegratedAssets.DEFAULT[libreblock("textures/icons/bixilon_logo.svg")]) } }
-    private var watchingTheme = false
 
-    val THEME_ASSETS_MANAGER = IntegratedAssets.DEFAULT
-
-    private fun startThemeWatcher() {
-        if (watchingTheme) {
-            return
-        }
-
-        ErosProfileManager.selected.theme::theme.observeFX(this) {
-            stages.cleanup()
-            for (stage in stages.iterator()) {
-                stage ?: break
-                stage.scene.stylesheets.clear()
-                stage.scene.stylesheets.add(DEFAULT_STYLE)
-                stage.scene.stylesheets.add(getThemeURL(it))
-            }
-        }
-        watchingTheme = true
-    }
-
-    private fun <T : JavaFXController> loadController(title: Any, fxmlLoader: FXMLLoader, parent: Parent, modality: Modality = Modality.WINDOW_MODAL): T {
+    private fun <T : JavaFXController> loadController(title: Any, fxmlLoader: FXMLLoader, parent: Parent, modality: Modality): T {
         val stage = Stage()
         stage.initModality(modality)
         stage.title = IntegratedLanguage.LANGUAGE.translate(title).message
         stage.scene = Scene(parent)
         stage.icons.setAll(LIBREBLOCK_ICONS)
-
         stage.scene.stylesheets.add(DEFAULT_STYLE)
-        val theme = ErosProfileManager.selected.theme.theme
-        stage.scene.stylesheets.add(getThemeURL(theme))
-
-        stages.cleanup()
-        stages.add(stage)
 
         val controller: T = fxmlLoader.getController()
-
         if (controller is JavaFXWindowController) {
             controller.stage = stage
         }
@@ -107,42 +63,16 @@ object JavaFXUtil {
         return controller
     }
 
-    fun <T : JavaFXController> openModal(title: Any, layout: ResourceLocation, controller: T? = null, modality: Modality = Modality.WINDOW_MODAL): T {
-        startThemeWatcher()
-        val fxmlLoader = createLoader()
-        controller?.let { fxmlLoader.setController(it) }
-        val parent: Parent = fxmlLoader.load(IntegratedAssets.DEFAULT[layout])
-        parent.registerFreezeDumpKey()
-        return loadController(title, fxmlLoader, parent, modality)
-    }
-
     fun <T : JavaFXController> openModalAsync(title: Any, layout: ResourceLocation, controller: T? = null, modality: Modality = Modality.WINDOW_MODAL, callback: ((T) -> Unit)? = null) {
         DefaultThreadPool += add@{
-            startThemeWatcher()
             val fxmlLoader = createLoader()
             controller?.let { fxmlLoader.setController(it) }
             val parent: Parent = fxmlLoader.load(IntegratedAssets.DEFAULT[layout])
-            parent.registerFreezeDumpKey()
-
             if (callback == null) {
                 return@add
             }
-
             runLater { callback(loadController(title, fxmlLoader, parent, modality)) }
         }
-    }
-
-    fun <T : EmbeddedJavaFXController<out Pane>> loadEmbeddedController(layout: ResourceLocation, controller: T? = null): T {
-        val fxmlLoader = createLoader()
-        controller?.let { fxmlLoader.setController(it) }
-        val pane = fxmlLoader.load<Pane>(IntegratedAssets.DEFAULT[layout])
-
-        val controller = fxmlLoader.getController<T>()
-
-        controller::root.field[controller] = pane
-        controller.postInit()
-
-        return controller
     }
 
     var TextFlow.text: Any?
@@ -151,31 +81,7 @@ object JavaFXUtil {
             this.children.setAll(JavaFXTextRenderer.render(IntegratedLanguage.LANGUAGE.translate(value)))
         }
 
-    var TextField.placeholder: Any?
-        get() = this.promptText
-        set(value) {
-            this.promptText = IntegratedLanguage.LANGUAGE.translate(value).message
-        }
-
     var Labeled.ctext: Any?
-        get() = this.text
-        set(value) {
-            this.text = IntegratedLanguage.LANGUAGE.translate(value).message
-        }
-
-    var Tooltip.ctext: Any?
-        get() = this.text
-        set(value) {
-            this.text = IntegratedLanguage.LANGUAGE.translate(value).message
-        }
-
-    var TableColumnBase<*, *>.ctext: Any?
-        get() = this.text
-        set(value) {
-            this.text = IntegratedLanguage.LANGUAGE.translate(value).message
-        }
-
-    var Text.ctext: Any?
         get() = this.text
         set(value) {
             this.text = IntegratedLanguage.LANGUAGE.translate(value).message
@@ -217,30 +123,6 @@ object JavaFXUtil {
         isAlwaysOnTop = false
     }
 
-    private fun getThemeURL(name: String): String {
-        val path = "libreblock:eros/themes/$name.css"
-        if (path.toResourceLocation() !in THEME_ASSETS_MANAGER) {
-            throw Exception("Can not load theme: $name")
-        }
-
-        return "resource:$path"
-    }
-
-
-    private fun Node.registerFreezeDumpKey() {
-        addEventFilter(KeyEvent.KEY_PRESSED) {
-            if (!it.isAltDown || it.code != KeyCode.F6) return@addEventFilter
-            FreezeDumpUtil.catchAsync { freeze ->
-                runLater {
-                    val alert = Alert(Alert.AlertType.WARNING)
-                    alert.headerText = "Freeze dump created"
-                    alert.contentText = "A freeze dump was created and stored at ${freeze.path}"
-                    alert.show()
-                }
-            }
-        }
-    }
-
     fun createLoader(): FXMLLoader {
         val loader = FXMLLoader()
 
@@ -249,10 +131,5 @@ object JavaFXUtil {
         }
 
         return loader
-    }
-
-    fun Window.forceInit() {
-        val showing = SHOWING_FIELD.get(this)
-        MARK_INVALID_METHOD.invoke(showing)
     }
 }

@@ -50,7 +50,7 @@ object ChunkMeshDetails {
     const val BIOME_SAMPLING = 18
 
 
-    // TODO: border blocks, texture animations, ... See https://gitlab.bixilon.de/bixilon/minosoft/-/issues/128
+    // TODO: border blocks, texture animations, ... See https://github.com/360900/LibreBlock/issues/128
 
 
     private const val SIDE_MIN = 2

@@ -14,9 +14,7 @@
 package org.libreblock.gui.eros.controller
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
-import org.libreblock.gui.eros.modding.events.ErosControllerTerminateEvent
 import org.libreblock.gui.eros.util.JavaFXUtil
-import org.libreblock.modding.event.master.GlobalEventMaster
 import javafx.event.ActionEvent
 import javafx.fxml.Initializable
 import javafx.scene.control.Labeled
@@ -39,8 +37,4 @@ abstract class JavaFXController : Initializable {
     open fun init() = Unit
 
     open fun postInit() = Unit
-
-    open fun terminate() {
-        GlobalEventMaster.fire(ErosControllerTerminateEvent(this))
-    }
 }

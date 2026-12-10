@@ -351,7 +351,7 @@ testing {
 
 fun DependencyHandler.javafx(name: String) {
     if (javafxNatives == "") {
-        logger.error("JavaFX does not have natives for windows. You must use a JRE that bundles these or disable eros.")
+        logger.error("JavaFX does not have natives for windows. You must use a JRE that bundles these or run with --headless.")
         compileOnly("org.openjfx:javafx-$name:$javafxVersion:win") {
             version { strictly(javafxVersion) }
         }

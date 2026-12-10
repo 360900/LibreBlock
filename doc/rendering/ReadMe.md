@@ -14,7 +14,7 @@ The whole render system is like a separate module. There are almost no reference
 
 ## Loading
 
-The whole render system gets loaded, as soon as you tell eros to connect to a server. Everything gets downloaded then and the render subsystem loads.
+The whole render system gets loaded, as soon as you connect to a server from the in-game title screen. Everything gets downloaded then and the render subsystem loads.
 
 ## Textures
 

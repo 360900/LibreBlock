@@ -42,6 +42,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.versions.Versions
+import java.net.ConnectException
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
@@ -272,6 +273,28 @@ class ConnectFlowTest {
             val disconnected = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(disconnected)
             assertEquals(disconnected!!.reasonText.message, "An unexpected error occurred")
+            assertEquals(disconnected.titleText.message, "Failed to connect to the server")
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `a refused connection shows the disconnect screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+
+            client.connect({ throw ConnectException("Connection refused") })
+            assertEquals(client.state, ClientStates.DISCONNECTED)
+            awaitFrames(context, 2)
+            val disconnected = screen<DisconnectedScreen>(guiRenderer)
+            assertNotNull(disconnected)
+            assertEquals(disconnected!!.reasonText.message, "Connection refused")
             assertEquals(disconnected.titleText.message, "Failed to connect to the server")
         } finally {
             client.stop()

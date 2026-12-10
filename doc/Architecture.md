@@ -2,12 +2,12 @@
 
 ## Modules
 
-Basically LibreBlock consists of 3 models:
+Basically LibreBlock consists of 2 modules:
 
 - Core
-- Eros
 - Rendering
 
+JavaFX is not part of either module. It is started lazily only for crash and error dialogs.
 To only start the core, you can start the jar with the `--headless` parameter.
 
 ### Core
@@ -15,15 +15,10 @@ To only start the core, you can start the jar with the `--headless` parameter.
 The core should not depend on other modules (currently not true, but reduced to a minimum). It contains all the network code,
 account management, entity logic, physics and a lot more.
 
-### Eros
-
-Eros is the main gui, you can refer to it as launcher or server list. It is mostly using the [mvc design pattern](https://en.wikipedia.org/wiki/Model%E2%80%93view%E2%80%93controller).
-The model is not part of the package, mostly util classes or code from the core.
-
 ### Rendering
 
-Rendering does not depend on Eros, it only depends on the core. It is written pretty much abstract and even/watcher driven.
-This module contains most of the part. It does everything rendering (aka. what you actually see from the game).
+Rendering does not depend on the core's JavaFX dialogs, it only depends on the core. It is written pretty much abstract and even/watcher driven.
+This module contains most of the part. It does everything rendering (aka. what you actually see from the game), including the in-game title screen.
 
 It is also pretty dynamic, you could say that it also exists ot of modules. It also handles a lot of the logic.
 You can find more about it [here](/doc/rendering/ReadMe.md).

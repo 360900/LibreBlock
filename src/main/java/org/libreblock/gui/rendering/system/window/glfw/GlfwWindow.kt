@@ -182,7 +182,7 @@ class GlfwWindow(
         }
         glfwWindowHint(GLFW_VISIBLE, false.glfw)
         if (PlatformInfo.OS != OSTypes.MAC) {
-            // Somehow apple does not like the value 0. Setting it to GLFW_DONT_CARE does not help. See https://github.com/Bixilon/Minosoft/issues/40
+            // Somehow apple does not like the value 0. Setting it to GLFW_DONT_CARE does not help. See https://github.com/360900/LibreBlock/issues/40
             glfwWindowHint(GLFW_ALPHA_BITS, 0)
             glfwWindowHint(GLFW_DEPTH_BITS, 0)
             glfwWindowHint(GLFW_STENCIL_BITS, 0)

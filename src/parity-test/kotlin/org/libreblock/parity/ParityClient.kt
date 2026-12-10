@@ -25,7 +25,7 @@ import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.world.World
-import org.libreblock.gui.eros.ErosOptions
+import org.libreblock.gui.eros.Eros
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.main.BootTasks
 import org.libreblock.main.LibreBlockBoot
@@ -44,7 +44,7 @@ import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogOptions
 
-/** Headless LibreBlock session (no eros, no rendering) connected to [server] with an offline account. */
+/** Headless LibreBlock session (no JavaFX dialogs, no rendering) connected to [server] with an offline account. */
 class ParityClient(server: VanillaServer, val version: Version = version(server.version.name), name: String = "Parity") : AutoCloseable {
     val session = PlaySession(
         connection = NetworkConnection(ServerAddress(server.host, server.port), false),
@@ -82,7 +82,7 @@ class ParityClient(server: VanillaServer, val version: Version = version(server.
             RunConfiguration.home = ParityUtil.CACHE / "client"
             ProfileOptions.path = home.resolve("config")
             ProfileOptions.hotReloading = false
-            ErosOptions.disabled = true
+            Eros.disabled = true
             RenderingOptions.disabled = true
             ModOptions.disabled = true
             MemoryOptions.native = false

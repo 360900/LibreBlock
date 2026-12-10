@@ -18,9 +18,6 @@ import org.libreblock.config.profile.profiles.eros.ErosProfile
 
 class ThemeC(profile: ErosProfile) {
 
-    /**
-     * Name of the theme css file
-     * Located in libreblock:eros/themes/<name>.css
-     */
+    // Unused: JavaFX themes were removed with the launcher, kept for profile compatibility.
     var theme by StringDelegate(profile, "default")
 }
