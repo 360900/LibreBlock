@@ -1,0 +1,9 @@
+{
+  "gui": {
+    "scaling": {
+      "height": 5,
+      "type": "tile",
+      "width": 12
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "animation": {
+    "frametime": 30,
+    "interpolate": true
+  },
+  "texture": {
+    "mipmap_strategy": "cutout"
+  }
+}
