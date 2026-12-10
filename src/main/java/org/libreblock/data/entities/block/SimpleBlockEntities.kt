@@ -29,6 +29,9 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.pot.DecoratedPotBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
@@ -96,6 +99,8 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
         lootTableSeed = nbt.long("LootTableSeed", 0)
         item = if (table != null) null else itemStack(session, nbt["item"])
     }
+
+    override fun createRenderer(context: RenderContext): BlockEntityRenderer = DecoratedPotBlockEntityRenderer(this, context)
 
     fun side(key: String): String? = sherds[key]
 

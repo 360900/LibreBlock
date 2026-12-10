@@ -1,0 +1,160 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.entities.model
+
+import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.models.loader.ModelLoader
+
+object BlockEntityModelRegistry {
+    val BANNER_PATTERNS = listOf(
+        "base", "square_bottom_left", "square_bottom_right", "square_top_left", "square_top_right",
+        "stripe_bottom", "stripe_top", "stripe_left", "stripe_right", "stripe_center", "stripe_middle",
+        "stripe_downright", "stripe_downleft", "small_stripes", "cross", "straight_cross",
+        "triangle_bottom", "triangle_top", "triangles_bottom", "triangles_top", "diagonal_left",
+        "diagonal_up_right", "diagonal_up_left", "diagonal_right", "circle", "rhombus",
+        "half_vertical", "half_horizontal", "half_vertical_right", "half_horizontal_bottom",
+        "border", "curly_border", "gradient", "gradient_up", "bricks", "globe", "creeper", "skull",
+        "flower", "mojang", "piglin", "flow", "guster",
+    )
+
+    val POT_PATTERNS = listOf(
+        "angler", "archer", "arms_up", "blade", "brewer", "burn", "danger", "explorer", "flow", "friend",
+        "guster", "heart", "heartbreak", "howl", "miner", "mourner", "plenty", "prize", "scrape", "sheaf",
+        "shelter", "skull", "snort",
+    )
+
+    val SKULL_KINDS = listOf("skeleton", "wither_skeleton", "zombie", "creeper", "dragon", "piglin")
+
+    private val GOLEM_OXIDATIONS = listOf("unaffected", "exposed", "weathered", "oxidized")
+    private val GOLEM_POSES = listOf("standing", "running", "sitting", "star")
+
+    fun chest(material: BlockEntityRenderLogic.ChestMaterial, type: ChestTypes): ResourceLocation =
+        libreblock("block/entities/chest/${material.name.lowercase()}/${type.name.lowercase()}")
+
+    fun shulker(color: DyeColors?): ResourceLocation =
+        libreblock("block/entities/shulker/${color?.name?.lowercase() ?: "base"}")
+
+    fun bannerBody(wall: Boolean) = libreblock("block/entities/banner/body_${if (wall) "wall" else "ground"}")
+
+    fun bannerFlag(wall: Boolean, pattern: String) = libreblock("block/entities/banner/flag_${if (wall) "wall" else "ground"}/$pattern")
+    fun bannerFlagBase(wall: Boolean) = libreblock("block/entities/banner/flag_base_${if (wall) "wall" else "ground"}")
+
+    fun bell() = libreblock("block/entities/bell")
+    fun potBase() = libreblock("block/entities/pot/base")
+    fun potSide(pattern: String?, side: String) = libreblock("block/entities/pot/side/${pattern ?: "blank"}/$side")
+    fun book() = libreblock("block/entities/book")
+    fun conduitShell() = libreblock("block/entities/conduit/shell")
+    fun conduitCage() = libreblock("block/entities/conduit/cage")
+    fun conduitWind(vertical: Boolean = false) = libreblock("block/entities/conduit/wind${if (vertical) "_vertical" else ""}")
+    fun conduitEye(open: Boolean) = libreblock("block/entities/conduit/eye_${if (open) "open" else "closed"}")
+    fun skull(kind: String) = libreblock("block/entities/skull/$kind")
+    fun playerHead(index: Int) = libreblock("block/entities/skull/player/$index")
+    fun shield() = libreblock("block/entities/shield")
+    fun golem(pose: String, oxidation: String) = libreblock("block/entities/copper_golem/${oxidation}/${pose}")
+
+    fun poseDefinition(pose: String, oxidation: String) =
+        org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels.copperGolem(pose, BlockEntityRenderLogic.golemTexture(oxidation))
+
+    fun register(loader: ModelLoader) {
+        val skeletal = loader.skeletal
+
+        for (material in BlockEntityRenderLogic.ChestMaterial.entries) {
+            for (type in ChestTypes.entries) {
+                if (material == BlockEntityRenderLogic.ChestMaterial.ENDER && type != ChestTypes.SINGLE) continue
+                val sprite = BlockEntityRenderLogic.chestSprite(material, type)
+                skeletal.register(chest(material, type), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityRenderLogic.chestModel(type), sprite)))
+            }
+        }
+
+        skeletal.register(shulker(null), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.SHULKER, "entity/shulker/shulker")))
+        for (color in DyeColors) {
+            skeletal.register(shulker(color), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.SHULKER, "entity/shulker/shulker_${color.name.lowercase()}")))
+        }
+
+        skeletal.register(bannerBody(false), SkeletalModelBuilder.build(BlockEntityModels.BANNER_STANDING))
+        skeletal.register(bannerBody(true), SkeletalModelBuilder.build(BlockEntityModels.BANNER_WALL))
+        skeletal.register(bannerFlagBase(false), SkeletalModelBuilder.build(BlockEntityModels.BANNER_FLAG_STANDING))
+        skeletal.register(bannerFlagBase(true), SkeletalModelBuilder.build(BlockEntityModels.BANNER_FLAG_WALL))
+        for (pattern in BANNER_PATTERNS) {
+            skeletal.register(bannerFlag(false, pattern), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, "entity/banner/$pattern")))
+            skeletal.register(bannerFlag(true, pattern), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, "entity/banner/$pattern")))
+        }
+
+        skeletal.register(bell(), SkeletalModelBuilder.build(BlockEntityModels.BELL))
+        skeletal.register(potBase(), SkeletalModelBuilder.build(BlockEntityModels.POT_BASE))
+        for (pattern in POT_PATTERNS) {
+            for (side in listOf("front", "back", "left", "right")) {
+                val model = when (side) {
+                    "front" -> BlockEntityModels.POT_FRONT
+                    "back" -> BlockEntityModels.POT_BACK
+                    "left" -> BlockEntityModels.POT_LEFT
+                    else -> BlockEntityModels.POT_RIGHT
+                }
+                skeletal.register(potSide(pattern, side), SkeletalModelBuilder.build(BlockEntityModels.retexture(model, "entity/decorated_pot/${pattern}_pottery_pattern")))
+            }
+        }
+        for (side in listOf("front", "back", "left", "right")) {
+            val model = when (side) {
+                "front" -> BlockEntityModels.POT_FRONT
+                "back" -> BlockEntityModels.POT_BACK
+                "left" -> BlockEntityModels.POT_LEFT
+                else -> BlockEntityModels.POT_RIGHT
+            }
+            skeletal.register(potSide(null, side), SkeletalModelBuilder.build(model))
+        }
+
+        skeletal.register(book(), SkeletalModelBuilder.build(BlockEntityModels.BOOK))
+        skeletal.register(conduitShell(), SkeletalModelBuilder.build(BlockEntityModels.CONDUIT_SHELL))
+        skeletal.register(conduitCage(), SkeletalModelBuilder.build(BlockEntityModels.CONDUIT_CAGE))
+        skeletal.register(conduitWind(false), SkeletalModelBuilder.build(BlockEntityModels.CONDUIT_WIND))
+        skeletal.register(conduitWind(true), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.CONDUIT_WIND, "entity/conduit/wind_vertical")))
+        skeletal.register(conduitEye(true), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.CONDUIT_EYE, "entity/conduit/open_eye")))
+        skeletal.register(conduitEye(false), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.CONDUIT_EYE, "entity/conduit/closed_eye")))
+
+        val skullTextures = mapOf(
+            "skeleton" to "entity/skeleton/skeleton",
+            "wither_skeleton" to "entity/skeleton/wither_skeleton",
+            "creeper" to "entity/creeper/creeper",
+        )
+        for (kind in SKULL_KINDS) {
+            val model = when (kind) {
+                "dragon" -> BlockEntityModels.DRAGON_HEAD
+                "piglin" -> BlockEntityModels.PIGLIN_HEAD
+                "zombie" -> BlockEntityModels.retexture(BlockEntityModels.HUMANOID_HEAD, "entity/zombie/zombie")
+                else -> BlockEntityModels.retexture(BlockEntityModels.SKULL, skullTextures[kind]!!)
+            }
+            skeletal.register(skull(kind), SkeletalModelBuilder.build(model))
+        }
+        for (index in 0 until 18) {
+            val name = if (index < 9) "slim" else "wide"
+            val skin = arrayOf("alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri")[index % 9]
+            skeletal.register(playerHead(index), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.HUMANOID_HEAD, "entity/player/$name/$skin")))
+        }
+
+        skeletal.register(shield(), SkeletalModelBuilder.build(BlockEntityModels.SHIELD))
+        for (pattern in BANNER_PATTERNS) {
+            skeletal.register(libreblock("block/entities/shield/pattern/$pattern"), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.SHIELD, "entity/shield/$pattern")))
+        }
+
+        for (oxidation in GOLEM_OXIDATIONS) {
+            val texture = BlockEntityRenderLogic.golemTexture(oxidation)
+            for (pose in GOLEM_POSES) {
+                skeletal.register(golem(pose, oxidation), SkeletalModelBuilder.build(BlockEntityModels.copperGolem(pose, texture)))
+            }
+        }
+    }
+}

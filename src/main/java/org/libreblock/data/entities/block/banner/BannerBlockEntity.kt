@@ -26,6 +26,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.banner.BannerBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
@@ -51,6 +54,8 @@ class BannerBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
             patterns += Layer(pattern, color)
         }
     }
+
+    override fun createRenderer(context: RenderContext): BlockEntityRenderer = BannerBlockEntityRenderer(this, context)
 
     fun sway(gameTime: Long, partial: Float): Float {
         val phi = ((7 * position.x + 9 * position.y + 13 * position.z + gameTime).mod(100) + partial) / 100.0f

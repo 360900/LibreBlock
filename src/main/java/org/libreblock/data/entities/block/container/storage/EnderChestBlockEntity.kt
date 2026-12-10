@@ -20,11 +20,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.SingleChestRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class EnderChestBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state, 0) {
-    private var renderer: SingleChestRenderer? = null
+    private var renderer: ChestBlockEntityRenderer? = null
 
     override fun read(nbt: de.bixilon.kutil.json.JsonObject) = Unit
 
@@ -34,24 +34,7 @@ class EnderChestBlockEntity(session: PlaySession, position: BlockPosition, state
     }
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer? {
-        val model = context.models.skeletal[SingleChestRenderer.EnderChest.NAME] ?: return null
-        this.renderer = SingleChestRenderer(this, context, state, position, model)
-
-        if (viewing > 0) {
-            renderer?.open()
-        }
-
-        return renderer
-    }
-
-    override fun onOpen() {
-        super.onOpen()
-        renderer?.open()
-    }
-
-    override fun onClose() {
-        super.onClose()
-        renderer?.close()
+        return ChestBlockEntityRenderer(this, context).also { this.renderer = it }
     }
 
     companion object : BlockEntityFactory<EnderChestBlockEntity> {

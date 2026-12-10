@@ -24,6 +24,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.PI
 import kotlin.math.cos
@@ -62,6 +65,8 @@ class SkullBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
         val b = angle(partial) * 1.2f
         return -((cos(b.toDouble()) + 2.5).toFloat() * 0.2f)
     }
+
+    override fun createRenderer(context: RenderContext): BlockEntityRenderer = SkullBlockEntityRenderer(this, context)
 
     fun animation(partial: Float): Animation? = when {
         dragon -> Animation(dragonJaw(partial), 0.0f, 0.0f)

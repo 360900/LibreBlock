@@ -1,0 +1,91 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.entities.renderer.pot
+
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.block.DecoratedPotBlockEntity
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+
+class DecoratedPotBlockEntityRenderer(
+    override val entity: DecoratedPotBlockEntity,
+    private val context: RenderContext,
+) : BlockEntityRenderer {
+    private val base = pass(BlockEntityModelRegistry.potBase(), BlockEntityModels.POT_BASE)
+    private val sides = SIDES.map { side ->
+        val pattern = entity.side(side)?.substringBeforeLast("_pottery_pattern")
+        val name = BlockEntityModelRegistry.potSide(pattern, side)
+        pass(name, sideDefinition(side))
+    }
+    private var light = LightLevel.MAX
+
+    override fun update(light: LightLevel) {
+        this.light = light
+    }
+
+    override fun load() = Unit
+    override fun unload() = Unit
+    override fun drop() = Unit
+
+    override fun draw() {
+        val camera = context.camera.offset.offset
+        val matrix = MMat4f()
+        matrix.translateAssign(Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z) + Vec3f(0.5f, 0.5f, 0.5f))
+        matrix.rotateYAssign(Math.toRadians(BlockEntityRenderLogic.potFacingAngle(entity.state.getFacing()).toDouble()).toFloat())
+        val wobble = entity.wobbleTransform(entity.session.world.time.age, 0.0f)
+        if (wobble != null) {
+            matrix.translateAssign(0.0f, -0.5f, 0.0f)
+            matrix.rotateRadAssign(Vec3f(wobble.x, wobble.y, wobble.z))
+            matrix.translateAssign(0.0f, 0.5f, 0.0f)
+        }
+
+        draw(base, matrix)
+        for (side in sides) draw(side, matrix)
+    }
+
+    private fun draw(pass: Pass, matrix: MMat4f) {
+        pass.instance.matrix.set(matrix.unsafe)
+        pass.instance.updateModel(pass.definition)
+        pass.instance.draw(light, ChatColors.WHITE.rgb())
+    }
+
+    private fun pass(name: ResourceLocation, definition: BlockEntityModel): Pass {
+        val baked = context.models.skeletal[name] ?: throw IllegalStateException("Missing pot model $name")
+        return Pass(baked.createInstance(context), definition)
+    }
+
+    private data class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel)
+
+    private companion object {
+        val SIDES = listOf("back", "left", "right", "front")
+        fun sideDefinition(side: String) = when (side) {
+            "back" -> BlockEntityModels.POT_BACK
+            "left" -> BlockEntityModels.POT_LEFT
+            "right" -> BlockEntityModels.POT_RIGHT
+            else -> BlockEntityModels.POT_FRONT
+        }
+    }
+}

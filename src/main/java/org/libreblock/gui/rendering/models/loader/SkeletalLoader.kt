@@ -31,6 +31,7 @@ import org.libreblock.util.logging.LogMessageType
 class SkeletalLoader(private val loader: ModelLoader) {
     private val registered: SynchronizedMap<ResourceLocation, RegisteredModel> = synchronizedMapOf()
     private val baked: MutableMap<ResourceLocation, BakedSkeletalModel> = HashMap()
+    private val custom: MutableMap<ResourceLocation, SkeletalModel> = HashMap()
     private var loaded = false
 
     fun load(latch: AbstractLatch?) {
@@ -40,7 +41,8 @@ class SkeletalLoader(private val loader: ModelLoader) {
         for ((_, registered) in this.registered) {
             var template = templates[registered.template]
             if (template == null) {
-                template = loader.context.environment.assets.getOrNull(registered.template)?.readJson()
+                template = custom[registered.template]
+                    ?: loader.context.environment.assets.getOrNull(registered.template)?.readJson()
                 if (template == null) {
                     Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find skeletal model ${registered.template}" }
                     continue
@@ -78,6 +80,13 @@ class SkeletalLoader(private val loader: ModelLoader) {
     fun register(name: ResourceLocation, template: ResourceLocation = name, override: SkeletalTextureMap = emptyMap(), mesh: SkeletalMeshBuilder = SkeletalMesh) {
         if (loaded) throw IllegalStateException("Already loaded!")
         val previous = this.registered.put(name, RegisteredModel(template, override, mesh))
+        if (previous != null) throw IllegalArgumentException("A model with the name $name was already registered!")
+    }
+
+    fun register(name: ResourceLocation, model: SkeletalModel) {
+        if (loaded) throw IllegalStateException("Already loaded!")
+        custom[name] = model
+        val previous = this.registered.put(name, RegisteredModel(name, emptyMap(), SkeletalMesh))
         if (previous != null) throw IllegalArgumentException("A model with the name $name was already registered!")
     }
 

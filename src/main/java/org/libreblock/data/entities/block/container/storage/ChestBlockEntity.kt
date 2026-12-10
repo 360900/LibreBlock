@@ -14,48 +14,19 @@
 package org.libreblock.data.entities.block.container.storage
 
 import org.libreblock.data.entities.block.BlockEntityFactory
-import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestRenderer
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.DoubleChestRenderer
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.SingleChestRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class ChestBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state, 27) {
-    private var renderer: ChestRenderer? = null
-
+    private var renderer: ChestBlockEntityRenderer? = null
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer? {
-        val state = this.state
-
-        val type = state.getOrNull(BlockProperties.CHEST_TYPE)
-        this.renderer = when (type) {
-            null, ChestTypes.SINGLE -> SingleChestRenderer(this, context, state, position, context.models.skeletal[getSingleModel()] ?: return null)
-            ChestTypes.LEFT -> DoubleChestRenderer(this, context, state, position, context.models.skeletal[getDoubleModel()] ?: return null)
-            ChestTypes.RIGHT -> null // Optimized: Only the left one is rendered
-        }
-        if (viewing > 0) {
-            renderer?.open()
-        }
-        return this.renderer
-    }
-
-    protected open fun getSingleModel() = SingleChestRenderer.NormalChest.NAME
-    protected open fun getDoubleModel() = DoubleChestRenderer.NormalChest.NAME
-
-    override fun onOpen() {
-        super.onOpen()
-        renderer?.open()
-    }
-
-    override fun onClose() {
-        super.onClose()
-        renderer?.close()
+        return ChestBlockEntityRenderer(this, context).also { this.renderer = it }
     }
 
     companion object : BlockEntityFactory<ChestBlockEntity> {

@@ -18,33 +18,54 @@ import de.bixilon.kmath.vec.vec3.f.MVec3f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.BLOCK_SIZE
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalBakeContext
+import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3fUtil.rad
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3fUtil.rotateAssign
 
 data class SkeletalFace(
     val uv: FaceUV? = null,
     val texture: ResourceLocation? = null,
+    /** Model pixels, relative to the element origin; already inflated and mirrored. */
+    val customPositions: FloatArray? = null,
+    /** Normalized texture coordinates in vertex order. */
+    val customUvs: FloatArray? = null,
+    val customNormal: Vec3f? = null,
 ) {
 
 
     fun bake(context: SkeletalBakeContext, direction: Directions, element: SkeletalElement, transform: Int, path: String) {
+        val texture = context.textures[texture ?: context.texture ?: throw IllegalStateException("Element has no texture set!")] ?: throw IllegalStateException("Texture not found!")
+
+        val positions: FaceVertexData
+        val uvData: UnpackedUVArray
+
+        if (customPositions != null) {
+            positions = customPositions.copyOf()
+            for (index in 0 until positions.size step 3) {
+                positions[index] = positions[index] / BLOCK_SIZE + context.offset.x
+                positions[index + 1] = positions[index + 1] / BLOCK_SIZE + context.offset.y
+                positions[index + 2] = positions[index + 2] / BLOCK_SIZE + context.offset.z
+            }
+            uvData = UnpackedUVArray(customUvs!!.copyOf())
+            context.consumer.addQuad(positions, uvData, transform, customNormal ?: direction.vectorf, texture.texture, path)
+            return
+        }
+
         val from = context.offset + (element.from - context.inflate) / BLOCK_SIZE
         val to = context.offset + (element.to + context.inflate) / BLOCK_SIZE
-        val positions = CuboidUtil.positions(direction, from, to)
-
-        val texture = context.textures[texture ?: context.texture ?: throw IllegalStateException("Element has no texture set!")] ?: throw IllegalStateException("Texture not found!")
+        positions = CuboidUtil.positions(direction, from, to)
 
         val uv = this.uv ?: CuboidUtil.cubeUV(element.uv!!, element.from, element.to, direction)
 
-        val uvData = FaceUV(
+        uvData = FaceUV(
             texture.texture.transformUV(Vec2f(uv.start.x, uv.end.y) / texture.properties.resolution),
             texture.texture.transformUV(Vec2f(uv.end.x, uv.start.y) / texture.properties.resolution),
         ).toArray(direction, 0)
-
 
         val normal = MVec3f(direction.vectorf)
 

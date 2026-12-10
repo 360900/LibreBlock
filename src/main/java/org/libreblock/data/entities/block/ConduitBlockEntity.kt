@@ -22,6 +22,9 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.conduit.ConduitBlockEntityRenderer
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.enchant.NautilusParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
@@ -94,6 +97,8 @@ class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: B
             particle += NautilusParticle(session, end, MVec3d(x.toDouble(), y.toDouble(), z.toDouble()))
         }
     }
+
+    override fun createRenderer(context: RenderContext): BlockEntityRenderer = ConduitBlockEntityRenderer(this, context)
 
     fun drawnBob(partial: Float): Float {
         val u = SineTable.sin(((ticks + partial) * 0.1f).toDouble()) / 2.0f + 0.5f

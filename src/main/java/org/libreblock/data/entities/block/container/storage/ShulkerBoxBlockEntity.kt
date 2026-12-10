@@ -19,17 +19,16 @@ import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.entity.storage.ShulkerBoxBlock
-import org.libreblock.data.registries.blocks.types.properties.DyedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.shulker.ShulkerBoxRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.storage.shulker.ShulkerBoxBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state, 27) {
-    private var renderer: ShulkerBoxRenderer? = null
+    private var renderer: ShulkerBoxBlockEntityRenderer? = null
 
     enum class Status { CLOSED, OPENING, OPENED, CLOSING }
 
@@ -46,15 +45,7 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
     }
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer? {
-        val block = state.block
-        val name = when {
-            block is DyedBlock -> ShulkerBoxRenderer.NAME_COLOR[block.color.ordinal]
-            else -> ShulkerBoxRenderer.NAME
-        }
-        val model = context.models.skeletal[name] ?: return null
-        this.renderer = ShulkerBoxRenderer(this, context, state, position, model)
-
-        return this.renderer
+        return ShulkerBoxBlockEntityRenderer(this, context).also { this.renderer = it }
     }
 
     override fun onOpen() {

@@ -24,6 +24,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.bell.BellBlockEntityRenderer
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.spell.EntityEffectParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
@@ -131,6 +134,8 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             }
         }
     }
+
+    override fun createRenderer(context: RenderContext): BlockEntityRenderer = BellBlockEntityRenderer(this, context)
 
     fun swing(partial: Float): Float? {
         if (!shaking) return null

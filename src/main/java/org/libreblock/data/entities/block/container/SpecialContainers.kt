@@ -21,9 +21,13 @@ import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.block.BlockEntityNbt.intArray
 import org.libreblock.data.entities.block.BlockEntityNbt.itemStack
 import org.libreblock.data.entities.block.BlockEntityNbt.map
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.book.LecternBookRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class FurnaceBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : ContainerBlockEntity(session, position, state, 3) {
@@ -138,6 +142,11 @@ class ChiseledBookshelfBlockEntity(session: PlaySession, position: BlockPosition
 class LecternBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : ContainerBlockEntity(session, position, state, 1) {
     var book: ItemStack? = null
     var page = 0
+
+    override fun createRenderer(context: RenderContext): BlockEntityRenderer? {
+        if (state.getOrNull(BlockProperties.LECTERN_BOOK) != true) return null
+        return LecternBookRenderer(this, context)
+    }
 
     override fun read(nbt: JsonObject) {
         book = null

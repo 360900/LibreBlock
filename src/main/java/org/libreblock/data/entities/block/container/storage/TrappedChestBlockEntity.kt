@@ -17,14 +17,9 @@ import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.DoubleChestRenderer
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.SingleChestRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class TrappedChestBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : ChestBlockEntity(session, position, state) {
-
-    override fun getSingleModel() = SingleChestRenderer.TrappedChest.NAME
-    override fun getDoubleModel() = DoubleChestRenderer.TrappedChest.NAME
 
     companion object : BlockEntityFactory<TrappedChestBlockEntity> {
         override val identifier = minecraft("trapped_chest")

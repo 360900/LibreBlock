@@ -22,6 +22,9 @@ import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.golem.CopperGolemStatueRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class BeehiveBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
@@ -125,6 +128,8 @@ class EndPortalBlockEntity(session: PlaySession, position: BlockPosition, state:
 
 class CopperGolemStatueBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : DataBlockEntity(session, position, state) {
     override fun read(nbt: JsonObject) = Unit
+
+    override fun createRenderer(context: RenderContext): BlockEntityRenderer = CopperGolemStatueRenderer(this, context)
 
     companion object : BlockEntityFactory<CopperGolemStatueBlockEntity> {
         override val identifier = minecraft("copper_golem_statue")

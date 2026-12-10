@@ -61,6 +61,15 @@ class SkeletalInstance(
         draw(shader)
     }
 
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false) {
+        context.system.reset(faceCulling = false, blending = blending)
+        val shader = context.skeletal.lightmapShader
+        shader.use()
+        shader.light = light.raw.toInt()
+        shader.tint = tint
+        draw(shader)
+    }
+
     fun draw(tint: RGBColor) {
         context.system.reset(faceCulling = false)
         val shader = context.skeletal.shader
@@ -80,6 +89,13 @@ class SkeletalInstance(
     fun update(time: ValueTimeMark = now()) {
         transform.reset()
         animation.draw(time)
+        transform.transform(matrix.unsafe)
+    }
+
+    fun update(time: ValueTimeMark = now(), configure: (TransformInstance) -> Unit) {
+        transform.reset()
+        animation.draw(time)
+        configure(transform)
         transform.transform(matrix.unsafe)
     }
 

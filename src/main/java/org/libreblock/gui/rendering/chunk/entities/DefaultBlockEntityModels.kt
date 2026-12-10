@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.entities
 
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.AbstractLatch.Companion.child
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.DoubleChestRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.SingleChestRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.shulker.ShulkerBoxRenderer
@@ -37,10 +38,9 @@ object DefaultBlockEntityModels {
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loading block entity models..." }
         val innerLatch = latch.child(MODELS.size)
 
-        // TODO: map to block entities
-
         for (register in MODELS) {
             register.register(loader); innerLatch.dec()
         }
+        BlockEntityModelRegistry.register(loader)
     }
 }

@@ -22,6 +22,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.book.EnchantingTableBookRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.ApproxMath
 import org.libreblock.util.math.SineTable
@@ -54,6 +57,8 @@ class EnchantingTableBlockEntity(session: PlaySession, position: BlockPosition, 
     override fun read(nbt: JsonObject) {
         customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.language, session.registries) }
     }
+
+    override fun createRenderer(context: RenderContext): BlockEntityRenderer = EnchantingTableBookRenderer(this, context)
 
     fun setRotation(value: Float) {
         rotation = value

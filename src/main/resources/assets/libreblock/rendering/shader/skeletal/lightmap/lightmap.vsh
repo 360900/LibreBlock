@@ -26,11 +26,13 @@ out vec3 finFragmentPosition;
 #include "libreblock:skeletal/vertex"
 
 uniform uint uLight;
+uniform vec4 uTintColor;
 
 
 void main() {
     run_skeletal(floatBitsToUint(vinTransformNormal), vinPosition);
     setTexture(vinUV, vinTexture);
 
+    finTintColor *= uTintColor;
     finTintColor *= getLight(uLight & 0xFFu);
 }
