@@ -178,7 +178,7 @@ def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], settings: 
     def feed():
         try:
             proc.stdin.write(payload)
-            proc.stdin.close()
+            proc.stdin.flush()
         except OSError:
             pass
     feeder = threading.Thread(target=feed, daemon=True)
@@ -199,10 +199,19 @@ def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], settings: 
                 cid = res.get("conversation_id") or cid
                 status, response, error = res.get("status"), res.get("response") or "", res.get("error") or ""
                 denied = res.get("denied_actions") or []
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+                break
         stderr = proc.stderr.read()
         proc.wait()
         feeder.join(timeout=5)
     finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
         if clean_conv and cid:
             subprocess.run(["agy", "conversations", "clean", "--yes", cid], capture_output=True)
     if denied and not response:
