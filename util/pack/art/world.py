@@ -446,80 +446,132 @@ def iron_mask(rows):
     return [rows.get(y, "." * 64) for y in range(32)]
 
 
-def stamp(mask, rect, rows, dx=0, dy=0, mirror=False):
+def stamp(mask, rect, rows, dx=0, dy=0):
     u, v, width, height = rect
     out = {}
     for y, row in enumerate(rows):
         for x, key in enumerate(row):
             if key == ".":
                 continue
-            lx = width - 1 - x - dx if mirror else x + dx
+            lx = x + dx
             ly = y + dy
             if 0 <= lx < width and 0 <= ly < height and mask[v + ly][u + lx] == "#":
                 out[(u + lx, v + ly)] = int(key, 16)
     return out
 
 
-def face_rim(mask, rect):
+def edge_rim(mask, rect, sides, key=2):
     u, v, width, height = rect
-
-    def solid(x, y):
-        return 0 <= x < width and 0 <= y < height and mask[v + y][u + x] == "#"
-
     out = {}
-    for y in range(height):
-        for x in range(width):
-            if not solid(x, y) or solid(x - 1, y) and solid(x + 1, y) and solid(x, y - 1) and solid(x, y + 1):
-                continue
-            if not solid(x, y - 1):
-                key = 1
-            elif not solid(x, y + 1):
-                key = 4
-            else:
-                key = 2
+
+    def put(x, y):
+        if 0 <= x < width and 0 <= y < height and mask[v + y][u + x] == "#":
             out[(u + x, v + y)] = key
-    return out
 
-
-def inner_rim(mask, rect, drawn):
-    u, v, width, height = rect
-
-    def solid(x, y):
-        return 0 <= x < width and 0 <= y < height and mask[v + y][u + x] == "#"
-
-    out = {}
-    for y in range(height):
+    if "t" in sides:
         for x in range(width):
-            if not solid(x, y) or (u + x, v + y) in drawn:
-                continue
-            if any(not solid(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                out[(u + x, v + y)] = 3
+            put(x, 0)
+    if "b" in sides:
+        for x in range(width):
+            put(x, height - 1)
+    if "l" in sides:
+        for y in range(height):
+            put(0, y)
+    if "r" in sides:
+        for y in range(height):
+            put(width - 1, y)
     return out
+
+
+# Simple patterns stay a light accent; silence may be denser.
+SIMPLE_TRIMS = {"coast", "dune", "rib", "sentry", "tide", "wild"}
 
 
 def trim_mask(pattern, legs=False):
     mask = iron_mask(LEG_IRON if legs else HUMAN_IRON)
     motif = PATTERNS[pattern]
-    head = motif[2:10]
-    limb = center(motif, 4)
-    groups = [(BODY_FACES, {"front": motif, "back": motif})]
-    if not legs:
-        groups += [(HEAD_FACES, {"front": head, "back": head, "left": head, "right": head, "top": head}),
-                   (ARM_FACES, {})]
-    groups += [(LEG_FACES, {})]
+    level = 2 if pattern == "silence" else 0 if pattern in SIMPLE_TRIMS else 1
+    if legs and pattern == "silence":
+        level = 1
     trim = {}
-    for faces, special in groups:
-        for name, rect in faces.items():
-            if name in special:
-                rows = special[name]
-            elif faces is BODY_FACES:
-                rows = motif[0:4] if name == "top" else limb
+
+    def put(rect, rows, dx=0, dy=0):
+        trim.update(stamp(mask, rect, rows, dx=dx, dy=dy))
+
+    def rim(rect, sides, key=2):
+        trim.update(edge_rim(mask, rect, sides, key))
+
+    for name, rect in BODY_FACES.items():
+        if name == "front":
+            put(rect, motif[2:9 + level])
+            rim(rect, "t", 1)
+            if level:
+                rim(rect, "b", 4)
+            if level > 1:
+                rim(rect, "lr", 2)
+            if level == 0 and not legs:
+                put(rect, [".222222."], dy=rect[3] - 2)
+        elif name == "back":
+            put(rect, motif[0:1])
+            put(rect, center(motif[3:9], 4))
+            if level > 1:
+                put(rect, center(motif[2:10], 4))
+            rim(rect, "b", 4)
+        elif name in ("left", "right"):
+            rim(rect, "tb", 2)
+            if level:
+                rim(rect, "l" if name == "left" else "r", 3)
+        else:
+            rim(rect, "lr", 1)
+            if level:
+                rim(rect, "tb", 2)
+
+    if not legs:
+        for name, rect in HEAD_FACES.items():
+            if name == "front":
+                put(rect, center(motif[2:7 + level], 4))
+                if level == 0:
+                    rim(rect, "b", 4)
+            elif name == "top":
+                put(rect, center(motif[3:7 + level], 4))
             else:
-                rows = limb[0:4] if name == "top" else limb
-            trim.update(stamp(mask, rect, rows, mirror=name in ("left", "back")))
-            trim.update(face_rim(mask, rect))
-            if pattern in ("silence", "ward", "vex", "host", "spire"):
-                trim.update(inner_rim(mask, rect, trim))
+                rim(rect, "t", 1)
+                if level:
+                    rim(rect, "b", 4)
+        for name, rect in ARM_FACES.items():
+            if name in ("front", "back"):
+                put(rect, center(motif[3:5 + min(level, 2) * 2], 4))
+                rim(rect, "b" if name == "front" else "t", 4 if name == "front" else 1)
+                if level:
+                    rim(rect, "lr" if name == "front" else "tb", 2)
+            elif name in ("left", "right"):
+                rim(rect, "tb", 2)
+                if level:
+                    rim(rect, "l" if name == "left" else "r", 3)
+            else:
+                rim(rect, "lr", 2)
+
+    for name, rect in LEG_FACES.items():
+        if name in ("front", "back"):
+            put(rect, center(motif[4:6 + level], 4))
+            rim(rect, "b", 4)
+            if level:
+                rim(rect, "tb", 2)
+            if level > 1:
+                rim(rect, "lr", 3)
+        elif name in ("left", "right"):
+            rim(rect, "tb", 2)
+            if level:
+                rim(rect, "l" if name == "left" else "r", 3)
+            if level > 1:
+                rim(rect, "r" if name == "left" else "l", 2)
+        else:
+            rim(rect, "lr", 2)
+            if level:
+                rim(rect, "tb", 1)
+        if legs and (level == 0 or pattern == "silence"):
+            put(rect, [("3" if pattern == "silence" else "2") * 4], dy=rect[3] - 3)
+
     out = grid(64, 32)
     for (x, y), key in trim.items():
         out[y][x] = key

@@ -114,6 +114,26 @@ class GeneratePackTest(unittest.TestCase):
     def test_pack_mcmeta(self):
         self.assertEqual(pack.mcmeta(104), b'{\n  "pack": {\n    "description": "LibreBlock default pack",\n    "pack_format": 104\n  }\n}\n')
 
+    def test_trim_coverage_stays_an_accent(self):
+        from art import world
+
+        simple = {"coast", "dune", "rib", "sentry", "tide", "wild"}
+        for legs in (False, True):
+            mask = world.iron_mask(world.LEG_IRON if legs else world.HUMAN_IRON)
+            total = sum(row.count("#") for row in mask)
+            for pattern in world.PATTERNS:
+                trim = world.trim_mask(pattern, legs)
+                covered = sum(pixel is not None for row in trim for pixel in row)
+                ratio = covered / total
+                if pattern in simple:
+                    low, high = 0.15, 0.25
+                elif pattern == "silence":
+                    low, high = 0.25, 0.45
+                else:
+                    low, high = 0.25, 0.35
+                self.assertGreaterEqual(ratio, low, f"{pattern} {'legs' if legs else 'body'}: {ratio:.1%}")
+                self.assertLessEqual(ratio, high, f"{pattern} {'legs' if legs else 'body'}: {ratio:.1%}")
+
     def test_icon_is_small(self):
         from PIL import Image
 
