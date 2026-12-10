@@ -27,6 +27,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class InteractionEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
 
     override var defaultAABB: AABB? = null
+    override var dimensions = Vec2f(type.width, type.height)
+        private set
 
     @get:SynchronizedEntityData
     val width: Float by data(WIDTH, 1.0f)
@@ -40,8 +42,11 @@ class InteractionEntity(session: PlaySession, entityType: EntityType, data: Enti
     private fun updateFlags(force: Boolean) {
         val dimensions = Vec2f(width, height)
         if (!force && this.dimensions == dimensions) return
+        this.dimensions = dimensions
         this.defaultAABB = createDefaultAABB()
     }
+
+    override val eyeHeight: Float get() = dimensions.y * 0.85f
 
 
     override fun init() {

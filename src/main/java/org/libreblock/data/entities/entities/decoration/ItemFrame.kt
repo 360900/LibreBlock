@@ -20,6 +20,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.entities.wawla.EntityWawlaProvider
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -41,6 +42,18 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
     @get:SynchronizedEntityData
     var facing: Directions by data(FACING_DATA, Directions.SOUTH)
 
+    override val defaultAABB: AABB
+        get() {
+            val side = if (item?.item?.identifier == FILLED_MAP) 1.0 else 0.75
+            val half = side / 2.0
+            val thickness = 0.0625 / 2.0
+            return when (facing.axis) {
+                org.libreblock.data.Axes.X -> AABB(-thickness, -half, -half, thickness, half, half)
+                org.libreblock.data.Axes.Y -> AABB(-half, -thickness, -half, half, thickness, half)
+                org.libreblock.data.Axes.Z -> AABB(-half, -half, -thickness, half, half, thickness)
+            }
+        }
+
 
     override fun setObjectData(data: Int) {
         facing = Directions[data]
@@ -55,6 +68,7 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
         private val FACING_DATA = EntityDataField("ITEM_FRAME_FACING")
         private val ITEM_DATA = EntityDataField("ITEM_FRAME_ITEM")
         private val ROTATION_DATA = EntityDataField("ITEM_FRAME_ROTATION")
+        private val FILLED_MAP = minecraft("filled_map")
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ItemFrame {

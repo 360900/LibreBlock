@@ -36,10 +36,11 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
     private fun updateFlags(force: Boolean) {
         val dimensions = when {
             isMarker -> DIMENSIONS_MARKER
-            isSmall -> DIMENSIONS_SMALL
-            else -> DIMENSIONS
+            isSmall -> DIMENSIONS_SMALL * sizeScale
+            else -> DIMENSIONS * sizeScale
         }
         if (!force && this.dimensions == dimensions) return
+        this.dimensions = dimensions
         this.defaultAABB = createDefaultAABB()
     }
 
@@ -53,6 +54,13 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
     override var defaultAABB: AABB? = null
     override var dimensions: Vec2f = DIMENSIONS
         private set
+
+    override val eyeHeight: Float
+        get() = when {
+            isMarker -> 0.0f
+            isSmall -> 0.9875f * sizeScale
+            else -> 1.7775f * sizeScale
+        }
 
     @get:SynchronizedEntityData
     val isSmall: Boolean
@@ -113,7 +121,7 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
 
         private val DIMENSIONS = Vec2f(0.5f, 1.975f)
         private val DIMENSIONS_MARKER = Vec2f(0.0f)
-        private val DIMENSIONS_SMALL = DIMENSIONS * 0.5f
+        private val DIMENSIONS_SMALL = Vec2f(0.25f, 0.9875f)
 
         private val HEAD_ROTATION = Vec3f(0.0f, 0.0f, 0.0f)
         private val BODY_ROTATION = Vec3f(0.0f, 0.0f, 0.0f)

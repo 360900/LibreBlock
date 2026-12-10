@@ -12,8 +12,10 @@
  */
 package org.libreblock.data.entities.entities.animal
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
@@ -35,6 +37,15 @@ class Goat(session: PlaySession, entityType: EntityType, data: EntityData, posit
     @get:SynchronizedEntityData
     val hasRightHorn: Boolean
         get() = data.getBoolean(RIGHT_HORN_DATA, true)
+
+    override val dimensions: Vec2f
+        get() = if (pose == Poses.LONG_JUMPING) super.dimensions * 0.7f else super.dimensions
+
+    override val eyeHeight: Float
+        get() {
+            val base = if (isBabyForSize) type.babySize?.eyeHeight ?: type.eyeHeight * 0.5f else type.eyeHeight
+            return base * (if (pose == Poses.LONG_JUMPING) 0.7f else 1.0f) * sizeScale
+        }
 
     companion object : EntityFactory<Goat> {
         override val identifier = minecraft("goat")

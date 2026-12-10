@@ -31,6 +31,7 @@ import org.libreblock.data.entities.entities.display.ItemDisplayEntity
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.entities.entities.item.OminousItemSpawner
 import org.libreblock.data.entities.entities.item.PrimedTNT
 import org.libreblock.data.entities.entities.monster.*
 import org.libreblock.data.entities.entities.monster.piglin.AbstractPiglin
@@ -182,6 +183,8 @@ object DefaultEntityFactories : DefaultFactory<EntityFactory<*>>(
 
     Sniffer,
     Breeze, WindCharge,
+    Armadillo, Bogged, CamelHusk, CopperGolem, Creaking, Cushion, Frostbite, HappyGhast, Mannequin,
+    Nautilus, Parched, SulfurCube, ZombieNautilus, IceBall, OminousItemSpawner,
 ) {
 
     fun buildEntity(factory: EntityFactory<out Entity>, session: PlaySession, position: Vec3d, rotation: EntityRotation, data: EntityData?, uuid: UUID?): Entity? {
@@ -220,23 +223,8 @@ object DefaultEntityFactories : DefaultFactory<EntityFactory<*>>(
         "dark_oak_chest_boat" to ChestBoat, "jungle_chest_boat" to ChestBoat, "mangrove_chest_boat" to ChestBoat,
         "oak_chest_boat" to ChestBoat, "pale_oak_chest_boat" to ChestBoat, "poplar_chest_boat" to ChestBoat,
         "spruce_chest_boat" to ChestBoat, "bamboo_chest_raft" to ChestBoat,
-        "armadillo" to Sheep,
-        "bogged" to Skeleton,
         "breeze_wind_charge" to WindCharge,
-        "camel_husk" to Camel,
-        "copper_golem" to IronGolem,
-        "creaking" to Giant,
-        "cushion" to Marker,
-        "frostbite" to Zombie,
-        "happy_ghast" to Ghast,
-        "ice_ball" to ThrownSnowball,
         "lingering_potion" to ThrownPotion, "splash_potion" to ThrownPotion,
-        "mannequin" to ArmorStand,
-        "nautilus" to Squid,
-        "ominous_item_spawner" to ItemEntity,
-        "parched" to Skeleton,
-        "sulfur_cube" to MagmaCube,
-        "zombie_nautilus" to Zombie,
     )
 
     init {

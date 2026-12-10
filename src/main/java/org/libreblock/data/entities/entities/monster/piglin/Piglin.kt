@@ -32,6 +32,8 @@ class Piglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
     val isBaby: Boolean
         get() = data.getBoolean(IS_BABY_DATA, false)
 
+    override val isBabyForSize: Boolean get() = isBaby
+
     @get:SynchronizedEntityData
     val isChargingCrossbow: Boolean
         get() = data.getBoolean(IS_CHARGING_CROSSBOW_DATA, false)

@@ -12,8 +12,10 @@
  */
 package org.libreblock.data.entities.entities.monster
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Mob
@@ -28,6 +30,12 @@ class Warden(session: PlaySession, entityType: EntityType, data: EntityData, pos
     @get:SynchronizedEntityData
     val anger: Int
         get() = data.get(ANGER_DATA, 0)
+
+    override val dimensions: Vec2f
+        get() = if (pose == Poses.DIGGING || pose == Poses.EMERGING) Vec2f(type.width, 1.0f) else super.dimensions
+
+    override val eyeHeight: Float
+        get() = if (pose == Poses.DIGGING || pose == Poses.EMERGING) 0.85f else super.eyeHeight
 
 
     companion object : EntityFactory<Warden> {

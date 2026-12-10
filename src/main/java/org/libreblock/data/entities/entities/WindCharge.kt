@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
@@ -22,6 +23,13 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 @Deprecated("TODO")
 class WindCharge(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+
+    override val defaultAABB: AABB
+        get() {
+            val half = dimensions.x / 2.0
+            val minY = (-0.15f).toDouble()
+            return AABB(-half, minY, -half, half, minY + 0.3125, half)
+        }
 
     companion object : EntityFactory<WindCharge> {
         override val identifier = minecraft("wind_charge")

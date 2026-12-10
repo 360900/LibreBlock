@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.monster
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -28,6 +29,9 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
     @get:SynchronizedEntityData
     val size: Int
         get() = data.get(SIZE_DATA, 1)
+
+    override val dimensions: Vec2f
+        get() = Vec2f(type.width, type.height) * size.coerceIn(1, 127) * sizeScale
 
 
     companion object : EntityFactory<Slime> {

@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.monster
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
@@ -23,6 +24,7 @@ import org.libreblock.data.entities.entities.animal.AbstractGolem
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -49,6 +51,56 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
             return DyeColors.VALUES.getOrNull(id)?.rgb ?: DyeColors.PURPLE.rgb
         }
 
+    var peekAmount = 0.0f
+        private set
+
+    override val dimensions: Vec2f
+        get() {
+            val base = Vec2f(type.width, type.height) * sizeScale
+            if (attachmentFace == Directions.DOWN && peekAmount > 0.0f) return Vec2f(base.x, base.y * (1.0f + peekAmount))
+            return base
+        }
+
+    override val eyeHeight: Float
+        get() = if (attachmentFace == Directions.DOWN) dimensions.y * 0.5f else type.eyeHeight * sizeScale
+
+    override val defaultAABB: AABB
+        get() {
+            val size = sizeScale.toDouble()
+            val q = 0.5 - 0.5 * tableSine(((0.5f + peekAmount) * Math.PI.toFloat()).toDouble())
+            val face = attachmentFace
+            val half = size / 2.0
+            return when (face.axis) {
+                org.libreblock.data.Axes.Y -> {
+                    val extent = size * (1.0 + q)
+                    if (face == Directions.DOWN) AABB(-half, 0.0, -half, half, extent, half)
+                    else AABB(-half, -extent / 2.0, -half, half, extent / 2.0, half)
+                }
+                org.libreblock.data.Axes.X -> {
+                    val extent = size * (1.0 + q)
+                    val axisMin = if (face == Directions.WEST) -half else -half - size * q
+                    val axisMax = if (face == Directions.WEST) half + size * q else half
+                    AABB(axisMin, -half, -half, axisMax, half, half)
+                }
+                org.libreblock.data.Axes.Z -> {
+                    val extent = size * (1.0 + q)
+                    val axisMin = if (face == Directions.NORTH) -half else -half - size * q
+                    val axisMax = if (face == Directions.NORTH) half + size * q else half
+                    AABB(-half, -half, axisMin, half, half, axisMax)
+                }
+            }
+        }
+
+    override fun tick() {
+        super.tick()
+        val target = peek * 0.01f
+        peekAmount = when {
+            peekAmount < target -> minOf(peekAmount + 0.05f, target)
+            peekAmount > target -> maxOf(peekAmount - 0.05f, target)
+            else -> target
+        }
+    }
+
 
     companion object : EntityFactory<Shulker> {
         override val identifier = minecraft("shulker")
@@ -56,6 +108,18 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         private val ATTACH_POSITION_DATA = EntityDataField("SHULKER_ATTACHMENT_POSITION")
         private val PEEK_DATA = EntityDataField("SHULKER_PEEK")
         private val COLOR_DATA = EntityDataField("SHULKER_COLOR")
+
+        private fun tableSine(x: Double): Float {
+            val index = ((kotlin.math.abs(x) * 10430.378350470453) + 0.5).toLong().toInt() and 0xFFFF
+            val value = when (index) {
+                0 -> 0.0f
+                16384 -> 1.0f
+                32768 -> 0.0f
+                49152 -> -1.0f
+                else -> kotlin.math.sin(index / 10430.378350470453).toFloat()
+            }
+            return if (x < 0.0) -value else value
+        }
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Shulker {

@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.cast.CastUtil.nullCast
@@ -39,6 +40,7 @@ import org.libreblock.gui.rendering.particle.types.render.texture.simple.spell.A
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.spell.EntityEffectParticle
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.min
 
 abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), DamageListener {
     private val entityEffectParticle = session.registries.particleType[EntityEffectParticle]
@@ -48,6 +50,36 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     val effects = StatusEffectProperty()
     val attributes = EntityAttributes(entityType.attributes)
 
+    protected open val sizeScale: Float
+        get() {
+            val scale = attributes[MinecraftAttributes.SCALE].toFloat()
+            return when (type.identifier) {
+                SHULKER -> min(scale, 3.0f)
+                HAPPY_GHAST -> min(scale, 1.0f)
+                ENDER_DRAGON -> 1.0f
+                else -> scale
+            }
+        }
+
+    protected open val isBabyForSize: Boolean get() = false
+
+    override val dimensions: Vec2f
+        get() {
+            if (pose == Poses.SLEEPING) return SLEEPING_SIZE
+            val baby = type.babySize
+            var size = if (isBabyForSize && baby != null) Vec2f(baby.width, baby.height) else Vec2f(type.width, type.height)
+            if (isBabyForSize && baby == null) size *= 0.5f
+            return size * sizeScale
+        }
+
+    override val eyeHeight: Float
+        get() {
+            if (pose == Poses.SLEEPING) return SLEEPING_SIZE.y
+            val baby = type.babySize
+            if (isBabyForSize && baby != null) return baby.eyeHeight * sizeScale
+            if (isBabyForSize) return type.eyeHeight * 0.5f * sizeScale
+            return super.eyeHeight
+        }
 
     override val canRaycast: Boolean get() = super.canRaycast && health > 0.0
     override val name: ChatComponent? get() = super.name
@@ -137,6 +169,10 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     companion object {
         const val HURT_DURATION = 10
+        private val SLEEPING_SIZE = Vec2f(0.2f, 0.2f)
+        private val SHULKER = org.libreblock.data.registries.identified.Namespaces.minecraft("shulker")
+        private val HAPPY_GHAST = org.libreblock.data.registries.identified.Namespaces.minecraft("happy_ghast")
+        private val ENDER_DRAGON = org.libreblock.data.registries.identified.Namespaces.minecraft("ender_dragon")
         private val FLAGS_DATA = EntityDataField("LIVING_ENTITY_FLAGS")
         private val HEALTH_DATA = EntityDataField("LIVING_ENTITY_HEALTH")
         private val EFFECT_COLOR_DATA = EntityDataField("LIVING_ENTITY_EFFECT_COLOR")

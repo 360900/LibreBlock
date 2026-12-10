@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.animal.water
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -27,6 +28,16 @@ class PufferFish(session: PlaySession, entityType: EntityType, data: EntityData,
     @get:SynchronizedEntityData
     val puffState: Int
         get() = data.get(PUFF_STATE_DATA, 0)
+
+    override val dimensions: Vec2f
+        get() {
+            val factor = when (puffState) {
+                0 -> 0.5f
+                1 -> 0.7f
+                else -> 1.0f
+            }
+            return Vec2f(type.width, type.height) * factor * sizeScale
+        }
 
 
     companion object : EntityFactory<PufferFish> {

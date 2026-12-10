@@ -14,9 +14,8 @@
 package org.libreblock.data.registries.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
+import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import org.libreblock.data.entities.EntityRotation
@@ -27,7 +26,7 @@ import org.libreblock.data.language.translate.Translatable
 import org.libreblock.data.registries.effects.attributes.AttributeType
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.items.pixlyzer.SpawnEggItem
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
@@ -46,19 +45,58 @@ import kotlin.reflect.KProperty1
 import kotlin.reflect.full.companionObject
 import kotlin.reflect.jvm.javaField
 
-data class EntityType(
+class EntityType(
     override val identifier: ResourceLocation,
     override val translationKey: ResourceLocation?,
     val width: Float,
     val height: Float,
     val attributes: Map<AttributeType, Double> = emptyMap(),
     val factory: EntityFactory<out Entity>,
-    val spawnEgg: SpawnEggItem? = null,
-    var modelFactory: RegisteredEntityModelFactory<*>? = null,
+    spawnEgg: Item? = null,
+    val eyeHeight: Float = height * 0.85f,
+    val category: SpawnCategory = SpawnCategory.MISC,
+    val fireImmunity: FireImmunity = FireImmunity.VULNERABLE,
+    val trackingRange: Int = 5,
+    val updateInterval: Int? = 3,
+    val peaceful: Boolean = true,
+    val summonable: Boolean = true,
+    val babySize: EntityTypeSize? = null,
+    val spawnEggItem: ResourceLocation? = null,
 ) : RegistryItem(), Translatable {
+    var spawnEgg: Item? = spawnEgg
+    var modelFactory: RegisteredEntityModelFactory<*>? = null
+
+    fun copy(
+        identifier: ResourceLocation = this.identifier,
+        translationKey: ResourceLocation? = this.translationKey,
+        width: Float = this.width,
+        height: Float = this.height,
+        attributes: Map<AttributeType, Double> = this.attributes,
+        factory: EntityFactory<out Entity> = this.factory,
+        spawnEgg: Item? = this.spawnEgg,
+        modelFactory: RegisteredEntityModelFactory<*>? = this.modelFactory,
+        eyeHeight: Float = this.eyeHeight,
+        category: SpawnCategory = this.category,
+        fireImmunity: FireImmunity = this.fireImmunity,
+        trackingRange: Int = this.trackingRange,
+        updateInterval: Int? = this.updateInterval,
+        peaceful: Boolean = this.peaceful,
+        summonable: Boolean = this.summonable,
+        babySize: EntityTypeSize? = this.babySize,
+        spawnEggItem: ResourceLocation? = this.spawnEggItem,
+    ) = EntityType(
+        identifier, translationKey, width, height, attributes, factory, spawnEgg,
+        eyeHeight = eyeHeight, category = category, fireImmunity = fireImmunity, trackingRange = trackingRange,
+        updateInterval = updateInterval, peaceful = peaceful, summonable = summonable, babySize = babySize,
+        spawnEggItem = spawnEggItem,
+    ).also { it.modelFactory = modelFactory }
 
     fun build(session: PlaySession, position: Vec3d, rotation: EntityRotation, entityData: EntityData?, uuid: UUID?): Entity? {
         return factory.build(session, this, entityData ?: EntityData(session), position, rotation, uuid)
+    }
+
+    override fun postInit(registries: Registries) {
+        spawnEgg = registries.item[spawnEggItem]
     }
 
     override fun toString() = identifier.toString()
@@ -120,18 +158,34 @@ data class EntityType(
                         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Can not get entity attribute type: $name" }
                         continue
                     }
-                    attributes[type] = value.unsafeCast()
+                    attributes[type] = (value as Number).toDouble()
                 }
             }
 
+            val height = (data["height"] as Number).toFloat()
             return EntityType(
                 identifier = identifier,
                 translationKey = data["translation_key"]?.toResourceLocation(),
-                width = data["width"].unsafeCast(),
-                height = data["height"].unsafeCast(),
+                width = (data["width"] as Number).toFloat(),
+                height = height,
                 attributes = attributes,
                 factory = factory,
-                spawnEgg = registries.item[data["spawn_egg_item"]]?.nullCast(), // ToDo: Not yet in PixLyzer
+                eyeHeight = (data["eye_height"] as? Number)?.toFloat() ?: (height * 0.85f),
+                category = data["category"]?.toString()?.let { SpawnCategory[it] } ?: SpawnCategory.MISC,
+                fireImmunity = when (data["fire_immune"]) {
+                    true -> FireImmunity.IMMUNE
+                    false -> FireImmunity.VULNERABLE
+                    "state" -> FireImmunity.BY_STATE
+                    else -> FireImmunity.VULNERABLE
+                },
+                trackingRange = data["tracking_range"]?.toInt() ?: 5,
+                updateInterval = data["update_interval"]?.toInt(),
+                peaceful = data["peaceful"]?.toBoolean() ?: true,
+                summonable = data["summonable"]?.toBoolean() ?: true,
+                babySize = data["baby"]?.toJsonObject()?.let {
+                    EntityTypeSize((it["width"] as Number).toFloat(), (it["height"] as Number).toFloat(), (it["eye"] as Number).toFloat())
+                },
+                spawnEggItem = data["spawn_egg_item"]?.toResourceLocation(),
             )
         }
     }

@@ -1,0 +1,583 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.registries.entities
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.latch.SimpleLatch
+import org.libreblock.LibreBlockSIT
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.entities.entities.animal.Armadillo
+import org.libreblock.data.entities.entities.animal.Cow
+import org.libreblock.data.entities.entities.animal.Goat
+import org.libreblock.data.entities.entities.animal.Sniffer
+import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.decoration.ItemFrame
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.monster.Phantom
+import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.Slime
+import org.libreblock.data.entities.entities.monster.Warden
+import org.libreblock.data.entities.entities.monster.Zombie
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.VanillaRegistries
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.protocol.versions.Versions
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.UUID
+
+@Test(groups = ["entities"])
+class EntityTypeTest {
+    private val registries: Registries = run {
+        LibreBlockSIT.setup()
+        VanillaRegistries.load(Versions["26.4"]!!, SimpleLatch(0))
+    }
+    private val session: PlaySession = SessionTestUtil.createSession().also { it.registries.parent = registries }
+
+    private fun type(name: String) = registries.entityType["minecraft:$name"]!!
+    private fun build(name: String): Entity {
+        val entityType = type(name)
+        return entityType.build(session, Vec3d.EMPTY, EntityRotation.EMPTY, EntityData(session), UUID.randomUUID())!!
+    }
+
+    private fun <T : Entity> build(name: String, clazz: Class<T>): T = clazz.cast(build(name))
+
+    private fun scale(entity: LivingEntity, value: Double) {
+        entity.attributes.getOrCreate(MinecraftAttributes.SCALE).base = value
+    }
+
+    private fun assertSize(entity: Entity, width: Float, height: Float, eye: Float) {
+        assertEquals(entity.dimensions.x, width, 0.0f)
+        assertEquals(entity.dimensions.y, height, 0.0f)
+        assertEquals(entity.eyeHeight, eye, 0.0f)
+    }
+
+    private fun types(): List<EntityType> = (0..162).map { registries.entityType.getOrNull(it)!! }
+
+    fun `registry indices`() {
+        assertEquals(registries.entityType.size, 163)
+        assertEquals(registries.entityType.getId(type("copper_golem")), 28)
+        assertEquals(registries.entityType.getId(type("command_block_minecart")), 29)
+        assertEquals(listOf("enderman", "endermite", "ender_dragon", "ender_pearl", "end_crystal").map { registries.entityType.getId(type(it)) }, listOf(42, 43, 44, 45, 46))
+        assertEquals(listOf("ghast", "happy_ghast", "giant").map { registries.entityType.getId(type(it)) }, listOf(59, 60, 61))
+        assertEquals(listOf("splash_potion", "lingering_potion").map { registries.entityType.getId(type(it)) }, listOf(110, 111))
+        assertEquals(listOf("snowball", "snow_golem").map { registries.entityType.getId(type(it)) }, listOf(125, 126))
+        assertEquals(listOf("player", "fishing_bobber").map { registries.entityType.getId(type(it)) }, listOf(161, 162))
+    }
+
+    fun `categories and fire immunity`() {
+        assertEquals(type("villager").category, SpawnCategory.MISC)
+        assertEquals(type("camel_husk").category, SpawnCategory.MONSTER)
+        assertEquals(type("glow_squid").category, SpawnCategory.UNDERGROUND_WATER_CREATURE)
+        assertEquals(type("axolotl").category, SpawnCategory.AXOLOTLS)
+        assertEquals(type("nautilus").category, SpawnCategory.WATER_CREATURE)
+        assertEquals(type("zoglin").fireImmunity, FireImmunity.IMMUNE)
+        assertEquals(type("hoglin").fireImmunity, FireImmunity.VULNERABLE)
+        assertEquals(type("happy_ghast").fireImmunity, FireImmunity.VULNERABLE)
+        assertEquals(type("creaking").fireImmunity, FireImmunity.BY_STATE)
+        assertEquals(type("item").fireImmunity, FireImmunity.BY_STATE)
+    }
+
+    fun `tracking and update intervals`() {
+        assertEquals(type("dolphin").trackingRange, 5)
+        assertEquals(type("dolphin").updateInterval, 3)
+        assertEquals(type("mule").trackingRange, 8)
+        assertEquals(type("donkey").trackingRange, 10)
+        assertEquals(listOf("block_display", "item_display", "text_display").map { type(it).updateInterval }, listOf(1, 1, 1))
+        assertEquals(type("eye_of_ender").trackingRange, 4)
+        assertEquals(type("eye_of_ender").updateInterval, 4)
+        assertEquals(type("fishing_bobber").trackingRange, 4)
+        assertEquals(type("fishing_bobber").updateInterval, 5)
+        assertEquals(type("evoker_fangs").trackingRange, 6)
+        assertEquals(type("evoker_fangs").updateInterval, 2)
+        assertEquals(type("cushion").trackingRange, 10)
+        assertNull(type("cushion").updateInterval)
+    }
+
+    fun `column aggregates`() {
+        val types = types()
+        assertEquals(types.map { it.trackingRange }.groupingBy { it }.eachCount(), mapOf(0 to 1, 4 to 24, 5 to 2, 6 to 3, 8 to 49, 10 to 79, 16 to 3, 32 to 2))
+        assertEquals(types.map { it.updateInterval }.groupingBy { it }.eachCount(), mapOf(1 to 3, 2 to 4, 3 to 124, 4 to 1, 5 to 1, 10 to 16, 20 to 6, null to 8))
+        assertEquals(types.map { it.category }.groupingBy { it }.eachCount(), mapOf(
+            SpawnCategory.MONSTER to 46, SpawnCategory.CREATURE to 31, SpawnCategory.AMBIENT to 1, SpawnCategory.AXOLOTLS to 1,
+            SpawnCategory.UNDERGROUND_WATER_CREATURE to 1, SpawnCategory.WATER_CREATURE to 3, SpawnCategory.WATER_AMBIENT to 4, SpawnCategory.MISC to 76,
+        ))
+        assertEquals(types.count { it.fireImmunity == FireImmunity.IMMUNE }, 15)
+        assertEquals(types.count { it.fireImmunity == FireImmunity.BY_STATE }, 2)
+        assertEquals(types.count { !it.peaceful }, 39)
+        assertEquals(types.count { it.spawnEgg != null }, 89)
+        assertEquals(types.filter { !it.summonable }.map { it.identifier.path }, listOf("player", "fishing_bobber"))
+        assertEquals(types.sumOf { (it.trackingRange * (registries.entityType.getId(it) + 1)).toDouble() }, 117612.0)
+        assertEquals(types.sumOf { ((it.updateInterval ?: 0) * (registries.entityType.getId(it) + 1)).toDouble() }, 55653.0)
+        assertEquals(types.sumOf { (registries.entityType.getId(it) + 1) * it.width.toString().toDouble() }, 11685.3155644, 1.0E-6)
+        assertEquals(types.sumOf { (registries.entityType.getId(it) + 1) * it.height.toString().toDouble() }, 15559.9925, 1.0E-6)
+    }
+
+    fun `spawn eggs`() {
+        assertEquals(type("zombie").spawnEgg?.identifier?.path, "zombie_spawn_egg")
+        assertNull(type("giant").spawnEgg)
+        assertNull(type("player").spawnEgg)
+    }
+
+    fun `attribute sets`() {
+        val cow = type("cow").attributes
+        assertEquals(cow.size, 28)
+        assertEquals(cow[MinecraftAttributes.MAX_HEALTH], 10.0)
+        assertEquals(cow[MinecraftAttributes.MOVEMENT_SPEED], 0.20000000298023224)
+        assertFalse(cow.containsKey(MinecraftAttributes.ATTACK_DAMAGE))
+
+        val nautilus = type("nautilus").attributes
+        assertEquals(nautilus.size, 29)
+        assertEquals(nautilus[MinecraftAttributes.ATTACK_DAMAGE]!!, 3.0, 0.0)
+        assertEquals(nautilus[MinecraftAttributes.KNOCKBACK_RESISTANCE], 0.30000001192092896)
+
+        assertEquals(type("allay").attributes.size, 29)
+        assertEquals(type("camel_husk").attributes, type("camel").attributes)
+        assertEquals(type("slime").attributes.size, 28)
+        assertEquals(type("slime").attributes[MinecraftAttributes.ATTACK_DAMAGE], 2.0)
+        assertEquals(type("phantom").attributes.size, 28)
+        assertEquals(type("sulfur_cube").attributes.size, 28)
+        assertEquals(type("sulfur_cube").attributes[MinecraftAttributes.TEMPT_RANGE], 8.0)
+        assertEquals(type("wither_skeleton").attributes[MinecraftAttributes.ATTACK_DAMAGE], 2.0)
+        assertEquals(type("zombie_nautilus").attributes[MinecraftAttributes.MOVEMENT_SPEED], 1.100000023841858)
+        assertEquals(type("horse").attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.22499999403953552)
+        assertEquals(type("zombie_horse").attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.22499999403953552)
+        assertEquals(type("skeleton_horse").attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.20000000298023224)
+        assertEquals(type("panda").attributes[MinecraftAttributes.MAX_HEALTH], 20.0)
+        assertEquals(type("strider").attributes[MinecraftAttributes.MAX_HEALTH], 20.0)
+        assertEquals(type("fox").attributes[MinecraftAttributes.FOLLOW_RANGE], 32.0)
+        assertEquals(type("wandering_trader").attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.7)
+        assertEquals(type("mannequin").attributes.size, 26)
+        assertFalse(type("mannequin").attributes.containsKey(MinecraftAttributes.FOLLOW_RANGE))
+        assertEquals(type("player").attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.10000000149011612)
+        assertEquals(type("player").attributes.size, 36)
+        assertEquals(type("zombie").attributes.size, 29)
+    }
+
+
+    fun `fire immunity list`() {
+        val immune = types().filter { it.fireImmunity == FireImmunity.IMMUNE }.map { it.identifier.path }.toSet()
+        assertEquals(immune, setOf(
+            "area_effect_cloud", "blaze", "end_crystal", "ender_dragon", "ghast", "magma_cube", "shulker", "strider",
+            "tnt", "vex", "warden", "wither", "wither_skeleton", "zoglin", "zombified_piglin",
+        ))
+        assertEquals(types().filter { it.fireImmunity == FireImmunity.VULNERABLE }.size, 146)
+    }
+
+    fun `peaceful allowed monsters`() {
+        assertEquals(types().filter { !it.peaceful }.size, 39)
+        assertEquals(types().filter { it.peaceful && it.category == SpawnCategory.MONSTER }.map { it.identifier.path }.toSet(),
+            setOf("camel_husk", "ender_dragon", "piglin", "shulker", "sulfur_cube", "zombie_horse", "zombie_nautilus"))
+        assertEquals(types().count { it.spawnEgg != null }, 89)
+        assertEquals(types().count { it.spawnEgg == null }, 74)
+    }
+
+    fun `baby size table`() {
+        val rows = listOf(
+            Triple("axolotl", 0.375f to 0.21f, 0.09375f),
+            Triple("cat", 0.3f to 0.35f, 0.34375f),
+            Triple("chicken", 0.3f to 0.4f, 0.28125f),
+            Triple("hoglin", 0.75f to 0.85f, 0.625f),
+            Triple("panda", 0.65f to 0.625f, 0.28125f),
+            Triple("pig", 0.45f to 0.45f, 0.40625f),
+            Triple("polar_bear", 0.7f to 0.7f, 0.34375f),
+            Triple("rabbit", 0.24f to 0.4f, 0.39f),
+            Triple("sheep", 0.45f to 0.65f, 0.65625f),
+            Triple("sniffer", 0.95f to 0.875f, 0.525f),
+            Triple("strider", 0.45f to 0.85f, 0.4375f),
+            Triple("villager", 0.49f to 0.98f, 0.63f),
+            Triple("wandering_trader", 0.3f to 0.975f, 0.81f),
+            Triple("wolf", 0.3f to 0.425f, 0.34375f),
+        )
+        for ((name, size, eye) in rows) {
+            val entity = build(name, LivingEntity::class.java)
+            entity.data[16] = true
+            assertSize(entity, size.first, size.second, eye)
+        }
+        val mooshroom = build("mooshroom", LivingEntity::class.java)
+        mooshroom.data[16] = true
+        assertSize(mooshroom, 0.45f, 0.7f, 0.69f)
+
+        val camel = build("camel", Camel::class.java)
+        camel.data[16] = true
+        assertSize(camel, 0.95f, 1.4f, 1.38f)
+        camel.data[6] = Poses.SITTING
+        assertSize(camel, 0.95f, 0.425f, 0.41f)
+
+        val zombieVillager = build("zombie_villager", Zombie::class.java)
+        zombieVillager.data[16] = true
+        assertSize(zombieVillager, 0.49f, 0.98f, 0.67f)
+        val piglin = build("piglin", LivingEntity::class.java)
+        piglin.data[17] = true
+        assertSize(piglin, 0.49f, 0.98f, 0.78f)
+        val zombified = build("zombified_piglin", Zombie::class.java)
+        zombified.data[16] = true
+        assertSize(zombified, 0.49f, 0.98f, 0.78f)
+        val zoglin = build("zoglin", LivingEntity::class.java)
+        zoglin.data[16] = true
+        assertSize(zoglin, 0.75f, 0.85f, 0.625f)
+    }
+
+    fun `type size aggregates`() {
+        val types = types()
+        assertEquals(types.groupingBy { it.width.toString() }.eachCount(), mapOf(
+            "1.375" to 22, "0.6" to 29, "0.5" to 14, "0.25" to 13, "0.9" to 13, "0.98" to 9, "1.3964844" to 7, "0.0" to 6,
+            "0.7" to 6, "0.3125" to 5, "0.4" to 5, "1.0" to 4, "0.49" to 3, "1.4" to 3, "1.7" to 2, "0.8" to 2,
+            "0.52" to 2, "0.875" to 2, "4.0" to 2, "0.35" to 1, "6.0" to 1, "0.75" to 1, "0.55" to 1, "1.9975" to 1,
+            "16.0" to 1, "2.0" to 1, "3.6" to 1, "0.85" to 1, "0.375" to 1, "1.3" to 1, "1.95" to 1, "1.9" to 1, "1.2" to 1,
+        ))
+        assertEquals(types.groupingBy { it.height.toString() }.eachCount(), mapOf(
+            "0.5625" to 22, "1.95" to 15, "0.25" to 14, "0.5" to 13, "0.7" to 12, "0.0" to 6, "0.3125" to 5, "1.4" to 5,
+            "0.9" to 4, "1.99" to 4, "0.3" to 4, "0.98" to 3, "1.0" to 3, "0.8" to 4, "1.6" to 4, "0.4" to 3, "0.6" to 3,
+            "1.8" to 3, "2.375" to 2, "2.7" to 2, "1.7" to 2, "2.9" to 2, "4.0" to 2, "0.85" to 2, "1.87" to 2,
+            "0.52" to 2, "0.95" to 2, "1.3" to 2, "0.65" to 1, "1.975" to 1, "0.42" to 1, "1.77" to 1, "1.5" to 1,
+            "1.9975" to 1, "2.0" to 1, "8.0" to 1, "12.0" to 1, "1.25" to 1, "2.2" to 1, "0.49" to 1, "1.75" to 1,
+            "1.9" to 1, "3.5" to 1, "2.4" to 1,
+        ))
+        assertEquals(types.groupingBy { it.eyeHeight.toString() }.eachCount(), mapOf(
+            "0.5625" to 22, "0.2125" to 14, "0.0" to 10, "1.74" to 9, "0.59499997" to 8, "0.425" to 5, "0.13" to 5,
+            "1.62" to 5, "1.6575" to 4, "1.52" to 4, "0.26" to 3, "0.2751" to 3, "0.4" to 3, "1.1899999" to 3,
+            "1.79" to 3, "0.265625" to 3, "0.45" to 2, "0.3" to 2, "2.275" to 2, "1.3" to 2, "1.445" to 2,
+            "0.85" to 2, "1.7" to 2, "2.6" to 2, "1.7765" to 2, "0.325" to 2, "0.175" to 2, "0.68" to 2,
+            "0.36" to 1, "1.7775" to 1, "1.53" to 1, "1.3452" to 1, "0.35" to 1, "0.644" to 1, "0.195" to 1,
+            "0.8125" to 1, "2.3" to 1, "1.425" to 1, "0.99875" to 1, "6.8" to 1, "2.55" to 1, "0.833" to 1,
+            "10.44" to 1, "1.105" to 1, "2.295" to 1, "0.0625" to 1, "1.0625" to 1, "0.54" to 1, "0.765" to 1,
+            "0.455" to 1, "0.59" to 1, "1.87" to 1, "1.235" to 1, "0.5" to 1, "1.05" to 1, "0.19500001" to 1,
+            "0.15" to 1, "0.34" to 1, "0.65" to 1, "0.51875" to 1, "2.4650002" to 1, "2.975" to 1, "2.1" to 1,
+        ))
+    }
+
+    fun `item frame box`() {
+        val frame = build("item_frame", ItemFrame::class.java)
+        frame.init()
+        assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 0.75)
+        assertEquals(frame.defaultAABB!!.max.y - frame.defaultAABB!!.min.y, 0.75)
+        assertEquals(frame.defaultAABB!!.max.z - frame.defaultAABB!!.min.z, 0.0625)
+        frame.data[9] = ItemStackUtil.of(registries.item["minecraft:filled_map"]!!, 1)
+        assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 1.0)
+        frame.data[9] = null
+        assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 0.75)
+    }
+
+    fun `shulker peek 127`() {
+        val shulker = build("shulker", Shulker::class.java)
+        shulker.init()
+        shulker.data[17] = 127.toByte()
+        repeat(26) { shulker.forceTick() }
+        assertSize(shulker, 1.0f, 2.27f, 1.135f)
+    }
+
+    fun `horse default attributes`() {
+        val horse = type("horse").attributes
+        assertEquals(horse[MinecraftAttributes.MAX_HEALTH], 53.0)
+        assertEquals(horse[MinecraftAttributes.MOVEMENT_SPEED], 0.22499999403953552)
+        assertEquals(horse[MinecraftAttributes.HORSE_JUMP_STRENGTH]!!, 0.7)
+    }
+
+
+    fun `new entity metadata fields`() {
+        val armadillo = build("armadillo", Armadillo::class.java)
+        armadillo.data[18] = 1
+        assertEquals(armadillo.state, Armadillo.States.ROLLING)
+
+        val bogged = build("bogged", LivingEntity::class.java)
+        bogged.data[16] = true
+        assertTrue(org.libreblock.data.entities.entities.monster.Bogged::class.java.cast(bogged).isSheared)
+
+        val golem = build("copper_golem", LivingEntity::class.java) as org.libreblock.data.entities.entities.animal.CopperGolem
+        golem.data[16] = 3
+        golem.data[17] = 2
+        assertEquals(golem.oxidation, org.libreblock.data.entities.entities.animal.CopperGolem.Oxidation.OXIDIZED)
+        assertEquals(golem.state, org.libreblock.data.entities.entities.animal.CopperGolem.States.GETTING_NO_ITEM)
+
+        val creaking = build("creaking", LivingEntity::class.java) as org.libreblock.data.entities.entities.monster.Creaking
+        creaking.data[16] = false
+        creaking.data[17] = true
+        creaking.data[18] = true
+        assertFalse(creaking.canMove)
+        assertTrue(creaking.isActive)
+        assertTrue(creaking.isTearingDown)
+
+        val ghast = build("happy_ghast", LivingEntity::class.java) as org.libreblock.data.entities.entities.animal.HappyGhast
+        ghast.data[18] = true
+        ghast.data[19] = true
+        assertTrue(ghast.isLeashHolder)
+        assertTrue(ghast.staysStill)
+
+        val mannequin = build("mannequin", LivingEntity::class.java) as org.libreblock.data.entities.entities.Mannequin
+        mannequin.data[18] = true
+        assertTrue(mannequin.isImmovable)
+        mannequin.data[17] = mapOf("profile_kind" to 0, "username" to "Steve")
+        assertEquals(mannequin.profile?.get("username"), "Steve")
+
+        val nautilus = build("nautilus", LivingEntity::class.java) as org.libreblock.data.entities.entities.animal.water.Nautilus
+        nautilus.data[20] = true
+        assertTrue(nautilus.isDashing)
+
+        val zombieNautilus = build("zombie_nautilus", LivingEntity::class.java) as org.libreblock.data.entities.entities.animal.water.ZombieNautilus
+        zombieNautilus.data[21] = 3
+        assertEquals(zombieNautilus.variant, 3)
+
+        val sulfur = build("sulfur_cube", LivingEntity::class.java) as org.libreblock.data.entities.entities.monster.SulfurCube
+        sulfur.data[19] = 40
+        sulfur.data[20] = true
+        assertEquals(sulfur.maxFuse, 40)
+        assertTrue(sulfur.isFromBucket)
+
+        val cushion = build("cushion", Entity::class.java) as org.libreblock.data.entities.entities.Cushion
+        cushion.data[8] = 14
+        assertEquals(cushion.color, org.libreblock.data.colors.DyeColors.RED.rgb)
+
+        val camelHusk = build("camel_husk", Camel::class.java)
+        assertFalse(camelHusk.dashing)
+    }
+
+    fun `more sizes`() {
+        assertEquals(type("blaze").eyeHeight, 1.53f)
+
+        val puffer = build("pufferfish", LivingEntity::class.java)
+        puffer.data[17] = 5
+        assertSize(puffer, 0.7f, 0.7f, 0.455f)
+        puffer.data[17] = -3
+        assertSize(puffer, 0.7f, 0.7f, 0.455f)
+
+        assertEquals(type("zombie").peaceful, false)
+        assertTrue(type("piglin").peaceful)
+        assertTrue(type("ender_dragon").peaceful)
+
+        assertEquals(type("frostbite").factory.identifier.path, "frostbite")
+        assertEquals(type("parched").factory.identifier.path, "parched")
+    }
+
+    fun `adult and baby sizes`() {
+        val zombie = build("zombie", Zombie::class.java)
+        assertSize(zombie, 0.6f, 1.95f, 1.74f)
+        scale(zombie, 2.0)
+        assertSize(zombie, 1.2f, 3.9f, 3.48f)
+        scale(zombie, 1.0)
+        zombie.data[16] = true
+        assertSize(zombie, 0.49f, 0.98f, 0.775f)
+
+        val husk = build("husk", Zombie::class.java)
+        husk.data[16] = true
+        assertSize(husk, 0.49f, 0.98f, 0.825f)
+
+        val bee = build("bee", LivingEntity::class.java)
+        bee.data[16] = true
+        assertSize(bee, 0.275f, 0.25f, 0.15f)
+
+        val horse = build("horse", LivingEntity::class.java)
+        horse.data[16] = true
+        assertSize(horse, 0.97753906f, 1.12f, 1.064f)
+
+        val cow = build("cow", Cow::class.java)
+        cow.data[16] = true
+        assertSize(cow, 0.45f, 0.7f, 0.69f)
+
+        val donkey = build("donkey", LivingEntity::class.java)
+        donkey.data[16] = true
+        assertSize(donkey, 0.6982422f, 0.75f, 0.7125f)
+
+        val llama = build("llama", LivingEntity::class.java)
+        llama.data[16] = true
+        assertSize(llama, 0.45f, 0.935f, 0.88825f)
+
+        val turtle = build("turtle", LivingEntity::class.java)
+        turtle.data[16] = true
+        assertSize(turtle, 0.36f, 0.120000005f, 0.102000006f)
+
+        val dolphin = build("dolphin", LivingEntity::class.java)
+        dolphin.data[16] = true
+        assertSize(dolphin, 0.585f, 0.39000002f, 0.09375f)
+
+        val fox = build("fox", LivingEntity::class.java)
+        fox.data[16] = true
+        assertSize(fox, 0.36f, 0.42000002f, 0.34375f)
+
+        val armadillo = build("armadillo", Armadillo::class.java)
+        armadillo.data[16] = true
+        assertSize(armadillo, 0.42000002f, 0.39000002f, 0.21875f)
+    }
+
+    fun `player and mannequin poses`() {
+        val villager = build("villager", LivingEntity::class.java)
+        villager.data[6] = Poses.SLEEPING
+        scale(villager, 2.0)
+        assertSize(villager, 0.2f, 0.2f, 0.2f)
+
+        val mannequin = build("mannequin", LivingEntity::class.java)
+        mannequin.data[6] = Poses.SNEAKING
+        assertSize(mannequin, 0.6f, 1.5f, 1.27f)
+        mannequin.data[6] = Poses.SWIMMING
+        assertSize(mannequin, 0.6f, 0.6f, 0.4f)
+        mannequin.data[6] = Poses.DYING
+        scale(mannequin, 2.0)
+        assertSize(mannequin, 0.2f, 0.2f, 1.62f)
+    }
+
+    fun `special sizes`() {
+        val camel = build("camel", Camel::class.java)
+        camel.data[6] = Poses.SITTING
+        assertSize(camel, 1.7f, 0.94500005f, 0.845f)
+
+        val camelHusk = build("camel_husk", Camel::class.java)
+        camelHusk.data[6] = Poses.SITTING
+        assertSize(camelHusk, 1.7f, 0.94500005f, 0.845f)
+
+        val goat = build("goat", Goat::class.java)
+        goat.data[6] = Poses.LONG_JUMPING
+        assertSize(goat, 0.63f, 0.90999997f, 0.7735f)
+        goat.data[16] = true
+        assertSize(goat, 0.315f, 0.45499998f, 0.415625f)
+
+        val warden = build("warden", Warden::class.java)
+        warden.data[6] = Poses.DIGGING
+        scale(warden, 2.0)
+        assertSize(warden, 0.9f, 1.0f, 0.85f)
+
+        val sniffer = build("sniffer", Sniffer::class.java)
+        sniffer.data[16] = true
+        sniffer.data[18] = Sniffer.States.DIGGING
+        assertSize(sniffer, 0.95f, 0.675f, 0.405f)
+
+        val stand = build("armor_stand", ArmorStand::class.java)
+        stand.init()
+        stand.data[15] = 0x11.toByte()
+        assertSize(stand, 0.0f, 0.0f, 0.0f)
+        stand.data[15] = 0x01.toByte()
+        assertSize(stand, 0.25f, 0.9875f, 0.9875f)
+
+        val cloud = build("area_effect_cloud", Entity::class.java)
+        cloud.init()
+        cloud.data[8] = 40.0f
+        assertSize(cloud, 80.0f, 0.5f, 0.425f)
+
+        val interaction = build("interaction", Entity::class.java)
+        interaction.init()
+        interaction.data[8] = 1.0f
+        assertSize(interaction, 1.0f, 1.0f, 0.85f)
+        interaction.data[8] = 2.0f
+        interaction.data[9] = 3.0f
+        assertSize(interaction, 2.0f, 3.0f, 2.5500002f)
+
+        val dragon = build("ender_dragon", LivingEntity::class.java)
+        scale(dragon, 2.0)
+        assertSize(dragon, 16.0f, 8.0f, 6.8f)
+
+        val ghast = build("happy_ghast", LivingEntity::class.java)
+        ghast.data[16] = true
+        scale(ghast, 2.0)
+        assertSize(ghast, 0.95f, 0.95f, 0.46875f)
+        ghast.data[16] = false
+        scale(ghast, 0.5)
+        assertSize(ghast, 2.0f, 2.0f, 1.3f)
+
+        val slime = build("slime", Slime::class.java)
+        slime.data[18] = 4
+        assertSize(slime, 2.08f, 2.08f, 1.3f)
+
+        val phantom = build("phantom", Phantom::class.java)
+        phantom.data[16] = 64
+        assertSize(phantom, 9.54f, 5.3f, 1.855f)
+
+        val puffer = build("pufferfish", LivingEntity::class.java)
+        assertSize(puffer, 0.35f, 0.35f, 0.2275f)
+        puffer.data[17] = 1
+        assertSize(puffer, 0.48999998f, 0.48999998f, 0.3185f)
+        puffer.data[17] = 2
+        assertSize(puffer, 0.7f, 0.7f, 0.455f)
+
+        val salmon = build("salmon", LivingEntity::class.java)
+        salmon.data[17] = 0
+        assertSize(salmon, 0.35f, 0.2f, 0.13f)
+        salmon.data[17] = 2
+        assertSize(salmon, 1.05f, 0.6f, 0.39f)
+        salmon.data[17] = 1
+        assertSize(salmon, 0.7f, 0.4f, 0.26f)
+    }
+
+    fun `shulker sizes and boxes`() {
+        val shulker = build("shulker", Shulker::class.java)
+        scale(shulker, 5.0)
+        assertSize(shulker, 3.0f, 3.0f, 1.5f)
+
+        val floor = build("shulker", Shulker::class.java)
+        floor.init()
+        floor.data[17] = 100.toByte()
+        repeat(20) { floor.forceTick() }
+        assertSize(floor, 1.0f, 2.0f, 1.0f)
+        assertEquals(floor.defaultAABB.min.y, 0.0)
+        assertEquals(floor.defaultAABB.max.y, 2.0)
+
+        val negative = build("shulker", Shulker::class.java)
+        negative.init()
+        negative.data[17] = (-50).toByte()
+        repeat(10) { negative.forceTick() }
+        assertSize(negative, 1.0f, 1.0f, 0.5f)
+        assertEquals(negative.defaultAABB.max.y, 1.5)
+
+        val ceiling = build("shulker", Shulker::class.java)
+        ceiling.init()
+        ceiling.data[16] = Directions.UP
+        ceiling.data[17] = 100.toByte()
+        repeat(20) { ceiling.forceTick() }
+        assertSize(ceiling, 1.0f, 1.0f, 0.5f)
+        assertEquals(ceiling.defaultAABB.min.y, -1.0)
+        assertEquals(ceiling.defaultAABB.max.y, 1.0)
+
+        val wall = build("shulker", Shulker::class.java)
+        wall.init()
+        wall.data[16] = Directions.NORTH
+        wall.data[17] = 100.toByte()
+        repeat(20) { wall.forceTick() }
+        assertSize(wall, 1.0f, 1.0f, 0.5f)
+        assertEquals(wall.defaultAABB.min.z, -0.5)
+        assertEquals(wall.defaultAABB.max.z, 1.5)
+    }
+
+    fun `polar bear standing`() {
+        val bear = build("polar_bear", LivingEntity::class.java)
+        bear.init()
+        bear.data[18] = true
+        assertEquals(bear.dimensions.y, 1.4f)
+        assertEquals(bear.eyeHeight, 1.1899999f)
+        bear.forceTick()
+        assertEquals(bear.dimensions.y, 1.4f)
+        bear.forceTick()
+        assertEquals(bear.dimensions.y, 1.4f * (1.0f + 1.0f / 6.0f))
+        repeat(4) { bear.forceTick() }
+        assertEquals(bear.dimensions.y, 1.4f * (1.0f + 5.0f / 6.0f))
+        bear.forceTick()
+        assertEquals(bear.dimensions.y, 2.8f)
+        assertEquals(bear.dimensions.x, 1.4f)
+    }
+
+    fun `wind charge box`() {
+        val charge = build("wind_charge", Entity::class.java)
+        assertEquals(charge.defaultAABB!!.min.y + 10.0, 9.849999994039536)
+        assertEquals(charge.defaultAABB!!.max.y + 10.0, 10.162499994039536)
+    }
+}

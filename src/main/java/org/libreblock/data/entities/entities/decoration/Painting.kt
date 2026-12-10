@@ -20,6 +20,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.Motif
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -40,6 +41,19 @@ class Painting(
     @get:SynchronizedEntityData
     val motif: Motif?
         get() = fixedMotif ?: data.get<Motif?>(MOTIF_DATA, null) ?: session.registries.motif.getOrNull(0)
+
+    override val defaultAABB: AABB
+        get() {
+            val motif = motif
+            val width = (motif?.width ?: Motif.DEFAULT_SIZE) / 2.0
+            val height = (motif?.height ?: Motif.DEFAULT_SIZE) / 2.0
+            val thickness = 0.0625 / 2.0
+            return when (direction.axis) {
+                org.libreblock.data.Axes.X -> AABB(-thickness, -height, -width, thickness, height, width)
+                org.libreblock.data.Axes.Z -> AABB(-width, -height, -thickness, width, height, thickness)
+                org.libreblock.data.Axes.Y -> AABB(-width, -thickness, -width, width, thickness, width)
+            }
+        }
 
     companion object : EntityFactory<Painting> {
         override val identifier = minecraft("painting")

@@ -28,6 +28,8 @@ class Zoglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
     val isBaby: Boolean
         get() = data.getBoolean(ZOGLIN_DATA, false)
 
+    override val isBabyForSize: Boolean get() = isBaby
+
 
     companion object : EntityFactory<Zoglin> {
         override val identifier = minecraft("zoglin")

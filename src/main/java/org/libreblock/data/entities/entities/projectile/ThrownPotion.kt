@@ -29,11 +29,18 @@ class ThrownPotion(session: PlaySession, entityType: EntityType, data: EntityDat
     override val item: ItemStack?
         get() = super.item
     override val defaultItemType: ResourceLocation
-        get() = throw NullPointerException()
-
-    override val defaultItem: ItemStack? = null
+        get() = when (type.identifier) {
+            SPLASH -> SPLASH_ITEM
+            LINGERING -> LINGERING_ITEM
+            else -> POTION_ITEM
+        }
 
     companion object : EntityFactory<ThrownPotion> {
+        private val SPLASH = minecraft("splash_potion")
+        private val LINGERING = minecraft("lingering_potion")
+        private val POTION_ITEM = minecraft("potion")
+        private val SPLASH_ITEM = minecraft("splash_potion")
+        private val LINGERING_ITEM = minecraft("lingering_potion")
         override val identifier = minecraft("potion")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ThrownPotion {

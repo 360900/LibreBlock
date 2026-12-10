@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.animal
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
@@ -33,6 +34,16 @@ class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, po
     @get:SynchronizedEntityData
     val finishDigTime: Int
         get() = data.get(FINISH_DIG_TIME, 0)
+
+    override val dimensions: Vec2f
+        get() {
+            if (state != States.DIGGING) return super.dimensions
+            val age = if (isBabyForSize) 0.5f else 1.0f
+            return Vec2f(type.width, type.height - 0.4f) * age * sizeScale
+        }
+
+    override val eyeHeight: Float
+        get() = if (state == States.DIGGING) (if (isBabyForSize) 0.405f else 0.81f) * sizeScale else super.eyeHeight
 
     enum class States {
         IDLE,

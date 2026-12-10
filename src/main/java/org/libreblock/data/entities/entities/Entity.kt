@@ -93,7 +93,7 @@ abstract class Entity(
 
     open fun getDimensions(pose: Poses): Vec2f? = dimensions
 
-    open val eyeHeight: Float get() = dimensions.y * 0.85f
+    open val eyeHeight: Float get() = if (type.height == 0.0f) 0.0f else dimensions.y * (type.eyeHeight / type.height)
 
     val renderInfo: EntityRenderInfo = unsafeNull()
 

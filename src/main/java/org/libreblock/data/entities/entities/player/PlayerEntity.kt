@@ -14,11 +14,8 @@ package org.libreblock.data.entities.entities.player
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.observer.set.SetObserver.Companion.observedSet
-import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityAnimations
@@ -28,7 +25,6 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.entities.EntityType
@@ -51,17 +47,25 @@ abstract class PlayerEntity(
     position: Vec3d = Vec3d.EMPTY,
     rotation: EntityRotation = EntityRotation.EMPTY,
     val additional: PlayerAdditional,
-) : LivingEntity(session, entityType, data, position, rotation) {
+) : Avatar(session, entityType, data, position, rotation) {
 
     override val dimensions: Vec2f
-        get() = pose?.let { getDimensions(it) } ?: Vec2f(type.width, type.height)
+        get() = getDimensions(pose ?: Poses.STANDING) ?: Vec2f(type.width, type.height)
 
     override fun getDimensions(pose: Poses): Vec2f? {
-        if (pose == Poses.SNEAKING) {
-            return SNEAKING
-        }
-        return DIMENSIONS[pose]
+        if (pose == Poses.DYING || pose == Poses.SLEEPING) return DIMENSIONS[pose]
+        val size = if (pose == Poses.SNEAKING) SNEAKING else DIMENSIONS[pose]
+        return size?.times(sizeScale)
     }
+
+    override val eyeHeight: Float
+        get() = when (pose) {
+            Poses.SLEEPING -> 0.2f
+            Poses.DYING -> 1.62f
+            Poses.SNEAKING -> 1.27f * sizeScale
+            Poses.ELYTRA_FLYING, Poses.SWIMMING, Poses.SPIN_ATTACK -> 0.4f * sizeScale
+            else -> 1.62f * sizeScale
+        }
 
     override val heightOffset: Double get() = -0.35
 
@@ -89,30 +93,8 @@ abstract class PlayerEntity(
             return field
         }
 
-    val skinParts: MutableSet<SkinParts> by observedSet(SkinParts.set(*SkinParts.VALUES))
-
     override val isNameVisible get() = true
-    override val name: ChatComponent? get() = additional.tabDisplayName // minecraft does use the plain name
-
-    protected open fun updateSkinParts(flags: Int) {
-        for (part in SkinParts.VALUES) {
-            if (flags.isBitMask(part.bitmask)) {
-                skinParts += part
-            } else {
-                skinParts -= part
-            }
-        }
-    }
-
-    init {
-        data.observe(SKIN_PARTS_DATA) { raw: Any? -> updateSkinParts(raw?.toInt() ?: 0xFF) }
-    }
-
-    private var _mainArm by data(MAIN_ARM_DATA, 0x01) { it.toInt() }
-
-    @get:SynchronizedEntityData
-    open val mainArm: Arms
-        get() = if (_mainArm == 0x01) Arms.RIGHT else Arms.LEFT
+    override val name: ChatComponent? get() = additional.tabDisplayName
 
     @get:SynchronizedEntityData
     val leftShoulderData: JsonObject?
@@ -170,11 +152,11 @@ abstract class PlayerEntity(
 
         private val ABSORPTION_HEARTS_DATA = EntityDataField("PLAYER_ABSORPTION_HEARTS")
         private val SCORE_DATA = EntityDataField("PLAYER_SCORE")
-        val SKIN_PARTS_DATA = EntityDataField("PLAYER_SKIN_PARTS_FLAGS")
-        private val MAIN_ARM_DATA = EntityDataField("PLAYER_SKIN_MAIN_HAND")
         private val LEFT_SHOULDER_DATA_DATA = EntityDataField("PLAYER_LEFT_SHOULDER_DATA")
         private val RIGHT_SHOULDER_DATA_DATA = EntityDataField("PLAYER_RIGHT_SHOULDER_DATA")
         private val LAST_DEATH_POSITION_DATA = EntityDataField("PLAYER_LAST_DEATH_POSITION")
+        val SKIN_PARTS_DATA = Avatar.SKIN_PARTS_DATA
+        val MAIN_ARM_DATA = Avatar.MAIN_ARM_DATA
 
         private val SNEAKING = Vec2f(0.6f, 1.5f)
 

@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.animal
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -21,12 +22,26 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.max
+import kotlin.math.min
 
 class PolarBear(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
 
     @get:SynchronizedEntityData
     val isStanding: Boolean
         get() = data.getBoolean(IS_STANDING_DATA, false)
+
+    private var standingAmount = 0
+    private var sizeAmount = 0
+
+    override val dimensions: Vec2f
+        get() = Vec2f(super.dimensions.x, super.dimensions.y * (1.0f + sizeAmount / 6.0f))
+
+    override fun tick() {
+        super.tick()
+        if (sizeAmount != standingAmount) sizeAmount = standingAmount
+        standingAmount = if (isStanding) min(standingAmount + 1, 6) else max(standingAmount - 1, 0)
+    }
 
 
     companion object : EntityFactory<PolarBear> {

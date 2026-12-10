@@ -28,6 +28,8 @@ open class Zombie(session: PlaySession, entityType: EntityType, data: EntityData
     val isBaby: Boolean
         get() = data.getBoolean(IS_BABY_DATA, false)
 
+    override val isBabyForSize: Boolean get() = isBaby
+
     @get:SynchronizedEntityData
     val specialType: Int
         get() = data.get(SPECIAL_TYPE_DATA, 0)

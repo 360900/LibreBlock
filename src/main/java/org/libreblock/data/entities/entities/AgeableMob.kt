@@ -25,6 +25,8 @@ abstract class AgeableMob(session: PlaySession, entityType: EntityType, data: En
     @get:SynchronizedEntityData
     open val isBaby: Boolean by data(BABY, false) { it.toBoolean() }
 
+    override val isBabyForSize: Boolean get() = isBaby
+
 
     companion object {
         val BABY = EntityDataField("AGEABLE_IS_BABY")

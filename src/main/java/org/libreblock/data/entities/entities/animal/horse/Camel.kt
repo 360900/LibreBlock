@@ -12,8 +12,10 @@
  */
 package org.libreblock.data.entities.entities.animal.horse
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
@@ -32,11 +34,31 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
     val lastPoseTick: Long
         get() = data.get(LAST_POSE_TICK_DATA, 0L)
 
+    override val dimensions: Vec2f
+        get() = when {
+            isBabyForSize && pose == Poses.SITTING -> BABY_SITTING * sizeScale
+            isBabyForSize -> super.dimensions
+            pose == Poses.SITTING -> SITTING * sizeScale
+            else -> super.dimensions
+        }
+
+    override val eyeHeight: Float
+        get() = when {
+            isBabyForSize && pose == Poses.SITTING -> BABY_SITTING_EYE * sizeScale
+            isBabyForSize -> super.eyeHeight
+            pose == Poses.SITTING -> SITTING_EYE * sizeScale
+            else -> super.eyeHeight
+        }
+
 
     companion object : EntityFactory<Camel> {
         override val identifier = minecraft("camel")
         private val DASHING_DATA = EntityDataField("DASHING")
         private val LAST_POSE_TICK_DATA = EntityDataField("LAST_POSE_TICK")
+        private val SITTING = Vec2f(1.7f, 0.94500005f)
+        private val SITTING_EYE = 0.845f
+        private val BABY_SITTING = Vec2f(0.95f, 0.425f)
+        private val BABY_SITTING_EYE = 0.41f
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Camel {

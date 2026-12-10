@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.monster
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -28,6 +29,9 @@ class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, po
     @get:SynchronizedEntityData
     val size: Int
         get() = data.get(SIZE_DATA, 0)
+
+    override val dimensions: Vec2f
+        get() = Vec2f(type.width, type.height) * (1.0f + 0.15f * size.coerceIn(0, 64)) * sizeScale
 
 
     companion object : EntityFactory<Phantom> {

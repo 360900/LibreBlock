@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.animal.water
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -27,6 +28,19 @@ class Salmon(session: PlaySession, entityType: EntityType, data: EntityData, pos
     @get:SynchronizedEntityData
     val size: Int
         get() = data.get(SIZE_DATA, 1).coerceIn(0, 2)
+
+    private val sizeFactor: Float
+        get() = when (size) {
+            0 -> 0.5f
+            2 -> 1.5f
+            else -> 1.0f
+        }
+
+    override val dimensions: Vec2f
+        get() = Vec2f(type.width, type.height) * sizeFactor * sizeScale
+
+    override val eyeHeight: Float
+        get() = type.eyeHeight * sizeFactor * sizeScale
 
     companion object : EntityFactory<Salmon> {
         override val identifier = minecraft("salmon")

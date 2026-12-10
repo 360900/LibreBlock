@@ -17,6 +17,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -41,6 +42,12 @@ class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, po
     @get:SynchronizedEntityData
     val moistnessLevel: Int
         get() = data.get(MOISTNESS_LEVEL_DATA, 2400)
+
+    @get:SynchronizedEntityData
+    val isBaby: Boolean
+        get() = data.getBoolean(AgeableMob.BABY, false)
+
+    override val isBabyForSize: Boolean get() = isBaby
 
 
     companion object : EntityFactory<Dolphin> {
