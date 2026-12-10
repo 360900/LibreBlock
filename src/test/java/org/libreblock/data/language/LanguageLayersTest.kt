@@ -53,7 +53,7 @@ class LanguageLayersTest {
     }
 
     private fun ours(): LanguageData {
-        return LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULT[enUsPath].readJsonObject())
+        return LanguageUtil.loadJsonLanguage(IntegratedAssets.DEFAULTS[enUsPath].readJsonObject())
     }
 
     private fun load(vanilla: Map<String, String>, pack: Map<String, String> = emptyMap()): Translator {

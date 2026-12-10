@@ -38,7 +38,7 @@ import org.testng.annotations.Test
 class Galmuri7FontTest {
 
     private fun load(): FontManager {
-        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load(null)
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load(null)
 
         val session = SessionTestUtil.createSession()
         val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(session.version.packFormat)))

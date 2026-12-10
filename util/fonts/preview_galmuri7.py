@@ -8,8 +8,8 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FONT = ROOT / "src/main/resources/assets/minecraft/font"
-TEXTURES = ROOT / "src/main/resources/assets/minecraft/textures/font"
+FONT = ROOT / "src/main/resources/assets_defaults/minecraft/font"
+TEXTURES = ROOT / "src/main/resources/assets_defaults/minecraft/textures/font"
 ROW = 16
 LINE_HEIGHT = 11
 CHAR_HEIGHT = 8

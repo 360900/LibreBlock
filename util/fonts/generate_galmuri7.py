@@ -33,8 +33,8 @@ TALL_HEIGHT = 15
 TALL_ASCENT = 12
 
 ROOT = Path(__file__).resolve().parents[2]
-FONT_OUTPUT = ROOT / "src/main/resources/assets/minecraft/font"
-TEXTURE_OUTPUT = ROOT / "src/main/resources/assets/minecraft/textures/font"
+FONT_OUTPUT = ROOT / "src/main/resources/assets_defaults/minecraft/font"
+TEXTURE_OUTPUT = ROOT / "src/main/resources/assets_defaults/minecraft/textures/font"
 
 
 @dataclass

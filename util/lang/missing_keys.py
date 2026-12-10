@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-OURS = Path(__file__).resolve().parents[2] / "src/main/resources/assets/minecraft/lang/en_us.json"
+OURS = Path(__file__).resolve().parents[2] / "src/main/resources/assets_defaults/minecraft/lang/en_us.json"
 
 
 def keys(path):
