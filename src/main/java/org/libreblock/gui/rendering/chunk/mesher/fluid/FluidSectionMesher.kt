@@ -89,8 +89,9 @@ class FluidSectionMesher(
         }
 
         val mesh = meshes[texture.transparency]
+        mesh.ensureSize(1)
 
-        mesh.iterate { mesh.addVertex(offset.x + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 0], offset.y + heights[it], offset.z + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 1], packedUV[it].raw, texture, lightTint) }
+        mesh.iterate { mesh.addVertex(offset.x + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 0], offset.y + heights[it], offset.z + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 1], texture.transformUV(packedUV[it]).raw, texture, lightTint) }
 
         mesh.addIndexQuad(up, down)
     }
@@ -100,6 +101,7 @@ class FluidSectionMesher(
         val packedUV = STILL_UV_TOP
 
         val mesh = meshes[texture.transparency]
+        mesh.ensureSize(1)
 
         mesh.iterate { mesh.addVertex(offset.x + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 0], offset.y, offset.z + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 1], texture.transformUV(packedUV[it]).raw, texture, lightTint) }
         mesh.addIndexQuad(false, true)
@@ -116,6 +118,7 @@ class FluidSectionMesher(
         positions[6] = x2; positions[7] = height2; positions[8] = z2
         positions[9] = x1; positions[10] = height1; positions[11] = z1
 
+        mesh.ensureSize(1)
         var backface = true
         var texture = texture
         if (cull == FluidCull.OVERLAY && overlay != null) {
@@ -175,7 +178,7 @@ class FluidSectionMesher(
                     val east = canFluidCull(section, inSection, Directions.EAST, fluid, 1.0f)
 
 
-                    val sides = north != FluidCull.CULLED || south != FluidCull.CULLED || west != FluidCull.CULLED || east == FluidCull.CULLED
+                    val sides = shouldRenderSides(north, south, west, east)
 
                     if (!up && down == FluidCull.CULLED && !sides) {
                         continue
@@ -232,6 +235,8 @@ class FluidSectionMesher(
 
 
     companion object {
+        fun shouldRenderSides(north: FluidCull, south: FluidCull, west: FluidCull, east: FluidCull) = north != FluidCull.CULLED || south != FluidCull.CULLED || west != FluidCull.CULLED || east != FluidCull.CULLED
+
         val POSITIONS_TOP_STILL = floatArrayOf(
             0.0f, 0.0f,
             1.0f, 0.0f,

@@ -29,6 +29,8 @@ import org.libreblock.gui.rendering.models.block.state.baked.cull.side.SidePrope
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["mesher"], dependsOnGroups = ["block", "fluid"])
@@ -80,6 +82,16 @@ class FluidCullingTest {
 
     fun `cull side full transparent`() {
         assertEquals(getCulled(glass), FluidCull.OVERLAY)
+    }
+
+    fun `sides render when any side is visible`() {
+        val culled = FluidCull.CULLED
+        val visible = FluidCull.VISIBLE
+        assertFalse(FluidSectionMesher.shouldRenderSides(culled, culled, culled, culled))
+        assertTrue(FluidSectionMesher.shouldRenderSides(visible, culled, culled, culled))
+        assertTrue(FluidSectionMesher.shouldRenderSides(culled, visible, culled, culled))
+        assertTrue(FluidSectionMesher.shouldRenderSides(culled, culled, visible, culled))
+        assertTrue(FluidSectionMesher.shouldRenderSides(culled, culled, culled, visible))
     }
 
     // TODO: culling up/down
