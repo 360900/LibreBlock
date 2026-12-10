@@ -1,0 +1,7 @@
+{
+  "parent": "block/dried_ghast_0",
+  "textures": {
+    "2": "block/dried_ghast",
+    "particle": "block/dried_ghast"
+  }
+}

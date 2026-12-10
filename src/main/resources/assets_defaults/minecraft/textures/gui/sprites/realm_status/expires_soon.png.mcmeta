@@ -1,0 +1,11 @@
+{
+  "animation": {
+    "width": 10,
+    "height": 28,
+    "frametime": 10,
+    "frames": [
+      0,
+      1
+    ]
+  }
+}

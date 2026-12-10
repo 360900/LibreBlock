@@ -1,0 +1,9 @@
+{
+  "parent": "block/cube_bottom_top",
+  "textures": {
+    "particle": "block/trial_spawner_side_inactive",
+    "bottom": "block/trial_spawner_bottom",
+    "top": "block/trial_spawner_top_inactive",
+    "side": "block/trial_spawner_side_inactive"
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "variants": {
+    "facing=down": [
+      {
+        "model": "block/medium_amethyst_bud",
+        "x": 180
+      }
+    ],
+    "facing=east": [
+      {
+        "model": "block/medium_amethyst_bud",
+        "x": 90,
+        "y": 90
+      }
+    ],
+    "facing=north": [
+      {
+        "model": "block/medium_amethyst_bud",
+        "x": 90
+      }
+    ],
+    "facing=south": [
+      {
+        "model": "block/medium_amethyst_bud",
+        "x": 90,
+        "y": 180
+      }
+    ],
+    "facing=up": [
+      {
+        "model": "block/medium_amethyst_bud"
+      }
+    ],
+    "facing=west": [
+      {
+        "model": "block/medium_amethyst_bud",
+        "x": 90,
+        "y": 270
+      }
+    ]
+  }
+}
