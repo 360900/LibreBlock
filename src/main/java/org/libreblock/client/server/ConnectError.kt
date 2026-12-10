@@ -19,7 +19,6 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 enum class ConnectError : Translatable {
     NO_ACCOUNT,
     ALREADY_CONNECTED,
-    UNKNOWN_VERSION,
     ;
 
     override val translationKey = libreblock("server_list.error.${name.lowercase()}")

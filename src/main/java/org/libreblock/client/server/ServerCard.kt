@@ -21,6 +21,9 @@ import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.status.StatusSession
+import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.Versions
 
 class ServerCard(
     val server: AbstractServer,
@@ -48,12 +51,13 @@ class ServerCard(
         ping.ping()
     }
 
+    val version: Version
+        get() = server.forcedVersion?.takeIf { it != Versions.AUTOMATIC } ?: ping.serverVersion ?: Versions[VersionLoader.VANILLA]
+            ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
+
     fun canConnect(account: Account?): ConnectError? {
         if (account == null) return ConnectError.NO_ACCOUNT
         if (server in account.sessions) return ConnectError.ALREADY_CONNECTED
-        if (server.forcedVersion == null && ping.serverVersion == null) {
-            return ConnectError.UNKNOWN_VERSION
-        }
         return null
     }
 

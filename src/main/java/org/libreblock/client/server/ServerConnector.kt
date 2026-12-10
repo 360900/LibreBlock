@@ -37,7 +37,6 @@ object ServerConnector {
 
     private fun createSession(profiles: SelectedProfiles, card: ServerCard): PlaySession {
         val account = requireNotNull(profiles.account.selected) { "No account selected" }
-        val version = card.server.forcedVersion ?: card.ping.serverVersion ?: throw IllegalStateException("Unknown version of ${card.server.address}")
         val overrides: MutableMap<ProfileType<*>, String> = mutableMapOf()
         addOverrides(overrides, profiles.eros.general.profileOverrides)
         addOverrides(overrides, card.server.profiles)
@@ -45,7 +44,7 @@ object ServerConnector {
         return PlaySession(
             connection = NetworkConnection(card.ping.address ?: DNSUtil.getServerAddress(card.server.address), selected.other.nativeNetwork, card.server.address),
             account = account,
-            version = version,
+            version = card.version,
             profiles = selected,
         )
     }

@@ -87,6 +87,7 @@ class ServerEntryElement(
         get() = super.size
         set(value) {
             super.size = value
+            background.size = Vec2f(value.x, ROW_HEIGHT)
             val textWidth = (value.x - TEXT_X - RIGHT_WIDTH).coerceAtLeast(1.0f)
             name.prefMaxSize = Vec2f(textWidth, 11.0f)
             motd.prefMaxSize = Vec2f(textWidth, 20.0f)

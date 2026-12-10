@@ -38,10 +38,10 @@ class ServerCardTest {
     }
 
     @Test
-    fun `requires a known version`() {
+    fun `unknown version still allows connecting`() {
         val card = ServerCard(LANServer("localhost:25565"))
 
-        assertEquals(ConnectError.UNKNOWN_VERSION, card.canConnect(OfflineAccount("Test", null)))
+        assertNull(card.canConnect(OfflineAccount("Test", null)))
     }
 
     @Test

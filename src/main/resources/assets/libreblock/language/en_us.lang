@@ -96,7 +96,6 @@ libreblock:server_list.refresh.text1=Get the latest
 libreblock:server_list.refresh.text2=information
 libreblock:server_list.error.no_account=You don't have an account selected!\nPlease click on the LibreBlock icon in the right top corner.
 libreblock:server_list.error.already_connected=You are already connected with the selected account. Please choose a different one!
-libreblock:server_list.error.unknown_version=The server is using an version that LibreBlock does not support (yet)!\nPlease edit the server and try forcing a different version.\nFeel free to add that version to LibreBlock (PR)
 
 
 
