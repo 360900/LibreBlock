@@ -300,7 +300,7 @@ object LevelEventHandler {
         val song = session.registries.jukeboxSong.getOrNull(data) ?: return
         stopTracked(session, position)
         session.world.levelEventSongs[position] = song
-        session.world.nowPlaying = song.description
+        session.world.nowPlaying = song.translatedDescription(session.language)
         val center = position.center
         val seed = session.world.random.nextLong()
         session.world.audio?.playLevel(song.soundEvent, center, SoundCategories.RECORD, 4.0f, 1.0f, seed = seed)
@@ -312,6 +312,9 @@ object LevelEventHandler {
 
     private fun recordStop(session: PlaySession, position: BlockPosition) {
         stopTracked(session, position)
+        if (session.world.levelEventSongs.isEmpty()) {
+            session.world.nowPlaying = null
+        }
         notifyEntities(session, position) { parrot ->
             parrot.jukeboxPosition = position
             parrot.jukeboxPlaying = false

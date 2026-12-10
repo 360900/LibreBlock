@@ -15,6 +15,7 @@ package org.libreblock.data.registries.jukebox
 
 import de.bixilon.kutil.primitive.FloatUtil.toFloat
 import de.bixilon.kutil.primitive.IntUtil.toInt
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
@@ -29,17 +30,24 @@ data class JukeboxSong(
     val description: ChatComponent,
     val lengthSeconds: Float,
     val comparatorOutput: Int,
+    private val rawDescription: Any? = null,
 ) : RegistryItem() {
+    fun translatedDescription(translator: Translator): ChatComponent {
+        return rawDescription?.let { ChatComponent.of(it, translator = translator) } ?: description
+    }
+
     override fun toString() = identifier.toString()
 
     companion object : IdentifierCodec<JukeboxSong> {
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): JukeboxSong {
+            val description = data["description"]
             return JukeboxSong(
                 identifier = identifier,
                 soundEvent = data["sound_event"].toString().toResourceLocation(),
-                description = ChatComponent.of(data["description"]),
+                description = ChatComponent.of(description),
                 lengthSeconds = data["length_in_seconds"]?.toFloat() ?: 0.0f,
                 comparatorOutput = data["comparator_output"]?.toInt() ?: 0,
+                rawDescription = description,
             )
         }
     }

@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.elements.bossbar.BossbarLayout
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarElement
+import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.PerformanceHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
@@ -161,6 +162,7 @@ class HUDManager(
 
             TabListElement,
             HotbarElement,
+            NowPlayingElement,
             PerformanceHUDElement,
             TitleElement,
             ScoreboardSideElement,
