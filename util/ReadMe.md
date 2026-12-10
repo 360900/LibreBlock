@@ -16,6 +16,12 @@ The script asks you for a version of minecraft, you enter it (can be a snapshot)
 Adds a release to the `assets_properties.json` resource: `python3 util/assets_properties_generator.py <version>`.
 It reads the hashes from Mojang's version manifest and runs the `assetsProperties` Gradle task to compute the jar assets hash.
 
+## Fonts
+
+Galmuri7: `python3 util/fonts/generate_galmuri7.py` builds the integrated bitmap sheets and `default.json`.
+
+Unifont: `python3 util/fonts/generate_unifont.py` builds `font/unifont.zip` and `font/include/unifont.json` from the pinned GNU Unifont release, and writes the OFL license next to them.
+
 ## Sounds
 
 Builds the default sounds resource pack from the repositories at the commits pinned in `util/sounds/mapping.json`: `python3 util/sounds/generate_sounds.py [<mineclonia> <VoxeLibre>] [--output <zip>]`.
