@@ -29,3 +29,7 @@ To publish, create the GitHub release `sounds-1` and upload the zip as `libreblo
 ## Missing Language Keys
 
 `python3 util/lang/missing_keys.py <vanilla en_us.json>` prints the keys missing from the integrated English file and the keys it has that the vanilla file no longer has.
+
+## Missing Assets
+
+`python3 util/assets/missing_assets.py <client.jar> <asset index.json> <vanilla sounds.json> <default pack.zip>` writes `doc/MissingAssets.md`: the vanilla assets and sound events that the default resource pack, the default sounds and the integrated assets do not replace yet, and the default pack's files that are identical to vanilla.
