@@ -144,8 +144,9 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
     if fallback and "/" in model and resets.get(model, 0) > time.time():
         model = fallback
     if role == "clean":
-        sys.exit(subprocess.run(["opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name,
-                                 prompt(role, model, brief)], cwd=REPO).returncode)
+        # prompts go through stdin: a command line is visible to every process
+        sys.exit(subprocess.run(["opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name],
+                                input=prompt(role, model, brief), text=True, cwd=REPO).returncode)
     before = {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
     code, reset = run_agent(role, name, model, brief)
     if reset and fallback and "/" in model and model != fallback:
@@ -199,19 +200,20 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
         if providers := user_providers():  # through the environment: agents can read the room's files
             environment["OPENCODE_CONFIG_CONTENT"] = json.dumps({"provider": providers})
         command = ["opencode", "run", "--standalone", "-m", model, "--session", session, "--archived", "--auto", "--log-level", "error",
-                   "--title", f"{role}: {name}", (instructions + "\n\n" if instructions else "") + prompt(role, model, brief)]
+                   "--title", f"{role}: {name}"]
+        message = (instructions + "\n\n" if instructions else "") + prompt(role, model, brief)
     else:
         command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk", "--permission-prompts", "none",
                    "--tools", "Read,Grep,Glob,Edit,Write,Bash", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash(python3 tools/check_spec.py *)",
                    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", json.dumps(CLAUDE_SETTINGS)]
         command += ["--append-system-prompt", instructions] if instructions else []
-        command.append(prompt(role, model, brief))
+        message = prompt(role, model, brief)
     # transcripts name the game's code: logged inside, only changed draft ids come out
     (DIRTY / "logs").mkdir(exist_ok=True)
     log = DIRTY / "logs" / f"{role}-{name}.log"
     try:
         with open(log, "w") as output:
-            code = subprocess.run(command, cwd=DIRTY, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT).returncode
+            code = subprocess.run(command, cwd=DIRTY, env=environment, input=message, text=True, stdout=output, stderr=subprocess.STDOUT).returncode
     finally:
         if home:
             subprocess.run(["opencode", "session", "delete", session], cwd=DIRTY, capture_output=True)

@@ -8,3 +8,4 @@ Rules:
 - Reference the spec ids you implemented in your commit messages and set each spec's `implemented-in`.
 - Add tests that encode the spec's test vectors. If you observe behavior through the parity tests, you may write or update a public spec (`source: test`, evidence = the parity tests) in `doc/specs/` and run `python3 util/cleanroom/check_spec.py --public doc/specs`.
 - Follow the repository's code style; do not commit or push unless the task says so.
+- Other agents run servers, displays and clients on this machine. Stop only the processes you started, by the PIDs you saved when starting them; never kill a process you found through ps, pgrep or a name pattern, and never use pkill or killall.
