@@ -149,20 +149,23 @@ def agy_slug(model: str) -> str:
 
 
 def agy_dirty_settings() -> str:
+    allowed = sorted({str(p) for p in (DIRTY, DIRTY.resolve())})
     blocked = sorted({str(p) for base in (REPO, SPECS, WORKTREES) for p in (base, base.resolve())})
+    allow = ["command(python3 tools/check_spec.py)"] + [f"{act}({p})" for p in allowed for act in ("read_file", "write_file")]
     deny = ["read_url(*)", "execute_url(*)", "mcp(*)"] + [f"{act}({p})" for p in blocked for act in ("read_file", "write_file")]
     return json.dumps({"agentMode": "", "enableTerminalSandbox": True, "toolPermission": "request-review",
-                       "permissions": {"allow": ["command(python3 tools/check_spec.py)"], "deny": deny}})
+                       "permissions": {"allow": allow, "deny": deny}})
 
 
-def agy_clean_settings() -> str:
+def agy_clean_settings(tree: Path) -> str:
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "libreblock"
     git_dirs = sorted({str(p) for p in (REPO / ".git", (REPO / ".git").resolve())})
+    trees = sorted({str(p) for p in (tree, tree.resolve())})
     allow = [f"read_file({SPECS})", f"read_file({DATA / 'libreblock-tools'})", f"read_file({cache})",
              "read_file(/tmp)", "write_file(/tmp)",
-             *[f"{act}({g})" for g in git_dirs for act in ("read_file", "write_file")]]
+             *[f"{act}({p})" for p in (*trees, *git_dirs) for act in ("read_file", "write_file")]]
     deny = [f"{act}({p})" for p in sorted({str(DIRTY), str(DIRTY.resolve())}) for act in ("read_file", "write_file")]
-    return json.dumps({"agentMode": "", "enableTerminalSandbox": True, "toolPermission": "proceed-in-sandbox",
+    return json.dumps({"agentMode": "accept-edits", "enableTerminalSandbox": True, "toolPermission": "proceed-in-sandbox",
                        "permissions": {"allow": allow, "deny": deny}})
 
 
@@ -180,7 +183,7 @@ def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], settings: 
             pass
     feeder = threading.Thread(target=feed, daemon=True)
     feeder.start()
-    cid, response, error, status = None, "", "", None
+    cid, response, error, status, denied = None, "", "", None, []
     try:
         for line in proc.stdout:
             line = line.strip()
@@ -195,13 +198,16 @@ def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], settings: 
                 res = event.get("result") or {}
                 cid = res.get("conversation_id") or cid
                 status, response, error = res.get("status"), res.get("response") or "", res.get("error") or ""
+                denied = res.get("denied_actions") or []
         stderr = proc.stderr.read()
         proc.wait()
         feeder.join(timeout=5)
     finally:
         if clean_conv and cid:
             subprocess.run(["agy", "conversations", "clean", "--yes", cid], capture_output=True)
-    code = proc.returncode or (1 if status and status != "SUCCESS" else 0)
+    if denied and not response:
+        error = "\n".join(part for part in (error, f"denied_actions: {json.dumps(denied)}") if part)
+    code = proc.returncode or (1 if (status and status != "SUCCESS") or (denied and not response) else 0)
     return code, response, "\n".join(part for part in (error, stderr.strip()) if part)
 
 
@@ -222,7 +228,7 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
         if not tree.exists():
             subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(tree)], cwd=REPO, check=True)
         if is_agy(model):
-            code, response, diag = run_agy(model, prompt(role, agy_slug(model), brief), tree, headless, agy_clean_settings(), clean_conv=False)
+            code, response, diag = run_agy(model, prompt(role, agy_slug(model), brief), tree, headless, agy_clean_settings(tree), clean_conv=False)
             if response:
                 sys.stdout.write(response if response.endswith("\n") else response + "\n")
             if code and diag:
