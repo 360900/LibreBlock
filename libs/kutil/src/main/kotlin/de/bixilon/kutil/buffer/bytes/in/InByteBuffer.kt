@@ -230,7 +230,7 @@ open class InByteBuffer(
 
 
     fun readBoolean(): Boolean {
-        return readUnsignedByte() == 1
+        return readUnsignedByte() != 0
     }
 
     open fun readString(length: Int = readLength()): String {
