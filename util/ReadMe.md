@@ -26,10 +26,20 @@ The same run regenerates `SOUNDS.md`. Test with `python3 util/sounds/test_genera
 
 To publish, create the GitHub release `sounds-1` and upload the zip as `libreblock-sounds-1.zip`, then update `URL`, `SIZE` and `SHA256` in `src/main/java/org/libreblock/assets/sounds/DefaultSounds.kt`.
 
+## Default Pack
+
+Builds the default resource pack from our own files in `pack/assets/minecraft`, Pixel Perfection Legacy and the Pixel Perfection Fidelity files listed in `util/pack/fidelity.txt`: `python3 util/pack/generate_pack.py [<pixel perfection> <fidelity>] [--output <zip>]`.
+
+Without paths it downloads and verifies the pinned zips into `$XDG_CACHE_HOME/libreblock/pack` (default `~/.cache/libreblock/pack`). Existing zips can be passed instead. Our files override both packs; Fidelity replaces Pixel Perfection only for the listed paths. `util/pack/exclude.txt` lists the Pixel Perfection paths to drop. The zip contains the merged `assets/minecraft` tree, `pack.mcmeta` for the current pack format, `pack.png`, `CREDITS.md` and the license texts; it is deterministic, with sorted entries and fixed timestamps and permissions. The default output is `build/pack/libreblock-pack-1.zip`; the command prints its size and sha256.
+
+Test with `python3 util/pack/test_generate.py`.
+
+To publish, create the GitHub release `pack-1` and upload the zip as `libreblock-pack-1.zip`, then update `URL`, `SIZE` and `SHA512` in `src/main/java/org/libreblock/assets/resource/DefaultResourcePack.kt`.
+
 ## Missing Language Keys
 
 `python3 util/lang/missing_keys.py <vanilla en_us.json>` prints the keys missing from the integrated English file (`src/main/resources/assets_defaults/minecraft/lang/en_us.json`) and the keys it has that the vanilla file no longer has.
 
 ## Missing Assets
 
-`python3 util/assets/missing_assets.py <client.jar> <asset index.json> <vanilla sounds.json> <default pack.zip>` writes `doc/MissingAssets.md`: the vanilla assets and sound events that the default resource pack, the default sounds and the integrated assets (`assets/`, `assets_override/` and `assets_defaults/`) do not replace yet, and the default pack's files that are identical to vanilla.
+`python3 util/assets/missing_assets.py <client.jar> <asset index.json> <vanilla sounds.json> <default pack.zip>` writes `doc/MissingAssets.md`: the vanilla assets and sound events that the default resource pack, the default sounds and the integrated assets (`assets/`, `assets_override/`, `assets_defaults/` and `pack/assets/minecraft`) do not replace yet, and the default pack's files that are identical to vanilla.
