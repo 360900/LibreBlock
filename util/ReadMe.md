@@ -22,6 +22,8 @@ Galmuri7: `python3 util/fonts/generate_galmuri7.py` builds the integrated bitmap
 
 Unifont: `python3 util/fonts/generate_unifont.py` builds `font/unifont.zip` and `font/include/unifont.json` from the pinned GNU Unifont release, and writes the OFL license next to them.
 
+Default pack fonts: `python3 util/pack/art/fonts.py` builds the Standard Galactic Alphabet, illageralt, accented Latin and non-Latin European sheets and their font definitions under `pack/assets/minecraft`.
+
 ## Sounds
 
 Builds the default sounds resource pack from the repositories at the commits pinned in `util/sounds/mapping.json`: `python3 util/sounds/generate_sounds.py [<mineclonia> <VoxeLibre>] [--output <zip>]`.

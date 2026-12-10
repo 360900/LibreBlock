@@ -1,0 +1,20 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "minecraft:font/asciillager.png",
+      "height": 8,
+      "ascent": 7,
+      "chars": [
+        "ABCDEFGHIJKLMNOP",
+        "QRSTUVWXYZ",
+        "abcdefghijklmnop",
+        "qrstuvwxyz"
+      ]
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:include/space"
+    }
+  ]
+}
