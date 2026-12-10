@@ -60,6 +60,14 @@ class PumpkinConfigTest {
     }
 
     @Test
+    fun `grants command permissions when enabled`() {
+        val values = parse(PumpkinConfig(port = 25566, allowCommands = true).render())
+
+        assertEquals(2, integer(values, "commands.default_op_level"))
+        assertFalse(parse(PumpkinConfig(port = 25566).render()).containsKey("commands.default_op_level"))
+    }
+
+    @Test
     fun `writes the full file into the working directory`() {
         val root = Files.createTempDirectory("libreblock-pumpkin-config")
         try {

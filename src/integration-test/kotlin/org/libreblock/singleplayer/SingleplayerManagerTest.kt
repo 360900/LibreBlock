@@ -88,6 +88,13 @@ class SingleplayerManagerTest {
         )
     }
 
+    private fun fake264(port: Int, motd: String): List<String> {
+        return listOf(
+            java().toString(), "-cp", System.getProperty("java.class.path"),
+            FakeStatusServer::class.java.name, port.toString(), "778", motd,
+        )
+    }
+
     private fun await(timeout: Duration = 10.seconds, condition: () -> Boolean): Boolean {
         val deadline = System.nanoTime() + timeout.inWholeNanoseconds
         while (System.nanoTime() < deadline) {
@@ -129,6 +136,25 @@ class SingleplayerManagerTest {
         assertEquals(true, world.lastExit?.expected)
         assertTrue(StaleProcesses.read(store.directory(world)).isEmpty())
         WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `starts a 26_4 runtime directly without the bridge`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Direct 26.4"))
+        val runtime = TestRuntime({ port -> fake264(port, "Pumpkin 26.4") }, { port -> fake(port, "Unused") }, protocol = 778)
+        val manager = SingleplayerManager(store, runtime)
+        try {
+            val endpoint = manager.start(world)
+
+            assertEquals(SingleplayerState.CONNECTING, manager.state)
+            assertEquals(1, runtime.pumpkinInstalls)
+            assertEquals(0, runtime.bridgeInstalls)
+            assertNull(runtime.bridge)
+            assertEquals(778, StatusProbe.ping(endpoint.port, 778).protocol)
+            assertEquals(778, world.clientProtocol)
+        } finally {
+            manager.stop()
+        }
     }
 
     fun `starts the bridge when the protocols differ`() {
@@ -306,6 +332,7 @@ class SingleplayerManagerTest {
     private class TestRuntime(
         private val pumpkinCommand: (Int) -> List<String>,
         private val bridgeCommand: (Int) -> List<String>,
+        override val protocol: Int = 777,
     ) : SingleplayerRuntime {
         override val pumpkinVersion = "test-pumpkin"
         override val bridgeVersion = "test-bridge"

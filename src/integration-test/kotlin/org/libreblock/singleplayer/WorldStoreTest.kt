@@ -98,6 +98,28 @@ class WorldStoreTest {
         assertTrue(store(TestWorldProfileManager()).worlds.isEmpty())
     }
 
+    fun `recreates a world with the same settings and a fresh directory`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Old", seed = "42", gameMode = "Creative", difficulty = "Hard", allowCommands = true))
+        world.lastPlayed = kotlin.time.Clock.System.now()
+        val oldDirectory = store.directory(world)
+        Files.writeString(oldDirectory.resolve("marker"), "old")
+
+        val fresh = store.recreate(world)
+
+        assertEquals("Old", fresh.name)
+        assertEquals("42", fresh.seed)
+        assertEquals("Creative", fresh.gameMode)
+        assertEquals("Hard", fresh.difficulty)
+        assertTrue(fresh.allowCommands)
+        assertFalse(fresh.id == world.id)
+        assertNull(fresh.lastPlayed)
+        assertFalse(Files.exists(oldDirectory))
+        assertNull(store.get(world.id))
+        assertEquals(fresh, store.get(fresh.id))
+        assertTrue(Files.isDirectory(store.directory(fresh)))
+    }
+
     fun `allocates the world directory from the id`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Folder"))

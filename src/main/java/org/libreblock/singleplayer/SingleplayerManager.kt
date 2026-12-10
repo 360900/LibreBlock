@@ -40,7 +40,7 @@ class SingleplayerManager(
     private val runtime: SingleplayerRuntime = InstalledRuntime(),
     private val crashes: CrashHandler = CrashHandler(),
     private val retries: RetryPolicy = RetryPolicy(),
-    private val compatibilityCheck: (Int) -> Compatibility = { RuntimeCompatibility.installed(it) },
+    private val compatibilityCheck: (Int) -> Compatibility = { runtime.compatibility(it) },
 ) {
     var state by observed(SingleplayerState.IDLE)
         private set
@@ -245,6 +245,7 @@ class SingleplayerManager(
             difficulty = world.difficulty,
             gameMode = world.gameMode,
             hardcore = world.hardcore,
+            allowCommands = world.allowCommands,
             allowNether = world.allowNether,
             allowEnd = world.allowEnd,
             viewDistance = world.viewDistance,

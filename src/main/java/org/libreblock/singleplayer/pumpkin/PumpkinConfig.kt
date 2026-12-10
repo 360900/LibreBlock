@@ -23,6 +23,7 @@ data class PumpkinConfig(
     val difficulty: String = "Normal",
     val gameMode: String = "Survival",
     val hardcore: Boolean = false,
+    val allowCommands: Boolean = false,
     val forceGameMode: Boolean = false,
     val allowNether: Boolean = true,
     val allowEnd: Boolean = true,
@@ -89,6 +90,11 @@ data class PumpkinConfig(
         appendLine("[networking.java.authentication]")
         appendLine("enabled = false")
         appendLine()
+        if (allowCommands) {
+            appendLine("[commands]")
+            appendLine("default_op_level = 2")
+            appendLine()
+        }
         appendLine("[networking.bedrock]")
         appendLine("enabled = false")
         appendLine()

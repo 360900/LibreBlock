@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -48,7 +49,7 @@ class TitleScreen(
     versionName: String,
     private val progress: AssetsProgress? = null,
 ) : Menu(guiRenderer, TitleButtonElement.WIDTH, columnMargin = 4.0f, buttonYMargin = 4.0f) {
-    val singleplayer = TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) {}
+    val singleplayer = TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) { SelectWorldScreen.open(guiRenderer) }
     val multiplayer = TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerScreen.open(guiRenderer) }
     val modsPacks = TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) { ModsPacksScreen.open(guiRenderer) }
     val options = TitleButtonElement(guiRenderer, "menu.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }

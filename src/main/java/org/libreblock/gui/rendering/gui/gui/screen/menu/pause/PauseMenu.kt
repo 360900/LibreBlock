@@ -28,6 +28,8 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
 
 class PauseMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
@@ -39,8 +41,25 @@ class PauseMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
         this += ButtonElement(guiRenderer, "menu.pause.back_to_game".i18n()) { guiRenderer.gui.popOrPause() }
         this += ButtonElement(guiRenderer, "menu.pause.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }
         this += ButtonElement(guiRenderer, "menu.pause.options.debug".i18n()) { guiRenderer.gui.push(DebugMenu) }
-        this += NeutralizedButtonElement(guiRenderer, "menu.pause.disconnect".i18n(), "menu.pause.disconnect.confirm".i18n()) { guiRenderer.context.requireSession().terminate() }
-        this += NeutralizedButtonElement(guiRenderer, "menu.pause.exit".i18n(), "menu.pause.exit.confirm".i18n()) { guiRenderer.context.requireSession().terminate(); ShutdownManager.shutdown() }
+        val session = guiRenderer.context.requireSession()
+        if ((session.connection as? NetworkConnection)?.native == true) {
+            this += NeutralizedButtonElement(guiRenderer, "menu.pause.save_quit".i18n(), "menu.pause.save_quit.confirm".i18n()) {
+                val manager = SingleplayerSessions.manager(session)
+                val client = guiRenderer.context.rendering.client
+                guiRenderer.context.queue += {
+                    client?.leavePlay()
+                    manager?.let {
+                        Thread({ it.stop() }, "singleplayer-save-quit").apply {
+                            isDaemon = true
+                            start()
+                        }
+                    }
+                }
+            }
+        } else {
+            this += NeutralizedButtonElement(guiRenderer, "menu.pause.disconnect".i18n(), "menu.pause.disconnect.confirm".i18n()) { session.terminate() }
+        }
+        this += NeutralizedButtonElement(guiRenderer, "menu.pause.exit".i18n(), "menu.pause.exit.confirm".i18n()) { session.terminate(); ShutdownManager.shutdown() }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<PauseMenu>> {

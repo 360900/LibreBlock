@@ -28,6 +28,7 @@ data class SingleplayerWorld(
     var gameMode: String = "Survival",
     var difficulty: String = "Normal",
     var hardcore: Boolean = false,
+    var allowCommands: Boolean = false,
     var allowNether: Boolean = true,
     var allowEnd: Boolean = true,
     var viewDistance: Int = 8,

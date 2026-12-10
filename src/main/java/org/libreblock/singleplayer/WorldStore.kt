@@ -71,6 +71,20 @@ class WorldStore(
         directory(world).toFile().deleteRecursively()
     }
 
+    fun recreate(world: SingleplayerWorld): SingleplayerWorld {
+        val fresh = world.copy(
+            id = UUID.randomUUID(),
+            created = Clock.System.now(),
+            lastPlayed = null,
+            lastExit = null,
+            pumpkinVersion = "",
+            bridgeVersion = null,
+            iconPath = null,
+        )
+        delete(world)
+        return create(fresh)
+    }
+
     fun directory(world: SingleplayerWorld): Path = root.resolve("worlds").resolve(world.directoryName)
 
     fun lock(world: SingleplayerWorld): WorldLock = WorldLock.acquire(directory(world))
