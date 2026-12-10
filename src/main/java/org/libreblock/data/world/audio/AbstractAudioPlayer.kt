@@ -27,9 +27,9 @@ enum class SoundAttenuation {
 
 interface AbstractAudioPlayer {
 
-    fun play(sound: ResourceLocation, position: BlockPosition? = null, volume: Float = 1.0f, pitch: Float = 1.0f) = play(sound, position?.center, volume, pitch)
+    fun play(sound: ResourceLocation, position: BlockPosition? = null, volume: Float = 1.0f, pitch: Float = 1.0f, category: SoundCategories = SoundCategories.BLOCK, seed: Long? = null) = play(sound, position?.center, volume, pitch, category, seed)
 
-    fun play(sound: ResourceLocation, position: Vec3d? = null, volume: Float = 1.0f, pitch: Float = 1.0f)
+    fun play(sound: ResourceLocation, position: Vec3d? = null, volume: Float = 1.0f, pitch: Float = 1.0f, category: SoundCategories = SoundCategories.BLOCK, seed: Long? = null)
 
     /** A sound with the metadata a level event gives it. */
     fun playLevel(
@@ -41,10 +41,10 @@ interface AbstractAudioPlayer {
         attenuation: SoundAttenuation = SoundAttenuation.LINEAR,
         delay: Int = 0,
         seed: Long? = null,
-    ) = play(sound, position, volume, pitch)
+    ) = play(sound, position, volume, pitch, category, seed)
 
     fun play2D(sound: ResourceLocation, volume: Float = 1.0f, pitch: Float = 1.0f) {
-        play(sound, null as Vec3d?, volume, pitch)
+        play(sound, null as Vec3d?, volume, pitch, SoundCategories.UI)
     }
 
     fun stopAll()

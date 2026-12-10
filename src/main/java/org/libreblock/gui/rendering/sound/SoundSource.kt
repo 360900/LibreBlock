@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.sound
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.SoundCategories
 import org.libreblock.gui.rendering.sound.sounds.Sound
 import org.lwjgl.openal.AL10.*
 import kotlin.time.Duration
@@ -55,6 +56,9 @@ class SoundSource {
             field = value
         }
 
+    var volume: Float = 1.0f
+    var category: SoundCategories = SoundCategories.BLOCK
+
     var pitch: Float = 1.0f
         set(value) {
             alSourcef(source, AL_PITCH, value)
@@ -66,6 +70,7 @@ class SoundSource {
             stop()
             val buffer = value?.buffer
             if (buffer == null) {
+                alSourcei(source, AL_BUFFER, 0)
                 field = null
                 return
             }

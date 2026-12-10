@@ -62,7 +62,7 @@ class SoundManager(
     fun preload() {
         for (soundType in sounds.values) {
             for (sound in soundType.sounds) {
-                if (!sound.preload) {
+                if (!sound.preload || sound.stream) {
                     continue
                 }
                 sound.load(environment.assets)
@@ -70,8 +70,9 @@ class SoundManager(
         }
     }
 
-    operator fun get(sound: ResourceLocation): Sound? {
-        return sounds[sound]?.getSound(random)
+    operator fun get(sound: ResourceLocation, seed: Long? = null): Sound? {
+        val random = if (seed != null) Random(seed) else this.random
+        return SoundType.resolve(sound, sounds::get, random)
     }
 
     companion object {

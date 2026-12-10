@@ -61,7 +61,8 @@ class SoundData(
     companion object {
 
         operator fun invoke(assetsManager: AssetsManager, sound: Sound): SoundData {
-            val vorbisData = assetsManager[sound.path].use { it.readAll() }
+            val path = requireNotNull(sound.path) { "Sound event reference can not be loaded" }
+            val vorbisData = assetsManager[path].use { it.readAll() }
             val buffer = BufferUtils.createByteBuffer(vorbisData.size)
             buffer.put(vorbisData)
             buffer.rewind()

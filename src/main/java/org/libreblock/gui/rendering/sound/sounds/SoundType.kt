@@ -17,11 +17,10 @@ import de.bixilon.kutil.json.JsonUtil.asJsonList
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.KUtil.toResourceLocation
 import java.util.*
-import kotlin.math.abs
 
 data class SoundType(
     val soundEvent: ResourceLocation,
-    val sounds: Set<Sound>,
+    val sounds: List<Sound>,
     val subtitle: ResourceLocation?,
 ) {
     val totalWeight: Int
@@ -36,10 +35,10 @@ data class SoundType(
     }
 
     fun getSound(random: Random): Sound? {
-        if (sounds.isEmpty()) {
+        if (sounds.isEmpty() || totalWeight <= 0) {
             return null
         }
-        var weightLeft = abs(random.nextLong() % totalWeight)
+        var weightLeft = Math.floorMod(random.nextLong(), totalWeight.toLong()).toInt()
 
         for (sound in sounds) {
             weightLeft -= sound.weight
@@ -52,11 +51,12 @@ data class SoundType(
     }
 
     companion object {
+        private const val MAX_DEPTH = 16
 
         operator fun invoke(soundEvent: ResourceLocation, data: Map<String, Any>): SoundType {
             // ToDo: "replace" attribute
             val subtitle = data["subtitle"]?.toResourceLocation()
-            val sounds: MutableSet<Sound> = mutableSetOf()
+            val sounds: MutableList<Sound> = mutableListOf()
 
             for (soundData in data["sounds"].asJsonList()) {
                 sounds += Sound(soundEvent, soundData ?: continue)
@@ -65,6 +65,20 @@ data class SoundType(
                 soundEvent = soundEvent,
                 sounds = sounds,
                 subtitle = subtitle,
+            )
+        }
+
+        /** Follows event references, combining the volume and pitch multipliers along the way. */
+        fun resolve(event: ResourceLocation, lookup: (ResourceLocation) -> SoundType?, random: Random, depth: Int = 0): Sound? {
+            if (depth > MAX_DEPTH) return null
+            val sound = lookup(event)?.getSound(random) ?: return null
+            val nested = sound.event ?: return sound
+
+            val resolved = resolve(nested, lookup, random, depth + 1) ?: return null
+            return resolved.copy(
+                soundEvent = event,
+                volume = sound.volume * resolved.volume,
+                pitch = sound.pitch * resolved.pitch,
             )
         }
     }

@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.sound
 
 import org.libreblock.data.SoundCategories
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -27,6 +28,13 @@ class EntitySoundS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val pitch: Float = buffer.readFloat()
     val seed: Long = buffer.readLong()
 
+    override fun handle(session: PlaySession) {
+        if (!session.profiles.audio.types.packet) {
+            return
+        }
+        val entity = session.world.entities[entityId] ?: return
+        session.world.audio?.playLevel(soundEvent.sound, entity.physics.position, category, volume, pitch, seed = seed)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity sound effect (soundEvent=$soundEvent, category=$category, entityId=$entityId, volume=$volume, pitch=$pitch)" }

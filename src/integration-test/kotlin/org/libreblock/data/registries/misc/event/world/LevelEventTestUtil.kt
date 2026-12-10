@@ -78,7 +78,7 @@ object LevelEventTestUtil {
 
     class Audio : AbstractAudioPlayer {
         val played = mutableListOf<Played>()
-        override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float) = Unit
+        override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) = Unit
         override fun playLevel(sound: ResourceLocation, position: Vec3d?, category: SoundCategories, volume: Float, pitch: Float, attenuation: SoundAttenuation, delay: Int, seed: Long?) {
             played += Played(sound, position, category, volume, pitch, attenuation, delay, seed)
         }

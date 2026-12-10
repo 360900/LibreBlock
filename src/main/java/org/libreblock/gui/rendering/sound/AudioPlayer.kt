@@ -103,10 +103,23 @@ class AudioPlayer(
 
         listener = SoundListener()
 
-        val volumeConfig = environment.profiles.audio.volume
-
-        listener.masterVolume = volumeConfig.master
-        volumeConfig::master.observe(this) { queue += { listener.masterVolume = it } }
+        val volumeConfig = profile.volume
+        val volumes = listOf(
+            volumeConfig::master,
+            volumeConfig::music,
+            volumeConfig::record,
+            volumeConfig::weather,
+            volumeConfig::block,
+            volumeConfig::hostile,
+            volumeConfig::neutral,
+            volumeConfig::player,
+            volumeConfig::ambient,
+            volumeConfig::voice,
+            volumeConfig::ui,
+        )
+        for (volume in volumes) {
+            volume.observe(this) { queue += { updateGains() } }
+        }
 
         rendering.context.events.listen<CameraPositionChangeEvent> {
             queue += {
@@ -136,11 +149,11 @@ class AudioPlayer(
         latch.dec()
     }
 
-    override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float) {
+    override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) {
         if (!initialized) {
             return
         }
-        queue += add@{ playSound(soundManager[sound] ?: return@add, position, volume, pitch) }
+        queue += add@{ playSound(soundManager[sound, seed] ?: return@add, position, volume, pitch, category) }
     }
 
     override fun playLevel(
@@ -155,12 +168,12 @@ class AudioPlayer(
     ) {
         val target = if (attenuation == SoundAttenuation.NONE) null else position
         if (delay <= 0) {
-            play(sound, target, volume, pitch)
+            play(sound, target, volume, pitch, category, seed)
             return
         }
         var remaining = delay
         session.ticker += {
-            if (remaining-- == 0) play(sound, target, volume, pitch)
+            if (remaining-- == 0) play(sound, target, volume, pitch, category, seed)
         }
     }
 
@@ -226,8 +239,9 @@ class AudioPlayer(
         return true
     }
 
-    private fun playSound(sound: Sound, position: Vec3d? = null, volume: Float = 1.0f, pitch: Float = 1.0f) {
-        if (!profile.enabled || profile.volume.master <= 0.0f) {
+    private fun playSound(sound: Sound, position: Vec3d? = null, volume: Float = 1.0f, pitch: Float = 1.0f, category: SoundCategories = SoundCategories.BLOCK) {
+        val gain = profile.volume.gain(category)
+        if (!profile.enabled || gain <= 0.0f) {
             return
         }
         position?.let { if (!shouldPlay(sound, position)) return }
@@ -248,9 +262,29 @@ class AudioPlayer(
                 source.relative = true
             }
             source.sound = sound
+            source.category = category
+            source.volume = volume * sound.volume
             source.pitch = pitch * sound.pitch
-            source.gain = volume * sound.volume
+            source.gain = source.volume * profile.volume.gain(category)
             source.play()
+        }
+    }
+
+    private fun updateGains() {
+        for (source in sources) {
+            if (!source.isPlaying) continue
+            source.gain = source.volume * profile.volume.gain(source.category)
+        }
+    }
+
+    /** Streamed sounds are decoded on demand, not kept in memory between plays. */
+    private fun unloadFinishedStreams() {
+        for (source in sources) {
+            val sound = source.sound ?: continue
+            if (!sound.stream || !source.available) continue
+            val inUse = sources.any { it !== source && it.isPlaying && it.sound === sound }
+            source.sound = null
+            if (!inUse) sound.unload()
         }
     }
 
@@ -270,6 +304,7 @@ class AudioPlayer(
                 break
             }
             queue.workBlocking(500.milliseconds)
+            unloadFinishedStreams()
             calculateAvailableSources()
             while (!enabled && running) {
                 sleep(1.milliseconds)

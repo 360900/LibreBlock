@@ -15,7 +15,50 @@ package org.libreblock.config.profile.profiles.audio.volume
 
 import org.libreblock.config.profile.delegate.primitive.FloatDelegate
 import org.libreblock.config.profile.profiles.audio.AudioProfile
+import org.libreblock.data.SoundCategories
 
 class VolumeC(profile: AudioProfile) {
     var master by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var music by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var record by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var weather by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var block by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var hostile by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var neutral by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var player by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var ambient by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var voice by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+    var ui by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+
+    operator fun get(category: SoundCategories): Float = when (category) {
+        SoundCategories.MASTER -> master
+        SoundCategories.MUSIC -> music
+        SoundCategories.RECORD -> record
+        SoundCategories.WEATHER -> weather
+        SoundCategories.BLOCK -> block
+        SoundCategories.HOSTILE -> hostile
+        SoundCategories.NEUTRAL -> neutral
+        SoundCategories.PLAYER -> player
+        SoundCategories.AMBIENT -> ambient
+        SoundCategories.VOICE -> voice
+        SoundCategories.UI -> ui
+    }
+
+    operator fun set(category: SoundCategories, value: Float) {
+        when (category) {
+            SoundCategories.MASTER -> master = value
+            SoundCategories.MUSIC -> music = value
+            SoundCategories.RECORD -> record = value
+            SoundCategories.WEATHER -> weather = value
+            SoundCategories.BLOCK -> block = value
+            SoundCategories.HOSTILE -> hostile = value
+            SoundCategories.NEUTRAL -> neutral = value
+            SoundCategories.PLAYER -> player = value
+            SoundCategories.AMBIENT -> ambient = value
+            SoundCategories.VOICE -> voice = value
+            SoundCategories.UI -> ui = value
+        }
+    }
+
+    fun gain(category: SoundCategories): Float = master * get(category)
 }

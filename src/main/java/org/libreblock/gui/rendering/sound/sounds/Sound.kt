@@ -27,13 +27,14 @@ import java.io.IOException
 
 data class Sound(
     val soundEvent: ResourceLocation,
-    val path: ResourceLocation,
+    val path: ResourceLocation? = null,
     val volume: Float = 1.0f,
     val pitch: Float = 1.0f,
     val weight: Int = 1,
-    val stream: Boolean = false, // ToDo: Implement
-    val attenuationDistance: Int = 16, // ToDo: Implement
+    val stream: Boolean = false,
+    val attenuationDistance: Int = 16,
     val preload: Boolean = false,
+    val event: ResourceLocation? = null,
 ) {
     var data: SoundData? = null
         private set
@@ -43,7 +44,8 @@ data class Sound(
 
     @Synchronized
     fun load(assetsManager: AssetsManager) {
-        if (data != null || missing) {
+        val path = this.path
+        if (path == null || data != null || missing) {
             return
         }
         Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Loading audio file: $path" }
@@ -83,17 +85,19 @@ data class Sound(
 
             check(data is Map<*, *>)
 
-            // ToDo: "type" attribute: event
+            val name = data["name"].toResourceLocation()
+            val event = data["type"]?.toString() == "event"
 
             return Sound(
                 soundEvent = soundEvent,
-                path = data["name"].toResourceLocation().sound(),
+                path = if (event) null else name.sound(),
                 volume = data["volume"]?.toFloat() ?: 1.0f,
                 pitch = data["pitch"]?.toFloat() ?: 1.0f,
-                weight = data["weight"]?.toInt() ?: 1,
+                weight = (data["weight"]?.toInt() ?: 1).coerceAtLeast(1),
                 stream = data["stream"]?.toBoolean() ?: false,
                 attenuationDistance = data["attenuation_distance"]?.toInt() ?: 16,
                 preload = data["preload"]?.toBoolean() ?: false,
+                event = if (event) name else null,
             )
         }
     }

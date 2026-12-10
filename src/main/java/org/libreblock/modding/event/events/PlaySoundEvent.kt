@@ -27,7 +27,8 @@ class PlaySoundEvent(
     val soundEvent: ResourceLocation,
     val volume: Float,
     val pitch: Float,
+    val seed: Long? = null,
 ) : PlaySessionEvent(session), CancelableEvent {
 
-    constructor(session: PlaySession, packet: SoundEventS2CP) : this(session, packet.category, packet.position, packet.soundEvent.sound, packet.volume, packet.pitch)
+    constructor(session: PlaySession, packet: SoundEventS2CP) : this(session, packet.category, packet.position, packet.soundEvent.sound, packet.volume, packet.pitch, packet.seed)
 }

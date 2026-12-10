@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.sound
 
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.modding.event.events.ExplosionEvent
 import org.libreblock.modding.event.events.PlaySoundEvent
@@ -28,7 +29,7 @@ object DefaultAudioBehavior {
     fun register(session: PlaySession, events: AbstractEventMaster) {
         val world = session.world
         val invokers = listOf(
-            CallbackEventListener.of<PlaySoundEvent> { world.audio?.play(it.soundEvent, it.position, it.volume, it.pitch) },
+            CallbackEventListener.of<PlaySoundEvent> { world.audio?.play(it.soundEvent, it.position, it.volume, it.pitch, it.category ?: SoundCategories.BLOCK, it.seed) },
             CallbackEventListener.of<ExplosionEvent> { world.audio?.play(ENTITY_GENERIC_EXPLODE, it.position, 4.0f, (1.0f + (random.nextFloat() - random.nextFloat()) * 0.2f) * 0.7f) },
         )
 
