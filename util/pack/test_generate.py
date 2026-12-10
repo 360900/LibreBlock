@@ -18,6 +18,7 @@ import unittest
 import zipfile
 
 import generate_pack as pack
+import derive
 
 
 def archive(entries):
@@ -26,6 +27,19 @@ def archive(entries):
         for name, data in entries.items():
             zipped.writestr(name, data)
     return zipfile.ZipFile(io.BytesIO(buffer.getvalue()))
+
+
+def image_bytes(size, palette=((120, 120, 120, 255), (200, 200, 200, 255))):
+    from PIL import Image
+
+    image = Image.new("RGBA", size, (0, 0, 0, 0))
+    for y in range(size[1]):
+        for x in range(size[0]):
+            if (x + y) % 3:
+                image.putpixel((x, y), palette[(x + y) % len(palette)])
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 class GeneratePackTest(unittest.TestCase):
@@ -147,6 +161,86 @@ class GeneratePackTest(unittest.TestCase):
         (root / "texts").mkdir()
         (root / "texts/end.txt").write_bytes(b"end")
         self.assertEqual(pack.own_files(root), {"models/a.json": b"a", "texts/end.txt": b"end"})
+
+    def test_derived_files_between_own_and_pixel_perfection(self):
+        pp = archive({"assets/minecraft/models/pp.json": b"pp"})
+        fid = archive({})
+        derived = {"models/derived.json": b"derived", "models/pp.json": b"derived"}
+        with pp, fid:
+            merged = pack.merge({"models/own.json": b"own"}, pp, fid, set(), set(), derived)
+        self.assertEqual(merged["models/own.json"], (b"own", "own"))
+        self.assertEqual(merged["models/derived.json"], (b"derived", "derived"))
+        self.assertEqual(merged["models/pp.json"], (b"derived", "derived"))
+
+    def test_derived_files_are_credited(self):
+        files = {"models/derived.json": (b"derived", "derived")}
+        self.assertIn("derived from Pixel Perfection Legacy/Fidelity", pack.credits(files))
+        self.assertIn("CC BY-SA 4.0", pack.credits(files))
+
+    def derive_sources(self):
+        entries = {}
+        prefix = "assets/minecraft/"
+        add = lambda path, size, palette=None: entries.__setitem__(
+            prefix + path, image_bytes(size, palette or ((120, 120, 120, 255), (200, 200, 200, 255)))
+        )
+        for color in ("", *derive.DYE_COLORS):
+            add(f"textures/entity/shulker/shulker{'_' + color if color else ''}.png", (64, 64))
+        for state in derive.SNIFFER_STATES:
+            add(f"textures/block/sniffer_egg_{state}.png", (40, 32))
+        for stage in range(10):
+            add(f"textures/block/destroy_stage_{stage}.png", (16, 16))
+        add("textures/block/jukebox_side.png", (16, 16))
+        add("textures/block/lightning_rod.png", (16, 16))
+        add("textures/block/open_eyeblossom.png", (16, 16), ((220, 220, 220, 255), (220, 80, 40, 255)))
+        add("textures/block/open_eyeblossom_e.png", (16, 16), ((255, 150, 70, 255),))
+        add("textures/block/redstone_dust_line_overlay.png", (16, 16), ((0, 0, 0, 0),))
+        for name in derive.SHIELD_PATTERNS:
+            add(f"textures/entity/banner/{name}.png", (64, 64), ((240, 240, 230, 200),))
+        for index in range(12):
+            add(f"textures/particle/cherry_{index}.png", (3, 3), ((230, 120, 140, 255),))
+        for index in range(11):
+            add(f"textures/particle/gust_{index}.png", (32, 32), ((200, 200, 200, 255),))
+        add("textures/particle/flame.png", (8, 8), ((240, 180, 80, 255),))
+        add("textures/particle/soul_fire_flame.png", (8, 8), ((80, 180, 190, 255),))
+        return entries
+
+    def test_derive_layouts_and_determinism(self):
+        from PIL import Image
+
+        with archive(self.derive_sources()) as pp, archive({}) as fid:
+            derived = derive.derive(pp, fid)
+            again = derive.derive(pp, fid)
+
+        self.assertEqual(derived.keys(), again.keys())
+        for name in derived:
+            self.assertEqual(derived[name], again[name], name)
+
+        self.assertEqual(len(derived), 96)
+        expected = {
+            "textures/block/shulker_box.png": (16, 16),
+            "textures/block/black_shulker_box.png": (16, 16),
+            "textures/block/sniffer_egg_very_cracked_west.png": (16, 16),
+            "textures/block/destroy_oit_stage_9.png": (16, 16),
+            "textures/block/jukebox_bottom.png": (16, 16),
+            "textures/block/lightning_rod_on.png": (16, 16),
+            "textures/block/open_eyeblossom_emissive.png": (16, 16),
+            "textures/block/redstone_dust_overlay.png": (16, 32),
+            "textures/entity/shield/flow.png": (64, 64),
+            "textures/particle/leaf_11.png": (5, 5),
+            "textures/particle/pale_oak_0.png": (5, 5),
+            "textures/particle/small_gust_6.png": (8, 8),
+            "textures/particle/gust_11.png": (32, 32),
+            "textures/particle/trial_spawner_detection_4.png": (8, 8),
+            "textures/particle/trial_spawner_detection_ominous_4.png": (8, 8),
+            "textures/particle/ominous_spawning.png": (16, 16),
+        }
+        for name, size in expected.items():
+            self.assertEqual(Image.open(io.BytesIO(derived[name])).size, size, name)
+
+        self.assertIn(b'"animation"', derived["textures/block/redstone_dust_overlay.png.mcmeta"])
+        shield = Image.open(io.BytesIO(derived["textures/entity/shield/flow.png"])).convert("RGBA")
+        self.assertEqual(shield.getchannel("A").getbbox(), (2, 2, 12, 22))
+        self.assertEqual(shield.getpixel((2, 2)), (255, 255, 255, 255))
 
 
 if __name__ == "__main__":

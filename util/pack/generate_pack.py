@@ -17,6 +17,8 @@ import zipfile
 
 from PIL import Image
 
+import derive
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 OWN = ROOT / "pack" / "assets" / "minecraft"
 EXCLUDE = pathlib.Path(__file__).resolve().parent / "exclude.txt"
@@ -48,6 +50,12 @@ SOURCES = {
         "url": "https://github.com/360900/LibreBlock",
         "license": "GPL-3.0",
     },
+    "derived": {
+        "title": "LibreBlock derived textures",
+        "author": "LibreBlock contributors, derived from Pixel Perfection Legacy/Fidelity",
+        "url": "https://github.com/360900/LibreBlock",
+        "license": "CC BY-SA 4.0",
+    },
     "pp": {
         "title": "Pixel Perfection Legacy",
         "author": "XSSheep, continued by NovaWostra",
@@ -67,7 +75,7 @@ SOURCES = {
         "license": "CC0 1.0",
     },
 }
-SOURCE_ORDER = ("own", "pp", "fidelity", "end")
+SOURCE_ORDER = ("own", "derived", "pp", "fidelity", "end")
 
 LICENSE_URLS = {
     "CC0 1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -150,8 +158,11 @@ def zip_files(archive):
     }
 
 
-def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths):
+def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=None):
     merged = {name: (data, "own") for name, data in own.items()}
+    for name, data in sorted((derived or {}).items()):
+        if name not in merged:
+            merged[name] = (data, "derived")
     for name, data in sorted(zip_files(pixel_perfection).items()):
         if name not in excludes and name not in merged:
             merged[name] = (data, "pp")
@@ -159,7 +170,7 @@ def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths):
     for name in fidelity_paths:
         if name not in files:
             raise ValueError(f"fidelity file missing: {name}")
-        if name not in merged or merged[name][1] != "own":
+        if name not in merged or merged[name][1] not in ("own", "derived"):
             merged[name] = (files[name], "fidelity")
     if "texts/end.txt" in merged:
         merged["texts/end.txt"] = (merged["texts/end.txt"][0], "end")
@@ -258,7 +269,7 @@ def main():
     args = parser.parse_args()
     pixel_perfection, fidelity = sources(args.pixel_perfection, args.fidelity, args.cache)
     with zipfile.ZipFile(pixel_perfection) as pp, zipfile.ZipFile(fidelity) as fid:
-        files = merge(own_files(), pp, fid, read_list(EXCLUDE), read_list(FIDELITY))
+        files = merge(own_files(), pp, fid, read_list(EXCLUDE), read_list(FIDELITY), derive.derive(pp, fid))
     size, sha = write(files, args.output)
     print(f"{args.output}: {size} bytes sha256={sha}")
 
