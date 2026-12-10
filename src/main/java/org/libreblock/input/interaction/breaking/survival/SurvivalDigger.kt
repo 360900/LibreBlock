@@ -137,6 +137,10 @@ class SurvivalDigger(
             cancel(status)
             status = null
         }
+        if (status != null && target.direction != status.direction) {
+            status.direction = target.direction
+            session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.CHANGE_FACE, status.position, status.direction, sequence = 0))
+        }
         tick(status, target, slot)
         return true
     }

@@ -25,11 +25,12 @@ class ToggleFlyC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         var flags = 0
-        // TODO: Set all flags
-        if (abilities.flying) {
-            flags = flags or 2
-        }
+        if (abilities.invulnerable) flags = flags or 0x01
+        if (abilities.flying) flags = flags or 0x02
+        if (abilities.allowFly) flags = flags or 0x04
         buffer.writeByte(flags)
+        buffer.writeFloat(abilities.flyingSpeed)
+        buffer.writeFloat(abilities.walkingSpeed)
     }
 
     override fun log(reducedLog: Boolean) {

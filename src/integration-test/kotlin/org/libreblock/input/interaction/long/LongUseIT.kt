@@ -134,6 +134,7 @@ class LongUseIT {
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.MAIN)
         session.assertPacket(HotbarSlotC2SP(2))
+        session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.CANCEL_ITEM_USE))
         session.assertNoPacket()
     }
 
@@ -171,6 +172,7 @@ class LongUseIT {
 
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.MAIN)
+        session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.RELEASE_ITEM))
         session.assertNoPacket()
     }
 
@@ -191,6 +193,7 @@ class LongUseIT {
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.MAIN)
         session.assertPacket(HotbarSlotC2SP(2))
+        session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.CANCEL_ITEM_USE))
         session.assertNoPacket()
     }
 
@@ -224,10 +227,13 @@ class LongUseIT {
         assertEquals(session.player.items.inventory[EquipmentSlots.MAIN_HAND], ItemStack(AppleItem.GoldenAppleItem(), count = 17))
 
 
-        for (i in 0 until 3) {
+        for (i in 0 until 2) {
             session.assertPacket(PositionRotationC2SP::class.java)
             session.assertPacket(UseItemC2SP(Hands.MAIN, 1 + i))
+            session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.RELEASE_ITEM))
         }
+        session.assertPacket(PositionRotationC2SP::class.java)
+        session.assertPacket(UseItemC2SP(Hands.MAIN, 3))
         session.assertNoPacket()
     }
 
@@ -246,6 +252,7 @@ class LongUseIT {
         for (i in 0 until 5) {
             session.assertPacket(PositionRotationC2SP::class.java)
             session.assertPacket(UseItemC2SP(Hands.MAIN, 1 + i))
+            session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.RELEASE_ITEM))
         }
 
         session.assertNoPacket()
@@ -264,10 +271,13 @@ class LongUseIT {
         assertEquals(session.player.items.inventory[EquipmentSlots.MAIN_HAND], ItemStack(AppleItem.GoldenAppleItem(), count = 17))
 
 
-        for (i in 0 until 3) {
+        for (i in 0 until 2) {
             session.assertPacket(PositionRotationC2SP::class.java)
             session.assertPacket(UseItemC2SP(Hands.MAIN, 1 + i))
+            session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.RELEASE_ITEM))
         }
+        session.assertPacket(PositionRotationC2SP::class.java)
+        session.assertPacket(UseItemC2SP(Hands.MAIN, 3))
         session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.RELEASE_ITEM))
         session.assertNoPacket()
     }
@@ -341,6 +351,7 @@ class LongUseIT {
 
         session.assertPacket(PositionRotationC2SP::class.java)
         session.assertUseItem(Hands.MAIN)
+        session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.CANCEL_ITEM_USE))
         session.assertNoPacket()
     }
 

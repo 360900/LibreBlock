@@ -395,6 +395,33 @@ class BreakHandlerTest {
         session.assertNoPacket()
     }
 
+    fun packetFaceChange() {
+        val session = createSession(1)
+        val player = createPlayer(session)
+        player.physics.onGround = true
+        val state = createTarget(session, MinecraftBlocks.CANDLE, 1.0)
+
+        val handler = BreakHandler(session.camera.interactions)
+        handler::executor.forceSet(TestExecutor(handler))
+
+        handler.unsafePress()
+        session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.START_DIGGING, BlockPosition(1, 2, 3), Directions.UP, 0))
+        session.assertPacket(PunchC2SP())
+        session.assertNoPacket()
+
+        handler.tick()
+        session.assertPacket(PunchC2SP())
+        session.assertNoPacket()
+
+        val target = BlockTarget(Vec3d(1.0, 2.0, 3.0), 1.0, Directions.NORTH, state, null, BlockPosition(1, 2, 3), false)
+        session.camera.target::target.forceSet(DataObserver(target))
+        handler.tick()
+
+        session.assertPacket(PlayerActionC2SP(PlayerActionC2SP.Actions.CHANGE_FACE, BlockPosition(1, 2, 3), Directions.NORTH, 0))
+        session.assertPacket(PunchC2SP())
+        session.assertNoPacket()
+    }
+
     fun packetSuccess() {
         val session = createSession(1)
         val player = createPlayer(session)

@@ -53,7 +53,9 @@ object SlotCodec : NetworkCodec<ItemStack?> {
         val types = registries.dataComponentType
         for ((type, data) in components.added) {
             buffer.writeVarInt(types.getId(type))
-            ItemComponentCodecs[type].write(buffer, data)
+            val component = PlayOutByteBuffer(buffer.session).apply { ItemComponentCodecs[type].write(this, data) }.toArray()
+            buffer.writeVarInt(component.size)
+            buffer.writeBareByteArray(component)
         }
         for (type in components.removed) buffer.writeVarInt(types.getId(type))
     }

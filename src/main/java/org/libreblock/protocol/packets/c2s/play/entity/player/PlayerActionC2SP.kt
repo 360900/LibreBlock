@@ -42,6 +42,9 @@ class PlayerActionC2SP(
 
     enum class Actions {
         START_DIGGING,
+
+        /** The face of the block being dug changed. */
+        CHANGE_FACE,
         CANCELLED_DIGGING,
         FINISHED_DIGGING,
         DROP_ITEM_STACK,
@@ -51,6 +54,9 @@ class PlayerActionC2SP(
          * e.g. use a shield and then not use it anymore (or eat, shoot arrow, etc)
          */
         RELEASE_ITEM,
+
+        /** The item use was cancelled, without the release effect. */
+        CANCEL_ITEM_USE,
         SWAP_ITEMS_IN_HAND,
         STAB,
         ;

@@ -26,7 +26,9 @@ abstract class AdvancementTabC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeVarInt(action.ordinal)
-        buffer.writeOptional(tab) { buffer.writeResourceLocation(it) }
+        if (action == Action.OPEN_TAB) {
+            buffer.writeResourceLocation(tab ?: throw NullPointerException())
+        }
     }
 
     enum class Action {

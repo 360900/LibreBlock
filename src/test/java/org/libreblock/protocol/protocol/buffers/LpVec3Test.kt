@@ -43,4 +43,17 @@ class LpVec3Test {
 
     @Test
     fun large() = assertVector(Vec3d(123457.0, 15.071, 0.0), bytes(0xF5, 0xFF, 0x7F, 0xFF, 0x00, 0x07, 0x90, 0xF1, 0x01))
+
+    private fun assertBytes(vec: Vec3d, expected: ByteArray) {
+        assertContentEquals(expected, OutByteBuffer().apply { writeLpVec3(vec) }.toArray())
+    }
+
+    @Test
+    fun notANumberComponent() = assertBytes(Vec3d(Double.NaN, 1.0, 0.0), bytes(0xF9, 0xFF, 0x7F, 0xFF, 0xFF, 0xF9))
+
+    @Test
+    fun positiveInfinity() = assertBytes(Vec3d(Double.POSITIVE_INFINITY, 0.0, 0.0), bytes(0xF7, 0xFF, 0x7F, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F))
+
+    @Test
+    fun negativeInfinity() = assertBytes(Vec3d(Double.NEGATIVE_INFINITY, 0.0, 0.0), bytes(0x07, 0x00, 0x7F, 0xFE, 0xFF, 0xFC, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F))
 }

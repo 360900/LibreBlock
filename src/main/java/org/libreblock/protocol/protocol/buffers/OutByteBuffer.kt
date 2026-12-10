@@ -159,11 +159,14 @@ open class OutByteBuffer : de.bixilon.kutil.buffer.bytes.out.OutByteBuffer {
 
     /** `LpVec3`, see [InByteBuffer.readLpVec3]. */
     fun writeLpVec3(vec: Vec3d) {
-        val max = maxOf(abs(vec.x), abs(vec.y), abs(vec.z))
-        if (max.isNaN() || max < 1.0 / LP_MAX) return writeByte(0)
+        val x = vec.x.lpComponent()
+        val y = vec.y.lpComponent()
+        val z = vec.z.lpComponent()
+        val max = maxOf(abs(x), abs(y), abs(z))
+        if (max < 1.0 / LP_MAX) return writeByte(0)
         val scale = ceil(max).toLong()
         val continuation = scale and LP_SCALE_BITS != scale
-        val packed = (packLp(vec.z / scale) shl 33) or (packLp(vec.y / scale) shl 18) or (packLp(vec.x / scale) shl 3) or (if (continuation) scale and LP_SCALE_BITS or LP_CONTINUATION else scale)
+        val packed = (packLp(z / scale) shl 33) or (packLp(y / scale) shl 18) or (packLp(x / scale) shl 3) or (if (continuation) scale and LP_SCALE_BITS or LP_CONTINUATION else scale)
         writeByte(packed.toInt())
         writeByte((packed shr 8).toInt())
         writeInt((packed shr 16).toInt())
@@ -171,6 +174,11 @@ open class OutByteBuffer : de.bixilon.kutil.buffer.bytes.out.OutByteBuffer {
     }
 
     private fun packLp(value: Double) = Math.round((value * 0.5 + 0.5) * LP_MAX)
+
+    private fun Double.lpComponent(): Double {
+        if (isNaN()) return 0.0
+        return coerceIn(-LP_COMPONENT_MAX, LP_COMPONENT_MAX)
+    }
 
     fun writeResourceLocation(identifier: ResourceLocation) {
         writeString(identifier.toString())
@@ -190,5 +198,9 @@ open class OutByteBuffer : de.bixilon.kutil.buffer.bytes.out.OutByteBuffer {
         writeFloat(vec3.x)
         writeFloat(vec3.y)
         writeFloat(vec3.z)
+    }
+
+    companion object {
+        const val LP_COMPONENT_MAX = 17179869183.0 // 2^34 - 1
     }
 }

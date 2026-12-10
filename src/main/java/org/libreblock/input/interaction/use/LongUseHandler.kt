@@ -42,17 +42,16 @@ class LongUseHandler(
         if (stack.item is LongItemUseHandler) {
             stack.item.abortUse(session.player, using.hand, stack, using.tick)
         }
+        session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.CANCEL_ITEM_USE))
         clearUsing()
     }
 
-    fun stopUsingItem(stack: ItemStack? = this.item, force: Boolean) {
+    fun stopUsingItem(stack: ItemStack? = this.item) {
         val using = session.player.using ?: return
         if (stack != null && stack.item is LongItemUseHandler) {
             stack.item.finishUse(session.player, using.hand, stack, using.tick)
         }
-        if (!force) {
-            session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.RELEASE_ITEM))
-        }
+        session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.RELEASE_ITEM))
         clearUsing()
     }
 
@@ -61,7 +60,7 @@ class LongUseHandler(
             // nothing to reset
             return
         }
-        stopUsingItem(force = false)
+        stopUsingItem()
     }
 
 
@@ -85,7 +84,7 @@ class LongUseHandler(
         using.tick++
         val result = item.continueUse(session.player, using.hand, interactingItem, using.tick)
         if (result == LongUseResults.STOP) {
-            stopUsingItem(interactingItem, true)
+            stopUsingItem(interactingItem)
         }
     }
 

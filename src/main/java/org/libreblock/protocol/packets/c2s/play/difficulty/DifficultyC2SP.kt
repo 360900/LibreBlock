@@ -25,7 +25,7 @@ class DifficultyC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeByte(difficulty.ordinal)
+        buffer.writeVarInt(difficulty.ordinal)
     }
 
     override fun log(reducedLog: Boolean) {

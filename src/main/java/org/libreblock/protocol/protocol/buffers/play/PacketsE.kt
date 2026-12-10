@@ -28,6 +28,7 @@ fun PlayOutByteBuffer.writeHashedSlot(stack: ItemStack?) {
 
 /** Packet checksum of the last seen signatures, `Arrays.hashCode` as documented. */
 fun Acknowledgement.packetChecksum(): Byte {
+    if (lastSeen.entries.isEmpty()) return 0
     val checksums = ByteArray(lastSeen.entries.size) { lastSeen.entries[it].signature.contentHashCode().toByte() }
     val checksum = checksums.contentHashCode().toByte()
     return if (checksum.toInt() == 0) 1 else checksum
