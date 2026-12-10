@@ -61,8 +61,8 @@ def run(name: str, *args: str, model: str | None = None, fallback: str | None = 
 
 
 def last_review(spec: str) -> Path:
-    """A copy of the latest review this driver ran: a review file that differs from it came from elsewhere."""
-    return dirtyroom.DIRTY / "reviews" / f"{spec}.final.md"
+    """A copy of the latest review this driver ran, outside reviews/: a review file that differs from it came from elsewhere."""
+    return dirtyroom.DIRTY / "rounds" / f"{spec}.md"
 
 
 def fix_brief(name: str, spec: str) -> Path:
@@ -146,6 +146,7 @@ def drive(name: str, spec: str, args: argparse.Namespace, slots: threading.Semap
             else:
                 code, out = run(name, "agent", "review", agent, str(review_brief(name)), "--spec", spec)
         if role == "review" and review.exists():
+            last_review(spec).parent.mkdir(parents=True, exist_ok=True)
             last_review(spec).write_text(review.read_text())
         if asked := questions(role, agent):
             log(name, f"questions from {role}: {asked}")

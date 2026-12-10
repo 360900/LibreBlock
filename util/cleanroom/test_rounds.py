@@ -48,6 +48,7 @@ class RoundsTest(unittest.TestCase):
         self.assertEqual(rounds.next_role("world/x"), "review")  # no review yet
         self.write(self.review, "rejected\n1. a", 200)
         self.assertEqual(rounds.next_role("world/x"), "review")  # not this driver's review
+        rounds.last_review("world/x").parent.mkdir(parents=True)
         rounds.last_review("world/x").write_text("rejected\n1. a")
         self.assertEqual(rounds.next_role("world/x"), "dirty")
         self.write(self.draft, "revised", 300)
