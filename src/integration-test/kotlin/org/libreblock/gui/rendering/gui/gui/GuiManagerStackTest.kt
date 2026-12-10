@@ -24,12 +24,15 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -115,6 +118,40 @@ class GuiManagerStackTest {
         } finally {
             replacement.assets.unload()
             client.stop()
+        }
+    }
+
+    @Test(timeOut = 10_000)
+    fun `transient screens unload when replaced`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+
+            runOnRenderThread(client.context) {
+                gui.push(TestScreen(renderer))
+                val element = gui.elementOrder.first() as LayoutedGUIElement<*>
+                element.prepareAsync()
+                element.postPrepare()
+                assertNotNull(element.mesh)
+
+                gui.open(TitleScreen)
+                assertNull(element.mesh)
+
+                element.prepareAsync()
+                assertNull(element.mesh)
+            }
+        } finally {
+            client.stop()
+        }
+    }
+
+    private class TestScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
+        init {
+            this += ButtonElement(guiRenderer, "Test") {}
         }
     }
 

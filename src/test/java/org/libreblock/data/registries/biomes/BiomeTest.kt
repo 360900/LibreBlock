@@ -27,6 +27,7 @@ class BiomeTest {
                 "attributes" to mapOf(
                     "minecraft:visual/sky_color" to "#78a7ff",
                     "minecraft:visual/fog_color" to "#c0d8ff",
+                    "minecraft:visual/water_color" to "#3f76e4",
                     "minecraft:visual/water_fog_color" to "#232317",
                 ),
             )
@@ -34,6 +35,7 @@ class BiomeTest {
 
         assertEquals(RGBColor(0x78A7FF), biome.skyColor)
         assertEquals(RGBColor(0xC0D8FF), biome.fogColor)
+        assertEquals(RGBColor(0x3F76E4), biome.waterColor)
         assertEquals(RGBColor(0x232317), biome.waterFogColor)
     }
 

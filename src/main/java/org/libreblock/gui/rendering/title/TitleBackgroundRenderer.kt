@@ -69,6 +69,12 @@ class TitleBackgroundRenderer(
         shader.load()
     }
 
+    override fun prePrepareDraw() {
+        if (!skip || windowSize.x == 0) return
+        unloadMeshes()
+        windowSize = Vec2i(0, 0)
+    }
+
     override fun draw() {
         val size = context.window.size
         if (size.x <= 0 || size.y <= 0) return
@@ -151,9 +157,9 @@ class TitleBackgroundRenderer(
     }
 
     private fun unloadMeshes() {
-        gradient?.unload()
-        cloudLayer?.unload()
-        logoLayer?.unload()
+        gradient?.dispose()
+        cloudLayer?.dispose()
+        logoLayer?.dispose()
         gradient = null
         cloudLayer = null
         logoLayer = null
@@ -161,6 +167,7 @@ class TitleBackgroundRenderer(
 
     override fun unload() {
         unloadMeshes()
+        windowSize = Vec2i(0, 0)
         shader.unload()
         gradientData.free()
         gradientIndex.free()

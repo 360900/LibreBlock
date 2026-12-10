@@ -30,9 +30,7 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
     override var color: RGBAColor = super.color
 
     override fun draw() {
-        // TODO: make brightness depend on ambient light (e.g. rain gradient, thunder gradient, time, ...)
-        val brightness = context.requireSession().world.getBrightness(context.requireSession().player.physics.positionInfo.position) * 0.5f
-        val color = RGBAColor(brightness, brightness, brightness, 0.1f)
+        val color = RGBAColor(0.1f, 0.1f, 0.1f, 0.5f)
         if (this.color != color) {
             this.color = color
             invalid = true

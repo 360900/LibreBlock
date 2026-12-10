@@ -51,6 +51,7 @@ class GUIManager(
     private val guiRenderer: GUIRenderer,
 ) : Initializable, InputHandler, DraggableHandler, Drawable, AsyncDrawable {
     private val elementCache: MutableMap<GUIBuilder<*>, GUIElement> = mutableMapOf()
+    private val transient: MutableSet<GUIElement> = mutableSetOf()
     private var orderLock = ReentrantRWLock()
     var elementOrder: MutableList<GUIElement> = mutableListOf()
     private val context = guiRenderer.context
@@ -287,7 +288,13 @@ class GUIManager(
         val layouted = LayoutedGUIElement(element)
         layouted.init()
         layouted.postInit()
+        transient += layouted
         _push(layouted)
+    }
+
+    private fun unloadTransient(element: GUIElement) {
+        if (!transient.remove(element)) return
+        element.unload()
     }
 
     fun pop(element: GUIElement) {
@@ -308,6 +315,7 @@ class GUIManager(
         }
         orderLock.unlock()
         element.onClose()
+        unloadTransient(element)
         first?.onOpen()
 
         orderLock.acquire()
@@ -334,6 +342,7 @@ class GUIManager(
             return
         }
         toPop.onClose()
+        unloadTransient(toPop)
         orderLock.acquire()
         if (elementOrder.isEmpty()) {
             context.input.handler.handler = null
@@ -351,7 +360,9 @@ class GUIManager(
         orderLock.acquire()
         for (element in elementOrder) {
             element.onClose()
+            unloadTransient(element)
         }
+        transient.clear()
         orderLock.release()
         orderLock.lock()
         elementOrder.clear()

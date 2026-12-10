@@ -44,4 +44,12 @@ open class Mesh(
         buffer.drop()
         state = MeshStates.UNLOADED
     }
+
+    fun dispose() {
+        when (state) {
+            MeshStates.PREPARING -> drop()
+            MeshStates.LOADED -> unload()
+            MeshStates.UNLOADED -> Unit
+        }
+    }
 }

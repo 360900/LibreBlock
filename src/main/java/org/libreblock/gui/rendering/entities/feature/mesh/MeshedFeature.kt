@@ -26,7 +26,7 @@ abstract class MeshedFeature<M : Mesh>(
     protected open var mesh: M? = null
         set(value) {
             val old = field
-            if (old != null) {
+            if (old != null && old.state != MeshStates.UNLOADED) {
                 enqueueUnload(old)
             }
             field = value
@@ -45,7 +45,7 @@ abstract class MeshedFeature<M : Mesh>(
         if (mesh.state == MeshStates.PREPARING) {
             mesh.drop()
         } else {
-            renderer.renderer.queue += { mesh.unload() }
+            renderer.renderer.queue += { mesh.dispose() }
         }
     }
 
@@ -81,12 +81,7 @@ abstract class MeshedFeature<M : Mesh>(
     override fun unload() {
         super.unload()
 
-        val mesh = this.mesh ?: return
-        if (mesh.state == MeshStates.PREPARING) {
-            mesh.drop()
-        } else {
-            mesh.unload()
-        }
+        mesh?.dispose()
         this.mesh = null
     }
 }

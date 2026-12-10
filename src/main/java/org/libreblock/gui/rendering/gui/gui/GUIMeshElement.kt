@@ -45,6 +45,7 @@ open class GUIMeshElement<T : Element>(
     private val data = FloatListUtil.direct(1024, false)
     private val index = IntListUtil.direct(1024 / 4, false)
     var mesh: Mesh? = null
+    private var unloaded = false
     override val skip get() = if (element is Skippable) element.skip else false
     protected var lastRevision = 0L
     protected var lastPosition: Vec2f? = null
@@ -91,17 +92,20 @@ open class GUIMeshElement<T : Element>(
     fun prepare() = Unit
 
     fun prepareAsync(offset: Vec2f) {
-        val builder = GuiMeshBuilder(context, guiRenderer.halfSize, this.data, this.index)
-        element.render(offset, builder, null)
+        synchronized(this) {
+            if (unloaded) return
+            val builder = GuiMeshBuilder(context, guiRenderer.halfSize, this.data, this.index)
+            element.render(offset, builder, null)
 
 
-        val revision = element.cache.revision
-        if (revision != lastRevision) {
-            builder.fixIndex()
-            this.mesh?.let { context.queue += { it.unload() } }
-            val data = builder._data
-            this.mesh = if (data == null || data.isEmpty) null else builder.bake()
-            this.lastRevision = revision
+            val revision = element.cache.revision
+            if (revision != lastRevision) {
+                builder.fixIndex()
+                this.mesh?.let { context.queue += { it.dispose() } }
+                val data = builder._data
+                this.mesh = if (data == null || data.isEmpty) null else builder.bake()
+                this.lastRevision = revision
+            }
         }
     }
 
@@ -202,10 +206,17 @@ open class GUIMeshElement<T : Element>(
     }
 
     override fun unload() {
-        this.data.free()
-        this::data.forceSet(null)
+        synchronized(this) {
+            if (unloaded) return
+            unloaded = true
+            this.mesh?.let { context.queue += { it.dispose() } }
+            this.mesh = null
 
-        this.index.free()
-        this::index.forceSet(null)
+            this.data.free()
+            this::data.forceSet(null)
+
+            this.index.free()
+            this::index.forceSet(null)
+        }
     }
 }
