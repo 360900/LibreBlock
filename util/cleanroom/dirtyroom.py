@@ -159,11 +159,12 @@ def agy_dirty_settings() -> str:
 
 def agy_clean_settings(tree: Path) -> str:
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "libreblock"
+    gradle = Path.home() / ".gradle"
     git_dirs = sorted({str(p) for p in (REPO / ".git", (REPO / ".git").resolve())})
     trees = sorted({str(p) for p in (tree, tree.resolve())})
     allow = [f"read_file({SPECS})", f"read_file({DATA / 'libreblock-tools'})", f"read_file({cache})",
              "read_file(/tmp)", "write_file(/tmp)",
-             *[f"{act}({p})" for p in (*trees, *git_dirs) for act in ("read_file", "write_file")]]
+             *[f"{act}({p})" for p in (*trees, *git_dirs, gradle) for act in ("read_file", "write_file")]]
     deny = [f"{act}({p})" for p in sorted({str(DIRTY), str(DIRTY.resolve())}) for act in ("read_file", "write_file")]
     return json.dumps({"agentMode": "accept-edits", "enableTerminalSandbox": True, "toolPermission": "proceed-in-sandbox",
                        "permissions": {"allow": allow, "deny": deny}})
