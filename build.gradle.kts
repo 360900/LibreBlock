@@ -605,6 +605,22 @@ application {
     applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED") // lwjgl, zstd and netty load natives
 }
 
+tasks.startScripts {
+    val findJava = file("packaging/find-java.sh")
+    val call = "JAVACMD=\$(find_java $JAVA_VERSION \${JAVA_HOME:+\"\$JAVA_HOME/bin/java\"} \"\$APP_HOME/runtime/bin/java\" \"\$(command -v java || true)\" /usr/lib/jvm/*/bin/java /usr/lib64/jvm/*/bin/java /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java) || exit 1\n"
+    inputs.file(findJava)
+    inputs.property("call", call)
+    doLast {
+        val start = "# Determine the Java command to use to start the JVM."
+        val end = "# Increase the maximum file descriptors if we can."
+        val text = unixScript.readText()
+        val from = text.indexOf(start)
+        val to = text.indexOf(end)
+        require(from >= 0 && to > from) { "No place for the Java check in the start script" }
+        unixScript.writeText(text.substring(0, from) + "$start\n" + findJava.readText() + call + "\n" + text.substring(to))
+    }
+}
+
 var destination: File? = null
 
 val fatJar = tasks.register("fatJar", fun Jar.() {

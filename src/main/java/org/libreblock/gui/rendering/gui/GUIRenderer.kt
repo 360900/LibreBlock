@@ -74,6 +74,7 @@ class GUIRenderer(
     }
 
     fun initPlay() {
+        gui.initPlay()
         val hud = HUDManager(this)
         this.hud = hud
         hud.init()
@@ -103,6 +104,7 @@ class GUIRenderer(
     }
 
     fun unloadPlay() {
+        gui.unloadPlay()
         hud?.unload()
         hud = null
     }

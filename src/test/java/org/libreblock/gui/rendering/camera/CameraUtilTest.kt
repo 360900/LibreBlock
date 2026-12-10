@@ -15,7 +15,10 @@ package org.libreblock.gui.rendering.camera
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.libreblock.data.entities.EntityRotation
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class CameraUtilTest {
@@ -44,5 +47,38 @@ class CameraUtilTest {
         )
 
         assertEquals(mat, expected)
+    }
+
+    @Test
+    fun `look straight down`() {
+        val rotation = EntityRotation(30.0f, 90.0f)
+        val eye = Vec3f(1, 2, 3)
+        val mat = CameraUtil.lookAt(eye, eye + rotation.front, rotation.up)
+
+        val below = mat * Vec4f(1.0f, 0.0f, 3.0f, 1.0f)
+        assertEquals(0.0f, below.x, 1.0E-5f)
+        assertEquals(0.0f, below.y, 1.0E-5f)
+        assertEquals(-2.0f, below.z, 1.0E-5f)
+
+        val ahead = EntityRotation(30.0f, 0.0f).front
+        val top = mat * Vec4f(eye.x + ahead.x, eye.y - 1.0f, eye.z + ahead.z, 1.0f)
+        assertEquals(0.0f, top.x, 1.0E-5f)
+        assertEquals(1.0f, top.y, 1.0E-5f)
+    }
+
+    @Test
+    fun `look straight down at large coordinates is finite`() {
+        val rotation = EntityRotation(0.0f, 90.0f)
+        val eye = Vec3f(100, 70, 200)
+        val mat = CameraUtil.lookAt(eye, eye + rotation.front, rotation.up)
+        for (row in 0 until 4) {
+            for (col in 0 until 4) {
+                assertTrue(mat[row, col].isFinite())
+            }
+        }
+        val below = mat * Vec4f(100.0f, 68.0f, 200.0f, 1.0f)
+        assertEquals(0.0f, below.x, 1.0E-5f)
+        assertEquals(0.0f, below.y, 1.0E-5f)
+        assertEquals(-2.0f, below.z, 1.0E-5f)
     }
 }

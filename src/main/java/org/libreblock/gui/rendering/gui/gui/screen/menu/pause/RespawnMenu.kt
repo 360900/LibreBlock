@@ -14,7 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -58,28 +58,28 @@ class RespawnMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
             return LayoutedGUIElement(RespawnMenu(guiRenderer))
         }
 
+        private fun close(guiRenderer: GUIRenderer) {
+            val element = guiRenderer.gui.getOrNull(this) ?: return
+            if (element.state == ElementStates.CLOSED) return
+            element.layout.canPop = true
+            guiRenderer.gui.pop(element)
+        }
+
         fun register(guiRenderer: GUIRenderer) {
-            guiRenderer.context.requireSession().player::healthCondition.observe(this) {
+            val session = guiRenderer.context.requireSession()
+            session.player::healthCondition.observeRendering(this, context = guiRenderer.context) {
+                if (guiRenderer.context.session !== session) return@observeRendering
                 if (it.hp <= 0.0f) {
-                    guiRenderer.gui.open(this)
-                } else {
-                    val element = guiRenderer.gui[this]
-                    if (element.state == ElementStates.CLOSED) {
-                        return@observe
+                    if (guiRenderer.gui.getOrNull(this)?.state != ElementStates.OPENED) {
+                        guiRenderer.gui.open(this)
                     }
-                    element.layout.canPop = true
-                    guiRenderer.gui.pop(element)
+                } else {
+                    close(guiRenderer)
                 }
             }
-            guiRenderer.context.requireSession()::state.observe(this) {
-                if (it != PlaySessionStates.SPAWNING) return@observe
-
-                val element = guiRenderer.gui[this]
-                if (element.state == ElementStates.CLOSED) {
-                    return@observe
-                }
-                element.layout.canPop = true
-                guiRenderer.gui.pop(element)
+            session::state.observeRendering(this, context = guiRenderer.context) {
+                if (guiRenderer.context.session !== session || it != PlaySessionStates.SPAWNING) return@observeRendering
+                close(guiRenderer)
             }
         }
     }

@@ -27,7 +27,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.gui.rendering.Rendering
-import org.libreblock.gui.rendering.camera.CameraDefinition.CAMERA_UP_VEC3
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
 import org.libreblock.gui.rendering.sound.sounds.Sound
@@ -126,7 +125,8 @@ class AudioPlayer(
         rendering.context.events.listen<CameraPositionChangeEvent> {
             queue += {
                 listener.position = Vec3f(it.position)
-                listener.setOrientation(it.context.camera.view.view.front, CAMERA_UP_VEC3)
+                val view = it.context.camera.view.view
+                listener.setOrientation(view.front, view.rotation.up)
             }
         }
 

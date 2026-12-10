@@ -155,6 +155,41 @@ class Release {
         assertTrue(state.satisfied)
     }
 
+    fun `other key pressed in between`() {
+        val state = KeyBindingFilterState(true)
+        val input = input()
+        val start = now()
+        input.times[KeyCodes.KEY_0] = start
+        input.times[KeyCodes.KEY_1] = start + 10.milliseconds
+        KeyActionFilter.Release.check(
+            state, setOf(KeyCodes.KEY_0), input, name,
+            KeyBindingState(KeyBinding(mapOf(KeyActions.RELEASE to setOf(KeyCodes.KEY_0)))),
+            KeyCodes.KEY_0,
+            pressed = false,
+            start + 20.milliseconds,
+        )
+
+        assertFalse(state.satisfied)
+    }
+
+    fun `other key pressed before`() {
+        val state = KeyBindingFilterState(true)
+        val input = input()
+        val start = now()
+        input.times[KeyCodes.KEY_1] = start
+        input.times[KeyCodes.KEY_0] = start + 10.milliseconds
+        KeyActionFilter.Release.check(
+            state, setOf(KeyCodes.KEY_0), input, name,
+            KeyBindingState(KeyBinding(mapOf(KeyActions.RELEASE to setOf(KeyCodes.KEY_0)))),
+            KeyCodes.KEY_0,
+            pressed = false,
+            start + 20.milliseconds,
+        )
+
+        assertTrue(state.satisfied)
+        assertTrue(state.result)
+    }
+
     fun pressed() {
         val state = KeyBindingFilterState(true)
         KeyActionFilter.Release.check(

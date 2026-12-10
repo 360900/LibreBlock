@@ -46,6 +46,10 @@ interface KeyActionFilter {
                 filter.satisfied = false
                 return
             }
+            if (input.pressedOtherSince(codes, code)) {
+                filter.satisfied = false
+                return
+            }
 
             filter.result = true
             filter.store = false

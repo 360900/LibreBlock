@@ -74,8 +74,6 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         left = initLeft()
         right = initRight()
         context.input.bindings.register(TOGGLE, KeyBinding(KeyActions.RELEASE to setOf(KeyCodes.KEY_F3))) {
-            val pressed = context.input.getLastPressed(KeyCodes.KEY_F3) ?: return@register
-            if (KeyCodes.entries.any { it != KeyCodes.KEY_F3 && context.input.getLastPressed(it)?.let { time -> time > pressed } == true }) return@register
             guiRenderer.hud?.get(DebugHUDElement)?.let { it.enabled = !it.enabled }
         }
     }

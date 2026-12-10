@@ -250,8 +250,11 @@ class SignEditorScreen(
         private const val BACKGROUND_SCALE = 9
         private val BACKGROUND_SIZE = Vec2f(24, 12) * BACKGROUND_SCALE
 
-        fun register(guiRenderer: GUIRenderer) {
+        fun loadAtlas(guiRenderer: GUIRenderer) {
             guiRenderer.atlas.load(ATLAS)
+        }
+
+        fun register(guiRenderer: GUIRenderer) {
             guiRenderer.context.events.listen<OpenSignEditorEvent> { guiRenderer.gui.push(SignEditorScreen(guiRenderer, it.position, it.side)) }
         }
     }

@@ -24,7 +24,6 @@ import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.world.World.Companion.MAX_VERTICAL_VIEW_DISTANCE
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.camera.CameraDefinition.CAMERA_UP_VEC3
 import org.libreblock.gui.rendering.camera.CameraDefinition.NEAR_PLANE
 import org.libreblock.gui.rendering.camera.shaking.CameraShaking
 import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
@@ -81,12 +80,12 @@ class MatrixHandler(
     }
 
 
-    private fun updateViewMatrix(position: Vec3f, front: Vec3f) {
+    private fun updateViewMatrix(position: Vec3f, front: Vec3f, up: Vec3f) {
         val matrix = MMat4f()
         if (camera.view.view.shaking) {
             shaking.transform?.let { matrix *= it }
         }
-        matrix *= CameraUtil.lookAt(position, position + front, CAMERA_UP_VEC3)
+        matrix *= CameraUtil.lookAt(position, position + front, up)
 
         this.viewMatrix = matrix.unsafe
     }
@@ -121,7 +120,8 @@ class MatrixHandler(
         context.camera.offset.draw()
         val matrixPosition = Vec3f(eyePosition - context.camera.offset.offset)
         val front = view.front
-        if (!invalid && matrixPosition == this.matrixPosition && front == this.front && fov == previousFOV && shaking.isEmpty && !shaken) {
+        val up = view.rotation.up
+        if (!invalid && matrixPosition == this.matrixPosition && front == this.front && up == this.up && fov == previousFOV && shaking.isEmpty && !shaken) {
             return
         }
         this.matrixPosition = matrixPosition
@@ -131,8 +131,8 @@ class MatrixHandler(
         calculateProjectionMatrix(fov)
         previousFOV = fov
 
-        updateFront(front)
-        updateViewMatrix(matrixPosition, front)
+        updateFront(front, up)
+        updateViewMatrix(matrixPosition, front, up)
         updateViewProjectionMatrix()
 
         val useMatrixPosition = if (view.updateFrustum) matrixPosition else Vec3f(session.camera.entity.renderInfo.eyePosition - camera.offset.offset)
@@ -160,10 +160,10 @@ class MatrixHandler(
         viewProjectionMatrix = projectionMatrix * viewMatrix
     }
 
-    private fun updateFront(front: Vec3f) {
+    private fun updateFront(front: Vec3f, up: Vec3f) {
         this.front = front
-        this.right = (front cross CAMERA_UP_VEC3).unsafe.apply { normalizeAssign() }.unsafe
-        this.up = (this.right cross front).unsafe.apply { normalizeAssign() }.unsafe
+        this.right = (front cross up).unsafe.apply { normalizeAssign() }.unsafe
+        this.up = up
     }
 
     private fun updateShaders(cameraPosition: Vec3f) {

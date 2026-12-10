@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.input.key.manager.binding
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
@@ -197,5 +198,44 @@ class BindingManagerTest {
         assertEquals(pressed, 1)
         input.simulate(KeyCodes.KEY_2, KeyChangeTypes.RELEASE)
         assertEquals(pressed, 1)
+    }
+
+    fun `release alone toggles`() {
+        val input = create()
+
+        var toggled = 0
+        input.bindings.register(dummy, KeyBinding(mapOf(KeyActions.RELEASE to setOf(KeyCodes.KEY_F3)))) { toggled++ }
+        input.bindings.register(libreblock("combination"), KeyBinding(mapOf(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_1)))) {}
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        assertEquals(toggled, 0)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        assertEquals(toggled, 1)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        assertEquals(toggled, 2)
+    }
+
+    fun `release after another key does not toggle`() {
+        val input = create()
+
+        var toggled = 0
+        input.bindings.register(dummy, KeyBinding(mapOf(KeyActions.RELEASE to setOf(KeyCodes.KEY_F3)))) { toggled++ }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        assertEquals(toggled, 0)
+    }
+
+    fun `release with a key held from before toggles`() {
+        val input = create()
+
+        var toggled = 0
+        input.bindings.register(dummy, KeyBinding(mapOf(KeyActions.RELEASE to setOf(KeyCodes.KEY_F3)))) { toggled++ }
+        input.simulate(KeyCodes.KEY_W, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.REPEAT)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        assertEquals(toggled, 1)
     }
 }

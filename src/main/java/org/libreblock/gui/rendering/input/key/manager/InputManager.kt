@@ -44,6 +44,8 @@ class InputManager(
 
     private val pressed: BitEnumSet<KeyCodes> = KeyCodes.set()
     private val times: EnumMap<KeyCodes, ValueTimeMark> = EnumMap(KeyCodes::class.java)
+    private var pressOrder: EnumMap<KeyCodes, Long>? = null
+    private var pressSequence = 0L
 
     var mousePosition: Vec2f = Vec2f.EMPTY
         private set
@@ -66,11 +68,13 @@ class InputManager(
     fun unloadPlay() {
         pressed.clear()
         times.clear()
+        pressOrder?.clear()
     }
 
     fun clear() {
         pressed.clear()
         times.clear()
+        pressOrder?.clear()
         bindings.clear()
     }
 
@@ -104,6 +108,7 @@ class InputManager(
 
         if (pressed) {
             times[code] = time
+            (pressOrder ?: EnumMap<KeyCodes, Long>(KeyCodes::class.java).also { pressOrder = it })[code] = ++pressSequence
         }
 
         this.handler.checkSkip(code, pressed, handler)
@@ -157,4 +162,13 @@ class InputManager(
     }
 
     fun getLastPressed(key: KeyCodes) = times[key]
+
+    fun pressedOtherSince(codes: Set<KeyCodes>, code: KeyCodes): Boolean {
+        val order = pressOrder?.get(code)
+        if (order != null) {
+            return pressOrder!!.any { (key, value) -> key !in codes && value > order }
+        }
+        val since = times[code] ?: return false
+        return times.any { (key, value) -> key !in codes && value > since }
+    }
 }

@@ -72,4 +72,34 @@ class EntityRotationTest {
         val front = EntityRotation(-80.0f, 80.0f).front
         assertEquals(front, Vec3f(0.1710101f, -0.9848077f, 0.030153705f))
     }
+
+    @Test
+    fun up1() {
+        val up = EntityRotation(10.0f, 0.0f).up
+        assertEquals(0.0f, up.x, 1.0E-6f)
+        assertEquals(1.0f, up.y, 1.0E-6f)
+        assertEquals(0.0f, up.z, 1.0E-6f)
+    }
+
+    @Test
+    fun `up looking straight down`() {
+        val rotation = EntityRotation(-80.0f, 90.0f)
+        val up = rotation.up
+        val ahead = EntityRotation(-80.0f, 0.0f).front
+        assertEquals(ahead.x, up.x, 1.0E-6f)
+        assertEquals(0.0f, up.y, 1.0E-6f)
+        assertEquals(ahead.z, up.z, 1.0E-6f)
+        assertEquals(0.0f, up dot rotation.front, 1.0E-6f)
+    }
+
+    @Test
+    fun `up looking straight up`() {
+        val rotation = EntityRotation(-80.0f, -90.0f)
+        val up = rotation.up
+        val ahead = EntityRotation(-80.0f, 0.0f).front
+        assertEquals(-ahead.x, up.x, 1.0E-6f)
+        assertEquals(0.0f, up.y, 1.0E-6f)
+        assertEquals(-ahead.z, up.z, 1.0E-6f)
+        assertEquals(0.0f, up dot rotation.front, 1.0E-6f)
+    }
 }

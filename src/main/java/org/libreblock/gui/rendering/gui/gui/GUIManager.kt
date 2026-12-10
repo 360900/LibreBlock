@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.SignEditorScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
@@ -63,23 +64,33 @@ class GUIManager(
         for (element in elementCache.values) {
             element.init()
         }
-        registerDefaultElements()
+        loadBaseAtlases()
     }
 
-    private fun registerDefaultElements() {
-        if (context.session != null) {
-            ContainerGUIManager.register(guiRenderer)
-            SignEditorScreen.register(guiRenderer)
-            RespawnMenu.register(guiRenderer)
-            CreditsScreen.register(guiRenderer)
+    fun initPlay() {
+        ContainerGUIManager.register(guiRenderer)
+        SignEditorScreen.register(guiRenderer)
+        RespawnMenu.register(guiRenderer)
+        CreditsScreen.register(guiRenderer)
+    }
+
+    fun unloadPlay() {
+        for (builder in PLAY_ELEMENTS) {
+            val element = elementCache.remove(builder) ?: continue
+            if (element in elementOrder) {
+                if (element is GUIMeshElement<*>) element.element.canPop = true
+                pop(element)
+            }
+            element.unload()
         }
-        loadBaseAtlases()
     }
 
     fun loadBaseAtlases() {
         guiRenderer.atlas.load(SwitchElement.ATLAS)
         guiRenderer.atlas.load(ButtonElement.ATLAS)
         guiRenderer.atlas.load(TitleButtonElement.ATLAS)
+        ContainerGUIManager.loadAtlases(guiRenderer)
+        SignEditorScreen.loadAtlas(guiRenderer)
     }
 
     override fun postInit() {
@@ -388,6 +399,10 @@ class GUIManager(
         }
     }
 
+    fun <T : GUIElement> getOrNull(builder: GUIBuilder<T>): T? {
+        return elementCache[builder]?.unsafeCast()
+    }
+
     operator fun <T : GUIElement> get(builder: GUIBuilder<T>): T {
         return elementCache.getOrPut(builder) {
             if (builder is HUDBuilder<*>) {
@@ -398,5 +413,9 @@ class GUIManager(
             element.postInit()
             return@getOrPut element
         }.unsafeCast() // init mesh
+    }
+
+    companion object {
+        private val PLAY_ELEMENTS: List<GUIBuilder<*>> = listOf(RespawnMenu, LocalInventoryScreen)
     }
 }

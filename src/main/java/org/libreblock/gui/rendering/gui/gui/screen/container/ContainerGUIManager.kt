@@ -48,13 +48,15 @@ object ContainerGUIManager {
         renderer.gui.push(screen)
     }
 
-    fun register(guiRenderer: GUIRenderer) {
+    fun loadAtlases(guiRenderer: GUIRenderer) {
         guiRenderer.atlas.load(InventoryScreen.ATLAS)
 
         for (factory in ContainerGUIFactories) {
             factory.register(guiRenderer)
         }
+    }
 
+    fun register(guiRenderer: GUIRenderer) {
         registerLocalContainerEvent(guiRenderer)
 
         val queue = guiRenderer.context.queue

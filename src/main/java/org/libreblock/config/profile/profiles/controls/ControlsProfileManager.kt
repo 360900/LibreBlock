@@ -13,9 +13,15 @@
 
 package org.libreblock.config.profile.profiles.controls
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.config.profile.storage.StorageProfileManager
 
 object ControlsProfileManager : StorageProfileManager<ControlsProfile>() {
     override val type get() = ControlsProfile
-    override val latestVersion get() = 1
+    override val latestVersion get() = 2
+
+    override fun migrate(version: Int, data: ObjectNode) = when (version) {
+        1 -> ControlsProfileMigration.migrate1(data)
+        else -> Unit
+    }
 }

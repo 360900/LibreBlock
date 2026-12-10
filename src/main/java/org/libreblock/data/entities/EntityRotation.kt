@@ -43,6 +43,19 @@ data class EntityRotation(
             return _front!!
         }
 
+    val up: Vec3f
+        get() {
+            val pitchRad = pitch.rad
+            val pitchSin = sin(pitchRad)
+            val yawRad = -yaw.rad
+
+            return MVec3f(
+                sin(yawRad) * pitchSin,
+                cos(pitchRad),
+                cos(yawRad) * pitchSin,
+            ).apply { normalizeAssign() }.unsafe
+        }
+
     override fun toString(): String {
         return "(yaw=$yaw, pitch=$pitch)"
     }

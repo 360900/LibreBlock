@@ -21,7 +21,6 @@ import de.bixilon.kutil.math.simple.DoubleMath.clamp
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.Camera
-import org.libreblock.gui.rendering.camera.CameraDefinition.CAMERA_UP_VEC3
 import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import kotlin.time.Duration
@@ -56,7 +55,7 @@ class DebugView(private val camera: Camera) : CameraView {
             movement += front * input.forwards
         }
         if (input.sideways != 0.0f) {
-            val cameraRight = (CAMERA_UP_VEC3 cross front).normalize()
+            val cameraRight = (rotation.up cross front).normalize()
             movement += cameraRight * input.sideways
         }
 

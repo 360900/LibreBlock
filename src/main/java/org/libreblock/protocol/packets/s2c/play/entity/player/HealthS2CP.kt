@@ -37,7 +37,7 @@ class HealthS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         )
 
 
-        if (hp == 0.0f) {
+        if (hp <= 0.0f) {
             if (session.state == PlaySessionStates.PLAYING) {
                 session.state = PlaySessionStates.DEAD
             }

@@ -28,7 +28,9 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
@@ -37,8 +39,16 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.util.SessionUtil
+import java.util.UUID
+import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
+import org.libreblock.protocol.packets.s2c.play.entity.player.HealthS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -109,6 +119,74 @@ class ClientLifecycleTest {
                 }
                 assertTrue(context.window === window)
                 assertTrue(client.loop === loop)
+            }
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `death opens the respawn screen in a session attached after the title`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            val session = createPlaySession()
+            session.state = PlaySessionStates.PLAYING
+            client.enterPlay(session)
+
+            val out = PlayOutByteBuffer(session)
+            out.writeFloat(-2.0f)
+            out.writeVarInt(20)
+            out.writeFloat(5.0f)
+            HealthS2CP(PlayInByteBuffer(out.toArray(), session)).handle(session)
+            assertEquals(session.state, PlaySessionStates.DEAD)
+
+            var menu: RespawnMenu? = null
+            context.rendering.runOnRenderThread {
+                menu = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? RespawnMenu
+            }
+            assertNotNull(menu)
+
+            context.rendering.runOnRenderThread { menu!!.respawn() }
+            assertTrue(gui.elementOrder.isEmpty())
+            val network = session.connection as TestNetwork
+            val sent = generateSequence { network.take() }.filterIsInstance<ClientActionC2SP>().map { it.action }.toList()
+            assertEquals(sent, listOf(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `f3 toggles the debug overlay on release alone`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val debug = context.renderer[GUIRenderer]!!.hud!![DebugHUDElement]!!
+            assertFalse(debug.enabled)
+
+            context.rendering.runOnRenderThread {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
+                assertFalse(debug.enabled)
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
+                assertTrue(debug.enabled)
+
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_G, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_G, KeyChangeTypes.RELEASE))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
+                assertTrue(debug.enabled)
+
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
+                assertFalse(debug.enabled)
             }
         } finally {
             client.stop()
@@ -221,6 +299,8 @@ class ClientLifecycleTest {
 
     private fun createPlaySession(): PlaySession {
         val session = createSession()
+        session::sessionId.forceSet(UUID.randomUUID())
+        session::util.forceSet(SessionUtil(session))
         session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
         session.assets.load()
         session::error.forceSet(DataObserver(null))
