@@ -19,6 +19,9 @@ import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.scoreboard.NameTagVisibilities
 import org.libreblock.data.scoreboard.TeamCollisionRules
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 
 private val INLINE_CHAT_TYPE = ResourceLocation("libreblock", "inline_chat_type")
 
@@ -47,22 +50,16 @@ fun PlayInByteBuffer.readChatType(): ChatMessageType {
 }
 
 fun PlayInByteBuffer.readNameTagVisibility(): NameTagVisibilities {
-    return when (readVarInt()) {
-        0 -> NameTagVisibilities.ALWAYS
-        1 -> NameTagVisibilities.NEVER
-        2 -> NameTagVisibilities.HIDE_FOR_ENEMIES
-        3 -> NameTagVisibilities.HIDE_FOR_MATES
-        else -> throw IllegalArgumentException("Unknown name tag visibility")
-    }
+    return NameTagVisibilities.VALUES.getOrNull(readVarInt()) ?: NameTagVisibilities.ALWAYS
 }
 
 fun PlayInByteBuffer.readTeamCollisionRule(): TeamCollisionRules {
-    return when (readVarInt()) {
-        0 -> TeamCollisionRules.ALWAYS
-        1 -> TeamCollisionRules.NEVER
-        2 -> TeamCollisionRules.PUSH_ENEMIES
-        3 -> TeamCollisionRules.PUSH_MATES
-        else -> throw IllegalArgumentException("Unknown collision rule")
-    }
+    return TeamCollisionRules.VALUES.getOrNull(readVarInt()) ?: TeamCollisionRules.ALWAYS
+}
+
+/** `Team color`: absent, or an enum whose out-of-range ids decode as black. */
+fun PlayInByteBuffer.readTeamColor(): RGBColor? {
+    if (!readBoolean()) return null
+    return (ChatColors.getOrNull(readVarInt()) ?: ChatColors.BLACK).rgb()
 }
 

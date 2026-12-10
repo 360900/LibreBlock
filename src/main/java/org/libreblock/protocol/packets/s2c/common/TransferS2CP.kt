@@ -22,13 +22,7 @@ import org.libreblock.util.logging.LogMessageType
 class TransferS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val host = buffer.readString()
     val port = buffer.readVarInt()
-    val properties = HashMap<String, String>().apply {
-        val count = buffer.readVarInt()
-        require(count >= 0) { "Negative transfer property count: $count" }
-        for (index in 0 until count) {
-            this[buffer.readString()] = buffer.readString()
-        }
-    }
+    val properties: Map<String, String> = buffer.readMap(key = { buffer.readString() }, value = { buffer.readString() })
 
     override fun handle(session: PlaySession) {
         session.transferHandler?.invoke(host, port, properties)

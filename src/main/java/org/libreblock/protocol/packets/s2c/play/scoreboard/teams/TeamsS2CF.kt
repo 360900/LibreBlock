@@ -22,12 +22,13 @@ object TeamsS2CF : PlayPacketFactory {
 
     override fun create(buffer: PlayInByteBuffer): TeamsS2CP {
         val name = buffer.readString()
-        return when (TeamActions[buffer.readUnsignedByte()]) {
+        return when (TeamActions.VALUES.getOrNull(buffer.readByte().toInt())) {
             TeamActions.CREATE -> CreateTeamS2CP(name, buffer)
             TeamActions.REMOVE -> RemoveTeamS2CP(name)
             TeamActions.UPDATE -> UpdateTeamS2CP(name, buffer)
             TeamActions.MEMBER_ADD -> AddTeamMemberS2CP(name, buffer)
             TeamActions.MEMBER_REMOVE -> RemoveTeamMemberS2CP(name, buffer)
+            null -> UnknownTeamActionS2CP(name)
         }
     }
 

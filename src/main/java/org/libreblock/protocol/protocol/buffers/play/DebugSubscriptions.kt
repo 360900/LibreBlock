@@ -4,7 +4,8 @@
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
@@ -47,8 +48,8 @@ sealed interface DebugSubscriptionData {
         val behaviors: List<String>,
         val memories: List<String>,
         val gossips: List<String>,
-        val pois: List<BlockPosition>,
-        val potentialPois: List<BlockPosition>,
+        val pois: Set<BlockPosition>,
+        val potentialPois: Set<BlockPosition>,
     ) : DebugSubscriptionData
 
     data class Breeze(
@@ -62,15 +63,18 @@ sealed interface DebugSubscriptionData {
         val name: String,
     ) : DebugSubscriptionData
 
+    data class GoalSelectors(val goals: List<GoalSelector>) : DebugSubscriptionData
+
     data class EntityPath(
         val reached: Boolean,
         val nextBlockIndex: Int,
         val blockPosition: BlockPosition,
         val nodes: List<DebugPathNode>,
-        val targetNodes: List<DebugPathNode>,
         val openSet: List<DebugPathNode>,
         val closedSet: List<DebugPathNode>,
+        val targetNodes: List<DebugPathNode>,
         val maxNodeDistance: Float,
+        val stuckCountdown: Int,
     ) : DebugSubscriptionData
 
     data class EntityBlockIntersection(val id: Int) : DebugSubscriptionData
@@ -131,17 +135,18 @@ data class DebugStructureInfo(
 
 fun PlayInByteBuffer.readDebugSubscriptionUpdate(): DebugSubscriptionUpdate {
     val type = readVarInt()
+    check(type != 0) { "Debug subscription 0 has no value format" }
     return DebugSubscriptionUpdate(type, readOptional { readDebugSubscriptionData(type) })
 }
 
 fun PlayInByteBuffer.readDebugSubscriptionEvent(): DebugSubscriptionEvent {
     val type = readVarInt()
+    check(type != 0) { "Debug subscription 0 has no value format" }
     return DebugSubscriptionEvent(type, readDebugSubscriptionData(type))
 }
 
 private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscriptionData {
     return when (type) {
-        0, 10 -> DebugSubscriptionData.Empty
         1 -> DebugSubscriptionData.Bee(
             hivePosition = readOptional { readBlockPosition() },
             flowerPosition = readOptional { readBlockPosition() },
@@ -162,8 +167,8 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
             behaviors = readArray { readString() }.toList(),
             memories = readArray { readString() }.toList(),
             gossips = readArray { readString() }.toList(),
-            pois = readArray { readBlockPosition() }.toList(),
-            potentialPois = readArray { readBlockPosition() }.toList(),
+            pois = readSet { readBlockPosition() },
+            potentialPois = readSet { readBlockPosition() },
         )
 
         3 -> DebugSubscriptionData.Breeze(
@@ -171,21 +176,24 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
             jumpTarget = readOptional { readBlockPosition() },
         )
 
-        4 -> DebugSubscriptionData.GoalSelector(
-            priority = readVarInt(),
-            running = readBoolean(),
-            name = readString(),
-        )
+        4 -> DebugSubscriptionData.GoalSelectors(readArray {
+            DebugSubscriptionData.GoalSelector(
+                priority = readVarInt(),
+                running = readBoolean(),
+                name = readStringMax(MAX_GOAL_NAME),
+            )
+        }.toList())
 
         5 -> DebugSubscriptionData.EntityPath(
             reached = readBoolean(),
             nextBlockIndex = readInt(),
             blockPosition = readBlockPosition(),
             nodes = readArray { readDebugPathNode() }.toList(),
-            targetNodes = readArray { readDebugPathNode() }.toList(),
             openSet = readArray { readDebugPathNode() }.toList(),
             closedSet = readArray { readDebugPathNode() }.toList(),
+            targetNodes = readArray { readDebugPathNode() }.toList().distinctBy { Triple(it.x, it.y, it.z) },
             maxNodeDistance = readFloat(),
+            stuckCountdown = readVarInt(),
         )
 
         6 -> DebugSubscriptionData.EntityBlockIntersection(readVarInt())
@@ -203,6 +211,7 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
         )
 
         9 -> DebugSubscriptionData.RedstoneWireOrientation(readVarInt())
+        10 -> DebugSubscriptionData.Empty
         11 -> DebugSubscriptionData.Raid(readArray { readBlockPosition() }.toList())
         12 -> DebugSubscriptionData.Structure(readArray { readDebugStructureInfo() }.toList())
         13 -> DebugSubscriptionData.GameEventListener(readVarInt())
@@ -219,14 +228,17 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
 }
 
 private fun PlayInByteBuffer.readDebugPathNode(): DebugPathNode {
+    val x = readInt()
+    val y = readInt()
+    val z = readInt()
     return DebugPathNode(
-        x = readInt(),
-        y = readInt(),
-        z = readInt(),
+        x = x,
+        y = y,
+        z = z,
         walkedDistance = readFloat(),
         costMalus = readFloat(),
         closed = readBoolean(),
-        type = readVarInt(),
+        type = readVarInt().let { if (it in 0..MAX_PATH_NODE_TYPE) it else 0 },
         f = readFloat(),
     )
 }
@@ -238,3 +250,6 @@ private fun PlayInByteBuffer.readDebugStructureInfo(): DebugStructureInfo {
         pieces = readArray { DebugStructureInfo.Piece(readBlockPosition(), readBlockPosition(), readBoolean()) }.toList(),
     )
 }
+
+private const val MAX_GOAL_NAME = 255
+private const val MAX_PATH_NODE_TYPE = 26

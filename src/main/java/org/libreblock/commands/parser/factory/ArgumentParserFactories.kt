@@ -121,6 +121,20 @@ object ArgumentParserFactories : DefaultFactory<ArgumentParserFactory<*>>(
             override val identifier = minecraft("greedy_string")
             override fun read(buffer: PlayInByteBuffer) = StringParser(StringParser.StringModes.GREEDY)
         })
+        add(minecraft("quoted_string"), object : ArgumentParserFactory<StringParser> {
+            override val identifier = minecraft("quoted_string")
+            override fun read(buffer: PlayInByteBuffer) = StringParser(StringParser.StringModes.QUOTED)
+        })
+        add(minecraft("word"), object : ArgumentParserFactory<StringParser> {
+            override val identifier = minecraft("word")
+            override fun read(buffer: PlayInByteBuffer) = StringParser(StringParser.StringModes.SINGLE)
+        })
+        add(minecraft("pattern"), PatternParser)
+        add(minecraft("resource_selector"), ResourceParser)
+        add(minecraft("team_color"), ColorParser)
+        for (type in listOf("context_float_provider", "context_int_provider", "loot_modifier", "loot_predicate", "loot_table", "slot_source")) {
+            add(minecraft(type), LootContextParser)
+        }
 
         add(minecraft("block_predicate"), DummyParser)
         add(minecraft("column_pos"), DummyParser)

@@ -28,5 +28,8 @@ object Vec2Parser : ArgumentParser<Vec2Coordinate>, ArgumentParserFactory<Vec2Pa
         return Vec2Coordinate(reader.readCoordinate(), reader.readCoordinate())
     }
 
-    override fun read(buffer: PlayInByteBuffer) = this
+    override fun read(buffer: PlayInByteBuffer): Vec2Parser {
+        buffer.readBoolean() // 26.4: center flag
+        return this
+    }
 }

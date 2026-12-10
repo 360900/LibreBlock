@@ -29,11 +29,11 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityAttributesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    val attributes: List<Attribute> = buffer.readArray {
+    val attributes: List<Attribute> = buffer.readArray(buffer.readVarInt().also { check(it in 0..MAX_ATTRIBUTES) { "Attribute count $it outside 0..$MAX_ATTRIBUTES" } }) {
         Attribute(
-            id = buffer.readVarInt(),
+            id = buffer.readVarInt().also { buffer.session.registries.attribute[it] },
             value = buffer.readDouble(),
-            modifiers = buffer.readArray { Modifier(buffer.readResourceLocation(), buffer.readDouble(), AttributeOperations[buffer.readUnsignedByte()]) }.toList(),
+            modifiers = buffer.readArray { Modifier(buffer.readResourceLocation(), buffer.readDouble(), AttributeOperations.VALUES.getOrNull(buffer.readVarInt()) ?: AttributeOperations.ADD) }.toList(),
         )
     }.toList()
 
@@ -54,4 +54,8 @@ class EntityAttributesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     data class Attribute(val id: Int, val value: Double, val modifiers: List<Modifier>)
 
     data class Modifier(val id: ResourceLocation, val amount: Double, val operation: AttributeOperations)
+
+    companion object {
+        const val MAX_ATTRIBUTES = 128
+    }
 }

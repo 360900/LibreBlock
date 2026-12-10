@@ -48,6 +48,12 @@ object BlockDestroyedHandler : WorldEventHandler {
         addBlockBreakParticles(session, position, state)
     }
 
+    /** Destroy particles only, for the level event that carries a block state id without a sound. */
+    fun handleParticles(session: PlaySession, position: BlockPosition, data: Int) {
+        val state = session.registries.blockState.getOrNull(data) ?: return
+        addBlockBreakParticles(session, position, state)
+    }
+
     @Deprecated("replace")
     operator fun Shape.iterator(): Iterator<AABB> = when (this) {
         is AABB -> SingleIterator(this)

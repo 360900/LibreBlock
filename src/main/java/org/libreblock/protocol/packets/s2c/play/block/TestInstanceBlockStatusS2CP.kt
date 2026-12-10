@@ -12,7 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.i.Vec3i
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -23,7 +23,7 @@ import org.libreblock.util.logging.LogMessageType
 class TestInstanceBlockStatusS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val status: ChatComponent = buffer.readNbtChatComponent()
     val hasSize = buffer.readBoolean()
-    val size: Vec3d? = if (hasSize) Vec3d(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()) else null
+    val size: Vec3i? = if (hasSize) Vec3i(buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt()) else null
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Test instance block status (status=$status, size=$size)" }

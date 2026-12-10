@@ -4,7 +4,8 @@
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
@@ -12,54 +13,45 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
+import de.bixilon.kutil.bit.BitByte.isBitMask
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.GlobalPosition
-import org.libreblock.data.entities.data.types.GlobalPositionEntityDataType
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.readSpawnInfo
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    var dimension: DimensionProperties
-        private set
-    var difficulty: Difficulties = Difficulties.NORMAL
-        private set
+    val dimension: DimensionProperties
+    val world: ResourceLocation
     val gamemode: Gamemodes
-    var hashedSeed = 0L
-        private set
-    var keepAttributes = false
-        private set
-    var keepFlags: Byte = 0xFF.toByte()
-        private set
-    var world: ResourceLocation? = null
-        private set
-    var lastDeathPosition: GlobalPosition? = null
-        private set
-    var portalCooldown = 0
-        private set
-    var seaLevel = 0
-        private set
+    val previousGamemode: Gamemodes?
+    val isFlat: Boolean
+    val lastDeathPosition: GlobalPosition?
+    val portalCooldown: Int
+    val seaLevel: Int
+    val keepFlags: Int
 
     init {
-        dimension = buffer.readRegistryItem(buffer.session.registries.dimension).properties
-        world = buffer.readResourceLocation()
-        hashedSeed = buffer.readLong()
-        gamemode = Gamemodes[buffer.readVarInt()]
-        buffer.readVarInt() // previous game mode
-        buffer.readBoolean() // debug
-        buffer.readBoolean() // flat
-        lastDeathPosition = buffer.readOptional { GlobalPositionEntityDataType.read(buffer) }
-        portalCooldown = buffer.readVarInt()
-        seaLevel = buffer.readVarInt()
-        keepFlags = buffer.readByte()
+        val spawnInfo = buffer.readSpawnInfo()
+        dimension = spawnInfo.dimension
+        world = spawnInfo.dimensionName
+        gamemode = spawnInfo.gamemode
+        previousGamemode = spawnInfo.previousGamemode
+        isFlat = spawnInfo.flat
+        lastDeathPosition = spawnInfo.lastDeathPosition
+        portalCooldown = spawnInfo.portalCooldown
+        seaLevel = spawnInfo.seaLevel
+        keepFlags = buffer.readByte().toInt()
     }
+
+    val keepAttributes: Boolean get() = keepFlags.isBitMask(0x01)
 
     override fun handle(session: PlaySession) {
         session.util.prepareSpawn()
@@ -77,6 +69,6 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Respawn (dimension=$dimension, difficulty=$difficulty, gamemode=$gamemode)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Respawn (dimension=$dimension, gamemode=$gamemode)" }
     }
 }

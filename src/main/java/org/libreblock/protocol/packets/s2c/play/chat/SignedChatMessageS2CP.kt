@@ -35,12 +35,12 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val sender = buffer.readUUID()
     val index = buffer.readVarInt()
     val signature = buffer.readOptional { buffer.readSignatureData() }
-    val content = buffer.readString()
+    val content = buffer.readStringMax(MAX_CONTENT)
     val sent = buffer.readInstant()
     val salt = buffer.readLong()
     val previousMessages = buffer.readArray { buffer.readIndexedLastSeenMessage() }
     val unsignedContent = buffer.readOptional { buffer.readNbtChatComponent() }
-    val filter = ChatFilter[buffer.readVarInt()].reader.invoke(buffer)
+    val filter = (ChatFilter.VALUES.getOrNull(buffer.readVarInt()) ?: ChatFilter.UNFILTERED).reader.invoke(buffer)
     val type = buffer.readChatType()
     val senderName = buffer.readNbtChatComponent()
     val targetName = buffer.readOptional { buffer.readNbtChatComponent() }
@@ -91,5 +91,9 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Chat message (message=$message)" }
+    }
+
+    companion object {
+        const val MAX_CONTENT = 256
     }
 }

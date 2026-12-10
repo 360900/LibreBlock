@@ -22,7 +22,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class DifficultyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val difficulty: Difficulties = Difficulties[buffer.readUnsignedByte()]
+    val difficulty: Difficulties = Difficulties[Math.floorMod(buffer.readVarInt(), Difficulties.VALUES.size)]
     var locked = buffer.readBoolean()
         private set
 

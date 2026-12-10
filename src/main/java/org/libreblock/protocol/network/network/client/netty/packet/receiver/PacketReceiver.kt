@@ -32,6 +32,7 @@ class PacketReceiver(
 ) {
     private val listener: MutableList<C2SPacketListener> = ArrayList()
     private val queue: MutableList<QueuedS2CP<*>> = ArrayList(0)
+    private val bundles = PlayPacketBundles(apply = { deliver(it.type, it.packet, async = false) }, close = { network.disconnect() })
     var paused = false
         set(value) {
             if (field == value) return
@@ -94,13 +95,20 @@ class PacketReceiver(
     fun onReceive(type: PacketType, packet: S2CPacket) {
         if (network.detached) return
         if (!network.connection.active) return
+        if (bundles.receive(type, packet)) return
+        deliver(type, packet)
+    }
+
+    private fun deliver(type: PacketType, packet: S2CPacket, async: Boolean = true) {
         val discard = notify(packet)
         if (discard) return
 
         if (paused) {
             queue += QueuedS2CP(type, packet)
-        } else {
+        } else if (async) {
             tryHandle2(type, packet)
+        } else {
+            tryHandle(type, packet)
         }
     }
 

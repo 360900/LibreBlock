@@ -18,8 +18,8 @@ import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedSet
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.scoreboard.team.TeamVisibility
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.protocol.protocol.buffers.play.readNameTagVisibility
+import org.libreblock.protocol.protocol.buffers.play.readTeamColor
 import org.libreblock.protocol.protocol.buffers.play.readTeamCollisionRule
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.modding.event.events.scoreboard.team.TeamCreateEvent
@@ -33,13 +33,12 @@ class CreateTeamS2CP(
     val name: String,
     buffer: PlayInByteBuffer,
 ) : TeamsS2CP {
-    val displayName = buffer.readNbtChatComponent()
-    val prefix = buffer.readNbtChatComponent()
-    val suffix = buffer.readNbtChatComponent()
+    val displayName = buffer.readNbtChatComponentWithoutQuota()
+    val prefix = buffer.readNbtChatComponentWithoutQuota()
+    val suffix = buffer.readNbtChatComponentWithoutQuota()
     val nameTagVisibility = buffer.readNameTagVisibility()
     val collisionRule = buffer.readTeamCollisionRule()
-    val colorId = buffer.readVarInt()
-    val color: RGBColor? = ChatColors.getOrNull(colorId)?.rgb()
+    val color: RGBColor? = buffer.readTeamColor()
     private val flags = buffer.readUnsignedByte()
     val friendlyFire = flags.isBitMask(0x01)
     val canSeeInvisibleTeam = flags.isBitMask(0x02)

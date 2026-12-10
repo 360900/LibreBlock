@@ -13,7 +13,6 @@
 
 package org.libreblock.commands.parser.minecraft.score.holder
 
-import de.bixilon.kutil.bit.BitByte.isBitMask
 import org.libreblock.commands.parser.ArgumentParser
 import org.libreblock.commands.parser.factory.ArgumentParserFactory
 import org.libreblock.commands.util.CommandReader
@@ -35,8 +34,7 @@ class ScoreHolderParser(
         override val identifier = minecraft("score_holder")
 
         override fun read(buffer: PlayInByteBuffer): ScoreHolderParser {
-            val flags = buffer.readUnsignedByte()
-            val allowMultiple = flags.isBitMask(0x01)
+            val allowMultiple = buffer.readUnsignedByte() != 0
             return ScoreHolderParser(allowMultiple)
         }
     }

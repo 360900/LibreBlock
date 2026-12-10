@@ -13,14 +13,13 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
-import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.readItemComponents
 
 /** An item stack ("Slot"); null is an empty stack. Needs play buffers, for the session's registries. */
 object SlotCodec : NetworkCodec<ItemStack?> {
@@ -31,13 +30,7 @@ object SlotCodec : NetworkCodec<ItemStack?> {
         if (count <= 0) return null
         val registries = buffer.session.registries
         val item = registries.item[buffer.readVarInt()]
-        val added = buffer.readVarInt()
-        val removed = buffer.readVarInt()
-        val types = registries.dataComponentType
-        val components = ItemComponents(
-            LinkedHashMap<ResourceLocation, Any?>().apply { repeat(added) { val type = types[buffer.readVarInt()]; this[type] = ItemComponentCodecs[type].read(buffer) } },
-            HashSet<ResourceLocation>().apply { repeat(removed) { this += types[buffer.readVarInt()] } },
-        )
+        val components = buffer.readItemComponents()
         return ItemStackUtil.of(item, count, buffer.session, components)
     }
 

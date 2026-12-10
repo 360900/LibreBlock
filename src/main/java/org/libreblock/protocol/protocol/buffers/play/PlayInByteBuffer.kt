@@ -95,6 +95,15 @@ class PlayInByteBuffer : InByteBuffer {
         return ChatComponent.of(nbt, session.language, null, restricted = true)
     }
 
+    /** A text component with no NBT size quota; only the depth limit applies. */
+    fun readNbtChatComponentWithoutQuota(): ChatComponent {
+        val nbt = readNBT(Int.MAX_VALUE, NBT_MAX_DEPTH)
+        if (DebugOptions.LOG_RAW_CHAT) {
+            Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(nbt)) }
+        }
+        return ChatComponent.of(nbt, session.language, null, restricted = true)
+    }
+
     fun readParticleData(): ParticleData {
         val type = session.registries.particleType[readVarInt()]
         return readParticleData(type)
@@ -179,6 +188,28 @@ class PlayInByteBuffer : InByteBuffer {
         val bytes = ByteArray(-Math.floorDiv(-size, Byte.SIZE_BITS))
         readByteArray(bytes)
         return BitSet.valueOf(bytes)
+    }
+
+    /** `Bit set`: varint byte count, then the bytes. */
+    fun readNetworkBitSet(): BitSet {
+        val count = readVarInt()
+        check(count >= 0) { "Negative bit set byte count: $count" }
+        if (count > remaining) throw IllegalArgumentException("Bit set byte count $count above the bytes left $remaining")
+        val bytes = ByteArray(count)
+        readByteArray(bytes)
+        return BitSet.valueOf(bytes)
+    }
+
+    /** `Optional varint`: 0 absent, otherwise the value plus one. */
+    fun readOptionalVarInt(): Int? {
+        val value = readVarInt()
+        return if (value == 0) null else value - 1
+    }
+
+    fun readStringMax(maxChars: Int): String {
+        val string = readString()
+        check(string.length <= maxChars) { "String length ${string.length} above $maxChars" }
+        return string
     }
 
     fun <T> readRegistryItem(registry: AbstractRegistry<T>): T {
@@ -288,3 +319,5 @@ class PlayInByteBuffer : InByteBuffer {
         return value
     }
 }
+
+private const val NBT_MAX_DEPTH = 512

@@ -25,7 +25,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityPositionSyncS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    val pathType: PathTypes = PathTypes[buffer.readVarInt()]
+    val pathType: PathTypes = PathTypes.VALUES.getOrNull(buffer.readVarInt()) ?: PathTypes.LINEAR
     val steps: List<PositionStep>
     val startImmediately: Boolean
     val rotation: EntityRotation
@@ -35,6 +35,7 @@ class EntityPositionSyncS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     init {
         if (pathType == PathTypes.STEPPED) {
             steps = buffer.readArray { PositionStep(buffer.readVec3d(), buffer.readVarInt()) }.toList()
+            check(steps.isNotEmpty()) { "Stepped position path with no steps" }
             startImmediately = buffer.readBoolean()
         } else {
             steps = listOf(PositionStep(buffer.readVec3d(), 0))

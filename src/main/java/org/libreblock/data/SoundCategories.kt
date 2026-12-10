@@ -26,6 +26,7 @@ enum class SoundCategories {
     PLAYER,
     AMBIENT,
     VOICE,
+    UI,
     ;
 
     companion object : ValuesEnum<SoundCategories> {

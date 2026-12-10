@@ -63,7 +63,10 @@ class TimeParser(val minimum: Duration = Duration.ZERO) : ArgumentParser<Duratio
         override val identifier = minecraft("time")
 
         override fun read(buffer: PlayInByteBuffer): TimeParser {
-            return TimeParser(buffer.readInt().ticks.duration)
+            val flags = buffer.readUnsignedByte()
+            val minimum = if (flags and 0x01 != 0) buffer.readInt().ticks.duration else Duration.ZERO
+            if (flags and 0x02 != 0) buffer.readInt()
+            return TimeParser(minimum)
         }
     }
 }

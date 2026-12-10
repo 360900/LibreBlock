@@ -427,6 +427,7 @@ object DefaultPackets {
             registerPlay("remove_entities", ::EntityDestroyS2CP, threadSafe = false)
             registerPlay("add_experience_orb", ::EntityExperienceOrbS2CP, threadSafe = false)
             registerPlay("add_entity", ::EntityObjectSpawnS2CP, threadSafe = false)
+            registerPlay("add_entity_motion", ::AddEntityMotionS2CP, threadSafe = false)
 
             registerPlay("hurt_animation", ::DamageTiltS2CP)
             registerPlay("animate", ::EntityAnimationS2CP)

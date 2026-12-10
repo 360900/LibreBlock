@@ -1,0 +1,104 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.packets.s2c.play
+
+import org.libreblock.advancements.AdvancementFrames
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVectorError
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.session
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.text
+import org.libreblock.protocol.packets.s2c.play.advancement.AdvancementsS2CP
+import org.libreblock.protocol.packets.s2c.play.item.CraftingRecipeS2CP
+import org.libreblock.protocol.packets.s2c.play.recipes.RecipeBookAddS2CP
+import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
+import org.libreblock.protocol.protocol.buffers.play.ItemStackSlotDisplay
+import org.libreblock.protocol.protocol.buffers.play.ShapedRecipeDisplay
+import org.libreblock.protocol.protocol.buffers.play.SmithingTrimSlotDisplay
+import org.libreblock.protocol.protocol.buffers.play.StonecutterRecipeDisplay
+import org.libreblock.protocol.protocol.buffers.play.TagSlotDisplay
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
+import org.testng.annotations.Test
+
+@Test(groups = ["protocol"])
+class RecipePacketsTest {
+    private val session = session()
+    private val a = "0B 6D 69 6E 65 63 72 61 66 74 3A 61"
+    private val b = "0B 6D 69 6E 65 63 72 61 66 74 3A 62"
+
+    fun `place ghost recipe`() {
+        val recipe = readVector(session, "41 01 03 04 01 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        val display = recipe.display as StonecutterRecipeDisplay
+        assertEquals((display.result as ItemStackSlotDisplay).stack.item, 2)
+        assertEquals((display.result as ItemStackSlotDisplay).stack.count, 5)
+
+        val trim = readVector(session, "41 01 03 08 04 01 04 01 01 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        assertEquals(((trim.display as StonecutterRecipeDisplay).ingredient as SmithingTrimSlotDisplay).pattern.id, 0)
+        readVector(session, "41 01 03 08 04 01 04 01 00 $a ${text("T")} 00 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+    }
+
+    fun `recipe book add`() {
+        val packet = readVector(session, "4C 01 00 03 04 01 05 02 05 00 00 04 01 06 00 00 00 00", ::RecipeBookAddS2CP)
+        val recipe = packet.recipes.single()
+        assertEquals(recipe.groupId, 5)
+        assertNull(recipe.ingredients)
+        assertEquals(packet.replace, false)
+    }
+
+    fun `update recipes`() {
+        assertEquals(readVector(session, "89 01 01 $a 01 01 01 00 $b 05 02 05 00 00", ::RecipesS2CP).stonecutterRecipes.size, 1)
+        readVector(session, "89 01 01 $a 01 01 01 03 01 02 05 02 05 00 00", ::RecipesS2CP)
+        readVectorError(session, "89 01 01 $a 01 01 01 00 0C 6D 69 6E 65 63 72 61 66 74 3A 7A 7A 05 02 05 00 00", ::RecipesS2CP)
+        readVectorError(session, "89 01 01 $a 01 01 01 01 05 02 05 00 00", ::RecipesS2CP)
+        readVectorError(session, "89 01 01 $a 01 01 01 02 00 05 02 05 00 00", ::RecipesS2CP)
+
+        val tagDisplay = readVector(session, "89 01 00 01 02 01 06 01", ::RecipesS2CP).stonecutterRecipes.single().result as TagSlotDisplay
+        assertEquals(tagDisplay.tag.ids!!.size, 0)
+        readVector(session, "89 01 00 01 02 01 06 02 00", ::RecipesS2CP)
+    }
+
+    fun `shaped recipe displays`() {
+        readVectorError(session, "41 01 01 02 01 01 04 01 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        readVector(session, "41 01 01 FF FF FF FF 0F FF FF FF FF 0F 01 04 01 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        val wrapped = readVector(session, "41 01 01 80 80 04 80 80 04 00 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        val display = wrapped.display as ShapedRecipeDisplay
+        assertEquals(display.width, 65536)
+        assertEquals(display.width * display.height, 0)
+    }
+
+    fun `update advancements`() {
+        val reset = readVector(session, "86 01 01 01 $a 00 00 01 01 01 78 01 3F C0 00 00 C0 00 00 00 00 00 01", ::AdvancementsS2CP)
+        val advancement = reset.advancements.single().second
+        assertNull(advancement.display)
+        assertEquals(advancement.requirements, listOf(listOf("x")))
+
+        val display = readVector(session, "86 01 01 01 $a 00 01 ${text("T")} ${text("D")} 01 03 00 00 01 00 00 00 03 $b 01 01 01 78 01 3F C0 00 00 C0 00 00 00 00 00 01", ::AdvancementsS2CP)
+            .advancements.single().second.display
+        assertNotNull(display)
+        assertEquals(display!!.icon.item, 1)
+        assertEquals(display.icon.count, 3)
+        assertEquals(display.frame, AdvancementFrames.CHALLENGE)
+        assertEquals(display.background.toString(), "minecraft:b")
+        assertEquals(display.position.x, 1.5f)
+        assertEquals(display.position.y, -2.0f)
+
+        val progress = readVector(session, "86 01 00 00 00 01 $a 02 01 78 01 00 00 00 00 00 00 03 E8 01 79 00 00", ::AdvancementsS2CP)
+        assertEquals(progress.progress[ResourceLocation("minecraft", "a")], mapOf("x" to 1000L, "y" to null))
+
+        readVectorError(session, "86 01 01 01 $a 00 01 ${text("T")} ${text("D")} 01 00 00 00 01 00 00 00 03 $b 01 01 01 78 01 3F C0 00 00 C0 00 00 00 00 00 01", ::AdvancementsS2CP)
+    }
+}

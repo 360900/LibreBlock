@@ -1,10 +1,11 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
@@ -13,92 +14,128 @@
 package org.libreblock.protocol.packets.s2c.play.chat
 
 import de.bixilon.kutil.bit.BitByte.isBitMask
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.exception.Broken
 import org.libreblock.commands.nodes.CommandNode
 import org.libreblock.commands.nodes.NamedNode
 import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.commands.nodes.builder.ArgumentNodes
 import org.libreblock.commands.nodes.builder.CommandNodeBuilder
 import org.libreblock.commands.parser.factory.ArgumentParserFactories
+import org.libreblock.commands.parser.libreblock.dummy.DummyParser
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.util.*
 
 class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val nodes = try {
-        buffer.readArray { buffer.readCommandNode() }.build()
-    } catch (error: UnsupportedCommandData) {
-        if (unsupported.add(error.reason)) {
-            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unsupported command data (${error.reason}), skipping command tree" }
-        }
-        buffer.offset = buffer.data.offset + buffer.size
-        emptyArray()
-    }
-    val rootNode = if (nodes.isEmpty()) null else buffer.readVarInt().let { nodes.getOrNull(it) }.nullCast<SessionNode?>()
+    val nodes: List<CommandNodeBuilder>
+    val rootNodeIndex: Int
 
+    init {
+        val count = buffer.readVarInt()
+        check(count >= 0) { "Negative command node count: $count" }
+        nodes = List(count) { buffer.readCommandNode() }
+        rootNodeIndex = buffer.readVarInt()
+        validateRedirects()
+        validateChildren()
+    }
 
     override fun handle(session: PlaySession) {
-        session.commands = rootNode
+        session.commands = build()
     }
 
-    private fun Array<CommandNodeBuilder>.build(): Array<CommandNode> {
-        val nodes: Array<CommandNode?> = arrayOfNulls(this.size)
-        for ((index, builder) in this.withIndex()) {
-            val node = builder.build(true)
-            nodes[index] = node
+    private fun build(): SessionNode {
+        val root = nodes.getOrNull(rootNodeIndex)
+        if (root == null || root.type != ArgumentNodes.ROOT) throw IllegalArgumentException("Command root node $rootNodeIndex is not a root")
+        return build(rootNodeIndex, arrayOfNulls(nodes.size)) as SessionNode
+    }
+
+    private fun build(index: Int, built: Array<CommandNode?>): CommandNode {
+        built.getOrNull(index)?.let { return it }
+        val builder = nodes.getOrNull(index) ?: throw IllegalArgumentException("Command node index $index outside the node list")
+
+        val redirect = if (builder.type == ArgumentNodes.ROOT) null else builder.redirectNode?.let { build(it, built) }
+        val node = builder.build(true)
+        node.redirect = redirect
+        built[index] = node
+
+        for (childIndex in builder.children ?: IntArray(0)) {
+            val child = build(childIndex, built)
+            if (nodes.getOrNull(childIndex)?.type != ArgumentNodes.ROOT) node.addChild(child)
         }
 
-        for ((index, builder) in this.withIndex()) {
-            val node = nodes[index] ?: Broken()
-            builder.redirectNode?.let { node.redirect = nodes[it] }
+        return node
+    }
 
-            builder.children?.let {
-                for ((childIndex, child) in it.withIndex()) {
-                    node.addChild(nodes.getOrNull(child) ?: throw IllegalArgumentException("Invalid child: $child for $childIndex"))
-                }
+    /** Clears every pending node whose redirect is not pending; a round that clears nothing is a cycle. */
+    private fun validateRedirects() {
+        val pending = BooleanArray(nodes.size) { true }
+        settle(pending) { index -> nodes[index].redirectNode?.let { pending.getOrNull(it) } == true }
+    }
+
+    private fun validateChildren() {
+        val pending = BooleanArray(nodes.size) { true }
+        settle(pending) { index -> nodes[index].children?.any { pending.getOrNull(it) == true } == true }
+    }
+
+    private fun settle(pending: BooleanArray, waits: (Int) -> Boolean) {
+        var remaining = pending.count { it }
+        while (remaining > 0) {
+            var cleared = 0
+            for (index in pending.indices) {
+                if (!pending[index] || waits(index)) continue
+                pending[index] = false
+                cleared++
             }
+            check(cleared > 0) { "Command node cycle" }
+            remaining -= cleared
         }
-
-        return nodes.unsafeCast()
     }
-
 
     fun PlayInByteBuffer.readCommandNode(): CommandNodeBuilder {
         val builder = CommandNodeBuilder()
         val flags = readUnsignedByte()
-        val type = ArgumentNodes.VALUES.getOrNull(flags and 0x03) ?: throw UnsupportedCommandData("node type ${flags and 0x03}")
-        builder.type = type
-        builder.children = readVarIntArray()
+        builder.type = when (flags and 0x03) {
+            0, 3 -> ArgumentNodes.ROOT
+            1 -> ArgumentNodes.LITERAL
+            2 -> ArgumentNodes.ARGUMENT
+            else -> throw IllegalArgumentException("Unknown command node kind ${flags and 0x03}")
+        }
+        builder.children = readChildren()
         builder.redirectNode = if (flags.isBitMask(0x08)) readVarInt() else null
         builder.executable = flags.isBitMask(0x04)
-        if (NamedNode::class.java.isAssignableFrom(type.klass.java)) {
-            builder.name = readString()
-        }
-        if (type == ArgumentNodes.ARGUMENT) {
-            val parserName = session.registries.argumentType[readVarInt()]
-            builder.parser = ArgumentParserFactories[parserName]?.read(this) ?: throw UnsupportedCommandData(parserName.toString())
 
-            if (flags.isBitMask(0x10)) {
-                readVarInt() // 26.4: suggestion type is an id, not an identifier
+        when (builder.type) {
+            ArgumentNodes.LITERAL -> builder.name = readString()
+            ArgumentNodes.ARGUMENT -> {
+                builder.name = readString()
+                builder.parser = ArgumentParserFactories[session.registries.argumentType[readVarInt()]]?.read(this) ?: DummyParser
+                if (flags.isBitMask(0x10)) readSuggestionType()
             }
+
+            else -> Unit
         }
 
         return builder
     }
 
-    override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Commands (nodes=$nodes, rootNode=$rootNode)" }
+    private fun PlayInByteBuffer.readChildren(): IntArray {
+        val available = remaining // the count's own bytes included
+        val count = readVarInt()
+        check(count in 0..available) { "Command child count $count above the $available bytes left" }
+        return IntArray(count) { readVarInt() }
     }
 
-    private class UnsupportedCommandData(val reason: String) : Exception(reason)
+    private fun PlayInByteBuffer.readSuggestionType() {
+        when (readVarInt()) {
+            4 -> readArray { readString() } // minecraft:literal, its suggestions
+            0, 1, 2, 3 -> Unit // no data
+            else -> throw IllegalArgumentException("Unknown command suggestion type")
+        }
+    }
 
-    companion object {
-        private val unsupported = Collections.synchronizedSet(HashSet<String>())
+    override fun log(reducedLog: Boolean) {
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Commands (nodes=$nodes, rootNode=$rootNodeIndex)" }
     }
 }

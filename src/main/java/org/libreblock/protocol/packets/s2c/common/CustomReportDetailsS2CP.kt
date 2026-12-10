@@ -19,14 +19,19 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CustomReportDetailsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val details = buffer.readArray { Detail(buffer.readString(), buffer.readString()) }
-
-    data class Detail(
-        val title: String,
-        val description: String,
-    )
+    val details: Map<String, String> = buildMap {
+        val count = buffer.readVarInt()
+        check(count in 0..MAX_DETAILS) { "Custom report details count $count outside 0..$MAX_DETAILS" }
+        repeat(count) { put(buffer.readStringMax(MAX_TITLE), buffer.readStringMax(MAX_DESCRIPTION)) }
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Custom report details (details=$details)" }
+    }
+
+    companion object {
+        const val MAX_DETAILS = 32
+        const val MAX_TITLE = 128
+        const val MAX_DESCRIPTION = 4096
     }
 }
