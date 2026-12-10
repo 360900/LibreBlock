@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.chunk.queue.loading.MeshLoadingQueue
 import org.libreblock.gui.rendering.chunk.queue.loading.MeshUnloadingQueue
 import org.libreblock.gui.rendering.chunk.queue.meshing.ChunkMeshingQueue
 import org.libreblock.gui.rendering.chunk.queue.meshing.MeshQueueItem
+import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
@@ -54,6 +55,7 @@ import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
@@ -134,6 +136,7 @@ class ChunkRendererTest {
         session::account.forceSet(TestAccount)
         session::world.forceSet(World((session)).apply { view.viewDistance = 10 })
         session::events.forceSet(EventMaster())
+        session::state.forceSet(DataObserver(PlaySessionStates.PLAYING))
         session::registries.forceSet(Registries(version = IT.VERSION).apply { parent = IT.REGISTRIES })
 
         player::session.forceSet(session)
@@ -204,6 +207,52 @@ class ChunkRendererTest {
             if (renderer.isLoading(section)) break
         }
         assert(renderer.isLoading(section))
+    }
+
+    fun `section invalidated before last neighbour arrives meshes once it arrives`() {
+        val renderer = create()
+        val position = ChunkPosition(2, 2)
+        val chunk = renderer.world.chunks.update(position, ChunkData(), false)
+        val last = ChunkPosition(3, 3)
+        for (x in position.x - 1..position.x + 1) {
+            for (z in position.z - 1..position.z + 1) {
+                if (x == position.x && z == position.z) continue
+                if (x == last.x && z == last.z) continue
+                renderer.world.chunks.update(ChunkPosition(x, z), ChunkData(), false)
+            }
+        }
+        val section = chunk.sections.create(1)!!.apply { this.blocks[1, 2, 3] = TestBlockStates.MODEL1 }
+
+        renderer.invalidate(section)
+
+        assert(!chunk.neighbours.complete)
+        assert(renderer.isCulled(section))
+        assert(!renderer.isMeshing(section))
+        assert(!renderer.isLoading(section))
+        assert(!renderer.isLoaded(section))
+
+        renderer.world.chunks.update(last, ChunkData(), false)
+
+        assert(chunk.neighbours.complete)
+        renderer.culledQueue.enqueue()
+        assert(renderer.isMeshing(section))
+
+        renderer.meshingQueue.work()
+        for (i in 0 until 100) {
+            sleep(10.milliseconds)
+            if (renderer.isLoading(section)) break
+        }
+        assert(renderer.isLoading(section))
+    }
+
+    fun `chunks loaded before the renderer attaches are queued`() {
+        val renderer = create()
+        val chunk = renderer.create(ChunkPosition(2, 2), true, true)
+        val section = chunk.sections.create(1)!!.apply { this.blocks[1, 2, 3] = TestBlockStates.MODEL1 }
+
+        ChunkRendererChangeListener.register(renderer)
+
+        assert(renderer.isMeshing(section))
     }
 
     fun `loading queue load it`() {

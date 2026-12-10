@@ -114,6 +114,7 @@ class CulledQueue(
             while (sectionIterator.hasNext()) {
                 val section = sectionIterator.next()
                 if (section !in renderer.visibility) continue
+                if (!section.chunk.neighbours.complete) continue
 
                 sectionIterator.remove()
 

@@ -66,7 +66,10 @@ class ChunkMesher(
 
         val neighbours = section.chunk.neighbours
         val sectionNeighbours = section.neighbours
-        if (!neighbours.complete) return null // TODO: Requeue the chunk? (But on a neighbour update the chunk gets queued again?)
+        if (!neighbours.complete) {
+            renderer.requeue(section)
+            return null
+        }
 
         cache.unmark()
 

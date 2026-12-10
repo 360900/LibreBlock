@@ -183,5 +183,8 @@ object ChunkRendererChangeListener {
         events.listen<WorldUpdateEvent> { renderer.handle(it.update) }
 
         renderer.session::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED) renderer.unload(renderer.world) }
+
+        // chunks may arrive before the renderer is attached
+        renderer.invalidate(renderer.world)
     }
 }

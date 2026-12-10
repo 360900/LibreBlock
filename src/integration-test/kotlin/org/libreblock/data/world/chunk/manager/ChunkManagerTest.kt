@@ -337,4 +337,34 @@ class ChunkManagerTest {
 
         assertEquals(events, listOf(NeighbourSetUpdate(chunk)))
     }
+
+    fun `event when created chunk completes itself`() {
+        val manager = create()
+        val neighbours = mutableListOf<Chunk>()
+        for (x in -1..1) {
+            for (z in -1..1) {
+                if (x == 0 && z == 0) continue
+                neighbours += manager.create(x, z)
+            }
+        }
+
+        val events = manager.world.collectUpdates()
+
+        val chunk = manager.create(0, 0)
+
+        val expected = neighbours.map(::NeighbourSetUpdate).toSet() + NeighbourSetUpdate(chunk)
+        assertEquals(events.toSet(), expected)
+    }
+
+    fun `event when neighbour changes on unload`() {
+        val manager = create()
+        val chunk = manager.create(ChunkPosition(0, 0))
+        val neighbour = manager.create(ChunkPosition(0, 1))
+
+        val events = manager.world.collectUpdates()
+
+        manager -= neighbour.position
+
+        assertEquals(events.toSet(), setOf(ChunkUnloadUpdate(neighbour), NeighbourSetUpdate(chunk)))
+    }
 }

@@ -193,8 +193,14 @@ class ChunkRenderer(
     fun invalidate(section: ChunkSection) {
         val position = SectionPosition.of(section)
         if (context.state == RenderingStates.PAUSED || context.state == RenderingStates.STOPPED || context.state == RenderingStates.QUITTING) return
-        if (section.blocks.isEmpty || !section.chunk.neighbours.complete) {
-            return unload(section)
+        if (section.blocks.isEmpty) return unload(section)
+        if (!section.chunk.neighbours.complete) {
+            // keep the section pending until the missing neighbours arrive
+            meshingQueue.tasks.interrupt(position)
+            meshingQueue -= position
+            loadingQueue -= position
+            culledQueue += section
+            return
         }
 
         meshingQueue.tasks.interrupt(position)
@@ -205,6 +211,15 @@ class ChunkRenderer(
             unload(section) // TODO: don't remove from culled queue
             culledQueue += section
         }
+    }
+
+    fun requeue(section: ChunkSection) {
+        if (section.blocks.isEmpty) return unload(section)
+        if (!section.chunk.neighbours.complete) {
+            culledQueue += section
+            return
+        }
+        invalidate(section)
     }
 
     fun invalidate(chunk: Chunk?, height: SectionHeight) {

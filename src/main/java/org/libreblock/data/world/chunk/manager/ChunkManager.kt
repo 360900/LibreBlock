@@ -118,6 +118,7 @@ class ChunkManager(
             if (neighbour == null) continue
             val offset = ChunkPosition(ChunkNeighbourUtil.OFFSETS[index])
             neighbour.neighbours.remove(-offset)
+            updates += NeighbourSetUpdate(neighbour)
             neighbours.array[index] = null
         }
         world.occlusion++
@@ -173,9 +174,9 @@ class ChunkManager(
             null
         } ?: run {
             occupant?.let { remove(it.position) }
+            world.lock.locked { chunks.unsafe[position] }?.let { remove(it.position) }
             created = true
             world.lock.locked {
-                chunks.unsafe[position]?.let { chunks.unsafe.remove(it.position) }
                 val created = create(position)
                 slots?.let { slots -> slots[slot(position)] = created }
                 created
@@ -211,6 +212,7 @@ class ChunkManager(
         }
 
         if (created) {
+            if (chunk.neighbours.complete) NeighbourSetUpdate(chunk).fire(world.session)
             for (neighbour in chunk.neighbours.array) {
                 if (neighbour == null) continue
                 NeighbourSetUpdate(neighbour).fire(world.session)
