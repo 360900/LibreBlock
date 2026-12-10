@@ -29,7 +29,7 @@ class PumpkinOverlay(context: RenderContext) : FirstPersonOverlay(context) {
             if (!config.pumpkin) {
                 return false
             }
-            if (!super.render) {
+            if (!super.render || SpyglassOverlay.scoping(context, player)) {
                 return false
             }
             val head = player.equipment[EquipmentSlots.HEAD] ?: return false

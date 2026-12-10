@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.session.play
 import de.bixilon.kmath.number.IntUtil.pow
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.field
+import java.util.concurrent.atomic.AtomicInteger
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
@@ -23,6 +24,7 @@ import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
+import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
@@ -32,6 +34,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.world.WorldTestUtil.createWorld
 import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
@@ -42,7 +45,6 @@ import org.libreblock.test.IT.FALLBACK_TAGS
 import org.libreblock.test.ITUtil
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.startInit
-import java.util.concurrent.atomic.AtomicInteger
 
 
 object SessionTestUtil {
@@ -67,6 +69,8 @@ object SessionTestUtil {
     private val TICKER = PlaySession::ticker.field
     private val SERVER_INFO = PlaySession::serverInfo.field
     private val TAB_LIST = PlaySession::tabList.field
+    private val WAYPOINTS = PlaySession::waypoints.field
+    private val DEBUG_SAMPLES = PlaySession::debugSamples.field
 
     private val language = LanguageManager()
 
@@ -96,6 +100,8 @@ object SessionTestUtil {
         TICKER.set(session, SessionTicker(session))
         SERVER_INFO.set(session, ServerInfo())
         TAB_LIST.set(session, TabList())
+        WAYPOINTS.set(session, WaypointManager())
+        DEBUG_SAMPLES.set(session, DebugSamples())
 
         session.camera.init()
         if (worldSize > 0) {

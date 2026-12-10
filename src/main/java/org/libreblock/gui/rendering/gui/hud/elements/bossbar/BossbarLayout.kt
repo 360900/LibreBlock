@@ -14,61 +14,89 @@
 package org.libreblock.gui.rendering.gui.hud.elements.bossbar
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
 import org.libreblock.data.bossbar.Bossbar
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
-import org.libreblock.gui.rendering.gui.elements.layout.RowLayout
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
-import org.libreblock.modding.event.events.bossbar.*
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.modding.event.events.bossbar.BossbarAddEvent
+import org.libreblock.modding.event.events.bossbar.BossbarRemoveEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.Initializable
 
-class BossbarLayout(guiRenderer: GUIRenderer) : RowLayout(guiRenderer, HorizontalAlignments.CENTER, 2.0f), LayoutedElement, Initializable {
-        private val bossbars: MutableMap<Bossbar, BossbarElement> = synchronizedMapOf()
+/** Boss bars (spec ui/hud statements 45 to 47). */
+class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, Initializable {
+    private val bossbars: MutableMap<Bossbar, Smoothed> = LinkedHashMap()
 
-    override val layoutOffset: Vec2f
-        get() = Vec2f((guiRenderer.scaledSize.x - super.size.x) / 2, 3f)
-
-
-    val atlas = guiRenderer.atlas[ATLAS]?.let { BossbarAtlas(it) }
+    override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
     override fun postInit() {
         context.events.listen<BossbarAddEvent> {
-            val element = BossbarElement(guiRenderer, it.bossbar, atlas)
-            this += element
-            val previous = bossbars.put(it.bossbar, element) ?: return@listen
-            this -= previous
+            synchronized(bossbars) { bossbars[it.bossbar] = Smoothed(it.bossbar.progress) }
         }
-
         context.events.listen<BossbarRemoveEvent> {
-            val element = bossbars.remove(it.bossbar) ?: return@listen
-            this -= element
-        }
-
-        context.events.listen<BossbarValueSetEvent> {
-            bossbars[it.bossbar]?.apply()
-        }
-        context.events.listen<BossbarTitleSetEvent> {
-            bossbars[it.bossbar]?.apply()
-        }
-        context.events.listen<BossbarStyleSetEvent> {
-            bossbars[it.bossbar]?.apply()
+            synchronized(bossbars) { bossbars.remove(it.bossbar) }
         }
     }
 
+    override fun drawAsync() {
+        cacheUpToDate = false
+    }
+
+    override fun forceSilentApply() {
+        _size = guiRenderer.scaledSize
+        cacheUpToDate = false
+    }
+
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val bars = synchronized(bossbars) { bossbars.toList() }
+        if (bars.isEmpty()) return
+        val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+        val now = System.currentTimeMillis()
+        val left = canvas.width / 2 - 91
+        var y = 12
+        for ((bar, smoothed) in bars) {
+            val color = COLORS[bar.color.ordinal]
+            val notches = NOTCHES[bar.notches.ordinal]
+            val width = HudSpec.bossProgressWidth(smoothed.value(bar.progress, now))
+            draw(canvas, left, y, 182, color, notches, "background")
+            if (width > 0) draw(canvas, left, y, width, color, notches, "progress")
+            val name = bar.title
+            canvas.text(name, canvas.width / 2 - canvas.width(name) / 2, y - 9)
+            y += 19
+            if (y >= canvas.height / 3) break
+        }
+    }
+
+    private fun draw(canvas: HudCanvas, x: Int, y: Int, width: Int, color: String, notches: String?, part: String) {
+        canvas.sprite("boss_bar/${color}_$part", 182, 5, 0, 0, x, y, width, 5)
+        if (notches != null) canvas.sprite("boss_bar/${notches}_$part", 182, 5, 0, 0, x, y, width, 5)
+    }
+
+    private class Smoothed(progress: Float) {
+        private val lerp = HudSpec.BossLerp().apply { reset(progress) }
+        private var target = progress
+
+        fun value(progress: Float, now: Long): Float {
+            if (progress != target) {
+                target = progress
+                lerp.set(progress, now)
+            }
+            return lerp.value(now)
+        }
+    }
 
     companion object : HUDBuilder<LayoutedGUIElement<BossbarLayout>> {
-        private val ATLAS = minecraft("hud/bossbar")
+        private val COLORS = arrayOf("pink", "blue", "red", "green", "yellow", "purple", "white")
+        private val NOTCHES = arrayOf(null, "notched_6", "notched_10", "notched_12", "notched_20")
         override val identifier = libreblock("bossbar")
-
-        override fun register(gui: GUIRenderer) {
-            gui.atlas.load(ATLAS)
-        }
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<BossbarLayout> {
             return LayoutedGUIElement(BossbarLayout(guiRenderer))

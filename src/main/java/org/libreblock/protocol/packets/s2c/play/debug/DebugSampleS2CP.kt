@@ -12,6 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play.debug
 
+import org.libreblock.data.debug.DebugSamples
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,6 +23,10 @@ import org.libreblock.util.logging.LogMessageType
 class DebugSampleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val samples = buffer.readLongArray(buffer.readVarInt())
     val sampleType = buffer.readVarInt()
+
+    override fun handle(session: PlaySession) {
+        if (sampleType == DebugSamples.TICK_TIME) session.debugSamples.ticks += samples
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Debug sample (samples=${samples.size}, sampleType=$sampleType)" }

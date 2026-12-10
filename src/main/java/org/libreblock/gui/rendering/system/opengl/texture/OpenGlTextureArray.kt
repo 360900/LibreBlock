@@ -116,6 +116,7 @@ class OpenGlTextureArray(
         val handle = handles[data.array] ?: error("Texture array ${data.array} is not uploaded!")
         assert(handle >= 0)
 
+        gl { glActiveTexture(GL_TEXTURE0 + data.array) }
         if (system.boundTexture != handle) {
             gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
             system.boundTexture = handle

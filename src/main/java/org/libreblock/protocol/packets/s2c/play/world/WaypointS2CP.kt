@@ -15,6 +15,8 @@ package org.libreblock.protocol.packets.s2c.play.world
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.i.Vec3i
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.waypoint.WaypointManager
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -40,6 +42,14 @@ class WaypointS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         data class Position(val position: Vec3i) : Data
         data class Chunk(val chunk: Vec2i) : Data
         data class Azimuth(val angle: Float) : Data
+    }
+
+    override fun handle(session: PlaySession) {
+        val color = color?.let { (0xFF shl 24) or (it.x shl 16) or (it.y shl 8) or it.z }
+        when (operation) {
+            0, 2 -> session.waypoints.track(WaypointManager.Waypoint(identifier, iconStyle, color, data))
+            1 -> session.waypoints.untrack(identifier)
+        }
     }
 
     override fun log(reducedLog: Boolean) {

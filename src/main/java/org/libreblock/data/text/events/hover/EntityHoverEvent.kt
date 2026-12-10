@@ -47,12 +47,10 @@ data class EntityHoverEvent(
                     is Map<*, *> -> json = it.unsafeCast()
                 }
             }
-            var type: ResourceLocation? = null
-            json["type"]?.nullCast<String>()?.let {
-                type = it.toResourceLocation()
-            }
+            val modern = "uuid" in json
+            val type = (if (modern) json["id"] else json["type"])?.nullCast<String>()?.toResourceLocation()
 
-            val rawUUID = json["id"]
+            val rawUUID = if (modern) json["uuid"] else json["id"]
             val uuid = if (rawUUID is IntArray) InByteBuffer(OutByteBuffer().apply { writeBareIntArray(rawUUID) }.toArray()).readUUID() else rawUUID.toString().toUUID()
 
             return EntityHoverEvent(uuid, type, ChatComponent.of(json["name"]))

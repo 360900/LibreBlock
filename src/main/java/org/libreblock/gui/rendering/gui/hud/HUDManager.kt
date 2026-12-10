@@ -31,10 +31,13 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.elements.bossbar.BossbarLayout
+import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptionsElement
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
+import org.libreblock.gui.rendering.gui.hud.elements.effects.EffectsElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.SleepOverlayElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugChartsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.scoreboard.ScoreboardSideElement
@@ -117,9 +120,12 @@ class HUDManager(
 
     override fun drawAsync() {
         hudElements.lock.acquire()
-        this.values = hudElements.values
+        val order = DEFAULT_ELEMENTS.map { it.identifier }
+        val screen = guiRenderer.gui.elementOrder.isNotEmpty()
+        val sorted = hudElements.entries.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) order.size else index } }
+        this.values = sorted.filter { enabled || it.key in UNHIDDEN || (screen && it.key in HIDDEN_WITH_SCREEN) }.map { it.value }
         hudElements.lock.release()
-        tickElements(values)
+        tickElements(sorted.map { it.value })
         prepareElements(values)
     }
 
@@ -142,6 +148,8 @@ class HUDManager(
 
 
     companion object {
+        private val UNHIDDEN = setOf(SleepOverlayElement.identifier)
+        private val HIDDEN_WITH_SCREEN = setOf(SoundCaptionsElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier)
         val ATLASES = listOf(
             minecraft("hud/hud"),
             minecraft("hud/bossbar"),
@@ -155,18 +163,20 @@ class HUDManager(
         )
 
         val DEFAULT_ELEMENTS = listOf(
-            DebugHUDElement,
-            DebugChartsElement,
             CrosshairHUDElement,
-            BossbarLayout,
-            ChatElement,
-
-            TabListElement,
             HotbarElement,
+            EffectsElement,
+            BossbarLayout,
+            SleepOverlayElement,
+            WawlaHUDElement,
+            ScoreboardSideElement,
             NowPlayingElement,
             TitleElement,
-            ScoreboardSideElement,
-            WawlaHUDElement,
+            ChatElement,
+            TabListElement,
+            SoundCaptionsElement,
+            DebugHUDElement,
+            DebugChartsElement,
         )
     }
 }

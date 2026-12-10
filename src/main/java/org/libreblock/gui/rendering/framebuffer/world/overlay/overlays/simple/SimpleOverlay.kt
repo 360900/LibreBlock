@@ -40,10 +40,10 @@ abstract class SimpleOverlay(
 
         val color = color
 
-        mesh.addVertex(-1.0f, -1.0f, OVERLAY_Z, texture, Vec2f(uvStart.x, uvEnd.y), color)
-        mesh.addVertex(-1.0f, +1.0f, OVERLAY_Z, texture, Vec2f(uvStart.x, uvStart.y), color)
-        mesh.addVertex(+1.0f, +1.0f, OVERLAY_Z, texture, Vec2f(uvEnd.x, uvStart.y), color)
-        mesh.addVertex(+1.0f, -1.0f, OVERLAY_Z, texture, Vec2f(uvEnd.x, uvEnd.y), color)
+        mesh.addVertex(-1.0f, -1.0f, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvEnd.y)), color)
+        mesh.addVertex(-1.0f, +1.0f, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvStart.y)), color)
+        mesh.addVertex(+1.0f, +1.0f, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvStart.y)), color)
+        mesh.addVertex(+1.0f, -1.0f, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvEnd.y)), color)
         mesh.addIndexQuad()
 
         return mesh.bake()

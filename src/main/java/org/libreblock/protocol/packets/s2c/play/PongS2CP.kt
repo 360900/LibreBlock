@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.packets.s2c.play
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,6 +22,10 @@ import org.libreblock.util.logging.LogMessageType
 
 class PongS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val payload = buffer.readLong()
+
+    override fun handle(session: PlaySession) {
+        session.debugSamples.ping += System.currentTimeMillis() - payload
+    }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) return

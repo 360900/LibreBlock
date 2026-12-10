@@ -13,204 +13,418 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
+import org.libreblock.data.entities.entities.player.local.ExperienceCondition
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.damage.DamageEffect
+import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
+import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
-import org.libreblock.gui.rendering.gui.elements.text.fade.FadingTextElement
-import org.libreblock.gui.rendering.gui.elements.text.fade.FadingTimes
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
-import org.libreblock.gui.rendering.gui.hud.elements.hotbar.health.HeartAtlas
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.left
-import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.right
-import org.libreblock.modding.event.events.chat.ChatMessageEvent
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.util.Initializable
-import org.libreblock.util.delegate.RenderingDelegate.observeRendering
-import kotlin.time.Duration.Companion.milliseconds
+import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import java.util.Random
+import java.util.UUID
+import kotlin.time.TimeSource
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 
-class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
-    val core = HotbarCoreElement(guiRenderer)
+/** The hotbar block of spec ui/hud: bars, hearts, food, air, mounts, contextual bar, hotbar and selected item name, at absolute GUI positions. */
+class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
+    private val session = context.requireSession()
+    private val player = session.player
+    private val profile = guiRenderer.environment.profiles.gui.hud
+    private val health = HudSpec.HealthTracker()
+    private val selectedName = HudSpec.SelectedName<ItemStack>()
+    private var guiTick = 0L
+    private var bar = HudSpec.ContextualBar.EMPTY
+    private var experience: ExperienceCondition? = null
+    private var experienceStart = Long.MIN_VALUE / 2
+    private var lastPop = 0
 
-    val offhand = HotbarOffhandElement(guiRenderer)
-    private var renderOffhand = false
-
-    val hoverText = FadingTextElement(guiRenderer, text = "", FadingTimes(300.milliseconds, 3000.milliseconds, 500.milliseconds), background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL))
-    private var hoverTextSize: Vec2f? = null
-
-    private val itemText = FadingTextElement(guiRenderer, text = "", FadingTimes(300.milliseconds, 1500.milliseconds, 500.milliseconds), background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL))
-    private var lastItemStackNameShown: ItemStack? = null
-    private var lastItemSlot = -1
-    private var itemTextSize: Vec2f? = null
-
-
-    override val layoutOffset: Vec2f
-        get() = size.let { Vec2f((guiRenderer.scaledSize.x - it.x) / 2, guiRenderer.scaledSize.y - it.y) }
-
-    private var renderElements = setOf(
-        itemText,
-        hoverText,
-    )
+    override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
     init {
-        core.parent = this
-        itemText.parent = this
-        hoverText.parent = this
-        offhand.parent = this
         forceSilentApply()
     }
 
-    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val size = size
-        val offset = MVec2f(offset)
-
-        val hoverTextSize = hoverTextSize
-        if (hoverTextSize != null) {
-            hoverText.render(offset.unsafe + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, hoverTextSize.x), 0.0f), consumer, options)
-            offset.y += hoverTextSize.y + HOVER_TEXT_OFFSET
-        }
-        val itemTextSize = itemTextSize
-        if (itemTextSize != null) {
-            itemText.render(offset.unsafe + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, itemTextSize.x), 0.0f), consumer, options)
-            offset.y += itemTextSize.y + ITEM_NAME_OFFSET
-        }
-
-        val coreOffset = offset + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, core.size.x), 0.0f)
-
-        if (renderOffhand) {
-            val offhandOffset = MVec2f.EMPTY
-            if (offhand.offArm == Arms.LEFT) {
-                offhandOffset.x = -offhand.size.x - offhand.margin.right
-            } else {
-                offhandOffset.x = core.size.x + offhand.margin.left
-            }
-            offhandOffset.y = core.size.y - offhand.size.y
-            offhand.render(coreOffset.unsafe + offhandOffset, consumer, options)
-        }
-
-        core.render(coreOffset.unsafe, consumer, options)
+    override fun drawAsync() {
+        cacheUpToDate = false
     }
 
     override fun forceSilentApply() {
-        for (element in renderElements) {
-            element.silentApply()
-        }
-
-        val size = MVec2f(core.size)
-
-        renderOffhand = guiRenderer.context.requireSession().player.items.inventory[EquipmentSlots.OFF_HAND] != null
-
-        if (renderOffhand) {
-            size.x += offhand.size.x
-            size.y = maxOf(size.y, offhand.size.y)
-        }
-
-
-        val itemTextSize = itemText.size
-        if (context.requireSession().player.gamemode != Gamemodes.SPECTATOR && itemTextSize.length2() > 0.0f) {
-            size.y += itemTextSize.y + ITEM_NAME_OFFSET
-            size.x = maxOf(size.x, itemTextSize.x)
-            this.itemTextSize = itemTextSize
-        } else {
-            this.itemTextSize = null
-        }
-
-        val hoverTextSize = hoverText.size
-        if (hoverTextSize.length2() > 0.0f) {
-            size.y += hoverTextSize.y + HOVER_TEXT_OFFSET
-            size.x = maxOf(size.x, hoverTextSize.x)
-            this.hoverTextSize = hoverTextSize
-        } else {
-            this.hoverTextSize = null
-        }
-
-        _size = size.unsafe
+        _size = guiRenderer.scaledSize
         cacheUpToDate = false
     }
 
     override fun silentApply(): Boolean {
-        val items = guiRenderer.context.requireSession().player.items
-        val itemSlot = items.hotbar
-        val currentItem = items.inventory.getHotbarSlot(itemSlot)
-        if (currentItem != lastItemStackNameShown || itemSlot != lastItemSlot) {
-            lastItemStackNameShown = currentItem
-            lastItemSlot = itemSlot
-            currentItem?.getDisplayName(context.requireSession().language)?.let { itemText._chatComponent = it; itemText.forceSilentApply() }
-            if (currentItem == null) {
-                itemText.hide()
-            } else {
-                itemText.show()
-            }
-        }
-
-        forceSilentApply() // ToDo: Check stuff
+        forceSilentApply()
         return true
     }
 
-    override fun onChildChange(child: Element) {
-        silentApply() // ToDo: Check
-        parent?.onChildChange(this)
-    }
-
     override fun tick() {
-        silentApply()
-        hoverText.tick()
-        itemText.tick()
-        core.tick()
-        offhand.tick()
+        guiTick++
+        health.tick(guiTick, ceil(player.healthCondition.hp).toInt(), player.hurtTime > 0, System.currentTimeMillis())
+        val language = session.language
+        selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b -> a.item == b.item && a.getDisplayName(language) == b.getDisplayName(language) }, profile.notificationDisplayTime)
+
+        val experience = player.experienceCondition
+        if (this.experience != null && this.experience != experience) experienceStart = guiTick
+        this.experience = experience
+
+        val vehicle = player.physics().jumpableVehicle
+        val choice = HudSpec.contextualBar(
+            locator = !session.waypoints.empty,
+            jump = vehicle != null,
+            experience = player.gamemode.survival,
+            jumping = player.physics().jumpRidingScale > 0.0f,
+            experienceRecent = experienceStart + 100 > guiTick,
+        )
+        if (choice != bar) bar = choice
+        cacheUpToDate = false
     }
 
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+        val gamemode = player.gamemode
+        val mountHearts = mountHearts()
+        if (gamemode.survival) drawPlayerHealth(canvas, mountHearts)
+        drawMountHealth(canvas, mountHearts)
+        drawBarBackground(canvas)
+        drawLevel(canvas)
+        drawBarForeground(canvas)
+        if (gamemode == Gamemodes.SPECTATOR) return
+        drawItemHotbar(canvas)
+        drawSelectedName(canvas)
+    }
 
-    override fun postInit() {
-        prefMaxSize = Vec2f(-1, -1)
+    private fun mountHearts(): Int {
+        val vehicle = player.attachment.vehicle as? LivingEntity ?: return 0
+        return HudSpec.mountHearts(vehicle.attributes[MinecraftAttributes.MAX_HEALTH].toFloat())
+    }
 
-        val session = context.requireSession()
-        val player = session.player
+    private fun drawPlayerHealth(canvas: HudCanvas, mountHearts: Int) {
+        val random = Random(HudSpec.healthSeed(guiTick))
+        val current = ceil(player.healthCondition.hp).toInt()
+        val old = health.displayed
+        val maximum = ceil(max(player.attributes[MinecraftAttributes.MAX_HEALTH].toFloat(), max(old, current).toFloat())).toInt()
+        val absorption = ceil(player.playerAbsorptionHearts).toInt()
+        val metrics = HudSpec.healthMetrics(canvas.width, canvas.height, maximum, absorption)
 
-        player::experienceCondition.observeRendering(this) { core.experience.apply() }
-
-        player.additional::gamemode.observeRendering(this) { forceApply() }
-
-        player.items::hotbar.observeRendering(this) { core.base.apply() }
-
-        context.events.listen<ChatMessageEvent> {
-            if (it.message.type.position != ChatTextPositions.HOTBAR) {
-                return@listen
+        val armour = player.attributes[MinecraftAttributes.ARMOR].toInt()
+        if (armour > 0) {
+            val top = HudSpec.armourTop(metrics.base, metrics.rows, metrics.rowHeight)
+            for (icon in 0 until 10) {
+                val sprite = when {
+                    icon * 2 + 1 < armour -> "hud/armor_full"
+                    icon * 2 + 1 == armour -> "hud/armor_half"
+                    else -> "hud/armor_empty"
+                }
+                canvas.sprite(sprite, metrics.left + icon * 8, top, 9, 9)
             }
-            hoverText.text = it.message.text
-            hoverText.show()
+        }
+
+        drawHearts(canvas, random, metrics, current, old, maximum, absorption)
+        if (mountHearts == 0) drawFood(canvas, random, metrics)
+        drawAir(canvas, random, mountHearts)
+    }
+
+    private fun drawHearts(canvas: HudCanvas, random: Random, metrics: HudSpec.HealthMetrics, current: Int, old: Int, maximum: Int, absorption: Int) {
+        val hardcore = session.world.hardcore
+        val blinking = HudSpec.blink(health.blinkDeadline, guiTick)
+        val type = when {
+            player.effects[DamageEffect.Poison] != null -> "poisoned_"
+            player.effects[DamageEffect.Wither] != null -> "withered_"
+            player.ticksFrozen >= FULLY_FROZEN -> "frozen_"
+            else -> ""
+        }
+        val containers = HudSpec.healthContainers(maximum)
+        val regeneration = HudSpec.regenerationOffset(player.effects[DamageEffect.Regeneration] != null, guiTick.toInt(), maximum)
+
+        for (index in containers + HudSpec.absorptionContainers(absorption) - 1 downTo 0) {
+            val x = metrics.left + index % 10 * 8
+            var y = metrics.base - index / 10 * metrics.rowHeight
+            if (current + absorption <= 4) y += random.nextInt(2)
+            if (index < containers && index == regeneration) y -= 2
+
+            canvas.sprite(HudSpec.containerSprite(hardcore, blinking), x, y, 9, 9)
+            val half = index * 2
+            if (index >= containers) {
+                val absorptionHalf = half - containers * 2
+                if (absorptionHalf < absorption) {
+                    canvas.sprite(HudSpec.heartSprite(if (type == "withered_") type else "absorbing_", hardcore, absorptionHalf + 1 == absorption, false), x, y, 9, 9)
+                }
+            }
+            if (blinking && half < old) canvas.sprite(HudSpec.heartSprite(type, hardcore, half + 1 == old, true), x, y, 9, 9)
+            if (half < current) canvas.sprite(HudSpec.heartSprite(type, hardcore, half + 1 == current, false), x, y, 9, 9)
         }
     }
 
+    private fun drawFood(canvas: HudCanvas, random: Random, metrics: HudSpec.HealthMetrics) {
+        val food = player.healthCondition.hunger
+        val saturation = player.healthCondition.saturation
+        val suffix = if (player.effects[OtherEffect.Hunger] != null) "_hunger" else ""
+        for (icon in 0 until 10) {
+            val y = metrics.base + HudSpec.foodShake(random, saturation, food, guiTick)
+            val x = metrics.right - icon * 8 - 9
+            canvas.sprite("hud/food_empty$suffix", x, y, 9, 9)
+            if (icon * 2 + 1 < food) canvas.sprite("hud/food_full$suffix", x, y, 9, 9)
+            if (icon * 2 + 1 == food) canvas.sprite("hud/food_half$suffix", x, y, 9, 9)
+        }
+    }
+
+    private fun drawAir(canvas: HudCanvas, random: Random, mountHearts: Int) {
+        val underwater = player.physics.submersion.eye is WaterFluid
+        if (!underwater) lastPop = 0
+        val current = player.airSupply.coerceIn(0, MAX_AIR)
+        if (!underwater && current >= MAX_AIR) return
+        val air = HudSpec.air(canvas.height, MAX_AIR, current, underwater, HudSpec.ceilDiv(mountHearts, 10))
+        val right = canvas.width / 2 + 91
+        for (index in 1..10) {
+            val x = right - (index - 1) * 8 - 9
+            var y = air.line
+            val sprite = when {
+                index <= air.full -> "hud/air"
+                air.full != air.popping && index == air.popping && underwater -> {
+                    if (lastPop != index) {
+                        lastPop = index
+                        session.world.audio?.play2D(BUBBLE_POP, HudSpec.airPopVolume(air.empty), HudSpec.airPopPitch(air.empty))
+                    }
+                    "hud/air_bursting"
+                }
+                index > 10 - air.empty -> {
+                    if (air.empty == 10 && guiTick % 2 == 0L) y += random.nextInt(2)
+                    "hud/air_empty"
+                }
+
+                else -> continue
+            }
+            canvas.sprite(sprite, x, y, 9, 9)
+        }
+    }
+
+    private fun drawMountHealth(canvas: HudCanvas, hearts: Int) {
+        if (hearts <= 0) return
+        val vehicle = player.attachment.vehicle as? LivingEntity ?: return
+        val current = ceil(vehicle.health).toInt()
+        val right = canvas.width / 2 + 91
+        var y = canvas.height - 39
+        var remaining = hearts
+        var base = 0
+        while (remaining > 0) {
+            val row = min(remaining, 10)
+            remaining -= row
+            for (index in 0 until row) {
+                val number = index * 2 + 1 + base
+                val x = right - index * 8 - 9
+                canvas.sprite("hud/heart/vehicle_container", x, y, 9, 9)
+                if (number < current) canvas.sprite("hud/heart/vehicle_full", x, y, 9, 9)
+                if (number == current) canvas.sprite("hud/heart/vehicle_half", x, y, 9, 9)
+            }
+            y -= 10
+            base += 20
+        }
+    }
+
+    private fun drawBarBackground(canvas: HudCanvas) {
+        val x = HudSpec.contextualBarX(canvas.width)
+        val y = HudSpec.contextualBarY(canvas.height)
+        when (bar) {
+            HudSpec.ContextualBar.EXPERIENCE -> {
+                canvas.sprite("hud/experience_bar_background", x, y, 182, 5)
+                val progress = HudSpec.experienceProgressWidth(player.experienceCondition.bar)
+                if (progress > 0) canvas.sprite("hud/experience_bar_progress", 182, 5, 0, 0, x, y, progress, 5)
+            }
+
+            HudSpec.ContextualBar.JUMP -> {
+                canvas.sprite("hud/jump_bar_background", x, y, 182, 5)
+                val progress = HudSpec.barProgressWidth(player.physics().jumpRidingScale)
+                if (progress > 0) canvas.sprite("hud/jump_bar_progress", 182, 5, 0, 0, x, y, progress, 5)
+            }
+
+            HudSpec.ContextualBar.LOCATOR -> canvas.sprite("hud/locator_bar_background", x, y, 182, 5)
+            HudSpec.ContextualBar.EMPTY -> Unit
+        }
+    }
+
+    private fun drawLevel(canvas: HudCanvas) {
+        val level = player.experienceCondition.level
+        if (!player.gamemode.survival || level <= 0) return
+        val text = session.language.forceTranslate(LEVEL, data = arrayOf(level))
+        val x = (canvas.width - canvas.width(text)) / 2
+        val y = HudSpec.levelY(canvas.height)
+        for ((dx, dy) in OUTLINE) canvas.text(text, x + dx, y + dy, 0xFF000000.toInt(), false)
+        canvas.text(text, x, y, HudSpec.LEVEL_COLOR, false)
+    }
+
+    private fun drawBarForeground(canvas: HudCanvas) {
+        if (bar != HudSpec.ContextualBar.LOCATOR) return
+        val camera = session.camera.entity
+        val view = context.camera.view.view
+        val eye = view.eyePosition
+        val rotation = view.rotation
+        val feet = camera.physics.position
+        val top = HudSpec.contextualBarY(canvas.height)
+        val fov = context.environment.profiles.rendering.camera.fov
+
+        val dots = session.waypoints.values().filter { it.identity != camera.uuid }.map { it to distance(it, feet) }.sortedByDescending { it.second }
+        for ((waypoint, distance) in dots) {
+            val data = waypoint.data
+            val target = target(waypoint, eye)
+            val angle = when {
+                data is WaypointS2CP.Data.Azimuth -> HudSpec.yawAngle(HudSpec.azimuthAngle(data.angle), rotation.yaw)
+                target != null -> HudSpec.yawAngle(HudSpec.waypointAngle(eye.x - target.x, eye.z - target.z), rotation.yaw)
+                else -> Float.NaN
+            }
+            if (!HudSpec.locatorVisible(angle)) continue
+            val x = HudSpec.locatorDotX(canvas.width, angle)
+            val style = HudSpec.style(waypoint.style.toString())
+            val color = waypoint.color ?: HudSpec.fallbackColor(HudSpec.waypointHash(waypoint.identity))
+            canvas.sprite("hud/locator_bar_dot/" + HudSpec.styleSprite(style, distance), x, top - 2, 9, 9, color)
+            val direction = when (data) {
+                is WaypointS2CP.Data.Position -> target?.let { pitch(it) } ?: HudSpec.PitchDirection.NONE
+                is WaypointS2CP.Data.Chunk, is WaypointS2CP.Data.Azimuth -> HudSpec.horizonDirection(rotation.pitch, fov)
+                else -> HudSpec.PitchDirection.NONE
+            }
+            when (direction) {
+                HudSpec.PitchDirection.DOWN -> canvas.sprite("hud/locator_bar_arrow_down", x + 1, top + 6, 7, 5)
+                HudSpec.PitchDirection.UP -> canvas.sprite("hud/locator_bar_arrow_up", x + 1, top - 6, 7, 5)
+                HudSpec.PitchDirection.NONE -> Unit
+            }
+        }
+    }
+
+    private fun target(waypoint: WaypointManager.Waypoint, eye: Vec3d): Vec3d? = when (val data = waypoint.data) {
+        is WaypointS2CP.Data.Position -> {
+            val position = data.position
+            val entity = (waypoint.identity as? UUID)?.let { session.world.entities[it] }
+            val feet = entity?.physics?.position
+            if (feet != null && abs(floor(feet.x).toInt() - position.x) + abs(floor(feet.y).toInt() - position.y) + abs(floor(feet.z).toInt() - position.z) <= 3) {
+                entity.renderInfo.eyePosition
+            } else {
+                Vec3d(position.x + 0.5, position.y + 0.5, position.z + 0.5)
+            }
+        }
+
+        is WaypointS2CP.Data.Chunk -> Vec3d(data.chunk.x * 16 + 8.5, eye.y.toInt() + 0.5, data.chunk.y * 16 + 8.5)
+        else -> null
+    }
+
+    private fun distance(waypoint: WaypointManager.Waypoint, feet: Vec3d): Float = when (val data = waypoint.data) {
+        is WaypointS2CP.Data.Position -> HudSpec.waypointDistance(feet.x - (data.position.x + 0.5), feet.y - (data.position.y + 0.5), feet.z - (data.position.z + 0.5))
+        is WaypointS2CP.Data.Chunk -> HudSpec.waypointDistance(feet.x - (data.chunk.x * 16 + 8.5), feet.y - (floor(feet.y) + 0.5), feet.z - (data.chunk.y * 16 + 8.5))
+        else -> Float.POSITIVE_INFINITY
+    }
+
+    private fun pitch(target: Vec3d): HudSpec.PitchDirection {
+        val offset = context.camera.offset.offset
+        val clip = context.camera.matrix.viewProjectionMatrix * Vec4f((target.x - offset.x).toFloat(), (target.y - offset.y).toFloat(), (target.z - offset.z).toFloat(), 1.0f)
+        return HudSpec.pitchDirection((clip.y / clip.w).toDouble(), (clip.z / clip.w).toDouble())
+    }
+
+    private fun drawItemHotbar(canvas: HudCanvas) {
+        val width = canvas.width
+        val height = canvas.height
+        val inventory = player.items.inventory
+        canvas.sprite("hud/hotbar", HudSpec.hotbarX(width), HudSpec.hotbarY(height), 182, 22)
+        canvas.sprite("hud/hotbar_selection", HudSpec.selectionX(width, player.items.hotbar), HudSpec.selectionY(height), 24, 23)
+
+        val offhand = inventory[EquipmentSlots.OFF_HAND]
+        val left = player.mainArm.opposite == Arms.LEFT
+        if (offhand != null) {
+            canvas.sprite(if (left) "hud/hotbar_offhand_left" else "hud/hotbar_offhand_right", HudSpec.offhandPlateX(width, left), HudSpec.offhandY(height), 29, 24)
+        }
+        for (slot in 0 until 9) {
+            drawItem(canvas, inventory.getHotbarSlot(slot), HudSpec.itemX(width, slot))
+        }
+        if (offhand != null) drawItem(canvas, offhand, HudSpec.offhandItemX(width, left))
+
+        if (profile.attackIndicator == HudC.AttackIndicators.HOTBAR) {
+            val strength = attackStrength()
+            if (strength < 1.0f) {
+                val progress = HudSpec.hotbarAttackProgress(strength)
+                val x = HudSpec.hotbarAttackBackgroundX(width, player.mainArm == Arms.LEFT)
+                val y = HudSpec.hotbarAttackBackgroundY(height)
+                canvas.sprite("hud/hotbar_attack_indicator_background", x, y, 18, 18)
+                canvas.sprite("hud/hotbar_attack_indicator_progress", 18, 18, 0, 18 - progress, x, y + 18 - progress, 18, progress)
+            }
+        }
+    }
+
+    private fun drawItem(canvas: HudCanvas, stack: ItemStack?, x: Int) {
+        if (stack == null) return
+        val y = HudSpec.itemY(canvas.height)
+        val position = canvas.offset + Vec2f(x, y)
+        val model = stack.item.getModel(session)
+        if (model != null) model.render(guiRenderer, position, canvas.consumer, canvas.options, ITEM_SIZE, stack, context.tints.getItemTint(stack))
+
+        val cooldown = player.items.cooldown[stack.item]?.takeUnless { it.ended }
+        if (cooldown != null) {
+            val fraction = ((cooldown.end - TimeSource.Monotonic.markNow()) / cooldown.ticks.duration).toFloat().coerceIn(0.0f, 1.0f)
+            HudSpec.cooldownOverlay(y, fraction)?.let { (top, bottom) -> canvas.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
+        }
+        if (stack.count != 1) {
+            val count = TextComponent(stack.count)
+            canvas.text(count, x + 17 - canvas.width(count), y + 9)
+        }
+    }
+
+    private fun drawSelectedName(canvas: HudCanvas) {
+        val timer = selectedName.timer
+        val stack = selectedName.remembered ?: return
+        if (timer <= 0) return
+        val alpha = HudSpec.selectedNameAlpha(timer)
+        if (alpha <= 0) return
+        val name = selectedName(stack)
+        val width = canvas.width(name)
+        canvas.textWithBackdrop(name, (canvas.width - width) / 2, HudSpec.selectedNameY(canvas.height, player.gamemode.survival), width, HudCanvas.alpha(alpha))
+    }
+
+    private fun selectedName(stack: ItemStack): ChatComponent {
+        val custom = stack.display.displayName ?: return stack.getDisplayName(session.language)
+        return custom.copy().setFallbackColor(stack.rarity.color).italic()
+    }
+
+    /** The attack strength ticker is not specified for the client; full strength is assumed. */
+    private fun attackStrength() = 1.0f
 
     companion object : HUDBuilder<LayoutedGUIElement<HotbarElement>> {
         override val identifier = libreblock("hotbar")
-        private const val HOVER_TEXT_OFFSET = 15.0f
-        private const val ITEM_NAME_OFFSET = 5.0f
-
-
-        override fun register(gui: GUIRenderer) {
-            gui.atlas.load(HotbarAirElement.ATLAS)
-            gui.atlas.load(HeartAtlas.ATLAS)
-            gui.atlas.load(HotbarBaseElement.ATLAS)
-            gui.atlas.load(HotbarProtectionElement.ATLAS)
-            gui.atlas.load(HotbarHungerElement.ATLAS)
-            gui.atlas.load(HotbarExperienceBarElement.ATLAS)
-        }
+        private val LEVEL = minecraft("gui.experience.level")
+        private val BUBBLE_POP = minecraft("ui.hud.bubble_pop")
+        private val OUTLINE = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+        private const val MAX_AIR = 300
+        private const val FULLY_FROZEN = 140
+        const val MAX_FOOD = 20
+        private val ITEM_SIZE = Vec2f(16, 16)
+        private const val COOLDOWN_COLOR = 0x7FFFFFFF
+        val LEVEL_COLOR = "#80ff20".rgba()
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<HotbarElement> {
             return LayoutedGUIElement(HotbarElement(guiRenderer))

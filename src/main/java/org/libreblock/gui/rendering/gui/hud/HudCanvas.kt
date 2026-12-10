@@ -1,0 +1,121 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+
+/** Draws HUD sprites, fills and text at absolute GUI pixel positions; colours are 0xAARRGGBB as in spec ui/hud. */
+class HudCanvas(
+    val gui: GUIRenderer,
+    val offset: Vec2f,
+    val consumer: GuiVertexConsumer,
+    val options: GUIVertexOptions?,
+    val scale: Float = 1.0f,
+    val width: Int = gui.scaledSize.x.toInt(),
+    val height: Int = gui.scaledSize.y.toInt(),
+) {
+
+    fun sprite(path: String, x: Int, y: Int, width: Int, height: Int, color: Int = WHITE) {
+        val sprite = HudSprites[gui, path] ?: return
+        quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), 0.0f, 0.0f, 1.0f, 1.0f, color)
+    }
+
+    /** Draws the part of a [spriteWidth] by [spriteHeight] sprite from (u, v) with size w by h at (x, y). */
+    fun sprite(path: String, spriteWidth: Int, spriteHeight: Int, u: Int, v: Int, x: Int, y: Int, width: Int, height: Int, color: Int = WHITE) {
+        if (width <= 0 || height <= 0) return
+        val sprite = HudSprites[gui, path] ?: return
+        quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), u.toFloat() / spriteWidth, v.toFloat() / spriteHeight, (u + width).toFloat() / spriteWidth, (v + height).toFloat() / spriteHeight, color)
+    }
+
+    /** Draws [texture] from uv (0, 0) to ([u], [v]) into the w by h rectangle at (x, y). */
+    fun texture(texture: ShaderTexture, x: Int, y: Int, width: Int, height: Int, u: Float, v: Float, color: Int = WHITE) {
+        consumer.addQuad(offset.x + x * scale, offset.y + y * scale, offset.x + (x + width) * scale, offset.y + (y + height) * scale, texture, 0.0f, 0.0f, u, v, argb(color), options)
+    }
+
+    private fun quad(sprite: AtlasElement, x0: Float, y0: Float, x1: Float, y1: Float, u0: Float, v0: Float, u1: Float, v1: Float, color: Int) {
+        val start = sprite.uvStart
+        val size = sprite.uvEnd - start
+        consumer.addQuad(
+            offset.x + x0 * scale, offset.y + y0 * scale, offset.x + x1 * scale, offset.y + y1 * scale, sprite.texture,
+            start.x + size.x * u0, start.y + size.y * v0, start.x + size.x * u1, start.y + size.y * v1,
+            argb(color), options,
+        )
+    }
+
+    fun fill(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) = fill(x0.toFloat(), y0.toFloat(), x1.toFloat(), y1.toFloat(), color)
+
+    fun fill(x0: Float, y0: Float, x1: Float, y1: Float, color: Int) {
+        if (color ushr 24 == 0) return
+        val white = gui.context.textures.whiteTexture
+        consumer.addQuad(Vec2f(offset.x + minOf(x0, x1) * scale, offset.y + minOf(y0, y1) * scale), Vec2f(offset.x + maxOf(x0, x1) * scale, offset.y + maxOf(y0, y1) * scale), white, argb(color), options)
+    }
+
+    fun text(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true, scale: Float = 1.0f) {
+        if (color ushr 24 == 0) return
+        val element = TextElement(gui, text, background = null, properties = properties(shadow, scale * this.scale, color))
+        val alpha = (color ushr 24) / 255.0f
+        element.render(Vec2f(offset.x + x * this.scale, offset.y + y * this.scale), consumer, if (alpha >= 1.0f) options else options.copy(alpha = alpha))
+    }
+
+    fun text(text: ChatComponent, x: Int, y: Int, color: Int = WHITE, shadow: Boolean = true) = text(text, x.toFloat(), y.toFloat(), color, shadow)
+
+    fun element(element: Element, x: Float, y: Float, alpha: Float = 1.0f) {
+        if (alpha <= 0.0f) return
+        element.render(Vec2f(offset.x + x * scale, offset.y + y * scale), consumer, if (alpha >= 1.0f) options else options.copy(alpha = alpha))
+    }
+
+    /** Text with backdrop (spec ui/hud statement 2a). */
+    fun textWithBackdrop(text: ChatComponent, x: Int, y: Int, width: Int, color: Int, defaultOpacity: Float = 0.0f) {
+        val backdrop = backdrop(gui, defaultOpacity)
+        if (backdrop != 0) fill(x - 2, y - 2, x + width + 2, y + 11, HudSpec.textBackdrop(backdrop, color))
+        text(text, x, y, color)
+    }
+
+    fun width(text: ChatComponent): Int = width(gui, text)
+
+    companion object {
+        const val WHITE = 0xFFFFFFFF.toInt()
+
+        fun argb(color: Int) = RGBAColor(color ushr 16 and 0xFF, color ushr 8 and 0xFF, color and 0xFF, color ushr 24 and 0xFF)
+
+        fun alpha(alpha: Int, rgb: Int = 0xFFFFFF) = (alpha.coerceIn(0, 255) shl 24) or (rgb and 0xFFFFFF)
+
+        /** The configured text background (statement 2a) for a caller's default opacity. */
+        fun backdrop(gui: GUIRenderer, defaultOpacity: Float): Int {
+            val chat = gui.environment.profiles.gui.chat
+            return HudSpec.background(chat.backgroundForChatOnly, chat.textBackgroundOpacity, defaultOpacity)
+        }
+
+        private fun properties(shadow: Boolean, scale: Float, color: Int) = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = shadow, scale = scale, fallbackColor = argb(color or (0xFF shl 24)))
+
+        fun width(gui: GUIRenderer, text: ChatComponent): Int {
+            val element = TextElement(gui, text, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false))
+            return element.size.x.toInt()
+        }
+    }
+}

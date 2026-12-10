@@ -282,7 +282,7 @@ class HudSpecTest {
         assertEquals(-135.0f, HudSpec.wrapDegrees(225.0f), 0.0001f)
         assertEquals(519, HudSpec.locatorDotX(960, 30.0f))
         assertEquals(411, HudSpec.locatorDotX(960, -45.0f))
-        val angle = HudSpec.waypointAngle(-5.5f, -5.5f)
+        val angle = HudSpec.waypointAngle(-5.5, -5.5)
         assertEquals(-45.0f, angle, 0.1f)
 
         assertEquals("default_0", HudSpec.styleSprite(HudSpec.DEFAULT_STYLE, 127.9f))

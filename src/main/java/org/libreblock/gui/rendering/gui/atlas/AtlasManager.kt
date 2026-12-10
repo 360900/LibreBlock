@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.atlas
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
+import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
@@ -33,6 +34,14 @@ class AtlasManager(val context: RenderContext) {
             throw IllegalStateException("Can not load anymore! Is init stage done?")
         }
         loader.load(name)
+    }
+
+    fun load(name: ResourceLocation, data: JsonObject) {
+        val loader = this.loader ?: run {
+            if (atlas.containsKey(name)) return
+            throw IllegalStateException("Can not load anymore! Is init stage done?")
+        }
+        loader.load(name, data)
     }
 
     operator fun get(atlas: ResourceLocation): Atlas? {

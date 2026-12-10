@@ -51,4 +51,13 @@ class EntityHoverEventTest {
         assertEquals(expected, event)
         // TODO: verify correct uuid reading
     }
+
+    @Test
+    fun `26_4 entity type id and uuid`() {
+        val data = mapOf("action" to "show_entity", "id" to "minecraft:player", "uuid" to intArrayOf(123, 456, 789, 321), "name" to "abc")
+        val event = EntityHoverEvent.build(data, false)
+
+        assertEquals(EntityHoverEvent("0000007b-0000-01c8-0000-031500000141".toUUID(), minecraft("player"), name = TextComponent("abc")), event)
+        assertEquals(EntityHoverEvent("24f0d4a2-1787-4761-aeef-39c90824e746".toUUID(), minecraft("player"), name = TextComponent("abc")), EntityHoverEvent.build(data + ("uuid" to "24f0d4a2-1787-4761-aeef-39c90824e746"), false))
+    }
 }

@@ -48,6 +48,8 @@ class StatusEffectProperty : Tickable {
         remove(effect)
     }
 
+    fun values(): List<StatusEffectInstance> = effects.values.toList()
+
     operator fun get(effect: StatusEffectType?): StatusEffectInstance? {
         return effects[effect]
     }

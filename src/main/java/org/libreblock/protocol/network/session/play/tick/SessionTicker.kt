@@ -54,6 +54,9 @@ class SessionTicker(private val session: PlaySession) {
         tasks += RepeatedTask(INTERVAL) {
             session.world.randomDisplayTick()
         }
+        tasks += RepeatedTask(INTERVAL) {
+            session.debugSamples.connectionTick()
+        }
 
         if (DebugOptions.LIGHT_DEBUG_MODE || DebugOptions.INFINITE_TORCHES) {
             tasks += RepeatedTask(INTERVAL) { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) }

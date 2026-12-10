@@ -13,7 +13,10 @@
 
 package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -22,6 +25,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -37,7 +41,7 @@ class FireOverlay(
     private val lava = context.requireSession().registries.fluid[LavaFluid]
     override val render: Boolean
         get() {
-            if (!config.enabled) {
+            if (!config.enabled || !context.camera.view.view.renderOverlays || player.gamemode == Gamemodes.SPECTATOR || player.isSleeping) {
                 return false
             }
             if (player.gamemode == Gamemodes.CREATIVE && !config.creative) {
@@ -48,52 +52,41 @@ class FireOverlay(
             }
             return player.isOnFire
         }
-    private val meshDelegate = lazy { createMesh() }
-    private val mesh get() = meshDelegate.value
+    private var mesh: Mesh? = null
+    private var projection: Mat4f? = null
 
-    private fun createMesh(): Mesh {
+    private fun createMesh(projection: Mat4f): Mesh {
         val mesh = SimpleTextureMeshBuilder(context)
-
-        // ToDo: Minecraft does this completely different...#
-        mesh.addQuad(arrayOf(
-            Vec3f(+0.0f, +0.4f, OVERLAY_Z),
-            Vec3f(+0.0f, -2.4f, OVERLAY_Z),
-            Vec3f(-2.0f, -2.4f, OVERLAY_Z),
-            Vec3f(-2.0f, +0.4f, OVERLAY_Z),
-        )) { position, uv -> mesh.addVertex(position, texture, uv, TINT) }
-
-        mesh.addQuad(arrayOf(
-            Vec3f(+2.0f, +0.4f, OVERLAY_Z),
-            Vec3f(+2.0f, -2.4f, OVERLAY_Z),
-            Vec3f(-0.0f, -2.4f, OVERLAY_Z),
-            Vec3f(-0.0f, +0.4f, OVERLAY_Z),
-        )) { position, uv -> mesh.addVertex(position, texture, uv, TINT) }
-
+        for (side in floatArrayOf(1.0f, -1.0f)) {
+            val corners = HudSpec.fireQuad(side).map { (x, y, z) -> (projection * Vec4f(x, y, z, 1.0f)).let { Vec3f(it.x / it.w, it.y / it.w, OVERLAY_Z) } }
+            for ((index, uv) in FIRE_UV.withIndex()) mesh.addVertex(corners[index], texture, texture.transformUV(uv), TINT)
+            mesh.addIndexQuad()
+        }
         return mesh.bake()
     }
 
-    override fun postInit() {
-        this.mesh.load()
-    }
-
-
     override fun draw() {
+        val projection = context.camera.matrix.projectionMatrix
+        if (projection != this.projection || mesh == null) {
+            mesh?.unload()
+            mesh = createMesh(projection).apply { load() }
+            this.projection = projection
+        }
         context.system.reset(blending = true, depthTest = false)
         shader.use()
-        mesh.draw()
+        mesh?.draw()
     }
 
     override fun unload() {
-        if (meshDelegate.isInitialized()) {
-            mesh.unload()
-        }
+        mesh?.unload()
+        mesh = null
     }
-
 
     companion object : OverlayFactory<FireOverlay> {
         private val TEXTURE = minecraft("block/fire_1").texture()
 
-        val TINT = RGBAColor(1.0f, 1.0f, 1.0f, 0.9f)
+        val TINT = RGBAColor(255, 255, 255, HudSpec.FIRE_TINT ushr 24)
+        private val FIRE_UV = arrayOf(Vec2f(1.0f, 1.0f), Vec2f(0.0f, 1.0f), Vec2f(0.0f, 0.0f), Vec2f(1.0f, 0.0f))
 
         override fun build(context: RenderContext): FireOverlay {
             return FireOverlay(context)

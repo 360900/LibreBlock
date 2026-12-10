@@ -20,6 +20,7 @@ import org.libreblock.protocol.network.network.client.netty.pipeline.exception.I
 import org.libreblock.protocol.network.network.client.netty.pipeline.exception.OutExceptionHandler
 import org.libreblock.protocol.network.network.client.netty.pipeline.length.LengthDecoder
 import org.libreblock.protocol.network.network.client.netty.pipeline.length.LengthEncoder
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInitializer
@@ -35,7 +36,7 @@ class NetworkPipeline(private val client: NettyClient) : ChannelInitializer<Sock
         pipeline.addLast("timeout", ReadTimeoutHandler(ProtocolDefinition.SOCKET_TIMEOUT.inWholeSeconds.toInt()))
 
 
-        pipeline.addLast(LengthDecoder.NAME, LengthDecoder(maxLength))
+        pipeline.addLast(LengthDecoder.NAME, LengthDecoder(maxLength) { (client.session as? PlaySession)?.debugSamples?.received?.addAndGet(it.toLong()) })
         pipeline.addLast(PacketDecoder.NAME, PacketDecoder(client))
         pipeline.addLast(ClientPacketHandler.NAME, ClientPacketHandler(client.receiver))
 

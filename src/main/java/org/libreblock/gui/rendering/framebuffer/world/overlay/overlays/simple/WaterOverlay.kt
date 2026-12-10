@@ -21,15 +21,19 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
+import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.integrated.SimpleTextureMeshBuilder
+import kotlin.math.floor
 
 class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
     private val player = context.requireSession().player
     override val texture: Texture = context.textures.static.create(TEXTURE)
     override val render: Boolean
-        get() = player.gamemode != Gamemodes.SPECTATOR && player.physics.submersion.eye is WaterFluid
+        get() = context.camera.view.view.renderOverlays && player.gamemode != Gamemodes.SPECTATOR && !player.isSleeping && player.physics.submersion.eye is WaterFluid
     override var color: RGBAColor = super.color
     override val uvStart: Vec2f get() = Vec2f(u + SPAN, v)
     override val uvEnd: Vec2f get() = Vec2f(u, v + SPAN)
@@ -37,10 +41,26 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
     private var u = 0.0f
     private var v = 0.0f
 
+    override fun createMesh(): Mesh {
+        val mesh = SimpleTextureMeshBuilder(context)
+        for (column in HudSpec.repeatCells(uvStart.x, uvEnd.x)) for (row in HudSpec.repeatCells(uvStart.y, uvEnd.y)) {
+            val left = column[0] * 2.0f - 1.0f
+            val right = column[1] * 2.0f - 1.0f
+            val top = 1.0f - row[0] * 2.0f
+            val bottom = 1.0f - row[1] * 2.0f
+            mesh.addVertex(left, bottom, OVERLAY_Z, texture, texture.transformUV(Vec2f(column[2], row[3])), color)
+            mesh.addVertex(left, top, OVERLAY_Z, texture, texture.transformUV(Vec2f(column[2], row[2])), color)
+            mesh.addVertex(right, top, OVERLAY_Z, texture, texture.transformUV(Vec2f(column[3], row[2])), color)
+            mesh.addVertex(right, bottom, OVERLAY_Z, texture, texture.transformUV(Vec2f(column[3], row[3])), color)
+            mesh.addIndexQuad()
+        }
+        return mesh.bake()
+    }
+
     override fun draw() {
         val physics = player.physics
         val position = physics.position
-        val eye = BlockPosition(position.x.toInt(), physics.eyeY.toInt(), position.z.toInt())
+        val eye = BlockPosition(floor(position.x).toInt(), floor(physics.eyeY).toInt(), floor(position.z).toInt())
         val brightness = context.requireSession().world.getBrightness(eye)
         val color = HudSpec.waterColor(brightness).let { RGBAColor(it ushr 16 and 0xFF, it ushr 8 and 0xFF, it and 0xFF, it ushr 24 and 0xFF) }
         val rotation = physics.rotation

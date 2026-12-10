@@ -24,6 +24,7 @@ import io.netty.handler.codec.ByteToMessageDecoder
 
 class LengthDecoder(
     private val maxLength: Int,
+    private val received: (Int) -> Unit = {},
 ) : ByteToMessageDecoder() {
 
     private fun readLength(buffer: ByteBuf): Int {
@@ -47,6 +48,7 @@ class LengthDecoder(
 
     fun read(buffer: ByteBuf): ArbitraryByteArray? {
         buffer.markReaderIndex()
+        val start = buffer.readerIndex()
         val length = readLength(buffer)
         if (length < 0) {
             buffer.resetReaderIndex()
@@ -55,6 +57,7 @@ class LengthDecoder(
 
         val array = NetworkAllocator.allocate(length)
         buffer.readBytes(array, 0, length)
+        received(buffer.readerIndex() - start)
 
         return ArbitraryByteArray(0, length, array)
     }

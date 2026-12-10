@@ -21,6 +21,7 @@ object DefaultOverlays {
         WallOverlay,
         WaterOverlay,
         PumpkinOverlay,
+        SpyglassOverlay,
         PowderSnowOverlay,
         FireOverlay,
         VignetteOverlay,

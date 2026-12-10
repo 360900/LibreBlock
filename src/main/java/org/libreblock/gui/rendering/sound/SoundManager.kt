@@ -75,6 +75,8 @@ class SoundManager(
         return SoundType.resolve(sound, sounds::get, random)
     }
 
+    fun subtitle(sound: ResourceLocation) = sounds[sound]?.subtitle
+
     companion object {
         private val SOUNDS_INDEX_FILE = minecraft("sounds.json")
 

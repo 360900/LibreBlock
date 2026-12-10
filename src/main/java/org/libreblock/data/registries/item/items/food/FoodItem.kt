@@ -19,7 +19,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.item.handler.item.LongItemUseHandler
 import org.libreblock.data.registries.item.handler.item.LongUseResults
-import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarHungerElement
+import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarElement
 
 interface FoodItem : LongItemUseHandler {
     val nutrition: Int
@@ -32,7 +32,7 @@ interface FoodItem : LongItemUseHandler {
 
     override fun startUse(player: LocalPlayerEntity, hand: Hands, stack: ItemStack): LongUseResults {
         val hunger = player.healthCondition.hunger
-        if (hunger < HotbarHungerElement.MAX_HUNGER || alwaysEdible) {
+        if (hunger < HotbarElement.MAX_FOOD || alwaysEdible) {
             return LongUseResults.START
         }
         return LongUseResults.IGNORE

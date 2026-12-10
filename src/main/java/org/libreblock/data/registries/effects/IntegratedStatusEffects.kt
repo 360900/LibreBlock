@@ -15,6 +15,7 @@ package org.libreblock.data.registries.effects
 
 import org.libreblock.data.registries.effects.damage.DamageEffect
 import org.libreblock.data.registries.effects.mining.MiningEffect
+import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.registries.integrated.SingletonIntegratedRegistry
@@ -34,6 +35,13 @@ object IntegratedStatusEffects : SingletonIntegratedRegistry<StatusEffectType>(
 
     MiningEffect.Haste,
     MiningEffect.MiningFatigue,
+
+    MovementEffect.Speed,
+    MovementEffect.Slowness,
+    MovementEffect.JumpBoost,
+    MovementEffect.Levitation,
+    MovementEffect.SlowFalling,
+    MovementEffect.DolphinsGrace,
 
     VisionEffect.Blindness,
     VisionEffect.Darkness,

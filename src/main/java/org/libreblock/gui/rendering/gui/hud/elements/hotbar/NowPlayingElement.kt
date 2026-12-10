@@ -14,47 +14,60 @@
 package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
-import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.modding.event.events.chat.ChatMessageEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.util.Initializable
 
-class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement {
+/** The action bar (spec ui/hud statement 60), fed by action-bar messages and the jukebox Now Playing message. */
+class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
     private val state = NowPlayingState()
-    private val text = TextElement(guiRenderer, ChatComponent.EMPTY, background = null, parent = this)
-    private var description: ChatComponent? = null
+    private var text: ChatComponent? = null
+    private var animated = false
     private var seen: ChatComponent? = null
 
-    override val layoutOffset: Vec2f
-        get() {
-            val size = size
-            return Vec2f(
-                (guiRenderer.scaledSize.x - size.x) / 2.0f,
-                guiRenderer.scaledSize.y - ACTION_BAR_TOP,
-            )
-        }
+    override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
     override fun forceSilentApply() {
-        _size = text.size
+        _size = guiRenderer.scaledSize
+        cacheUpToDate = false
+    }
+
+    override fun postInit() {
+        context.events.listen<ChatMessageEvent> {
+            if (it.message.type.position != ChatTextPositions.HOTBAR) return@listen
+            show(it.message.text, false)
+        }
+    }
+
+    private fun show(text: ChatComponent, animated: Boolean) {
+        this.text = text
+        this.animated = animated
+        state.show()
         cacheUpToDate = false
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val text = text ?: return
         if (!state.active) return
-        text.render(offset, consumer, options.copy(alpha = state.alpha))
-    }
-
-    override fun onChildChange(child: Element) {
-        forceSilentApply()
-        parent?.onChildChange(this)
+        val alpha = HudSpec.actionBarAlpha(state.remaining.ticks.toFloat(), 0.0f)
+        if (alpha <= 0) return
+        val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+        val color = if (animated) state.color.rgb else 0xFFFFFF
+        val width = canvas.width(text)
+        canvas.textWithBackdrop(text, canvas.width / 2 - width / 2, canvas.height - ACTION_BAR_TOP, width, HudCanvas.alpha(alpha, color))
     }
 
     override fun tick() {
@@ -63,31 +76,18 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
         val current = context.requireSession().world.nowPlaying
         if (current != null && current !== seen) {
             seen = current
-            description = current
-            state.show()
-            setText(current)
+            show(context.requireSession().language.forceTranslate(KEY, data = arrayOf(current)), true)
             return
         }
-
-        if (!state.active) {
-            setText(null)
-            return
+        if (state.active) {
+            state.tick()
+            cacheUpToDate = false
         }
-        setText(if (state.tick()) description else null)
-    }
-
-    private fun setText(description: ChatComponent?) {
-        text._chatComponent = if (description == null) {
-            ChatComponent.EMPTY
-        } else {
-            context.requireSession().language.forceTranslate(KEY, data = arrayOf(description)).setFallbackColor(state.color)
-        }
-        text.forceApply()
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<NowPlayingElement>> {
         private val KEY = minecraft("record.nowPlaying")
-        private const val ACTION_BAR_TOP = 72.0f
+        private const val ACTION_BAR_TOP = 72
         override val identifier = libreblock("now_playing")
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<NowPlayingElement> {

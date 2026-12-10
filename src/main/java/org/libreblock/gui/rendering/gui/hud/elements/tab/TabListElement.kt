@@ -13,248 +13,205 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.tab
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
-import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedMap
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.cast.CastUtil.nullCast
+import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.scoreboard.ScoreboardPositions
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
-import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
-import org.libreblock.modding.event.events.TabListEntryChangeEvent
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.util.Initializable
-import java.util.*
-import java.util.concurrent.locks.ReentrantLock
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP
+import java.util.UUID
 
-class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable, AsyncDrawable {
-    val header = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER), parent = this)
-    val footer = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER), parent = this)
+/** The player list (spec ui/hud statements 52 to 57). */
+class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
+    private val session = context.requireSession()
+    private val heads: MutableMap<UUID, Pair<DynamicImageElement, DynamicImageElement>> = HashMap()
+    private val hearts: MutableMap<UUID, HudSpec.TabHearts> = HashMap()
+    private var tick = 0L
+    private var lastFrame = 0L
 
-    private val background = ColorElement(guiRenderer, Vec2f.EMPTY, color = RGBAColor(0, 0, 0, 120))
+    override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
-    private var entriesSize = Vec2f.EMPTY
-    private val entries: MutableMap<UUID, TabListEntryElement> = synchronizedMapOf()
-    private var toRender: List<TabListEntryElement> = emptyList()
-    private val lock = ReentrantLock()
-    var needsApply = false
-        private set
-    private var columns = 0
-
-    override val layoutOffset: Vec2f
-        get() = Vec2f((guiRenderer.scaledSize.x - super.size.x) / 2.0f, 20.0f)
-
-    val atlas = TabListAtlas(guiRenderer)
-
-    init {
-        super.prefMaxSize = Vec2f(-1, -1)
+    override fun drawAsync() {
+        cacheUpToDate = false
     }
 
-    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        background.render(offset, consumer, options)
-        val offset = MVec2f(offset)
-
-        offset.y += BACKGROUND_PADDING // No need for x, this is done with the CENTER offset calculation
-
-        val size = size
-
-        header.size.let {
-            header.render(offset.unsafe + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, it.x), 0.0f), consumer, options)
-            offset.y += it.y
-        }
-
-        val offsetBefore = Vec2f(offset)
-        offset.x += HorizontalAlignments.CENTER.getOffset(size.x, entriesSize.x)
-
-        for ((index, entry) in toRender.withIndex()) {
-            entry.render(offset.unsafe, consumer, options)
-            offset.y += TabListEntryElement.HEIGHT + ENTRY_VERTICAL_SPACING
-            if ((index + 1) % ENTRIES_PER_COLUMN == 0) {
-                offset.x += entry.width + ENTRY_HORIZONTAL_SPACING
-                offset.y = offsetBefore.y
-            }
-        }
-        offset.x = offsetBefore.x
-        offset.y = offsetBefore.y + (if(columns > 1) ENTRIES_PER_COLUMN else toRender.size) * (TabListEntryElement.HEIGHT + ENTRY_VERTICAL_SPACING)
-
-
-        footer.size.let {
-            footer.render(offset.unsafe + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, it.x), 0.0f), consumer, options)
-            offset.y += it.y
-        }
+    override fun tick() {
+        tick++
     }
 
     override fun forceSilentApply() {
-        val size = MVec2f.EMPTY
-
-        size.y += header.size.y
-
-        var toRender: MutableList<TabListEntryElement> = mutableListOf()
-        toRender += entries.toSynchronizedMap().values
-
-        lock.lock()
-        try {
-            toRender.sort()
-        } catch (error: Throwable) {
-            // TODO: this should not happen
-        }
-        lock.unlock()
-
-        // Minecraft limits it to 80 items. Imho this is removing a feature, but some servers use a custom tab list plugin and then players are duplicated, etc
-        // ToDo: Detect custom tab list, e.g. check player names for non valid chars, etc
-        toRender = toRender.subList(0, minOf(toRender.size, MAX_ENTRIES))
-
-
-        val previousSize = Vec2i(size)
-        var columns = toRender.size / ENTRIES_PER_COLUMN
-        if (toRender.size % ENTRIES_PER_COLUMN > 0) {
-            columns++
-        }
-
-        var column = 0
-        val widths = FloatArray(columns)
-        var currentMaxPrefWidth = 0.0f
-        var totalEntriesWidth = 0.0f
-
-
-        // Check width
-        for ((index, entry) in toRender.withIndex()) {
-            val prefWidth = entry.prefSize
-
-            currentMaxPrefWidth = maxOf(currentMaxPrefWidth, prefWidth.x)
-            if ((index + 1) % ENTRIES_PER_COLUMN == 0) {
-                widths[column] = currentMaxPrefWidth
-                totalEntriesWidth += currentMaxPrefWidth
-                currentMaxPrefWidth = 0.0f
-                column++
-            }
-        }
-        if (currentMaxPrefWidth != 0.0f) {
-            widths[column] = currentMaxPrefWidth
-            totalEntriesWidth += currentMaxPrefWidth
-        }
-        size.y += (if(columns > 1) ENTRIES_PER_COLUMN else toRender.size) * (TabListEntryElement.HEIGHT + ENTRY_VERTICAL_SPACING)
-
-        size.y -= ENTRY_VERTICAL_SPACING // Remove already added space again
-
-
-        // add horizontal spacing to columns
-        if (columns >= 2) {
-            totalEntriesWidth += (columns - 1) * ENTRY_HORIZONTAL_SPACING
-        }
-
-        this.entriesSize = Vec2f(totalEntriesWidth, size.y - previousSize.y)
-        size.x = maxOf(size.x, totalEntriesWidth)
-
-
-        // apply width to every cell
-        column = 0
-        for ((index, entry) in toRender.withIndex()) {
-            entry.width = widths[column]
-            if ((index + 1) % ENTRIES_PER_COLUMN == 0) {
-                column++
-            }
-        }
-
-        this.toRender = toRender
-
-        size.y += footer.size.y
-
-        size.x = maxOf(size.x, header.size.x, footer.size.x)
-
-
-        this.columns = columns
-        size += (BACKGROUND_PADDING * 2)
-        this.size = size.unsafe
-        background.size = size.unsafe
-
+        _size = guiRenderer.scaledSize
         cacheUpToDate = false
-        needsApply = false
     }
 
-    override fun silentApply(): Boolean {
-        // ToDo: Check for changes
-        for (element in toRender) {
-            element.silentApply()
+    private val online get() = session.connection.nullCast<NetworkConnection>()?.client?.encrypted == true
+
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val now = System.currentTimeMillis()
+        if (now - lastFrame > 100) hearts.clear()
+        lastFrame = now
+        val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+        val players = session.tabList.uuid.entries.filter { it.value.listed }
+            .sortedWith(compareByDescending<Map.Entry<UUID, PlayerAdditional>> { it.value.listPriority }
+                .thenBy { it.value.gamemode == Gamemodes.SPECTATOR }
+                .thenBy { it.value.team?.name ?: "" }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.value.name })
+            .take(MAX_ENTRIES)
+        hearts.keys.retainAll(players.map { it.key }.toSet())
+        val objective = session.scoreboard.positions[ScoreboardPositions.TAB_LIST]
+        val heartsObjective = objective?.unit == CreateObjectiveS2CP.ObjectiveUnits.HEARTS
+        val names = players.map { it.value.tabDisplayName }
+        val maxName = names.maxOfOrNull { canvas.width(it) } ?: 0
+        val space = canvas.width(TextComponent(" "))
+        val scoreTexts = players.map { player -> objective?.scores?.get(player.value.name)?.let { score(it.value) } }
+        val scoreWidth = when {
+            objective == null -> 0
+            heartsObjective -> 90
+            else -> scoreTexts.maxOfOrNull { text -> text?.let { canvas.width(it) }?.takeIf { it > 0 }?.plus(space) ?: 0 } ?: 0
         }
-        return true
-    }
+        val (columns, rows) = HudSpec.tabColumns(players.size)
+        val head = if (online) 9 else 0
+        val slot = HudSpec.tabSlotWidth(columns, head, maxName.toFloat(), scoreWidth.toFloat(), canvas.width).toInt()
+        val left = canvas.width / 2 - (slot * columns + (columns - 1) * 5) / 2
+        var top = 10
 
-    fun update(uuid: UUID) {
-        val item = guiRenderer.context.requireSession().tabList.uuid[uuid] ?: return
-        val entry = entries.getOrPut(uuid) { TabListEntryElement(guiRenderer, this, uuid, item, 0.0f) }
-        lock.lock()
-        entry.silentApply()
-        lock.unlock()
-        needsApply = true
-    }
-
-    fun remove(uuid: UUID) {
-        entries -= uuid
-        needsApply = true
-    }
-
-    override fun onChildChange(child: Element) {
-        needsApply = true
-    }
-
-
-    override fun postInit() {
-        val session = context.requireSession()
-        session.tabList::header.observe(this) { header.text = it }
-        session.tabList::footer.observe(this) { footer.text = it }
-        context.events.listen<TabListEntryChangeEvent> {
-            for ((uuid, entry) in it.entries) {
-                if (entry == null) {
-                    remove(uuid)
-                    continue
-                }
-                update(uuid)
+        val split = canvas.width - 50
+        val header = lines(session.tabList.header)
+        val footer = lines(session.tabList.footer)
+        val maxWidth = (header + footer).maxOfOrNull { canvas.width(it) }?.let { maxOf(it, slot * columns + (columns - 1) * 5) } ?: (slot * columns + (columns - 1) * 5)
+        val half = maxWidth / 2
+        val centre = canvas.width / 2
+        if (header.isNotEmpty()) {
+            canvas.fill(centre - half - 1, top - 1, centre + half + 1, top + header.size * 9, BACKGROUND)
+            for (line in header) {
+                canvas.text(line, centre - minOf(canvas.width(line), split) / 2, top)
+                top += 9
             }
+            top++
         }
-
-        // ToDo: Also check team changes, scoreboard changes, etc
+        canvas.fill(centre - half - 1, top - 1, centre + half + 1, top + rows * 9, BACKGROUND)
+        val cell = cellColor()
+        for ((index, entry) in players.withIndex()) {
+            val (uuid, player) = entry
+            val originalX = left + index / rows * slot + index / rows * 5
+            val y = top + index % rows * 9
+            var x = originalX
+            canvas.fill(x, y, x + slot, y + 8, cell)
+            if (online) {
+                val (face, hat) = heads.getOrPut(uuid) { head(uuid, player) }
+                face.render(offset + Vec2f(x, y), consumer, options)
+                if (player.hat) hat.render(offset + Vec2f(x, y), consumer, options)
+                x += 9
+            }
+            val spectator = player.gamemode == Gamemodes.SPECTATOR
+            canvas.text(if (spectator) names[index].copy().italic() else names[index], x, y, if (spectator) SPECTATOR else HudCanvas.WHITE)
+            if (objective != null && !spectator && scoreWidth > 5) {
+                val areaLeft = x + maxName + 1
+                val areaRight = areaLeft + scoreWidth
+                if (heartsObjective) {
+                    drawHearts(canvas, uuid, objective.scores[player.name]?.value ?: 0, areaLeft, areaRight, y)
+                } else {
+                    scoreTexts[index]?.let { canvas.text(it, areaRight - canvas.width(it), y) }
+                }
+            }
+            canvas.sprite("icon/" + HudSpec.tabPingSprite(player.ping), originalX + slot - 11, y, 10, 8)
+        }
+        if (footer.isEmpty()) return
+        top += rows * 9 + 1
+        canvas.fill(centre - half - 1, top - 1, centre + half + 1, top + footer.size * 9, BACKGROUND)
+        for (line in footer) {
+            canvas.text(line, centre - canvas.width(line) / 2, top)
+            top += 9
+        }
     }
 
-
-    override fun drawAsync() {
-        // check if content was changed, and we need to re-prepare before drawing
-        if (needsApply) {
-            forceApply()
+    private fun drawHearts(canvas: HudCanvas, uuid: UUID, score: Int, areaLeft: Int, areaRight: Int, y: Int) {
+        val state = hearts.getOrPut(uuid) { HudSpec.TabHearts(score, tick) }
+        state.update(score, tick)
+        val displayed = state.displayed
+        val full = (maxOf(score, displayed) + 1) / 2
+        if (full == 0) return
+        val toDraw = maxOf(score, maxOf(displayed, 20)) / 2
+        val width = HudSpec.tabHeartWidth(areaRight - areaLeft, toDraw)
+        if (width <= 3) {
+            val half = HudSpec.tabHalfScore(score)
+            var text = session.language.forceTranslate(HP, data = arrayOf(half))
+            if (canvas.width(text) > areaRight - areaLeft) text = TextComponent(half)
+            canvas.text(text, (areaLeft + areaRight - canvas.width(text)) / 2, y, HudSpec.tabHeartColor(score))
+            return
         }
+        val blinking = state.blinking(tick)
+        val container = if (blinking) "hud/heart/container_blinking" else "hud/heart/container"
+        for (index in full until toDraw) canvas.sprite(container, areaLeft + index * width, y, 9, 9)
+        for (index in 0 until full) {
+            val x = areaLeft + index * width
+            canvas.sprite(container, x, y, 9, 9)
+            if (blinking) {
+                if (index * 2 + 1 < displayed) canvas.sprite("hud/heart/full_blinking", x, y, 9, 9)
+                if (index * 2 + 1 == displayed) canvas.sprite("hud/heart/half_blinking", x, y, 9, 9)
+            }
+            val absorbing = if (index >= 10) "absorbing_" else ""
+            val suffix = if (index >= 10) "_blinking" else ""
+            if (index * 2 + 1 < score) canvas.sprite("hud/heart/${absorbing}full$suffix", x, y, 9, 9)
+            if (index * 2 + 1 == score) canvas.sprite("hud/heart/${absorbing}half$suffix", x, y, 9, 9)
+        }
+    }
+
+    private fun head(uuid: UUID, player: PlayerAdditional): Pair<DynamicImageElement, DynamicImageElement> {
+        val face = DynamicImageElement(guiRenderer, null, uvStart = Vec2f(8.0f / 64, 8.0f / 64), uvEnd = Vec2f(16.0f / 64, 16.0f / 64), size = Vec2f(8, 8))
+        val hat = DynamicImageElement(guiRenderer, null, uvStart = Vec2f(40.0f / 64, 8.0f / 64), uvEnd = Vec2f(48.0f / 64, 16.0f / 64), size = Vec2f(8, 8))
+        DefaultIOPool += {
+            val texture = context.textures.skins.getSkin(uuid, player.properties, fetch = online, async = false)?.texture
+            face.texture = texture
+            hat.texture = texture
+        }
+        return Pair(face, hat)
+    }
+
+    private fun score(value: Int): ChatComponent = TextComponent(value).color(ChatColors.YELLOW)
+
+    private fun lines(text: ChatComponent): List<ChatComponent> {
+        if (text.message.isEmpty()) return emptyList()
+        return text.message.split('\n').map { ChatComponent.of(it) }.takeIf { it.size > 1 } ?: listOf(text)
+    }
+
+    private fun cellColor(): Int {
+        val chat = guiRenderer.environment.profiles.gui.chat
+        return if (chat.backgroundForChatOnly) CELL else HudSpec.background(false, chat.textBackgroundOpacity, 0.0f)
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<TabListElement>> {
-        private const val ENTRIES_PER_COLUMN = 20
-        private const val ENTRY_HORIZONTAL_SPACING = 5.0f
-        private const val ENTRY_VERTICAL_SPACING = 1.0f
-        private const val BACKGROUND_PADDING = 3.0f
         private const val MAX_ENTRIES = 80
+        private const val BACKGROUND = 0x80000000.toInt()
+        private const val CELL = 0x20FFFFFF
+        private const val SPECTATOR = 0x90FFFFFF.toInt()
+        private val HP = minecraft("multiplayer.player.list.hp")
         override val identifier = libreblock("tab_list")
         override val ENABLE_KEY_BINDING_NAME = libreblock("enable_tab_list")
         override val ENABLE_KEY_BINDING: KeyBinding = KeyBinding(
-                KeyActions.CHANGE to setOf(KeyCodes.KEY_TAB),
+            KeyActions.CHANGE to setOf(KeyCodes.KEY_TAB),
         )
-
-        override fun register(gui: GUIRenderer) {
-            gui.atlas.load(TabListAtlas.ATLAS)
-        }
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<TabListElement> {
             return LayoutedGUIElement(TabListElement(guiRenderer)).apply { enabled = false }

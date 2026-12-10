@@ -36,13 +36,12 @@ class EntityEffectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val effectId = buffer.readVarInt()
         val amplifier = buffer.readVarInt()
         val duration = Ticks(buffer.readVarInt())
-        effect = StatusEffectInstance(buffer.session.registries.statusEffect[effectId], amplifier, duration)
-
         val flags = buffer.readByte().toInt()
         isAmbient = isBitMask(flags, 0x01)
         hideParticles = !isBitMask(flags, 0x02)
         showIcon = isBitMask(flags, 0x04)
         blend = isBitMask(flags, 0x08)
+        effect = StatusEffectInstance(buffer.session.registries.statusEffect[effectId], amplifier, duration, isAmbient, showIcon)
     }
 
     override fun handle(session: PlaySession) {

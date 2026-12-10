@@ -39,6 +39,36 @@ class ChatC(profile: GUIProfile) {
     var height by FloatDelegate(profile, 180f, arrayOf(40f..500f))
 
     /**
+     * The height of the chat in scaled pixels while it is not focused
+     */
+    var unfocusedHeight by FloatDelegate(profile, 90f, arrayOf(20f..500f))
+
+    /**
+     * Opacity of the chat text
+     */
+    var opacity by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+
+    /**
+     * Opacity of text backgrounds
+     */
+    var textBackgroundOpacity by FloatDelegate(profile, 0.5f, arrayOf(0.0f..1.0f))
+
+    /**
+     * Draws the text background only for the chat; other texts use their own default opacity
+     */
+    var backgroundForChatOnly by BooleanDelegate(profile, true)
+
+    /**
+     * Additional line spacing of the chat
+     */
+    var lineSpacing by FloatDelegate(profile, 0.0f, arrayOf(0.0f..1.0f))
+
+    /**
+     * Scale of the chat
+     */
+    var scale by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+
+    /**
      * ToDo: Unknown purpose
      * Will be sent to the server
      */

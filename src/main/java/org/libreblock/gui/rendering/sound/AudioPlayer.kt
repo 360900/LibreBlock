@@ -29,6 +29,7 @@ import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.camera.CameraDefinition.CAMERA_UP_VEC3
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
+import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
 import org.libreblock.gui.rendering.sound.sounds.Sound
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -54,6 +55,7 @@ class AudioPlayer(
     private val environment get() = rendering.context.environment
     private val profile = environment.profiles.audio
     private val soundManager = SoundManager(environment)
+    val captions = SoundCaptions<ResourceLocation>()
     var initialized = false
         private set
 
@@ -153,7 +155,18 @@ class AudioPlayer(
         if (!initialized) {
             return
         }
-        queue += add@{ playSound(soundManager[sound, seed] ?: return@add, position, volume, pitch, category) }
+        queue += add@{
+            val resolved = soundManager[sound, seed] ?: return@add
+            caption(sound, resolved, position)
+            playSound(resolved, position, volume, pitch, category)
+        }
+    }
+
+    private fun caption(sound: ResourceLocation, resolved: Sound, position: Vec3d?) {
+        if (!environment.profiles.gui.hud.subtitles) return
+        val subtitle = soundManager.subtitle(sound) ?: return
+        val range = if (position == null) Double.POSITIVE_INFINITY else resolved.attenuationDistance.toDouble()
+        captions.play(subtitle, position ?: Vec3d(listener.position), range, false, System.currentTimeMillis())
     }
 
     override fun playLevel(

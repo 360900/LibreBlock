@@ -14,8 +14,7 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kmath.vec.vec4.f.Vec4f
+import de.bixilon.kutil.collections.CollectionUtil.synchronizedListOf
 import de.bixilon.kutil.concurrent.Reference
 import de.bixilon.kutil.math.simple.DoubleMath.rounded10
 import de.bixilon.kutil.math.simple.FloatMath.rounded10
@@ -29,24 +28,25 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
-import org.libreblock.gui.rendering.gui.elements.layout.RowLayout
-import org.libreblock.gui.rendering.gui.elements.layout.grid.GridGrow
-import org.libreblock.gui.rendering.gui.elements.layout.grid.GridLayout
 import org.libreblock.gui.rendering.gui.elements.spacer.LineSpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.AutoTextElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.particle.ParticleRenderer
@@ -58,37 +58,47 @@ import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.Initializable
 import org.libreblock.util.KUtil.format
 import org.libreblock.util.SystemInformation
+import kotlin.math.ceil
 
 class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
     private val session = context.requireSession()
-    private val layout = GridLayout(guiRenderer, Vec2i(3, 1)).apply { parent = this@DebugHUDElement }
+    private var left = DebugColumn()
+    private var right = DebugColumn()
+    private var previous: List<HudSpec.DebugSide?> = emptyList()
+    private var textProperties: TextRenderProperties? = null
+    private var helpText: List<String> = emptyList()
+    private var helpLines: List<Element> = emptyList()
     override val layoutOffset: Vec2f = Vec2f.EMPTY
 
-
-    init {
-        layout.columnConstraints[0].apply {
-            grow = GridGrow.NEVER
-        }
-        layout.columnConstraints[2].apply {
-            grow = GridGrow.NEVER
-            alignment = HorizontalAlignments.RIGHT
-        }
-
-        apply()
-    }
-
-
     override fun postInit() {
-        layout[Vec2i(0, 0)] = initLeft()
-        layout[Vec2i(2, 0)] = initRight()
-
-        this.prefMaxSize = Vec2f(-1.0f, Float.MAX_VALUE)
-        this.ignoreDisplaySize = true
+        left = initLeft()
+        right = initRight()
+        context.input.bindings.register(TOGGLE, KeyBinding(KeyActions.RELEASE to setOf(KeyCodes.KEY_F3))) {
+            val pressed = context.input.getLastPressed(KeyCodes.KEY_F3) ?: return@register
+            if (KeyCodes.entries.any { it != KeyCodes.KEY_F3 && context.input.getLastPressed(it)?.let { time -> time > pressed } == true }) return@register
+            guiRenderer.hud?.get(DebugHUDElement)?.let { it.enabled = !it.enabled }
+        }
     }
 
-    private fun initLeft(): Element {
-        val layout = RowLayout(guiRenderer)
-        layout.margin = Vec4f(2)
+    private inner class DebugColumn {
+        val sections: MutableList<MutableList<Element>> = mutableListOf(mutableListOf())
+        var world: DebugWorldInfo? = null
+
+        operator fun plusAssign(element: Element) {
+            when (element) {
+                is LineSpacerElement -> sections += mutableListOf<Element>()
+                is DebugWorldInfo -> world = element.also { sections.last() += it }
+                else -> sections.last() += element.apply { parent = this@DebugHUDElement }
+            }
+        }
+
+        fun groups() = sections.map { section -> section.flatMap { if (it is DebugWorldInfo) it.lines.toList() else listOf(it) } }.filter { it.isNotEmpty() }
+
+        fun tick() = sections.forEach { section -> section.forEach { it.tick() } }
+    }
+
+    private fun initLeft(): DebugColumn {
+        val layout = DebugColumn()
         layout += TextElement(guiRenderer, TextComponent(RunConfiguration.APPLICATION_NAME, ChatColors.RED))
         layout += AutoTextElement(guiRenderer) { "FPS §d${context.renderStats.smoothAvgFPS.rounded10}§r, t=§d${context.renderStats.avgDrawTime.avg.format().replace('µ', 'u')}" } // rendering of µ eventually broken
         context.renderer[ChunkRenderer]?.apply {
@@ -191,9 +201,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         return layout
     }
 
-    private fun initRight(): Element {
-        val layout = RowLayout(guiRenderer, HorizontalAlignments.RIGHT)
-        layout.margin = Vec4f(2)
+    private fun initRight(): DebugColumn {
+        val layout = DebugColumn()
         layout += TextElement(guiRenderer, "Java ${Runtime.version()} ${System.getProperty("sun.arch.data.model")}bit", properties = RIGHT)
         layout += TextElement(guiRenderer, "OS ${SystemInformation.OS_TEXT}", properties = RIGHT)
 
@@ -260,7 +269,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         return layout
     }
 
-    private class DebugWorldInfo(guiRenderer: GUIRenderer) : RowLayout(guiRenderer) {
+    private class DebugWorldInfo(guiRenderer: GUIRenderer) : Element(guiRenderer) {
+        val lines: MutableList<Element> = synchronizedListOf()
         private val chunk = Reference<Chunk?>(null)
         private var lastChunk = Reference<Chunk?>(null)
         private val entity = guiRenderer.context.requireSession().player
@@ -272,8 +282,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         }
 
         private fun showWait() {
-            clear()
-            this += TextElement(guiRenderer, "Waiting for chunk...")
+            lines.clear()
+            lines += TextElement(guiRenderer, "Waiting for chunk...")
         }
 
         private fun updateInformation() {
@@ -290,12 +300,12 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                     showWait()
                     return
                 }
-                clear()
+                lines.clear()
 
-                this@DebugWorldInfo += AutoTextElement(guiRenderer) { BaseComponent("Sky properties ", entity.session.world.dimension.effects) }
-                this@DebugWorldInfo += AutoTextElement(guiRenderer) { BaseComponent("Biome ", entity.physics.positionInfo.biome) }
-                this@DebugWorldInfo += AutoTextElement(guiRenderer) { with(entity.session.world.getLight(entity.renderInfo.eyePosition.blockPosition)) { BaseComponent("Light block=", this.block, ", sky=", this.sky) } }
-                this@DebugWorldInfo += AutoTextElement(guiRenderer) { BaseComponent("Fully loaded: ", chunk.neighbours.complete) }
+                lines += AutoTextElement(guiRenderer) { BaseComponent("Sky properties ", entity.session.world.dimension.effects) }
+                lines += AutoTextElement(guiRenderer) { BaseComponent("Biome ", entity.physics.positionInfo.biome) }
+                lines += AutoTextElement(guiRenderer) { with(entity.session.world.getLight(entity.renderInfo.eyePosition.blockPosition)) { BaseComponent("Light block=", this.block, ", sky=", this.sky) } }
+                lines += AutoTextElement(guiRenderer) { BaseComponent("Fully loaded: ", chunk.neighbours.complete) }
 
                 lastChunk.value = chunk
             }
@@ -304,36 +314,89 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         override fun tick() {
             // ToDo: Make event driven
             updateInformation()
+            lines.toList().forEach { it.tick() }
+        }
 
-            super.tick()
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) = Unit
+        override fun forceSilentApply() = Unit
+    }
+
+    /** Groups and columns of spec ui/hud statements 74 to 77; each section of the existing content is an untitled group. */
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val framebuffer = guiRenderer.scaledSize * guiRenderer.guiScale.toFloat()
+        val debugScale = HudSpec.debugScale(framebuffer.x.toInt(), framebuffer.y.toInt(), context.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale)
+        val canvas = if (debugScale > 0) {
+            HudCanvas(guiRenderer, offset, consumer, options, debugScale.toFloat() / guiRenderer.guiScale, (framebuffer.x / debugScale).toInt(), (framebuffer.y / debugScale).toInt())
+        } else {
+            HudCanvas(guiRenderer, offset, consumer, options)
+        }
+        val properties = textProperties?.takeIf { it.scale == canvas.scale } ?: TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, scale = canvas.scale, fallbackColor = HudCanvas.argb(HudSpec.DEBUG_LINE_COLOR)).also { textProperties = it }
+
+        val groups = left.groups().map { Group(null, it, HudSpec.DebugSide.LEFT) } + right.groups().map { Group(null, it, HudSpec.DebugSide.RIGHT) } + help()
+        for (group in groups) for (line in group.lines) if (line is TextElement && line.properties !== properties) {
+            line.background = null
+            line.properties = properties
+        }
+        val widths = groups.map { group -> HudSpec.debugGroupWidth(group.lines.map { (it.size.x / canvas.scale).toInt() }, group.title?.let { canvas.width(it) }, emptyList(), emptyList()) }
+        val counts = groups.map { group -> group.lines.map { maxOf(1, ceil(it.size.y / canvas.scale / 9.0f).toInt()) } }
+        val heights = groups.mapIndexed { index, group -> HudSpec.debugGroupHeight(counts[index].sum(), 0, group.title != null) }
+        val sides = HudSpec.debugColumns(heights, groups.map { it.preference }, previous, canvas.height)
+        previous = sides
+
+        var leftTop = 2
+        var rightTop = 2
+        for ((index, group) in groups.withIndex()) {
+            val side = sides[index] ?: continue
+            val width = widths[index]
+            val x = HudSpec.debugGroupX(side, canvas.width, width)
+            val top = if (side == HudSpec.DebugSide.LEFT) leftTop else rightTop
+            var y = top
+            group.title?.let {
+                canvas.fill(x - 1, y - 1, x + width + 1, y + 8, HudSpec.DEBUG_GROUP_TITLE)
+                canvas.text(it, x + 3, y, HudCanvas.WHITE, false)
+                y += 9
+            }
+            canvas.fill(x - 1, y - 1, x + width + 1, top + heights[index] + 1, HudSpec.DEBUG_GROUP_BODY)
+            for ((line, count) in group.lines.zip(counts[index])) {
+                canvas.element(line, x.toFloat(), y.toFloat())
+                y += 9 * count
+            }
+            if (side == HudSpec.DebugSide.LEFT) leftTop += heights[index] + 9 else rightTop += heights[index] + 9
         }
     }
 
-    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        layout.forceRender(offset, consumer, options)
+    private fun help(): List<Group> {
+        val toggles = guiRenderer.hud?.get(DebugChartsElement)?.layout?.toggles ?: return emptyList()
+        val text = HudSpec.debugHelpLines("F3", toggles, false, false, false)
+        if (text != helpText) {
+            helpText = text
+            helpLines = text.map { TextElement(guiRenderer, it, background = null) }
+        }
+        return listOf(Group(HELP, helpLines, null))
     }
 
+    private data class Group(val title: ChatComponent?, val lines: List<Element>, val preference: HudSpec.DebugSide?)
+
     override fun forceSilentApply() {
+        _size = guiRenderer.scaledSize
         cacheUpToDate = false
     }
 
     override fun onChildChange(child: Element) {
-        super.onChildChange(child)
-        forceSilentApply()
+        cacheUpToDate = false
     }
 
     override fun tick() {
-        layout.tick()
+        left.tick()
+        right.tick()
+        cacheUpToDate = false
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<DebugHUDElement>> {
         override val identifier = libreblock("debug_hud")
-        override val ENABLE_KEY_BINDING_NAME = libreblock("enable_debug_hud")
-        override val DEFAULT_ENABLED: Boolean = false
-        override val ENABLE_KEY_BINDING: KeyBinding = KeyBinding(
-            KeyActions.STICKY to setOf(KeyCodes.KEY_F3),
-        )
+        private val TOGGLE = libreblock("toggle_debug_hud")
         private val RIGHT = TextRenderProperties(HorizontalAlignments.RIGHT)
+        private val HELP = TextComponent("Help")
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<DebugHUDElement> {
             return LayoutedGUIElement(DebugHUDElement(guiRenderer)).apply { enabled = false }

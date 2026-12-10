@@ -21,19 +21,25 @@ data class StatusEffectInstance(
     val type: StatusEffectType,
     val amplifier: Int,
     val duration: Ticks,
+    val ambient: Boolean = false,
+    val showIcon: Boolean = true,
 ) : Tickable {
     val start = now()
     val end = start + duration.duration
     var remaining = duration
         private set
 
+    val infinite: Boolean
+        get() = duration.ticks == -1
+
     val expired: Boolean
-        get() = remaining.ticks <= 0
+        get() = !infinite && remaining.ticks <= 0
     val progress: Float
         get() = ((end - now()) / duration.duration).toFloat()
 
 
     override fun tick() {
+        if (infinite) return
         remaining--
     }
 }

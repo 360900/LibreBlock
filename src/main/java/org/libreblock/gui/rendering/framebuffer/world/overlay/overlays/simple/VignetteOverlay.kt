@@ -23,22 +23,31 @@ import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.util.KUtil.toResourceLocation
+import kotlin.math.floor
 
 class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
     private val config = context.environment.profiles.rendering.overlay
     override val texture: Texture = context.textures.static.create(OVERLAY_TEXTURE)
     override val render: Boolean get() = config.vignette
     override var color = super.color
+    @Volatile
     private var value = 1.0f
 
+    init {
+        context.session?.ticker?.plusAssign { tick() }
+    }
+
+    /** One unpaused HUD tick (spec ui/hud statements 2c and 6). */
+    private fun tick() {
+        val session = context.session ?: return
+        val physics = session.player.physics
+        val eye = BlockPosition(floor(physics.position.x).toInt(), floor(physics.eyeY).toInt(), floor(physics.position.z).toInt())
+        value = HudSpec.vignetteNext(value, session.world.getBrightness(eye))
+    }
+
     override fun update() {
-        val player = context.requireSession().player
-        val physics = player.physics
-        val position = physics.position
-        val eye = BlockPosition(position.x.toInt(), physics.eyeY.toInt(), position.z.toInt())
         val session = context.requireSession()
-        val brightness = session.world.getBrightness(eye)
-        value = HudSpec.vignetteNext(value, brightness)
+        val position = session.player.physics.position
         val border = session.world.border
         val distance = border.getDistanceTo(position)
         val strength = HudSpec.borderStrength(distance, maxOf(border.warningBlocks.toDouble(), 0.0))

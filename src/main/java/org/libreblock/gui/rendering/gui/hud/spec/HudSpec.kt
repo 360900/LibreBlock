@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.spec
 
+import org.libreblock.data.world.positions.BlockPosition
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
@@ -69,11 +70,24 @@ object HudSpec {
     fun hotbarAttackBackgroundX(guiWidth: Int, leftHanded: Boolean) = if (leftHanded) guiWidth / 2 - 113 else guiWidth / 2 + 97
     fun hotbarAttackBackgroundY(guiHeight: Int) = guiHeight - 20
 
-    fun textBackdrop(textColor: Int, backgroundOpacity: Float, chatOnly: Boolean): Int {
-        if (chatOnly) return 0
-        val alpha = (backgroundOpacity * 255.0f).toInt()
-        val textAlpha = textColor ushr 24 and 0xFF
-        return ((alpha * textAlpha / 255) shl 24)
+    /** Top and bottom of the cooldown overlay of an item at text top [y] for cooldown fraction [c] (statement 22), null when nothing draws. */
+    fun cooldownOverlay(y: Int, c: Float): Pair<Int, Int>? {
+        if (c <= 0.0f) return null
+        val top = y + floor(16.0f * (1.0f - c)).toInt()
+        return Pair(top, top + ceil(16.0f * c).toInt())
+    }
+
+    /** The configured background colour for a caller's default opacity (statement 2a). */
+    fun background(chatOnly: Boolean, textBackgroundOpacity: Float, defaultOpacity: Float): Int =
+        (floor((if (chatOnly) defaultOpacity else textBackgroundOpacity) * 255.0f).toInt() shl 24)
+
+    /** The backdrop multiplied per channel by the text colour (statement 2a). */
+    fun textBackdrop(background: Int, textColor: Int): Int {
+        var result = 0
+        for (shift in intArrayOf(24, 16, 8, 0)) {
+            result = result or (((background ushr shift and 0xFF) * (textColor ushr shift and 0xFF) / 255) shl shift)
+        }
+        return result
     }
 
     // world-space overlays
@@ -81,6 +95,19 @@ object HudSpec {
     fun waterColor(brightness: Float): Int = ((25 shl 24) or (channel(brightness) shl 16) or (channel(brightness) shl 8) or channel(brightness))
 
     fun waterU(yaw: Float) = -yaw / 64.0f
+
+    /** Splits texture coordinates from [start] to [end] into repeat cells: fraction along the span at both ends, then the in-texture coordinate at both ends. */
+    fun repeatCells(start: Float, end: Float): List<FloatArray> {
+        val low = minOf(start, end) + 0.0f
+        val high = maxOf(start, end) + 0.0f
+        val cuts = listOf(low) + (floor(low).toInt() + 1..ceil(high).toInt() - 1).map { it.toFloat() } + high
+        return cuts.zipWithNext().map { (a, b) ->
+            val base = floor((a + b) / 2.0f)
+            val fa = (a - start) / (end - start) + 0.0f
+            val fb = (b - start) / (end - start) + 0.0f
+            if (start <= end) floatArrayOf(fa, fb, a - base, b - base) else floatArrayOf(fb, fa, b - base, a - base)
+        }.sortedBy { it[0] }
+    }
     fun waterV(pitch: Float) = pitch / 64.0f
 
     fun vignetteNext(value: Float, localBrightness: Float): Float {
@@ -100,6 +127,58 @@ object HudSpec {
     fun borderStrength(distance: Double, warningDistance: Double): Float {
         if (warningDistance <= 0.0 || distance >= warningDistance) return 0.0f
         return (1.0 - distance / warningDistance).coerceIn(0.0, 1.0).toFloat()
+    }
+
+    /**
+     * The axis-aligned box (min x, y, z, max x, y, z) enclosing the near-plane corners of a camera at the eye looking along the unit vector front,
+     * with the near distance and the near plane's half width and half height (statement 5b).
+     */
+    fun nearPlaneBox(x: Double, y: Double, z: Double, fx: Double, fy: Double, fz: Double, near: Double, halfWidth: Double, halfHeight: Double): DoubleArray {
+        var rx = -fz
+        var rz = fx
+        val length = sqrt(rx * rx + rz * rz)
+        if (length < 1.0E-6) {
+            rx = 1.0
+            rz = 0.0
+        } else {
+            rx /= length
+            rz /= length
+        }
+        val ux = -rz * fy
+        val uy = rz * fx - rx * fz
+        val uz = rx * fy
+        val box = doubleArrayOf(Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE)
+        for (sx in intArrayOf(-1, 1)) for (sy in intArrayOf(-1, 1)) {
+            val cx = x + fx * near + rx * halfWidth * sx + ux * halfHeight * sy
+            val cy = y + fy * near + uy * halfHeight * sy
+            val cz = z + fz * near + rz * halfWidth * sx + uz * halfHeight * sy
+            box[0] = min(box[0], cx); box[1] = min(box[1], cy); box[2] = min(box[2], cz)
+            box[3] = max(box[3], cx); box[4] = max(box[4], cy); box[5] = max(box[5], cz)
+        }
+        return box
+    }
+
+    /** Block positions touched by the box, by section x, z and y, then within a section by y, z and x (statement 5b). */
+    fun nearPlaneBlocks(box: DoubleArray): List<BlockPosition> {
+        val positions = mutableListOf<BlockPosition>()
+        for (x in floor(box[0]).toInt()..floor(box[3]).toInt()) for (y in floor(box[1]).toInt()..floor(box[4]).toInt()) for (z in floor(box[2]).toInt()..floor(box[5]).toInt()) {
+            positions += BlockPosition(x, y, z)
+        }
+        return positions.sortedWith(compareBy({ it.x shr 4 }, { it.z shr 4 }, { it.y shr 4 }, { it.y }, { it.z }, { it.x }))
+    }
+
+    const val SPYGLASS_IDLE = 0.5f
+
+    /** One frame of the scope scale approach to 1.125 (statement 9). */
+    fun spyglassScale(scale: Float, deltaTicks: Float) = scale + 0.5f * deltaTicks * (1.125f - scale)
+
+    data class Square(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+    fun spyglassSquare(guiWidth: Int, guiHeight: Int, scale: Float): Square {
+        val size = floor(min(guiWidth, guiHeight) * scale).toInt()
+        val left = (guiWidth - size) / 2
+        val top = (guiHeight - size) / 2
+        return Square(left, top, left + size, top + size)
     }
 
     fun freezingAlpha(frozenTicks: Int): Float = min(frozenTicks, 140) / 140.0f
@@ -130,9 +209,34 @@ object HudSpec {
 
     fun deathTiltZ(deathTicks: Int): Float = 40.0f - 8000.0f / (min(deathTicks, 20) + 200)
 
+    /**
+     * View-space corners (bottom-left, bottom-right, top-right, top-left) of a fire quad (statement 5d): a 1 by 1 quad at depth -0.5,
+     * rotated by -10 degrees times [side] about the vertical axis, then translated by (0.24 times [side], -0.3, 0).
+     */
+    fun fireQuad(side: Float): List<FloatArray> {
+        val angle = Math.toRadians(-10.0 * side)
+        val cos = cos(angle).toFloat()
+        val sin = sin(angle).toFloat()
+        return listOf(-0.5f to -0.5f, 0.5f to -0.5f, 0.5f to 0.5f, -0.5f to 0.5f).map { (x, y) ->
+            floatArrayOf(x * cos - 0.5f * sin + 0.24f * side, y - 0.3f, -x * sin - 0.5f * cos)
+        }
+    }
+
     // water/fire constants
     val FIRE_TINT = 0xE5FFFFFF.toInt()
     const val BLOCK_OVERLAY_TINT = 0xFF191919.toInt()
+
+    // blending (statement 2b), channels 0..1
+
+    fun vignetteBlend(destination: Float, texel: Float, tint: Float = 1.0f) = destination * (1.0f - texel * tint)
+    fun additiveBlend(destination: Float, source: Float) = destination + source
+    fun invertBlend(destination: Float, source: Float) = source * (1.0f - destination) + destination * (1.0f - source)
+
+    /** Fills (x0, y0, x1, y1, colour) of a visible item bar at item (x, y) (statement 22). */
+    fun itemBar(x: Int, y: Int, width: Int, color: Int): List<IntArray> = listOf(
+        intArrayOf(x + 2, y + 13, x + 15, y + 15, 0xFF000000.toInt()),
+        intArrayOf(x + 2, y + 13, x + 2 + width, y + 14, color or (0xFF shl 24)),
+    )
 
     // health
 
@@ -142,6 +246,11 @@ object HudSpec {
         val rows = ceilDiv(maximum + absorption, 20)
         return HealthMetrics(rows, max(10 - (rows - 2), 3), guiWidth / 2 - 91, guiWidth / 2 + 91, guiHeight - 39)
     }
+
+    fun heartSprite(type: String, hardcore: Boolean, half: Boolean, blinking: Boolean) =
+        "hud/heart/" + type + (if (hardcore) "hardcore_" else "") + (if (half) "half" else "full") + (if (blinking) "_blinking" else "")
+
+    fun containerSprite(hardcore: Boolean, blinking: Boolean) = "hud/heart/container" + (if (hardcore) "_hardcore" else "") + (if (blinking) "_blinking" else "")
 
     fun healthContainers(maximum: Int) = ceilDiv(maximum, 2)
     fun absorptionContainers(absorption: Int) = ceilDiv(absorption, 2)
@@ -156,6 +265,52 @@ object HudSpec {
         if (healthPlusAbsorption <= 4) random.nextInt(2) else 0
 
     fun healthSeed(guiTick: Long) = guiTick * 312871L
+
+    /** Delayed health and blink deadline of the player hearts (statement 26). */
+    class HealthTracker {
+        var blinkDeadline = 0L
+            private set
+        var displayed = 0
+            private set
+        private var remembered = 0
+        private var timer = 0L
+
+        fun tick(tickCount: Long, health: Int, damageCooldown: Boolean, now: Long) {
+            if (health < remembered && damageCooldown) {
+                timer = now
+                blinkDeadline = tickCount + 20
+            } else if (health > remembered && damageCooldown) {
+                timer = now
+                blinkDeadline = tickCount + 10
+            }
+            if (now - timer > 1000) {
+                displayed = health
+                timer = now
+            }
+            remembered = health
+        }
+    }
+
+    /** The selected item name timer (statement 24). */
+    class SelectedName<T : Any> {
+        var timer = 0
+            private set
+        var remembered: T? = null
+            private set
+
+        fun tick(selected: T?, same: (T, T) -> Boolean, notificationTime: Float) {
+            val remembered = this.remembered
+            timer = when {
+                selected == null -> 0
+                remembered == null || !same(selected, remembered) -> selectedNameTimer(notificationTime)
+                timer > 0 -> timer - 1
+                else -> timer
+            }
+            this.remembered = selected
+        }
+    }
+
+    fun selectedNameY(guiHeight: Int, canBeHurt: Boolean) = guiHeight - 59 + if (canBeHurt) 0 else 14
 
     // armour, food, air and mounts
 
@@ -182,6 +337,21 @@ object HudSpec {
 
     // contextual bars
 
+    enum class ContextualBar { EMPTY, EXPERIENCE, LOCATOR, JUMP }
+
+    /** Statement 37. */
+    fun contextualBar(locator: Boolean, jump: Boolean, experience: Boolean, jumping: Boolean, experienceRecent: Boolean): ContextualBar = when {
+        locator && jump && jumping -> ContextualBar.JUMP
+        locator && experience && experienceRecent -> ContextualBar.EXPERIENCE
+        locator -> ContextualBar.LOCATOR
+        jump -> ContextualBar.JUMP
+        experience -> ContextualBar.EXPERIENCE
+        else -> ContextualBar.EMPTY
+    }
+
+    fun levelY(guiHeight: Int) = guiHeight - 35
+    const val LEVEL_COLOR = 0xFF80FF20.toInt()
+
     fun experienceProgressWidth(progress: Float) = (progress * 183).toInt()
     fun barProgressWidth(progress: Float) = if (progress <= 0.0f) 0 else floor(progress * 181).toInt() + 1
     fun contextualBarX(guiWidth: Int) = (guiWidth - 182) / 2
@@ -191,6 +361,30 @@ object HudSpec {
 
     fun effectX(guiWidth: Int, count: Int, harmful: Boolean, y: Int): Pair<Int, Int> {
         return Pair(guiWidth - 25 * count, if (harmful) y + 26 else y)
+    }
+
+    data class EffectKey(val ambient: Boolean, val infinite: Boolean, val duration: Int, val color: Int)
+
+    /** Natural effect instance order (statement 42); the HUD draws it reversed. */
+    val EFFECT_ORDER = Comparator<EffectKey> { a, b ->
+        val ambient = a.ambient.compareTo(b.ambient)
+        when {
+            ambient != 0 -> ambient
+            (a.duration <= 32147 || b.duration <= 32147) && !(a.ambient && b.ambient) -> compareValuesBy(a, b, { it.infinite }, { it.duration }, { it.color })
+            else -> a.color.compareTo(b.color)
+        }
+    }
+
+    data class EffectSlot(val x: Int, val y: Int)
+
+    /** Background positions for effects in draw order (statement 43). */
+    fun effectSlots(guiWidth: Int, demo: Boolean, beneficial: List<Boolean>): List<EffectSlot> {
+        var good = 0
+        var bad = 0
+        val top = if (demo) 16 else 1
+        return beneficial.map {
+            if (it) EffectSlot(guiWidth - 25 * ++good, top) else EffectSlot(guiWidth - 25 * ++bad, top + 26)
+        }
     }
 
     fun effectIconAlpha(remaining: Int): Float {
@@ -252,6 +446,53 @@ object HudSpec {
         return alpha.coerceIn(0, 255)
     }
 
+    /** Title texts and timer (statement 58). */
+    class TitleState<T : Any> {
+        var fadeIn = 10
+            private set
+        var stay = 70
+            private set
+        var fadeOut = 20
+            private set
+        var title: T? = null
+            private set
+        var subtitle: T? = null
+            private set
+        var timer = 0
+            private set
+
+        fun times(fadeIn: Int, stay: Int, fadeOut: Int) {
+            if (fadeIn >= 0) this.fadeIn = fadeIn
+            if (stay >= 0) this.stay = stay
+            if (fadeOut >= 0) this.fadeOut = fadeOut
+            if (title != null && timer > 0) timer = this.fadeIn + this.stay + this.fadeOut
+        }
+
+        fun resetTimes() = times(10, 70, 20)
+
+        fun title(title: T) {
+            this.title = title
+            timer = fadeIn + stay + fadeOut
+        }
+
+        fun subtitle(subtitle: T) {
+            this.subtitle = subtitle
+        }
+
+        fun clear() {
+            title = null
+            subtitle = null
+            timer = 0
+        }
+
+        fun tick() {
+            if (timer <= 0) return
+            if (--timer <= 0) clear()
+        }
+
+        fun alpha(partial: Float) = if (title == null) 0 else titleAlpha(timer.toFloat(), fadeIn, stay, fadeOut, partial)
+    }
+
     fun actionBarAlpha(timer: Float, partial: Float): Int {
         if (timer <= 0.0f) return 0
         return ((timer - partial) * 255.0f / 20.0f).toInt().coerceIn(0, 255)
@@ -270,6 +511,45 @@ object HudSpec {
         return t * t
     }
 
+    fun chatMaxWidth(width: Int, scale: Float) = ceil(width / scale).toInt()
+    fun chatBottom(guiHeight: Int, scale: Float) = floor((guiHeight - 40) / scale).toInt()
+    fun chatTextOffset(spacing: Float) = Math.round(8.0 * (spacing + 1.0) - 4.0 * spacing).toInt()
+    fun chatTextOpacity(opacity: Float) = opacity * 0.9f + 0.1f
+    fun chatScroll(scroll: Int, delta: Int, total: Int, perPage: Int) = (scroll + delta).coerceAtMost(total - perPage).coerceAtLeast(0)
+    fun chatWheel(amount: Double, shift: Boolean) = (amount.coerceIn(-1.0, 1.0) * if (shift) 1.0 else 7.0).toInt()
+    fun chatChannel(alpha: Float) = (alpha * 255.0f).toInt().coerceIn(0, 255)
+
+    /** Chat screen input background (statement 66). */
+    fun chatInputBackground(chatOnly: Boolean, textBackgroundOpacity: Float): Int =
+        if (chatOnly) 0x80000000.toInt() else floor(textBackgroundOpacity * 255.0f).toInt() shl 24
+
+    /** The restricted prompt clipped to [maxWidth] (statement 64): null when it fits, otherwise the longest fitting prefix before `...`. */
+    fun clipPrompt(text: String, maxWidth: Int, ellipsisWidth: Int, width: (String) -> Int): String? {
+        if (width(text) <= maxWidth) return null
+        var length = text.length
+        while (length > 0 && width(text.substring(0, length)) > maxWidth - ellipsisWidth) length--
+        return text.substring(0, length)
+    }
+
+    /** Message tags (statement 64a). */
+    enum class ChatTag(val indicator: Int, val icon: String?, val tooltip: String) {
+        SYSTEM(0xD0D0D0, null, "chat.tag.system"),
+        SINGLE_PLAYER_SYSTEM(0xD0D0D0, null, "chat.tag.system_single_player"),
+        NOT_SECURE(0xD0D0D0, null, "chat.tag.not_secure"),
+        MODIFIED(0x606060, "icon/chat_modified", "chat.tag.modified"),
+        ERROR(0xFF5555, null, "chat.tag.error"),
+        ;
+
+        val splitReduction get() = if (icon == null) 0 else 15
+    }
+
+    data class ScrollbarColors(val alpha: Int, val color: Int, val edge: Int)
+
+    fun chatScrollbarColors(scroll: Int, visibleHeight: Int, totalLines: Int, chatBottom: Int, newMessages: Boolean): ScrollbarColors {
+        val alpha = if (scroll * visibleHeight / totalLines > chatBottom) 170 else 96
+        return ScrollbarColors(alpha, (alpha shl 24) or if (newMessages) 13382451 else 3355562, (alpha shl 24) or 13421772)
+    }
+
     data class Scrollbar(val top: Int, val bottom: Int, val height: Int)
 
     fun chatScrollbar(chatBottom: Int, scroll: Int, visibleLines: Int, totalLines: Int, entryHeight: Int): Scrollbar {
@@ -282,8 +562,22 @@ object HudSpec {
 
     // sleep, demo and saving
 
+    /** Client-side sleep timer: ramps up over 100 ticks while sleeping, then down over 10 after waking (constants table, sleep fill). */
+    class SleepTimer {
+        var value = 0
+            private set
+
+        fun tick(sleeping: Boolean) {
+            value = when {
+                sleeping -> minOf(value + 1, 100)
+                value in 100 until 110 -> value + 1
+                else -> 0
+            }
+        }
+    }
+
     fun sleepColor(timer: Float): Int {
-        val amount = if (timer > 1.0f) 1.0f - (timer - 100.0f) / 10.0f else timer / 100.0f
+        val amount = (timer / 100.0f).let { if (it > 1.0f) 1.0f - (timer - 100.0f) / 10.0f else it }
         return ((220.0f * amount).toInt() shl 24) or 0x101020
     }
 
@@ -344,44 +638,89 @@ object HudSpec {
         return result
     }
 
-    fun locatorDotX(guiWidth: Int, angle: Float): Int {
-        val centre = ceilDiv(guiWidth - 9, 2)
-        return centre + floor(angle * 173.0f / 120.0f).toInt()
-    }
-
-    fun fastAtan2(y0: Float, x0: Float): Float {
+    fun fastAtan2(y0: Double, x0: Double): Double {
         var y = y0
         var x = x0
         val s = x * x + y * y
-        if (s.isNaN()) return Float.NaN
-        val signY = y.sign
-        val signX = x.sign
-        y = abs(y)
-        x = abs(x)
+        if (s.isNaN()) return Double.NaN
+        val negativeY = y < 0.0
+        val negativeX = x < 0.0
+        if (negativeY) y = -y
+        if (negativeX) x = -x
         val swapped = y > x
         if (swapped) {
             val temp = x
             x = y
             y = temp
         }
-        val bits = java.lang.Double.doubleToRawLongBits(s.toDouble())
-        val g = java.lang.Double.longBitsToDouble(6910469410427058090L - (bits shr 1))
-        val r = g * (1.5 - 0.5 * s * g * g)
-        val scaledY = (y * r).toFloat()
-        val scaledX = (x * r).toFloat()
-        val i = Math.rint((scaledY * 256.0f).toDouble()).toFloat()
-        val phi = asin((i / 256.0f).toDouble()).toFloat()
-        val fraction = i / 256.0f
-        val delta = scaledY * cos(phi.toDouble()).toFloat() - scaledX * fraction
-        var theta = phi + delta + delta * delta * delta / 6.0f
-        if (swapped) theta = (PI / 2).toFloat() - theta
-        if (signX < 0) theta = PI.toFloat() - theta
-        if (signY < 0) theta = -theta
+        val bits = java.lang.Double.doubleToRawLongBits(s)
+        var r = java.lang.Double.longBitsToDouble(6910469410427058090L - (bits shr 1))
+        r *= 1.5 - 0.5 * s * r * r
+        y *= r
+        x *= r
+        val i = Math.rint(y * 256.0)
+        val phi = asin(i / 256.0)
+        val delta = y * cos(phi) - x * (i / 256.0)
+        var theta = phi + delta + delta * delta * delta / 6.0
+        if (swapped) theta = PI / 2.0 - theta
+        if (negativeX) theta = PI - theta
+        if (negativeY) theta = -theta
         return theta
     }
 
-    fun waypointAngle(x: Float, z: Float): Float =
-        (fastAtan2(x, -z) * (180.0f / PI.toFloat()))
+    private const val DEGREES = (180.0 / PI).toFloat()
+
+    /** Waypoint angle in degrees for d = camera position minus target (statement 40b). */
+    fun waypointAngle(dx: Double, dz: Double): Float = fastAtan2(dx, -dz).toFloat() * DEGREES
+
+    fun azimuthAngle(radians: Float): Float = radians * DEGREES
+
+    fun yawAngle(waypointAngle: Float, cameraYaw: Float): Float = wrapDegrees(waypointAngle - cameraYaw)
+
+    /** The locator dot is drawn unless the angle is at most -60 or above 60; NaN passes (statement 40). */
+    fun locatorVisible(angle: Float) = !(angle <= -60.0f || angle > 60.0f)
+
+    fun locatorDotX(guiWidth: Int, angle: Float): Int {
+        val centre = ceilDiv(guiWidth - 9, 2)
+        val offset = angle * 173.0f / 120.0f
+        return centre + if (offset.isNaN()) 0 else floor(offset).toInt()
+    }
+
+    enum class PitchDirection { NONE, UP, DOWN }
+
+    /** Pitch direction of a projected position waypoint (statement 40b). */
+    fun pitchDirection(y: Double, z: Double): PitchDirection {
+        val behind = z > 1.0
+        val v = if (behind) -y else y
+        return when {
+            v < -1.0 -> PitchDirection.DOWN
+            v > 1.0 -> PitchDirection.UP
+            behind && y > 0.0 -> PitchDirection.UP
+            behind && y < 0.0 -> PitchDirection.DOWN
+            else -> PitchDirection.NONE
+        }
+    }
+
+    /** Pitch direction of a chunk or azimuth waypoint from the camera pitch and vertical field of view in degrees. */
+    fun horizonDirection(pitch: Float, fov: Float): PitchDirection {
+        val horizon = when {
+            pitch <= -90.0f -> Double.NEGATIVE_INFINITY
+            pitch >= 90.0f -> Double.POSITIVE_INFINITY
+            else -> kotlin.math.tan(Math.toRadians(pitch.toDouble())) / kotlin.math.tan(Math.toRadians(fov / 2.0))
+        }
+        return when {
+            horizon < -1.0 -> PitchDirection.DOWN
+            horizon > 1.0 -> PitchDirection.UP
+            else -> PitchDirection.NONE
+        }
+    }
+
+    fun waypointDistance(dx: Double, dy: Double, dz: Double): Float = sqrt(dx * dx + dy * dy + dz * dz).toFloat()
+
+    fun waypointHash(identity: Any): Int = when (identity) {
+        is UUID -> uuidHash(identity)
+        else -> nameHash(identity.toString())
+    }
 
     fun fallbackColor(hash: Int): Int {
         var red = hash ushr 16 and 0xFF
@@ -438,6 +777,14 @@ object HudSpec {
 
     data class Style(val near: Float, val far: Float, val sprites: List<String>)
 
+    val MISSING_STYLE = Style(0.0f, 1.0f, listOf("missingno"))
+
+    fun style(id: String): Style = when (id) {
+        "minecraft:default" -> DEFAULT_STYLE
+        "minecraft:bowtie" -> BOWTIE_STYLE
+        else -> MISSING_STYLE
+    }
+
     val DEFAULT_STYLE = Style(128.0f, 332.0f, listOf("default_0", "default_1", "default_2", "default_3"))
     val BOWTIE_STYLE = Style(64.0f, 332.0f, listOf("bowtie", "default_0", "default_1", "default_2", "default_3"))
 
@@ -461,6 +808,36 @@ object HudSpec {
         ping < 1000 -> "ping_2"
         else -> "ping_1"
     }
+
+    /** Per-player heart state of the tab list (statement 56). */
+    class TabHearts(score: Int, tick: Long) {
+        var last = score
+            private set
+        var displayed = score
+            private set
+        private var changed = tick
+        private var blinkUntil = 0L
+
+        fun update(score: Int, tick: Long) {
+            if (score != last) {
+                blinkUntil = tick + if (score < last) 20 else 10
+                last = score
+                changed = tick
+            }
+            if (tick - changed > 20) displayed = score
+        }
+
+        fun blinking(tick: Long) = blinkUntil > tick && (blinkUntil - tick) % 6 >= 3
+    }
+
+    fun tabHeartWidth(areaWidth: Int, toDraw: Int): Int = floor(min((areaWidth - 4).toFloat() / toDraw, 9.0f)).toInt()
+
+    fun tabHeartColor(score: Int): Int {
+        val p = (score / 20.0f).coerceIn(0.0f, 1.0f)
+        return (0xFF shl 24) or (((1.0f - p) * 255.0f).toInt() shl 16) or ((p * 255.0f).toInt() shl 8)
+    }
+
+    fun tabHalfScore(score: Int): String = (score.toFloat() / 2.0f).toString()
 
     data class TabColumns(val columns: Int, val rows: Int)
 
@@ -493,6 +870,111 @@ object HudSpec {
 
     // debug overlay
 
+    enum class DebugSide { LEFT, RIGHT }
+
+    const val DEBUG_GROUP_BODY = 0x90505050.toInt()
+    const val DEBUG_GROUP_TITLE = 0x90303030.toInt()
+    const val DEBUG_LINE_COLOR = 0xFFE0E0E0.toInt()
+    const val DEBUG_FACT_VALUE_COLOR = 0xFFD0D0D0.toInt()
+
+    /** Group width of statement 77; widths are measured text widths, title is null for an untitled group. */
+    fun debugGroupWidth(lines: List<Int>, title: Int?, factNames: List<Int>, factValues: List<Int>, custom: List<Int> = emptyList()): Int {
+        val names = factNames.maxOrNull() ?: 0
+        return maxOf(lines.maxOrNull() ?: 0, title?.plus(3) ?: 0, factValues.maxOfOrNull { names + 5 + it } ?: 0, custom.maxOrNull() ?: 0)
+    }
+
+    fun debugGroupHeight(lines: Int, facts: Int, titled: Boolean, custom: Int = 0) = 9 * (lines + facts) + (if (titled) 9 else 0) + custom
+
+    /** x of a fact name right-aligned to the widest name, and x of every fact value (statement 77). */
+    fun debugFactNameX(x: Int, widest: Int, name: Int) = x + widest - name
+    fun debugFactValueX(x: Int, widest: Int) = x + widest + 5
+
+    fun debugGroupX(side: DebugSide, debugWidth: Int, width: Int) = if (side == DebugSide.LEFT) 3 else debugWidth - 3 - width
+
+    /** Accent bar (x0, y0, x1, y1) at the outer edge (statement 77). */
+    fun debugAccent(side: DebugSide, debugWidth: Int, top: Int, height: Int): IntArray =
+        if (side == DebugSide.LEFT) intArrayOf(0, top - 1, 1, top + height + 1) else intArrayOf(debugWidth - 1, top - 1, debugWidth, top + height + 1)
+
+    /** Column placement of statement 76 for groups after the priority groups; null when neither column has room. */
+    fun debugColumns(heights: List<Int>, preferences: List<DebugSide?>, previous: List<DebugSide?>, debugHeight: Int, leftStart: Int = 2, rightStart: Int = 2): List<DebugSide?> {
+        val sides = arrayOfNulls<DebugSide>(heights.size)
+        var left = leftStart
+        var right = rightStart
+        fun add(index: Int, side: DebugSide) {
+            sides[index] = side
+            if (side == DebugSide.LEFT) left += heights[index] + 9 else right += heights[index] + 9
+        }
+        fun room(side: DebugSide) = (if (side == DebugSide.LEFT) left else right) < debugHeight
+        for (side in DebugSide.entries) for (index in heights.indices) if (sides[index] == null && previous.getOrNull(index) == side && room(side)) add(index, side)
+        for (index in heights.indices) {
+            val preference = preferences[index] ?: continue
+            if (sides[index] == null && room(preference)) add(index, preference)
+        }
+        for (index in heights.indices) {
+            if (sides[index] != null) continue
+            if (left < right && room(DebugSide.LEFT)) add(index, DebugSide.LEFT) else if (room(DebugSide.RIGHT)) add(index, DebugSide.RIGHT)
+        }
+        return sides.toList()
+    }
+
+    /** Help lines of statement 75a for a release build (no environment-attribute line). */
+    fun debugHelpLines(modifier: String?, toggles: ChartToggles, integratedServer: Boolean, localServer: Boolean, lightmap: Boolean): List<String> {
+        fun key(name: String) = "[" + (modifier?.let { "$it+" } ?: "") + name + "]"
+        fun item(key: String, name: String, visible: Boolean) = "${key(key)} $name ${if (visible) "visible" else "hidden"}"
+        return listOf(
+            "Debug charts: " + item("1", "Profiler", toggles.profiler) + "; " + item("2", if (integratedServer) "fps + tps" else "fps", toggles.fps) + ";",
+            item("3", if (localServer) "Ping" else "Bandwidth + Ping", toggles.network) + "; " + item("4", "Lightmap", lightmap),
+            "To edit: press " + key("F6"),
+        )
+    }
+
+    /** The debug scale of statement 74, or 0 when the normal GUI size is used. */
+    fun debugScale(framebufferWidth: Int, framebufferHeight: Int, option: Int, normal: Int): Int {
+        val scale = when {
+            option < 0 -> return 0
+            option == 0 -> scale(framebufferWidth, framebufferHeight).scale / 2
+            else -> scale(framebufferWidth, framebufferHeight, option).scale
+        }
+        return if (scale in 1 until normal) scale else 0
+    }
+
+    enum class Chart { PROFILER, FPS, NETWORK }
+
+    /** Chart toggles of statement 78a. */
+    class ChartToggles {
+        var profiler = false
+            private set
+        var fps = false
+            private set
+        var network = false
+            private set
+
+        /** Returns whether the toggle ended up on, which turns the overlay-shown flag on. */
+        fun press(chart: Chart, overlayShown: Boolean): Boolean {
+            val on = !overlayShown || !when (chart) {
+                Chart.PROFILER -> profiler
+                Chart.FPS -> fps
+                Chart.NETWORK -> network
+            }
+            when (chart) {
+                Chart.PROFILER -> profiler = on
+                Chart.FPS -> fps = on
+                Chart.NETWORK -> network = on
+            }
+            if (on && chart == Chart.FPS) network = false
+            if (on && chart == Chart.NETWORK) fps = false
+            return on
+        }
+    }
+
+    const val CHART_HEIGHT = 60
+    fun chartWidth(debugWidth: Int) = min(242, debugWidth / 2)
+    fun chartWindow(samples: Int, width: Int) = max(0, samples - max(0, 240 - (width - 2)))
+
+    fun fpsSampleHeight(millis: Double): Int = Math.round(millis * 60.0 / 33.333333333333336).toInt()
+    fun tpsSampleHeight(millis: Double, millisecondsPerTick: Double): Int = Math.round(millis * 60.0 / millisecondsPerTick).toInt()
+    fun pingSampleHeight(millis: Double): Int = Math.round(millis * 60.0 / 500.0).toInt()
+
     fun debugBarSampleHeight(millis: Float, scale: Float): Int = (millis * 60.0f / scale).roundToInt()
 
     fun fpsSampleColor(millis: Float): Int = colorAt(
@@ -516,10 +998,9 @@ object HudSpec {
         500.0f, 0xFFFF0000.toInt(),
     )
 
-    fun bandwidthSampleHeight(bytesPerTick: Long): Int {
-        val bytesPerSecond = bytesPerTick * 20.0
-        return (ln(bytesPerSecond + 1.0) * 60.0 / ln(1048576.0)).roundToInt()
-    }
+    fun bandwidthSampleHeight(bytesPerTick: Long): Int = bandwidthRateHeight(bytesPerTick * 20.0)
+
+    fun bandwidthRateHeight(bytesPerSecond: Double): Int = Math.round(ln(bytesPerSecond + 1.0) * 60.0 / ln(1048576.0)).toInt()
 
     fun bandwidthSampleColor(bytesPerTick: Long): Int {
         val bytesPerSecond = (bytesPerTick * 20).toFloat()
@@ -535,6 +1016,85 @@ object HudSpec {
         bytesPerSecond >= 1048576.0 -> String.format(java.util.Locale.ROOT, "%.1f MiB/s", bytesPerSecond / 1048576.0)
         bytesPerSecond >= 1024.0 -> String.format(java.util.Locale.ROOT, "%.1f KiB/s", bytesPerSecond / 1024.0)
         else -> "${bytesPerSecond.toLong()} B/s"
+    }
+
+    const val PROFILER_SEPARATOR = '\u001e'
+    private val PERCENT = java.text.DecimalFormat("##0.00", java.text.DecimalFormatSymbols(java.util.Locale.ROOT))
+
+    data class ProfilerChild(val name: String, val local: Double, val global: Double)
+    data class ProfilerNode(val header: Double, val children: List<ProfilerChild>)
+
+    /** Children of [path] in a recorded profile, `unspecified` included, in pie order (statement 79f). */
+    fun profilerNode(times: Map<String, Long>, path: String): ProfilerNode {
+        val prefix = path + PROFILER_SEPARATOR
+        val recorded = times.filterKeys { it.startsWith(prefix) && it.indexOf(PROFILER_SEPARATOR, prefix.length) < 0 }.map { it.key.substring(prefix.length) to it.value }
+        val sum = recorded.sumOf { it.second }
+        val total = max(sum, times[path] ?: 0L)
+        val global = max(times["root"] ?: 0L, total)
+        val children = recorded.mapTo(mutableListOf()) { (name, time) -> ProfilerChild(name, time * 100.0 / total, time * 100.0 / global) }
+        if (total.toFloat() > sum.toFloat()) {
+            val difference = (total.toFloat() - sum.toFloat()).toDouble()
+            children += ProfilerChild(UNSPECIFIED, difference * 100.0 / total, difference * 100.0 / global)
+        }
+        children.sortWith(compareByDescending<ProfilerChild> { it.local }.thenByDescending { it.name })
+        return ProfilerNode(total * 100.0 / global, children)
+    }
+
+    /** The current path after pressing [digit] (statement 79f). */
+    fun profilerNavigate(path: String, digit: Int, children: List<ProfilerChild>): String {
+        if (digit == 0) return path.lastIndexOf(PROFILER_SEPARATOR).let { if (it < 0) path else path.substring(0, it) }
+        val child = children.getOrNull(digit - 1) ?: return path
+        if (child.name == UNSPECIFIED) return path
+        return path + PROFILER_SEPARATOR + child.name
+    }
+
+    const val UNSPECIFIED = "unspecified"
+
+    fun profilerPercent(value: Double) = PERCENT.format(value) + "%"
+
+    fun profilerPrefix(index: Int, name: String) = if (name == UNSPECIFIED) "[?] " else "[${index + 1}] "
+
+    data class ProfilerLayout(val childTop: Int, val centreX: Int, val centreY: Int, val left: Int, val right: Int, val nameTop: Int, val panelTop: Int, val panelBottom: Int)
+
+    /** Pie layout of statement 79a for debug size [width] by [height], bottom offset [offset], [children] child lines and [nameLines] current-name lines. */
+    fun profilerLayout(width: Int, height: Int, offset: Int, children: Int, nameLines: Int): ProfilerLayout {
+        val bottom = height - offset - 5
+        val childTop = bottom - 9 * children
+        val centreX = width - 140
+        val centreY = childTop - 67
+        val nameTop = centreY - 62 - 9 * (nameLines - 1)
+        return ProfilerLayout(childTop, centreX, centreY, centreX - 130, centreX + 130, nameTop, nameTop - 5, bottom + 5)
+    }
+
+    /** Pie bottom offset (statement 79a). */
+    fun profilerOffset(fpsCharts: Boolean, networkCharts: Boolean) = if (fpsCharts || networkCharts) 69 else 10
+
+    /** Points of a slice from cumulative percentage [start] spanning [percent], relative to the pie centre (statement 79b). */
+    fun profilerSlice(start: Double, percent: Double): List<Pair<Double, Double>> {
+        val steps = floor(percent / 4.0).toInt() + 1
+        return (0..steps).map {
+            val angle = (start + percent * it / steps) * 2.0 * PI / 100.0
+            Pair(sin(angle) * 105.0, cos(angle) * 52.5)
+        }
+    }
+
+    /** Demangled current-name lines (statement 79c); [width] measures text. */
+    fun profilerNameLines(path: String, maxWidth: Int, width: (String) -> Int): List<String> {
+        val tokens = path.replace(PROFILER_SEPARATOR, '.').split('.')
+        val lines = mutableListOf<String>()
+        var line = ""
+        for ((index, token) in tokens.withIndex()) {
+            val part = if (index == 0) token else ".$token"
+            val limit = if (lines.isEmpty()) maxWidth else maxWidth - 10
+            if (line.isNotEmpty() && width(line + part) > limit) {
+                lines += line
+                line = part
+            } else {
+                line += part
+            }
+        }
+        lines += line
+        return lines
     }
 
     fun profilerColor(name: String): Int {
@@ -570,10 +1130,12 @@ object HudSpec {
     }
 
     private fun lerp(from: Int, to: Int, fraction: Float): Int {
-        val red = (from ushr 16 and 0xFF) + ((to ushr 16 and 0xFF) - (from ushr 16 and 0xFF)) * fraction
-        val green = (from ushr 8 and 0xFF) + ((to ushr 8 and 0xFF) - (from ushr 8 and 0xFF)) * fraction
-        val blue = (from and 0xFF) + ((to and 0xFF) - (from and 0xFF)) * fraction
-        return (255 shl 24) or (red.toInt() shl 16) or (green.toInt() shl 8) or blue.toInt()
+        var result = 0xFF shl 24
+        for (shift in intArrayOf(16, 8, 0)) {
+            val start = from ushr shift and 0xFF
+            result = result or ((start + floor(fraction * ((to ushr shift and 0xFF) - start)).toInt()) shl shift)
+        }
+        return result
     }
 
     private fun channel(value: Float) = (value.coerceIn(0.0f, 1.0f) * 255.0f).toInt()

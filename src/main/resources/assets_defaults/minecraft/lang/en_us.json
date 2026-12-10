@@ -4327,7 +4327,7 @@
   "gui.done": "Done",
   "gui.down": "Down",
   "gui.entity_tooltip.type": "Type: %1$s",
-  "gui.experience.level": "Level %1$s",
+  "gui.experience.level": "%1$s",
   "gui.fileDropFailure.detail": "%1$s files were rejected",
   "gui.fileDropFailure.title": "Files Could Not Be Added",
   "gui.friends.accept": "Accept",

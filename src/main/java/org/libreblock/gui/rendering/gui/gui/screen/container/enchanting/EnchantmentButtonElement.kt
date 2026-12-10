@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.gui.elements.VerticalAlignments.Companion.ge
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarExperienceBarElement
+import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 
@@ -68,7 +68,7 @@ class EnchantmentButtonElement(
 
     fun update(disabled: Boolean, cost: Int, enchantment: Enchantment?, level: Int) {
         _disabled = disabled || cost <= 0
-        levelText.text = TextComponent(cost).color(HotbarExperienceBarElement.LEVEL_COLOR)
+        levelText.text = TextComponent(cost).color(HotbarElement.LEVEL_COLOR)
         textElement._chatComponent = if (enchantment == null) ChatComponent.EMPTY else TextComponent(enchantment.identifier.toMinifiedString() + " $level").color(ChatColors.BLUE)
         textElement.forceSilentApply()
 

@@ -15,64 +15,58 @@ package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
-import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.CameraDefinition.NEAR_PLANE
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import java.util.*
 
+/** The block (suffocation) overlay of spec ui/hud statement 5b. */
 class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
     private val player = context.requireSession().player
     override var texture: Texture = unsafeNull()
     private var blockState: BlockState? = null
-    private var position: BlockPosition = BlockPosition.EMPTY
     override val render: Boolean
-        get() {
-            if (player.gamemode == Gamemodes.SPECTATOR) {
-                return false
-            }
-            val blockState = blockState ?: return false
-            if (blockState.block is FluidBlock || blockState.block !is CollidableBlock) {
-                return false
-            }
-            val camera = context.requireSession().camera.entity
-            val context = EntityCollisionContext.of(camera) ?: return false
-            val shape = blockState.block.getCollisionShape(this.context.requireSession(), context, position, blockState) ?: return false // TODO: block entity
-            if (!shape.intersects(player.physics.aabb ?: return false)) {
-                return false
-            }
-            return true
-        }
+        get() = blockState != null && player.gamemode != Gamemodes.SPECTATOR && (context.requireSession().camera.entity as? LivingEntity)?.isSleeping != true
     override val color get() = TINT
-    override val uvEnd get() = Vec2f(0.3f, context.window.size.x.toFloat() / context.window.size.y.toFloat() / 3.0f) // To make pixels squares and make it look more like minecraft
+    override val uvStart get() = Vec2f(1.0f, 0.0f)
+    override val uvEnd get() = Vec2f(0.0f, 1.0f)
     private val random = Random()
 
-    override fun init() {
-        context.window::size.observe(this) { invalid = true }
-    }
-
     override fun update() {
-        position = player.renderInfo.eyePosition.blockPosition
-        val blockState = context.requireSession().world[position]
-        if (this.blockState == blockState) return
-        this.blockState = blockState
+        val session = context.requireSession()
+        val view = context.camera.view.view
+        val projection = context.camera.matrix.projectionMatrix
+        val near = HudSpec.nearPlaneBox(view.eyePosition.x, view.eyePosition.y, view.eyePosition.z, view.front.x.toDouble(), view.front.y.toDouble(), view.front.z.toDouble(), NEAR_PLANE.toDouble(), NEAR_PLANE / projection[0, 0].toDouble(), NEAR_PLANE / projection[1, 1].toDouble())
+        val box = AABB(near[0], near[1], near[2], maxOf(near[3], Math.nextUp(near[0])), maxOf(near[4], Math.nextUp(near[1])), maxOf(near[5], Math.nextUp(near[2])))
+        var found: Pair<BlockPosition, BlockState>? = null
+        for (position in HudSpec.nearPlaneBlocks(near)) {
+            val state = session.world[position] ?: continue
+            if (state.stateFlags?.blocksView(box, position) != true) continue
+            found = Pair(position, state)
+            break
+        }
+        if (found == null) {
+            blockState = null
+            return
+        }
+        val (position, state) = found
+        if (this.blockState == state) return
         random.setSeed(position.hash)
-        texture = blockState?.model?.getParticleTexture(random, position) ?: return
-
+        texture = state.model?.getParticleTexture(random, position) ?: return
+        this.blockState = state
         invalid = true
     }
 
-
     companion object : OverlayFactory<WallOverlay> {
-        val TINT = RGBAColor(0.1f, 0.1f, 0.1f, 1.0f)
+        val TINT = RGBAColor(0x19, 0x19, 0x19, 0xFF)
 
         override fun build(context: RenderContext): WallOverlay {
             return WallOverlay(context)

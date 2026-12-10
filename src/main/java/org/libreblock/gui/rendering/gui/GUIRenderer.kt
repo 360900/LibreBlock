@@ -26,6 +26,8 @@ import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.hud.HUDManager
+import org.libreblock.gui.rendering.gui.hud.HudSprites
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
@@ -49,6 +51,8 @@ class GUIRenderer(
     val dragged = DraggedManager(this)
     var halfSize: Vec2f = Vec2f()
         private set
+    var guiScale = 1
+        private set
     var resolutionUpdate = true
     override val framebuffer: IntegratedFramebuffer get() = context.framebuffer.gui
     val shader = context.system.shader.create(libreblock("gui")) { GUIShader(it) }
@@ -63,6 +67,7 @@ class GUIRenderer(
         for (atlas in HUDManager.ATLASES) {
             this.atlas.load(atlas)
         }
+        HudSprites.register(this)
         if (context.session != null) {
             atlas.load()
         }
@@ -87,6 +92,7 @@ class GUIRenderer(
         for (name in HUDManager.ATLASES) {
             atlas.load(name)
         }
+        HudSprites.register(this)
         gui.loadBaseAtlases()
         loadAtlas()
         resolutionUpdate = true
@@ -121,8 +127,11 @@ class GUIRenderer(
     }
 
     private fun updateResolution(windowSize: Vec2f = Vec2f(context.window.size), scale: Float = profile.scale, systemScale: Vec2f = context.window.systemScale) {
-        scaledSize = windowSize.scale(systemScale, scale) + 0.01f
-        halfSize = scaledSize / 2.0f
+        val framebuffer = windowSize / systemScale
+        val size = HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt(), scale.toInt())
+        guiScale = size.scale
+        scaledSize = Vec2f(size.width, size.height)
+        halfSize = framebuffer / (2.0f * size.scale)
         resolutionUpdate = true
 
         gui.onScreenChange()
@@ -184,8 +193,8 @@ class GUIRenderer(
         gui.unload()
     }
 
-    fun Vec2f.scale(systemScale: Vec2f = context.window.systemScale, scale: Float = profile.scale): Vec2f {
-        val totalScale = systemScale * scale
+    fun Vec2f.scale(systemScale: Vec2f = context.window.systemScale, scale: Int = guiScale): Vec2f {
+        val totalScale = systemScale * scale.toFloat()
         return this / totalScale
     }
 

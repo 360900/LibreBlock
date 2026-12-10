@@ -35,10 +35,9 @@ class GUIProfile(
     override val lock = ProfileLock()
 
     /**
-     * The scale of the hud
-     * Must be non-negative
+     * The maximum gui scale, 0 picks the largest scale that fits
      */
-    var scale by FloatDelegate(this, 2.0f, arrayOf(1.0f..10.0f))
+    var scale by FloatDelegate(this, 0.0f, arrayOf(0.0f..10.0f))
 
     val chat = ChatC(this)
     val hud = HudC(this)

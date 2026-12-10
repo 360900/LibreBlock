@@ -13,123 +13,78 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.title
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
-import org.libreblock.gui.rendering.gui.elements.text.fade.FadingTextElement
-import org.libreblock.gui.rendering.gui.elements.text.fade.FadingTimes
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.modding.event.events.title.*
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.util.Initializable
 
-// ToDo: Remove subtitle when hidden
+/** Title and subtitle (spec ui/hud statements 58 and 59). */
 class TitleElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
-    val title = FadingTextElement(guiRenderer, "", background = null, properties = TextRenderProperties(scale = 4.0f), parent = this)
-    val subtitle = FadingTextElement(guiRenderer, "", background = null, properties = TextRenderProperties(scale = 2.0f), parent = this)
-    var times: FadingTimes = FadingTimes.EMPTY
-        set(value) {
-            if (field == value) return
-            field = value
-            title.times = value
-            subtitle.times = value
-        }
-    override var cacheEnabled: Boolean
-        get() = super.cacheEnabled && title.cacheEnabled && subtitle.cacheEnabled
-        set(value) {
-            super.cacheEnabled = value
-        }
-    override var cacheUpToDate: Boolean
-        get() = super.cacheUpToDate && title.cacheUpToDate && subtitle.cacheUpToDate
-        set(value) {
-            super.cacheEnabled = value
-        }
+    private val state = HudSpec.TitleState<ChatComponent>()
 
-    override val layoutOffset: Vec2f
-        get() {
-            val layoutOffset = MVec2f.EMPTY
+    override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
-            val scaledSize = guiRenderer.scaledSize
+    override fun forceSilentApply() {
+        _size = guiRenderer.scaledSize
+        cacheUpToDate = false
+    }
 
-            layoutOffset.x = (scaledSize.x - super.size.x / 2) / 2
-            layoutOffset.y = (scaledSize.y / 2 - title.size.y)
-
-            return layoutOffset.unsafe
-        }
-
-    init {
-        times = DEFAULT_TIMES
+    override fun tick() {
+        if (state.timer > 0) cacheUpToDate = false
+        state.tick()
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val size = size
-        title.render(offset + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, title.size.x), 0.0f), consumer, options)
-        subtitle.render(offset + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, subtitle.size.x), title.size.y + SUBTITLE_VERTICAL_OFFSET), consumer, options)
-    }
-
-    override fun forceSilentApply() {
-        val size = MVec2f(title.size)
-
-        size.x = maxOf(size.x, subtitle.size.x)
-        size.y += subtitle.size.y
-
-        this._size = size.unsafe
-    }
-
-    fun show() {
-        title.show()
-        subtitle.show()
-    }
-
-    fun hide() {
-        title.hide()
-        subtitle.hide()
-    }
-
-    fun reset() {
-        title.hide(true)
-        subtitle.hide(true)
-        title.text = ""
-        subtitle.text = ""
-
-        times = DEFAULT_TIMES
+        val title = state.title ?: return
+        val alpha = state.alpha(0.0f)
+        if (alpha <= 0) return
+        val color = HudCanvas.alpha(alpha)
+        val centre = offset + guiRenderer.scaledSize.let { Vec2f(it.x.toInt() / 2, it.y.toInt() / 2) }
+        val large = HudCanvas(guiRenderer, centre, consumer, options, 4.0f)
+        val width = large.width(title)
+        large.textWithBackdrop(title, -width / 2, -10, width, color)
+        val subtitle = state.subtitle ?: return
+        val small = HudCanvas(guiRenderer, centre, consumer, options, 2.0f)
+        val subtitleWidth = small.width(subtitle)
+        small.textWithBackdrop(subtitle, -subtitleWidth / 2, 5, subtitleWidth, color)
     }
 
     override fun postInit() {
-
         context.events.listen<TitleResetEvent> {
-            this.reset()
+            state.clear()
+            state.resetTimes()
+            cacheUpToDate = false
         }
         context.events.listen<TitleHideEvent> {
-            this.hide()
+            state.clear()
+            cacheUpToDate = false
         }
         context.events.listen<TitleSetEvent> {
-            this.title.text = it.title
-            this.show()
+            state.title(it.title)
+            cacheUpToDate = false
         }
         context.events.listen<TitleSubtitleSetEvent> {
-            this.subtitle.text = it.subtitle
-            this.show()
+            state.subtitle(it.subtitle)
+            cacheUpToDate = false
         }
         context.events.listen<TitleTimesSetEvent> {
-            this.times = FadingTimes(it.fadeIn, it.stay, it.fadeOut)
+            state.times(it.fadeIn.ticks, it.stay.ticks, it.fadeOut.ticks)
         }
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<TitleElement>> {
         override val identifier = libreblock("title")
-        const val SUBTITLE_VERTICAL_OFFSET = 10
-        private val DEFAULT_TIMES = FadingTimes(10.ticks, 70.ticks, 20.ticks)
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<TitleElement> {
             return LayoutedGUIElement(TitleElement(guiRenderer))

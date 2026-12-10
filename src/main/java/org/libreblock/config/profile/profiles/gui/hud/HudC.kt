@@ -13,6 +13,12 @@
 
 package org.libreblock.config.profile.profiles.gui.hud
 
+import de.bixilon.kutil.enums.EnumUtil
+import de.bixilon.kutil.enums.ValuesEnum
+import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.primitive.FloatDelegate
+import org.libreblock.config.profile.delegate.primitive.IntDelegate
+import org.libreblock.config.profile.delegate.types.EnumDelegate
 import org.libreblock.config.profile.profiles.gui.GUIProfile
 import org.libreblock.config.profile.profiles.gui.hud.crosshair.CrosshairC
 import org.libreblock.config.profile.profiles.gui.hud.hotbar.HotbarC
@@ -22,4 +28,41 @@ class HudC(profile: GUIProfile) {
     val crosshair = CrosshairC(profile)
     val hotbar = HotbarC(profile)
     val wawla = WawlaC(profile)
+
+    /**
+     * Where the attack strength is shown
+     */
+    var attackIndicator by EnumDelegate(profile, AttackIndicators.CROSSHAIR, AttackIndicators)
+
+    /**
+     * Multiplier for how long notifications (item names, sound captions) stay
+     */
+    var notificationDisplayTime by FloatDelegate(profile, 1.0f, arrayOf(0.5f..10.0f))
+
+    /**
+     * Shows sound captions
+     */
+    var subtitles by BooleanDelegate(profile, false)
+
+    /**
+     * Scale of the debug overlay; -1 uses the gui scale, 0 half of the largest scale that fits
+     */
+    var debugScale by IntDelegate(profile, 0, arrayOf(-1..10))
+
+    /**
+     * Shows the saving indicator
+     */
+    var autosaveIndicator by BooleanDelegate(profile, true)
+
+    enum class AttackIndicators {
+        OFF,
+        CROSSHAIR,
+        HOTBAR,
+        ;
+
+        companion object : ValuesEnum<AttackIndicators> {
+            override val VALUES = values()
+            override val NAME_MAP = EnumUtil.getEnumValues(VALUES)
+        }
+    }
 }
