@@ -74,7 +74,7 @@ class BrushableBlockEntity(session: PlaySession, position: BlockPosition, state:
     }
 }
 
-class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
+class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
     enum class Wobble { POSITIVE, NEGATIVE }
 
     val sherds: MutableMap<String, String> = mutableMapOf()
@@ -83,6 +83,12 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
     var lootTableSeed = 0L
     var wobbleStart = 0L
     var wobble: Wobble? = null
+
+    override fun setBlockActionData(type: Int, data: Int) {
+        if (type != 1 || data > 1) return
+        wobbleStart = session.world.time.age
+        wobble = if (data == 0) Wobble.POSITIVE else Wobble.NEGATIVE
+    }
 
     override fun read(nbt: JsonObject) {
         sherds.clear()

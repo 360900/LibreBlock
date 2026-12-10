@@ -33,6 +33,7 @@ import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
@@ -191,6 +192,18 @@ class ChunkRendererTest {
 
         assert(!renderer.isCulled(section))
         assert(renderer.isMeshing(section))
+    }
+
+    fun `marked block entity remeshes its section`() {
+        val renderer = create()
+        val chunk = renderer.create(ChunkPosition(2, 2), true, true)
+        val section = chunk.sections.create(1)!!.apply { this.blocks[1, 2, 3] = TestBlockStates.MODEL1 }
+
+        renderer.world.invalidate(BlockPosition(2 * 16 + 1, 16 + 2, 2 * 16 + 3))
+        renderer.invalidateMarked()
+
+        assert(renderer.isMeshing(section))
+        assert(renderer.world.invalidated.isEmpty())
     }
 
     fun `meshing queue mesh it`() {

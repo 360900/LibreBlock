@@ -31,7 +31,7 @@ interface StorageBlock<T : StorageBlockEntity> : BlockWithEntity<T>, InteractBlo
         if (!DebugOptions.FORCE_CHEST_ANIMATION) return super.interact(session, target, hand, stack)
 
         val entity = target.entity.unsafeCast<ChestBlockEntity>()
-        entity.setBlockActionData(0, if (entity.viewing > 0) 0 else 1)
+        entity.setBlockActionData(1, if (entity.viewing > 0) 0 else 1)
         return InteractionResults.SUCCESS
     }
 }

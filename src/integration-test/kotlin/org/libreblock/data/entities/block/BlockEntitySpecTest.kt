@@ -354,7 +354,7 @@ class BlockEntitySpecTest {
     fun `16 bell swing`() {
         val session = session()
         val entity = BellBlockEntity(session, BlockPosition(3, 64, 3), state("bell"))
-        entity.setBlockActionData(0, Directions.NORTH.ordinal)
+        entity.setBlockActionData(1, Directions.NORTH.ordinal)
         repeat(5) { entity.tick() }
         val swing = entity.swing(0.0f)!!
         assertEquals(swing, -0.176433f, 0.00001f)
@@ -365,7 +365,7 @@ class BlockEntitySpecTest {
         val position = BlockPosition(3, 64, 3)
         val entity = EndGatewayBlockEntity(session, position, state("end_gateway"))
         entity.load(mapOf("Age" to 200L))
-        entity.setBlockActionData(0, 0)
+        entity.setBlockActionData(1, 0)
         repeat(20) { entity.tick() }
         val beam = entity.beam(0.0f)!!
         assertEquals(beam.height, 50)

@@ -51,8 +51,10 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         private set
 
     override fun setBlockActionData(type: Int, data: Int) {
+        if (type != 1) return
+        nearbyList()
         resonation = 0
-        clickDirection = Directions[data]
+        clickDirection = Directions[Math.floorMod(data, Directions.SIZE)]
         ticks = 0
         shaking = true
     }

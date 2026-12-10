@@ -12,7 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block
 
-import org.libreblock.data.entities.block.BlockActionEntity
+import org.libreblock.data.world.blockevents.BlockEvents
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -27,14 +27,7 @@ class BlockActionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val block = buffer.readRegistryItem(buffer.session.registries.block)
 
     override fun handle(session: PlaySession) {
-        val entity = session.world.getBlockEntity(position) ?: return
-
-        if (entity !is BlockActionEntity) {
-            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Block entity $entity can not accept block entity actions (type=$type, data=$data)!" }
-            return
-        }
-
-        entity.setBlockActionData(type, data)
+        BlockEvents.handle(session, position, type, data)
     }
 
     override fun log(reducedLog: Boolean) {

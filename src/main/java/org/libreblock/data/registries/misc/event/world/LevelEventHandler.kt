@@ -1108,6 +1108,9 @@ object LevelEventHandler {
         return result
     }
 
+    /** Inserts an ordinary particle through the shared particle insertion rules. */
+    fun insertParticle(session: PlaySession, type: ParticleType, position: Vec3d, velocity: MVec3d) = insert(session, type, position, velocity)
+
     private fun insert(
         session: PlaySession,
         type: ParticleType,

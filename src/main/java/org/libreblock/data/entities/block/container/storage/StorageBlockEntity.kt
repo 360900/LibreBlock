@@ -23,14 +23,22 @@ abstract class StorageBlockEntity(session: PlaySession, position: BlockPosition,
     var viewing: Int = 0
         private set
 
+    var target: Int = 0
+        private set
+
     var openness: Float = 0.0f
         private set
     var previousOpenness: Float = 0.0f
         private set
 
     override fun setBlockActionData(type: Int, data: Int) = when (type) {
-        1 -> setViewing(data and 0xFF)
+        1 -> applyOpenerCount(data and 0xFF)
         else -> Unit
+    }
+
+    protected open fun applyOpenerCount(count: Int) {
+        target = if (count > 0) 1 else 0
+        setViewing(count)
     }
 
     protected fun setViewing(viewing: Int) {
@@ -53,7 +61,11 @@ abstract class StorageBlockEntity(session: PlaySession, position: BlockPosition,
 
     override fun tick() {
         previousOpenness = openness
-        val target = if (viewing > 0) 1.0f else 0.0f
-        openness = (openness + if (openness < target) 0.1f else -0.1f).coerceIn(0.0f, 1.0f)
+        val targetValue = target.toFloat()
+        openness = when {
+            openness < targetValue -> (openness + 0.1f).coerceAtMost(1.0f)
+            openness > targetValue -> (openness - 0.1f).coerceAtLeast(0.0f)
+            else -> openness
+        }
     }
 }

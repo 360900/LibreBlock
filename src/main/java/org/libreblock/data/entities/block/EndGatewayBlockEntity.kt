@@ -39,7 +39,7 @@ class EndGatewayBlockEntity(session: PlaySession, position: BlockPosition, state
     var exactTeleport = false
 
     override fun setBlockActionData(type: Int, data: Int) {
-        cooldown = 40
+        if (type == 1) cooldown = 40
     }
 
     override fun read(nbt: JsonObject) {

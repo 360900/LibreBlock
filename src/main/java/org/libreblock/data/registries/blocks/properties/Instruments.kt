@@ -37,6 +37,10 @@ enum class Instruments(
     BIT,
     BANJO,
     PLING,
+    TRUMPET,
+    EXPOSED_TRUMPET("trumpet_exposed"),
+    WEATHERED_TRUMPET("trumpet_weathered"),
+    OXIDIZED_TRUMPET("trumpet_oxidized"),
 
     ZOMBIE,
     SKELETON,

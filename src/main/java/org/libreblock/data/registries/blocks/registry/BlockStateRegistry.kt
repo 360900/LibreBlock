@@ -31,6 +31,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 class BlockStateRegistry : AbstractRegistry<BlockState?> {
     override var parent: AbstractRegistry<BlockState?>? = null
     private val idMap: Int2ObjectOpenHashMap<BlockState> = Int2ObjectOpenHashMap()
+    private val reverseMap: MutableMap<BlockState, Int> = HashMap()
 
     override val size get() = idMap.size + (parent?.size ?: 0)
 
@@ -40,6 +41,7 @@ class BlockStateRegistry : AbstractRegistry<BlockState?> {
 
     override fun clear() {
         idMap.clear()
+        reverseMap.clear()
     }
 
     override fun get(any: Any?) = when (any) {
@@ -78,7 +80,9 @@ class BlockStateRegistry : AbstractRegistry<BlockState?> {
     }
 
     override fun getId(value: BlockState?): Int {
-        TODO("Not yet implemented")
+        if (value == null) return 0
+        reverseMap[value]?.let { return it }
+        return parent?.getId(value) ?: throw NullPointerException("Can not get id of $value!")
     }
 
     override fun add(identifier: ResourceLocation, id: Int?, data: JsonObject, version: Version, registries: Registries?) = Broken()
@@ -88,6 +92,7 @@ class BlockStateRegistry : AbstractRegistry<BlockState?> {
     }
 
     operator fun set(id: Int, state: BlockState) {
+        reverseMap[state] = id
         val previous = idMap.put(id, state)
         if (previous != null) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Block state $state just replaced $previous (id=$id)" }

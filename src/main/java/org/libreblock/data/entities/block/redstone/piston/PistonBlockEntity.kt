@@ -45,9 +45,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
             Vec3d(facing.x * (1.0 - progress), facing.y * (1.0 - progress), facing.z * (1.0 - progress))
         }
 
-    override fun setBlockActionData(type: Int, data: Int) {
-        // Block events are not implemented; the event handler fills these fields.
-    }
+    override fun setBlockActionData(type: Int, data: Int) = Unit
 
     fun setMovement(moved: BlockState?, facing: Directions, extending: Boolean, source: Boolean, progress: Float) {
         this.movedState = moved
@@ -56,6 +54,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         this.source = source
         this.progress = progress
         this.previousProgress = progress
+        this.linger = 0
     }
 
     override fun tick() {
@@ -70,6 +69,14 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         push(delta)
         drag(delta)
         progress = minOf(next, 1.0f)
+    }
+
+    /** Finishing of block/entities, Piston: an early finish requested by a block event. */
+    fun finishNow() {
+        progress = 1.0f
+        previousProgress = 1.0f
+        remove()
+        if (session.world[position]?.block?.identifier?.path == "moving_piston") session.world[position] = if (source) null else movedState
     }
 
     private fun finish() {

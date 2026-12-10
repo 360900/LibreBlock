@@ -54,7 +54,9 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
     var previousSpin = 0.0
         private set
 
-    override fun setBlockActionData(type: Int, data: Int) = Unit
+    override fun setBlockActionData(type: Int, data: Int) {
+        if (type == 1) delay = minSpawnDelay
+    }
 
     override fun read(nbt: JsonObject) {
         delay = nbt.int("Delay", 20).toShort().toInt()

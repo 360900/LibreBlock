@@ -28,11 +28,11 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.storage.shulker.Shul
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state, 27) {
-    private var renderer: ShulkerBoxBlockEntityRenderer? = null
-
     enum class Status { CLOSED, OPENING, OPENED, CLOSING }
 
     var status: Status = Status.CLOSED
+        private set
+    var openerCount = 0
         private set
     var progress: Float = 0.0f
         private set
@@ -45,7 +45,15 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
     }
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer? {
-        return ShulkerBoxBlockEntityRenderer(this, context).also { this.renderer = it }
+        return ShulkerBoxBlockEntityRenderer(this, context)
+    }
+
+    override fun applyOpenerCount(count: Int) {
+        openerCount = count
+        when (count) {
+            0 -> onClose()
+            1 -> onOpen()
+        }
     }
 
     override fun onOpen() {

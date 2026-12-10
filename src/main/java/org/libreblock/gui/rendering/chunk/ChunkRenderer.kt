@@ -227,7 +227,16 @@ class ChunkRenderer(
         invalidate(section)
     }
 
+    /** Remeshes the sections of block entities marked by [World.invalidate], so a created or changed entity gets drawn. */
+    fun invalidateMarked() {
+        val marked = world.invalidated
+        if (marked.isEmpty()) return
+        val positions = synchronized(marked) { marked.toList().also { marked.clear() } }
+        for (position in positions) invalidate(world.chunks[position.chunkPosition], position.sectionHeight)
+    }
+
     override fun prepareDrawAsync() {
+        invalidateMarked()
         visibility.update()
         meshingQueue.work()
     }

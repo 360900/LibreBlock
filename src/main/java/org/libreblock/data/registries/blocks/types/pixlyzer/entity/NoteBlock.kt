@@ -13,13 +13,12 @@
 
 package org.libreblock.data.registries.blocks.types.pixlyzer.entity
 
-import org.libreblock.data.entities.block.NoteBlockBlockEntity
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
+import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
-// The block might have an entity, but it is not required
-open class NoteBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<NoteBlockBlockEntity>(identifier, registries, data) {
+open class NoteBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlock(identifier, registries, data) {
 
     companion object : PixLyzerBlockFactory<NoteBlock> {
         override fun build(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>): NoteBlock {
