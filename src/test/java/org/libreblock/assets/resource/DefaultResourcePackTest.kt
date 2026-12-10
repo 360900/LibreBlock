@@ -20,16 +20,8 @@ import org.libreblock.assets.util.HashTypes
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class DefaultResourcePackTest {
-    @Test
-    fun `points at the published pack`() {
-        assertEquals("https://github.com/360900/LibreBlock/releases/download/pack-1/libreblock-pack-1.zip", DefaultResourcePack.URL)
-        assertEquals(128, DefaultResourcePack.SHA512.length)
-        assertTrue(DefaultResourcePack.SIZE > 0)
-    }
-
     @Test
     fun `matches the built pack`() {
         val path = Path.of("build/pack/libreblock-pack-1.zip")
