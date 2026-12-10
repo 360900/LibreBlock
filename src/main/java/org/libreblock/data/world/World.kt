@@ -70,6 +70,11 @@ class World(
 
     var name: ResourceLocation? by observed(null)
 
+    /** Level tick rate, 20 ticks per second when 1 (Tick rate packet). */
+    var tickRate: Float = 1.0f
+    var tickRateFrozen: Boolean = false
+    val runsNormally get() = !tickRateFrozen
+
 
     var audio: AbstractAudioPlayer? = null
     var particle: AbstractParticleRenderer? = null
@@ -118,7 +123,38 @@ class World(
     }
 
     fun getBlockEntity(position: BlockPosition): BlockEntity? {
+        if (!isBlockEntityLookupAllowed(position.x shr 4, position.z shr 4, position.y)) return null
+        return chunks[position.chunkPosition]?.updateBlockEntity(position.inChunkPosition)
+    }
+
+    fun getBlockEntityOrNull(position: BlockPosition): BlockEntity? {
         return chunks[position.chunkPosition]?.getBlockEntity(position.inChunkPosition)
+    }
+
+    /** Marks a block entity change that needs its section redrawn. */
+    private var invalidatedBacking: MutableSet<BlockPosition>? = null
+    val invalidated: MutableSet<BlockPosition>
+        get() = invalidatedBacking ?: java.util.Collections.synchronizedSet(HashSet<BlockPosition>()).also { invalidatedBacking = it }
+
+    fun invalidate(position: BlockPosition) {
+        invalidated += position
+    }
+
+    fun isBlockEntityLookupAllowed(chunkX: Int, chunkZ: Int, y: Int): Boolean {
+        if (chunkX !in -2097061..2097061 || chunkZ !in -2097061..2097061) return false
+        return y in dimension.minY..dimension.maxY
+    }
+
+    /** The client's neighbour-changed reaction used by the block entity changed step. */
+    fun reactToNeighbourChange(position: BlockPosition, state: BlockState) {
+        if (state.block.identifier.path != "comparator") return
+        val below = this[position + org.libreblock.data.direction.Directions.DOWN] ?: run {
+            this[position] = null
+            return
+        }
+        if (org.libreblock.data.registries.blocks.state.BlockStateFlags.FULL_COLLISION !in below.flags) {
+            this[position] = null
+        }
     }
 
     override fun tick() {

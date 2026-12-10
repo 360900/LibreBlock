@@ -14,6 +14,7 @@ package org.libreblock.data.world.chunk
 
 import org.libreblock.data.Tickable
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.light.section.SectionLight
@@ -52,7 +53,11 @@ class ChunkSection(
         if (previous == state) return
 
         if (previous?.block != state?.block) {
-            entities[position] = null
+            val keep = previous != null && state != null && BlockEntityTypes.keepsEntity(previous.block.identifier, state.block.identifier)
+            if (!keep) {
+                entities[position]?.onRemoved()
+                entities[position] = null
+            }
         }
         entities.update(position)
 

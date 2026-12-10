@@ -1,0 +1,135 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.entities.block.test
+
+import de.bixilon.kutil.json.JsonObject
+import de.bixilon.kutil.json.JsonUtil.toJsonObject
+import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.BlockEntityFactory
+import org.libreblock.data.entities.block.BlockEntityNbt.boolean
+import org.libreblock.data.entities.block.BlockEntityNbt.int
+import org.libreblock.data.entities.block.BlockEntityNbt.intArray
+import org.libreblock.data.entities.block.BlockEntityNbt.list
+import org.libreblock.data.entities.block.BlockEntityNbt.map
+import org.libreblock.data.entities.block.BlockEntityNbt.string
+import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.NbtComponents
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.KUtil.toResourceLocation
+
+class TestBlockBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
+    enum class Mode { START, LOG, FAIL, ACCEPT }
+
+    var mode = creationMode()
+    var message = ""
+    var powered = false
+
+    private fun creationMode(): Mode {
+        val value = state.properties.entries.firstOrNull { it.key.name == "mode" }?.value?.toString()?.uppercase() ?: return Mode.FAIL
+        return runCatching { Mode.valueOf(value) }.getOrDefault(Mode.FAIL)
+    }
+
+    override fun read(nbt: JsonObject) {
+        mode = runCatching { Mode.valueOf(nbt.string("mode", "")) }.getOrDefault(Mode.FAIL)
+        message = nbt.string("message", "")
+        powered = nbt.boolean("powered", false)
+    }
+
+    companion object : BlockEntityFactory<TestBlockBlockEntity> {
+        override val identifier = minecraft("test_block")
+        override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = TestBlockBlockEntity(session, position, state)
+    }
+}
+
+class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
+    enum class Rotation { NONE, CLOCKWISE_90, CLOCKWISE_180, COUNTERCLOCKWISE_90 }
+    enum class Status { CLEARED, RUNNING, FINISHED }
+
+    data class Error(val position: IntArray, val text: ChatComponent?)
+
+    var test: String? = null
+    var size = intArrayOf(0, 0, 0)
+    var rotation = Rotation.NONE
+    var ignoreEntities = false
+    var status = Status.CLEARED
+    var errorMessage: ChatComponent? = null
+    val errors: MutableList<Error> = mutableListOf()
+
+    /** From the test_instance registry entry; defaults come from this spec. */
+    var testRotation = Rotation.NONE
+    var testPadding = 0
+    var testRequired = true
+
+    override fun read(nbt: JsonObject) {
+        val data = nbt.map("data")
+        if (data != null) {
+            val test = data.stringOrNull("test")
+            this.test = test?.takeIf { runCatching { it.toResourceLocation() }.isSuccess }
+            size = data.intArray("size")?.takeIf { it.size == 3 } ?: intArrayOf(0, 0, 0)
+            rotation = runCatching { Rotation.valueOf(data.string("rotation", "").uppercase().replace("180", "CLOCKWISE_180")) }.getOrDefault(Rotation.NONE)
+            ignoreEntities = data.boolean("ignore_entities", false)
+            status = runCatching { Status.valueOf(data.string("status", "").uppercase()) }.getOrDefault(Status.CLEARED)
+            errorMessage = data["error_message"]?.let { NbtComponents.of(it, session.language, session.registries) }
+            val world = session.world
+            if (world.getBlockEntityOrNull(position) === this) {
+                org.libreblock.data.entities.block.BlockEntityNeighbours.changed(world, position)
+            }
+        }
+        errors.clear()
+        val list = nbt.list("errors") ?: return
+        for (value in list) {
+            val entry = value?.toJsonObject() ?: continue
+            val pos = entry.intArray("pos") ?: continue
+            errors += Error(pos, entry["text"]?.let { NbtComponents.of(it, session.language, session.registries) })
+        }
+    }
+
+    val effectiveRotation: Rotation
+        get() = compose(testRotation, rotation)
+
+    fun beamColor(): RGBAColor? = when {
+        status == Status.CLEARED -> null
+        status == Status.RUNNING -> RGBAColor(0x808080)
+        errorMessage == null -> RGBAColor(0x00ff00)
+        testRequired -> RGBAColor(0xff0000)
+        else -> RGBAColor(0xff8000)
+    }
+
+    data class Box(val x: Int, val y: Int, val z: Int, val sizeX: Int, val sizeY: Int, val sizeZ: Int)
+
+    fun box(): Box? {
+        if (size.any { it < 1 }) return null
+        val swapped = effectiveRotation == Rotation.CLOCKWISE_90 || effectiveRotation == Rotation.COUNTERCLOCKWISE_90
+        val x = testPadding
+        val y = 1 + testPadding
+        val z = 1 + testPadding
+        return if (swapped) Box(x, y, z, size[2], size[1], size[0]) else Box(x, y, z, size[0], size[1], size[2])
+    }
+
+    companion object : BlockEntityFactory<TestInstanceBlockBlockEntity> {
+        override val identifier = minecraft("test_instance_block")
+
+        fun compose(test: Rotation, data: Rotation): Rotation {
+            val value = (test.ordinal + data.ordinal) % 4
+            return Rotation.entries[value]
+        }
+
+        override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = TestInstanceBlockBlockEntity(session, position, state)
+    }
+}

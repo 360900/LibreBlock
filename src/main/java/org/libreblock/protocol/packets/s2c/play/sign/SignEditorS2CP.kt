@@ -26,6 +26,8 @@ class SignEditorS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val side = if (buffer.readVarInt() == 1) SignSides.FRONT else SignSides.BACK
 
     override fun handle(session: PlaySession) {
+        val entity = session.world.getBlockEntity(position)
+        if (entity !is org.libreblock.data.entities.block.sign.SignBlockEntity) return
         if (session.events.fire(OpenSignEditorEvent(session, this))) {
             return
         }

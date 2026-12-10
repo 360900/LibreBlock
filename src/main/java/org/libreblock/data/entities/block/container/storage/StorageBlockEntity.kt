@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -19,11 +19,14 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class StorageBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : ContainerBlockEntity(session, position, state), BlockActionEntity {
+abstract class StorageBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState, slots: Int) : ContainerBlockEntity(session, position, state, slots), BlockActionEntity {
     var viewing: Int = 0
         private set
 
-    val closed: Boolean get() = viewing <= 0
+    var openness: Float = 0.0f
+        private set
+    var previousOpenness: Float = 0.0f
+        private set
 
     override fun setBlockActionData(type: Int, data: Int) = when (type) {
         1 -> setViewing(data and 0xFF)
@@ -47,4 +50,10 @@ abstract class StorageBlockEntity(session: PlaySession, position: BlockPosition,
     protected open fun onOpen() = Unit
 
     protected open fun onClose() = Unit
+
+    override fun tick() {
+        previousOpenness = openness
+        val target = if (viewing > 0) 1.0f else 0.0f
+        openness = (openness + if (openness < target) 0.1f else -0.1f).coerceIn(0.0f, 1.0f)
+    }
 }

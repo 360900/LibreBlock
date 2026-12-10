@@ -98,10 +98,12 @@ class SignBlockEntityRenderer(
         val rotation = Vec3f(0.0f, -yRotation, 0.0f)
         val alignment = context.environment.profiles.block.rendering.entities.sign.fontAlignment
         val properties = if (alignment == TEXT_PROPERTIES.alignment) TEXT_PROPERTIES else TEXT_PROPERTIES.copy(alignment = alignment)
+        val filtering = context.requireSession().profiles.gui.chat.textFiltering
+        val lines = if (filtering) text.filtered else text.text
 
         mesh.ensureSize(text)
 
-        for (line in text.text) {
+        for (line in lines) {
             ChatComponentRenderer.render3d(context, textPosition.unsafe, properties, rotation, MAX_SIZE, mesh, line, light)
             textPosition.y -= LINE_HEIGHT
         }

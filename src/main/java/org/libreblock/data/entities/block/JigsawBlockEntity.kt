@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,35 +13,51 @@
 
 package org.libreblock.data.entities.block
 
+import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.entities.block.BlockEntityNbt.int
+import org.libreblock.data.entities.block.BlockEntityNbt.string
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.Orientations
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.KUtil.toResourceLocation
 
 class JigsawBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
-    var joint: String = "rollable"
-        private set
-    var name = minecraft("empty")
-        private set
-    var pool = minecraft("empty")
-        private set
-    var finalState = minecraft("empty")
-        private set
-    var target = minecraft("empty")
-        private set
+    var name = "minecraft:empty"
+    var target = "minecraft:empty"
+    var pool = "minecraft:empty"
+    var finalState = "minecraft:air"
+    var joint = "rollable"
+    var placementPriority = 0
+    var selectionPriority = 0
 
+    var editorPool = ""
+    var editorName = ""
+    var editorTarget = ""
+    var editorFinalState = ""
+    var editorPlacementPriority = ""
+    var editorSelectionPriority = ""
 
-    override fun updateNBT(nbt: Map<String, Any>) {
-        nbt["joint"]?.let { joint = it.toString() }
-        nbt["name"]?.let { name = it.toResourceLocation() }
-        nbt["pool"]?.let { pool = it.toResourceLocation() }
-        nbt["finalState"]?.let { finalState = it.toResourceLocation() }
-        nbt["target"]?.let { target = it.toResourceLocation() }
+    private fun loadJoint(): String {
+        val orientation = state.getOrNull(BlockProperties.ORIENTATION) ?: return "aligned"
+        return if (verticalFront(orientation)) "rollable" else "aligned"
+    }
+
+    override fun read(nbt: JsonObject) {
+        name = nbt.string("name", "minecraft:empty")
+        target = nbt.string("target", "minecraft:empty")
+        pool = nbt.string("pool", "minecraft:empty")
+        finalState = nbt.string("final_state", "minecraft:air")
+        joint = nbt.string("joint", loadJoint())
+        placementPriority = nbt.int("placement_priority", 0)
+        selectionPriority = nbt.int("selection_priority", 0)
     }
 
     companion object : BlockEntityFactory<JigsawBlockEntity> {
         override val identifier = minecraft("jigsaw")
+
+        fun verticalFront(orientation: Orientations): Boolean = orientation.name.startsWith("UP_") || orientation.name.startsWith("DOWN_")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = JigsawBlockEntity(session, position, state)
     }

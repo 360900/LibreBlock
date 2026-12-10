@@ -198,7 +198,7 @@ class Registries(
         worker += TreeTask(this::block.i, dependencies = arrayOf(this::material.i, this::fluid.i, this::shape.i, this::soundGroup.i, this::particleType.i)) { block.updatePixlyzer(pixlyzerData["blocks"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::item.i, dependencies = arrayOf(this::material.i, this::block.i, this::entityType.i, this::fluid.i, this::statusEffect.i, this::soundEvent.i)) { item.updatePixlyzer(pixlyzerData["items"]?.toJsonObject(), version, this) }
 
-        worker += TreeTask(this::blockEntityType.i, dependencies = arrayOf(this::block.i)) { blockEntityType.updatePixlyzer(pixlyzerData["block_entities"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::blockEntityType.i, dependencies = arrayOf(this::block.i)) { blockEntityType.updatePixlyzer(pixlyzerData["block_entities"]?.toJsonObject(), version, this); org.libreblock.data.registries.blocks.entites.BlockEntityType.registerDefaults(blockEntityType) }
 
         worker += TreeTask(this::villagerProfession.i) { villagerProfession.updatePixlyzer(pixlyzerData["villager_professions"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::villagerType.i) { villagerType.updatePixlyzer(pixlyzerData["villager_types"]?.toJsonObject(), version, null) }

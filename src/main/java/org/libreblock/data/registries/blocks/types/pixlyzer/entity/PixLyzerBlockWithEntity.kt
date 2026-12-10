@@ -16,6 +16,7 @@ package org.libreblock.data.registries.blocks.types.pixlyzer.entity
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.entites.BlockEntityType
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
@@ -34,7 +35,7 @@ abstract class PixLyzerBlockWithEntity<T : BlockEntity>(identifier: ResourceLoca
     }
 
 
-    override fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) = blockEntity?.factory?.build(session, position, state)
+    override fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) = BlockEntityTypes.build(session, position, state)
 
     private companion object {
         val FACTORY_FIELD = PixLyzerBlockWithEntity<*>::blockEntity.field

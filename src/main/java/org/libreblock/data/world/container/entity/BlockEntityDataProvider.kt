@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -15,9 +15,12 @@ package org.libreblock.data.world.container.entity
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.lock.Lock
+import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.Tickable
 import org.libreblock.data.entities.block.BlockEntity
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.entities.block.BlockEntityTypes
+import org.libreblock.data.registries.blocks.entites.BlockEntityType
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
@@ -28,31 +31,65 @@ import org.libreblock.data.world.positions.InSectionPosition
 class BlockEntityDataProvider(
     lock: Lock? = null,
     val section: ChunkSection,
-) : SectionDataProvider<BlockEntity>(lock, false), Tickable {
+) : SectionDataProvider<BlockEntity>(lock, true), Tickable {
 
     override fun create() = arrayOfNulls<BlockEntity?>(ChunkSize.BLOCKS_PER_SECTION)
+
+    private fun create(position: InSectionPosition, state: BlockState): BlockEntity? {
+        val session = section.chunk.world.session
+        val blockPosition = BlockPosition.of(section.chunk.position, section.height, position)
+        var entity = BlockEntityTypes.build(session, blockPosition, state)
+        if (entity == null) {
+            if (state.block !is BlockWithEntity<*>) return null
+            val block = state.block.unsafeCast<BlockWithEntity<*>>()
+            entity = block.createBlockEntity(session, blockPosition, state) ?: return null
+        }
+        if (!entity.typed) {
+            runCatching {
+                session.registries.blockEntityType[BlockEntityTypes.typeOf(state.block.identifier)?.identifier]?.let { entity.type = it }
+            }
+        }
+        this[position] = entity
+        entity.onAddedToLevel()
+        return entity
+    }
 
     private fun getOrCreate(position: InSectionPosition): BlockEntity? {
         this[position]?.let { return it }
         val state = section.blocks[position] ?: return null
-
-        if (BlockStateFlags.ENTITY !in state.flags) return null
-        val block = state.block.unsafeCast<BlockWithEntity<*>>()
-        val entity = block.createBlockEntity(section.chunk.world.session, BlockPosition.of(section.chunk.position, section.height, position), state) ?: return null
-        this[position] = entity
-
-        return entity
+        return create(position, state)
     }
 
     fun update(position: InSectionPosition): BlockEntity? {
-        val entity = getOrCreate(position) ?: return null
-        val state = section.blocks[position] ?: return entity // TODO: when racing it might be null
-
-        entity.update(state)
-
-        return entity
+        val state = section.blocks[position] ?: return this[position]
+        this[position]?.let { entity ->
+            if (entity.accepts(state)) {
+                entity.update(state)
+                return entity
+            }
+            this[position] = null
+            entity.onRemoved()
+        }
+        return getOrCreate(position)?.also { it.update(state) }
     }
 
+    /** A chunk payload entry: the chunk's own lookup, then load only when the sent type matches. */
+    fun load(position: InSectionPosition, type: BlockEntityType<*>?, nbt: JsonObject?) {
+        val entity = getOrCreate(position) ?: return
+        entity.update(section.blocks[position] ?: return)
+        if (nbt == null || type == null) return
+        if (entity.typeOrNull()?.identifier != type.identifier) return
+        entity.load(nbt)
+    }
 
-    override fun tick() = forEach { _, entity -> entity.tick() }
+    override fun tick() {
+        val world = section.chunk.world
+        if (!world.runsNormally) return
+        forEach { position, entity ->
+            val state = section.blocks[position] ?: return@forEach
+            if (!entity.accepts(state)) return@forEach
+            if (world.border.isOutside(entity.position)) return@forEach
+            entity.tick()
+        }
+    }
 }

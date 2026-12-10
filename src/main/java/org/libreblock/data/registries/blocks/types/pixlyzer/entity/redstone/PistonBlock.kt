@@ -24,8 +24,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 open class PistonBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<PistonBlockEntity>(identifier, registries, data) {
 
-    override fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) = PistonBlockEntity(session, position, state) // TODO: sticky
-
     companion object : PixLyzerBlockFactory<PistonBlock> {
         override fun build(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>): PistonBlock {
             return PistonBlock(identifier, registries, data)

@@ -14,6 +14,7 @@
 package org.libreblock.protocol.packets.s2c.play.tick
 
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -22,6 +23,11 @@ import org.libreblock.util.logging.LogMessageType
 class TickRateS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val rate = buffer.readFloat()
     val frozen = buffer.readBoolean()
+
+    override fun handle(session: PlaySession) {
+        session.world.tickRate = rate
+        session.world.tickRateFrozen = frozen
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Tick rate (rate=$rate, frozen=$frozen)" }

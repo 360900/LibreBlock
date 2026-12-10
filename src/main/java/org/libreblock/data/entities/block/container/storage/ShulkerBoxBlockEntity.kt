@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -28,8 +28,17 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.shulker.ShulkerBoxRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
-class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state) {
+class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state, 27) {
     private var renderer: ShulkerBoxRenderer? = null
+
+    enum class Status { CLOSED, OPENING, OPENED, CLOSING }
+
+    var status: Status = Status.CLOSED
+        private set
+    var progress: Float = 0.0f
+        private set
+    var previousProgress: Float = 0.0f
+        private set
 
     override fun update(state: BlockState) {
         assert(state.block is ShulkerBoxBlock)
@@ -45,36 +54,46 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
         val model = context.models.skeletal[name] ?: return null
         this.renderer = ShulkerBoxRenderer(this, context, state, position, model)
 
-        if (viewing > 0) {
-            renderer?.open()
-        }
-
         return this.renderer
     }
 
     override fun onOpen() {
         super.onOpen()
-        renderer?.open()
+        status = Status.OPENING
     }
 
     override fun onClose() {
         super.onClose()
-        renderer?.close()
+        status = Status.CLOSING
     }
 
-    var lidProgress: Float = 0.0f
-        private set
-
     override fun tick() {
-        val target = if (viewing > 0) 1.0f else 0.0f
-        if (lidProgress == target) return
-        lidProgress = if (lidProgress < target) minOf(target, lidProgress + 0.1f) else maxOf(target, lidProgress - 0.1f)
+        previousProgress = progress
+        when (status) {
+            Status.CLOSED -> progress = 0.0f
+            Status.OPENING -> {
+                progress += 0.1f
+                if (progress >= 1.0f) {
+                    progress = 1.0f
+                    status = Status.OPENED
+                }
+            }
+
+            Status.OPENED -> progress = 1.0f
+            Status.CLOSING -> {
+                progress -= 0.1f
+                if (progress <= 0.0f) {
+                    progress = 0.0f
+                    status = Status.CLOSED
+                }
+            }
+        }
     }
 
     private fun shape(context: ShapeContext): Shape? = BlockShapes[state.block.identifier]?.collision(state.shapeProperties(), context = context)
 
-    fun getCollisionShape(): Shape? = shape(ShapeContext(lid = lidProgress.toDouble()))
-    fun getOutlineShape(): Shape? = BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), context = ShapeContext(lid = lidProgress.toDouble()))
+    fun getCollisionShape(): Shape? = shape(ShapeContext(lid = progress.toDouble()))
+    fun getOutlineShape(): Shape? = BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), context = ShapeContext(lid = progress.toDouble()))
 
     companion object : BlockEntityFactory<ShulkerBoxBlockEntity> {
         override val identifier = minecraft("shulker_box")

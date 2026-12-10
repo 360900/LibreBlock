@@ -35,6 +35,14 @@ data class BlockEntityType<T : BlockEntity>(
 
     companion object : IdentifierCodec<BlockEntityType<*>> {
 
+        /** Registers the 26.4 types with their fixed ids (block/entities, Data and identifiers). */
+        fun registerDefaults(registry: org.libreblock.data.registries.registries.registry.Registry<BlockEntityType<*>>) {
+            var id = 0
+            for (factory in DefaultBlockDataFactory) {
+                registry.add(id++, BlockEntityType(factory.identifier, factory))
+            }
+        }
+
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): BlockEntityType<*>? {
             val factory = DefaultBlockDataFactory[identifier] ?: return null
 

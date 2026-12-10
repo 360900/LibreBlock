@@ -16,6 +16,8 @@ package org.libreblock.data.entities.block
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.MutableJsonObject
 import org.libreblock.data.Tickable
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.registries.blocks.entites.BlockEntityType
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
@@ -29,14 +31,35 @@ abstract class BlockEntity(
 ) : Tickable {
     var state = state
         private set
+    lateinit var type: BlockEntityType<*>
+    val typed get() = this::type.isInitialized
+    fun typeOrNull(): BlockEntityType<*>? = if (typed) type else null
+    var components: ItemComponents = ItemComponents.EMPTY
+        protected set
 
     fun toNbt() = HashMap<String, Any>().apply { toNbt(this) }
     open fun toNbt(nbt: MutableJsonObject) = Unit
-    open fun updateNBT(nbt: JsonObject) = Unit
+
+    /** Starts from creation defaults, then applies [nbt] (block/entities, Loading). */
+    open fun load(nbt: JsonObject) {
+        components = BlockEntityNbt.run { nbt.blockEntityComponents(session) }
+        read(nbt)
+    }
+
+    open fun updateNBT(nbt: JsonObject) = load(nbt)
+
+    protected open fun read(nbt: JsonObject) = Unit
 
     open fun update(state: BlockState) {
         this.state = state
     }
+
+    open fun accepts(state: BlockState): Boolean = !typed || BlockEntityTypes.typeOf(state.block.identifier)?.identifier == type.identifier
+
+    open fun onRemoved() = Unit
+
+    /** Called after the entity is created and has a level and type. */
+    open fun onAddedToLevel() = Unit
 
     open fun createRenderer(context: RenderContext): BlockEntityRenderer? = null
 

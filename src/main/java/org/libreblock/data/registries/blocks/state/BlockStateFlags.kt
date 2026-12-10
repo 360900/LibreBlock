@@ -16,6 +16,7 @@ package org.libreblock.data.registries.blocks.state
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
+import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.light.OpaqueProperty
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperty
@@ -64,7 +65,7 @@ object BlockStateFlags {
 
         if (block is FluidHolder) flags += FLUID
         if (block is OffsetBlock && (block !is RandomOffsetBlock || block.randomOffset != null)) flags += OFFSET
-        if (block is BlockWithEntity<*>) flags += ENTITY
+        if (block is BlockWithEntity<*> || BlockEntityTypes.typeOf(block.identifier) != null) flags += ENTITY
 
         if (block is CollidableBlock) {
             flags += COLLISIONS

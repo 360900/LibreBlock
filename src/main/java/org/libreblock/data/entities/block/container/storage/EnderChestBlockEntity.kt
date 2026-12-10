@@ -23,8 +23,10 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.SingleChestRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
-class EnderChestBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state) {
+class EnderChestBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state, 0) {
     private var renderer: SingleChestRenderer? = null
+
+    override fun read(nbt: de.bixilon.kutil.json.JsonObject) = Unit
 
     override fun update(state: BlockState) {
         assert(state.block is EnderChestBlock)

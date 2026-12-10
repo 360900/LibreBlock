@@ -249,7 +249,18 @@ class ChunkRenderer(
         }
     }
 
-    private fun drawBlockEntities() = visibility.meshes.apply { lock.locked { entities.forEach(BlockEntityRenderer::draw) } }
+    private fun drawBlockEntities() {
+        val session = context.requireSession()
+        val camera = session.camera.entity.renderInfo.position
+        val distance = session.world.view.viewDistance
+        visibility.meshes.apply {
+            lock.locked {
+                entities.forEach { renderer ->
+                    if (org.libreblock.data.entities.block.BlockEntityRenderGate.passes(renderer.entity, camera, distance)) renderer.draw()
+                }
+            }
+        }
+    }
 
     override fun unload() {
         culledQueue.clear()

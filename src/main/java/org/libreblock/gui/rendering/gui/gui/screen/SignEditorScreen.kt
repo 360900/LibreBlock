@@ -62,7 +62,14 @@ class SignEditorScreen(
     private val headerElement = TextElement(guiRenderer, "Edit sign message", background = null, properties = TextRenderProperties(scale = 3.0f), parent = this)
     private val positionElement = TextElement(guiRenderer, "at $blockPosition", background = null, parent = this)
     private val backgroundElement = getFront()
-    private val lines = Array(SignBlockEntity.LINES) { TextInputElement(guiRenderer, blockEntity?.get(side)?.text?.get(it)?.message ?: "", SIGN_MAX_CHARS, properties = TEXT_PROPERTIES, background = null, cutAtSize = true, parent = this) }
+    private val lines = Array(SignBlockEntity.LINES) {
+        val filtering = guiRenderer.context.requireSession().profiles.gui.chat.textFiltering
+        val properties = blockEntity?.get(side)
+        val text = if (filtering) properties?.filtered?.get(it) else properties?.text?.get(it)
+        TextInputElement(guiRenderer, text?.message ?: "", SIGN_MAX_CHARS, properties = TEXT_PROPERTIES, background = null, cutAtSize = true, parent = this, onChangeCallback = {
+            blockEntity?.replace(side, getText())
+        })
+    }
     private val doneButton = ButtonElement(guiRenderer, "Done") { guiRenderer.gui.pop() }.apply { size = Vec2f(BACKGROUND_SIZE.x, size.y);parent = this@SignEditorScreen }
     private val lengthLimitSwitch = SwitchElement(guiRenderer, "Limit length", guiRenderer.environment.profiles.gui.sign.limitLength, parent = this) { guiRenderer.environment.profiles.gui.sign.limitLength = it; forceSilentApply() }
     override var activeElement: Element? = null
@@ -121,7 +128,7 @@ class SignEditorScreen(
     private fun getText(): Array<ChatComponent> {
         val out: Array<ChatComponent?> = arrayOfNulls(SignBlockEntity.LINES)
         for ((index, line) in this.lines.withIndex()) {
-            out[index] = ChatComponent.of(line.value)
+            out[index] = ChatComponent.of(line.value, ignoreJson = true)
         }
         return out.unsafeCast()
     }
@@ -220,6 +227,17 @@ class SignEditorScreen(
 
     override fun tick() {
         lines[activeLine].tick()
+        val session = guiRenderer.context.requireSession()
+        val entity = session.world.getBlockEntityOrNull(blockPosition)
+        val player = session.player
+        val range = player.attributes[org.libreblock.data.registries.effects.attributes.MinecraftAttributes.BLOCK_INTERACTION_RANGE] + 4.0
+        val eye = player.physics.position + de.bixilon.kmath.vec.vec3.d.Vec3d(0.0, player.physics.eyeY - player.physics.position.y, 0.0)
+        val dx = maxOf(blockPosition.x - eye.x, 0.0, eye.x - (blockPosition.x + 1.0))
+        val dy = maxOf(blockPosition.y - eye.y, 0.0, eye.y - (blockPosition.y + 1.0))
+        val dz = maxOf(blockPosition.z - eye.z, 0.0, eye.z - (blockPosition.z + 1.0))
+        if (entity !== blockEntity || dx * dx + dy * dy + dz * dz >= range * range) {
+            guiRenderer.gui.pop()
+        }
     }
 
     companion object {

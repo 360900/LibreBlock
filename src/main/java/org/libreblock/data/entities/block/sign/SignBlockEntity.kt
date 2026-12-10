@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -19,6 +19,7 @@ import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
+import org.libreblock.data.entities.block.BlockEntityNeighbours
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
@@ -32,21 +33,26 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     val front = SignTextProperties()
     val back = SignTextProperties()
     var waxed = false
+    var allowOpFeatures = false
 
-
-    override fun updateNBT(nbt: Map<String, Any>) {
-        nbt["is_waxed"]?.toBoolean()?.let { this.waxed = it }
-        val front = nbt["front_text"]?.toJsonObject() ?: return updateLegacy(nbt)
-        this.front.update(front, session)
-        nbt["back_text"]?.toJsonObject()?.let { this.back.update(it, session) }
+    override fun read(nbt: JsonObject) {
+        allowOpFeatures = nbt["allow_op_features"]?.toBoolean() ?: false
+        waxed = nbt["is_waxed"]?.toBoolean() ?: false
+        val front = nbt["front_text"]?.toJsonObject()
+        if (front == null) {
+            updateLegacy(nbt)
+            return
+        }
+        this.front.update(front, session, allowOpFeatures)
+        this.back.update(nbt["back_text"]?.toJsonObject(), session, allowOpFeatures)
     }
 
     private fun updateLegacy(nbt: JsonObject) {
         this.front.update(nbt["Color"], nbt["GlowingText"])
         for (i in 1..LINES) {
             val line = nbt["Text$i"]?.toString() ?: continue
-
             front.text[i - 1] = ChatComponent.of(line, translator = session.language)
+            front.filtered[i - 1] = front.text[i - 1]
         }
     }
 
@@ -55,25 +61,52 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         SignSides.BACK -> back
     }
 
+    fun replace(side: SignSides, lines: Array<ChatComponent>) {
+        val properties = this[side]
+        for (index in 0 until LINES) {
+            properties.text[index] = lines[index]
+            properties.filtered[index] = lines[index]
+        }
+        session.world.invalidate(position)
+        BlockEntityNeighbours.changed(session.world, position)
+    }
+
     class SignTextProperties(
         var glowing: Boolean = false,
         var color: RGBAColor? = null,
         val text: Array<ChatComponent> = Array(LINES) { EmptyComponent },
+        val filtered: Array<ChatComponent> = Array(LINES) { EmptyComponent },
     ) {
 
         private fun parseText(line: Any?, session: PlaySession): ChatComponent {
             if (line is String && line.startsWith("\"")) {
-                // TODO: minecraft 1.20.4 wraps it in "???
                 return ChatComponent.of(line.removeSurrounding("\""))
             }
             return ChatComponent.of(line, translator = session.language)
         }
 
-        fun update(data: JsonObject, session: PlaySession) {
+        fun update(data: JsonObject?, session: PlaySession, allowOpFeatures: Boolean) {
+            for (index in 0 until LINES) {
+                text[index] = EmptyComponent
+                filtered[index] = EmptyComponent
+            }
+            if (data == null) {
+                update(null, null)
+                return
+            }
             update(data["color"], data["has_glowing_text"])
             data["messages"]?.asJsonList()?.let {
                 for ((index, line) in it.withIndex()) {
+                    if (index >= LINES) break
                     this.text[index] = parseText(line, session)
+                }
+            }
+            val filtered = data["filtered_messages"]?.asJsonList()
+            for (index in 0 until LINES) {
+                this.filtered[index] = if (allowOpFeatures || filtered == null || index >= filtered.size) {
+                    text[index]
+                } else {
+                    parseText(filtered[index], session)
                 }
             }
         }
@@ -89,5 +122,20 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         const val LINES = 4
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = SignBlockEntity(session, position, state)
+    }
+}
+
+/** Sign text colors (block/entities, Sign and hanging sign, Colors). */
+object SignColors {
+    data class Colors(val text: RGBAColor, val outline: RGBAColor?, val fullBright: Boolean)
+
+    fun of(color: RGBAColor?, glowing: Boolean, outlineVisible: Boolean): Colors {
+        val bright = color ?: ChatColors.BLACK.rgba()
+        val dark = RGBAColor((bright.red * 0.4).toInt(), (bright.green * 0.4).toInt(), (bright.blue * 0.4).toInt(), 255)
+        if (!glowing) return Colors(dark, null, false)
+        if (bright.red == 0 && bright.green == 0 && bright.blue == 0) {
+            return Colors(RGBAColor(0, 0, 0), RGBAColor(0xf0, 0xeb, 0xcc), true)
+        }
+        return Colors(bright, if (outlineVisible) dark else null, true)
     }
 }

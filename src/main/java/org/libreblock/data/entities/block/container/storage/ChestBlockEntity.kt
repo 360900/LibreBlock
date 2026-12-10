@@ -26,7 +26,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.Double
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.SingleChestRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
-open class ChestBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state) {
+open class ChestBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : StorageBlockEntity(session, position, state, 27) {
     private var renderer: ChestRenderer? = null
 
 

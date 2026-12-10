@@ -14,8 +14,6 @@
 package org.libreblock.data.world.chunk.chunk
 
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.data.entities.block.BlockEntity
-import org.libreblock.data.registries.blocks.entites.BlockEntityType
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.world.biome.source.BiomeSource
@@ -141,16 +139,10 @@ class ChunkData(
         for (entry in data) {
             val position = entry.position
             val section = this.sections[position.sectionHeight] ?: continue
-            if (position.y !in world.dimension.minY..world.dimension.maxY) continue
-            val entity = section.entities.update(position.inSectionPosition) ?: continue
-            if (entry.nbt == null || !entity.accepts(entry.type)) continue
-            entity.updateNBT(entry.nbt)
+            section.entities.load(position.inSectionPosition, entry.type, entry.nbt)
             affected?.add(section)
         }
     }
-
-    /** The later block/entities spec will compare the sent type with the block's own block entity type. */
-    private fun BlockEntity.accepts(type: BlockEntityType<*>): Boolean = true
 
     private fun Chunk.update(replace: Boolean, affected: MutableSet<ChunkSection>?) {
         val blocks = this@ChunkData.blocks

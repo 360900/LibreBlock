@@ -18,6 +18,7 @@ import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import org.libreblock.data.Tickable
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.World
 import org.libreblock.data.world.biome.source.BiomeSource
@@ -98,7 +99,11 @@ class Chunk(
 
             if (previous == update.state) continue
             if (previous?.block != state?.block) {
-                section.entities[position.inSectionPosition] = null
+                val keep = previous != null && state != null && BlockEntityTypes.keepsEntity(previous.block.identifier, state.block.identifier)
+                if (!keep) {
+                    section.entities[position.inSectionPosition]?.onRemoved()
+                    section.entities[position.inSectionPosition] = null
+                }
             }
 
             section.entities.update(position.inSectionPosition)

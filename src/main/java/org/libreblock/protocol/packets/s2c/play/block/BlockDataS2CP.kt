@@ -13,6 +13,8 @@
 package org.libreblock.protocol.packets.s2c.play.block
 
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
+import org.libreblock.data.entities.block.redstone.command.CommandBlockEditor
+import org.libreblock.data.entities.block.redstone.command.CommandBlockEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -22,19 +24,20 @@ import org.libreblock.util.logging.LogMessageType
 
 class BlockDataS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readBlockPosition()
-    val type = buffer.readRegistryItemOrNull(buffer.session.registries.blockEntityType)?.identifier
+    val type = buffer.readRegistryItemOrNull(buffer.session.registries.blockEntityType)
     val nbt = buffer.readNBT().toJsonObject()
 
     override fun handle(session: PlaySession) {
         if (nbt == null) return
 
-        val chunk = session.world.chunks[position.chunkPosition] ?: return
-        val entity = chunk.updateBlockEntity(position.inChunkPosition) ?: return
-
-        entity.updateNBT(nbt)
+        val entity = session.world.getBlockEntity(position) ?: return
+        val type = this.type ?: return
+        if (entity.typeOrNull()?.identifier != type.identifier) return
+        entity.load(nbt)
+        if (entity is CommandBlockEntity) CommandBlockEditor.refresh(session, entity)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Block data (position=$position, type=$type, nbt=$nbt)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Block data (position=$position, type=${type?.identifier}, nbt=$nbt)" }
     }
 }
