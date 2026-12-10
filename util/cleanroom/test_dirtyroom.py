@@ -79,6 +79,7 @@ class AgentTest(unittest.TestCase):
         clean_cfg = json.loads(dirtyroom.agy_clean_settings(tree))
         self.assertTrue(clean_cfg["enableTerminalSandbox"])
         self.assertEqual(clean_cfg["toolPermission"], "proceed-in-sandbox")
+        self.assertIn("command(./gradlew)", clean_cfg["permissions"]["allow"])
         self.assertIn(f"write_file({tree})", clean_cfg["permissions"]["allow"])
         self.assertIn(f"read_file({self.dirty})", clean_cfg["permissions"]["deny"])
         self.assertIn(f"write_file({self.dirty})", clean_cfg["permissions"]["deny"])
