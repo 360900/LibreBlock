@@ -4,7 +4,8 @@
     "1": "block/stem_leaf",
     "particle": "#stem",
     "stem": "block/stem",
-    "2": "block/attached_stem"
+    "2": "block/attached_stem",
+    "3": "block/stem_melon_fruit"
   },
   "elements": [
     {
