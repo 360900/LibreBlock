@@ -55,11 +55,12 @@ def main():
     total, missing, copies = defaultdict(int), defaultdict(list), []
     for path in sorted(vanilla):
         total[group(path)] += 1
-        if path in packed:
-            if same(pack.read(packed[path]), jar.read(vanilla[path])):
-                copies.append(path)
-        elif path not in own:
+        if path in own:
+            continue
+        if path not in packed:
             missing[group(path)].append(path)
+        elif same(pack.read(packed[path]), jar.read(vanilla[path])):
+            copies.append(path)
 
     index = sorted(k for k in json.loads(Path(sys.argv[2]).read_text())["objects"] if not k.startswith("minecraft/sounds"))
     mapping = json.loads(MAPPING.read_text())
@@ -91,7 +92,7 @@ def main():
     for prefix in sorted(silent):
         out += details(f"<code>{prefix}</code>", silent[prefix])
     out += ["## Asset index", "", "Everything except the sounds, which are listed by event above.", "", *details("index entries", index)]
-    out += ["## Vanilla copies in the default pack", "", "Files in the default resource pack that are identical to vanilla, so not yet free replacements.", "", *details("identical files", copies)]
+    out += ["## Vanilla copies in the default pack", "", "Files in the default resource pack that are identical to vanilla and that the integrated assets do not override yet.", "", *details("identical files", copies)]
     OUT.write_text("\n".join(out) + "\n")
     print(f"{OUT.relative_to(ROOT)}: {sum(map(len, missing.values()))} jar assets, {sum(map(len, silent.values()))} sound events, {len(index)} index entries, {len(copies)} vanilla copies")
     return 0
