@@ -147,6 +147,7 @@ class PlayServerboundPacketsTest {
     fun `command suggestion`() {
         assertEquals(session.bytes(CommandSuggestionsC2SP(1, "a".repeat(256))), bytes(0x01, 0x80, 0x02) + ByteArray(256) { 0x61 })
         assertEquals(session.bytes(CommandSuggestionsC2SP(1, "a".repeat(257))), bytes(0x01, 0x81, 0x02) + ByteArray(257) { 0x61 })
+        assertEquals(session.bytes(CommandSuggestionsC2SP(1, "a".repeat(32500))), bytes(0x01, 0xF4, 0xFD, 0x01) + ByteArray(32500) { 0x61 })
         val surrogate = bytes(0xF0, 0x90, 0x80, 0x80)
         assertEquals(session.bytes(CommandSuggestionsC2SP(1, "\uD800\uDC00".repeat(128) + "a")), bytes(0x01, 0x81, 0x04) + ByteArray(128 * 4) { surrogate[it % 4] } + bytes(0x61))
     }
@@ -194,11 +195,17 @@ class PlayServerboundPacketsTest {
 
     fun `custom payload mod list entry`() {
         val packet = ModListC2SP(mapOf(ResourceLocation.of("example:mod") to mapOf(ResourceLocation.of("example:key") to "1")))
+        val a = ModListC2SP(mapOf(ResourceLocation.of("minecraft:a") to mapOf(ResourceLocation.of("minecraft:b") to "c")))
 
         assertEquals(
             session.bytes(packet),
             bytes(0x12) + "minecraft:mod_list".toByteArray() + bytes(0x01, 0x0B) + "example:mod".toByteArray() +
                 bytes(0x01, 0x0B) + "example:key".toByteArray() + bytes(0x01) + "1".toByteArray(),
+        )
+        assertEquals(
+            session.bytes(a),
+            bytes(0x12) + "minecraft:mod_list".toByteArray() + bytes(0x01, 0x0B) + "minecraft:a".toByteArray() +
+                bytes(0x01, 0x0B) + "minecraft:b".toByteArray() + bytes(0x01) + "c".toByteArray(),
         )
     }
 
@@ -285,8 +292,10 @@ class PlayServerboundPacketsTest {
 
     fun `test instance block action`() {
         val packet = TestInstanceBlockActionC2SP(BlockPosition(0, 0, 0), 7, null, 0, 0, 0, 5, false, 4, null)
+        val init = TestInstanceBlockActionC2SP(BlockPosition(0, 0, 0), 0, null, 1, 1, 1, 0, false, 0, null)
 
         assertEquals(session.bytes(packet), ByteArray(8) + bytes(0x07, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x04, 0x00))
+        assertEquals(session.bytes(init), ByteArray(8) + bytes(0x00, 0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00))
     }
 
     fun `custom click action`() {
@@ -308,6 +317,7 @@ class PlayServerboundPacketsTest {
 
     fun `debug subscription request`() {
         assertEquals(session.bytes(DebugSubscriptionRequestC2SP(IntArray(32))), bytes(0x20) + ByteArray(32))
+        assertEquals(session.bytes(DebugSubscriptionRequestC2SP(IntArray(32) { 13 })), bytes(0x20) + ByteArray(32) { 13 })
     }
 
     fun `edit book`() {

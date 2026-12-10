@@ -27,10 +27,9 @@ private val INLINE_CHAT_TYPE = ResourceLocation("libreblock", "inline_chat_type"
 
 private fun PlayInByteBuffer.readChatParameter(): ChatParameter {
     return when (readVarInt()) {
-        0 -> ChatParameter.SENDER
         1 -> ChatParameter.TARGET
         2 -> ChatParameter.CONTENT
-        else -> throw IllegalArgumentException("Unknown chat parameter")
+        else -> ChatParameter.SENDER
     }
 }
 

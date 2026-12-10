@@ -88,8 +88,21 @@ class PlayInByteBuffer : InByteBuffer {
         return ChatComponent.of(string, session.language, null, restricted = true)
     }
 
-    fun readNbtChatComponent(maxDepth: Int = Int.MAX_VALUE, registryAccess: Boolean = true): ChatComponent {
-        val nbt = readNbt(Int.MAX_VALUE, maxDepth, false)
+    fun readNbtChatComponent(maxDepth: Int = NBT_MAX_DEPTH, registryAccess: Boolean = true): ChatComponent {
+        return readNbtChatComponent(readNbt(Int.MAX_VALUE, maxDepth, false), registryAccess)
+    }
+
+    /** A text component with the 2097152-byte NBT size quota. */
+    fun readNbtChatComponentWithQuota(): ChatComponent {
+        return readNbtChatComponent(readNBT(NBT_MAX_BYTES, NBT_MAX_DEPTH), true)
+    }
+
+    /** A text component with no NBT size quota; only the depth limit applies. */
+    fun readNbtChatComponentWithoutQuota(): ChatComponent {
+        return readNbtChatComponent(readNBT(Int.MAX_VALUE, NBT_MAX_DEPTH), true)
+    }
+
+    private fun readNbtChatComponent(nbt: Any?, registryAccess: Boolean): ChatComponent {
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(nbt)) }
         }
@@ -98,15 +111,6 @@ class PlayInByteBuffer : InByteBuffer {
         } else {
             org.libreblock.data.text.NbtComponents.of(nbt, session.language, session.registries)
         }
-    }
-
-    /** A text component with no NBT size quota; only the depth limit applies. */
-    fun readNbtChatComponentWithoutQuota(): ChatComponent {
-        val nbt = readNBT(Int.MAX_VALUE, NBT_MAX_DEPTH)
-        if (DebugOptions.LOG_RAW_CHAT) {
-            Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(nbt)) }
-        }
-        return ChatComponent.of(nbt, session.language, null, restricted = true)
     }
 
     fun readParticleData(): ParticleData {
@@ -119,12 +123,6 @@ class PlayInByteBuffer : InByteBuffer {
 
     fun readNBT(): Any? {
         return readNBTTag(false, false)
-    }
-
-    fun readNBT(maxBytes: Int, maxDepth: Int): Any? {
-        val start = offset
-        val type = NBTTagTypes[readUnsignedByte()]
-        return readNBTTag(type, 0, start, maxBytes, maxDepth)
     }
 
     fun readItemStack() = SlotCodec.read(this)
@@ -369,3 +367,4 @@ class PlayInByteBuffer : InByteBuffer {
 }
 
 private const val NBT_MAX_DEPTH = 512
+private const val NBT_MAX_BYTES = 2097152

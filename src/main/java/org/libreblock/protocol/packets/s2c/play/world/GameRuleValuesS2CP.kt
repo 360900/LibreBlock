@@ -20,11 +20,9 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class GameRuleValuesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val rules = buffer.readArray { Rule(buffer.readResourceLocation(), buffer.readString()) }
-
-    data class Rule(
-        val name: ResourceLocation,
-        val value: String,
+    val rules: Map<ResourceLocation, String> = buffer.readMap(
+        key = { buffer.readResourceLocation() },
+        value = { buffer.readString() },
     )
 
     override fun log(reducedLog: Boolean) {

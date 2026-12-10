@@ -58,8 +58,20 @@ class ChunkPacketFormatTest {
         assertTrue(chunk.light.pending!!.block.all { it == null })
     }
 
-    fun `sending a chunk again replaces sections and keeps omitted heightmaps`() {
+    fun `level chunk with light vectors`() {
         val session = ChunkFormatTestUtil.session(small)
+
+        val empty = ChunkS2CP(ChunkFormatTestUtil.buffer(session, ByteArray(17)))
+        assertEquals(empty.position, ChunkPosition(0, 0))
+        assertTrue(empty.light.skyMask.isEmpty)
+        assertTrue(empty.light.skyArrays.isEmpty())
+
+        val negative = ChunkS2CP(ChunkFormatTestUtil.buffer(session, ByteArray(8) + bytes("FF FF FF FF 0F") + ByteArray(8)))
+        assertEquals(negative.position, ChunkPosition(0, 0))
+        assertTrue(negative.light.blockMask.isEmpty)
+    }
+
+    fun `sending a chunk again replaces sections and keeps omitted heightmaps`() {        val session = ChunkFormatTestUtil.session(small)
         val heightmap = concat(bytes("01 04 16"), ChunkFormatTestUtil.long(5), ByteArray(21 * 8))
         val stone = bytes("10 00 00 00 00 01 00 00")
         val first = concat(ChunkFormatTestUtil.int(0), ChunkFormatTestUtil.int(0), heightmap, ChunkFormatTestUtil.varInt(stone.size), stone, ByteArray(7))

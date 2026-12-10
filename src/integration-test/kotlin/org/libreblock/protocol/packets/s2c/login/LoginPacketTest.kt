@@ -16,15 +16,25 @@ package org.libreblock.protocol.packets.s2c.login
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.login.ChannelC2SP
+import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
+import org.libreblock.protocol.packets.c2s.login.OptionsAppliedC2SP
 import org.libreblock.protocol.packets.registry.PacketMapping
+import org.libreblock.protocol.packets.s2c.common.CompressionS2CP
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.bytes
 import org.libreblock.protocol.protocol.PacketDirections
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.protocol.encryption.CryptManager
+import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
+import java.util.UUID
 
 @Test(groups = ["network"])
 class LoginPacketTest {
@@ -37,9 +47,17 @@ class LoginPacketTest {
         return session
     }
 
+    private fun raw(data: ByteArray): PlayInByteBuffer = PlayInByteBuffer(data, session())
+
     private fun buffer(protocol: Int = 778, write: OutByteBuffer.() -> Unit): PlayInByteBuffer {
         val data = OutByteBuffer().apply(write).toArray()
         return PlayInByteBuffer(data, session(protocol))
+    }
+
+    private fun PlaySession.bytes(packet: org.libreblock.protocol.packets.c2s.PlayC2SPacket): ByteArray {
+        val buffer = PlayOutByteBuffer(this)
+        packet.write(buffer)
+        return buffer.toArray()
     }
 
     fun `negative property count reads no properties`() {
@@ -95,5 +113,77 @@ class LoginPacketTest {
                 writeVarInt(-1)
             })
         }
+    }
+
+    fun `apply options`() {
+        assertEquals(ApplyOptionsS2CP(raw(bytes("01"))).options, 1.toByte())
+        assertEquals(ApplyOptionsS2CP(raw(bytes("03"))).options, 3.toByte())
+    }
+
+    fun `options applied`() {
+        assertEquals(session().bytes(OptionsAppliedC2SP()), ByteArray(0))
+    }
+
+    fun `setup compression`() {
+        assertEquals(CompressionS2CP(raw(bytes("80 02"))).threshold, 256)
+        assertEquals(CompressionS2CP(raw(bytes("FF FF FF FF 0F"))).threshold, -1)
+    }
+
+    fun `login key`() {
+        val key = bytes("30 2A 30 05 06 03 2B 65 6E 03 21 00 09") + ByteArray(31)
+        val packet = EncryptionS2CP(raw(bytes("00 00 00 00 00 00 00 2A 06") + "server".toByteArray() + bytes("2C") + key + bytes("01")))
+
+        assertEquals(packet.salt, 42L)
+        assertEquals(packet.serverId, "server")
+        assertEquals(packet.publicKey, key)
+        assertEquals(packet.authenticate, true)
+    }
+
+    fun `serverbound login key`() {
+        val key = bytes("30 2A 30 05 06 03 2B 65 6E 03 21 00 DE 9E DB 7D 7B 7D C1 B4 D3 5B 61 C2 EC E4 35 37 3F 83 43 C8 5B 78 67 4D AD FC 7E 14 6F 88 2B 4F")
+        val digest = bytes("FC 4E 45 77 60 6B 98 04 ED 83 5B 68 10 06 4F EA 8F 9D 23 5B FD 35 7B 70 84 F6 29 5A 64 1A 1A E7")
+
+        assertEquals(session().bytes(EncryptionC2SP(key, signature = digest)), bytes("2C") + key + digest)
+    }
+
+    fun `login key on another curve decodes then fails`() {
+        val key = bytes("30 42 30 05 06 03 2B 65 6F 03 39 00") + ByteArray(56)
+        val packet = EncryptionS2CP(raw(bytes("00 00 00 00 00 00 00 2A 06") + "server".toByteArray() + bytes("44") + key + bytes("01")))
+
+        assertEquals(packet.publicKey, key)
+        val publicKey = CryptManager.decodeX25519PublicKey(key)
+        assertThrows(Throwable::class.java) {
+            LoginKeyExchange.create("Ab", 778, 42, "server", publicKey, true)
+        }
+    }
+
+    fun `login finished`() {
+        val packet = SuccessS2CP(raw(ByteArray(16) + bytes("02 41 62 00") + ByteArray(16) + bytes("02")))
+
+        assertEquals(packet.uuid, UUID(0, 0))
+        assertEquals(packet.name, "Ab")
+        assertEquals(packet.sessionId, UUID(0, 0))
+        assertEquals(packet.options, 2.toByte())
+        assertNull(packet.properties!!.textures)
+    }
+
+    fun `login finished with a negative property count`() {
+        val packet = SuccessS2CP(raw(ByteArray(16) + bytes("02 41 62 FF FF FF FF 0F") + ByteArray(16) + bytes("00")))
+
+        assertEquals(packet.name, "Ab")
+        assertEquals(packet.options, 0.toByte())
+        assertNull(packet.properties!!.textures)
+    }
+
+    fun `custom query answer`() {
+        assertEquals(session().bytes(ChannelC2SP(1, null)), bytes("01 00"))
+        assertEquals(session().bytes(ChannelC2SP(1, byteArrayOf(0))), bytes("01 01 00"))
+    }
+
+    fun `intention`() {
+        val buffer = OutByteBuffer()
+        org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP("a", 25565, org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP.Actions.PLAY, 778).write(buffer)
+
+        assertEquals(buffer.toArray(), bytes("8A 06 01 61 63 DD 02"))
     }
 }

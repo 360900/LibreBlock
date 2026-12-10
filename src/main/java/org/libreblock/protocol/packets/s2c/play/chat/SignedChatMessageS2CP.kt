@@ -38,7 +38,7 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val content = buffer.readStringMax(MAX_CONTENT)
     val sent = buffer.readInstant()
     val salt = buffer.readLong()
-    val previousMessages = buffer.readArray { buffer.readIndexedLastSeenMessage() }
+    val previousMessages = buffer.readArray(buffer.readVarInt().also { check(it in 0..MAX_LAST_SEEN) { "Last seen count $it outside 0..$MAX_LAST_SEEN" } }) { buffer.readIndexedLastSeenMessage() }
     val unsignedContent = buffer.readOptional { buffer.readNbtChatComponent() }
     val filter = (ChatFilter.VALUES.getOrNull(buffer.readVarInt()) ?: ChatFilter.UNFILTERED).reader.invoke(buffer)
     val type = buffer.readChatType()
@@ -95,5 +95,6 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     companion object {
         const val MAX_CONTENT = 256
+        const val MAX_LAST_SEEN = 20
     }
 }

@@ -196,7 +196,7 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
             stuckCountdown = readVarInt(),
         )
 
-        6 -> DebugSubscriptionData.EntityBlockIntersection(readVarInt())
+        6 -> DebugSubscriptionData.EntityBlockIntersection(readVarInt().let { if (it in 0..MAX_ENTITY_BLOCK_INTERSECTION) it else 0 })
         7 -> DebugSubscriptionData.BeeHive(
             type = readVarInt(),
             occupantCount = readVarInt(),
@@ -210,7 +210,7 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
             freeTicketCount = readVarInt(),
         )
 
-        9 -> DebugSubscriptionData.RedstoneWireOrientation(readVarInt())
+        9 -> DebugSubscriptionData.RedstoneWireOrientation(readVarInt().also { check(it in 0..MAX_REDSTONE_ORIENTATION) { "Redstone wire orientation $it outside 0..$MAX_REDSTONE_ORIENTATION" } })
         10 -> DebugSubscriptionData.Empty
         11 -> DebugSubscriptionData.Raid(readArray { readBlockPosition() }.toList())
         12 -> DebugSubscriptionData.Structure(readArray { readDebugStructureInfo() }.toList())
@@ -252,4 +252,6 @@ private fun PlayInByteBuffer.readDebugStructureInfo(): DebugStructureInfo {
 }
 
 private const val MAX_GOAL_NAME = 255
+private const val MAX_REDSTONE_ORIENTATION = 47
+private const val MAX_ENTITY_BLOCK_INTERSECTION = 2
 private const val MAX_PATH_NODE_TYPE = 26

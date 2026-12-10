@@ -21,7 +21,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class TestInstanceBlockStatusS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val status: ChatComponent = buffer.readNbtChatComponent()
+    val status: ChatComponent = buffer.readNbtChatComponentWithQuota()
     val hasSize = buffer.readBoolean()
     val size: Vec3i? = if (hasSize) Vec3i(buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt()) else null
 

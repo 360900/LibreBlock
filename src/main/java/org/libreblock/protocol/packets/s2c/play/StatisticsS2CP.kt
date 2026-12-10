@@ -27,7 +27,9 @@ class StatisticsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     init {
         val statistics: MutableMap<Statistic, MutableMap<Any, Int>> = mutableMapOf()
 
-        for (i in 0 until buffer.readVarInt()) {
+        val count = buffer.readVarInt()
+        check(count >= 0) { "Negative statistic count: $count" }
+        for (i in 0 until count) {
             val type = buffer.readRegistryItem(buffer.session.registries.statistic)
             val keyId = buffer.readVarInt()
             val key: Any = when (type.unit) {

@@ -52,6 +52,7 @@ class EntityPacketsTest {
     fun `entity position sync`() {
         val p = "3F F0 00 00 00 00 00 00 40 00 00 00 00 00 00 00 40 08 00 00 00 00 00 00"
         val r = "42 B4 00 00 42 34 00 00 43 34 00 00 01"
+        val spec = "42 B4 00 00 00 00 00 00 42 B4 00 00 01"
 
         val linear = readVector(session, "24 07 00 $p $r", ::EntityPositionSyncS2CP)
         assertEquals(linear.steps.size, 1)
@@ -60,6 +61,10 @@ class EntityPacketsTest {
         assertEquals(linear.rotation.pitch, 45.0f)
         assertEquals(linear.headRotation, 180.0f)
         assertTrue(linear.onGround)
+
+        val specLinear = readVector(session, "24 07 00 $p $spec", ::EntityPositionSyncS2CP)
+        assertEquals(specLinear.rotation.pitch, 0.0f)
+        assertEquals(specLinear.headRotation, 90.0f)
 
         val stepped = readVector(session, "24 07 01 01 $p 05 00 $r", ::EntityPositionSyncS2CP)
         assertEquals(stepped.steps.size, 1)
@@ -119,5 +124,11 @@ class EntityPacketsTest {
         assertEquals(add.attributes.single().modifiers.single().operation, AttributeOperations.ADD)
         readVectorError(session, "$base 80", ::EntityAttributesS2CP)
         readVectorError(session, "87 01 01 81 01", ::EntityAttributesS2CP)
+
+        val spec = readVector(session, "87 01 05 01 00 3F F0 00 00 00 00 00 00 01 $id 40 00 00 00 00 00 00 00 02", ::EntityAttributesS2CP)
+        assertEquals(spec.entityId, 5)
+        assertEquals(spec.attributes.single().value, 1.0)
+        assertEquals(spec.attributes.single().modifiers.single().amount, 2.0)
+        assertEquals(spec.attributes.single().modifiers.single().operation, AttributeOperations.MULTIPLY_TOTAL)
     }
 }

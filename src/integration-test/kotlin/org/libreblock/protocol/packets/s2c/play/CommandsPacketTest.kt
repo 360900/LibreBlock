@@ -67,6 +67,16 @@ class CommandsPacketTest {
         read("11 01 03 00 00")
     }
 
+    fun `configuration commands`() {
+        assertEquals(read("15 02 00 01 01 05 00 01 61 00").nodes.size, 2)
+    }
+
+    fun `score holder property`() {
+        val node = read("11 02 00 01 01 02 00 01 6E 30 02 00").nodes[1]
+        assertEquals((node.parser as org.libreblock.commands.parser.minecraft.score.holder.ScoreHolderParser).allowMultiple, true)
+        assertEquals((read("11 02 00 01 01 02 00 01 6E 30 00 00").nodes[1].parser as org.libreblock.commands.parser.minecraft.score.holder.ScoreHolderParser).allowMultiple, false)
+    }
+
     fun `command decode errors`() {
         readVectorError(session, "11 02 00 01 01 06 00 01 6E 29 01 5B 00", ::CommandsS2CP)
         readVectorError(session, "11 02 00 01 01 06 00 01 6E 20 20", ::CommandsS2CP)

@@ -131,6 +131,13 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         return readNBTTag(tagType, 0, offset, Int.MAX_VALUE, Int.MAX_VALUE)
     }
 
+    /** One unnamed tag, failing when the bytes read pass [maxBytes] or the nesting reaches past [maxDepth]. */
+    fun readNBT(maxBytes: Int, maxDepth: Int): Any? {
+        val start = offset
+        val type = NBTTagTypes[readUnsignedByte()]
+        return readNBTTag(type, 0, start, maxBytes, maxDepth)
+    }
+
     /** Reads one tag, failing when the nesting reaches past [maxDepth] or the bytes read since [start] pass [maxBytes]. */
     protected fun readNBTTag(tagType: NBTTagTypes, depth: Int, start: Int, maxBytes: Int, maxDepth: Int): Any? {
         check(depth <= maxDepth) { "NBT depth $depth above $maxDepth" }

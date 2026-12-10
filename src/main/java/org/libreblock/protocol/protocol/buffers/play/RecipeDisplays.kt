@@ -88,7 +88,7 @@ fun PlayInByteBuffer.readSlotDisplay(): SlotDisplay {
 
 private val TRIM_PATTERN = Codecs.idOr(Codecs.record(
     "asset_name" to Codecs.IDENTIFIER,
-    "description" to Codecs.TEXT,
+    "description" to Codecs.TEXT_WITH_QUOTA,
     "decal" to Codecs.BOOLEAN,
 ))
 

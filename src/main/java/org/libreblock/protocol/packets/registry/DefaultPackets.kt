@@ -29,6 +29,7 @@ import org.libreblock.protocol.packets.c2s.login.OptionsAppliedC2SP
 import org.libreblock.protocol.packets.c2s.login.StartC2SP
 import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 import org.libreblock.protocol.packets.c2s.play.DebugSubscriptionRequestC2SP
+import org.libreblock.protocol.packets.c2s.play.ModListC2SP
 import org.libreblock.protocol.packets.c2s.play.NextChunkBatchC2SP
 import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
 import org.libreblock.protocol.packets.c2s.play.ReconfigureC2SP
@@ -184,6 +185,7 @@ object DefaultPackets {
         },
         ProtocolStates.CONFIGURATION to PacketRegistry(threadSafe = false, extra = PacketExtraHandler.Disconnect).apply {
             register("custom_payload", org.libreblock.protocol.packets.c2s.common.ChannelC2SP::class)
+            register("custom_payload", ModListC2SP::class)
             register("keep_alive", HeartbeatC2SP::class)
             register("pong", PongC2SP::class)
             register("resource_pack", ResourcepackC2SP::class)
@@ -197,6 +199,7 @@ object DefaultPackets {
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             register("custom_payload", org.libreblock.protocol.packets.c2s.common.ChannelC2SP::class, threadSafe = false)
+            register("custom_payload", ModListC2SP::class, threadSafe = false)
             register("cookie_response", CookieResponseC2SP::class)
             register("keep_alive", HeartbeatC2SP::class)
             register("pong", PongC2SP::class)

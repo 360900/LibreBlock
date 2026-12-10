@@ -17,6 +17,7 @@ import de.bixilon.kutil.exception.Broken
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.s2c.S2CPacket
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.*
@@ -67,6 +68,17 @@ class PacketRegistryTest {
 
         assertSame(registry["1"], registry["2"])
         assertEquals(registry[DummyC2SPacket::class].name, "1")
+    }
+
+    fun `custom payload variants share a packet type`() {
+        for (state in listOf(ProtocolStates.CONFIGURATION, ProtocolStates.PLAY)) {
+            val registry = DefaultPackets.C2S[state]!!
+            assertSame(
+                registry[org.libreblock.protocol.packets.c2s.play.ModListC2SP::class],
+                registry[org.libreblock.protocol.packets.c2s.common.ChannelC2SP::class],
+            )
+            assertEquals(registry[org.libreblock.protocol.packets.c2s.play.ModListC2SP::class].name, "custom_payload")
+        }
     }
 
 

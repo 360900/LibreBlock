@@ -19,6 +19,7 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.channel.vanila.BrandHandler.sendBrand
 import org.libreblock.protocol.packets.c2s.login.ConfigureC2SP
+import org.libreblock.protocol.packets.c2s.play.ModListC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -43,6 +44,7 @@ class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         options?.let { client.applyOutboundOptions(it) }
         connection.state = ProtocolStates.CONFIGURATION
         session.sendBrand()
+        session.connection.send(ModListC2SP(emptyMap()))
         session.settingsManager.sendClientSettings()
 
         val playerEntity = session.player

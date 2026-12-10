@@ -40,6 +40,9 @@ object Codecs {
     val NBT = of<Any?>({ readNBTTag(false, false) }, { writeNBT(it, false, false) })
     val TEXT = NBT
 
+    /** A text component with quota: the same bytes with a 2097152-byte, depth 512 quota. */
+    val TEXT_WITH_QUOTA = of<Any?>({ readNBT(2097152, 512) }, { writeNBT(it, false, false) })
+
     /** No data. */
     val UNIT = of<Unit>({ }, { })
 

@@ -16,6 +16,7 @@ package org.libreblock.protocol.protocol.encryption
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
+import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.SecureRandom
 import java.security.spec.NamedParameterSpec
@@ -112,9 +113,13 @@ class LoginKeyExchange private constructor(
             val generator = KeyPairGenerator.getInstance("XDH")
             generator.initialize(NamedParameterSpec.X25519, SecureRandom())
             val keyPair = generator.generateKeyPair()
+            return create(keyPair.private, keyPair.public, clientName, protocolId, salt, serverName, serverKey, authenticationRequested)
+        }
 
+        /** Derives the session keys of a fixed exchange, for a client key pair that was not generated here. */
+        fun create(clientPrivate: PrivateKey, clientKey: PublicKey, clientName: String, protocolId: Int, salt: Long, serverName: String, serverKey: PublicKey, authenticationRequested: Boolean): LoginKeyExchange {
             val agreement = KeyAgreement.getInstance("XDH")
-            agreement.init(keyPair.private, NamedParameterSpec.X25519)
+            agreement.init(clientPrivate, NamedParameterSpec.X25519)
             agreement.doPhase(serverKey, true)
             val sharedSecret = agreement.generateSecret()
 
@@ -123,7 +128,7 @@ class LoginKeyExchange private constructor(
             val authParams = "a=$serverName;b=$clientName"
 
             return LoginKeyExchange(
-                clientKey = keyPair.public,
+                clientKey = clientKey,
                 salt = salt,
                 protocolId = protocolId,
                 authenticationRequested = authenticationRequested,

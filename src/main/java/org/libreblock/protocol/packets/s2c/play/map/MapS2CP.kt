@@ -38,10 +38,11 @@ class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val pins: MutableMap<Vec2i, MapPin> = mutableMapOf()
         buffer.readOptional {
             buffer.readArray {
-                val type = MapPinTypes[buffer.readVarInt()]
+                val id = buffer.readVarInt()
+                val type = MapPinTypes.VALUES.getOrNull(id) ?: throw IllegalArgumentException("Unknown map decoration type $id")
                 val position = Vec2i(buffer.readByte().toInt(), buffer.readByte().toInt())
-                val direction = buffer.readUnsignedByte()
-                val displayName = buffer.readOptional { buffer.readNbtChatComponent() }
+                val direction = buffer.readUnsignedByte() and 0x0F
+                val displayName = buffer.readOptional { buffer.readNbtChatComponentWithQuota() }
                 pins[position] = MapPin(direction, type, displayName)
             }
         }

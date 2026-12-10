@@ -25,7 +25,8 @@ class ChannelC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeVarInt(messageId)
-        buffer.writeOptional(data) { buffer.writeByteArray(it) }
+        buffer.writeBoolean(data != null)
+        data?.let { buffer.writeBareByteArray(it) }
     }
 
     override fun log(reducedLog: Boolean) {

@@ -16,14 +16,24 @@ package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.block.sign.SignSides
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.statistics.Statistic
+import org.libreblock.data.registries.statistics.StatisticUnits
 import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVectorError
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.session
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.text
+import org.libreblock.protocol.packets.s2c.play.StatisticsS2CP
 import org.libreblock.protocol.packets.s2c.play.block.TestInstanceBlockStatusS2CP
+import org.libreblock.protocol.packets.s2c.play.map.MapS2CP
 import org.libreblock.protocol.packets.s2c.play.sign.SignEditorS2CP
 import org.libreblock.protocol.packets.s2c.play.world.DifficultyS2CP
+import org.libreblock.protocol.packets.s2c.play.world.GameRuleValuesS2CP
+import org.libreblock.protocol.packets.s2c.play.world.TimeS2CP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
@@ -96,5 +106,46 @@ class WorldPacketsTest {
         assertEquals(readVector(session, "3E $position 01", ::SignEditorS2CP).side, SignSides.FRONT)
         assertEquals(readVector(session, "3E $position 00", ::SignEditorS2CP).side, SignSides.BACK)
         assertEquals(readVector(session, "3E $position 02", ::SignEditorS2CP).side, SignSides.BACK)
+    }
+
+    fun `map item data`() {
+        val decoration = readVector(session, "35 00 00 00 01 01 23 00 00 00 00 00", ::MapS2CP)
+        assertEquals(decoration.id, 0)
+        assertEquals(decoration.pins.values.single().type, MapPinTypes.ABANDONED_CAMP)
+        assertEquals(decoration.pins.values.single().direction, 0)
+        assertNull(decoration.pins.values.single().displayName)
+
+        val patch = readVector(session, "35 01 02 01 00 01 01 02 03 01 04", ::MapS2CP)
+        assertEquals(patch.scale, 2)
+        assertTrue(patch.locked)
+        assertTrue(patch.pins.isEmpty())
+        assertEquals(patch.columns, 1)
+        assertEquals(patch.rows, 1)
+        assertEquals(patch.xOffset, 2)
+        assertEquals(patch.yOffset, 3)
+        assertEquals(patch.colors.toList(), listOf<Byte>(0x04))
+
+        readVectorError(session, "35 00 00 00 01 01 28 00 00 00 00 00", ::MapS2CP)
+    }
+
+    fun `game rule values`() {
+        val a = "0B 6D 69 6E 65 63 72 61 66 74 3A 61"
+        assertEquals(readVector(session, "29 02 $a 01 78 $a 01 79", ::GameRuleValuesS2CP).rules, mapOf(ResourceLocation("minecraft", "a") to "y"))
+        readVectorError(session, "29 FF FF FF FF 0F", ::GameRuleValuesS2CP)
+    }
+
+    fun `set time`() {
+        val clocks = readVector(session, "74 00 00 00 00 00 00 00 00 02 00 01 00 00 00 00 3F 80 00 00 00 02 00 00 00 00 3F 80 00 00", ::TimeS2CP).clocks
+        assertEquals(clocks.size, 1)
+        assertEquals(clocks[0]!!.time, 2L)
+        assertEquals(clocks[0]!!.rate, 1.0f)
+    }
+
+    fun `award stats`() {
+        session.registries.statistic.add(0, Statistic(minecraft("custom"), null, StatisticUnits.CUSTOM))
+        val statistics = readVector(session, "04 02 00 01 05 00 01 07", ::StatisticsS2CP).statistics
+
+        assertEquals(statistics.values.single(), mapOf<Any, Int>(1 to 7))
+        readVectorError(session, "04 FF FF FF FF 0F", ::StatisticsS2CP)
     }
 }
