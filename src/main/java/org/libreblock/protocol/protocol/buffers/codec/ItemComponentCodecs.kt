@@ -13,55 +13,149 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.readItemComponents
+import org.libreblock.protocol.protocol.buffers.play.writeItemComponents
+import org.libreblock.util.nbt.ItemNbt
 
-/** Network formats of item data components, by component id. */
+/** Network formats of item data components, by component id (protocol 778). */
 object ItemComponentCodecs {
-    val SOUND_EVENT = Codecs.record("sound_name" to Codecs.IDENTIFIER, "fixed_range" to Codecs.optional(Codecs.FLOAT))
-    val DYE_COLOR = Codecs.ENUM
+    /** An optional sound range is lenient: a value that fails to decode is absent. */
+    private val SOUND_EVENT = Codecs.of<Map<String, Any?>>({
+        val name = readResourceLocation().toString()
+        val range = try {
+            if (readBoolean()) readFloat() else null
+        } catch (_: Throwable) {
+            null
+        }
+        linkedMapOf("sound_name" to name, "fixed_range" to range)
+    }, {
+        writeString(it["sound_name"] as String)
+        val range = it["fixed_range"] as Float?
+        writeBoolean(range != null)
+        if (range != null) writeFloat(range)
+    })
 
-    val PROPERTY = Codecs.of<Map<String, Any?>>({
+    /** `Sound`: a registry id or an inline sound event. */
+    val SOUND = Codecs.idOr(SOUND_EVENT)
+
+    /** A text component: codec NBT, read into its canonical data form. */
+    val TEXT = Codecs.of<Any?>({ TextDataForm.of(ItemNbt.read(this)) }, { ItemNbt.write(this, TextDataForm.of(it)) })
+
+    private fun textList(max: Int? = null) = Codecs.of<List<Any?>>({
+        val count = readVarInt()
+        require(count >= 0) { "Negative list length" }
+        if (max != null) require(count <= max) { "List too long: $count > $max" }
+        List(count) { TEXT.read(this) }
+    }, {
+        if (max != null) require(it.size <= max) { "List too long: ${it.size} > $max" }
+        writeVarInt(it.size)
+        it.forEach { element -> TEXT.write(this, element) }
+    })
+
+    private fun <T> boundedList(codec: NetworkCodec<T>, max: Int) = Codecs.of<List<T>>({
+        val count = readVarInt()
+        require(count in 0..max) { "List length $count outside 0..$max" }
+        List(count) { codec.read(this) }
+    }, {
+        require(it.size <= max) { "List too long: ${it.size} > $max" }
+        writeVarInt(it.size)
+        it.forEach { element -> codec.write(this, element) }
+    })
+
+    /** `Holder set`: a tag or listed registry ids. */
+    val HOLDER_SET = object : NetworkCodec<Codecs.IdSet> {
+        override fun read(buffer: InByteBuffer): Codecs.IdSet {
+            val type = buffer.readVarInt()
+            require(type >= 0) { "Negative holder set" }
+            return if (type == 0) {
+                Codecs.IdSet(buffer.readResourceLocation().toString(), null)
+            } else {
+                Codecs.IdSet(null, IntArray(type - 1) { buffer.readVarInt() })
+            }
+        }
+
+        override fun write(buffer: OutByteBuffer, value: Codecs.IdSet) {
+            val ids = value.ids
+            if (ids == null) {
+                buffer.writeVarInt(0); buffer.writeString(value.tag!!)
+            } else {
+                buffer.writeVarInt(ids.size + 1); ids.forEach { buffer.writeVarInt(it) }
+            }
+        }
+    }
+
+    private val ID_SET = HOLDER_SET
+
+    private val PROPERTY = Codecs.of<Map<String, Any?>>({
         val name = readString()
         val exact = readBoolean()
-        val exactValue = if (exact) readString() else null
-        val minValue = if (exact) null else readString()
-        val maxValue = if (exact) null else readString()
-        linkedMapOf("name" to name, "is_exact_match" to exact, "exact_value" to exactValue, "min_value" to minValue, "max_value" to maxValue)
+        val value = if (exact) readString() else null
+        val min = if (exact) null else if (readBoolean()) readString() else null
+        val max = if (exact) null else if (readBoolean()) readString() else null
+        linkedMapOf("name" to name, "exact" to exact, "value" to value, "min" to min, "max" to max)
     }, {
         writeString(it["name"] as String)
-        val exact = it["is_exact_match"] as Boolean
+        val exact = it["exact"] as Boolean
         writeBoolean(exact)
         if (exact) {
-            writeString(it["exact_value"] as String)
+            writeString(it["value"] as String)
         } else {
-            writeString(it["min_value"] as String)
-            writeString(it["max_value"] as String)
+            val min = it["min"] as String?
+            val max = it["max"] as String?
+            writeBoolean(min != null); min?.let { value -> writeString(value) }
+            writeBoolean(max != null); max?.let { value -> writeString(value) }
         }
     })
 
-    /** Resolves the component codec from the play session's `minecraft:data_component_type` registry. */
-    val EXACT_DATA_COMPONENT_MATCHER = Codecs.of<Map<String, Any?>>({
-        val id = readVarInt()
-        mapOf("type" to id, "value" to ItemComponentCodecs[componentType(this, id)].read(this))
+    val EXACT_COMPONENT = Codecs.of<Map<String, Any?>>({
+        val type = readVarInt()
+        linkedMapOf("type" to type, "value" to ItemComponentCodecs[componentType(this, type)].read(this))
     }, {
-        val id = it["type"] as Int
-        writeVarInt(id)
-        ItemComponentCodecs[componentType(this, id)].write(this, it["value"])
+        val type = it["type"] as Int
+        writeVarInt(type)
+        (ItemComponentCodecs[componentType(this, type)] as NetworkCodec<Any?>).write(this, it["value"])
     })
 
-    val PARTIAL_DATA_COMPONENT_MATCHER = Codecs.record("type" to Codecs.ENUM, "predicate" to Codecs.NBT)
+    val PARTIAL_PREDICATE = Codecs.of<Map<String, Any?>>({
+        val direct = readBoolean()
+        val type = readVarInt()
+        linkedMapOf("direct" to direct, "type" to type, "value" to ItemNbt.read(this))
+    }, {
+        writeBoolean(it["direct"] as Boolean)
+        writeVarInt(it["type"] as Int)
+        ItemNbt.write(this, it["value"])
+    })
 
-    val BLOCK_PREDICATE = Codecs.record(
-        "blocks" to Codecs.optional(Codecs.ID_SET),
-        "properties" to Codecs.optional(Codecs.list(PROPERTY)),
-        "nbt" to Codecs.optional(Codecs.NBT),
-        "data_components" to Codecs.list(EXACT_DATA_COMPONENT_MATCHER),
-        "partial_data_component_predicates" to Codecs.list(PARTIAL_DATA_COMPONENT_MATCHER),
-    )
+    val BLOCK_PREDICATE = Codecs.of<Map<String, Any?>>({
+        val blocks = Codecs.optional(ID_SET).read(this)
+        val state = Codecs.optional(Codecs.list(PROPERTY)).read(this)
+        val nbt = Codecs.optional(TEXT).read(this)
+        val components = Codecs.list(EXACT_COMPONENT).read(this)
+        val predicates = Codecs.list(PARTIAL_PREDICATE).read(this)
+        val direct = HashSet<Int>()
+        for (predicate in predicates) {
+            if (predicate["direct"] as Boolean) require(direct.add(predicate["type"] as Int)) { "Repeated predicate type" }
+        }
+        linkedMapOf("blocks" to blocks, "state" to state, "nbt" to nbt, "components" to components, "predicates" to predicates)
+    }, {
+        Codecs.optional(ID_SET).write(this, it["blocks"] as Codecs.IdSet?)
+        @Suppress("UNCHECKED_CAST")
+        Codecs.optional(Codecs.list(PROPERTY)).write(this, it["state"] as List<Map<String, Any?>>?)
+        Codecs.optional(TEXT).write(this, it["nbt"])
+        @Suppress("UNCHECKED_CAST")
+        Codecs.list(EXACT_COMPONENT).write(this, it["components"] as List<Map<String, Any?>>)
+        @Suppress("UNCHECKED_CAST")
+        Codecs.list(PARTIAL_PREDICATE).write(this, it["predicates"] as List<Map<String, Any?>>)
+    })
+
+    private val BLOCK_PREDICATES = Codecs.list(BLOCK_PREDICATE)
 
     val FIREWORK_EXPLOSION = Codecs.record(
         "shape" to Codecs.ENUM,
@@ -72,49 +166,95 @@ object ItemComponentCodecs {
     )
 
     val POTION_EFFECT_DETAILS: NetworkCodec<Map<String, Any?>> = Codecs.lazy {
-        Codecs.record(
-            "amplifier" to Codecs.VAR_INT,
-            "duration" to Codecs.VAR_INT,
-            "ambient" to Codecs.BOOLEAN,
-            "show_particles" to Codecs.BOOLEAN,
-            "show_icon" to Codecs.BOOLEAN,
-            "hidden_effect" to Codecs.optional(POTION_EFFECT_DETAILS),
-        )
+        Codecs.of<Map<String, Any?>>({
+            val amplifier = readVarInt().coerceIn(0, 255)
+            linkedMapOf(
+                "amplifier" to amplifier,
+                "duration" to readVarInt(),
+                "ambient" to readBoolean(),
+                "show_particles" to readBoolean(),
+                "show_icon" to readBoolean(),
+                "hidden_effect" to if (readBoolean()) POTION_EFFECT_DETAILS.read(this) else null,
+            )
+        }, {
+            writeVarInt(it["amplifier"] as Int)
+            writeVarInt(it["duration"] as Int)
+            writeBoolean(it["ambient"] as Boolean)
+            writeBoolean(it["show_particles"] as Boolean)
+            writeBoolean(it["show_icon"] as Boolean)
+            @Suppress("UNCHECKED_CAST")
+            val hidden = it["hidden_effect"] as Map<String, Any?>?
+            writeBoolean(hidden != null)
+            hidden?.let { effect -> POTION_EFFECT_DETAILS.write(this, effect) }
+        })
     }
 
-    val POTION_EFFECT = Codecs.record("type_id" to Codecs.ENUM, "details" to POTION_EFFECT_DETAILS)
+    val POTION_EFFECT = Codecs.record("type_id" to Codecs.VAR_INT, "details" to POTION_EFFECT_DETAILS)
 
     val TRIM_MATERIAL = Codecs.record(
-        "suffix" to Codecs.STRING,
-        "overrides" to Codecs.list(Codecs.record("armor_material_type" to Codecs.IDENTIFIER, "overridden_asset_name" to Codecs.STRING)),
-        "description" to Codecs.TEXT,
+        "palette_id" to Codecs.IDENTIFIER,
+        "description" to TEXT,
     )
 
     val TRIM_PATTERN = Codecs.record(
-        "asset_name" to Codecs.STRING,
-        "template_item" to Codecs.VAR_INT,
-        "description" to Codecs.TEXT,
+        "asset_id" to Codecs.IDENTIFIER,
+        "description" to TEXT,
         "decal" to Codecs.BOOLEAN,
     )
 
-    val CONSUME_EFFECT = Codecs.dispatch(listOf(
-        Codecs.record("effects" to Codecs.list(POTION_EFFECT), "probability" to Codecs.FLOAT),
-        Codecs.record("effects" to Codecs.ID_SET),
-        Codecs.record(),
-        Codecs.record("diameter" to Codecs.FLOAT),
-        Codecs.record("sound" to SOUND_EVENT),
-    ))
+    val CONSUME_EFFECT = Codecs.of<Map<String, Any?>>({
+        val type = readVarInt()
+        val result = linkedMapOf<String, Any?>("type" to type)
+        when (type) {
+            0 -> {
+                result["effects"] = Codecs.list(POTION_EFFECT).read(this)
+                result["probability"] = readFloat()
+            }
+
+            1 -> result["effects"] = HOLDER_SET.read(this)
+            2 -> {}
+            3 -> {
+                result["diameter"] = readFloat()
+                result["directional_particles"] = readBoolean()
+            }
+
+            4 -> result["sound"] = SOUND.read(this)
+            else -> throw IllegalArgumentException("Unknown consume effect type $type")
+        }
+        result
+    }, {
+        val type = it["type"] as Int
+        writeVarInt(type)
+        when (type) {
+            0 -> {
+                @Suppress("UNCHECKED_CAST")
+                Codecs.list(POTION_EFFECT).write(this, it["effects"] as List<Map<String, Any?>>)
+                writeFloat(it["probability"] as Float)
+            }
+
+            1 -> HOLDER_SET.write(this, it["effects"] as Codecs.IdSet)
+            2 -> {}
+            3 -> {
+                writeFloat(it["diameter"] as Float)
+                writeBoolean(it["directional_particles"] as Boolean)
+            }
+
+            4 -> (SOUND as NetworkCodec<Any?>).write(this, it["sound"])
+            else -> throw IllegalArgumentException("Unknown consume effect type $type")
+        }
+    })
 
     val INSTRUMENT = Codecs.record(
-        "sound_event" to Codecs.idOr(SOUND_EVENT),
+        "sound_event" to SOUND,
         "use_duration" to Codecs.FLOAT,
         "range" to Codecs.FLOAT,
-        "description" to Codecs.TEXT,
+        "durability_damage" to Codecs.VAR_INT,
+        "description" to TEXT,
     )
 
     val JUKEBOX_SONG = Codecs.record(
-        "sound_event" to Codecs.idOr(SOUND_EVENT),
-        "description" to Codecs.TEXT,
+        "sound_event" to SOUND,
+        "description" to TEXT,
         "duration" to Codecs.FLOAT,
         "output" to Codecs.VAR_INT,
     )
@@ -127,51 +267,87 @@ object ItemComponentCodecs {
         "min_relative_speed" to Codecs.FLOAT,
     )
 
-    private val PROFILE_PROPERTY = Codecs.record(
-        "name" to Codecs.STRING,
-        "value" to Codecs.STRING,
-        "signature" to Codecs.optional(Codecs.STRING),
-    )
+    private val PROFILE_PROPERTY = Codecs.of<Map<String, Any?>>({
+        val name = readString().also { require(it.length <= 64) { "Property name too long" } }
+        val value = readString().also { require(it.length <= 32767) { "Property value too long" } }
+        val signature = if (readBoolean()) readString().also { require(it.length <= 1024) { "Property signature too long" } } else null
+        linkedMapOf("name" to name, "value" to value, "signature" to signature)
+    }, {
+        writeString(it["name"] as String)
+        writeString(it["value"] as String)
+        val signature = it["signature"] as String?
+        writeBoolean(signature != null)
+        signature?.let { value -> writeString(value) }
+    })
 
-    val GAME_PROFILE = Codecs.record(
+    private val PROPERTIES = Codecs.of<List<Map<String, Any?>>>({
+        val count = readVarInt()
+        if (count < 0) {
+            emptyList()
+        } else {
+            require(count <= 16) { "Too many profile properties: $count" }
+            // regroup by name: names in first-appearance order, values in received order
+            val values = linkedMapOf<String, MutableList<Map<String, Any?>>>()
+            repeat(count) {
+                val property = PROFILE_PROPERTY.read(this)
+                values.getOrPut(property["name"] as String) { mutableListOf() } += property
+            }
+            values.values.flatten()
+        }
+    }, {
+        require(it.size <= 16) { "Too many profile properties: ${it.size}" }
+        writeVarInt(it.size)
+        it.forEach { property -> PROFILE_PROPERTY.write(this, property) }
+    })
+
+    private val COMPLETE_PROFILE = Codecs.record(
         "uuid" to Codecs.UUID,
-        "username" to Codecs.STRING,
-        "properties" to Codecs.list(PROFILE_PROPERTY),
+        "name" to Codecs.STRING,
+        "properties" to PROPERTIES,
     )
 
     private val PARTIAL_PROFILE = Codecs.record(
-        "username" to Codecs.optional(Codecs.STRING),
+        "name" to Codecs.optional(Codecs.STRING),
         "uuid" to Codecs.optional(Codecs.UUID),
-        "properties" to Codecs.list(PROFILE_PROPERTY),
+        "properties" to PROPERTIES,
     )
 
-    private val PROFILE_KIND = Codecs.either(GAME_PROFILE, PARTIAL_PROFILE)
-
+    /** A resolvable profile: complete or partial, then the optional skin. */
     val RESOLVABLE_PROFILE = Codecs.of<Map<String, Any?>>({
-        val kind = PROFILE_KIND.read(this)
-        val profile = kind.value as Map<String, Any?>
-        val result = linkedMapOf<String, Any?>("profile_kind" to if (kind.left) 1 else 0)
-        if (kind.left) result["profile"] = profile else result.putAll(profile)
+        val complete = readBoolean()
+        val result = linkedMapOf<String, Any?>("complete" to complete)
+        if (complete) {
+            result.putAll(COMPLETE_PROFILE.read(this))
+        } else {
+            result.putAll(PARTIAL_PROFILE.read(this))
+        }
         result["body"] = Codecs.optional(Codecs.IDENTIFIER).read(this)
         result["cape"] = Codecs.optional(Codecs.IDENTIFIER).read(this)
         result["elytra"] = Codecs.optional(Codecs.IDENTIFIER).read(this)
-        result["model"] = Codecs.optional(Codecs.VAR_INT).read(this)
+        result["model"] = Codecs.optional(Codecs.BOOLEAN).read(this)
         result
     }, {
-        val kind = it["profile_kind"] as Int
-        PROFILE_KIND.write(this, Codecs.Either(kind == 1, if (kind == 1) it["profile"] as Map<String, Any?> else it))
+        val complete = it["complete"] as Boolean
+        writeBoolean(complete)
+        if (complete) {
+            @Suppress("UNCHECKED_CAST")
+            COMPLETE_PROFILE.write(this, mapOf("uuid" to it["uuid"], "name" to it["name"], "properties" to it["properties"]))
+        } else {
+            @Suppress("UNCHECKED_CAST")
+            PARTIAL_PROFILE.write(this, mapOf("name" to it["name"], "uuid" to it["uuid"], "properties" to it["properties"]))
+        }
         Codecs.optional(Codecs.IDENTIFIER).write(this, it["body"] as String?)
         Codecs.optional(Codecs.IDENTIFIER).write(this, it["cape"] as String?)
         Codecs.optional(Codecs.IDENTIFIER).write(this, it["elytra"] as String?)
-        Codecs.optional(Codecs.VAR_INT).write(this, it["model"] as Int?)
+        Codecs.optional(Codecs.BOOLEAN).write(this, it["model"] as Boolean?)
     })
 
     val PAINTING_VARIANT = Codecs.record(
-        "width" to Codecs.INT,
-        "height" to Codecs.INT,
+        "width" to Codecs.VAR_INT,
+        "height" to Codecs.VAR_INT,
         "asset_id" to Codecs.IDENTIFIER,
-        "title" to Codecs.optional(Codecs.TEXT),
-        "author" to Codecs.optional(Codecs.TEXT),
+        "title" to Codecs.optional(TEXT),
+        "author" to Codecs.optional(TEXT),
     )
 
     private val LODESTONE_POSITION = Codecs.either(
@@ -196,66 +372,326 @@ object ItemComponentCodecs {
         writeBoolean(it["tracked"] as Boolean)
     })
 
+    /** `Resolvable int`: a constant or a provider id. */
+    val RESOLVABLE_INT = Codecs.of<Any>({
+        if (readBoolean()) readInt() else readResourceLocation().toString()
+    }, {
+        writeBoolean(it is Int)
+        if (it is Int) writeInt(it) else writeString(it as String)
+    })
+
+    /** `Resolvable float`: a constant or a provider id. */
+    val RESOLVABLE_FLOAT = Codecs.of<Any>({
+        if (readBoolean()) readFloat() else readResourceLocation().toString()
+    }, {
+        writeBoolean(it is Float)
+        if (it is Float) writeFloat(it) else writeString(it as String)
+    })
+
+    private val INT_FILTERABLE = Codecs.of<Map<String, Any?>>({
+        val raw = readInt()
+        linkedMapOf("raw" to raw, "filtered" to if (readBoolean()) readInt() else null)
+    }, {
+        writeInt(it["raw"] as Int)
+        val filtered = it["filtered"] as Int?
+        writeBoolean(filtered != null)
+        filtered?.let { value -> writeInt(value) }
+    })
+
+    private val TEXT_FILTERABLE = Codecs.of<Map<String, Any?>>({
+        val raw = TEXT.read(this)
+        linkedMapOf("raw" to raw, "filtered" to if (readBoolean()) TEXT.read(this) else null)
+    }, {
+        TEXT.write(this, it["raw"])
+        val filtered = it["filtered"]
+        writeBoolean(filtered != null)
+        filtered?.let { value -> TEXT.write(this, value) }
+    })
+
+    private val STRING_FILTERABLE = Codecs.of<Map<String, Any?>>({
+        val raw = readString()
+        linkedMapOf("raw" to raw, "filtered" to if (readBoolean()) readString() else null)
+    }, {
+        writeString(it["raw"] as String)
+        val filtered = it["filtered"] as String?
+        writeBoolean(filtered != null)
+        filtered?.let { value -> writeString(value) }
+    })
+
+    private val ITEM_STACK_TEMPLATE = Codecs.of<ItemStackTemplate>({
+        val item = readVarInt()
+        val count = readVarInt()
+        require(count != 0) { "Template count 0" }
+        require(item != 0) { "Template item air" }
+        ItemStackTemplate(item, count, (this as PlayInByteBuffer).readItemComponents())
+    }, {
+        val template = it
+        writeVarInt(template.item)
+        writeVarInt(template.count)
+        (this as PlayOutByteBuffer).writeItemComponents(template.components)
+    })
+
+    private val OPTIONAL_ITEM_STACK_TEMPLATE = Codecs.optional(ITEM_STACK_TEMPLATE)
+
+    private val ATTRIBUTE_MODIFIER = Codecs.of<Map<String, Any?>>({
+        val attribute = readVarInt()
+        val id = readResourceLocation().toString()
+        val amount = readDouble()
+        val operation = readVarInt()
+        val slot = readVarInt()
+        val displayType = readVarInt()
+        val displayValue = if (displayType == 2) TEXT.read(this) else null
+        linkedMapOf(
+            "attribute" to attribute,
+            "id" to id,
+            "amount" to amount,
+            "operation" to operation,
+            "slot" to slot,
+            "display_type" to displayType,
+            "display_value" to displayValue,
+        )
+    }, {
+        writeVarInt(it["attribute"] as Int)
+        writeString(it["id"] as String)
+        writeDouble(it["amount"] as Double)
+        writeVarInt(it["operation"] as Int)
+        writeVarInt(it["slot"] as Int)
+        val displayType = it["display_type"] as Int
+        writeVarInt(displayType)
+        if (displayType == 2) TEXT.write(this, it["display_value"])
+    })
+
+    private val CUSTOM_MODEL_COLOR = Codecs.of<Int>({
+        readInt()
+    }, {
+        writeInt(it)
+    })
+
+    private val CUSTOM_MODEL_DATA = Codecs.of<Map<String, Any?>>({
+        val floats = Codecs.list(Codecs.FLOAT).read(this)
+        val flags = Codecs.list(Codecs.BOOLEAN).read(this)
+        val strings = Codecs.list(Codecs.STRING).read(this)
+        val colors = Codecs.list(CUSTOM_MODEL_COLOR).read(this)
+        linkedMapOf("floats" to floats, "flags" to flags, "strings" to strings, "colors" to colors)
+    }, {
+        @Suppress("UNCHECKED_CAST")
+        Codecs.list(Codecs.FLOAT).write(this, it["floats"] as List<Float>)
+        @Suppress("UNCHECKED_CAST")
+        Codecs.list(Codecs.BOOLEAN).write(this, it["flags"] as List<Boolean>)
+        @Suppress("UNCHECKED_CAST")
+        Codecs.list(Codecs.STRING).write(this, it["strings"] as List<String>)
+        @Suppress("UNCHECKED_CAST")
+        Codecs.list(CUSTOM_MODEL_COLOR).write(this, it["colors"] as List<Int>)
+    })
+
+    private val TOOLTIP_DISPLAY = Codecs.of<Map<String, Any?>>({
+        val splitLines = readBoolean()
+        val hideTooltip = readBoolean()
+        val hidden = LinkedHashSet<Int>()
+        repeat(readVarInt()) { hidden += readVarInt() }
+        linkedMapOf("split_lines" to splitLines, "hide_tooltip" to hideTooltip, "hidden_components" to hidden.toList())
+    }, {
+        writeBoolean(it["split_lines"] as Boolean)
+        writeBoolean(it["hide_tooltip"] as Boolean)
+        @Suppress("UNCHECKED_CAST")
+        val hidden = it["hidden_components"] as List<Int>
+        writeVarInt(hidden.size)
+        hidden.forEach { id -> writeVarInt(id) }
+    })
+
+    private val EQUIPPABLE = Codecs.of<Map<String, Any?>>({
+        linkedMapOf(
+            "slot" to readVarInt(),
+            "equip_sound" to Codecs.optional(SOUND).read(this),
+            "asset_id" to Codecs.optional(Codecs.IDENTIFIER).read(this),
+            "camera_overlay" to Codecs.optional(Codecs.IDENTIFIER).read(this),
+            "allowed_entities" to Codecs.optional(ID_SET).read(this),
+            "dispensable" to readBoolean(),
+            "swappable" to readBoolean(),
+            "damage_on_hurt" to readBoolean(),
+            "equip_on_interact" to readBoolean(),
+            "can_be_sheared" to readBoolean(),
+            "shearing_sound" to Codecs.optional(SOUND).read(this),
+        )
+    }, {
+        writeVarInt(it["slot"] as Int)
+        Codecs.optional(SOUND).write(this, it["equip_sound"] as Codecs.IdOr<Map<String, Any?>>?)
+        Codecs.optional(Codecs.IDENTIFIER).write(this, it["asset_id"] as String?)
+        Codecs.optional(Codecs.IDENTIFIER).write(this, it["camera_overlay"] as String?)
+        Codecs.optional(ID_SET).write(this, it["allowed_entities"] as Codecs.IdSet?)
+        writeBoolean(it["dispensable"] as Boolean)
+        writeBoolean(it["swappable"] as Boolean)
+        writeBoolean(it["damage_on_hurt"] as Boolean)
+        writeBoolean(it["equip_on_interact"] as Boolean)
+        writeBoolean(it["can_be_sheared"] as Boolean)
+        Codecs.optional(SOUND).write(this, it["shearing_sound"] as Codecs.IdOr<Map<String, Any?>>?)
+    })
+
+    private val SIGN_TEXT = Codecs.of<Map<String, Any?>>({
+        val messages = List(4) { TEXT.read(this) }
+        val filtered = if (readBoolean()) List(4) { TEXT.read(this) } else null
+        linkedMapOf(
+            "messages" to messages,
+            "filtered_messages" to filtered,
+            "color" to readVarInt(),
+            "has_glowing_text" to readBoolean(),
+        )
+    }, {
+        @Suppress("UNCHECKED_CAST")
+        (it["messages"] as List<Any?>).forEach { message -> TEXT.write(this, message) }
+        @Suppress("UNCHECKED_CAST")
+        val filtered = it["filtered_messages"] as List<Any?>?
+        writeBoolean(filtered != null)
+        filtered?.forEach { message -> TEXT.write(this, message) }
+        writeVarInt(it["color"] as Int)
+        writeBoolean(it["has_glowing_text"] as Boolean)
+    })
+
+    private val CONTAINER = Codecs.of<List<ItemStackTemplate?>>({
+        val count = readVarInt()
+        require(count in 0..256) { "Container length $count outside 0..256" }
+        List(count) { if (readBoolean()) ITEM_STACK_TEMPLATE.read(this) else null }
+    }, {
+        require(it.size <= 256) { "Container too long: ${it.size}" }
+        writeVarInt(it.size)
+        it.forEach { template ->
+            writeBoolean(template != null)
+            template?.let { value -> ITEM_STACK_TEMPLATE.write(this, value) }
+        }
+    })
+
+    private val POT_DECORATIONS = Codecs.of<Map<String, Any?>>({
+        linkedMapOf(
+            "back" to OPTIONAL_ITEM_STACK_TEMPLATE.read(this),
+            "left" to OPTIONAL_ITEM_STACK_TEMPLATE.read(this),
+            "right" to OPTIONAL_ITEM_STACK_TEMPLATE.read(this),
+            "front" to OPTIONAL_ITEM_STACK_TEMPLATE.read(this),
+        )
+    }, {
+        OPTIONAL_ITEM_STACK_TEMPLATE.write(this, it["back"] as ItemStackTemplate?)
+        OPTIONAL_ITEM_STACK_TEMPLATE.write(this, it["left"] as ItemStackTemplate?)
+        OPTIONAL_ITEM_STACK_TEMPLATE.write(this, it["right"] as ItemStackTemplate?)
+        OPTIONAL_ITEM_STACK_TEMPLATE.write(this, it["front"] as ItemStackTemplate?)
+    })
+
+    private val BEE = Codecs.of<Map<String, Any?>>({
+        val entityType = readVarInt()
+        val data = ItemNbt.readCompound(this)
+        linkedMapOf(
+            "entity_type" to entityType,
+            "entity_data" to removeId(data),
+            "ticks_in_hive" to readVarInt(),
+            "min_ticks_in_hive" to readVarInt(),
+        )
+    }, {
+        writeVarInt(it["entity_type"] as Int)
+        ItemNbt.write(this, it["entity_data"])
+        writeVarInt(it["ticks_in_hive"] as Int)
+        writeVarInt(it["min_ticks_in_hive"] as Int)
+    })
+
+    private val RULE = Codecs.record(
+        "blocks" to ID_SET,
+        "speed" to Codecs.optional(Codecs.FLOAT),
+        "correct_for_drops" to Codecs.optional(Codecs.BOOLEAN),
+    )
+
+    private val BLOCKS_ATTACKS_DAMAGE_REDUCTION = Codecs.record(
+        "horizontal_blocking_angle" to Codecs.FLOAT,
+        "type" to Codecs.optional(ID_SET),
+        "base" to Codecs.FLOAT,
+        "factor" to Codecs.FLOAT,
+    )
+
+    private val ENCHANTMENTS = Codecs.of<Map<Int, Int>>({
+        val count = readVarInt()
+        require(count >= 0) { "Negative enchantment count" }
+        val out = linkedMapOf<Int, Int>()
+        repeat(count) {
+            val id = readVarInt()
+            val level = readVarInt()
+            require(level in 0..255) { "Enchantment level $level outside 0..255" }
+            out[id] = level
+        }
+        out
+    }, {
+        writeVarInt(it.size)
+        for ((id, level) in it) {
+            writeVarInt(id); writeVarInt(level)
+        }
+    })
+
     val CODECS: Map<String, NetworkCodec<*>> = linkedMapOf(
-        "minecraft:custom_data" to Codecs.NBT,
+        "minecraft:custom_data" to Codecs.of<Any?>({ ItemNbt.readCompoundOrSnbt(this) }, { value ->
+            @Suppress("UNCHECKED_CAST")
+            ItemNbt.write(this, value as Map<String, Any>)
+        }),
         "minecraft:max_stack_size" to Codecs.VAR_INT,
         "minecraft:max_damage" to Codecs.VAR_INT,
         "minecraft:damage" to Codecs.VAR_INT,
         "minecraft:unbreakable" to Codecs.UNIT,
-        "minecraft:custom_name" to Codecs.TEXT,
-        "minecraft:item_name" to Codecs.TEXT,
-        "minecraft:item_model" to Codecs.record("model" to Codecs.IDENTIFIER),
-        "minecraft:lore" to Codecs.list(Codecs.TEXT),
-        "minecraft:rarity" to Codecs.record("rarity" to Codecs.ENUM),
-        "minecraft:enchantments" to Codecs.map(Codecs.VAR_INT, Codecs.VAR_INT),
-        "minecraft:can_place_on" to Codecs.record("block_predicates" to Codecs.list(BLOCK_PREDICATE)),
-        "minecraft:can_break" to Codecs.record("block_predicates" to Codecs.list(BLOCK_PREDICATE)),
-        "minecraft:attribute_modifiers" to Codecs.record("attribute_modifiers" to Codecs.list(Codecs.record(
-            "attribute_id" to Codecs.VAR_INT,
-            "modifier_id" to Codecs.IDENTIFIER,
-            "value" to Codecs.DOUBLE,
-            "operation" to Codecs.ENUM,
-            "slot" to Codecs.ENUM,
-        ))),
-        "minecraft:custom_model_data" to Codecs.record(
-            "floats" to Codecs.list(Codecs.FLOAT),
-            "flags" to Codecs.list(Codecs.BOOLEAN),
-            "strings" to Codecs.list(Codecs.STRING),
-            "colors" to Codecs.list(Codecs.INT),
-        ),
-        "minecraft:tooltip_display" to Codecs.record(
-            "hide_tooltip" to Codecs.BOOLEAN,
-            "hidden_components" to Codecs.list(Codecs.ENUM),
-        ),
-        "minecraft:repair_cost" to Codecs.VAR_INT,
-        "minecraft:creative_slot_lock" to Codecs.UNIT,
-        "minecraft:enchantment_glint_override" to Codecs.record("has_glint" to Codecs.BOOLEAN),
-        "minecraft:intangible_projectile" to Codecs.record("empty" to Codecs.NBT),
-        "minecraft:food" to Codecs.record(
-            "nutrition" to Codecs.VAR_INT,
-            "saturation_modifier" to Codecs.FLOAT,
-            "can_always_eat" to Codecs.BOOLEAN,
-        ),
-        "minecraft:consumable" to Codecs.record(
-            "consume_seconds" to Codecs.FLOAT,
-            "animation" to Codecs.ENUM,
-            "sound" to Codecs.idOr(SOUND_EVENT),
-            "has_consume_particles" to Codecs.BOOLEAN,
-            "effects" to Codecs.list(CONSUME_EFFECT),
-        ),
-        "minecraft:use_remainder" to Codecs.record("remainder" to Codecs.lazy { SlotCodec }),
-        "minecraft:use_cooldown" to Codecs.record(
-            "seconds" to Codecs.FLOAT,
-            "cooldown_group" to Codecs.optional(Codecs.IDENTIFIER),
-        ),
         "minecraft:use_effects" to Codecs.record(
             "can_sprint" to Codecs.BOOLEAN,
             "interact_vibrations" to Codecs.BOOLEAN,
             "speed_multiplier" to Codecs.FLOAT,
         ),
-        "minecraft:minimum_attack_charge" to Codecs.record("minimum_attack_change" to Codecs.FLOAT),
-        "minecraft:damage_type" to Codecs.record("damage_type" to Codecs.VAR_INT),
-        "minecraft:damage_resistant" to Codecs.record("types" to Codecs.ID_SET),
+        "minecraft:custom_name" to TEXT,
+        "minecraft:item_name" to TEXT,
+        "minecraft:minimum_attack_charge" to Codecs.FLOAT,
+        "minecraft:damage_type" to Codecs.VAR_INT,
+        "minecraft:item_model" to Codecs.STRING,
+        "minecraft:lore" to textList(256),
+        "minecraft:rarity" to Codecs.ENUM,
+        "minecraft:enchantments" to ENCHANTMENTS,
+        "minecraft:can_place_on" to BLOCK_PREDICATES,
+        "minecraft:can_break" to BLOCK_PREDICATES,
+        "minecraft:attribute_modifiers" to Codecs.list(ATTRIBUTE_MODIFIER),
+        "minecraft:custom_model_data" to CUSTOM_MODEL_DATA,
+        "minecraft:tooltip_display" to TOOLTIP_DISPLAY,
+        "minecraft:repair_cost" to Codecs.VAR_INT,
+        "minecraft:creative_slot_lock" to Codecs.UNIT,
+        "minecraft:enchantment_glint_override" to Codecs.BOOLEAN,
+        "minecraft:intangible_projectile" to Codecs.of<Any?>(
+            { ItemNbt.read(this).let { emptyMap<String, Any>() } },
+            { ItemNbt.write(this, emptyMap<String, Any>()) },
+        ),
+        "minecraft:food" to Codecs.record(
+            "nutrition" to Codecs.VAR_INT,
+            "saturation" to Codecs.FLOAT,
+            "can_always_eat" to Codecs.BOOLEAN,
+        ),
+        "minecraft:consumable" to Codecs.of<Map<String, Any?>>({
+            linkedMapOf(
+                "consume_seconds" to readFloat(),
+                "animation" to readVarInt(),
+                "sound" to Codecs.optional(SOUND).read(this),
+                "has_consume_particles" to readBoolean(),
+                "effects" to Codecs.list(CONSUME_EFFECT).read(this),
+            )
+        }, {
+            writeFloat(it["consume_seconds"] as Float)
+            writeVarInt(it["animation"] as Int)
+            Codecs.optional(SOUND).write(this, it["sound"] as Codecs.IdOr<Map<String, Any?>>?)
+            writeBoolean(it["has_consume_particles"] as Boolean)
+            @Suppress("UNCHECKED_CAST")
+            Codecs.list(CONSUME_EFFECT).write(this, it["effects"] as List<Map<String, Any?>>)
+        }),
+        "minecraft:use_remainder" to ITEM_STACK_TEMPLATE,
+        "minecraft:use_cooldown" to Codecs.record(
+            "seconds" to Codecs.FLOAT,
+            "cooldown_group" to Codecs.optional(Codecs.IDENTIFIER),
+        ),
+        "minecraft:damage_resistant" to Codecs.record("types" to ID_SET),
+        "minecraft:tool" to Codecs.record(
+            "rules" to Codecs.list(RULE),
+            "default_mining_speed" to Codecs.FLOAT,
+            "damage_per_block" to Codecs.VAR_INT,
+            "can_destroy_blocks_in_creative" to Codecs.BOOLEAN,
+        ),
+        "minecraft:weapon" to Codecs.record(
+            "item_damage_per_attack" to Codecs.VAR_INT,
+            "disable_blocking_for_seconds" to Codecs.FLOAT,
+        ),
         "minecraft:attack_range" to Codecs.record(
             "min_reach" to Codecs.FLOAT,
             "max_reach" to Codecs.FLOAT,
@@ -264,101 +700,28 @@ object ItemComponentCodecs {
             "hitbox_margin" to Codecs.FLOAT,
             "mob_factor" to Codecs.FLOAT,
         ),
-        "minecraft:tool" to Codecs.record(
-            "rules" to Codecs.list(Codecs.record(
-                "blocks" to Codecs.ID_SET,
-                "speed" to Codecs.optional(Codecs.FLOAT),
-                "correct_drop_for_blocks" to Codecs.optional(Codecs.BOOLEAN),
-            )),
-            "default_mining_speed" to Codecs.FLOAT,
-            "damage_per_block" to Codecs.VAR_INT,
-            "can_destroy_blocks_in_creative" to Codecs.BOOLEAN,
-        ),
-        "minecraft:weapon" to Codecs.record(
-            "damage_per_attack" to Codecs.VAR_INT,
-            "disable_blocking_for" to Codecs.FLOAT,
-        ),
-        "minecraft:enchantable" to Codecs.record("value" to Codecs.VAR_INT),
-        "minecraft:equippable" to Codecs.record(
-            "slot" to Codecs.ENUM,
-            "equip_sound" to Codecs.idOr(SOUND_EVENT),
-            "model" to Codecs.optional(Codecs.IDENTIFIER),
-            "camera_overlay" to Codecs.optional(Codecs.IDENTIFIER),
-            "allowed_entities" to Codecs.optional(Codecs.ID_SET),
-            "dispensable" to Codecs.BOOLEAN,
-            "swappable" to Codecs.BOOLEAN,
-            "damage_on_hurt" to Codecs.BOOLEAN,
-            "can_be_sheared" to Codecs.BOOLEAN,
-            "shearing_sound" to Codecs.idOr(SOUND_EVENT),
-        ),
-        "minecraft:repairable" to Codecs.record("items" to Codecs.ID_SET),
+        "minecraft:enchantable" to Codecs.of({ readVarInt().also { value -> require(value > 0) { "Enchantable value $value" } } }, { writeVarInt(it) }),
+        "minecraft:equippable" to EQUIPPABLE,
+        "minecraft:repairable" to Codecs.record("items" to ID_SET),
         "minecraft:glider" to Codecs.UNIT,
-        "minecraft:tooltip_style" to Codecs.record("style" to Codecs.IDENTIFIER),
-        "minecraft:death_protection" to Codecs.record("effects" to Codecs.list(CONSUME_EFFECT)),
+        "minecraft:tooltip_style" to Codecs.STRING,
+        "minecraft:death_protection" to Codecs.record("death_effects" to Codecs.list(CONSUME_EFFECT)),
         "minecraft:blocks_attacks" to Codecs.record(
             "block_delay_seconds" to Codecs.FLOAT,
             "disable_cooldown_scale" to Codecs.FLOAT,
-            "damage_reductions" to Codecs.list(Codecs.record(
-                "horizontal_blocking_angle" to Codecs.FLOAT,
-                "type" to Codecs.optional(Codecs.ID_SET),
-                "base" to Codecs.FLOAT,
-                "factor" to Codecs.FLOAT,
-            )),
+            "damage_reductions" to Codecs.list(BLOCKS_ATTACKS_DAMAGE_REDUCTION),
             "item_damage_threshold" to Codecs.FLOAT,
             "item_damage_base" to Codecs.FLOAT,
             "item_damage_factor" to Codecs.FLOAT,
-            "bypassed_by" to Codecs.optional(Codecs.ID_SET),
-            "block_sound" to Codecs.optional(Codecs.idOr(SOUND_EVENT)),
-            "disable_sound" to Codecs.optional(Codecs.idOr(SOUND_EVENT)),
+            "bypassed_by" to Codecs.optional(ID_SET),
+            "block_sound" to Codecs.optional(SOUND),
+            "disabled_sound" to Codecs.optional(SOUND),
         ),
-        "minecraft:stored_enchantments" to Codecs.map(Codecs.VAR_INT, Codecs.VAR_INT),
-        "minecraft:dyed_color" to Codecs.INT,
-        "minecraft:map_color" to Codecs.record("color" to Codecs.INT),
-        "minecraft:map_id" to Codecs.record("id" to Codecs.VAR_INT),
-        "minecraft:map_decorations" to Codecs.record("data" to Codecs.NBT),
-        "minecraft:map_post_processing" to Codecs.record("type" to Codecs.ENUM),
-        "minecraft:charged_projectiles" to Codecs.record("projectiles" to Codecs.list(Codecs.lazy { SlotCodec })),
-        "minecraft:bundle_contents" to Codecs.record("items" to Codecs.list(Codecs.lazy { SlotCodec })),
-        "minecraft:potion_contents" to Codecs.record(
-            "potion_id" to Codecs.optional(Codecs.VAR_INT),
-            "custom_color" to Codecs.optional(Codecs.INT),
-            "custom_effects" to Codecs.list(POTION_EFFECT),
-            "custom_name" to Codecs.optional(Codecs.STRING),
-        ),
-        "minecraft:potion_duration_scale" to Codecs.record("effect_multiplier" to Codecs.FLOAT),
-        "minecraft:suspicious_stew_effects" to Codecs.record("effects" to Codecs.list(Codecs.record(
-            "type_id" to Codecs.ENUM,
-            "duration" to Codecs.VAR_INT,
-        ))),
-        "minecraft:writable_book_content" to Codecs.record("pages" to Codecs.list(Codecs.record(
-            "raw_content" to Codecs.STRING,
-            "filtered_content" to Codecs.optional(Codecs.STRING),
-        ))),
-        "minecraft:written_book_content" to Codecs.record(
-            "raw_title" to Codecs.STRING,
-            "filtered_title" to Codecs.optional(Codecs.STRING),
-            "author" to Codecs.STRING,
-            "generation" to Codecs.VAR_INT,
-            "pages" to Codecs.list(Codecs.record(
-                "raw_content" to Codecs.TEXT,
-                "filtered_content" to Codecs.optional(Codecs.TEXT),
-            )),
-            "resolved" to Codecs.BOOLEAN,
-        ),
-        "minecraft:trim" to Codecs.record(
-            "trim_material" to Codecs.idOr(TRIM_MATERIAL),
-            "trim_pattern" to Codecs.idOr(TRIM_PATTERN),
-        ),
-        "minecraft:debug_stick_state" to Codecs.record("data" to Codecs.NBT),
-        "minecraft:entity_data" to Codecs.record("entity_type" to Codecs.VAR_INT, "data" to Codecs.NBT),
-        "minecraft:bucket_entity_data" to Codecs.record("data" to Codecs.NBT),
-        "minecraft:block_entity_data" to Codecs.record("block_entity_type" to Codecs.VAR_INT, "data" to Codecs.NBT),
-        "minecraft:instrument" to Codecs.record("instrument" to Codecs.idOr(INSTRUMENT)),
         "minecraft:piercing_weapon" to Codecs.record(
             "deals_knockback" to Codecs.BOOLEAN,
             "dismounts" to Codecs.BOOLEAN,
-            "sound" to Codecs.optional(SOUND_EVENT),
-            "hit_sound" to Codecs.optional(SOUND_EVENT),
+            "sound" to Codecs.optional(SOUND),
+            "hit_sound" to Codecs.optional(SOUND),
         ),
         "minecraft:kinetic_weapon" to Codecs.record(
             "contact_cooldown_ticks" to Codecs.VAR_INT,
@@ -368,79 +731,202 @@ object ItemComponentCodecs {
             "damage_conditions" to Codecs.optional(KINETIC_WEAPON_CONDITIONS),
             "forward_movement" to Codecs.FLOAT,
             "damage_multiplier" to Codecs.FLOAT,
-            "sound" to Codecs.optional(SOUND_EVENT),
-            "hit_sound" to Codecs.optional(SOUND_EVENT),
+            "sound" to Codecs.optional(SOUND),
+            "hit_sound" to Codecs.optional(SOUND),
         ),
-        "minecraft:swing_animation" to Codecs.record("type" to Codecs.ENUM, "duration" to Codecs.VAR_INT),
-        "minecraft:additional_trade_cost" to Codecs.record("additional_trade_cost" to Codecs.VAR_INT),
-        "minecraft:dye" to Codecs.record("color" to DYE_COLOR),
-        "minecraft:provides_trim_material" to Codecs.record("material" to Codecs.idOr(TRIM_MATERIAL)),
-        "minecraft:ominous_bottle_amplifier" to Codecs.record("amplifier" to Codecs.VAR_INT),
-        "minecraft:jukebox_playable" to Codecs.record("jukebox_song" to Codecs.idOr(JUKEBOX_SONG)),
-        "minecraft:provides_banner_patterns" to Codecs.record("key" to Codecs.ID_SET),
-        "minecraft:recipes" to Codecs.record("data" to Codecs.NBT),
+        "minecraft:attack_animation" to Codecs.record("type" to Codecs.ENUM, "duration" to Codecs.VAR_INT),
+        "minecraft:interact_animation" to Codecs.record("type" to Codecs.ENUM, "duration" to Codecs.VAR_INT),
+        "minecraft:additional_trade_cost" to Codecs.VAR_INT,
+        "minecraft:block_transformer" to Codecs.VAR_INT,
+        "minecraft:villager_food" to Codecs.VAR_INT,
+        "minecraft:dispense_behavior" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:stored_enchantments" to ENCHANTMENTS,
+        "minecraft:dye" to Codecs.ENUM,
+        "minecraft:dyed_color" to Codecs.INT,
+        "minecraft:map_id" to Codecs.VAR_INT,
+        "minecraft:map_decorations" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:map_post_processing" to Codecs.ENUM,
+        "minecraft:charged_projectiles" to boundedList(ITEM_STACK_TEMPLATE, 1024),
+        "minecraft:bundle_contents" to Codecs.list(ITEM_STACK_TEMPLATE),
+        "minecraft:potion_contents" to Codecs.record(
+            "potion_id" to Codecs.optional(Codecs.VAR_INT),
+            "custom_color" to Codecs.optional(Codecs.INT),
+            "custom_effects" to Codecs.list(POTION_EFFECT),
+            "custom_name" to Codecs.optional(Codecs.STRING),
+        ),
+        "minecraft:potion_duration_scale" to Codecs.FLOAT,
+        "minecraft:suspicious_stew_effects" to Codecs.list(Codecs.record(
+            "type_id" to Codecs.VAR_INT,
+            "duration" to Codecs.of({ try { readVarInt() } catch (_: Throwable) { 160 } }, { writeVarInt(it) }),
+        )),
+        "minecraft:writable_book_content" to Codecs.record("pages" to boundedList(STRING_FILTERABLE, 100)),
+        "minecraft:written_book_content" to Codecs.of<Map<String, Any?>>({
+            val rawTitle = readString()
+            require(rawTitle.length <= 32) { "Title too long" }
+            val filteredTitle = if (readBoolean()) readString().also { require(it.length <= 32) } else null
+            val author = readString()
+            require(author.length <= 32767) { "Author too long" }
+            val generation = readVarInt()
+            require(generation in 0..3) { "Generation $generation outside 0..3" }
+            val pages = Codecs.list(TEXT_FILTERABLE).read(this)
+            linkedMapOf(
+                "title" to linkedMapOf("raw" to rawTitle, "filtered" to filteredTitle),
+                "author" to author,
+                "generation" to generation,
+                "pages" to pages,
+                "resolved" to readBoolean(),
+            )
+        }, {
+            @Suppress("UNCHECKED_CAST")
+            val title = it["title"] as Map<String, Any?>
+            writeString(title["raw"] as String)
+            val filteredTitle = title["filtered"] as String?
+            writeBoolean(filteredTitle != null)
+            filteredTitle?.let { value -> writeString(value) }
+            writeString(it["author"] as String)
+            writeVarInt(it["generation"] as Int)
+            @Suppress("UNCHECKED_CAST")
+            Codecs.list(TEXT_FILTERABLE).write(this, it["pages"] as List<Map<String, Any?>>)
+            writeBoolean(it["resolved"] as Boolean)
+        }),
+        "minecraft:trim" to Codecs.record(
+            "material" to Codecs.idOr(TRIM_MATERIAL),
+            "pattern" to Codecs.idOr(TRIM_PATTERN),
+        ),
+        "minecraft:debug_stick_state" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:entity_data" to Codecs.of<Map<String, Any?>>({
+            val type = readVarInt()
+            val data = ItemNbt.readCompound(this)
+            linkedMapOf("entity_type" to type, "data" to removeId(data))
+        }, {
+            writeVarInt(it["entity_type"] as Int)
+            ItemNbt.write(this, it["data"])
+        }),
+        "minecraft:bucket_entity_data" to Codecs.of<Any?>({ ItemNbt.readCompound(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:block_entity_data" to Codecs.of<Map<String, Any?>>({
+            val type = readVarInt()
+            val data = ItemNbt.readCompound(this)
+            linkedMapOf("block_entity_type" to type, "data" to removeId(data))
+        }, {
+            writeVarInt(it["block_entity_type"] as Int)
+            ItemNbt.write(this, it["data"])
+        }),
+        "minecraft:instrument" to Codecs.idOr(INSTRUMENT),
+        "minecraft:provides_trim_material" to Codecs.idOr(TRIM_MATERIAL),
+        "minecraft:ominous_bottle_amplifier" to Codecs.VAR_INT,
+        "minecraft:jukebox_playable" to Codecs.idOr(JUKEBOX_SONG),
+        "minecraft:provides_banner_patterns" to ID_SET,
+        "minecraft:recipes" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
         "minecraft:lodestone_tracker" to LODESTONE_TRACKER,
-        "minecraft:firework_explosion" to Codecs.record("explosion" to FIREWORK_EXPLOSION),
+        "minecraft:firework_explosion" to FIREWORK_EXPLOSION,
         "minecraft:fireworks" to Codecs.record(
             "flight_duration" to Codecs.VAR_INT,
-            "explosions" to Codecs.list(FIREWORK_EXPLOSION),
+            "explosions" to boundedList(FIREWORK_EXPLOSION, 256),
         ),
-        "minecraft:profile" to Codecs.record("profile" to RESOLVABLE_PROFILE),
-        "minecraft:note_block_sound" to Codecs.record("sound" to Codecs.IDENTIFIER),
-        "minecraft:banner_patterns" to Codecs.record("layers" to Codecs.list(Codecs.record(
-            "pattern_type" to Codecs.idOr(BANNER_PATTERN),
-            "color" to DYE_COLOR,
-        ))),
-        "minecraft:base_color" to Codecs.record("color" to DYE_COLOR),
-        "minecraft:pot_decorations" to Codecs.record("decorations" to Codecs.list(Codecs.ENUM)),
-        "minecraft:container" to Codecs.record("items" to Codecs.list(Codecs.lazy { SlotCodec })),
-        "minecraft:block_state" to Codecs.record("properties" to Codecs.list(Codecs.record(
+        "minecraft:profile" to RESOLVABLE_PROFILE,
+        "minecraft:note_block_sound" to Codecs.STRING,
+        "minecraft:banner_patterns" to Codecs.list(Codecs.record(
+            "pattern" to Codecs.idOr(BANNER_PATTERN),
+            "color" to Codecs.ENUM,
+        )),
+        "minecraft:base_color" to Codecs.ENUM,
+        "minecraft:pot_decorations" to POT_DECORATIONS,
+        "minecraft:container" to CONTAINER,
+        "minecraft:block_state" to Codecs.list(Codecs.record(
             "name" to Codecs.STRING,
             "value" to Codecs.STRING,
-        ))),
-        "minecraft:bees" to Codecs.record("bees" to Codecs.list(Codecs.record(
-            "entity_type" to Codecs.VAR_INT,
-            "entity_data" to Codecs.NBT,
-            "ticks_in_hive" to Codecs.VAR_INT,
-            "min_ticks_in_hive" to Codecs.VAR_INT,
-        ))),
-        "minecraft:lock" to Codecs.record("key" to Codecs.NBT),
-        "minecraft:container_loot" to Codecs.record("data" to Codecs.NBT),
-        "minecraft:break_sound" to Codecs.record("sound_event" to Codecs.idOr(SOUND_EVENT)),
-        "minecraft:sulfur_cube_content" to Codecs.record("content" to Codecs.lazy { SlotCodec }),
-        "minecraft:villager/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:wolf/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:wolf/sound_variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:wolf/collar" to Codecs.record("color" to DYE_COLOR),
-        "minecraft:fox/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:salmon/size" to Codecs.record("type" to Codecs.ENUM),
-        "minecraft:parrot/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:tropical_fish/pattern" to Codecs.record("pattern" to Codecs.ENUM),
-        "minecraft:tropical_fish/base_color" to Codecs.record("color" to DYE_COLOR),
-        "minecraft:tropical_fish/pattern_color" to Codecs.record("color" to DYE_COLOR),
-        "minecraft:mooshroom/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:rabbit/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:pig/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:pig/sound_variant" to Codecs.record("variant" to Codecs.VAR_INT),
-        "minecraft:cow/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:cow/sound_variant" to Codecs.record("variant" to Codecs.VAR_INT),
-        "minecraft:chicken/variant" to Codecs.record("variant" to Codecs.VAR_INT),
-        "minecraft:chicken/sound_variant" to Codecs.record("variant" to Codecs.VAR_INT),
-        "minecraft:frog/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:horse/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:painting/variant" to Codecs.record("variant" to Codecs.idOr(PAINTING_VARIANT)),
-        "minecraft:llama/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:axolotl/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:zombie_nautilus/variant" to Codecs.record("variant" to Codecs.VAR_INT),
-        "minecraft:cat/variant" to Codecs.record("variant" to Codecs.ENUM),
-        "minecraft:cat/sound_variant" to Codecs.record("variant" to Codecs.VAR_INT),
-        "minecraft:cat/collar" to Codecs.record("color" to DYE_COLOR),
-        "minecraft:sheep/color" to Codecs.record("color" to DYE_COLOR),
-        "minecraft:shulker/color" to Codecs.record("color" to DYE_COLOR),
+        )),
+        "minecraft:bees" to Codecs.list(BEE),
+        "minecraft:lock" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:container_loot" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:break_sound" to SOUND,
+        "minecraft:sulfur_cube_content" to ITEM_STACK_TEMPLATE,
+        "minecraft:compostable" to Codecs.record("layers" to RESOLVABLE_INT),
+        "minecraft:cooking_fuel" to Codecs.record(
+            "burn_time" to RESOLVABLE_INT,
+            "speed_multiplier" to RESOLVABLE_FLOAT,
+        ),
+        "minecraft:brewing_fuel" to Codecs.record(
+            "uses" to RESOLVABLE_INT,
+            "speed_multiplier" to RESOLVABLE_FLOAT,
+        ),
+        "minecraft:mob_visibility" to Codecs.record(
+            "targeting_entity_types" to ID_SET,
+            "visibility" to Codecs.FLOAT,
+        ),
+        "minecraft:villager/variant" to Codecs.VAR_INT,
+        "minecraft:wolf/variant" to Codecs.VAR_INT,
+        "minecraft:wolf/sound_variant" to Codecs.VAR_INT,
+        "minecraft:wolf/collar" to Codecs.ENUM,
+        "minecraft:fox/variant" to Codecs.ENUM,
+        "minecraft:salmon/size" to Codecs.ENUM,
+        "minecraft:parrot/variant" to Codecs.ENUM,
+        "minecraft:tropical_fish/pattern" to Codecs.VAR_INT,
+        "minecraft:tropical_fish/base_color" to Codecs.ENUM,
+        "minecraft:tropical_fish/pattern_color" to Codecs.ENUM,
+        "minecraft:mooshroom/variant" to Codecs.ENUM,
+        "minecraft:rabbit/variant" to Codecs.VAR_INT,
+        "minecraft:pig/variant" to Codecs.VAR_INT,
+        "minecraft:pig/sound_variant" to Codecs.VAR_INT,
+        "minecraft:cow/variant" to Codecs.VAR_INT,
+        "minecraft:cow/sound_variant" to Codecs.VAR_INT,
+        "minecraft:chicken/variant" to Codecs.VAR_INT,
+        "minecraft:chicken/sound_variant" to Codecs.VAR_INT,
+        "minecraft:zombie_nautilus/variant" to Codecs.VAR_INT,
+        "minecraft:frog/variant" to Codecs.ENUM,
+        "minecraft:horse/variant" to Codecs.ENUM,
+        "minecraft:painting/variant" to Codecs.idOr(PAINTING_VARIANT),
+        "minecraft:llama/variant" to Codecs.ENUM,
+        "minecraft:axolotl/variant" to Codecs.ENUM,
+        "minecraft:cat/variant" to Codecs.VAR_INT,
+        "minecraft:cat/sound_variant" to Codecs.VAR_INT,
+        "minecraft:cat/collar" to Codecs.ENUM,
+        "minecraft:sheep/color" to Codecs.ENUM,
+        "minecraft:shulker/color" to Codecs.ENUM,
+        "minecraft:provides_pottery_pattern" to Codecs.VAR_INT,
+        "minecraft:sign_text_front" to SIGN_TEXT,
+        "minecraft:sign_text_back" to SIGN_TEXT,
+        "minecraft:waxed" to Codecs.UNIT,
+        "minecraft:cushion/color" to Codecs.ENUM,
     )
+
 
     @Suppress("UNCHECKED_CAST")
     operator fun get(type: ResourceLocation) = CODECS[type.toString()] as NetworkCodec<Any?>? ?: throw IllegalArgumentException("Unknown item component $type")
+
+    @Suppress("UNCHECKED_CAST")
+    operator fun get(type: String) = CODECS[type] as NetworkCodec<Any?>? ?: throw IllegalArgumentException("Unknown item component $type")
+
+    /** The `minecraft:data_component_type` ids of protocol 778, in registry order. */
+    val COMPONENT_IDS: Map<String, Int> = listOf(
+        "custom_data", "max_stack_size", "max_damage", "damage", "unbreakable", "use_effects", "custom_name",
+        "minimum_attack_charge", "damage_type", "item_name", "item_model", "lore", "rarity", "enchantments",
+        "can_place_on", "can_break", "attribute_modifiers", "custom_model_data", "tooltip_display", "repair_cost",
+        "creative_slot_lock", "enchantment_glint_override", "intangible_projectile", "food", "consumable",
+        "use_remainder", "use_cooldown", "damage_resistant", "tool", "weapon", "attack_range", "enchantable",
+        "equippable", "repairable", "glider", "tooltip_style", "death_protection", "blocks_attacks",
+        "piercing_weapon", "kinetic_weapon", "attack_animation", "interact_animation", "additional_trade_cost",
+        "block_transformer", "villager_food", "dispense_behavior", "stored_enchantments", "dye", "dyed_color",
+        "map_id", "map_decorations", "map_post_processing", "charged_projectiles", "bundle_contents",
+        "potion_contents", "potion_duration_scale", "suspicious_stew_effects", "writable_book_content",
+        "written_book_content", "trim", "debug_stick_state", "entity_data", "bucket_entity_data",
+        "block_entity_data", "instrument", "provides_trim_material", "ominous_bottle_amplifier",
+        "jukebox_playable", "provides_banner_patterns", "recipes", "lodestone_tracker", "firework_explosion",
+        "fireworks", "profile", "note_block_sound", "banner_patterns", "base_color", "pot_decorations",
+        "container", "block_state", "bees", "sulfur_cube_content", "lock", "container_loot", "break_sound",
+        "compostable", "cooking_fuel", "brewing_fuel", "mob_visibility", "villager/variant", "wolf/variant",
+        "wolf/sound_variant", "wolf/collar", "fox/variant", "salmon/size", "parrot/variant",
+        "tropical_fish/pattern", "tropical_fish/base_color", "tropical_fish/pattern_color", "mooshroom/variant",
+        "rabbit/variant", "pig/variant", "pig/sound_variant", "cow/variant", "cow/sound_variant",
+        "chicken/variant", "chicken/sound_variant", "zombie_nautilus/variant", "frog/variant", "horse/variant",
+        "painting/variant", "llama/variant", "axolotl/variant", "cat/variant", "cat/sound_variant", "cat/collar",
+        "sheep/color", "shulker/color", "provides_pottery_pattern", "sign_text_front", "sign_text_back", "waxed",
+        "cushion/color",
+    ).withIndex().associate { (id, name) -> "minecraft:$name" to id }
+
+    private fun removeId(data: Map<*, *>): Map<String, Any> = data.entries
+        .filter { it.key.toString() != "id" && it.value != null }
+        .associate { it.key.toString() to it.value!! }
 
     private fun componentType(buffer: InByteBuffer, id: Int): ResourceLocation {
         buffer as PlayInByteBuffer

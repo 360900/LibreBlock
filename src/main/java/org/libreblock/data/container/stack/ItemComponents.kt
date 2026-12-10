@@ -13,7 +13,10 @@
 
 package org.libreblock.data.container.stack
 
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.NbtComponents
 
 /** Data components an item stack sets ([added], raw values of their codecs) or removes from its item's defaults. */
 data class ItemComponents(
@@ -22,7 +25,52 @@ data class ItemComponents(
 ) {
     operator fun get(type: ResourceLocation) = added[type]
 
+    /** Typed access to a component value. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> get(type: ResourceLocation, expected: Class<T>): T? = added[type]?.let { value ->
+        require(expected.isInstance(value)) { "Component $type is not a ${expected.simpleName}" }
+        value as T
+    }
+
+    fun text(type: ResourceLocation): ChatComponent? = added[type]?.let { ChatComponent.of(it, null) }
+
+    fun textList(type: ResourceLocation): List<ChatComponent> = added[type]?.unsafeCast<List<Any?>>()?.map { ChatComponent.of(it, null) } ?: emptyList()
+
+    fun int(type: ResourceLocation): Int? = added[type] as Int?
+
+    fun float(type: ResourceLocation): Float? = added[type] as Float?
+
+    fun bool(type: ResourceLocation): Boolean? = added[type] as Boolean?
+
+    fun string(type: ResourceLocation): String? = added[type] as String?
+
+    val customName: ChatComponent? get() = text(CUSTOM_NAME)
+    val itemName: ChatComponent? get() = text(ITEM_NAME)
+    val lore: List<ChatComponent> get() = textList(LORE)
+    val damage: Int? get() = int(DAMAGE)
+    val maxDamage: Int? get() = int(MAX_DAMAGE)
+    val maxStackSize: Int? get() = int(MAX_STACK_SIZE)
+    val dyedColor: Int? get() = int(DYED_COLOR)
+    val unbreakable: Boolean get() = UNBREAKABLE in added
+    val enchantmentGlintOverride: Boolean? get() = bool(ENCHANTMENT_GLINT_OVERRIDE)
+    val rarity: Int? get() = int(RARITY)
+    val itemModel: String? get() = string(ITEM_MODEL)
+    val enchantments: Map<Int, Int>? get() = added[ENCHANTMENTS]?.unsafeCast<Map<Int, Int>>()
+
     companion object {
         val EMPTY = ItemComponents()
+
+        private val CUSTOM_NAME = ResourceLocation.of("minecraft:custom_name")
+        private val ITEM_NAME = ResourceLocation.of("minecraft:item_name")
+        private val LORE = ResourceLocation.of("minecraft:lore")
+        private val DAMAGE = ResourceLocation.of("minecraft:damage")
+        private val MAX_DAMAGE = ResourceLocation.of("minecraft:max_damage")
+        private val MAX_STACK_SIZE = ResourceLocation.of("minecraft:max_stack_size")
+        private val DYED_COLOR = ResourceLocation.of("minecraft:dyed_color")
+        private val UNBREAKABLE = ResourceLocation.of("minecraft:unbreakable")
+        private val ENCHANTMENT_GLINT_OVERRIDE = ResourceLocation.of("minecraft:enchantment_glint_override")
+        private val RARITY = ResourceLocation.of("minecraft:rarity")
+        private val ITEM_MODEL = ResourceLocation.of("minecraft:item_model")
+        private val ENCHANTMENTS = ResourceLocation.of("minecraft:enchantments")
     }
 }

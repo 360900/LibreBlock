@@ -1,0 +1,795 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.protocol.buffers.codec
+
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.registry.AbstractRegistry
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import org.libreblock.util.nbt.Snbt
+import java.util.UUID
+
+/** The data form of an item component value, as the hash sees it. Null when the component has no data form. */
+object ComponentDataForm {
+    private val NO_DATA_FORM = setOf("minecraft:creative_slot_lock", "minecraft:additional_trade_cost", "minecraft:map_post_processing")
+
+    fun of(type: ResourceLocation, value: Any?, registries: Registries): HashNode? {
+        if (type.toString() in NO_DATA_FORM) return null
+        @Suppress("UNCHECKED_CAST")
+        val map = value as? Map<String, Any?> ?: emptyMap()
+        return when (type.toString()) {
+            "minecraft:unbreakable", "minecraft:glider", "minecraft:intangible_projectile", "minecraft:waxed" -> HashNode.MapNode(emptyList())
+            "minecraft:custom_data", "minecraft:bucket_entity_data", "minecraft:map_decorations", "minecraft:recipes",
+            "minecraft:lock", "minecraft:debug_stick_state",
+            -> HashNode.of(value)
+            "minecraft:block_state" -> HashNode.MapNode((value as List<Map<String, Any?>>).map {
+                HashNode.StringNode(it["name"] as String) to HashNode.of(it["value"])
+            })
+            "minecraft:container_loot" -> {
+                val map = value as Map<String, Any?>
+                val entries = mutableListOf(HashNode.StringNode("loot_table") to HashNode.of(map["loot_table"]))
+                if (map["seed"] as Long != 0L) entries += HashNode.StringNode("seed") to HashNode.of(map["seed"])
+                HashNode.MapNode(entries)
+            }
+
+            "minecraft:max_stack_size" -> HashNode.of(value).also { require((value as Int) in 1..99) { "Max stack size $value" } }
+            "minecraft:max_damage" -> HashNode.of(value).also { require((value as Int) >= 1) { "Max damage $value" } }
+            "minecraft:damage", "minecraft:repair_cost" -> HashNode.of(value).also { require((value as Int) >= 0) { "Negative value $value" } }
+            "minecraft:map_id" -> HashNode.of(value)
+            "minecraft:ominous_bottle_amplifier" -> HashNode.of(value).also { require((value as Int) in 0..4) { "Amplifier $value" } }
+            "minecraft:enchantable" -> HashNode.of(value).also { require((value as Int) >= 1) { "Enchantable $value" } }
+
+            "minecraft:minimum_attack_charge" -> HashNode.of(value).also { range(value as Float, 0.0f, 1.0f) }
+            "minecraft:potion_duration_scale" -> HashNode.of(value).also { range(value as Float, 0.0f, Float.MAX_VALUE) }
+            "minecraft:use_effects" -> {
+                range(map["speed_multiplier"] as Float, 0.0f, 1.0f)
+                record(value, "can_sprint" to false, "interact_vibrations" to true, "speed_multiplier" to 0.2f)
+            }
+            "minecraft:custom_name", "minecraft:item_name" -> text(value)
+            "minecraft:damage_type" -> name(registries, "damage_type", value as Int)
+            "minecraft:item_model", "minecraft:tooltip_style", "minecraft:note_block_sound" -> str(value)
+            "minecraft:lore" -> list(value) { text(it) }.also { require((it as HashNode.ListNode).elements.size <= 256) { "Too much lore" } }
+            "minecraft:rarity" -> enumNode(listOf("common", "uncommon", "rare", "epic"), value as Int)
+            "minecraft:enchantments", "minecraft:stored_enchantments" -> enchantments(value, registries)
+            "minecraft:can_place_on", "minecraft:can_break" -> blockPredicates(value, registries).also {
+                require((value as List<*>).isNotEmpty()) { "Empty block predicate list" }
+            }
+            "minecraft:attribute_modifiers" -> attributeModifiers(value, registries)
+            "minecraft:custom_model_data" -> customModelData(value)
+            "minecraft:tooltip_display" -> tooltipDisplay(value, registries)
+            "minecraft:enchantment_glint_override" -> HashNode.of(value)
+            "minecraft:food" -> record(value, "nutrition" to null, "saturation" to null, "can_always_eat" to false)
+            "minecraft:consumable" -> consumable(value, registries)
+            "minecraft:use_remainder", "minecraft:sulfur_cube_content" -> template(value, registries)
+            "minecraft:use_cooldown" -> record(value, "seconds" to null, "cooldown_group" to null)
+            "minecraft:damage_resistant" -> nodeMap("types" to holderSet(value, registries, "damage_type"))
+            "minecraft:tool" -> tool(value, registries)
+            "minecraft:weapon" -> {
+                range(map["disable_blocking_for_seconds"] as Float, 0.0f, Float.MAX_VALUE)
+                record(value, "item_damage_per_attack" to 1, "disable_blocking_for_seconds" to 0.0f)
+            }
+            "minecraft:attack_range" -> {
+                range(map["mob_factor"] as Float, 0.0f, 2.0f)
+                record(value,
+                    "min_reach" to 0.0f, "max_reach" to 3.0f, "min_creative_reach" to 0.0f, "max_creative_reach" to 5.0f,
+                    "hitbox_margin" to 0.3f, "mob_factor" to 1.0f)
+            }
+            "minecraft:equippable" -> equippable(value, registries)
+            "minecraft:repairable" -> nodeMap("items" to holderSet(value, registries, "item"))
+            "minecraft:death_protection" -> deathProtection(value, registries)
+            "minecraft:blocks_attacks" -> blocksAttacks(value, registries)
+            "minecraft:piercing_weapon" -> piercingWeapon(value, registries)
+            "minecraft:kinetic_weapon" -> kineticWeapon(value, registries)
+            "minecraft:attack_animation", "minecraft:interact_animation" -> record(value, "type" to 1, "duration" to 6)
+            "minecraft:block_transformer" -> name(registries, "block_transformer", value as Int)
+            "minecraft:dispense_behavior" -> HashNode.of(value)
+            "minecraft:villager_food" -> record(value, "nutrition" to null)
+            "minecraft:dye", "minecraft:base_color", "minecraft:wolf/collar", "minecraft:cat/collar",
+            "minecraft:sheep/color", "minecraft:shulker/color", "minecraft:tropical_fish/base_color",
+            "minecraft:tropical_fish/pattern_color", "minecraft:cushion/color",
+            -> enumNode(DYE_COLORS, value as Int)
+            "minecraft:dyed_color" -> HashNode.of(value)
+            "minecraft:charged_projectiles", "minecraft:bundle_contents" -> list(value) { template(it, registries) }
+            "minecraft:potion_contents" -> potionContents(value, registries)
+            "minecraft:suspicious_stew_effects" -> list(value) { effect ->
+                @Suppress("UNCHECKED_CAST")
+                val map = effect as Map<String, Any?>
+                val entries = mutableListOf(HashNode.StringNode("id") to name(registries, "mob_effect", map["type_id"] as Int))
+                val duration = map["duration"] as Int
+                if (duration != 160) entries += HashNode.StringNode("duration") to HashNode.of(duration)
+                HashNode.MapNode(entries)
+            }
+            "minecraft:writable_book_content" -> {
+                val pages = (value as Map<String, Any?>)["pages"] as List<Map<String, Any?>>
+                val entries = mutableListOf<Pair<HashNode, HashNode>>()
+                if (pages.isNotEmpty()) entries += HashNode.StringNode("pages") to HashNode.ListNode(pages.map { page ->
+                    val filtered = page["filtered"] as String?
+                    if (filtered == null) HashNode.of(page["raw"]) else HashNode.MapNode(listOf(
+                        HashNode.StringNode("raw") to HashNode.of(page["raw"]),
+                        HashNode.StringNode("filtered") to HashNode.of(filtered),
+                    ))
+                })
+                HashNode.MapNode(entries)
+            }
+            "minecraft:written_book_content" -> writtenBook(value)
+            "minecraft:trim" -> nodeMap(
+                "material" to holder(map["material"], registries, "trim_material"),
+                "pattern" to holder(map["pattern"], registries, "trim_pattern"),
+            )
+            "minecraft:entity_data" -> entityData(value, registries, "entity_type")
+            "minecraft:block_entity_data" -> entityData(value, registries, "block_entity_type")
+            "minecraft:instrument" -> holder(value, registries, "instrument")
+            "minecraft:jukebox_playable" -> holder(value, registries, "jukebox_song")
+            "minecraft:painting/variant" -> holder(value, registries, "painting_variant")
+            "minecraft:provides_trim_material" -> holder(value, registries, "trim_material")
+            "minecraft:provides_banner_patterns" -> holderSet(value, registries, "banner_pattern")
+            "minecraft:lodestone_tracker" -> lodestone(value, registries)
+            "minecraft:firework_explosion" -> fireworkExplosion(value)
+            "minecraft:fireworks" -> fireworks(value)
+            "minecraft:profile" -> profile(value)
+            "minecraft:banner_patterns" -> list(value) { layer ->
+                @Suppress("UNCHECKED_CAST")
+                val layerMap = layer as Map<String, Any?>
+                nodeMap(
+                    "pattern" to holder(layerMap["pattern"], registries, "banner_pattern"),
+                    "color" to enumNode(DYE_COLORS, layerMap["color"] as Int),
+                )
+            }
+            "minecraft:pot_decorations" -> potDecorations(value, registries)
+            "minecraft:container" -> container(value, registries)
+            "minecraft:bees" -> bees(value, registries)
+            "minecraft:break_sound" -> sound(value, registries)
+            "minecraft:compostable" -> nodeMap("layers" to resolvableInt(map["layers"]))
+            "minecraft:cooking_fuel" -> nodeMap(
+                "burn_time" to resolvableInt(map["burn_time"]),
+                "speed_multiplier" to resolvableFloat(map["speed_multiplier"]),
+            )
+            "minecraft:brewing_fuel" -> nodeMap(
+                "uses" to resolvableInt(map["uses"]),
+                "speed_multiplier" to resolvableFloat(map["speed_multiplier"]),
+            )
+            "minecraft:mob_visibility" -> nodeMap(
+                "targeting_entity_types" to holderSet(map["targeting_entity_types"], registries, "entity_type"),
+                "visibility" to HashNode.of(map["visibility"]),
+            )
+            "minecraft:sign_text_front", "minecraft:sign_text_back" -> signText(value)
+            "minecraft:villager/variant", "minecraft:wolf/variant", "minecraft:wolf/sound_variant",
+            "minecraft:pig/variant", "minecraft:pig/sound_variant", "minecraft:cow/variant",
+            "minecraft:cow/sound_variant", "minecraft:chicken/variant", "minecraft:chicken/sound_variant",
+            "minecraft:zombie_nautilus/variant", "minecraft:frog/variant", "minecraft:cat/variant",
+            "minecraft:cat/sound_variant", "minecraft:provides_pottery_pattern",
+            -> name(registries, type.path, value as Int)
+            "minecraft:fox/variant", "minecraft:salmon/size", "minecraft:parrot/variant",
+            "minecraft:mooshroom/variant", "minecraft:horse/variant", "minecraft:llama/variant",
+            "minecraft:axolotl/variant", "minecraft:tropical_fish/pattern", "minecraft:rabbit/variant",
+            -> variantNode(type, value as Int)
+            else -> HashNode.of(value)
+        }
+    }
+
+    /** Game-own float range in the total order: negative zero is below zero, not-a-number is above infinity. */
+    private fun range(value: Float, min: Float, max: Float, inclusiveMin: Boolean = true, inclusiveMax: Boolean = true) {
+        require(!value.isNaN()) { "Not-a-number in a range" }
+        val low = if (inclusiveMin) java.lang.Float.compare(value, min) >= 0 else java.lang.Float.compare(value, min) > 0
+        val high = if (inclusiveMax) java.lang.Float.compare(value, max) <= 0 else java.lang.Float.compare(value, max) < 0
+        require(low && high) { "Value $value outside range" }
+    }
+
+    private fun nodeMap(vararg entries: Pair<String, HashNode?>) = HashNode.MapNode(entries.filter { it.second != null }.map { HashNode.StringNode(it.first) to it.second!! })
+
+    private fun str(value: Any?) = HashNode.StringNode(value as String)
+
+    private fun name(registries: Registries, registry: String, id: Int): HashNode =
+        HashNode.StringNode(registryName(registries, registry, id))
+
+    private fun registryName(registries: Registries, registry: String, id: Int): String {
+        val found = registries.registries[ResourceLocation.of(if (':' in registry) registry else "minecraft:$registry")]?.getOrNull(id)
+        return when (found) {
+            is ResourceLocation -> found.toString()
+            is Identified -> found.identifier.toString()
+            null -> id.toString()
+            else -> found.toString()
+        }
+    }
+
+    private fun enumNode(names: List<String>, id: Int) = HashNode.StringNode(names.getOrElse(id) { names.firstOrNull() ?: "" })
+
+    private fun record(value: Any?, vararg fields: Pair<String, Any?>): HashNode {
+        @Suppress("UNCHECKED_CAST")
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        for ((key, default) in fields) {
+            val actual = map[key]
+            if (actual == null) continue
+            if (default != null && ItemDefaultsEquals(actual, default)) continue
+            entries += HashNode.StringNode(key) to HashNode.of(actual)
+        }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun list(value: Any?, transform: (Any?) -> Any?): HashNode {
+        @Suppress("UNCHECKED_CAST")
+        return HashNode.ListNode((value as List<Any?>).map { HashNode.of(transform(it)) })
+    }
+
+    private fun text(value: Any?): HashNode = HashNode.of(TextDataForm.of(value))
+
+    private fun sound(value: Any?, registries: Registries): HashNode {
+        val sound = value as Codecs.IdOr<*>
+        if (sound.id >= 0) return HashNode.StringNode(registryName(registries, "sound_event", sound.id))
+        @Suppress("UNCHECKED_CAST")
+        val inline = sound.value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>(HashNode.StringNode("sound_id") to HashNode.StringNode(inline["sound_name"] as String))
+        val range = inline["fixed_range"] as Float?
+        if (range != null) entries += HashNode.StringNode("range") to HashNode.of(range)
+        return HashNode.MapNode(entries)
+    }
+
+    private fun holderSet(value: Any?, registries: Registries, registry: String): HashNode {
+        val set = value as Codecs.IdSet
+        val tag = set.tag
+        if (tag != null) return HashNode.StringNode("#$tag")
+        val ids = set.ids!!
+        if (ids.size == 1) return HashNode.StringNode(registryName(registries, registry, ids[0]))
+        return HashNode.ListNode(ids.map { HashNode.StringNode(registryName(registries, registry, it)) })
+    }
+
+    private fun holder(value: Any?, registries: Registries, registry: String): HashNode {
+        val holder = value as Codecs.IdOr<*>
+        if (holder.id >= 0) return HashNode.StringNode(registryName(registries, registry, holder.id))
+        @Suppress("UNCHECKED_CAST")
+        val inline = holder.value as Map<String, Any?>
+        return when (registry) {
+            "trim_material" -> nodeMap("palette_id" to HashNode.of(inline["palette_id"]), "description" to text(inline["description"]))
+            "trim_pattern" -> nodeMap(
+                "asset_id" to HashNode.of(inline["asset_id"]),
+                "description" to text(inline["description"]),
+                "decal" to HashNode.of(inline["decal"]),
+            )
+            "instrument" -> nodeMap(
+                "sound_event" to sound(inline["sound_event"], registries),
+                "use_duration" to HashNode.of(inline["use_duration"]),
+                "range" to HashNode.of(inline["range"]),
+                "durability_damage" to HashNode.of(inline["durability_damage"]),
+                "description" to text(inline["description"]),
+            )
+            "jukebox_song", "painting_variant" -> throw IllegalArgumentException("Inline value of a reference-only holder")
+            else -> HashNode.of(inline)
+        }
+    }
+
+    private fun variantNode(type: ResourceLocation, id: Int): HashNode = HashNode.StringNode(when (type.path) {
+        "tropical_fish/pattern" -> mapOf(
+            0 to "kob", 256 to "sunstreak", 512 to "snooper", 768 to "dasher", 1024 to "brinely", 1280 to "spotty",
+            1 to "flopper", 257 to "stripey", 513 to "glitter", 769 to "blockfish", 1025 to "betty", 1281 to "clayfish",
+        )[id] ?: "kob"
+        "rabbit/variant" -> mapOf(0 to "brown", 1 to "white", 2 to "black", 3 to "white_splotched", 4 to "gold", 5 to "salt", 99 to "evil")[id] ?: "brown"
+        else -> variantNames(type).getOrElse(id) { "" }
+    })
+
+    private fun template(value: Any?, registries: Registries): HashNode {
+        val template = value as ItemStackTemplate
+        require(template.count in 1..99) { "Template count ${template.count}" }
+        val entries = mutableListOf<Pair<HashNode, HashNode>>(HashNode.StringNode("id") to HashNode.StringNode(registryName(registries, "item", template.item)))
+        if (template.count != 1) entries += HashNode.StringNode("count") to HashNode.of(template.count)
+        val patch = patch(template.components, registries)
+        if ((patch as HashNode.MapNode).entries.isNotEmpty()) entries += HashNode.StringNode("components") to patch
+        return HashNode.MapNode(entries)
+    }
+
+    fun patch(components: ItemComponents, registries: Registries): HashNode {
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        for ((type, value) in components.added) {
+            entries += HashNode.StringNode(type.toString()) to (of(type, value, registries) ?: continue)
+        }
+        for (type in components.removed) {
+            if (type.toString() in NO_DATA_FORM) continue
+            entries += HashNode.StringNode("!${type}") to HashNode.Empty
+        }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun enchantments(value: Any?, registries: Registries): HashNode {
+        @Suppress("UNCHECKED_CAST")
+        val map = value as Map<Int, Int>
+        return HashNode.MapNode(map.map { (id, level) ->
+            HashNode.StringNode(registryName(registries, "enchantment", id)) to HashNode.of(level)
+        })
+    }
+
+    private fun blockPredicates(value: Any?, registries: Registries): HashNode {
+        @Suppress("UNCHECKED_CAST")
+        val list = value as List<Map<String, Any?>>
+        return if (list.size == 1) blockPredicate(list[0], registries) else HashNode.ListNode(list.map { blockPredicate(it, registries) })
+    }
+
+    private fun blockPredicate(value: Map<String, Any?>, registries: Registries): HashNode {
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        val blocks = value["blocks"] as Codecs.IdSet?
+        if (blocks != null) entries += HashNode.StringNode("blocks") to holderSet(blocks, registries, "block")
+        @Suppress("UNCHECKED_CAST")
+        val state = value["state"] as List<Map<String, Any?>>?
+        if (state != null) {
+            val properties = LinkedHashMap<String, HashNode>()
+            for (property in state) {
+                val name = property["name"] as String
+                require(name !in properties) { "Duplicate block property $name" }
+                properties[name] = if (property["exact"] as Boolean) {
+                    HashNode.of(property["value"])
+                } else {
+                    nodeMap("min" to HashNode.of(property["min"]), "max" to HashNode.of(property["max"]))
+                }
+            }
+            entries += HashNode.StringNode("state") to HashNode.MapNode(properties.map { HashNode.StringNode(it.key) to it.value })
+        }
+        val nbt = value["nbt"]
+        if (nbt != null) entries += HashNode.StringNode("nbt") to HashNode.StringNode(Snbt.write(nbt))
+        @Suppress("UNCHECKED_CAST")
+        val components = value["components"] as List<Map<String, Any?>>?
+        if (components != null) {
+            val mapped = mutableListOf<Pair<HashNode, HashNode>>()
+            for (component in components) {
+                val type = component["type"] as Int
+                val name = registryName(registries, "data_component_type", type)
+                val form = of(ResourceLocation.of(name), component["value"], registries) ?: continue
+                require(mapped.none { (it.first as HashNode.StringNode).value == name }) { "Duplicate component $name" }
+                mapped += HashNode.StringNode(name) to form
+            }
+            entries += HashNode.StringNode("components") to HashNode.MapNode(mapped)
+        }
+        @Suppress("UNCHECKED_CAST")
+        val predicates = value["predicates"] as List<Map<String, Any?>>?
+        if (predicates != null) {
+            val mapped = predicates.map { predicate ->
+                val direct = predicate["direct"] as Boolean
+                val type = predicate["type"] as Int
+                val key = if (direct) registryName(registries, "data_component_predicate_type", type) else registryName(registries, "data_component_type", type)
+                HashNode.StringNode(key) to HashNode.of(predicate["value"])
+            }
+            entries += HashNode.StringNode("predicates") to HashNode.MapNode(mapped)
+        }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun attributeModifiers(value: Any?, registries: Registries): HashNode = list(value) { modifier ->
+        @Suppress("UNCHECKED_CAST")
+        val map = modifier as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        entries += HashNode.StringNode("type") to HashNode.StringNode(registryName(registries, "attribute", map["attribute"] as Int))
+        entries += HashNode.StringNode("id") to HashNode.of(map["id"])
+        entries += HashNode.StringNode("amount") to HashNode.of(map["amount"])
+        entries += HashNode.StringNode("operation") to HashNode.StringNode(enumNode(listOf("add_value", "add_multiplied_base", "add_multiplied_total"), map["operation"] as Int).let { (it as HashNode.StringNode).value })
+        val slot = enumNode(listOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle"), map["slot"] as Int).let { (it as HashNode.StringNode).value }
+        if (slot != "any") entries += HashNode.StringNode("slot") to HashNode.StringNode(slot)
+        val displayType = map["display_type"] as Int
+        val display = when (displayType) {
+            1 -> nodeMap("type" to HashNode.StringNode("hidden"))
+            2 -> nodeMap("type" to HashNode.StringNode("override"), "value" to text(map["display_value"]))
+            else -> nodeMap("type" to HashNode.StringNode("default"))
+        }
+        entries += HashNode.StringNode("display") to display
+        HashNode.MapNode(entries)
+    }
+
+    private fun tooltipDisplay(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        if (!(map["split_lines"] as Boolean)) entries += HashNode.StringNode("split_lines") to HashNode.of(false)
+        if (map["hide_tooltip"] as Boolean) entries += HashNode.StringNode("hide_tooltip") to HashNode.of(true)
+        @Suppress("UNCHECKED_CAST")
+        val hidden = map["hidden_components"] as List<Int>
+        if (hidden.isNotEmpty()) entries += HashNode.StringNode("hidden_components") to HashNode.ListNode(
+            hidden.map { HashNode.StringNode(registryName(registries, "data_component_type", it)) },
+        )
+        return HashNode.MapNode(entries)
+    }
+
+    private fun tool(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        @Suppress("UNCHECKED_CAST")
+        val rules = map["rules"] as List<Map<String, Any?>>
+        entries += HashNode.StringNode("rules") to HashNode.ListNode(rules.map { rule ->
+            val ruleEntries = mutableListOf<Pair<HashNode, HashNode>>()
+            ruleEntries += HashNode.StringNode("blocks") to holderSet(rule["blocks"], registries, "block")
+            (rule["speed"] as Float?)?.let { ruleEntries += HashNode.StringNode("speed") to HashNode.of(it) }
+            (rule["correct_for_drops"] as Boolean?)?.let { ruleEntries += HashNode.StringNode("correct_for_drops") to HashNode.of(it) }
+            HashNode.MapNode(ruleEntries)
+        })
+        val speed = map["default_mining_speed"] as Float
+        if (speed != 1.0f) entries += HashNode.StringNode("default_mining_speed") to HashNode.of(speed)
+        val damage = map["damage_per_block"] as Int
+        if (damage != 1) entries += HashNode.StringNode("damage_per_block") to HashNode.of(damage)
+        if (!(map["can_destroy_blocks_in_creative"] as Boolean)) entries += HashNode.StringNode("can_destroy_blocks_in_creative") to HashNode.of(false)
+        return HashNode.MapNode(entries)
+    }
+
+    private fun equippable(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        @Suppress("UNCHECKED_CAST")
+        val slot = enumNode(listOf("mainhand", "feet", "legs", "chest", "head", "offhand", "body", "saddle"), map["slot"] as Int).let { (it as HashNode.StringNode).value }
+        if (slot != "mainhand") entries += HashNode.StringNode("slot") to HashNode.StringNode(slot)
+        (map["equip_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("equip_sound") to sound(it, registries) }
+        (map["asset_id"] as String?)?.let { entries += HashNode.StringNode("asset_id") to HashNode.of(it) }
+        (map["camera_overlay"] as String?)?.let { entries += HashNode.StringNode("camera_overlay") to HashNode.of(it) }
+        (map["allowed_entities"] as Codecs.IdSet?)?.let { entries += HashNode.StringNode("allowed_entities") to holderSet(it, registries, "entity_type") }
+        if (!(map["dispensable"] as Boolean)) entries += HashNode.StringNode("dispensable") to HashNode.of(false)
+        if (!(map["swappable"] as Boolean)) entries += HashNode.StringNode("swappable") to HashNode.of(false)
+        if (!(map["damage_on_hurt"] as Boolean)) entries += HashNode.StringNode("damage_on_hurt") to HashNode.of(false)
+        if (map["equip_on_interact"] as Boolean) entries += HashNode.StringNode("equip_on_interact") to HashNode.of(true)
+        if (map["can_be_sheared"] as Boolean) entries += HashNode.StringNode("can_be_sheared") to HashNode.of(true)
+        (map["shearing_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("shearing_sound") to sound(it, registries) }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun piercingWeapon(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        if (!(map["deals_knockback"] as Boolean)) entries += HashNode.StringNode("deals_knockback") to HashNode.of(false)
+        if (map["dismounts"] as Boolean) entries += HashNode.StringNode("dismounts") to HashNode.of(true)
+        (map["sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("sound") to sound(it, registries) }
+        (map["hit_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("hit_sound") to sound(it, registries) }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun kineticWeapon(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        val cooldown = map["contact_cooldown_ticks"] as Int
+        if (cooldown != 10) entries += HashNode.StringNode("contact_cooldown_ticks") to HashNode.of(cooldown)
+        val delay = map["delay_ticks"] as Int
+        if (delay != 0) entries += HashNode.StringNode("delay_ticks") to HashNode.of(delay)
+        for (key in listOf("dismount_conditions", "knockback_conditions", "damage_conditions")) {
+            @Suppress("UNCHECKED_CAST")
+            val conditions = map[key] as Map<String, Any?>?
+            if (conditions == null) continue
+            val conditionEntries = mutableListOf<Pair<HashNode, HashNode>>()
+            val ticks = conditions["max_duration_ticks"] as Int
+            if (ticks != 0) conditionEntries += HashNode.StringNode("max_duration_ticks") to HashNode.of(ticks)
+            val speed = conditions["min_speed"] as Float
+            if (speed != 0.0f) conditionEntries += HashNode.StringNode("min_speed") to HashNode.of(speed)
+            val relative = conditions["min_relative_speed"] as Float
+            if (relative != 0.0f) conditionEntries += HashNode.StringNode("min_relative_speed") to HashNode.of(relative)
+            entries += HashNode.StringNode(key) to HashNode.MapNode(conditionEntries)
+        }
+        val forward = map["forward_movement"] as Float
+        if (forward != 0.0f) entries += HashNode.StringNode("forward_movement") to HashNode.of(forward)
+        val multiplier = map["damage_multiplier"] as Float
+        if (multiplier != 1.0f) entries += HashNode.StringNode("damage_multiplier") to HashNode.of(multiplier)
+        (map["sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("sound") to sound(it, registries) }
+        (map["hit_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("hit_sound") to sound(it, registries) }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun blocksAttacks(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        val delay = map["block_delay_seconds"] as Float
+        if (delay != 0.0f) entries += HashNode.StringNode("block_delay_seconds") to HashNode.of(delay)
+        val scale = map["disable_cooldown_scale"] as Float
+        if (scale != 1.0f) entries += HashNode.StringNode("disable_cooldown_scale") to HashNode.of(scale)
+        @Suppress("UNCHECKED_CAST")
+        val reductions = map["damage_reductions"] as List<Map<String, Any?>>
+        if (reductions.isNotEmpty()) entries += HashNode.StringNode("damage_reductions") to HashNode.ListNode(reductions.map { reduction ->
+            val reductionEntries = mutableListOf<Pair<HashNode, HashNode>>()
+            val angle = reduction["horizontal_blocking_angle"] as Float
+            if (angle != 90.0f) reductionEntries += HashNode.StringNode("horizontal_blocking_angle") to HashNode.of(angle)
+            (reduction["type"] as Codecs.IdSet?)?.let { reductionEntries += HashNode.StringNode("type") to holderSet(it, registries, "damage_type") }
+            val base = reduction["base"] as Float
+            if (base != 0.0f) reductionEntries += HashNode.StringNode("base") to HashNode.of(base)
+            val factor = reduction["factor"] as Float
+            if (factor != 1.0f) reductionEntries += HashNode.StringNode("factor") to HashNode.of(factor)
+            HashNode.MapNode(reductionEntries)
+        })
+        val threshold = map["item_damage_threshold"] as Float
+        val itemBase = map["item_damage_base"] as Float
+        val itemFactor = map["item_damage_factor"] as Float
+        if (threshold != 1.0f || itemBase != 0.0f || itemFactor != 1.0f) {
+            entries += HashNode.StringNode("item_damage") to HashNode.MapNode(listOf(
+                HashNode.StringNode("threshold") to HashNode.of(threshold),
+                HashNode.StringNode("base") to HashNode.of(itemBase),
+                HashNode.StringNode("factor") to HashNode.of(itemFactor),
+            ))
+        }
+        (map["bypassed_by"] as Codecs.IdSet?)?.let { entries += HashNode.StringNode("bypassed_by") to holderSet(it, registries, "damage_type") }
+        (map["block_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("block_sound") to sound(it, registries) }
+        (map["disabled_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("disabled_sound") to sound(it, registries) }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun consumable(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        val seconds = map["consume_seconds"] as Float
+        range(seconds, 0.0f, Float.MAX_VALUE)
+        if (seconds != 1.6f) entries += HashNode.StringNode("consume_seconds") to HashNode.of(seconds)
+        val animation = enumNode(listOf("none", "eat", "drink", "block", "bow", "trident", "crossbow", "spyglass", "toot_horn", "brush", "bundle", "spear"), map["animation"] as Int)
+        if ((animation as HashNode.StringNode).value != "eat") entries += HashNode.StringNode("animation") to animation
+        (map["sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("sound") to sound(it, registries) }
+        if (!(map["has_consume_particles"] as Boolean)) entries += HashNode.StringNode("has_consume_particles") to HashNode.of(false)
+        @Suppress("UNCHECKED_CAST")
+        val effects = map["effects"] as List<Map<String, Any?>>
+        if (effects.isNotEmpty()) entries += HashNode.StringNode("on_consume_effects") to consumeEffects(effects, registries)
+        return HashNode.MapNode(entries)
+    }
+
+    private fun deathProtection(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val effects = map["death_effects"] as List<Map<String, Any?>>
+        return if (effects.isEmpty()) HashNode.MapNode(emptyList()) else HashNode.MapNode(listOf(
+            HashNode.StringNode("death_effects") to consumeEffects(effects, registries),
+        ))
+    }
+
+    private fun consumeEffects(value: List<Map<String, Any?>>, registries: Registries): HashNode =
+        HashNode.ListNode(value.map { consumeEffect(it, registries) })
+
+    private fun consumeEffect(value: Map<String, Any?>, registries: Registries): HashNode {
+        val type = value["type"] as Int
+        val name = listOf("apply_effects", "remove_effects", "clear_all_effects", "teleport_randomly", "play_sound")[type]
+        val entries = mutableListOf<Pair<HashNode, HashNode>>(HashNode.StringNode("type") to HashNode.StringNode(name))
+        when (type) {
+            0 -> {
+                @Suppress("UNCHECKED_CAST")
+                val effects = value["effects"] as List<Map<String, Any?>>
+                if (effects.isNotEmpty()) entries += HashNode.StringNode("effects") to HashNode.ListNode(effects.map { potionEffect(it, registries) })
+                val probability = value["probability"] as Float
+                range(probability, 0.0f, 1.0f)
+                if (probability != 1.0f) entries += HashNode.StringNode("probability") to HashNode.of(probability)
+            }
+
+            1 -> entries += HashNode.StringNode("effects") to holderSet(value["effects"], registries, "mob_effect")
+            2 -> {}
+            3 -> {
+                val diameter = value["diameter"] as Float
+                range(diameter, 0.0f, Float.MAX_VALUE, inclusiveMin = false)
+                if (diameter != 16.0f) entries += HashNode.StringNode("diameter") to HashNode.of(diameter)
+                if (!(value["directional_particles"] as Boolean)) entries += HashNode.StringNode("directional_particles") to HashNode.of(false)
+            }
+
+            4 -> entries += HashNode.StringNode("sound") to sound(value["sound"], registries)
+        }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun customModelData(value: Any?): HashNode {
+        @Suppress("UNCHECKED_CAST")
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        for ((key, default) in listOf("floats" to emptyList<Any>(), "flags" to emptyList<Any>(), "strings" to emptyList<Any>(), "colors" to emptyList<Any>())) {
+            val child = map[key]
+            if (child != null && !ItemDefaultsEquals(child, default)) entries += HashNode.StringNode(key) to HashNode.of(child)
+        }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun potionContents(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        (map["potion_id"] as Int?)?.let { entries += HashNode.StringNode("potion") to HashNode.StringNode(registryName(registries, "potion", it)) }
+        (map["custom_color"] as Int?)?.let { entries += HashNode.StringNode("custom_color") to HashNode.of(it) }
+        @Suppress("UNCHECKED_CAST")
+        val effects = map["custom_effects"] as List<Map<String, Any?>>
+        if (effects.isNotEmpty()) entries += HashNode.StringNode("custom_effects") to HashNode.ListNode(effects.map { potionEffect(it, registries) })
+        (map["custom_name"] as String?)?.let { entries += HashNode.StringNode("custom_name") to HashNode.of(it) }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun potionEffect(value: Map<String, Any?>, registries: Registries): HashNode {
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        entries += HashNode.StringNode("id") to HashNode.StringNode(registryName(registries, "mob_effect", value["type_id"] as Int))
+        val amplifier = value["amplifier"] as Int
+        if (amplifier != 0) entries += HashNode.StringNode("amplifier") to HashNode.ByteNode(amplifier.toByte())
+        val duration = value["duration"] as Int
+        if (duration != 0) entries += HashNode.StringNode("duration") to HashNode.of(duration)
+        if (value["ambient"] as Boolean) entries += HashNode.StringNode("ambient") to HashNode.of(true)
+        if (!(value["show_particles"] as Boolean)) entries += HashNode.StringNode("show_particles") to HashNode.of(false)
+        val showIcon = value["show_icon"] as Boolean
+        if (showIcon != (value["show_particles"] as Boolean)) entries += HashNode.StringNode("show_icon") to HashNode.of(showIcon)
+        @Suppress("UNCHECKED_CAST")
+        val hidden = value["hidden_effect"] as Map<String, Any?>?
+        if (hidden != null) {
+            val hiddenEntries = potionEffect(hidden, registries).let { it as HashNode.MapNode }.entries.filter { (it.first as HashNode.StringNode).value != "id" }
+            entries += HashNode.StringNode("hidden_effect") to HashNode.MapNode(hiddenEntries)
+        }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun writtenBook(value: Any?): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        entries += HashNode.StringNode("title") to filterable(map["title"])
+        entries += HashNode.StringNode("author") to HashNode.of(map["author"])
+        val generation = map["generation"] as Int
+        if (generation != 0) entries += HashNode.StringNode("generation") to HashNode.of(generation)
+        @Suppress("UNCHECKED_CAST")
+        val pages = map["pages"] as List<Map<String, Any?>>
+        if (pages.isNotEmpty()) entries += HashNode.StringNode("pages") to HashNode.ListNode(pages.map { filterable(it) })
+        if (map["resolved"] as Boolean) entries += HashNode.StringNode("resolved") to HashNode.of(true)
+        return HashNode.MapNode(entries)
+    }
+
+    private fun filterable(value: Any?): HashNode {
+        val map = value as Map<String, Any?>
+        val raw = map["raw"]
+        val filtered = map["filtered"]
+        if (filtered == null) return HashNode.of(if (raw is String || raw is List<*> || raw is Map<*, *>) raw else raw)
+        return HashNode.MapNode(listOf(
+            HashNode.StringNode("raw") to HashNode.of(raw),
+            HashNode.StringNode("filtered") to HashNode.of(filtered),
+        ))
+    }
+
+    private fun entityData(value: Any?, registries: Registries, typeKey: String): HashNode {
+        @Suppress("UNCHECKED_CAST")
+        val map = value as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val data = LinkedHashMap(map["data"] as Map<String, Any>)
+        data["id"] = registryName(registries, if (typeKey == "entity_type") "entity_type" else "block_entity_type", map[typeKey] as Int)
+        return HashNode.of(data)
+    }
+
+    private fun lodestone(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        if (map["has_global_position"] as Boolean) {
+            val position = map["position"] as Long
+            entries += HashNode.StringNode("target") to HashNode.MapNode(listOf(
+                HashNode.StringNode("dimension") to HashNode.StringNode(map["dimension"] as String),
+                HashNode.StringNode("pos") to HashNode.IntListNode(intArrayOf((position shr 38).toInt(), (position and 0xFFF).toInt(), (position shr 12 and 0x3FFFFFF).toInt())),
+            ))
+        }
+        if (!(map["tracked"] as Boolean)) entries += HashNode.StringNode("tracked") to HashNode.of(false)
+        return HashNode.MapNode(entries)
+    }
+
+    private fun fireworkExplosion(value: Any?): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        val shape = enumNode(listOf("small_ball", "large_ball", "star", "creeper", "burst"), map["shape"] as Int).let { (it as HashNode.StringNode).value }
+        if (shape != "small_ball") entries += HashNode.StringNode("shape") to HashNode.StringNode(shape)
+        @Suppress("UNCHECKED_CAST")
+        val colors = map["colors"] as List<Int>
+        if (colors.isNotEmpty()) entries += HashNode.StringNode("colors") to HashNode.ListNode(colors.map { HashNode.of(it) })
+        @Suppress("UNCHECKED_CAST")
+        val fade = map["fade_colors"] as List<Int>
+        if (fade.isNotEmpty()) entries += HashNode.StringNode("fade_colors") to HashNode.ListNode(fade.map { HashNode.of(it) })
+        if (map["has_trail"] as Boolean) entries += HashNode.StringNode("has_trail") to HashNode.of(true)
+        if (map["has_twinkle"] as Boolean) entries += HashNode.StringNode("has_twinkle") to HashNode.of(true)
+        return HashNode.MapNode(entries)
+    }
+
+    private fun fireworks(value: Any?): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        val duration = map["flight_duration"] as Int
+        if (duration != 0) {
+            require(duration <= 255) { "Fireworks duration $duration above 255" }
+            entries += HashNode.StringNode("flight_duration") to HashNode.ByteNode(duration.toByte())
+        }
+        @Suppress("UNCHECKED_CAST")
+        val explosions = map["explosions"] as List<Any?>
+        if (explosions.isNotEmpty()) entries += HashNode.StringNode("explosions") to HashNode.ListNode(explosions.map { fireworkExplosion(it) })
+        return HashNode.MapNode(entries)
+    }
+
+    private fun profile(value: Any?): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        val complete = map["complete"] as Boolean
+        if (complete) {
+            entries += HashNode.StringNode("id") to uuid(map["uuid"] as UUID)
+            val name = map["name"] as String
+            require(name.length <= 16 && name.all { it.code in 33..126 }) { "Illegal profile name" }
+            entries += HashNode.StringNode("name") to HashNode.StringNode(name)
+        } else {
+            (map["name"] as String?)?.let {
+                require(it.length <= 16 && it.all { it.code in 33..126 }) { "Illegal profile name" }
+                entries += HashNode.StringNode("name") to HashNode.of(it)
+            }
+            (map["uuid"] as UUID?)?.let { entries += HashNode.StringNode("id") to uuid(it) }
+        }
+        @Suppress("UNCHECKED_CAST")
+        val properties = map["properties"] as List<Map<String, Any?>>
+        if (properties.isNotEmpty()) {
+            require(properties.size <= 16) { "Too many profile properties" }
+            entries += HashNode.StringNode("properties") to HashNode.ListNode(properties.map { property ->
+                val propertyEntries = mutableListOf<Pair<HashNode, HashNode>>()
+                propertyEntries += HashNode.StringNode("name") to HashNode.of(property["name"])
+                propertyEntries += HashNode.StringNode("value") to HashNode.of(property["value"])
+                (property["signature"] as String?)?.let { propertyEntries += HashNode.StringNode("signature") to HashNode.of(it) }
+                HashNode.MapNode(propertyEntries)
+            })
+        }
+        (map["body"] as String?)?.let { entries += HashNode.StringNode("texture") to HashNode.of(it) }
+        (map["cape"] as String?)?.let { entries += HashNode.StringNode("cape") to HashNode.of(it) }
+        (map["elytra"] as String?)?.let { entries += HashNode.StringNode("elytra") to HashNode.of(it) }
+        (map["model"] as Boolean?)?.let { entries += HashNode.StringNode("model") to HashNode.StringNode(if (it) "slim" else "wide") }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun uuid(value: UUID): HashNode = HashNode.IntListNode(intArrayOf(
+        (value.mostSignificantBits shr 32).toInt(),
+        value.mostSignificantBits.toInt(),
+        (value.leastSignificantBits shr 32).toInt(),
+        value.leastSignificantBits.toInt(),
+    ))
+
+    private fun potDecorations(value: Any?, registries: Registries): HashNode {
+        val map = value as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        for (key in listOf("back", "left", "right", "front")) {
+            (map[key] as ItemStackTemplate?)?.let { entries += HashNode.StringNode(key) to template(it, registries) }
+        }
+        return HashNode.MapNode(entries)
+    }
+
+    private fun container(value: Any?, registries: Registries): HashNode {
+        @Suppress("UNCHECKED_CAST")
+        val slots = value as List<ItemStackTemplate?>
+        val entries = slots.mapIndexedNotNull { index, template ->
+            if (template == null) null else HashNode.MapNode(listOf(
+                HashNode.StringNode("slot") to HashNode.of(index),
+                HashNode.StringNode("item") to template(template, registries),
+            ))
+        }
+        return HashNode.ListNode(entries)
+    }
+
+    private fun bees(value: Any?, registries: Registries): HashNode = list(value) { bee ->
+        @Suppress("UNCHECKED_CAST")
+        val map = bee as Map<String, Any?>
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        entries += HashNode.StringNode("entity_data") to entityData(mapOf("entity_type" to map["entity_type"], "data" to map["entity_data"]), registries, "entity_type")
+        entries += HashNode.StringNode("ticks_in_hive") to HashNode.of(map["ticks_in_hive"])
+        entries += HashNode.StringNode("min_ticks_in_hive") to HashNode.of(map["min_ticks_in_hive"])
+        HashNode.MapNode(entries)
+    }
+
+    private fun resolvableInt(value: Any?): HashNode = if (value is Int) HashNode.of(value) else HashNode.StringNode(value as String)
+    private fun resolvableFloat(value: Any?): HashNode = if (value is Float) HashNode.of(value) else HashNode.StringNode(value as String)
+
+    private fun signText(value: Any?): HashNode {
+        val map = value as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val messages = map["messages"] as List<Any?>
+        @Suppress("UNCHECKED_CAST")
+        val filtered = map["filtered_messages"] as List<Any?>?
+        val entries = mutableListOf<Pair<HashNode, HashNode>>()
+        entries += HashNode.StringNode("messages") to HashNode.ListNode(messages.map { text(it) })
+        if (filtered != null && filtered != messages) entries += HashNode.StringNode("filtered_messages") to HashNode.ListNode(filtered.map { text(it) })
+        entries += HashNode.StringNode("color") to enumNode(DYE_COLORS, map["color"] as Int)
+        entries += HashNode.StringNode("has_glowing_text") to HashNode.of(map["has_glowing_text"])
+        return HashNode.MapNode(entries)
+    }
+
+    private fun ItemDefaultsEquals(value: Any?, default: Any?): Boolean = org.libreblock.data.container.stack.ItemDefaults.equals(value, default)
+
+    val DYE_COLORS = listOf("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
+
+    private fun variantNames(type: ResourceLocation): List<String> = when (type.path) {
+        "fox/variant" -> listOf("red", "snow")
+        "salmon/size" -> listOf("small", "medium", "large")
+        "parrot/variant" -> listOf("red_blue", "blue", "green", "yellow_blue", "gray")
+        "mooshroom/variant" -> listOf("red", "brown")
+        "horse/variant" -> listOf("white", "creamy", "chestnut", "brown", "black", "gray", "dark_brown")
+        "llama/variant" -> listOf("creamy", "white", "brown", "gray")
+        "axolotl/variant" -> listOf("lucy", "wild", "gold", "cyan", "blue")
+        else -> emptyList()
+    }
+}

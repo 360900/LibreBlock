@@ -1,0 +1,352 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.protocol.buffers.codec
+
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemDefaults
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.writeHashedSlot
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotEquals
+import org.testng.annotations.Test
+
+/** Slot, patch, length-prefixed slot and hashed slot vectors of protocol/item-components. */
+@Test(groups = ["network"])
+class ItemStackSpecTest {
+    private val session: PlaySession by lazy { createSession().also { session -> ItemComponentCodecs.COMPONENT_IDS.forEach { (name, id) -> session.registries.dataComponentType.addItem(ResourceLocation.of(name), id) } } }
+
+    private fun bytes(hex: String): ByteArray {
+        val clean = hex.replace(" ", "")
+        return ByteArray(clean.length / 2) { clean.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
+
+    private fun slot(bytes: String): ByteArray {
+        val input = PlayInByteBuffer(bytes(bytes), session)
+        val stack = SlotCodec.read(input)
+        val out = PlayOutByteBuffer(session)
+        SlotCodec.write(out, stack)
+        return out.toArray()
+    }
+
+    private fun creative(bytes: String): ByteArray {
+        val input = PlayInByteBuffer(bytes(bytes), session)
+        val stack = CreativeSlotCodec.read(input)
+        val out = PlayOutByteBuffer(session)
+        SlotCodec.write(out, stack)
+        return out.toArray()
+    }
+
+    private fun hashed(stack: ItemStack?): ByteArray {
+        val out = PlayOutByteBuffer(session)
+        out.writeHashedSlot(stack)
+        return out.toArray()
+    }
+
+    private fun item(name: String) = session.registries.item[ResourceLocation.of(name)]!!
+    private fun itemId(name: String) = session.registries.item.getId(item(name))
+    private fun type(name: String) = session.registries.dataComponentType.getId(ResourceLocation.of(name))
+
+    private fun varInt(value: Int): ByteArray {
+        val out = PlayOutByteBuffer(session)
+        out.writeVarInt(value)
+        return out.toArray()
+    }
+
+    private fun stack(name: String, count: Int = 1, components: ItemComponents = ItemComponents.EMPTY) = ItemStack(item(name), count, components = components)
+
+    @Test
+    fun `empty slot`() {
+        assertEquals(slot("00"), bytes("00"))
+        assertEquals(slot("FF FF FF FF 0F"), bytes("00"))
+    }
+
+    @Test
+    fun `stone slots`() {
+        assertEquals(slot("01 01 00 00"), bytes("01 01 00 00"))
+        assertEquals(slot("AC 02 01 00 00"), bytes("AC 02 01 00 00"))
+    }
+
+    @Test
+    fun `added and removed components`() {
+        val input = "01 01 02 01 03 05 15 01 01"
+        assertEquals(slot(input), bytes(input))
+        assertEquals(slot("01 01 01 02 13 03 01 13"), bytes("01 01 00 02 13 01"))
+        assertEquals(slot("01 01 FF FF FF FF 0F 01 01"), bytes("01 01 00 01 01"))
+    }
+
+    @Test(expectedExceptions = [IllegalStateException::class])
+    fun `negative patch size`() {
+        slot("01 01 FF FF FF FF 0F 00")
+    }
+
+
+    @Test
+    fun `default normalization`() {
+        assertEquals(slot("01 01 00 01 03"), bytes("01 01 00 00"))
+        assertEquals(slot("01 01 01 00 01 40"), bytes("01 01 00 00"))
+        assertEquals(slot("01 01 02 01 01 40 03 05 01"), bytes("01 01 01 01 03 05 01"))
+    }
+
+    @Test
+    fun `tooltip display deduplicates hidden components`() {
+        assertEquals(slot("01 01 01 00 12 01 00 03 03 01 03"), bytes("01 01 01 00 12 01 00 02 03 01"))
+    }
+
+    @Test
+    fun `potion amplifier is clamped`() {
+        assertEquals(slot("01 01 01 00 36 00 00 01 00 AC 02 00 00 01 01 00 00"), bytes("01 01 01 00 36 00 00 01 00 FF 01 00 00 01 01 00 00"))
+    }
+
+    @Test(expectedExceptions = [IllegalArgumentException::class])
+    fun `written book generation out of range`() {
+        slot("01 01 01 00 3A 00 00 00 04 00 00")
+    }
+
+    @Test(expectedExceptions = [IllegalArgumentException::class])
+    fun `enchantable zero`() {
+        slot("01 01 01 00 1F 00")
+    }
+
+    @Test(expectedExceptions = [IllegalArgumentException::class])
+    fun `enchantment level above 255`() {
+        slot("01 01 01 00 0D 01 00 80 02")
+    }
+
+    @Test(expectedExceptions = [IllegalArgumentException::class])
+    fun `negative holder set`() {
+        slot("01 01 01 00 1B FF FF FF FF 0F")
+    }
+
+    @Test
+    fun `entity data removes its id`() {
+        assertEquals(slot("01 01 01 00 3D 00 0A 08 00 02 69 64 00 01 78 00"), bytes("01 01 01 00 3D 00 0A 00"))
+    }
+
+    @Test
+    fun `intangible projectile becomes empty`() {
+        assertEquals(slot("01 01 01 00 16 0A 03 00 01 61 00 00 00 01 00"), bytes("01 01 01 00 16 0A 00"))
+    }
+
+    @Test(expectedExceptions = [IllegalArgumentException::class])
+    fun `custom data end tag`() {
+        slot("01 01 01 00 00 00")
+    }
+
+    @Test
+    fun `profile properties regrouped`() {
+        val input = "01 01 01 00 49 00 00 00 03 01 61 01 31 00 01 62 01 32 00 01 61 01 33 00 00 00 00 00"
+        assertEquals(slot(input), bytes("01 01 01 00 49 00 00 00 03 01 61 01 31 00 01 61 01 33 00 01 62 01 32 00 00 00 00 00"))
+        assertEquals(slot("01 01 01 00 49 00 00 00 FF FF FF FF 0F 00 00 00 00"), bytes("01 01 01 00 49 00 00 00 00 00 00 00 00"))
+    }
+
+    @Test
+    fun `use remainder template`() {
+        assertEquals(slot("01 01 01 00 19 01 02 00 00"), bytes("01 01 01 00 19 01 02 00 00"))
+        assertEquals(slot("01 01 01 00 19 01 01 01 02 03 05 01 03"), bytes("01 01 01 00 19 01 01 00 02 03 01"))
+    }
+
+    @Test
+    fun `pot decorations template`() {
+        val input = "01 01 01 00 4D 01 01 02 00 00 00 00 00"
+        assertEquals(slot(input), bytes(input))
+    }
+
+    @Test
+    fun `container template`() {
+        val input = "01 01 01 00 4E 02 01 01 01 00 00 00"
+        assertEquals(slot(input), bytes(input))
+    }
+
+    @Test
+    fun `charged projectiles and bundle templates`() {
+        assertEquals(slot("01 01 01 00 34 01 01 01 00 00"), bytes("01 01 01 00 34 01 01 01 00 00"))
+        assertEquals(slot("01 01 01 00 35 01 01 01 00 00"), bytes("01 01 01 00 35 01 01 01 00 00"))
+    }
+
+    @Test
+    fun `length prefixed slot`() {
+        assertEquals(creative("01 01 02 01 03 01 05 15 01 01 01"), bytes("01 01 02 01 03 05 15 01 01"))
+        assertEquals(creative("01 01 01 00 2A 01 05"), bytes("01 01 01 00 2A 05"))
+        assertEquals(creative("01 01 01 00 14 00"), bytes("01 01 01 00 14"))
+    }
+
+    @Test
+    fun `hashed slots`() {
+        val damage = ItemComponents(mapOf(ResourceLocation.of("minecraft:damage") to 5), setOf(ResourceLocation.of("minecraft:max_stack_size")))
+        assertEquals(hashed(stack("minecraft:stone", components = damage)), bytes("01 01 01 01 03 26 72 E6 EF 01 01"))
+
+        val explosion = ItemComponents(mapOf(ResourceLocation.of("minecraft:firework_explosion") to linkedMapOf(
+            "shape" to 2, "colors" to emptyList<Int>(), "fade_colors" to emptyList<Int>(), "has_trail" to false, "has_twinkle" to false,
+        )))
+        assertEquals(hashed(stack("minecraft:stone", components = explosion)), bytes("01 01 01 01 47 44 63 8D 42 00"))
+
+        val model = ItemComponents(mapOf(ResourceLocation.of("minecraft:custom_model_data") to linkedMapOf(
+            "floats" to listOf(Float.fromBits(0x7FC00000)), "flags" to emptyList<Boolean>(), "strings" to emptyList<String>(), "colors" to emptyList<Int>(),
+        )))
+        assertEquals(hashed(stack("minecraft:stone", components = model)), bytes("01 01 01 01 11 60 AD 41 56 00"))
+        assertEquals(hashed(null), bytes("00"))
+    }
+
+    @Test
+    fun `apple defaults`() {
+        val apple = item("minecraft:apple")
+        ItemDefaults.register(apple.identifier, mapOf(
+            ResourceLocation.of("minecraft:food") to linkedMapOf("nutrition" to 4, "saturation" to 2.4f, "can_always_eat" to false),
+        ) + ItemDefaults.common(session.registries))
+        val id = itemId("minecraft:apple")
+        assertEquals(
+            slot("01" + hex(varInt(id)) + "01 01 17 04 40 19 99 9A 00 01"),
+            bytes("01" + hex(varInt(id)) + "00 01 01"),
+        )
+        assertEquals(
+            slot("01" + hex(varInt(id)) + "01 01 17 04 40 19 99 9A 00 17"),
+            bytes("01" + hex(varInt(id)) + "00 01 17"),
+        )
+    }
+
+    @Test
+    fun `iron sword defaults`() {
+        val sword = item("minecraft:iron_sword")
+        ItemDefaults.register(sword.identifier, mapOf(
+            ResourceLocation.of("minecraft:weapon") to linkedMapOf("item_damage_per_attack" to 1, "disable_blocking_for_seconds" to 0.0f),
+        ) + ItemDefaults.common(session.registries))
+        val id = hex(varInt(itemId("minecraft:iron_sword")))
+        assertEquals(slot("01 $id 01 00 1D 01 00 00 00 00"), bytes("01 $id 00 00"))
+        assertEquals(slot("01 $id 01 00 1D 01 80 00 00 00"), bytes("01 $id 01 00 1D 01 80 00 00 00"))
+    }
+
+    @Test
+    fun `nether star defaults`() {
+        val star = item("minecraft:nether_star")
+        ItemDefaults.register(star.identifier, mapOf(
+            ResourceLocation.of("minecraft:damage_resistant") to mapOf("types" to Codecs.IdSet("minecraft:is_explosion", null)),
+        ) + ItemDefaults.common(session.registries))
+        val id = hex(varInt(itemId("minecraft:nether_star")))
+        assertEquals(
+            slot("01 $id 01 00 1B 00 16 6D 69 6E 65 63 72 61 66 74 3A 69 73 5F 65 78 70 6C 6F 73 69 6F 6E"),
+            bytes("01 $id 00 00"),
+        )
+        assertEquals(slot("01 $id 01 00 1B 05 00 01 02 03"), bytes("01 $id 01 00 1B 05 00 01 02 03"))
+    }
+
+    @Test
+    fun `totem defaults ignore hidden effects`() {
+        val totem = item("minecraft:totem_of_undying")
+        ItemDefaults.register(totem.identifier, mapOf(
+            ResourceLocation.of("minecraft:death_protection") to mapOf("death_effects" to listOf(
+                mapOf("type" to 2),
+                mapOf(
+                    "type" to 0,
+                    "effects" to listOf(
+                        effect(0, 1, 900), effect(1, 1, 100), effect(2, 0, 800),
+                    ),
+                    "probability" to 1.0f,
+                ),
+            )),
+        ) + ItemDefaults.common(session.registries))
+        val id = hex(varInt(itemId("minecraft:totem_of_undying")))
+        assertEquals(
+            slot("01 $id 01 00 24 02 02 00 03 00 01 84 07 00 01 01 01 00 01 00 01 01 00 01 01 64 00 01 01 00 02 00 A0 06 00 01 01 00 3F 80 00 00"),
+            bytes("01 $id 00 00"),
+        )
+    }
+
+
+    @Test
+    fun `block predicate exact components`() {
+        val input = "01 01 01 00 0F 01 00 00 00 02 14 14 00"
+        assertEquals(slot(input), bytes(input))
+    }
+
+    @Test
+    fun `custom data snbt on the wire`() {
+        assertEquals(slot("01 01 01 00 00 08 00 06 7B 61 3A 31 62 7D"), bytes("01 01 01 00 00 0A 01 00 01 61 01 00"))
+    }
+
+    @Test(expectedExceptions = [IllegalArgumentException::class])
+    fun `bucket entity data rejects a string tag`() {
+        slot("01 01 01 00 3E 08 00 06 7B 61 3A 31 62 7D")
+    }
+
+    @Test
+    fun `custom data one empty key compound`() {
+        assertEquals(
+            slot("01 01 01 00 00 0A 09 00 01 61 0A 00 00 00 01 03 00 00 00 00 00 05 00 00"),
+            bytes("01 01 01 00 00 0A 09 00 01 61 03 00 00 00 01 00 00 00 05 00"),
+        )
+    }
+
+
+    @Test
+    fun `hash range checks`() {
+        fun fail(name: String, value: Any?) {
+            val stack = stack("minecraft:stone", components = ItemComponents(mapOf(ResourceLocation.of(name) to value)))
+            assertFails { hashed(stack) }
+        }
+        fail("minecraft:can_place_on", emptyList<Any>())
+        fail("minecraft:weapon", linkedMapOf("item_damage_per_attack" to 1, "disable_blocking_for_seconds" to -0.0f))
+        fail("minecraft:use_effects", linkedMapOf("can_sprint" to false, "interact_vibrations" to true, "speed_multiplier" to -0.0f))
+        fail("minecraft:minimum_attack_charge", -0.0f)
+        fail("minecraft:fireworks", linkedMapOf("flight_duration" to 256, "explosions" to emptyList<Any>()))
+        fail("minecraft:consumable", linkedMapOf(
+            "consume_seconds" to 1.6f, "animation" to 1, "sound" to null, "has_consume_particles" to true,
+            "effects" to listOf(linkedMapOf("type" to 0, "effects" to emptyList<Any>(), "probability" to -0.0f)),
+        ))
+    }
+
+    @Test
+    fun `fireworks duration low byte`() {
+        fun hash(duration: Int) = hashed(stack("minecraft:stone", components = ItemComponents(mapOf(
+            ResourceLocation.of("minecraft:fireworks") to linkedMapOf("flight_duration" to duration, "explosions" to emptyList<Any>()),
+        ))))
+        assertEquals(hash(-1), hash(255))
+        assertNotEquals(hash(-256), hash(0))
+    }
+
+    @Test
+    fun `weapon zero is the empty map`() {
+        val stack = stack("minecraft:stone", components = ItemComponents(mapOf(
+            ResourceLocation.of("minecraft:weapon") to linkedMapOf("item_damage_per_attack" to 1, "disable_blocking_for_seconds" to 0.0f),
+        )))
+        assertEquals(hex(hashed(stack).copyOfRange(5, 5)), hex(hashed(stack("minecraft:stone")).copyOfRange(5, 5)))
+    }
+
+
+    private fun effect(type: Int, amplifier: Int, duration: Int) = linkedMapOf(
+        "type_id" to type,
+        "details" to linkedMapOf(
+            "amplifier" to amplifier,
+            "duration" to duration,
+            "ambient" to false,
+            "show_particles" to true,
+            "show_icon" to true,
+            "hidden_effect" to null,
+        ),
+    )
+
+    private fun assertFails(block: () -> Unit) {
+        try {
+            block()
+            throw AssertionError("Expected hash failure")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    private fun hex(value: ByteArray) = value.joinToString(" ") { "%02X".format(it) }
+}

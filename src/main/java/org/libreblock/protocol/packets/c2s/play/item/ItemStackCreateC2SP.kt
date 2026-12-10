@@ -14,6 +14,7 @@ package org.libreblock.protocol.packets.c2s.play.item
 
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.protocol.buffers.codec.CreativeSlotCodec
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -26,7 +27,7 @@ class ItemStackCreateC2SP(
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeShort(slot)
-        buffer.writeItemStack(item)
+        CreativeSlotCodec.write(buffer, item)
     }
 
     override fun log(reducedLog: Boolean) {

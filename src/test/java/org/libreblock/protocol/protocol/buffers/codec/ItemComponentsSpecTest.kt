@@ -1,0 +1,360 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.protocol.buffers.codec
+
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+import org.libreblock.protocol.protocol.buffers.InByteBuffer
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.util.nbt.Snbt
+
+/** Wire vectors, hash vectors and SNBT vectors of protocol/item-components. */
+class ItemComponentsSpecTest {
+
+    private fun bytes(hex: String): ByteArray {
+        val clean = hex.replace(" ", "")
+        return ByteArray(clean.length / 2) { clean.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
+
+    private fun roundTrip(id: String, hex: String) {
+        val codec = ItemComponentCodecs[id]
+        val out = OutByteBuffer()
+        codec.write(out, codec.read(InByteBuffer(bytes(hex))))
+        assertArrayEquals(bytes(hex), out.toArray(), id)
+    }
+
+    @Test
+    fun `plain and styled text`() {
+        roundTrip("minecraft:custom_name", "08 00 02 48 69")
+        roundTrip("minecraft:item_name", "0A 08 00 04 74 65 78 74 00 02 48 69 01 00 04 62 6F 6C 64 01 00")
+    }
+
+    @Test
+    fun `new animation components`() = roundTrip("minecraft:attack_animation", "02 07")
+
+    @Test
+    fun `interact animation none`() = roundTrip("minecraft:interact_animation", "00 06")
+
+    @Test
+    fun `additional trade cost`() = roundTrip("minecraft:additional_trade_cost", "05")
+
+    @Test
+    fun `block transformer`() = roundTrip("minecraft:block_transformer", "00")
+
+    @Test
+    fun `villager food`() = roundTrip("minecraft:villager_food", "03")
+
+    @Test
+    fun `dispense behavior reference`() =
+        roundTrip("minecraft:dispense_behavior", "08 00 15 6D 69 6E 65 63 72 61 66 74 3A 61 72 6D 6F 72 5F 73 74 61 6E 64")
+
+    @Test
+    fun `compostable layers`() = roundTrip("minecraft:compostable", "01 00 00 00 03")
+
+    @Test
+    fun `cooking fuel`() = roundTrip("minecraft:cooking_fuel", "01 00 00 00 64 01 40 20 00 00")
+
+    @Test
+    fun `brewing fuel`() = roundTrip("minecraft:brewing_fuel", "01 00 00 00 05 01 3F C0 00 00")
+
+    @Test
+    fun `mob visibility`() = roundTrip("minecraft:mob_visibility", "02 00 40 A0 00 00")
+
+    @Test
+    fun `provides pottery pattern`() = roundTrip("minecraft:provides_pottery_pattern", "00")
+
+    @Test
+    fun `sign text front`() = roundTrip("minecraft:sign_text_front", "08 00 00 08 00 00 08 00 00 08 00 00 00 00 00")
+
+    @Test
+    fun `sign text back`() = roundTrip("minecraft:sign_text_back", "08 00 02 48 69 08 00 00 08 00 00 08 00 00 00 00 00")
+
+    @Test
+    fun `waxed has no bytes`() = roundTrip("minecraft:waxed", "")
+
+    @Test
+    fun `cushion color red`() = roundTrip("minecraft:cushion/color", "0E")
+
+    @Test
+    fun `equippable mainhand not dispensable`() =
+        roundTrip("minecraft:equippable", "00 00 00 00 00 00 01 01 00 00 00")
+
+    @Test
+    fun `consumable plain`() = roundTrip("minecraft:consumable", "40 00 00 00 00 00 00 00")
+
+    @Test
+    fun `instrument inline`() =
+        roundTrip("minecraft:instrument", "00 01 40 00 00 00 40 80 00 00 03 08 00 01 78")
+
+    @Test
+    fun `trim ids`() = roundTrip("minecraft:trim", "01 01")
+
+    @Test
+    fun `written book`() =
+        roundTrip("minecraft:written_book_content", "01 54 00 01 41 01 01 08 00 01 70 00 01")
+
+    @Test
+    fun `painting variant inline`() = roundTrip("minecraft:painting/variant", "00 01 01 03 61 3A 62 00 00")
+
+    @Test
+    fun `custom model data float list`() = roundTrip("minecraft:custom_model_data", "01 7F C0 00 00 00 00 00")
+
+    @Test
+    fun `block predicate present but empty fields`() {
+        roundTrip("minecraft:can_break", "01 01 01 00 00 00 00")
+        roundTrip("minecraft:can_break", "01 00 01 00 00 00 00")
+        roundTrip("minecraft:can_break", "01 00 00 01 0A 00 00 00")
+    }
+
+    @Test
+    fun `block predicate two presence entries`() =
+        roundTrip("minecraft:can_break", "01 00 00 00 00 02 00 03 0A 00 00 03 0A 00")
+
+    @Test
+    fun `custom data empty int list`() {
+        val codec = ItemComponentCodecs["minecraft:custom_data"]
+        val out = OutByteBuffer()
+        codec.write(out, codec.read(InByteBuffer(bytes("0A 09 00 01 61 03 00 00 00 00 00"))))
+        assertArrayEquals(bytes("0A 09 00 01 61 00 00 00 00 00 00"), out.toArray())
+    }
+
+    @Test
+    fun `custom data mixed list`() =
+        roundTrip("minecraft:custom_data", "0A 09 00 01 61 0A 00 00 00 02 03 00 00 00 00 00 01 00 08 00 00 00 01 78 00 00")
+
+    @Test
+    fun `custom data snbt string`() =
+        roundTrip("minecraft:custom_data", "0A 01 00 01 61 01 00")
+
+    @Test
+    fun `potion amplifier clamped`() {
+        val codec = ItemComponentCodecs["minecraft:potion_contents"]
+        val out = OutByteBuffer()
+        codec.write(out, codec.read(InByteBuffer(bytes("00 00 01 00 AC 02 00 00 01 01 00 00"))))
+        assertArrayEquals(bytes("00 00 01 00 FF 01 00 00 01 01 00 00"), out.toArray())
+    }
+
+    @Test
+    fun `hash primitive vectors`() {
+        assertEquals(0xE3069283.toInt(), ItemComponentHash.crc32c("123456789".toByteArray()))
+        assertEquals(0x527D5351, ItemComponentHash.crc32c(byteArrayOf(0)))
+        assertEquals(0xDB68F628.toInt(), ItemComponentHash.hashNode(HashNode.FloatNode(Float.fromBits(0x7FC00000))))
+        assertEquals(0xF93A9A94.toInt(), ItemComponentHash.hashNode(HashNode.FloatNode(Float.fromBits(0x7F800001))))
+        assertEquals(0xEC3C13F2.toInt(), ItemComponentHash.hashNode(HashNode.DoubleNode(Double.fromBits(0x7FF8000000000000))))
+    }
+
+    @Test
+    fun `hash map and list vectors`() {
+        assertEquals(0xA016D052.toInt(), ItemComponentHash.hashNode(HashNode.Empty))
+        assertEquals(0xC574B4C8.toInt(), ItemComponentHash.hashNode(HashNode.MapNode(emptyList())))
+        assertEquals(0xC336CEC2.toInt(), ItemComponentHash.hashNode(HashNode.BooleanNode(true)))
+        assertEquals(0x2672E6EF, ItemComponentHash.hashNode(HashNode.IntNode(5)))
+        assertEquals(0x8A1A0212.toInt(), ItemComponentHash.hashNode(HashNode.ListNode(emptyList())))
+        assertEquals(0xB148CE8D.toInt(), ItemComponentHash.hashNode(HashNode.StringNode("star")))
+        assertEquals(0x74EFBAFA.toInt(), ItemComponentHash.hashNode(HashNode.StringNode("shape")))
+    }
+
+
+    @Test
+    fun `hash node bytes`() {
+        fun check(node: HashNode, hex: String) = assertEquals(ItemComponentHash.crc32c(bytes(hex)), ItemComponentHash.hashNode(node), hex)
+        check(HashNode.ShortNode(1), "07 01 00")
+        check(HashNode.LongNode(1), "09 01 00 00 00 00 00 00 00")
+        check(HashNode.FloatNode(1.0f), "0A 00 00 80 3F")
+        check(HashNode.DoubleNode(1.0), "0B 00 00 00 00 00 00 F0 3F")
+        check(HashNode.ByteListNode(byteArrayOf(1)), "0E 01 0F")
+        check(HashNode.IntListNode(intArrayOf(1)), "10 01 00 00 00 11")
+        check(HashNode.LongListNode(longArrayOf(1)), "12 01 00 00 00 00 00 00 00 13")
+        check(HashNode.ListNode(listOf(HashNode.BooleanNode(true))), "04 C2 CE 36 C3 05")
+        check(HashNode.StringNode("\uD83D\uDE00"), "0C 02 00 00 00 3D D8 00 DE")
+        check(
+            HashNode.MapNode(listOf(HashNode.StringNode("shape") to HashNode.MapNode(emptyList()), HashNode.StringNode("shape") to HashNode.BooleanNode(true))),
+            "02 FA BA EF 74 C2 CE 36 C3 FA BA EF 74 C8 B4 74 C5 03",
+        )
+    }
+
+    @Test
+    fun `hash firework explosion`() {
+        val node = HashNode.MapNode(listOf(HashNode.StringNode("shape") to HashNode.StringNode("star")))
+        assertEquals(0x44638D42, ItemComponentHash.hashNode(node))
+    }
+
+    @Test
+    fun `hash custom model data`() {
+        val node = HashNode.MapNode(listOf(
+            HashNode.StringNode("floats") to HashNode.ListNode(listOf(HashNode.FloatNode(Float.fromBits(0x7FC00000)))),
+        ))
+        assertEquals(0x60AD4156, ItemComponentHash.hashNode(node))
+    }
+
+    @Test
+    fun `hash canonical map ordering`() {
+        val a = HashNode.MapNode(listOf(HashNode.StringNode("shape") to HashNode.Empty, HashNode.StringNode("star") to HashNode.Empty))
+        val b = HashNode.MapNode(listOf(HashNode.StringNode("star") to HashNode.Empty, HashNode.StringNode("shape") to HashNode.Empty))
+        assertEquals(ItemComponentHash.hashNode(a), ItemComponentHash.hashNode(b))
+    }
+
+
+    @Test
+    fun `custom data one empty key compound is unwrapped`() {
+        val codec = ItemComponentCodecs["minecraft:custom_data"]
+        val out = OutByteBuffer()
+        codec.write(out, codec.read(InByteBuffer(bytes("0A 09 00 01 61 0A 00 00 00 01 03 00 00 00 00 00 05 00 00"))))
+        assertArrayEquals(bytes("0A 09 00 01 61 03 00 00 00 01 00 00 00 05 00"), out.toArray())
+    }
+
+    @Test
+    fun `custom data snbt string tag`() {
+        val codec = ItemComponentCodecs["minecraft:custom_data"]
+        val out = OutByteBuffer()
+        codec.write(out, codec.read(InByteBuffer(bytes("08 00 06 7B 61 3A 31 62 7D"))))
+        assertArrayEquals(bytes("0A 01 00 01 61 01 00"), out.toArray())
+    }
+
+    @Test
+    fun `entity data rejects snbt strings`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ItemComponentCodecs["minecraft:bucket_entity_data"].read(InByteBuffer(bytes("08 00 06 7B 61 3A 31 62 7D")))
+        }
+    }
+
+    @Test
+    fun `repeated partial predicate type is rejected`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ItemComponentCodecs["minecraft:can_break"].read(InByteBuffer(bytes("01 00 00 00 00 02 01 00 0A 00 01 00 0A 00")))
+        }
+    }
+
+    @Test
+    fun `text content selectors`() {
+        val codec = ItemComponentCodecs["minecraft:custom_name"]
+        fun check(read: String, written: String) {
+            val out = OutByteBuffer()
+            codec.write(out, codec.read(InByteBuffer(bytes(read))))
+            assertArrayEquals(bytes(written), out.toArray())
+        }
+        check(
+            "0A 08 00 03 6E 62 74 00 01 78 08 00 06 65 6E 74 69 74 79 00 02 40 65 08 00 05 62 6C 6F 63 6B 00 05 30 20 30 20 30 00",
+            "0A 08 00 03 6E 62 74 00 01 78 08 00 06 65 6E 74 69 74 79 00 02 40 65 00",
+        )
+        check(
+            "0A 08 00 06 73 70 72 69 74 65 00 03 61 3A 62 08 00 06 70 6C 61 79 65 72 00 01 78 00",
+            "0A 08 00 06 73 70 72 69 74 65 00 03 61 3A 62 00",
+        )
+        check(
+            "0A 08 00 04 74 65 78 74 00 01 78 08 00 09 74 72 61 6E 73 6C 61 74 65 00 01 79 00",
+            "08 00 01 78",
+        )
+        check(
+            "0A 08 00 04 74 79 70 65 00 0C 74 72 61 6E 73 6C 61 74 61 62 6C 65 08 00 04 74 65 78 74 00 01 78 08 00 09 74 72 61 6E 73 6C 61 74 65 00 01 79 00",
+            "0A 08 00 09 74 72 61 6E 73 6C 61 74 65 00 01 79 00",
+        )
+    }
+
+
+    @Test
+    fun `text color forms`() {
+        fun check(read: String, written: String) {
+            val out = OutByteBuffer()
+            ItemComponentCodecs["minecraft:custom_name"].let { codec -> codec.write(out, codec.read(InByteBuffer(bytes(read)))) }
+            assertArrayEquals(bytes(written), out.toArray())
+        }
+        check(
+            "0A 08 00 04 74 65 78 74 00 02 48 69 08 00 05 63 6F 6C 6F 72 00 08 23 2B 46 46 30 30 30 30 00",
+            "0A 08 00 04 74 65 78 74 00 02 48 69 08 00 05 63 6F 6C 6F 72 00 07 23 46 46 30 30 30 30 00",
+        )
+        check(
+            "0A 08 00 04 74 65 78 74 00 02 48 69 08 00 05 63 6F 6C 6F 72 00 03 23 2D 30 00",
+            "0A 08 00 04 74 65 78 74 00 02 48 69 08 00 05 63 6F 6C 6F 72 00 07 23 30 30 30 30 30 30 00",
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            ItemComponentCodecs["minecraft:custom_name"].read(InByteBuffer(bytes("0A 08 00 04 74 65 78 74 00 02 48 69 08 00 05 63 6F 6C 6F 72 00 03 23 2D 31 00")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ItemComponentCodecs["minecraft:custom_name"].read(InByteBuffer(bytes("0A 08 00 04 74 65 78 74 00 02 48 69 08 00 05 63 6F 6C 6F 72 00 01 23 00")))
+        }
+    }
+
+    @Test
+    fun `text open_file is rejected`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ItemComponentCodecs["minecraft:custom_name"].read(InByteBuffer(bytes(
+                "0A 08 00 04 74 65 78 74 00 01 78 0A 00 0B 63 6C 69 63 6B 5F 65 76 65 6E 74 08 00 06 61 63 74 69 6F 6E 00 09 6F 70 65 6E 5F 66 69 6C 65 08 00 04 70 61 74 68 00 01 70 00 00",
+            )))
+        }
+    }
+
+    @Test
+    fun `text lenient fallback`() {
+        val codec = ItemComponentCodecs["minecraft:custom_name"]
+        val out = OutByteBuffer()
+        codec.write(out, codec.read(InByteBuffer(bytes(
+            "0A 08 00 09 74 72 61 6E 73 6C 61 74 65 00 01 6B 03 00 08 66 61 6C 6C 62 61 63 6B 00 00 00 05 00",
+        ))))
+        assertArrayEquals(bytes("0A 08 00 09 74 72 61 6E 73 6C 61 74 65 00 01 6B 00"), out.toArray())
+    }
+
+    @Test
+    fun `text shadow color needs four floats`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ItemComponentCodecs["minecraft:custom_name"].read(InByteBuffer(bytes(
+                "0A 08 00 04 74 65 78 74 00 02 48 69 09 00 0C 73 68 61 64 6F 77 5F 63 6F 6C 6F 72 05 00 00 00 03 3E 80 00 00 3F 80 00 00 00 00 00 00 00",
+            )))
+        }
+    }
+
+    @Test
+    fun `snbt text vectors`() {
+        assertEquals("{a:\"x\",b:1b}", Snbt.write(linkedMapOf("b" to 1.toByte(), "a" to "x")))
+        assertEquals("{\"true\":1}", Snbt.write(mapOf("true" to 1)))
+        assertEquals("{\"1a\":1,a-b:2}", Snbt.write(linkedMapOf("1a" to 1, "a-b" to 2)))
+        assertEquals("{\"\":5}", Snbt.write(mapOf("" to 5)))
+        assertEquals("'say \"hi\"'", Snbt.write("say \"hi\""))
+        assertEquals("\"it's \\\"x\\\"\"", Snbt.write("it's \"x\""))
+        assertEquals("\"a\\tb\"", Snbt.write("a\tb"))
+        assertEquals("\"\\x01\"", Snbt.write("\u0001"))
+        assertEquals("\"a\\\\b\"", Snbt.write("a\\b"))
+        assertEquals("3s", Snbt.write(3.toShort()))
+        assertEquals("5L", Snbt.write(5L))
+        assertEquals("1.5f", Snbt.write(1.5f))
+        assertEquals("1.0E7d", Snbt.write(1.0E7))
+        assertEquals("0.001f", Snbt.write(0.001f))
+        assertEquals("1.0E-4f", Snbt.write(0.0001f))
+        assertEquals("[B;1B,-1B]", Snbt.write(byteArrayOf(1, -1)))
+        assertEquals("[I;1,2]", Snbt.write(intArrayOf(1, 2)))
+        assertEquals("[L;3L]", Snbt.write(longArrayOf(3)))
+        assertEquals("[I;]", Snbt.write(intArrayOf()))
+        assertEquals("[1,\"a\"]", Snbt.write(listOf(1, "a")))
+        assertEquals("[]", Snbt.write(emptyList<Any>()))
+        assertEquals("{}", Snbt.write(emptyMap<String, Any>()))
+    }
+
+    @Test
+    fun `snbt parse`() {
+        assertEquals(mapOf("a" to 1.toByte()), Snbt.read("{a:1b}"))
+        assertEquals(1, Snbt.read("1"))
+        assertEquals(listOf(1, "a"), Snbt.read("[1,\"a\"]"))
+    }
+
+    @Test
+    fun `component ids`() {
+        assertEquals(0, ItemComponentCodecs.COMPONENT_IDS["minecraft:custom_data"])
+        assertEquals(122, ItemComponentCodecs.COMPONENT_IDS["minecraft:cushion/color"])
+        assertEquals(119, ItemComponentCodecs.COMPONENT_IDS["minecraft:sign_text_front"])
+        assertEquals(123, ItemComponentCodecs.COMPONENT_IDS.size)
+        assertEquals(ItemComponentCodecs.COMPONENT_IDS.keys, ItemComponentCodecs.CODECS.keys)
+    }
+}

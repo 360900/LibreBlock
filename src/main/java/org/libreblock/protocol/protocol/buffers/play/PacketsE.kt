@@ -15,15 +15,30 @@ package org.libreblock.protocol.protocol.buffers.play
 
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.protocol.protocol.buffers.codec.ItemComponentHash
 
-/** `Hashed Slot`: component data is replaced by CRC32C hashes, which the documentation leaves undefined. */
+/** `Hashed Slot`: each added component's data form hashed with CRC32C. */
 fun PlayOutByteBuffer.writeHashedSlot(stack: ItemStack?) {
-    writeBoolean(stack != null)
-    if (stack == null) return
+    if (stack == null) {
+        writeBoolean(false)
+        return
+    }
+    val types = session.registries.dataComponentType
+    val added = stack.components.added.map { (type, value) ->
+        val form = ComponentDataForm.of(type, value, session.registries) ?: throw IllegalArgumentException("Component $type has no data form")
+        types.getId(type) to ItemComponentHash.hashNode(form)
+    }
+    writeBoolean(true)
     writeVarInt(session.registries.item.getId(stack.item))
     writeVarInt(stack.count)
-    writeVarInt(0) // components to add: hashes are undocumented
-    writeVarInt(0) // components to remove
+    writeVarInt(added.size)
+    for ((type, hash) in added) {
+        writeVarInt(type)
+        writeInt(hash)
+    }
+    writeVarInt(stack.components.removed.size)
+    for (type in stack.components.removed) writeVarInt(types.getId(type))
 }
 
 /** Packet checksum of the last seen signatures, `Arrays.hashCode` as documented. */

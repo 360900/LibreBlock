@@ -13,43 +13,57 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.stack.ItemDefaults
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readItemComponents
+import org.libreblock.protocol.protocol.buffers.play.writeItemComponents
 
 /** An item stack ("Slot"); null is an empty stack. Needs play buffers, for the session's registries. */
 object SlotCodec : NetworkCodec<ItemStack?> {
 
     override fun read(buffer: InByteBuffer): ItemStack? {
         buffer as PlayInByteBuffer
-        val count = buffer.readVarInt()
-        if (count <= 0) return null
-        val registries = buffer.session.registries
-        val item = registries.item[buffer.readVarInt()] ?: throw IllegalArgumentException("Unknown item")
-        val components = buffer.readItemComponents()
-        return ItemStackUtil.of(item, count, buffer.session, components)
+        return readSlot(buffer, false)
     }
 
     override fun write(buffer: OutByteBuffer, value: ItemStack?) {
         buffer as PlayOutByteBuffer
+        writeSlot(buffer, value, false)
+    }
+
+    fun readSlot(buffer: PlayInByteBuffer, lengthPrefixed: Boolean): ItemStack? {
+        val count = buffer.readVarInt()
+        if (count <= 0) return null
+        val registries = buffer.session.registries
+        val item = registries.item[buffer.readVarInt()]
+        val defaults = item?.let { ItemDefaults.of(it, registries) }
+        val components = buffer.readItemComponents(lengthPrefixed, defaults)
+        if (item == null) return null
+        val stack = ItemStackUtil.of(item, count, buffer.session, components) ?: return null
+        if (lengthPrefixed) {
+            require(stack.count in 1..99) { "Creative slot count ${stack.count}" }
+            for ((type, value) in components.added) ComponentDataForm.of(type, value, registries)
+        }
+        return stack
+    }
+
+    fun writeSlot(buffer: PlayOutByteBuffer, value: ItemStack?, lengthPrefixed: Boolean) {
         if (value == null) return buffer.writeVarInt(0)
         val registries = buffer.session.registries
         buffer.writeVarInt(value.count)
         buffer.writeVarInt(registries.item.getId(value.item))
-        val components = value.components
-        buffer.writeVarInt(components.added.size)
-        buffer.writeVarInt(components.removed.size)
-        val types = registries.dataComponentType
-        for ((type, data) in components.added) {
-            buffer.writeVarInt(types.getId(type))
-            val component = PlayOutByteBuffer(buffer.session).apply { ItemComponentCodecs[type].write(this, data) }.toArray()
-            buffer.writeVarInt(component.size)
-            buffer.writeBareByteArray(component)
-        }
-        for (type in components.removed) buffer.writeVarInt(types.getId(type))
+        buffer.writeItemComponents(value.components, lengthPrefixed)
     }
+}
+
+/** The length-prefixed slot of `set creative mode slot`: every added value carries its own byte length. */
+object CreativeSlotCodec : NetworkCodec<ItemStack?> {
+    override fun read(buffer: InByteBuffer): ItemStack? = SlotCodec.readSlot(buffer as PlayInByteBuffer, true)
+
+    override fun write(buffer: OutByteBuffer, value: ItemStack?) = SlotCodec.writeSlot(buffer as PlayOutByteBuffer, value, true)
 }

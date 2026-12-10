@@ -68,7 +68,7 @@ object ItemStackUtil {
         val color = components[DYED_COLOR]?.let { (it as Int).rgb() }
         val display = DisplayProperty(name, lore, color)
 
-        val durability = (item as? DurableItem)?.let { DurabilityProperty(it.maxDurability - ((components[DAMAGE] as Int?) ?: 0), UNBREAKABLE in components.added) }
+        val durability = (item as? DurableItem)?.takeIf { it.maxDurability > 0 }?.let { durable -> DurabilityProperty(durable.maxDurability - ((components[DAMAGE] as Int?) ?: 0), UNBREAKABLE in components.added) }
         val enchanting = components[ENCHANTMENTS]?.unsafeCast<Map<Int, Int>>()?.let { EnchantingProperty(it.mapKeys { (id, _) -> session.registries.enchantment[id] }) } ?: EnchantingProperty.DEFAULT
 
         return ItemStack(item, count, display, durability, enchanting, components = components)
