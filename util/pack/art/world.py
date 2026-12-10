@@ -295,6 +295,79 @@ PATTERNS = {
     ),
 }
 
+# Opaque pixels from Pixel Perfection's iron armor, one string per texture
+# row. Trims are only drawn on these pixels.
+HUMAN_IRON = {
+    0: "........########................................................",
+    1: "........########................................................",
+    2: "........########................................................",
+    3: "........########................................................",
+    4: "........########................................................",
+    5: "........########................................................",
+    6: "........########...........................##...................",
+    7: "........########...........................##...................",
+    8: "################################...........##...................",
+    9: "################################...........##...................",
+    10: "################################...........##...................",
+    11: "#########......#################...........#....................",
+    12: "#########......#################................................",
+    13: "#########....###################................................",
+    14: "##########...###################................................",
+    15: "......####...####...............................................",
+    16: "........####.........#....#.................###.................",
+    17: "........####.........##...#.................###.................",
+    18: "........####.........#....#.................###.................",
+    19: "........####.........#....#.................###.................",
+    20: "................######..#.########....#########......###........",
+    21: "................###############################......###........",
+    22: "................###############################......###........",
+    23: "................###############################......###........",
+    24: "................##############################........##........",
+    25: "................########################........................",
+    26: ".....##.........########################........................",
+    27: "########################################........................",
+    28: "########################################........................",
+    29: "########################################........................",
+    30: "###################################..###........................",
+    31: "################.#####....#####.................................",
+}
+LEG_IRON = {
+    16: "....####........................................................",
+    17: "....####........................................................",
+    18: "....####........................................................",
+    19: "....####........................................................",
+    20: "################................................................",
+    21: "################................................................",
+    22: "################................................................",
+    23: "################................................................",
+    24: "################................................................",
+    25: "################................................................",
+    26: "################................................................",
+    27: "########################################........................",
+    28: "########################################........................",
+    29: "########################################........................",
+    30: "................########################........................",
+    31: "................########################........................",
+}
+
+# Standard 64x32 humanoid armor UV boxes: (u, v, width, height).
+HEAD_FACES = {
+    "top": (8, 0, 8, 8), "front": (8, 8, 8, 8), "left": (0, 8, 8, 8),
+    "right": (16, 8, 8, 8), "back": (24, 8, 8, 8),
+}
+BODY_FACES = {
+    "top": (20, 16, 8, 4), "right": (16, 20, 4, 12), "front": (20, 20, 8, 12),
+    "left": (28, 20, 4, 12), "back": (32, 20, 8, 12),
+}
+ARM_FACES = {
+    "top": (44, 16, 4, 4), "right": (40, 20, 4, 12), "front": (44, 20, 4, 12),
+    "left": (48, 20, 4, 12), "back": (52, 20, 4, 12),
+}
+LEG_FACES = {
+    "top": (4, 16, 4, 4), "right": (0, 20, 4, 12), "front": (4, 20, 4, 12),
+    "left": (8, 20, 4, 12), "back": (12, 20, 4, 12),
+}
+
 SOUL_STONE = (
     (136, 116, 104), (118, 100, 90), (102, 86, 78), (88, 74, 68),
     (74, 63, 59), (60, 52, 50), (46, 40, 39),
@@ -353,15 +426,6 @@ def grid(width, height):
     return [[None] * width for _ in range(height)]
 
 
-def blit(target, x0, y0, rows, mirror=False, shade=None):
-    for y, row in enumerate(rows):
-        for x, key in enumerate(row):
-            if key == ".":
-                continue
-            tx = x0 + (len(row) - 1 - x if mirror else x)
-            target[y0 + y][tx] = shade[key] if shade else int(key, 16)
-
-
 def center(rows, width=4):
     start = (len(rows[0]) - width) // 2
     return [row[start:start + width] for row in rows]
@@ -378,44 +442,88 @@ def mask_to_image(mask, colors):
     return image
 
 
+def iron_mask(rows):
+    return [rows.get(y, "." * 64) for y in range(32)]
+
+
+def stamp(mask, rect, rows, dx=0, dy=0, mirror=False):
+    u, v, width, height = rect
+    out = {}
+    for y, row in enumerate(rows):
+        for x, key in enumerate(row):
+            if key == ".":
+                continue
+            lx = width - 1 - x - dx if mirror else x + dx
+            ly = y + dy
+            if 0 <= lx < width and 0 <= ly < height and mask[v + ly][u + lx] == "#":
+                out[(u + lx, v + ly)] = int(key, 16)
+    return out
+
+
+def face_rim(mask, rect):
+    u, v, width, height = rect
+
+    def solid(x, y):
+        return 0 <= x < width and 0 <= y < height and mask[v + y][u + x] == "#"
+
+    out = {}
+    for y in range(height):
+        for x in range(width):
+            if not solid(x, y) or solid(x - 1, y) and solid(x + 1, y) and solid(x, y - 1) and solid(x, y + 1):
+                continue
+            if not solid(x, y - 1):
+                key = 1
+            elif not solid(x, y + 1):
+                key = 4
+            else:
+                key = 2
+            out[(u + x, v + y)] = key
+    return out
+
+
+def inner_rim(mask, rect, drawn):
+    u, v, width, height = rect
+
+    def solid(x, y):
+        return 0 <= x < width and 0 <= y < height and mask[v + y][u + x] == "#"
+
+    out = {}
+    for y in range(height):
+        for x in range(width):
+            if not solid(x, y) or (u + x, v + y) in drawn:
+                continue
+            if any(not solid(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                out[(u + x, v + y)] = 3
+    return out
+
+
 def trim_mask(pattern, legs=False):
-    mask = grid(64, 32)
+    mask = iron_mask(LEG_IRON if legs else HUMAN_IRON)
     motif = PATTERNS[pattern]
-    waist = motif[7:]
-    if legs:
-        for x in (0, 4, 8, 12):
-            blit(mask, x, 20, center(motif))
-        # The leggings model only shows the lower waist of the body box.
-        for x, mirrored in ((20, False), (32, True)):
-            blit(mask, x, 27, waist, mirror=mirrored)
-        for x in (16, 28):
-            blit(mask, x, 27, center(waist))
-    else:
-        for x, mirrored in ((20, False), (32, True)):
-            blit(mask, x, 20, motif, mirror=mirrored)
-        for x in (16, 28):
-            blit(mask, x, 20, center(motif))
-        for x in (40, 44, 48, 52):
-            blit(mask, x, 20, center(motif))
-        for x in (0, 4, 8, 12):
-            blit(mask, x, 20, center(motif))
-        head = motif[2:10]
-        for x in (0, 8, 16, 24):
-            blit(mask, x, 8, head)
-        # Helmet crown and shoulder plates get a plain outer rim.
-        for x in range(8):
-            mask[0][8 + x] = 2
-            mask[7][8 + x] = 2
-        for y in range(8):
-            mask[y][8] = 2
-            mask[y][15] = 2
-        for x in range(8):
-            mask[16][20 + x] = 2
-            mask[19][20 + x] = 2
-        for y in range(4):
-            mask[16 + y][20] = 2
-            mask[16 + y][27] = 2
-    return mask
+    head = motif[2:10]
+    limb = center(motif, 4)
+    groups = [(BODY_FACES, {"front": motif, "back": motif})]
+    if not legs:
+        groups += [(HEAD_FACES, {"front": head, "back": head, "left": head, "right": head, "top": head}),
+                   (ARM_FACES, {})]
+    groups += [(LEG_FACES, {})]
+    trim = {}
+    for faces, special in groups:
+        for name, rect in faces.items():
+            if name in special:
+                rows = special[name]
+            elif faces is BODY_FACES:
+                rows = motif[0:4] if name == "top" else limb
+            else:
+                rows = limb[0:4] if name == "top" else limb
+            trim.update(stamp(mask, rect, rows, mirror=name in ("left", "back")))
+            trim.update(face_rim(mask, rect))
+            if pattern in ("silence", "ward", "vex", "host", "spire"):
+                trim.update(inner_rim(mask, rect, trim))
+    out = grid(64, 32)
+    for (x, y), key in trim.items():
+        out[y][x] = key
+    return out
 
 
 def make_trims():
@@ -531,54 +639,44 @@ def make_shield():
     save("entity/shield/piglin.png", image)
 
 
-def wind_frame(phase, vertical=False):
+WIND_SHADES = ((196, 216, 210), (152, 184, 180), (110, 148, 150), (76, 104, 112))
+
+
+def wind_frame(frame, frames, vertical=False):
     width, height = 64, 32
-    field = [[0.0] * width for _ in range(height)]
-    if not vertical:
-        for band in range(3):
-            for x in range(width):
-                y = 5.5 + band * 10.0 + 4.5 * math.sin(2 * math.pi * x / width + phase + band * 2.1)
-                y += 1.6 * math.sin(4 * math.pi * x / width - phase * 1.3)
-                for dy in range(-2, 3):
-                    field[int(y + dy) % height][x] += math.exp(-(dy / 1.35) ** 2)
-    else:
-        for band in range(3):
-            for y in range(height):
-                x = 10.5 + band * 21.5 + 9.0 * math.sin(2 * math.pi * y / height + phase + band * 2.1)
-                x += 3.0 * math.sin(4 * math.pi * y / height - phase * 1.3)
-                for dx in range(-3, 4):
-                    field[y][int(x + dx) % width] += math.exp(-(dx / 1.8) ** 2)
     image = Image.new("RGBA", (width, height))
     pixels = image.load()
-    for y in range(height):
-        for x in range(width):
-            value = field[y][x]
-            if value > 1.55:
-                color, alpha = (219, 238, 252), 245
-            elif value > 0.95:
-                color, alpha = (168, 226, 255), 225
-            elif value > 0.45:
-                color, alpha = (119, 206, 251), 195
-            elif value > 0.18:
-                color, alpha = (83, 151, 193), 140
-            elif value > 0.06:
-                color, alpha = (69, 125, 158), 70
-            else:
+    span = height if vertical else width
+    for band in range(4):
+        base = 6 + band * 17 if vertical else 5 + band * 7
+        for i in range(span):
+            if (i + band * 5) % 13 > 8:
                 continue
-            pixels[x, y] = (*color, alpha)
-    # A few drifting sparks.
-    for i in range(7):
-        x = (i * 17 + round(phase * 9)) % width
-        y = (i * 11 + round(phase * 5)) % height
-        pixels[x, y] = (235, 250, 255, 255)
+            phase = 2 * math.pi * (i / span + frame / frames) + band * 1.7
+            offset = round(2.4 * math.sin(phase) + 1.2 * math.sin(2 * phase + band))
+            for thick in range(3):
+                if thick == 2 and (i + band) % 4:
+                    continue
+                if vertical:
+                    x, y = (base + offset + thick) % width, i
+                else:
+                    x, y = i, (base + offset + thick) % height
+                key = (0 if band % 2 == 0 else 1) if thick == 0 else (2 if thick == 1 else 3)
+                pixels[x, y] = (*WIND_SHADES[key], 255)
+    for i in range(8):
+        if vertical:
+            x, y = (i * 19 + frame * 4) % width, (i * 11 + frame * 8) % height
+        else:
+            x, y = (i * 17 + frame * 4) % width, (i * 13 + frame * 8) % height
+        pixels[x, y] = (*WIND_SHADES[0], 255)
     return image
 
 
 def wind_strip(vertical=False):
-    frames = 22
+    frames = 16
     image = Image.new("RGBA", (64, 32 * frames))
     for frame in range(frames):
-        image.paste(wind_frame(frame / frames * 2 * math.pi, vertical), (0, frame * 32))
+        image.paste(wind_frame(frame, frames, vertical), (0, frame * 32))
     return image
 
 
@@ -588,35 +686,34 @@ def make_conduit():
         save_mcmeta(f"entity/conduit/{name}.png.mcmeta", {"animation": {"frametime": 3, "height": 32}})
 
 
+BEAM_SHADES = ((250, 247, 240), (228, 220, 214), (198, 184, 188), (160, 140, 154), (116, 98, 124))
+BEAM_ALPHA = (255, 255, 235, 185, 125)
+BEAM_PATH = (-1, 0, 0, 1, 1, 1, 0, -1)
+BEAM_BANDS = ((1.1, 0), (2.6, 1), (4.1, 2), (5.6, 3), (6.6, 4))
+
+
 def make_beam():
     width, height = 16, 256
     image = Image.new("RGBA", (width, height))
     pixels = image.load()
     for y in range(height):
-        center = 7.5 + 1.1 * math.sin(y * 0.13) + 0.5 * math.sin(y * 0.41)
-        pulse = 0.86 + 0.14 * math.sin(y * 0.23)
+        center = 7.5 + BEAM_PATH[(y // 8) % 8]
         for x in range(width):
             distance = abs(x - center)
-            if distance < 1.3:
-                color, alpha = (255, 255, 255), 255
-            elif distance < 2.8:
-                color, alpha = (230, 244, 255), 240
-            elif distance < 4.4:
-                color, alpha = (205, 175, 255), 195
-            elif distance < 5.8:
-                color, alpha = (177, 132, 230), 140
-            elif distance < 7.2:
-                color, alpha = (150, 100, 210), 70
-            else:
-                continue
-            pixels[x, y] = (*color, round(alpha * pulse))
-    # Slow bright knots running up the beam.
+            for limit, key in BEAM_BANDS:
+                if distance <= limit:
+                    pixels[x, y] = (*BEAM_SHADES[key], BEAM_ALPHA[key])
+                    break
     for y in range(0, height, 64):
-        for dy in range(10):
-            if y + dy < height:
-                pixels[7, y + dy] = (255, 255, 255, 255)
-                pixels[8, y + dy] = (245, 250, 255, 255)
+        for dy in range(6):
+            for x, key in ((6, 1), (7, 0), (8, 0), (9, 1)):
+                pixels[x, (y + dy) % height] = (*BEAM_SHADES[key], 255)
     save("entity/end_crystal/end_crystal_beam.png", image)
+
+
+FLASH_SHADES = ((250, 247, 235), (230, 223, 211), (204, 193, 191), (172, 158, 168), (136, 122, 142))
+FLASH_ALPHA = (255, 255, 235, 180, 110)
+FLASH_RINGS = ((6, 0), (11, 1), (17, 2), (24, 3), (31, 4))
 
 
 def make_end_flash():
@@ -625,22 +722,24 @@ def make_end_flash():
     pixels = image.load()
     for y in range(size):
         for x in range(size):
-            dx, dy = x - 31.5, y - 31.5
-            radius = math.hypot(dx, dy) / 32
-            if radius >= 1:
-                continue
-            glow = (1 - radius) ** 2.1
-            core = max(0.0, 1 - radius * 2.4) ** 2
-            alpha = round(255 * min(1.0, glow * 0.9 + core * 0.6))
-            tint = blend((238, 226, 255), (255, 255, 250), core)
-            pixels[x, y] = (*tint, alpha)
-    # Four soft rays.
-    for step in range(1, 31):
+            distance = math.hypot(x - 31.5, y - 31.5)
+            for limit, key in FLASH_RINGS:
+                if distance <= limit:
+                    pixels[x, y] = (*FLASH_SHADES[key], FLASH_ALPHA[key])
+                    break
+    for step in range(1, 32):
+        key = 0 if step < 8 else 1 if step < 16 else 2 if step < 24 else 3
+        alpha = 255 if step < 16 else 190 if step < 24 else 120
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             x, y = 32 + dx * step, 32 + dy * step
             if 0 <= x < size and 0 <= y < size:
-                r, g, b, a = pixels[x, y]
-                pixels[x, y] = (r, g, b, min(255, a + max(0, 90 - step * 3)))
+                pixels[x, y] = (*FLASH_SHADES[key], alpha)
+    for step in range(1, 20):
+        key = 1 if step < 10 else 2
+        for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            x, y = 32 + dx * step, 32 + dy * step
+            if 0 <= x < size and 0 <= y < size:
+                pixels[x, y] = (*FLASH_SHADES[key], 220 if step < 12 else 150)
     save("environment/celestial/end_flash.png", image)
 
 
