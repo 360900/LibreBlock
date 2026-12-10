@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.chunk.entities.model
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.BLOCK_SIZE
 import org.libreblock.gui.rendering.skeletal.model.SkeletalModel
 import org.libreblock.gui.rendering.skeletal.model.elements.SkeletalElement
 import org.libreblock.gui.rendering.skeletal.model.elements.SkeletalFace
@@ -30,25 +29,21 @@ object SkeletalModelBuilder {
         val textures = LinkedHashMap<ResourceLocation, SkeletalTexture>()
 
         for ((name, part) in model.parts) {
-            elements[name] = part.element(name, transforms, textures, true)
+            elements[name] = part.element(name, textures)
+            transforms[name] = part.transform(Vec3f.EMPTY)
         }
 
         return SkeletalModel(elements, textures, transforms = transforms)
     }
 
-    private fun ModelPart.element(path: String, transforms: MutableMap<String, SkeletalTransform>, textures: MutableMap<ResourceLocation, SkeletalTexture>, root: Boolean): SkeletalElement {
+    private fun ModelPart.element(path: String, textures: MutableMap<ResourceLocation, SkeletalTexture>): SkeletalElement {
         val children = LinkedHashMap<String, SkeletalElement>()
         for ((index, cube) in cubes.withIndex()) {
             children["cube$index"] = cube.element(textures)
         }
         for ((name, child) in this.children) {
-            children[name] = child.element(name, transforms, textures, false)
+            children[name] = child.element(name, textures)
         }
-        val pivot = if (root) pivot.centered() else pivot
-        transforms[path] = SkeletalTransform(
-            pivot = pivot,
-            children = this.children.mapValues { (name, child) -> child.transform(name) },
-        )
         return SkeletalElement(
             from = Vec3f.EMPTY,
             to = Vec3f.EMPTY,
@@ -59,10 +54,14 @@ object SkeletalModelBuilder {
         )
     }
 
-    private fun ModelPart.transform(path: String): SkeletalTransform = SkeletalTransform(
-        pivot = pivot,
-        children = children.mapValues { (name, child) -> child.transform(name) },
-    )
+    /** Transform pivots are absolute: each part pivot is relative to its parent's placed pivot. */
+    private fun ModelPart.transform(parent: Vec3f): SkeletalTransform {
+        val absolute = parent + pivot
+        return SkeletalTransform(
+            pivot = absolute,
+            children = children.mapValues { (_, child) -> child.transform(absolute) },
+        )
+    }
 
     private fun ModelCube.element(textures: MutableMap<ResourceLocation, SkeletalTexture>): SkeletalElement {
         val faces = LinkedHashMap<Directions, SkeletalFace>()
@@ -81,7 +80,4 @@ object SkeletalModelBuilder {
             faces = faces,
         )
     }
-
-    /** Model part pivots are centered around the block origin for the skeletal pipeline. */
-    private fun Vec3f.centered() = Vec3f(x - BLOCK_SIZE / 2, y, z - BLOCK_SIZE / 2)
 }

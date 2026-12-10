@@ -18,6 +18,7 @@ import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderers
 
 class ChunkMeshCache(
     val context: RenderContext,
@@ -31,7 +32,7 @@ class ChunkMeshCache(
         var entities = this.entities
         if (entities == null) {
             // no cache yet
-            renderer = entity.createRenderer(context) ?: return null
+            renderer = BlockEntityRenderers.create(entity, context) ?: return null
             entities = BlockEntityCacheState()
             this.entities = entities
             entities.store(position, renderer)
@@ -40,15 +41,15 @@ class ChunkMeshCache(
 
         if (renderer == null) {
             // cached version is empty (or already created when cache was empty
-            renderer = entity.createRenderer(context) ?: return null
+            renderer = BlockEntityRenderers.create(entity, context) ?: return null
             entities.store(position, renderer)
         } else {
-            if (renderer.entity !== entity) {
+            if (renderer.entity !== entity || entities.states[position.index] !== entity.state) {
                 val unload = renderer
                 context.queue += { unload.unload() }
                 entities.store(position, null)
 
-                renderer = entity.createRenderer(context) ?: return null
+                renderer = BlockEntityRenderers.create(entity, context) ?: return null
                 entities.store(position, renderer)
             }
 

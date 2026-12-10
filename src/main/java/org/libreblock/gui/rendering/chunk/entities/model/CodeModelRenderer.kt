@@ -21,6 +21,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
@@ -35,6 +36,7 @@ abstract class CodeModelRenderer<E : BlockEntity>(
 ) : BlockEntityRenderer {
     protected val instance: SkeletalInstance = model.createInstance(context)
     protected var light = LightLevel.MAX
+    protected val partial get() = BlockEntityRenderSystem.of(context).partial
 
     override fun update(light: LightLevel) {
         this.light = light
@@ -60,7 +62,7 @@ abstract class CodeModelRenderer<E : BlockEntity>(
     }
 
     protected open fun buildMatrix(matrix: MMat4f) {
-        matrix.translateAssign(cameraPosition() + Vec3f(0.5f, 0.0f, 0.5f))
+        matrix.translateAssign(cameraPosition())
     }
 
     protected open fun tint(): RGBColor = ChatColors.WHITE.rgb()
@@ -75,6 +77,7 @@ abstract class CodeModelRenderer<E : BlockEntity>(
         return Vec3f(position.x - camera.x, position.y - camera.y, position.z - camera.z)
     }
 
+    /** Part overrides; [translation] is in model pixels. */
     data class PartPose(
         val rotation: Vec3f? = null,
         val scale: Vec3f? = null,

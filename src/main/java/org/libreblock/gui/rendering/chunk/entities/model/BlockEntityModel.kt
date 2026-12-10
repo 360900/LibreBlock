@@ -19,7 +19,8 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.BLOCK_SIZE
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3fUtil.rotateAssign
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** One cube of a block entity model, in model pixels relative to its part origin. */
 data class ModelCube(
@@ -173,7 +174,7 @@ data class BlockEntityModel(val parts: Map<String, ModelPart>) {
                     z *= scale.z
 
                     val point = MVec3f(x, y, z)
-                    point.rotateAssign(rotation)
+                    point.rotateXYZ(rotation)
                     point += pivot
                     transform.apply(point)
 
@@ -207,7 +208,7 @@ data class ModelTransform(
     fun apply(point: MVec3f) {
         point -= pivot
         point *= scale
-        point.rotateAssign(rotation)
+        point.rotateXYZ(rotation)
         point += pivot
         point += translation
     }
@@ -215,4 +216,21 @@ data class ModelTransform(
     companion object {
         val IDENTITY = ModelTransform()
     }
+}
+
+/** Right-handed rotation applying X, then Y, then Z (the matrix Rz Ry Rx). */
+fun MVec3f.rotateXYZ(rotation: Vec3f) {
+    var cos = cos(rotation.x)
+    var sin = sin(rotation.x)
+    var a = y * cos - z * sin
+    var b = y * sin + z * cos
+    y = a; z = b
+    cos = cos(rotation.y); sin = sin(rotation.y)
+    a = x * cos + z * sin
+    b = -x * sin + z * cos
+    x = a; z = b
+    cos = cos(rotation.z); sin = sin(rotation.z)
+    a = x * cos - y * sin
+    b = x * sin + y * cos
+    x = a; y = b
 }

@@ -84,6 +84,18 @@ class BlockMesherCacheTest {
         assertEquals(entity.creations, 2)
     }
 
+    fun `recreate renderer when the state changes`() {
+        val cache = create()
+        val entity = TestBlockEntity()
+
+        cache.createEntity(InSectionPosition(1, 2, 3), entity)
+        entity.update(TestBlockStates.ENTITY2)
+        cache.createEntity(InSectionPosition(1, 2, 3), entity)
+        cache.createEntity(InSectionPosition(1, 2, 3), entity)
+
+        assertEquals(entity.creations, 2)
+    }
+
     fun `drop all`() {
         val cache = create()
         val entity = TestBlockEntity()

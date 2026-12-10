@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk.entities.model
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.BLOCK_SIZE
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.instance.TransformInstance
 
@@ -32,9 +33,12 @@ private fun configureModel(node: TransformInstance, part: ModelPart, path: Strin
     val pose = poses[path]
     val translation = pose?.translation
     node.matrix.clearAssign()
-    if (translation != null) node.matrix.translateAssign(translation)
+    if (translation != null) node.matrix.translateAssign(translation / BLOCK_SIZE)
     node.matrix.translateAssign(node.pivot)
-    node.matrix.rotateRadAssign(pose?.rotation ?: part.rotation)
+    val rotation = pose?.rotation ?: part.rotation
+    node.matrix.rotateZAssign(rotation.z)
+    node.matrix.rotateYAssign(rotation.y)
+    node.matrix.rotateXAssign(rotation.x)
     node.matrix.scaleAssign(pose?.scale ?: part.scale)
     node.matrix.translateAssign(-node.pivot)
     for ((name, child) in part.children) {

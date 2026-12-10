@@ -25,6 +25,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
@@ -45,7 +46,7 @@ class BannerBlockEntityRenderer(
     private val flag = pass(BlockEntityModelRegistry.bannerFlagBase(wall), flagDefinition)
     private val baseLayer = pass(BlockEntityModelRegistry.bannerFlag(wall, "base"), flagDefinition)
     private val layers = entity.patterns.take(16).mapNotNull { layer ->
-        val pass = passOrNull(BlockEntityModelRegistry.bannerFlag(wall, layer.pattern), flagDefinition) ?: return@mapNotNull null
+        val pass = passOrNull(BlockEntityModelRegistry.bannerFlag(wall, BlockEntityRenderLogic.bannerPatternAsset(layer.pattern)), flagDefinition) ?: return@mapNotNull null
         TintedPass(pass, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(layer.color)))
     }
 
@@ -67,7 +68,7 @@ class BannerBlockEntityRenderer(
         matrix.rotateYAssign(-angle)
         matrix.scaleAssign(0.6666667f, -0.6666667f, -0.6666667f)
 
-        val phase = BlockEntityRenderLogic.bannerPhase(entity.position.x, entity.position.y, entity.position.z, entity.session.world.time.age, 0.0f)
+        val phase = BlockEntityRenderLogic.bannerPhase(entity.position.x, entity.position.y, entity.position.z, entity.session.world.time.age, BlockEntityRenderSystem.of(context).partial)
         val poses = mapOf("flag" to CodeModelRenderer.PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(phase), 0.0f, 0.0f)))
 
         draw(body, matrix, emptyMap(), ChatColors.WHITE.rgb())

@@ -17,6 +17,7 @@ import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.asJsonList
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNeighbours
@@ -74,6 +75,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     class SignTextProperties(
         var glowing: Boolean = false,
         var color: RGBAColor? = null,
+        var dye: DyeColors = DyeColors.BLACK,
         val text: Array<ChatComponent> = Array(LINES) { EmptyComponent },
         val filtered: Array<ChatComponent> = Array(LINES) { EmptyComponent },
     ) {
@@ -113,6 +115,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
 
         fun update(color: Any?, glowing: Any?) {
             this.color = color?.toString()?.lowercase()?.let { ChatColors.NAME_MAP[it] }
+            this.dye = color?.toString()?.lowercase()?.let { DyeColors.NAME_MAP[it] } ?: DyeColors.BLACK
             this.glowing = glowing?.toBoolean() ?: false
         }
     }

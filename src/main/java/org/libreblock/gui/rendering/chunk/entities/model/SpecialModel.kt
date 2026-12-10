@@ -1,0 +1,160 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.entities.model
+
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer.PartPose
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import kotlin.math.PI
+
+/** A code-built special model with its data, drawn in block space without a block entity (item forms and block-state forms). */
+sealed interface SpecialModel {
+
+    /** The models this special model submits, in draw order. */
+    fun submissions(): List<Submission>
+
+    fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer) {
+        for (submission in submissions()) {
+            CodeModelEmitter.emit(textures, submission.model, matrix, consumer, submission.tint, submission.poses, submission.texture)
+        }
+    }
+
+    /** One submitted model; [texture] is the complete texture file replacing the model's own, if any. */
+    data class Submission(val model: BlockEntityModel, val texture: ResourceLocation? = null, val tint: RGBColor = CodeModelEmitter.WHITE, val poses: PoseMap = emptyMap())
+
+    /** Chest; the lid and lock angle is minus half pi times [openness], unsmoothed. */
+    data class Chest(val type: ChestTypes, val sprite: String, val openness: Float = 0.0f) : SpecialModel {
+        override fun submissions() = listOf(Submission(BlockEntityRenderLogic.chestModel(type), sprite(sprite), poses = mapOf("lid" to PartPose(rotation = Vec3f(-PI.toFloat() / 2 * openness, 0.0f, 0.0f)))))
+    }
+
+    data class Shulker(val sprite: String, val openness: Float = 0.0f) : SpecialModel {
+        override fun submissions() = listOf(Submission(BlockEntityModels.SHULKER, sprite(sprite), poses = mapOf("lid" to PartPose(rotation = Vec3f(0.0f, Math.toRadians(270.0 * openness).toFloat(), 0.0f), translation = Vec3f(0.0f, -8.0f * openness, 0.0f)))))
+    }
+
+    /** Mob head of [kind] (or kind player with the default skin); [texture] is a complete texture file override. */
+    data class Head(val kind: String, val texture: ResourceLocation? = null, val animation: Float = 0.0f) : SpecialModel {
+        override fun submissions(): List<Submission> {
+            val model = when (kind) {
+                "dragon" -> BlockEntityModels.DRAGON_HEAD
+                "piglin" -> BlockEntityModels.PIGLIN_HEAD
+                "zombie", "player" -> BlockEntityModels.HUMANOID_HEAD
+                else -> BlockEntityModels.SKULL
+            }
+            val poses = when (kind) {
+                "dragon" -> mapOf("head.jaw" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.dragonJaw(animation), 0.0f, 0.0f)))
+                "piglin" -> mapOf(
+                    "head.left_ear" to PartPose(rotation = Vec3f(0.0f, 0.0f, BlockEntityRenderLogic.piglinLeftEar(animation))),
+                    "head.right_ear" to PartPose(rotation = Vec3f(0.0f, 0.0f, BlockEntityRenderLogic.piglinRightEar(animation))),
+                )
+
+                else -> emptyMap()
+            }
+            return listOf(Submission(model, texture ?: ResourceLocation.of(BlockEntityRenderLogic.skullTexture(kind)), poses = poses))
+        }
+    }
+
+    /** Humanoid head with a player skin texture file, always translucent. */
+    data class PlayerHead(val texture: ResourceLocation, val skin: ShaderTexture? = null) : SpecialModel {
+        override fun submissions() = listOf(Submission(BlockEntityModels.HUMANOID_HEAD, texture))
+
+        override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer) {
+            if (skin == null) return super.emit(textures, matrix, consumer)
+            CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, matrix, consumer, skin)
+        }
+    }
+
+    /** Banner body and flag, then the base layer at order 1 and up to 16 pattern layers. */
+    data class Banner(val wall: Boolean, val color: DyeColors, val layers: List<Pair<String, DyeColors>> = emptyList()) : SpecialModel {
+        override fun submissions(): List<Submission> {
+            val flag = if (wall) BlockEntityModels.BANNER_FLAG_WALL else BlockEntityModels.BANNER_FLAG_STANDING
+            val poses = mapOf("flag" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(0.0f), 0.0f, 0.0f)))
+            val submissions = mutableListOf(
+                Submission(if (wall) BlockEntityModels.BANNER_WALL else BlockEntityModels.BANNER_STANDING),
+                Submission(flag, poses = poses),
+                Submission(flag, sprite("entity/banner/base"), tint(color), poses),
+            )
+            for ((pattern, dye) in layers.take(16)) {
+                submissions += Submission(flag, sprite("entity/banner/" + BlockEntityRenderLogic.bannerPatternAsset(pattern)), tint(dye), poses)
+            }
+            return submissions
+        }
+    }
+
+    data object Bell : SpecialModel {
+        override fun submissions() = listOf(Submission(BlockEntityModels.BELL))
+    }
+
+    data class Book(val openness: Float, val flip1: Float, val flip2: Float) : SpecialModel {
+        override fun submissions() = listOf(Submission(BlockEntityModels.BOOK, poses = BlockEntityRenderLogic.bookPoses(openness, flip1, flip2)))
+    }
+
+    data object Conduit : SpecialModel {
+        override fun submissions() = listOf(Submission(BlockEntityModels.CONDUIT_SHELL))
+    }
+
+    /** Decorated pot; [sides] are the patterns of back, left, right and front, null for blank. */
+    data class Pot(val sides: List<String?> = listOf(null, null, null, null)) : SpecialModel {
+        override fun submissions(): List<Submission> {
+            val submissions = mutableListOf(Submission(BlockEntityModels.POT_BASE))
+            for ((index, model) in listOf(BlockEntityModels.POT_BACK, BlockEntityModels.POT_LEFT, BlockEntityModels.POT_RIGHT, BlockEntityModels.POT_FRONT).withIndex()) {
+                val pattern = sides.getOrNull(index)
+                submissions += Submission(model, pattern?.let { sprite(BlockEntityRenderLogic.potPatternSprite(it)) })
+            }
+            return submissions
+        }
+    }
+
+    /** Copper golem statue of [pose] with a complete texture file. */
+    data class Golem(val pose: String, val texture: ResourceLocation) : SpecialModel {
+        override fun submissions() = listOf(Submission(BlockEntityModels.copperGolem(pose, "entity/copper_golem/copper_golem"), texture))
+    }
+
+    /** Shield: the untinted body, then for a base color or patterns the base layer at order 1 and the pattern layers. Glint is not drawn. */
+    data class Shield(val base: DyeColors?, val layers: List<Pair<String, DyeColors>> = emptyList()) : SpecialModel {
+        override fun submissions(): List<Submission> {
+            val patterned = base != null || layers.isNotEmpty()
+            val submissions = mutableListOf(Submission(BlockEntityModels.SHIELD, sprite(if (patterned) "entity/shield/shield_base" else "entity/shield/shield_base_nopattern")))
+            if (!patterned) return submissions
+            submissions += Submission(BlockEntityModels.SHIELD, sprite("entity/shield/base"), tint(base ?: DyeColors.WHITE))
+            for ((pattern, dye) in layers.take(16)) {
+                submissions += Submission(BlockEntityModels.SHIELD, sprite("entity/shield/" + BlockEntityRenderLogic.bannerPatternAsset(pattern)), tint(dye))
+            }
+            return submissions
+        }
+    }
+
+    companion object {
+        /** The texture file of a sprite path, keeping its namespace. */
+        fun sprite(path: String): ResourceLocation = ResourceLocation.of(path).texture()
+
+        private fun tint(color: DyeColors): RGBColor = BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(color))
+
+        /** All texture files special models may sample besides the registered block entity models. */
+        val TEXTURES: List<ResourceLocation> = buildList {
+            add(sprite("entity/shield/shield_base"))
+            add(sprite("entity/shield/shield_base_nopattern"))
+            add(sprite("entity/shield/base"))
+            for (pattern in BlockEntityModelRegistry.BANNER_PATTERNS) add(sprite("entity/shield/$pattern"))
+            add(ResourceLocation.of(BlockEntityRenderLogic.skullTexture("player")))
+        }
+    }
+}

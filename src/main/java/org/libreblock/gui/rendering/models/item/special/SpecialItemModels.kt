@@ -1,0 +1,104 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.models.item.special
+
+import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+
+/** Builds the item forms of special models from item model data and the stack's components. */
+object SpecialItemModels {
+    private val BANNER_PATTERNS = ResourceLocation.of("minecraft:banner_patterns")
+    private val BASE_COLOR = ResourceLocation.of("minecraft:base_color")
+    private val POT_DECORATIONS = ResourceLocation.of("minecraft:pot_decorations")
+    private val PROFILE = ResourceLocation.of("minecraft:profile")
+    private val BANNER_PATTERN_REGISTRY = ResourceLocation.of("minecraft:banner_pattern")
+
+    fun create(type: String, data: JsonObject, stack: ItemStack, registries: Registries?): SpecialModel? = create(type, data, stack.components, registries)
+
+    /** The special model of item model data [type] and [data]; null for types outside the block entity models or missing required data. */
+    fun create(type: String, data: JsonObject, components: ItemComponents, registries: Registries?): SpecialModel? = when (type) {
+        "chest" -> SpecialModel.Chest(chestType(data["chest_type"]), BlockEntityRenderLogic.chestItemSprite(data["texture"]?.toString() ?: return null), float(data["openness"]))
+        "shulker_box" -> SpecialModel.Shulker(BlockEntityRenderLogic.shulkerItemSprite(data["texture"]?.toString() ?: return null), float(data["openness"]))
+        "head" -> SpecialModel.Head(data["kind"]?.toString() ?: return null, data["texture"]?.let { ResourceLocation.of(BlockEntityRenderLogic.headItemTexture(it.toString())) }, float(data["animation"]))
+        "player_head" -> SpecialModel.PlayerHead(playerHeadTexture(components[PROFILE]))
+        "banner" -> SpecialModel.Banner(data["attachment"]?.toString() == "wall", DyeColors.NAME_MAP[data["color"]?.toString()] ?: return null, patterns(components, registries))
+        "bell" -> SpecialModel.Bell
+        "book" -> SpecialModel.Book(Math.toRadians((data["open_angle"] as? Number ?: return null).toDouble()).toFloat(), (data["page1"] as? Number ?: return null).toFloat(), (data["page2"] as? Number ?: return null).toFloat())
+        "conduit" -> SpecialModel.Conduit
+        "decorated_pot" -> SpecialModel.Pot(potSides(components, registries))
+        "copper_golem_statue" -> SpecialModel.Golem(data["pose"]?.toString() ?: return null, ResourceLocation.of(data["texture"]?.toString() ?: return null))
+        "shield" -> SpecialModel.Shield((components[BASE_COLOR] as? Int)?.let { DyeColors.entries.getOrNull(it) }, patterns(components, registries))
+        else -> null
+    }
+
+    /** The texture files item model data needs besides the registered block entity models. */
+    fun textures(type: String, data: JsonObject): List<ResourceLocation> = when (type) {
+        "chest" -> listOfNotNull(data["texture"]?.let { SpecialModel.sprite(BlockEntityRenderLogic.chestItemSprite(it.toString())) })
+        "shulker_box" -> listOfNotNull(data["texture"]?.let { SpecialModel.sprite(BlockEntityRenderLogic.shulkerItemSprite(it.toString())) })
+        "head" -> listOfNotNull(data["texture"]?.let { ResourceLocation.of(BlockEntityRenderLogic.headItemTexture(it.toString())) })
+        "copper_golem_statue" -> listOfNotNull(data["texture"]?.let { ResourceLocation.of(it.toString()) })
+        else -> emptyList()
+    }
+
+    fun playerHeadTexture(profile: Any?): ResourceLocation {
+        if (profile == null) return ResourceLocation.of(BlockEntityRenderLogic.skullTexture("player"))
+        BlockEntityRenderLogic.profileOverride(profile)?.let { return ResourceLocation.of(it) }
+        return ResourceLocation.of("minecraft:" + BlockEntityRenderLogic.playerSkin(BlockEntityRenderLogic.profileSkinIndex(profile)))
+    }
+
+    private fun float(value: Any?) = (value as? Number)?.toFloat() ?: 0.0f
+
+    private fun chestType(value: Any?) = when (value?.toString()) {
+        "left" -> ChestTypes.LEFT
+        "right" -> ChestTypes.RIGHT
+        else -> ChestTypes.SINGLE
+    }
+
+    private fun patterns(components: ItemComponents, registries: Registries?): List<Pair<String, DyeColors>> {
+        val layers = components[BANNER_PATTERNS] as? List<*> ?: return emptyList()
+        return layers.mapNotNull { layer ->
+            val layer = layer as? Map<*, *> ?: return@mapNotNull null
+            val color = DyeColors.entries.getOrNull(layer["color"] as? Int ?: return@mapNotNull null) ?: return@mapNotNull null
+            val pattern = when (val pattern = layer["pattern"]) {
+                is Codecs.IdOr<*> -> if (pattern.id >= 0) name(registries?.registries?.get(BANNER_PATTERN_REGISTRY)?.getOrNull(pattern.id)) else (pattern.value as? Map<*, *>)?.get("asset_id")?.toString()
+                else -> pattern?.toString()
+            } ?: return@mapNotNull null
+            Pair(pattern, color)
+        }
+    }
+
+    private fun potSides(components: ItemComponents, registries: Registries?): List<String?> {
+        val decorations = components[POT_DECORATIONS] as? Map<*, *> ?: return listOf(null, null, null, null)
+        return listOf("back", "left", "right", "front").map { side ->
+            val item = (decorations[side] as? ItemStackTemplate)?.item ?: return@map null
+            BlockEntityRenderLogic.potPattern(name(registries?.item?.getOrNull(item)))
+        }
+    }
+
+    private fun name(value: Any?): String? = when (value) {
+        is Identified -> value.identifier.toString()
+        null -> null
+        else -> value.toString()
+    }
+}

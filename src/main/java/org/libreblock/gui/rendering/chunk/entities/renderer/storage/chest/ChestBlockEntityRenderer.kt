@@ -16,11 +16,13 @@ package org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.DateUtil
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.container.storage.StorageBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
@@ -34,15 +36,42 @@ class ChestBlockEntityRenderer(
     override fun buildMatrix(matrix: MMat4f) {
         matrix.translateAssign(cameraPosition() + Vec3f(0.5f, 0.0f, 0.5f))
         matrix.rotateYAssign(Math.toRadians(-BlockEntityRenderLogic.chestFacingY(entity.state.getFacing()).toDouble()).toFloat())
+        matrix.translateAssign(Vec3f(-0.5f, 0.0f, -0.5f))
     }
 
     override fun partPoses() = mapOf(
         "lid" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.chestAngle(openness(), true), 0.0f, 0.0f)),
     )
 
+    override fun draw() {
+        val other = neighbour()
+        val light = this.light
+        if (other != null) this.light = BlockEntityRenderLogic.combineLight(light, BlockEntityRenderSystem.of(context).light(other.position))
+        super.draw()
+        this.light = light
+    }
+
     private fun openness(): Float {
-        val partial = 0.0f
-        return entity.previousOpenness + (entity.openness - entity.previousOpenness) * partial
+        val own = openness(entity)
+        return neighbour()?.let { maxOf(own, openness(it)) } ?: own
+    }
+
+    private fun openness(entity: StorageBlockEntity) = entity.previousOpenness + (entity.openness - entity.previousOpenness) * partial
+
+    /** The other half of a double chest: a horizontal neighbour of the same block, facing and the opposite type. */
+    private fun neighbour(): StorageBlockEntity? {
+        val type = type(entity)
+        if (type == ChestTypes.SINGLE) return null
+        val facing = entity.state.getFacing()
+        val world = entity.session.world
+        for (direction in Directions.SIDES) {
+            if (direction.axis == facing.axis) continue
+            val other = world.getBlockEntity(entity.position + direction) as? StorageBlockEntity ?: continue
+            if (other.state.block != entity.state.block || other.state.getFacing() != facing) continue
+            val otherType = type(other)
+            if (otherType != ChestTypes.SINGLE && otherType != type) return other
+        }
+        return null
     }
 
     companion object {
@@ -56,7 +85,7 @@ class ChestBlockEntityRenderer(
                     path.contains("oxidized") -> "oxidized"
                     path.contains("weathered") -> "weathered"
                     path.contains("exposed") -> "exposed"
-                    else -> null
+                    else -> "unaffected"
                 }
                 return BlockEntityRenderLogic.chestMaterial(oxidation, false, false, false)
             }

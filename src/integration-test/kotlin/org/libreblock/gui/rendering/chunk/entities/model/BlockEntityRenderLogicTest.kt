@@ -152,7 +152,8 @@ class BlockEntityRenderLogicTest {
         assertClose(0.88f, offset.x)
         assertClose(0.0f, offset.y)
         assertClose(0.5f, offset.z)
-        assertClose(Math.toRadians(176.0).toFloat(), BlockEntityRenderLogic.brushableRotation(Directions.EAST).y)
+        assertClose(176.0f, BlockEntityRenderLogic.brushableRotation(Directions.EAST))
+        assertClose(86.0f, BlockEntityRenderLogic.brushableRotation(Directions.UP))
     }
 
     fun `spawner scale and vault amount`() {
@@ -173,20 +174,37 @@ class BlockEntityRenderLogicTest {
     }
 
     fun `piston drawn states`() {
-        val retracting = BlockEntityRenderLogic.pistonDrawnState(0.6f, false, true, false, true)
+        val retracting = BlockEntityRenderLogic.pistonPlan(0.6f, movedHead = false, source = true, extending = false)
+        assertTrue(retracting.head)
         assertTrue(retracting.base)
-        assertTrue(retracting.short)
-        assertTrue(retracting.sticky)
-        val head = BlockEntityRenderLogic.pistonDrawnState(0.4f, true, false, true, false)
-        assertTrue(head.short)
+        assertEquals(retracting.short, true)
+        val head = BlockEntityRenderLogic.pistonPlan(0.4f, movedHead = true, source = false, extending = true)
+        assertEquals(head.short, true)
         assertTrue(!head.base)
+        assertTrue(!head.head)
+        val plain = BlockEntityRenderLogic.pistonPlan(0.5f, movedHead = false, source = false, extending = true)
+        assertNull(plain.short)
+        assertTrue(!plain.base)
+    }
+
+    fun `piston offsets`() {
+        val offset = BlockEntityRenderLogic.pistonOffset(Directions.EAST, 0.5f, true)
+        assertClose(-0.5f, offset.x)
+        assertClose(0.0f, offset.y)
+        assertClose(0.0f, offset.z)
+        assertClose(0.5f, BlockEntityRenderLogic.pistonOffset(Directions.EAST, 0.5f, false).x)
+        assertEquals(BlockEntityRenderLogic.pistonProgress(0.5f, 0.5f, 3.0f), 0.5f)
+        assertClose(1.0f, BlockEntityRenderLogic.pistonProgress(0.5f, 1.0f, 2.0f))
+        assertClose(0.75f, BlockEntityRenderLogic.pistonProgress(0.5f, 1.0f, 0.5f))
     }
 
     fun `structure colors and cell bounds`() {
-        assertEquals(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[0] and 0xFFFFFF, 0xE56A6A)
-        assertEquals(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[1] and 0xFFFFFF, 0x6AE56A)
-        assertEquals(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[2] and 0xFFFFFF, 0x6A6AE5)
-        assertEquals(BlockEntityRenderLogic.structureCellColor("air"), 0x008080FF)
+        assertEquals(BlockEntityRenderLogic.structureTint(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[0]) and 0xFFFFFF, 0xE56A6A)
+        assertEquals(BlockEntityRenderLogic.structureTint(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[1]) and 0xFFFFFF, 0x6AE56A)
+        assertEquals(BlockEntityRenderLogic.structureTint(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[2]) and 0xFFFFFF, 0x6A6AE5)
+        assertEquals(BlockEntityRenderLogic.structureCellColor("air"), 0xFF8080FF.toInt())
+        assertEquals(BlockEntityRenderLogic.structureCellColor("structure_void"), 0xFFFFBFBF.toInt())
+        assertNull(BlockEntityRenderLogic.structureCellColor("stone"))
         assertEquals(BlockEntityRenderLogic.structureCellColor("barrier"), -65536)
         assertEquals(BlockEntityRenderLogic.structureCellColor("light"), -256)
         assertEquals(BlockEntityRenderLogic.structureCellInflation("air"), 0.05f)
@@ -200,9 +218,11 @@ class BlockEntityRenderLogicTest {
     }
 
     fun `item sprites and glint`() {
-        assertEquals(BlockEntityRenderLogic.chestItemSprite("minecraft:normal"), "entity/chest/normal")
-        assertEquals(BlockEntityRenderLogic.shulkerItemSprite("minecraft:shulker_white"), "entity/shulker/shulker_white")
-        assertEquals(BlockEntityRenderLogic.headItemTexture("minecraft:foo/bar"), "textures/entity/foo/bar.png")
+        assertEquals(BlockEntityRenderLogic.chestItemSprite("minecraft:normal"), "minecraft:entity/chest/normal")
+        assertEquals(BlockEntityRenderLogic.chestItemSprite("minecraft:normal_left"), "minecraft:entity/chest/normal_left")
+        assertEquals(BlockEntityRenderLogic.chestItemSprite("custom:gold"), "custom:entity/chest/gold")
+        assertEquals(BlockEntityRenderLogic.shulkerItemSprite("minecraft:shulker_white"), "minecraft:entity/shulker/shulker_white")
+        assertEquals(BlockEntityRenderLogic.headItemTexture("minecraft:foo/bar"), "minecraft:textures/entity/foo/bar.png")
         assertClose(0.492404f, BlockEntityRenderLogic.endGlintU(0L, 1.0f, 0.0f))
         assertClose(0.086824f, BlockEntityRenderLogic.endGlintV(0L, 1.0f, 0.0f))
     }

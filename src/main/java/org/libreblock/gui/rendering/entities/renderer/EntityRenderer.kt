@@ -50,6 +50,10 @@ abstract class EntityRenderer<E : Entity>(
     var visibility = EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
         protected set
 
+    /** Set when a block entity draws this entity, such as a spawner's display mob. */
+    @Volatile
+    var display: EntityDisplay? = null
+
     fun <T : EntityRenderFeature> T.register(): T {
         features += this
         return this
@@ -62,6 +66,7 @@ abstract class EntityRenderer<E : Entity>(
         matrix.apply {
             clearAssign()
             translateAssign((position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat())
+            display?.let { this *= it.transform }
 
             if (entity.isFlipped()) {
                 translateYAssign(entity.dimensions.y + 0.2f)
@@ -126,7 +131,7 @@ abstract class EntityRenderer<E : Entity>(
     }
 
     open fun isVisibleTo(camera: Entity) = entity.isVisibleTo(camera)
-    open fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && isVisibleTo(renderer.context.requireSession().camera.entity) // some features are visible through walls, TODO: optimize this case
+    open fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && display?.drawn != false && isVisibleTo(renderer.context.requireSession().camera.entity) // some features are visible through walls, TODO: optimize this case
 
     open fun updateVisibility(level: EntityVisibilityLevels) {
         this.visibility = level

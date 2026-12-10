@@ -17,6 +17,9 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
@@ -48,13 +51,16 @@ open class BlockFeature(
     }
 
     private fun createMesh(state: BlockState) {
-        val mesh = BlockMeshBuilder(renderer.renderer.context)
-        val model = (state.block.model ?: state.model) ?: return mesh.drop()
-        // TODO: block entity support?
+        val context = renderer.renderer.context
+        val mesh = BlockMeshBuilder(context)
+        val model = state.block.model ?: state.model
+        val form = BlockStateForms.form(state)
+        if (model == null && form == null && BlockStateForms.endCube(state) == null) return mesh.drop()
 
-        val tint = renderer.renderer.context.tints.getBlockTint(state, BlockPosition(), null, null) // TODO
+        val tint = context.tints.getBlockTint(state, BlockPosition(), null, null) // TODO
 
-        model.render(mesh, state, tint, null, null)
+        model?.render(mesh, state, tint, null, null)
+        form?.let { it.model.emit(context.textures.static, it.matrix, mesh) }
 
         this.mesh = mesh.bake()
     }
@@ -80,8 +86,11 @@ open class BlockFeature(
     protected open fun draw(mesh: Mesh, shader: BlockShader) {
         shader.use()
         shader.matrix = matrix.unsafe
-        shader.tint = renderer.light.value
+        shader.tint = BlockStateForms.light(renderer.light.value, state) { sky, block -> renderer.renderer.context.light.map.buffer[sky, block] }
         super.draw(mesh)
+        val cube = state?.let { BlockStateForms.endCube(it) } ?: return
+        val system = BlockEntityRenderSystem.of(renderer.renderer.context).apply { load() }
+        EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe)
     }
 
     companion object {

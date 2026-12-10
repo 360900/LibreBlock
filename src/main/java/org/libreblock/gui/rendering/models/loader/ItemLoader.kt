@@ -21,8 +21,13 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.models.item.ItemModel
 import org.libreblock.gui.rendering.models.item.ItemModelPrototype
+import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
+import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
+import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
 import org.libreblock.gui.rendering.models.loader.ModelFixer.fixPrefix
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
@@ -60,7 +65,10 @@ class ItemLoader(private val loader: ModelLoader) {
     }
 
     fun load(latch: AbstractLatch?) {
-        for (item in loader.context.requireSession().registries.item) {
+        val session = loader.context.requireSession()
+        for (texture in SpecialModel.TEXTURES) loader.context.textures.static.create(texture)
+        for (item in session.registries.item) {
+            loadSpecial(item, session.registries)?.let { item.model = it; continue }
             if (item is BlockItem<*> || item is PixLyzerBlockItem) continue // block models are loaded in a different step
             if (item.model != null) continue // already has a model set
             val model = loadItem(item) ?: continue
@@ -68,6 +76,19 @@ class ItemLoader(private val loader: ModelLoader) {
             val prototype = model.load(loader.context.textures)
             item.model = prototype
         }
+    }
+
+    private fun loadSpecial(item: Item, registries: Registries): SpecialItemRender? {
+        val file = ResourceLocation(item.identifier.namespace, "items/${item.identifier.path}.json")
+        val data = assets.getOrNull(file)?.readJsonObject() ?: return null
+        val node = ItemDefinitionNode.parse(data["model"])
+        val specials = node.all()
+        if (specials.isEmpty()) return null
+        for (special in specials) {
+            for (texture in SpecialItemModels.textures(special.type, special.data)) loader.context.textures.static.create(texture)
+        }
+        val display = specials.firstNotNullOfOrNull { special -> special.base?.let { loadItem(it) }?.display }
+        return SpecialItemRender(node, display, loader.context, registries)
     }
 
     fun bake(latch: AbstractLatch?) {

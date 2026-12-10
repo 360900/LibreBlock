@@ -1,0 +1,109 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.libreblock.gui.rendering.chunk.entities.renderer.structure
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.structure.StructureBlockEntity
+import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
+import org.libreblock.data.registries.blocks.properties.StructureBlockModes
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
+import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
+
+/** Structure block and test instance bounding boxes, invisible block cells, test beams and error markers. */
+class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEntityRenderer<BlockEntity>(entity, context) {
+
+    override fun draw(system: BlockEntityRenderSystem) {
+        val entity = entity
+        if (entity is TestInstanceBlockBlockEntity) {
+            entity.beamColor()?.let { BeamDrawer.draw(system, entity.position, BeamDrawer.BEACON, 0.0f, 2048.0f, 1.0f, 0.2f * BeamDrawer.radiusScale(context, entity.position), 0.25f * BeamDrawer.radiusScale(context, entity.position), it.argb, BlockEntityRenderLogic.beaconTime(system.gameTime, system.partial)) }
+            drawErrors(entity)
+        }
+        if (!gameMaster()) return
+        val box = box() ?: return
+        val offset = context.camera.offset.offset
+        val invisible = entity is StructureBlockEntity && entity.mode == StructureBlockModes.SAVE && entity.showAir
+        val key = Triple(box, offset, if (invisible) system.gameTime / 20 else 0L)
+        val mesh = mesh("box", key) {
+            val builder = LineMeshBuilder(context)
+            val origin = Vec3f(entity.position.x - offset.x, entity.position.y - offset.y, entity.position.z - offset.z)
+            for (edge in BlockEntityRenderLogic.structureEdges(origin + box.first, origin + box.second)) {
+                builder.drawLine(edge.from, edge.to, LINE_WIDTH, color(edge.color))
+            }
+            if (invisible) cells(builder, origin, box)
+            builder.bake()
+        } ?: return
+        context.system.reset(faceCulling = false)
+        context.shaders.genericColorShader.use()
+        mesh.draw()
+    }
+
+    private fun gameMaster(): Boolean {
+        val gamemode = context.requireSession().player.gamemode
+        return gamemode == Gamemodes.CREATIVE || gamemode == Gamemodes.SPECTATOR
+    }
+
+    private fun box(): Pair<Vec3f, Vec3f>? = when (val entity = entity) {
+        is StructureBlockEntity -> entity.box()?.let { Pair(Vec3f(it.x0, it.y0, it.z0), Vec3f(it.x1, it.y1, it.z1)) }
+        is TestInstanceBlockBlockEntity -> entity.box()?.let { Pair(Vec3f(it.x, it.y, it.z), Vec3f(it.x + it.sizeX, it.y + it.sizeY, it.z + it.sizeZ)) }
+        else -> null
+    }
+
+    private fun cells(builder: LineMeshBuilder, origin: Vec3f, box: Pair<Vec3f, Vec3f>) {
+        val world = context.requireSession().world
+        val min = Vec3f(minOf(box.first.x, box.second.x), minOf(box.first.y, box.second.y), minOf(box.first.z, box.second.z))
+        val max = Vec3f(maxOf(box.first.x, box.second.x), maxOf(box.first.y, box.second.y), maxOf(box.first.z, box.second.z))
+        for (x in min.x.toInt() until max.x.toInt()) for (y in min.y.toInt() until max.y.toInt()) for (z in min.z.toInt() until max.z.toInt()) {
+            val position = entity.position + BlockPosition(x, y, z)
+            val path = world[position]?.block?.identifier?.path ?: "air"
+            val color = BlockEntityRenderLogic.structureCellColor(path) ?: continue
+            val inflation = BlockEntityRenderLogic.structureCellInflation(path)
+            val cell = origin + Vec3f(x, y, z)
+            for (edge in BlockEntityRenderLogic.structureEdges(cell + (0.45f - inflation), cell + (0.55f + inflation))) {
+                builder.drawLine(edge.from, edge.to, LINE_WIDTH, color(color))
+            }
+        }
+    }
+
+    private fun drawErrors(entity: TestInstanceBlockBlockEntity) {
+        if (entity.errors.isEmpty()) return
+        val offset = context.camera.offset.offset
+        val mesh = mesh("errors", Pair(entity.errors.map { it.position.toList() }, offset)) {
+            val builder = LineMeshBuilder(context)
+            for (error in entity.errors) {
+                val min = Vec3d(error.position[0] - 0.02, error.position[1] - 0.02, error.position[2] - 0.02)
+                builder.drawLazyAABB(AABB(min, Vec3d(min.x + 1.04, min.y + 1.04, min.z + 1.04)), ERROR_COLOR)
+            }
+            builder.bake()
+        } ?: return
+        context.system.reset(faceCulling = false, blending = true)
+        context.shaders.genericColorShader.use()
+        mesh.draw()
+    }
+
+    private fun color(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
+
+    private companion object {
+        const val LINE_WIDTH = 2.5f / 128.0f
+        val ERROR_COLOR = RGBAColor(1.0f, 0.0f, 0.0f, 0.375f)
+    }
+}

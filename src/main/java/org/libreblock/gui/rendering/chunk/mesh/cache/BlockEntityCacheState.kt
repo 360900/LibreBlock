@@ -14,18 +14,22 @@
 package org.libreblock.gui.rendering.chunk.mesh.cache
 
 import de.bixilon.kutil.bit.set.ArrayBitSet
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 
 class BlockEntityCacheState {
     val entities: Array<BlockEntityRenderer?> = arrayOfNulls(ChunkSize.BLOCKS_PER_SECTION)
+    /** The block state each renderer was created for; a block entity keeps its object when only its state changes. */
+    val states: Array<BlockState?> = arrayOfNulls(ChunkSize.BLOCKS_PER_SECTION)
     val usage = ArrayBitSet(ChunkSize.BLOCKS_PER_SECTION)
     var count = 0
 
 
     fun store(position: InSectionPosition, renderer: BlockEntityRenderer?) {
         entities[position.index] = renderer
+        states[position.index] = renderer?.entity?.state
         if (renderer != null) {
             usage[position.index] = true
 

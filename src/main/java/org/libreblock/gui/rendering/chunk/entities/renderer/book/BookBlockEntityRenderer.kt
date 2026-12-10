@@ -23,13 +23,13 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacin
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
-import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import kotlin.math.PI
 import kotlin.math.sin
 
 abstract class BookBlockEntityRenderer(
@@ -53,24 +53,18 @@ abstract class BookBlockEntityRenderer(
     override fun unload() = Unit
     override fun drop() = Unit
 
+    protected open val visible get() = true
+
     override fun draw() {
+        if (!visible) return
         val matrix = MMat4f()
         buildMatrix(matrix)
         instance.matrix.set(matrix.unsafe)
-        val x = sin(openness)
-        instance.updateModel(
-            BlockEntityModels.BOOK,
-            mapOf(
-                "left_lid" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, PI.toFloat() + openness, 0.0f)),
-                "right_lid" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, -openness, 0.0f)),
-                "left_pages" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, openness, 0.0f), translation = Vec3f(x, 0.0f, 0.0f)),
-                "right_pages" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, -openness, 0.0f), translation = Vec3f(x, 0.0f, 0.0f)),
-                "flip1" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, openness - 2 * openness * flip1, 0.0f), translation = Vec3f(x, 0.0f, 0.0f)),
-                "flip2" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, openness - 2 * openness * flip2, 0.0f), translation = Vec3f(x, 0.0f, 0.0f)),
-            ),
-        )
+        instance.updateModel(BlockEntityModels.BOOK, BlockEntityRenderLogic.bookPoses(openness, flip1, flip2))
         instance.draw(light, ChatColors.WHITE.rgb())
     }
+
+    protected val partial get() = BlockEntityRenderSystem.of(context).partial
 
     protected fun positionVector(): Vec3f {
         val camera = context.camera.offset.offset
@@ -80,16 +74,16 @@ abstract class BookBlockEntityRenderer(
 
 class EnchantingTableBookRenderer(entity: EnchantingTableBlockEntity, context: RenderContext) : BookBlockEntityRenderer(entity, context) {
     override fun buildMatrix(matrix: MMat4f) {
-        val time = (entity as EnchantingTableBlockEntity).time.toFloat()
+        val time = (entity as EnchantingTableBlockEntity).time + partial
         matrix.translateAssign(positionVector() + Vec3f(0.5f, 0.75f, 0.5f))
         matrix.translateYAssign(0.1f + 0.01f * sin(0.1f * time))
-        matrix.rotateYAssign((entity as EnchantingTableBlockEntity).bookY(0.0f))
+        matrix.rotateYAssign((entity as EnchantingTableBlockEntity).bookY(partial))
         matrix.rotateZAssign(Math.toRadians(80.0).toFloat())
     }
 
-    override val openness get() = (entity as EnchantingTableBlockEntity).bookOpenness(0.0f)
-    override val flip1 get() = (entity as EnchantingTableBlockEntity).pageFlip(0.0f, false)
-    override val flip2 get() = (entity as EnchantingTableBlockEntity).pageFlip(0.0f, true)
+    override val openness get() = (entity as EnchantingTableBlockEntity).bookOpenness(partial)
+    override val flip1 get() = (entity as EnchantingTableBlockEntity).pageFlip(partial, false)
+    override val flip2 get() = (entity as EnchantingTableBlockEntity).pageFlip(partial, true)
 }
 
 class LecternBookRenderer(entity: LecternBlockEntity, context: RenderContext) : BookBlockEntityRenderer(entity, context) {
@@ -107,6 +101,7 @@ class LecternBookRenderer(entity: LecternBlockEntity, context: RenderContext) : 
         matrix.translateYAssign(-0.125f)
     }
 
+    override val visible get() = (entity as LecternBlockEntity).state.getOrNull(BlockProperties.LECTERN_BOOK) == true
     override val openness get() = 1.5f
     override val flip1 get() = 0.1f
     override val flip2 get() = 0.9f

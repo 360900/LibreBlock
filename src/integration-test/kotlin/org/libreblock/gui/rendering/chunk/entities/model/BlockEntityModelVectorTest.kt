@@ -1,0 +1,487 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.entities.model
+
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.block.BlockEntityRenderGate
+import org.libreblock.data.entities.block.DecoratedPotBlockEntity
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
+import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.test.IT
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.SkipException
+import org.testng.annotations.Test
+import kotlin.math.PI
+import kotlin.math.abs
+
+/** The test vectors of rendering/block-entity-models, run through the code-built models, transforms and item forms. */
+@Test(groups = ["block_entity_rendering"])
+class BlockEntityModelVectorTest {
+
+    private fun assertClose(expected: Float, actual: Float, epsilon: Float = 0.00001f) {
+        assertTrue(abs(expected - actual) < epsilon, "expected $expected, got $actual")
+    }
+
+    private fun assertVertex(quad: CodeModelEmitter.EmittedQuad, vertex: Int, x: Float, y: Float, z: Float, epsilon: Float = 0.00001f) {
+        assertClose(x, quad.positions[vertex * 3], epsilon)
+        assertClose(y, quad.positions[vertex * 3 + 1], epsilon)
+        assertClose(z, quad.positions[vertex * 3 + 2], epsilon)
+    }
+
+    private fun assertUV(quad: CodeModelEmitter.EmittedQuad, vertex: Int, u: Float, v: Float) {
+        assertClose(u, quad.uvs[vertex * 2])
+        assertClose(v, quad.uvs[vertex * 2 + 1])
+    }
+
+    private fun state(id: String, vararg properties: Pair<org.libreblock.data.registries.blocks.properties.BlockProperty<*>, Any>): BlockState {
+        val default = IT.REGISTRIES.block["minecraft:$id"]?.states?.default ?: throw SkipException("Missing block $id")
+        return if (properties.isEmpty()) default else default.withProperties(*properties)
+    }
+
+    private fun form(state: BlockState, christmas: Boolean = false) = BlockStateForms.form(state, christmas) ?: throw AssertionError("No form for $state")
+
+    private fun quads(form: BlockStateForms.Form, submission: Int = 0): List<CodeModelEmitter.EmittedQuad> {
+        val it = form.model.submissions()[submission]
+        return CodeModelEmitter.quads(it.model, form.matrix, it.poses, it.texture)
+    }
+
+    private fun quads(model: SpecialModel, submission: Int = 0): List<CodeModelEmitter.EmittedQuad> {
+        val it = model.submissions()[submission]
+        return CodeModelEmitter.quads(it.model, MMat4f().unsafe, it.poses, it.texture)
+    }
+
+    private fun List<CodeModelEmitter.EmittedQuad>.face(part: String, direction: Directions, index: Int = 0) = filter { it.part == part && it.direction == direction }[index]
+
+    private fun sprite(path: String) = SpecialModel.sprite(path)
+
+    fun `chest single facing south closed and open`() {
+        val closed = quads(form(state("chest", BlockProperties.FACING to Directions.SOUTH))).face("lid", Directions.NORTH)
+        assertVertex(closed, 0, 0.9375f, 0.5625f, 0.0625f)
+        assertUV(closed, 0, 0.4375f, 0.21875f)
+
+        val open = quads(SpecialModel.Chest(ChestTypes.SINGLE, "entity/chest/normal", 1.0f)).face("lid", Directions.NORTH)
+        assertVertex(open, 3, 0.9375f, 0.5625f, -0.25f)
+        assertUV(open, 3, 0.4375f, 0.296875f)
+    }
+
+    fun `chest block display facing north`() {
+        val form = form(state("chest", BlockProperties.FACING to Directions.NORTH, BlockProperties.CHEST_TYPE to ChestTypes.SINGLE))
+        val lid = quads(form).face("lid", Directions.NORTH)
+        assertVertex(lid, 0, 0.0625f, 0.5625f, 0.9375f)
+        assertUV(lid, 0, 0.4375f, 0.21875f)
+        assertEquals(form.model.submissions().single().texture, sprite("entity/chest/normal"))
+    }
+
+    fun `chest sprites by material and date`() {
+        assertEquals(BlockEntityRenderLogic.chestSprite(BlockEntityRenderLogic.chestMaterial(null, false, true, true), ChestTypes.SINGLE), "entity/chest/christmas")
+        val trapped = form(state("trapped_chest", BlockProperties.FACING to Directions.SOUTH, BlockProperties.CHEST_TYPE to ChestTypes.LEFT), christmas = true)
+        assertEquals(trapped.model, SpecialModel.Chest(ChestTypes.LEFT, "entity/chest/christmas_left"))
+        assertEquals(trapped.model.submissions().single().model, BlockEntityModels.CHEST_LEFT)
+        val ender = form(state("ender_chest"), christmas = true)
+        assertEquals(ender.model, SpecialModel.Chest(ChestTypes.SINGLE, "entity/chest/ender"))
+        assertEquals(BlockEntityRenderLogic.chestSprite(BlockStateForms.chestMaterial("waxed_exposed_copper_chest", true), ChestTypes.RIGHT), "entity/chest/copper_exposed_right")
+        assertEquals(BlockEntityRenderLogic.chestSprite(BlockStateForms.chestMaterial("copper_chest", true), ChestTypes.SINGLE), "entity/chest/copper")
+        assertEquals(BlockStateForms.chestMaterial("chest", false), BlockEntityRenderLogic.ChestMaterial.REGULAR)
+    }
+
+    fun `chest lid angles item and block`() {
+        val item = SpecialModel.Chest(ChestTypes.SINGLE, "entity/chest/normal", 0.5f).submissions().single().poses["lid"]!!.rotation!!
+        assertClose(-0.785398f, item.x)
+        assertClose(-1.374447f, BlockEntityRenderLogic.chestAngle(0.5f, true))
+    }
+
+    fun `shulker facing up and down`() {
+        val up = quads(form(state("shulker_box", BlockProperties.FACING to Directions.UP))).face("lid", Directions.UP)
+        assertVertex(up, 0, 0.99975f, 0.250125f, 0.99975f)
+        assertUV(up, 0, 0.75f, 0.25f)
+
+        val down = quads(form(state("shulker_box", BlockProperties.FACING to Directions.DOWN))).face("lid", Directions.UP)
+        assertVertex(down, 0, 0.99975f, 0.749875f, 0.00025f)
+        assertUV(down, 0, 0.75f, 0.25f)
+    }
+
+    fun `shulker lid at progress 1`() {
+        val pose = SpecialModel.Shulker("entity/shulker/shulker", 1.0f).submissions().single().poses["lid"]!!
+        assertClose(16.0f, BlockEntityModels.SHULKER.parts["lid"]!!.pivot.y + pose.translation!!.y)
+        assertClose(Math.toRadians(270.0).toFloat(), pose.rotation!!.y)
+    }
+
+    fun `shulker sprites`() {
+        assertEquals(form(state("white_shulker_box")).model, SpecialModel.Shulker("entity/shulker/shulker_white"))
+        val plain = form(state("shulker_box", BlockProperties.FACING to Directions.UP))
+        assertEquals(plain.model, SpecialModel.Shulker("entity/shulker/shulker"))
+        assertTrue(plain.model.submissions().single().poses["lid"]!!.translation!!.y == 0.0f)
+    }
+
+    fun `banner standing segment 0 flag vertices at phase 0`() {
+        val matrix = MMat4f().apply {
+            translateAssign(Vec3f(0.5f, 0.0f, 0.5f))
+            scaleAssign(0.6666667f, -0.6666667f, -0.6666667f)
+        }
+        val flag = CodeModelEmitter.quads(BlockEntityModels.BANNER_FLAG_STANDING, matrix.unsafe, mapOf("flag" to CodeModelRenderer.PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(0.0f), 0.0f, 0.0f)))).face("flag", Directions.NORTH)
+        assertVertex(flag, 0, 0.916667f, 1.833988f, 0.583331f)
+        assertUV(flag, 0, 0.328125f, 0.015625f)
+        assertVertex(flag, 1, 0.083333f, 1.833988f, 0.583331f)
+        assertUV(flag, 1, 0.015625f, 0.015625f)
+    }
+
+    fun `banner pattern pass orders and tints`() {
+        val layers = List(17) { Pair("minecraft:creeper", DyeColors.RED) }
+        val submissions = SpecialModel.Banner(false, DyeColors.WHITE, layers).submissions()
+        assertEquals(submissions.size, 2 + 1 + 16)
+        assertEquals(submissions[2].texture, sprite("entity/banner/base"))
+        assertEquals(submissions[2].tint.rgb, -393218 and 0xFFFFFF)
+        assertEquals(submissions[3].texture, sprite("entity/banner/creeper"))
+        assertEquals(submissions[3].tint.rgb, -5231066 and 0xFFFFFF)
+    }
+
+    fun `banner block display rotation 4`() {
+        val form = form(state("red_banner", BlockProperties.ROTATION to 4))
+        val submissions = form.model.submissions()
+        assertEquals(submissions.size, 3)
+        assertEquals(submissions[2].tint.rgb, -5231066 and 0xFFFFFF)
+        val bar = quads(form, 0).filter { it.part == "body" && it.direction == Directions.NORTH }[1]
+        assertVertex(bar, 0, 0.458333f, 1.833333f, 0.916667f)
+        assertUV(bar, 0, 0.34375f, 0.6875f)
+        assertClose(-0.0078540f, submissions[1].poses["flag"]!!.rotation!!.x, 0.0000001f)
+    }
+
+    fun `banner item ignores the stack base color`() {
+        val components = ItemComponents(mapOf(ResourceLocation.of("minecraft:base_color") to DyeColors.BLUE.ordinal))
+        val model = SpecialItemModels.create("banner", mapOf("color" to "red"), components, null)
+        assertEquals(model, SpecialModel.Banner(false, DyeColors.RED))
+        assertEquals(model!!.submissions().size, 3)
+        assertEquals(model.submissions()[2].tint.rgb, -5231066 and 0xFFFFFF)
+    }
+
+    fun `bell body vertices`() {
+        val form = form(state("bell"))
+        val north = quads(form).face("body", Directions.NORTH)
+        assertVertex(north, 0, 0.6875f, 0.375f, 0.3125f)
+        assertUV(north, 0, 0.375f, 0.1875f)
+        assertVertex(quads(form).face("body", Directions.SOUTH), 0, 0.3125f, 0.375f, 0.6875f)
+    }
+
+    fun `skulls`() {
+        val skeleton = quads(form(state("skeleton_skull", BlockProperties.ROTATION to 0))).face("head", Directions.NORTH)
+        assertVertex(skeleton, 0, 0.25f, 0.5f, 0.25f)
+        assertUV(skeleton, 0, 0.25f, 0.25f)
+
+        val zombie = quads(form(state("zombie_wall_head", BlockProperties.FACING to Directions.NORTH))).face("head", Directions.NORTH)
+        assertVertex(zombie, 1, 0.75f, 0.75f, 0.5f)
+
+        val dragon = form(state("dragon_head", BlockProperties.ROTATION to 0)).model.submissions().single()
+        assertClose(0.2f, dragon.poses["head.jaw"]!!.rotation!!.x)
+        val piglin = SpecialModel.Head("piglin").submissions().single()
+        assertClose(-0.7f, piglin.poses["head.left_ear"]!!.rotation!!.z)
+        assertClose(0.7f, piglin.poses["head.right_ear"]!!.rotation!!.z)
+    }
+
+    fun `player heads`() {
+        val steve = ResourceLocation.of("minecraft:textures/entity/player/slim/steve.png")
+        assertEquals(form(state("player_head")).model, SpecialModel.PlayerHead(steve))
+        assertEquals(SpecialItemModels.create("player_head", emptyMap(), ItemComponents.EMPTY, null), SpecialModel.PlayerHead(steve))
+
+        val profile = ResourceLocation.of("minecraft:profile")
+        val ari = SpecialItemModels.create("player_head", emptyMap(), ItemComponents(mapOf(profile to mapOf("uuid" to java.util.UUID(0L, 1L)))), null)
+        assertEquals(ari, SpecialModel.PlayerHead(ResourceLocation.of("minecraft:textures/entity/player/slim/ari.png")))
+        assertEquals(BlockEntityRenderLogic.profileSkinIndex(mapOf("id" to intArrayOf(0, 0, 0, 1))), 1)
+        assertEquals(BlockEntityRenderLogic.profileSkinIndex(mapOf("id" to intArrayOf(0, 0, 0, -1))), 17)
+        assertEquals(BlockEntityRenderLogic.playerSkin(17), "textures/entity/player/wide/zuri.png")
+
+        val custom = SpecialItemModels.create("player_head", emptyMap(), ItemComponents(mapOf(profile to mapOf("body" to "minecraft:entity/custom"))), null)
+        assertEquals(custom, SpecialModel.PlayerHead(ResourceLocation.of("minecraft:textures/entity/custom.png")))
+        assertEquals(BlockEntityRenderLogic.profileSkinIndex(emptyMap<String, Any>()), 0)
+    }
+
+    fun `head items`() {
+        val player = SpecialItemModels.create("head", mapOf("kind" to "player"), ItemComponents.EMPTY, null)!!
+        assertEquals(player.submissions().single().texture, ResourceLocation.of("minecraft:textures/entity/player/slim/steve.png"))
+        val skeleton = SpecialItemModels.create("head", mapOf("kind" to "skeleton", "texture" to "minecraft:foo/bar"), ItemComponents.EMPTY, null)!!
+        assertEquals(skeleton.submissions().single().texture, ResourceLocation.of("minecraft:textures/entity/foo/bar.png"))
+        assertNull(SpecialItemModels.create("head", emptyMap(), ItemComponents.EMPTY, null))
+    }
+
+    fun `conduit shell`() {
+        val form = form(state("conduit"))
+        val shell = quads(form).face("shell", Directions.NORTH)
+        assertVertex(shell, 0, 0.6875f, 0.3125f, 0.3125f)
+        assertUV(shell, 0, 0.375f, 0.375f)
+        assertEquals(shell.texture, sprite("entity/conduit/base"))
+        assertEquals(BlockEntityModelRegistry.conduitWind(BlockEntityRenderLogic.conduitPhase(66) == 1), BlockEntityModelRegistry.conduitWind(true))
+        assertEquals(BlockEntityModelRegistry.conduitWind(BlockEntityRenderLogic.conduitPhase(0) == 1), BlockEntityModelRegistry.conduitWind(false))
+    }
+
+    fun `decorated pot`() {
+        val form = form(state("decorated_pot", BlockProperties.FACING to Directions.NORTH))
+        assertVertex(quads(form).face("bottom", Directions.DOWN), 2, 0.0625f, 0.0f, 0.0625f)
+        val sides = form.model.submissions().drop(1)
+        assertEquals(sides.size, 4)
+        for (side in sides) assertEquals(CodeModelEmitter.quads(side.model, form.matrix, side.poses, side.texture).single().texture, sprite("entity/decorated_pot/decorated_pot_side"))
+        assertEquals(BlockEntityRenderLogic.potPattern("minecraft:angler_pottery_sherd"), "angler")
+        assertNull(BlockEntityRenderLogic.potPattern("minecraft:brick"))
+        assertEquals(BlockEntityRenderLogic.potPatternSprite("angler"), "entity/decorated_pot/angler_pottery_pattern")
+    }
+
+    fun `decorated pot wobble`() {
+        val pot = DecoratedPotBlockEntity(createSession(1), BlockPosition(0, 0, 0), state("decorated_pot"))
+        pot.wobble = DecoratedPotBlockEntity.Wobble.POSITIVE
+        pot.wobbleStart = 0L
+        val positive = pot.wobbleTransform(3L, 0.5f)!!
+        assertClose(0.015625f * 1.5f * (kotlin.math.cos(PI.toFloat()) + 0.5f) * kotlin.math.sin(PI.toFloat() / 2), positive.x, 0.0001f)
+        assertClose(0.0f, positive.z, 0.0001f)
+        pot.wobble = DecoratedPotBlockEntity.Wobble.NEGATIVE
+        val negative = pot.wobbleTransform(5L, 0.0f)!!
+        assertClose(0.125f * kotlin.math.sin(1.5f * PI.toFloat()) * 0.5f, negative.y, 0.0001f)
+        assertNull(pot.wobbleTransform(11L, 0.0f))
+    }
+
+    fun `enchanting table book`() {
+        val form = form(state("enchanting_table"))
+        val pages = quads(form).face("right_pages", Directions.SOUTH)
+        assertVertex(pages, 2, 0.1875f, 0.874375f, 0.75f)
+        assertUV(pages, 2, 0.296875f, 0.59375f)
+        assertClose(0.625f, BlockEntityRenderLogic.bookOpenness(0.0f, 0.5f))
+        val poses = BlockEntityRenderLogic.bookPoses(0.625f, 0.0f, 0.0f)
+        assertClose(PI.toFloat() + 0.625f, poses["left_lid"]!!.rotation!!.y)
+        assertClose(-0.625f, poses["right_lid"]!!.rotation!!.y)
+        assertClose(kotlin.math.sin(0.625f), poses["flip1"]!!.translation!!.x)
+    }
+
+    fun `copper golem statue standing facing north`() {
+        val texture = BlockStateForms.golemTexture("waxed_copper_golem_statue")
+        assertEquals(texture, ResourceLocation.of("minecraft:textures/entity/copper_golem/copper_golem.png"))
+        assertEquals(BlockStateForms.golemTexture("exposed_copper_golem_statue"), ResourceLocation.of("minecraft:textures/entity/copper_golem/copper_golem_exposed.png"))
+        val quads = quads(BlockStateForms.Form(SpecialModel.Golem("standing", texture), BlockStateForms.golemMatrix(Directions.NORTH)))
+        val body = quads.face("root.body", Directions.NORTH)
+        assertVertex(body, 0, 0.25f, 0.6875f, 0.3125f)
+        assertUV(body, 0, 0.21875f, 0.328125f)
+        val nose = quads.filter { it.part == "root.body.head" && it.direction == Directions.NORTH }[1]
+        assertVertex(nose, 0, 0.4375f, 0.8125f, 0.125f)
+        assertUV(nose, 0, 0.9375f, 0.03125f)
+        val arm = quads.face("root.body.right_arm", Directions.NORTH)
+        assertVertex(arm, 0, 0.75f, 0.75f, 0.375f)
+        assertUV(arm, 0, 0.671875f, 0.3125f)
+        assertClose(-PI.toFloat() / 2, BlockEntityRenderLogic.golemAngle(Directions.EAST))
+    }
+
+    fun `copper golem statue item texture is used unchanged`() {
+        val model = SpecialItemModels.create("copper_golem_statue", mapOf("pose" to "star", "texture" to "minecraft:textures/entity/copper_golem/copper_golem.png"), ItemComponents.EMPTY, null)
+        assertEquals(model, SpecialModel.Golem("star", ResourceLocation.of("minecraft:textures/entity/copper_golem/copper_golem.png")))
+    }
+
+    fun `chest and shulker item sprites`() {
+        val chest = SpecialItemModels.create("chest", mapOf("texture" to "minecraft:normal", "chest_type" to "left"), ItemComponents.EMPTY, null)
+        assertEquals(chest, SpecialModel.Chest(ChestTypes.LEFT, "minecraft:entity/chest/normal"))
+        assertEquals(chest!!.submissions().single().model, BlockEntityModels.CHEST_LEFT)
+        assertEquals(chest.submissions().single().texture, sprite("minecraft:entity/chest/normal"))
+        val shulker = SpecialItemModels.create("shulker_box", mapOf("texture" to "minecraft:shulker_white"), ItemComponents.EMPTY, null)
+        assertEquals(shulker, SpecialModel.Shulker("minecraft:entity/shulker/shulker_white"))
+        assertNull(SpecialItemModels.create("chest", emptyMap(), ItemComponents.EMPTY, null))
+    }
+
+    fun `shields`() {
+        val plain = SpecialModel.Shield(null).submissions()
+        assertEquals(plain.size, 1)
+        assertEquals(plain[0].texture, sprite("entity/shield/shield_base_nopattern"))
+        assertEquals(plain[0].tint, CodeModelEmitter.WHITE)
+
+        val white = SpecialModel.Shield(DyeColors.WHITE).submissions()
+        assertEquals(white.map { it.texture }, listOf(sprite("entity/shield/shield_base"), sprite("entity/shield/base")))
+        assertEquals(white[0].tint, CodeModelEmitter.WHITE)
+        assertEquals(white[1].tint.rgb, -393218 and 0xFFFFFF)
+
+        val red = SpecialModel.Shield(DyeColors.WHITE, listOf(Pair("minecraft:creeper", DyeColors.RED))).submissions()
+        assertEquals(red.size, 3)
+        assertEquals(red[2].texture, sprite("entity/shield/creeper"))
+        assertEquals(red[2].tint.rgb, -5231066 and 0xFFFFFF)
+
+        val pattern = SpecialModel.Shield(null, listOf(Pair("minecraft:creeper", DyeColors.WHITE))).submissions()
+        assertEquals(pattern[1].tint.rgb, -393218 and 0xFFFFFF)
+        assertEquals(BlockEntityModels.SHIELD.parts.keys, setOf("plate", "handle"))
+    }
+
+    fun `signs`() {
+        assertEquals(BlockEntityRenderLogic.signText(DyeColors.WHITE, true, true), BlockEntityRenderLogic.SignText(-1, -10066330, true))
+        assertEquals(BlockEntityRenderLogic.signText(DyeColors.WHITE, true, false), BlockEntityRenderLogic.SignText(-1, null, true))
+        assertEquals(BlockEntityRenderLogic.signText(DyeColors.BLACK, true, true), BlockEntityRenderLogic.SignText(-16777216, -988212, true))
+        assertEquals(BlockEntityRenderLogic.signText(DyeColors.RED, false, true), BlockEntityRenderLogic.SignText(-10092544, null, false))
+        assertTrue(!BlockEntityRenderLogic.signOutlineVisible(256.0))
+        assertTrue(BlockEntityRenderLogic.signOutlineVisible(255.99))
+        assertEquals(BlockEntityRenderLogic.signLineX(41), -20)
+        assertEquals(BlockEntityRenderLogic.signLineX(40), -20)
+    }
+
+    fun `beacon sections`() {
+        val sections = BlockEntityRenderLogic.beaconSections(listOf(10), listOf(-1))
+        assertEquals(sections, listOf(BlockEntityRenderLogic.BeamSection(0, 2048, -1)))
+        val two = BlockEntityRenderLogic.beaconSections(listOf(3, 4), listOf(-1, -65536))
+        assertEquals(two[0], BlockEntityRenderLogic.BeamSection(0, 3, -1))
+        assertEquals(two[1], BlockEntityRenderLogic.BeamSection(3, 2048, -65536))
+        assertEquals(BlockEntityRenderLogic.glowColor(-1), (32 shl 24) or 0xFFFFFF)
+    }
+
+    fun `end portal cube`() {
+        val down = BlockEntityRenderLogic.END_CUBE_FACES[Directions.DOWN]!!
+        assertEquals(Triple(down[0], down[1], down[2]), Triple(0.0f, 0.0f, 1.0f))
+        assertClose(0.375f, BlockEntityRenderLogic.endPortalY(down[1]))
+        assertClose(0.75f, BlockEntityRenderLogic.endPortalY(1.0f))
+    }
+
+    fun `gateway colors`() {
+        val spawning = BlockEntityRenderLogic.gatewayBeam(100, 0, 0.5f, 320)!!
+        assertClose(0.99997f, spawning.amount, 0.0001f)
+        assertEquals(spawning.height, 319)
+    }
+
+    fun `shelf placements`() {
+        val first = BlockEntityRenderLogic.shelfOffset(0, false)
+        assertEquals(first, Vec3f(-0.3125f, 0.0f, -0.25f))
+        assertClose(-0.5f, BlockEntityRenderLogic.shelfItemY(false, 0.0f, 1.0f))
+        val aligned = BlockEntityRenderLogic.shelfOffset(2, true)
+        assertEquals(aligned, Vec3f(0.3125f, -0.25f, -0.25f))
+        val itemY = BlockEntityRenderLogic.shelfItemY(true, 0.25f, 1.0f)
+        assertClose(-0.25f, itemY)
+        assertClose(-0.3125f, aligned.y + itemY * 0.25f)
+        assertClose(0.1875f, 0.5f + aligned.y + itemY * 0.25f)
+    }
+
+    fun `vault cluster`() {
+        val flat = BlockEntityRenderLogic.clusterOffsets(3, 0.0625f, 187L)
+        assertClose(-0.09375f, flat[0].z)
+        assertEquals(flat[0].x, 0.0f)
+        assertClose(0.0f, flat[1].z)
+        assertClose(0.09375f, flat[2].z)
+        for (offset in flat.drop(1)) {
+            assertTrue(abs(offset.x) <= 0.075f && abs(offset.y) <= 0.075f)
+        }
+        val random = java.util.Random(187L)
+        assertClose(0.075f * (random.nextFloat() * 2 - 1), flat[1].x)
+        val deep = BlockEntityRenderLogic.clusterOffsets(2, 0.5f, 1L)
+        assertEquals(deep[0], Vec3f.EMPTY)
+        assertTrue(abs(deep[1].x) <= 0.15f && abs(deep[1].z) <= 0.15f)
+        assertEquals(BlockEntityRenderLogic.spin(0.0f, 45.0f, 1.0f), 45.0f)
+    }
+
+    fun `campfire slot direction`() {
+        assertEquals(BlockEntityRenderLogic.campfireDirection(2, Directions.NORTH), Directions.SOUTH)
+    }
+
+    fun `structure box and cells`() {
+        val edges = BlockEntityRenderLogic.structureEdges(Vec3f(0.0f), Vec3f(1.0f))
+        assertEquals(edges.size, 12)
+        assertEquals(edges[0].to, Vec3f(1.0f, 0.0f, 0.0f))
+        assertEquals(edges[0].color, 0xFFE56A6A.toInt())
+        assertEquals(edges[1].color, 0xFF6AE56A.toInt())
+        assertEquals(edges[2].color, 0xFF6A6AE5.toInt())
+        for (edge in edges.drop(3)) assertEquals(edge.color, 0xFFE5E5E5.toInt())
+        assertEquals(BlockEntityRenderLogic.structureCellIndex(1, 2, 3, 4, 5), 3 * 4 * 5 + 2 * 4 + 1)
+    }
+
+    fun `test instance two part gate`() {
+        val origin = BlockPosition(0, 0, 0)
+        assertTrue(BlockEntityRenderGate.passes("test_instance_block", origin, Vec3d(0.5, 500.5, 0.5), 12))
+        assertTrue(BlockEntityRenderGate.passes("test_instance_block", origin, Vec3d(50.5, 0.5, 0.5), 2))
+        assertTrue(!BlockEntityRenderGate.passes("test_instance_block", origin, Vec3d(100.5, 0.5, 0.5), 2))
+        assertTrue(!BlockEntityRenderGate.passes("structure_block", origin, Vec3d(0.5, 500.5, 0.5), 12))
+    }
+
+    fun `item definition transformation`() {
+        val translation = ItemDefinitionNode.transformation(mapOf("translation" to listOf(0.5, 0.5, 0.5), "scale" to listOf(1.0, 1.0, 1.0), "left_rotation" to listOf(0.0, 0.0, 0.0, 1.0), "right_rotation" to listOf(0.0, 0.0, 0.0, 1.0)))
+        assertEquals(CodeModelEmitter.transform(translation, 0.0f, 0.0f, 0.0f), Vec3f(0.5f))
+        val quarter = ItemDefinitionNode.rotation(mapOf("axis" to listOf(0.0, 1.0, 0.0), "angle" to PI / 2))!!
+        val rotated = CodeModelEmitter.transform(quarter, 1.0f, 0.0f, 0.0f)
+        assertClose(0.0f, rotated.x)
+        assertClose(-1.0f, rotated.z)
+        val quaternion = ItemDefinitionNode.rotation(listOf(0.0, kotlin.math.sin(PI / 4), 0.0, kotlin.math.cos(PI / 4)))!!
+        assertClose(-1.0f, CodeModelEmitter.transform(quaternion, 1.0f, 0.0f, 0.0f).z)
+        val special = ItemDefinitionNode.parse(mapOf("type" to "minecraft:special", "base" to "minecraft:item/conduit", "model" to mapOf("type" to "minecraft:conduit")))
+        assertEquals((special as ItemDefinitionNode.Special).type, "conduit")
+        val select = ItemDefinitionNode.parse(mapOf("type" to "minecraft:select", "property" to "minecraft:unknown", "cases" to emptyList<Any>(), "fallback" to mapOf("type" to "minecraft:special", "model" to mapOf("type" to "minecraft:bell"))))
+        assertEquals(select.all().single().type, "bell")
+    }
+
+    fun `block player head profiles`() {
+        assertEquals(BlockEntityRenderLogic.playerSkin(BlockEntityRenderLogic.profileSkinIndex(mapOf("id" to intArrayOf(0, 0, 0, 1)))), "textures/entity/player/slim/ari.png")
+        val custom = mapOf("texture" to "minecraft:entity/custom")
+        assertEquals(BlockEntityRenderLogic.profileSkinIndex(custom), 0)
+        assertEquals(BlockEntityRenderLogic.profileOverride(custom), "minecraft:textures/entity/custom.png")
+        assertEquals(BlockEntityRenderLogic.profileOverride(mapOf("body" to "minecraft:entity/custom")), "minecraft:textures/entity/custom.png")
+        assertNull(BlockEntityRenderLogic.profileOverride(mapOf("name" to "a")))
+        val signed = mapOf("properties" to listOf(mapOf("name" to "other", "value" to "x"), mapOf("name" to "textures", "value" to "v", "signature" to "s")))
+        assertEquals(BlockEntityRenderLogic.profileTextures(signed), Pair("v", "s"))
+        assertNull(BlockEntityRenderLogic.profileTextures(mapOf("properties" to listOf(mapOf("name" to "textures", "value" to "v")))))
+        assertEquals(BlockEntityRenderLogic.profileUuid("Steve"), BlockEntityRenderLogic.offlineId("Steve"))
+    }
+
+    fun `spawner display placement`() {
+        assertClose(15.0f, BlockEntityRenderLogic.spawnerSpin(1.0f, 2.0f, 0.5f))
+        val transform = BlockEntityRenderLogic.spawnerTransform(0.0f, 0.6f, 1.8f)
+        val origin = CodeModelEmitter.transform(transform, 0.0f, 0.0f, 0.0f)
+        assertEquals(origin, Vec3f(0.0f, -0.2f, 0.0f))
+        val up = CodeModelEmitter.transform(transform, 0.0f, 1.0f, 0.0f)
+        val scale = 0.2951389f
+        assertClose(-0.2f + scale * kotlin.math.cos(PI.toFloat() / 6), up.y, 0.0001f)
+        assertClose(-scale * kotlin.math.sin(PI.toFloat() / 6), up.z, 0.0001f)
+        val turned = CodeModelEmitter.transform(BlockEntityRenderLogic.spawnerTransform(90.0f, 0.5f, 0.5f), 1.0f, 0.0f, 0.0f)
+        assertClose(-0.53125f, turned.z, 0.0001f)
+    }
+
+    fun `crumbling decal`() {
+        val north = floatArrayOf(1.0f, 0.0f, 0.25f, 0.0f, 0.0f, 0.25f, 0.0f, 1.0f, 0.25f, 1.0f, 1.0f, 0.25f)
+        assertEquals(BlockEntityRenderLogic.decalUVs(north).toList(), listOf(1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f))
+        val tall = floatArrayOf(0.0f, 0.0f, 0.5f, 0.0f, 2.0f, 0.5f, 1.0f, 2.0f, 0.5f, 1.0f, 0.0f, 0.5f)
+        for (value in BlockEntityRenderLogic.decalUVs(tall)) assertTrue(value in 0.0f..1.0f)
+        assertTrue(BlockStateForms.crumbles(state("chest")))
+        assertTrue(!BlockStateForms.crumbles(state("decorated_pot")))
+    }
+
+    fun `packed light`() {
+        assertEquals(BlockEntityRenderLogic.packedLight(org.libreblock.data.world.chunk.light.types.LightLevel(7, 15)), 15728752)
+        assertEquals(BlockEntityRenderLogic.packedLight(org.libreblock.data.world.chunk.light.types.LightLevel(0, 15)), 15728640)
+        assertEquals(BlockEntityRenderLogic.combineLight(BlockEntityRenderLogic.packedLight(org.libreblock.data.world.chunk.light.types.LightLevel(15, 0)), BlockEntityRenderLogic.packedLight(org.libreblock.data.world.chunk.light.types.LightLevel(0, 15))), 15728880)
+    }
+
+    fun `block display light uses the state emission`() {
+        val lightmap = { sky: Int, block: Int -> org.libreblock.data.text.formatting.color.RGBColor(block * 16, sky * 16, 0) }
+        assertEquals(BlockStateForms.light(lightmap(15, 3), state("enchanting_table"), lightmap), lightmap(15, 7))
+        assertEquals(BlockStateForms.light(lightmap(10, 0), state("conduit"), lightmap), lightmap(10, 15))
+        assertEquals(BlockStateForms.light(lightmap(10, 0), state("chest"), lightmap), lightmap(10, 0))
+    }
+
+    fun `block display end portal and gateway`() {
+        val portal = BlockStateForms.endCube(state("end_portal"))!!
+        val down = BlockEntityRenderLogic.END_CUBE_FACES[Directions.DOWN]!!
+        assertEquals(CodeModelEmitter.transform(portal, down[0], down[1], down[2]), Vec3f(0.0f, 0.375f, 1.0f))
+        val north = BlockEntityRenderLogic.END_CUBE_FACES[Directions.NORTH]!!
+        assertEquals(CodeModelEmitter.transform(portal, north[0], north[1], north[2]), Vec3f(1.0f, 0.75f, 0.0f))
+        assertEquals(BlockEntityRenderLogic.END_CUBE_FACES.size, 6)
+        val gateway = BlockStateForms.endCube(state("end_gateway"))!!
+        assertEquals(CodeModelEmitter.transform(gateway, 1.0f, 1.0f, 1.0f), Vec3f(1.0f))
+        assertNull(BlockStateForms.endCube(state("stone")))
+    }
+}

@@ -14,12 +14,14 @@
 package org.libreblock.gui.rendering.models.item
 
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
 import org.libreblock.protocol.network.session.play.PlaySession
 
 object ItemRenderUtil {
 
     @Deprecated("please let this be the last fucking hack in this game") // TODO
     fun Item.getModel(session: PlaySession): ItemRender? {
+        (model as? SpecialItemRender)?.let { return it }
         val block = session.registries.block[identifier]
         return block?.model ?: block?.states?.default?.model ?: model
     }

@@ -18,17 +18,23 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.util.mesh.Mesh
 
 class SkullBlockEntityRenderer(
     override val entity: SkullBlockEntity,
@@ -51,7 +57,10 @@ class SkullBlockEntityRenderer(
         "zombie", "player" -> BlockEntityModels.HUMANOID_HEAD
         else -> BlockEntityModels.SKULL
     }
-    private val instance: SkeletalInstance = context.models.skeletal[if (kind == "player") BlockEntityModelRegistry.playerHead(6) else BlockEntityModelRegistry.skull(kind)]!!.createInstance(context)
+    private val profiled = kind == "player" && entity.profile != null
+    private val instance: SkeletalInstance = context.models.skeletal[if (kind == "player") BlockEntityModelRegistry.playerHead(if (profiled) BlockEntityRenderLogic.profileSkinIndex(entity.profile) else BlockEntityRenderLogic.DEFAULT_SKIN) else BlockEntityModelRegistry.skull(kind)]!!.createInstance(context)
+    private val skin = if (profiled) ProfileSkins.resolve(context, entity.profile) else null
+    private var mesh: Mesh? = null
     private var light = LightLevel.MAX
 
     override fun update(light: LightLevel) {
@@ -59,8 +68,15 @@ class SkullBlockEntityRenderer(
     }
 
     override fun load() = Unit
-    override fun unload() = Unit
-    override fun drop() = Unit
+
+    override fun unload() {
+        mesh?.unload()
+        mesh = null
+    }
+
+    override fun drop() {
+        context.queue += { unload() }
+    }
 
     override fun draw() {
         val camera = context.camera.offset.offset
@@ -78,16 +94,32 @@ class SkullBlockEntityRenderer(
         }
         matrix.scaleAssign(-1.0f, -1.0f, 1.0f)
 
+        val skin = this.skin
+        if (skin != null && skin.state == DynamicTextureState.LOADED) return drawSkin(matrix, skin)
+
         instance.matrix.set(matrix.unsafe)
+        val partial = BlockEntityRenderSystem.of(context).partial
         val poses = when (kind) {
-            "dragon" -> mapOf("head.jaw" to CodeModelRenderer.PartPose(rotation = Vec3f(entity.dragonJaw(0.0f), 0.0f, 0.0f)))
+            "dragon" -> mapOf("head.jaw" to CodeModelRenderer.PartPose(rotation = Vec3f(entity.dragonJaw(partial), 0.0f, 0.0f)))
             "piglin" -> mapOf(
-                "head.left_ear" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, 0.0f, entity.piglinLeftEar(0.0f))),
-                "head.right_ear" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, 0.0f, entity.piglinRightEar(0.0f))),
+                "head.left_ear" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, 0.0f, entity.piglinLeftEar(partial))),
+                "head.right_ear" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, 0.0f, entity.piglinRightEar(partial))),
             )
             else -> emptyMap()
         }
         instance.updateModel(definition, poses)
-        instance.draw(light, ChatColors.WHITE.rgb(), kind == "player")
+        instance.draw(light, ChatColors.WHITE.rgb(), profiled)
+    }
+
+    private fun drawSkin(matrix: MMat4f, skin: DynamicTexture) {
+        val system = BlockEntityRenderSystem.of(context)
+        system.load()
+        val mesh = this.mesh ?: BlockMeshBuilder(context).apply { CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, MMat4f().unsafe, this, skin) }.bake().also { it.load(); this.mesh = it }
+        context.system.reset(faceCulling = false, blending = true)
+        val shader = system.block
+        shader.use()
+        shader.matrix = matrix.unsafe
+        shader.tint = system.color(light)
+        mesh.draw()
     }
 }

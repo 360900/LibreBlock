@@ -36,13 +36,16 @@ class ShulkerBoxBlockEntityRenderer(
     override fun buildMatrix(matrix: MMat4f) {
         matrix.translateAssign(cameraPosition() + Vec3f(0.5f, 0.5f, 0.5f))
         matrix.scaleAssign(0.9995f)
-        matrix.rotateRadAssign(BlockEntityRenderLogic.shulkerFacing(entity.state.getFacing()))
+        val orientation = BlockEntityRenderLogic.shulkerFacing(entity.state.getFacing())
+        matrix.rotateXAssign(orientation.x)
+        matrix.rotateYAssign(orientation.y)
+        matrix.rotateZAssign(orientation.z)
         matrix.scaleAssign(1.0f, -1.0f, -1.0f)
         matrix.translateAssign(0.0f, -1.0f, 0.0f)
     }
 
     override fun partPoses(): Map<String, PartPose> {
-        val progress = BlockEntityRenderLogic.shulkerProgress(entity.previousProgress, entity.progress, 0.0f)
+        val progress = BlockEntityRenderLogic.shulkerProgress(entity.previousProgress, entity.progress, partial)
         return mapOf(
             "lid" to PartPose(
                 rotation = Vec3f(0.0f, Math.toRadians((270.0f * progress).toDouble()).toFloat(), 0.0f),

@@ -1,0 +1,44 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.entities.renderer.sign
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
+import org.libreblock.gui.rendering.font.renderer.element.TextOffset
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
+import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+@Test(groups = ["block_entity_rendering"])
+class SignTextRendererTest {
+
+    private fun measure(width: Float, height: Float): Float {
+        val info = TextRenderInfo(Vec2f(width, height))
+        ChatComponentRenderer.render(TextOffset(), FontManager(DummyFontType), SignTextRenderer.PROPERTIES, info, null, null, TextComponent("bb"))
+        return info.size.x
+    }
+
+    fun `a line fits the sign line height`() {
+        assertTrue(measure(90.0f, Float.MAX_VALUE) > 0.0f)
+        assertEquals(measure(90.0f, 10.0f), measure(90.0f, Float.MAX_VALUE))
+    }
+
+    fun `a line fits the hanging sign line height`() {
+        assertEquals(measure(60.0f, 9.0f), measure(60.0f, Float.MAX_VALUE))
+    }
+}

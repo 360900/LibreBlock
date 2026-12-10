@@ -16,6 +16,7 @@ package org.libreblock.assets
 import org.libreblock.assets.minecraft.JarAssetsManager
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.minecraft.index.IndexAssetsManager
+import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperties
@@ -59,8 +60,9 @@ object AssetsLoader {
         val properties = profile.createPackProperties(version)
 
         val manager = SessionAssetsManager(properties)
+        val vanilla = PriorityAssetsManager()
 
-        manager += IntegratedAssets.OVERRIDE
+        manager += LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
 
         manager.addResourcePacks(profile, IntegratedAssets.DEFAULTS)
 
@@ -68,7 +70,7 @@ object AssetsLoader {
             manager += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat, progress)
         }
         if (!profile.assets.disableJarAssets) {
-            manager += JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress)
+            manager += JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress).also { vanilla += it }
         }
         manager += IntegratedAssets.DEFAULT
 

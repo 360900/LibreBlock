@@ -27,7 +27,9 @@ object BlockEntityRenderGate {
 
     fun offScreen(entity: BlockEntity) = typeOf(entity) in setOf("beacon", "structure_block", "test_instance_block")
 
-    fun viewDistance(entity: BlockEntity, renderDistance: Int): Double = when (typeOf(entity)) {
+    fun viewDistance(entity: BlockEntity, renderDistance: Int) = viewDistance(typeOf(entity), renderDistance)
+
+    fun viewDistance(type: String, renderDistance: Int): Double = when (type) {
         "beacon" -> renderDistance * 16.0
         "structure_block" -> BOX
         "test_instance_block" -> maxOf(renderDistance * 16.0, BOX)
@@ -36,17 +38,19 @@ object BlockEntityRenderGate {
         else -> DEFAULT
     }
 
-    fun passes(entity: BlockEntity, camera: Vec3d, renderDistance: Int): Boolean {
-        val center = Vec3d(entity.position.x + 0.5, entity.position.y + 0.5, entity.position.z + 0.5)
+    fun passes(entity: BlockEntity, camera: Vec3d, renderDistance: Int) = passes(typeOf(entity), entity.position, camera, renderDistance)
+
+    fun passes(type: String, position: BlockPosition, camera: Vec3d, renderDistance: Int): Boolean {
+        val center = Vec3d(position.x + 0.5, position.y + 0.5, position.z + 0.5)
         val dx = camera.x - center.x
         val dy = camera.y - center.y
         val dz = camera.z - center.z
         val distance = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
         val horizontal = kotlin.math.sqrt(dx * dx + dz * dz)
-        return when (typeOf(entity)) {
+        return when (type) {
             "beacon" -> horizontal < renderDistance * 16.0
             "test_instance_block" -> horizontal < renderDistance * 16.0 || distance < BOX
-            else -> distance < viewDistance(entity, renderDistance)
+            else -> distance < viewDistance(type, renderDistance)
         }
     }
 

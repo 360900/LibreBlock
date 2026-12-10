@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
@@ -36,7 +37,7 @@ class DecoratedPotBlockEntityRenderer(
 ) : BlockEntityRenderer {
     private val base = pass(BlockEntityModelRegistry.potBase(), BlockEntityModels.POT_BASE)
     private val sides = SIDES.map { side ->
-        val pattern = entity.side(side)?.substringBeforeLast("_pottery_pattern")
+        val pattern = BlockEntityRenderLogic.potPattern(entity.side(side))
         val name = BlockEntityModelRegistry.potSide(pattern, side)
         pass(name, sideDefinition(side))
     }
@@ -54,12 +55,15 @@ class DecoratedPotBlockEntityRenderer(
         val camera = context.camera.offset.offset
         val matrix = MMat4f()
         matrix.translateAssign(Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z) + Vec3f(0.5f, 0.5f, 0.5f))
-        matrix.rotateYAssign(Math.toRadians(BlockEntityRenderLogic.potFacingAngle(entity.state.getFacing()).toDouble()).toFloat())
-        val wobble = entity.wobbleTransform(entity.session.world.time.age, 0.0f)
+        matrix.rotateYAssign(BlockEntityRenderLogic.potFacingAngle(entity.state.getFacing()))
+        matrix.translateAssign(Vec3f(-0.5f, -0.5f, -0.5f))
+        val wobble = entity.wobbleTransform(entity.session.world.time.age, BlockEntityRenderSystem.of(context).partial)
         if (wobble != null) {
-            matrix.translateAssign(0.0f, -0.5f, 0.0f)
-            matrix.rotateRadAssign(Vec3f(wobble.x, wobble.y, wobble.z))
-            matrix.translateAssign(0.0f, 0.5f, 0.0f)
+            matrix.translateAssign(Vec3f(0.5f, 0.0f, 0.5f))
+            matrix.rotateXAssign(wobble.x)
+            matrix.rotateYAssign(wobble.y)
+            matrix.rotateZAssign(wobble.z)
+            matrix.translateAssign(Vec3f(-0.5f, 0.0f, -0.5f))
         }
 
         draw(base, matrix)

@@ -20,16 +20,24 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.breaking.mesh.BlockBreakShader
 import org.libreblock.gui.rendering.chunk.breaking.mesh.BreakingMeshBuilder
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.MeshStates
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.modding.event.events.BlockBreakAnimationEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -70,10 +78,14 @@ class BlockBreakRenderer(
         while (instances.size >= MAX_INSTANCES) {
             unload(instances.keys.first())
         }
-        val model = state.model ?: state.block.model ?: return
+        val model = state.model ?: state.block.model
+        val form = BlockStateForms.form(state)?.takeIf { BlockStateForms.crumbles(state) }
+        if (model == null && form == null) return
         val builder = BreakingMeshBuilder(context)
+        val offset = Vec3f(position - context.camera.offset.offset) // TODO: listen for offset changes
 
-        model.render(builder, state, null, Vec3f(position - context.camera.offset.offset), null) // TODO: listen for offset changes
+        model?.render(builder, state, null, offset, null)
+        form?.let { it.model.emit(context.textures.static, it.matrix, DecalConsumer(builder, offset)) }
 
         instances[id] = BreakInstance(position, state, progress, builder.bake())
     }
@@ -139,5 +151,17 @@ class BlockBreakRenderer(
 
             return BlockBreakRenderer(context, animation)
         }
+    }
+}
+
+/** Projects the break texture onto each block entity model face by its block-space position, as model UVs refer to entity textures. */
+private class DecalConsumer(private val builder: BreakingMeshBuilder, private val offset: Vec3f) : BlockVertexConsumer {
+    override fun ensureSize(primitives: Int) = builder.ensureSize(primitives)
+
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
+        val uvs = BlockEntityRenderLogic.decalUVs(positions)
+        val decal = PackedUVArray()
+        for (vertex in 0 until 4) decal[vertex] = PackedUV(uvs[vertex * 2], uvs[vertex * 2 + 1])
+        builder.addQuad(this.offset, positions, decal, texture, light, tint, ao)
     }
 }

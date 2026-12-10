@@ -13,11 +13,14 @@
 
 package org.libreblock.gui.rendering.chunk.entities.model
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.abs
@@ -44,10 +47,42 @@ object BlockEntityRenderLogic {
 
     fun dyeTint(color: DyeColors?) = DYE_TINTS[color?.ordinal ?: 0]
 
+    fun combineLight(first: LightLevel, second: LightLevel) = first.max(second)
+
+    /** Packed light: block level times 16 plus sky level times 1048576. */
+    fun packedLight(light: LightLevel) = light.block * 16 + light.sky * 1048576
+
     fun combineLight(first: Int, second: Int): Int {
         val block = maxOf(first shr 4 and 0xF, second shr 4 and 0xF)
         val sky = maxOf(first shr 20 and 0xF, second shr 20 and 0xF)
         return (block shl 4) or (sky shl 20)
+    }
+
+    /**
+     * Crumbling texture coordinates of a block-space quad: the break texture projected along the quad normal, one texture per block,
+     * moved into 0 to 1 per quad (a quad longer than a block is compressed to fit, as packed coordinates cannot repeat).
+     */
+    fun decalUVs(positions: FloatArray): FloatArray {
+        val ax = positions[3] - positions[0]; val ay = positions[4] - positions[1]; val az = positions[5] - positions[2]
+        val bx = positions[6] - positions[0]; val by = positions[7] - positions[1]; val bz = positions[8] - positions[2]
+        val nx = abs(ay * bz - az * by)
+        val ny = abs(az * bx - ax * bz)
+        val nz = abs(ax * by - ay * bx)
+        val uvs = FloatArray(8)
+        for (vertex in 0 until 4) {
+            val x = positions[vertex * 3]; val y = positions[vertex * 3 + 1]; val z = positions[vertex * 3 + 2]
+            uvs[vertex * 2] = if (nx >= ny && nx >= nz) z else x
+            uvs[vertex * 2 + 1] = if (ny > nx && ny >= nz) z else 1.0f - y
+        }
+        for (axis in 0 until 2) {
+            var min = Float.MAX_VALUE
+            var max = -Float.MAX_VALUE
+            for (vertex in 0 until 4) { min = minOf(min, uvs[vertex * 2 + axis]); max = maxOf(max, uvs[vertex * 2 + axis]) }
+            val start = floor(min)
+            val span = maxOf(1.0f, kotlin.math.ceil(max - start))
+            for (vertex in 0 until 4) uvs[vertex * 2 + axis] = (uvs[vertex * 2 + axis] - start) / span
+        }
+        return uvs
     }
 
     // chests
@@ -140,6 +175,20 @@ object BlockEntityRenderLogic {
         return line * height - 4 * height / 2
     }
 
+    data class SignText(val color: Int, val outline: Int?, val fullBright: Boolean)
+
+    /** Text fill color, optional outline and light kind of one sign side. */
+    fun signText(dye: DyeColors, glowing: Boolean, outlineVisible: Boolean): SignText {
+        val bright = BRIGHT_SIGN_COLORS[dye.ordinal]
+        if (!glowing) return SignText(darkColor(bright), null, false)
+        val outline = if (dye == DyeColors.BLACK) -988212 else if (outlineVisible) darkColor(bright) else null
+        return SignText(bright, outline, true)
+    }
+
+    fun signOutlineVisible(distance2: Double) = distance2 < 256.0
+
+    fun signLineX(width: Int) = -(width / 2)
+
     fun darkColor(argb: Int): Int {
         val alpha = (argb ushr 24) and 0xFF
         val red = (((argb ushr 16) and 0xFF) * 0.4f).toInt()
@@ -168,6 +217,64 @@ object BlockEntityRenderLogic {
         return Math.floorMod(h, 18)
     }
 
+    /** Default skin index of a resolvable profile given as NBT: its id, else the offline id of its name, else the all-zero id. */
+    fun profileSkinIndex(profile: Any?): Int {
+        val id = profileUuid(profile)
+        return playerSkinIndex(id.mostSignificantBits, id.leastSignificantBits)
+    }
+
+    /** The id of a profile (block entity `id` or item component `uuid`), else the offline id of its name, else the all-zero id. */
+    fun profileUuid(profile: Any?): java.util.UUID = when (profile) {
+        is String -> offlineId(profile)
+        is Map<*, *> -> profileId(profile["id"] ?: profile["uuid"]) ?: (profile["name"] as? String)?.let { offlineId(it) } ?: java.util.UUID(0L, 0L)
+        else -> java.util.UUID(0L, 0L)
+    }
+
+    /** The texture file of the profile's `texture` skin override (item component key `body`), or null. */
+    fun profileOverride(profile: Any?): String? = (profile as? Map<*, *>)?.let { it["texture"] ?: it["body"] }?.let { profileTextureOverride(it.toString()) }
+
+    /** The signed `textures` property of a profile as value and signature, or null. */
+    fun profileTextures(profile: Any?): Pair<String, String>? {
+        val properties = (profile as? Map<*, *>)?.get("properties") as? List<*> ?: return null
+        for (property in properties) {
+            if (property !is Map<*, *> || property["name"] != "textures") continue
+            return Pair(property["value"]?.toString() ?: continue, property["signature"]?.toString() ?: continue)
+        }
+        return null
+    }
+
+    fun offlineId(name: String): java.util.UUID = java.util.UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8))
+
+    private fun profileId(value: Any?): java.util.UUID? {
+        val ints = when (value) {
+            is java.util.UUID -> return value
+            is IntArray -> value.toList()
+            is List<*> -> value.map { (it as? Number)?.toInt() ?: return null }
+            is String -> return runCatching { java.util.UUID.fromString(value) }.getOrNull()
+            else -> return null
+        }
+        if (ints.size != 4) return null
+        return java.util.UUID((ints[0].toLong() shl 32) or (ints[1].toLong() and 0xFFFFFFFFL), (ints[2].toLong() shl 32) or (ints[3].toLong() and 0xFFFFFFFFL))
+    }
+
+    const val DEFAULT_SKIN = 6
+
+    fun skullTexture(kind: String) = when (kind) {
+        "skeleton" -> "minecraft:textures/entity/skeleton/skeleton.png"
+        "wither_skeleton" -> "minecraft:textures/entity/skeleton/wither_skeleton.png"
+        "zombie" -> "minecraft:textures/entity/zombie/zombie.png"
+        "creeper" -> "minecraft:textures/entity/creeper/creeper.png"
+        "dragon" -> "minecraft:textures/entity/enderdragon/dragon.png"
+        "piglin" -> "minecraft:textures/entity/piglin/piglin.png"
+        else -> "minecraft:" + playerSkin(DEFAULT_SKIN)
+    }
+
+    /** The texture file of a profile `texture` override: textures/<path>.png in its namespace. */
+    fun profileTextureOverride(texture: String): String {
+        val namespace = if (':' in texture) texture.substringBefore(':') else "minecraft"
+        return "$namespace:textures/${texture.substringAfter(':')}.png"
+    }
+
     fun playerSkin(index: Int): String {
         val type = if (index < 9) "slim" else "wide"
         return "textures/entity/player/$type/${PLAYER_SKINS[index % 9]}.png"
@@ -193,19 +300,14 @@ object BlockEntityRenderLogic {
 
     fun potPatternSprite(pattern: String) = "entity/decorated_pot/${pattern}_pottery_pattern"
 
-    fun potWobble(style: Int, progress: Float, partial: Float, startTick: Long, gameTime: Long): ModelTransform? {
-        if (progress < 0.0f || progress > 1.0f || style == 0) return null
-        val duration = if (style > 0) 7 else 10
-        val value = (gameTime - startTick + partial) / duration
-        return if (style > 0) {
-            ModelTransform(
-                rotation = Vec3f(0.015625f * 1.5f * (cos(2 * PI.toFloat() * value) + 0.5f) * sin(PI.toFloat() * value), 0.0f, 0.015625f * sin(2 * PI.toFloat() * value)),
-                pivot = Vec3f(0.5f, 0.0f, 0.5f),
-            )
-        } else {
-            ModelTransform(rotation = Vec3f(0.0f, 0.125f * sin(3 * PI.toFloat() * value) * (1 - value), 0.0f), pivot = Vec3f(0.5f, 0.0f, 0.5f))
-        }
+    /** The pottery pattern of a decoration item, or null for the blank side. */
+    fun potPattern(item: String?): String? {
+        val path = item?.substringAfter(':') ?: return null
+        if (!path.endsWith("_pottery_sherd")) return null
+        return path.removeSuffix("_pottery_sherd").takeIf { it in BlockEntityModelRegistry.POT_PATTERNS }
     }
+
+    fun bannerPatternAsset(pattern: String) = pattern.substringAfter(':')
 
     // conduits
 
@@ -225,6 +327,19 @@ object BlockEntityRenderLogic {
     fun bookPageFlip(flip: Float, second: Boolean): Float = ((flip + if (second) 0.75f else 0.25f) - floor(flip + if (second) 0.75f else 0.25f)) * 1.6f - 0.3f
 
     fun bookLidRotation(openness: Float, left: Boolean) = if (left) PI.toFloat() + openness else -openness
+
+    /** Book part poses for the final openness and the two page flips; page X positions are in model pixels. */
+    fun bookPoses(openness: Float, flip1: Float, flip2: Float): Map<String, CodeModelRenderer.PartPose> {
+        val x = sin(openness)
+        return mapOf(
+            "left_lid" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, bookLidRotation(openness, true), 0.0f)),
+            "right_lid" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, bookLidRotation(openness, false), 0.0f)),
+            "left_pages" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, openness, 0.0f), translation = Vec3f(x, 0.0f, 0.0f)),
+            "right_pages" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, -openness, 0.0f), translation = Vec3f(x, 0.0f, 0.0f)),
+            "flip1" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, openness - 2 * openness * flip1, 0.0f), translation = Vec3f(x, 0.0f, 0.0f)),
+            "flip2" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, openness - 2 * openness * flip2, 0.0f), translation = Vec3f(x, 0.0f, 0.0f)),
+        )
+    }
 
     // beacons
 
@@ -261,7 +376,58 @@ object BlockEntityRenderLogic {
         Vec3f(0.5f + radius, 0.0f, 0.5f + radius), Vec3f(0.5f - radius, 0.0f, 0.5f + radius),
     )
 
+    fun beaconRotation(animationTime: Float) = animationTime * 2.25f - 45.0f
+
+    data class BeamVertex(val x: Float, val y: Float, val z: Float, val u: Float, val v: Float)
+
+    /** One open tube of four quads, each from its first corner (U 1) to the next corner (U 0). */
+    fun beamLayer(ring: Array<Vec3f>, start: Float, length: Float, vTop: Float, animationTime: Float): List<BeamVertex> {
+        val vBottom = -1.0f + beaconVOffset(animationTime, length)
+        val top = start + length
+        val vertices = ArrayList<BeamVertex>(16)
+        for (index in ring.indices) {
+            val first = ring[index]
+            val second = ring[(index + 1) % ring.size]
+            vertices += BeamVertex(first.x, top, first.z, 1.0f, vTop)
+            vertices += BeamVertex(first.x, start, first.z, 1.0f, vBottom)
+            vertices += BeamVertex(second.x, start, second.z, 0.0f, vBottom)
+            vertices += BeamVertex(second.x, top, second.z, 0.0f, vTop)
+        }
+        return vertices
+    }
+
+    fun beamSolid(start: Float, length: Float, scale: Float, radius: Float, animationTime: Float) =
+        beamLayer(beaconRing(radius, beaconRotation(animationTime)), start, length, beaconSolidTop(length, scale, radius, animationTime), animationTime)
+
+    fun beamGlow(start: Float, length: Float, scale: Float, radius: Float, animationTime: Float) =
+        beamLayer(beaconGlowRing(radius), start, length, beaconGlowTop(length, scale, animationTime), animationTime)
+
+    data class BeamSection(val start: Int, val height: Int, val color: Int)
+
+    fun beaconSections(heights: List<Int>, colors: List<Int>): List<BeamSection> {
+        var start = 0
+        return heights.mapIndexed { index, height ->
+            val section = BeamSection(start, if (index == heights.lastIndex) 2048 else height, colors[index])
+            start += height
+            section
+        }
+    }
+
+    fun glowColor(argb: Int) = (argb and 0xFFFFFF) or (32 shl 24)
+
     // end portal and gateway
+
+    /** Unit cube face vertices in the emission order of the end cube. */
+    val END_CUBE_FACES: Map<Directions, FloatArray> = mapOf(
+        Directions.DOWN to floatArrayOf(0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 1f),
+        Directions.UP to floatArrayOf(0f, 1f, 0f, 0f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 0f),
+        Directions.NORTH to floatArrayOf(1f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f),
+        Directions.SOUTH to floatArrayOf(0f, 1f, 1f, 0f, 0f, 1f, 1f, 0f, 1f, 1f, 1f, 1f),
+        Directions.WEST to floatArrayOf(0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 1f, 1f),
+        Directions.EAST to floatArrayOf(1f, 1f, 1f, 1f, 0f, 1f, 1f, 0f, 0f, 1f, 1f, 0f),
+    )
+
+    val END_PORTAL_FACES = setOf(Directions.UP, Directions.DOWN)
 
     fun endPortalY(value: Float) = 0.375f + value * 0.375f
 
@@ -304,14 +470,17 @@ object BlockEntityRenderLogic {
         }
     }
 
-    fun brushableRotation(hit: Directions): Vec3f = Vec3f(0.0f, Math.toRadians((if (hit == Directions.EAST || hit == Directions.WEST) 176.0 else 75.0).toDouble()).toFloat(), 0.0f)
+    /** Total Y rotation in degrees: 75, then 11 more, plus 90 when hit from the east or west. */
+    fun brushableRotation(hit: Directions) = 75.0f + 11.0f + if (hit == Directions.EAST || hit == Directions.WEST) 90.0f else 0.0f
 
     // shelves
 
-    fun shelfOffset(index: Int, alignToBottom: Boolean, minY: Float, maxY: Float): Vec3f {
-        val y = (if (alignToBottom) -0.25f else 0.0f) + minY - (if (alignToBottom) 0.0f else (maxY - minY) / 2)
-        return Vec3f((index - 1) * 0.3125f, y, -0.25f)
-    }
+    fun shelfYaw(facing: Directions) = if (facing.axis == org.libreblock.data.Axes.Y) 180.0f else -chestFacingY(facing)
+
+    fun shelfOffset(index: Int, alignToBottom: Boolean) = Vec3f((index - 1) * 0.3125f, if (alignToBottom) -0.25f else 0.0f, -0.25f)
+
+    /** Y translation in item-model units after the 0.25 scale. */
+    fun shelfItemY(alignToBottom: Boolean, minY: Float, maxY: Float) = -minY - if (alignToBottom) 0.0f else (maxY - minY) / 2
 
     // spawners, trial spawners and vaults
 
@@ -320,12 +489,37 @@ object BlockEntityRenderLogic {
         return if (larger > 1.0f) 0.53125f / larger else 0.53125f
     }
 
+    fun spawnerSpin(previous: Float, current: Float, partial: Float) = 10.0f * (previous + (current - previous) * partial)
+
+    /** Display mob placement after the translation to 0.5, 0.4, 0.5: Y rotation by [spin] degrees, down 0.2, X rotation -30 degrees, then the scale. */
+    fun spawnerTransform(spin: Float, width: Float, height: Float): Mat4f = MMat4f().apply {
+        rotateYAssign(Math.toRadians(spin.toDouble()).toFloat())
+        translateAssign(Vec3f(0.0f, -0.2f, 0.0f))
+        rotateXAssign(Math.toRadians(-30.0).toFloat())
+        scaleAssign(spawnerScale(width, height))
+    }.unsafe
+
     fun vaultAmount(count: Int) = when {
         count <= 1 -> 1
         count <= 16 -> 2
         count <= 32 -> 3
         count <= 48 -> 4
         else -> 5
+    }
+
+    /** Item cluster copy offsets, drawn from the legacy seeded generator (java.util.Random is that generator). */
+    fun clusterOffsets(amount: Int, depth: Float, seed: Long): List<Vec3f> {
+        val random = java.util.Random(seed)
+        fun next() = random.nextFloat() * 2.0f - 1.0f
+        if (depth > 0.0625f) return List(amount) { if (it == 0) Vec3f.EMPTY else Vec3f(0.15f * next(), 0.15f * next(), 0.15f * next()) }
+        val spacing = 1.5f * depth
+        var z = -spacing * (amount - 1) / 2
+        val offsets = ArrayList<Vec3f>(amount)
+        for (copy in 0 until amount) {
+            offsets += if (copy == 0) Vec3f(0.0f, 0.0f, z) else Vec3f(0.075f * next(), 0.075f * next(), z)
+            z += spacing
+        }
+        return offsets
     }
 
     fun spin(previous: Float, current: Float, partial: Float): Float {
@@ -337,30 +531,67 @@ object BlockEntityRenderLogic {
 
     // structure blocks
 
-    val STRUCTURE_ORIGIN_EDGES = intArrayOf(0xFFE56A6A.toInt(), 0xFF6AE56A.toInt(), 0xFF6A6AE5.toInt())
+    const val STRUCTURE_WHITE = -1710619
+    val STRUCTURE_ORIGIN_EDGES = intArrayOf(-34953, -8913033, -8947713)
 
-    fun structureCellColor(path: String): Int = when (path) {
-        "air", "cave_air", "void_air" -> 0x008080FF.toInt()
-        "structure_void" -> 0x00FFBFBF.toInt()
-        "barrier" -> -65536
-        "light" -> -256
-        else -> 0
+    /** Channel-wise product of the 90 percent white outline and an ARGB tint. */
+    fun structureTint(argb: Int): Int {
+        fun channel(shift: Int) = (((argb ushr shift) and 0xFF) * 229 / 255) shl shift
+        return (argb and 0xFF000000.toInt()) or channel(16) or channel(8) or channel(0)
     }
 
-    fun structureCellInflation(path: String) = if (path in setOf("air", "cave_air", "void_air")) 0.05f else 0.0f
+    data class StructureEdge(val from: Vec3f, val to: Vec3f, val color: Int)
+
+    /** The twelve box edges; the three leaving [min] along +X, +Y and +Z are tinted. */
+    fun structureEdges(min: Vec3f, max: Vec3f): List<StructureEdge> {
+        val white = STRUCTURE_WHITE
+        val (x0, y0, z0) = Triple(min.x, min.y, min.z)
+        val (x1, y1, z1) = Triple(max.x, max.y, max.z)
+        return listOf(
+            StructureEdge(Vec3f(x0, y0, z0), Vec3f(x1, y0, z0), structureTint(STRUCTURE_ORIGIN_EDGES[0])),
+            StructureEdge(Vec3f(x0, y0, z0), Vec3f(x0, y1, z0), structureTint(STRUCTURE_ORIGIN_EDGES[1])),
+            StructureEdge(Vec3f(x0, y0, z0), Vec3f(x0, y0, z1), structureTint(STRUCTURE_ORIGIN_EDGES[2])),
+            StructureEdge(Vec3f(x1, y0, z0), Vec3f(x1, y1, z0), white),
+            StructureEdge(Vec3f(x1, y0, z0), Vec3f(x1, y0, z1), white),
+            StructureEdge(Vec3f(x0, y1, z0), Vec3f(x1, y1, z0), white),
+            StructureEdge(Vec3f(x0, y1, z0), Vec3f(x0, y1, z1), white),
+            StructureEdge(Vec3f(x0, y0, z1), Vec3f(x1, y0, z1), white),
+            StructureEdge(Vec3f(x0, y0, z1), Vec3f(x0, y1, z1), white),
+            StructureEdge(Vec3f(x1, y1, z0), Vec3f(x1, y1, z1), white),
+            StructureEdge(Vec3f(x1, y0, z1), Vec3f(x1, y1, z1), white),
+            StructureEdge(Vec3f(x0, y1, z1), Vec3f(x1, y1, z1), white),
+        )
+    }
+
+    /** Invisible block cell outline color as ARGB, or null for an unclassified cell. */
+    fun structureCellColor(path: String): Int? = when (path) {
+        "air", "cave_air", "void_air" -> 0xFF8080FF.toInt()
+        "structure_void" -> 0xFFFFBFBF.toInt()
+        "barrier" -> -65536
+        "light" -> -256
+        else -> null
+    }
+
+    fun structureCellInflation(path: String) = if (path == "air" || path == "cave_air" || path == "void_air") 0.05f else 0.0f
+
+    fun structureCellIndex(x: Int, y: Int, z: Int, sizeX: Int, sizeY: Int) = z * sizeX * sizeY + y * sizeX + x
 
     // pistons
 
-    data class PistonState(val stateOffset: Int, val base: Boolean, val short: Boolean, val sticky: Boolean)
+    fun pistonProgress(previous: Float, progress: Float, partial: Float) = previous + (progress - previous) * minOf(partial, 1.0f)
 
-    fun pistonDrawnState(progress: Float, movedHead: Boolean, source: Boolean, extending: Boolean, sticky: Boolean): PistonState {
-        if (movedHead) {
-            return PistonState(0, false, progress <= 0.5f, sticky)
-        }
-        if (source && !extending) {
-            return PistonState(0, true, progress >= 0.5f, sticky)
-        }
-        return PistonState(0, false, false, sticky)
+    fun pistonOffset(facing: Directions, progress: Float, extending: Boolean): Vec3f {
+        val q = if (extending) progress - 1.0f else 1.0f - progress
+        return Vec3f(facing.vector.x * q, facing.vector.y * q, facing.vector.z * q)
+    }
+
+    /** What a moving piston draws: the moved state (with [short] set when it is a head), or a head and the base. */
+    data class PistonPlan(val head: Boolean, val short: Boolean?, val base: Boolean)
+
+    fun pistonPlan(progress: Float, movedHead: Boolean, source: Boolean, extending: Boolean): PistonPlan = when {
+        movedHead && progress <= 4.0f -> PistonPlan(false, progress <= 0.5f, false)
+        source && !extending -> PistonPlan(true, progress >= 0.5f, true)
+        else -> PistonPlan(false, null, false)
     }
 
     // copper golem statues
@@ -376,22 +607,15 @@ object BlockEntityRenderLogic {
 
     // item forms
 
-    fun chestItemSprite(texture: String): String {
-        val split = texture.split(':', limit = 2)
-        val path = split.getOrElse(1) { split[0] }
-        return "entity/chest/$path"
-    }
+    fun chestItemSprite(texture: String) = prefixed(texture, "entity/chest/", "")
 
-    fun shulkerItemSprite(texture: String): String {
-        val split = texture.split(':', limit = 2)
-        val path = split.getOrElse(1) { split[0] }
-        return "entity/shulker/$path"
-    }
+    fun shulkerItemSprite(texture: String) = prefixed(texture, "entity/shulker/", "")
 
-    fun headItemTexture(texture: String): String {
-        val split = texture.split(':', limit = 2)
-        val path = split.getOrElse(1) { split[0] }
-        return "textures/entity/$path.png"
+    fun headItemTexture(texture: String) = prefixed(texture, "textures/entity/", ".png")
+
+    private fun prefixed(texture: String, prefix: String, suffix: String): String {
+        val namespace = if (':' in texture) texture.substringBefore(':') else "minecraft"
+        return "$namespace:$prefix${texture.substringAfter(':')}$suffix"
     }
 
     fun endGlintU(t: Long, u: Float, v: Float): Float {

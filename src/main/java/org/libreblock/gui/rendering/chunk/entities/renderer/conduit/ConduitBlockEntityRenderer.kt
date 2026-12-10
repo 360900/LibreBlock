@@ -19,6 +19,7 @@ import org.libreblock.data.entities.block.ConduitBlockEntity
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
@@ -52,7 +53,8 @@ class ConduitBlockEntityRenderer(
     override fun draw() {
         val camera = context.camera.offset.offset
         val cameraPosition = Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)
-        val rotation = BlockEntityRenderLogic.conduitRotation(entity.rotation, 0.0f, entity.active)
+        val partial = BlockEntityRenderSystem.of(context).partial
+        val rotation = BlockEntityRenderLogic.conduitRotation(entity.rotation, partial, entity.active)
         if (!entity.active) {
             val matrix = MMat4f()
             matrix.translateAssign(cameraPosition + Vec3f(0.5f, 0.5f, 0.5f))
@@ -61,7 +63,7 @@ class ConduitBlockEntityRenderer(
             return
         }
 
-        val height = BlockEntityRenderLogic.conduitBob(entity.ticks.toLong(), 0.0f)
+        val height = BlockEntityRenderLogic.conduitBob(entity.ticks.toLong(), partial)
         val phase = BlockEntityRenderLogic.conduitPhase(entity.ticks.toLong())
 
         val cageMatrix = MMat4f()

@@ -14,33 +14,20 @@
 package org.libreblock.gui.rendering.chunk.entities
 
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.latch.AbstractLatch.Companion.child
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.DoubleChestRenderer
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.SingleChestRenderer
-import org.libreblock.gui.rendering.chunk.entities.renderer.storage.shulker.ShulkerBoxRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 object DefaultBlockEntityModels {
-    val MODELS = listOf(
-        SingleChestRenderer.NormalChest, SingleChestRenderer.TrappedChest, SingleChestRenderer.EnderChest,
-
-        DoubleChestRenderer.NormalChest, DoubleChestRenderer.TrappedChest,
-
-        ShulkerBoxRenderer,
-    )
-
 
     fun load(loader: ModelLoader, latch: AbstractLatch?) {
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loading block entity models..." }
-        val innerLatch = latch.child(MODELS.size)
-
-        for (register in MODELS) {
-            register.register(loader); innerLatch.dec()
-        }
         BlockEntityModelRegistry.register(loader)
+        BeamDrawer.register(loader.context)
+        EndCubeRenderer.register(loader.context)
     }
 }

@@ -51,7 +51,12 @@ data class SkeletalFace(
                 positions[index + 1] = positions[index + 1] / BLOCK_SIZE + context.offset.y
                 positions[index + 2] = positions[index + 2] / BLOCK_SIZE + context.offset.z
             }
-            uvData = UnpackedUVArray(customUvs!!.copyOf())
+            val uvs = customUvs!!.copyOf()
+            for (index in uvs.indices step 2) {
+                uvs[index] = texture.texture.transformU(uvs[index])
+                uvs[index + 1] = texture.texture.transformV(uvs[index + 1])
+            }
+            uvData = UnpackedUVArray(uvs)
             context.consumer.addQuad(positions, uvData, transform, customNormal ?: direction.vectorf, texture.texture, path)
             return
         }
