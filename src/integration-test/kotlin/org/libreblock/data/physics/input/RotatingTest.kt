@@ -43,7 +43,7 @@ class RotatingTest {
             player.tick()
             player.forceRotate(EntityRotation(kotlin.math.sin(x / PIf / 100.0f) * 400.0f, 0.0f))
         }
-        player.assertPosition(-9.15550880091356, 1.0, 13.327908590122458)
-        player.assertVelocity(-0.09932769708439651, -0.0784000015258789, -0.06331093297127419)
+        player.assertPosition(-9.210239419081203, 1.0, 13.325758312052058)
+        player.assertVelocity(-0.0993232653281206, -0.0784000015258789, -0.06331786181075592)
     }
 }

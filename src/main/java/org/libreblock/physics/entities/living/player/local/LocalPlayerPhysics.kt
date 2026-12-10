@@ -13,73 +13,90 @@
 
 package org.libreblock.physics.entities.living.player.local
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
+import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.primitive.d
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
-import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.MovementPacketSender
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.fluid.FluidFilled
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.vision.VisionEffect
-import org.libreblock.data.registries.enchantment.armor.MovementEnchantment.SwiftSneak.getSwiftSneakBoost
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.physics.handlers.movement.SneakAdjuster
 import org.libreblock.physics.input.MovementInput
-import org.libreblock.physics.parts.CollisionMovementPhysics.collectCollisions
+import org.libreblock.physics.parts.AutoJumpPhysics.updateAutoJump
+import org.libreblock.physics.parts.EntityPushPhysics.pushByEntities
+import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
 import org.libreblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
 import org.libreblock.physics.parts.climbing.ClimbablePhysics
-import org.libreblock.physics.parts.elytra.ElytraPhysics.tickElytra
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
+import org.libreblock.physics.parts.elytra.ElytraPhysics.boostByFireworks
+import org.libreblock.physics.parts.elytra.ElytraPhysics.canGlide
+import org.libreblock.physics.parts.elytra.ElytraPhysics.tickElytra
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerEntity>(entity), SneakAdjuster, ClimbablePhysics {
     val sender = MovementPacketSender(this)
 
     override val fluidPushable: Boolean get() = !entity.abilities.flying
-    override val isSwimming: Boolean get() = !entity.abilities.flying && entity.gamemode != Gamemodes.SPECTATOR && super.isSwimming
     override val canJumpOrSwim: Boolean get() = !entity.abilities.flying
-    override val inWater: Boolean get() = super.submersion.waterSubmersionState
+    override val inWater: Boolean get() = submersion[WaterFluid] > 0.0
+    override val deferInsideBlocks get() = true
 
+    var keys = PlayerMovementInput()
+        private set
+    var moveVector = Vec2f.EMPTY
+        private set
+    var crouching = false
+        private set
+    var wasEyeInWater = false
+        private set
+    var sprintWindow = 7
+    var autoJump = false
+    var autoJumpRequest = false
+    private var sprintTriggerTime = 0
+    private var jumpTriggerTime = 0
 
-    @Deprecated("don't like it")
-    var previousStartElytra = false
+    val hasForwardImpulse get() = moveVector.y > 1.0E-5f
+    val eyeInWater get() = submersion.eye is WaterFluid
+    val inShallowWater get() = inWater && !wasEyeInWater
+    val isVisuallyCrawling get() = (entity.pose == Poses.SWIMMING || entity.pose == Poses.ELYTRA_FLYING && !entity.isFlyingWithElytra) && !inWater
+    val isMovingSlowly get() = crouching || isVisuallyCrawling
 
-    override fun canClimb() = entity.gamemode != Gamemodes.SPECTATOR
-
-    private fun isWalking(): Boolean {
-        if (inWater) {
-            return input.forwards > 0.0005
-        }
-        return input.forwards > 0.8
-    }
+    override fun canClimb() = entity.gamemode != Gamemodes.SPECTATOR && !entity.abilities.flying
 
     override fun tick() {
+        boostByFireworks()
+        wasEyeInWater = eyeInWater
         super.tick()
         updatePose()
         sender.tick()
     }
-
 
     fun updateSwimming() {
         if (entity.abilities.flying) {
             entity.isSwimming = false
             return
         }
-        val canSwim = entity.attachment.vehicle == null && submersion[WaterFluid] > 0.0 && entity.isSprinting
-        if (isSwimming) {
-            entity.isSwimming = canSwim
-        } else {
-            entity.isSwimming = canSwim && positionInfo.state?.block?.nullCast<FluidFilled>()?.fluid is WaterFluid
+        val vehicle = entity.attachment.vehicle
+        entity.isSwimming = when {
+            entity.isSwimming -> entity.isSprinting && inWater && vehicle == null
+            else -> entity.isSprinting && eyeInWater && vehicle == null && entity.session.registries.fluid.water?.matches(positionInfo.state) == true
         }
     }
 
@@ -98,78 +115,67 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     override fun shouldAdjustForSneaking(movement: MVec3d): Boolean {
-        if (!entity.input.sneak) return false
-        if (movement.y > 0.0) return false
-        if (entity.abilities.flying) return false
-        if (!onGround) return false
-        val aabb = aabb ?: return false
-
-        return (fallDistance < stepHeight && !entity.session.world.isSpaceEmpty(entity, aabb.offset(Vec3d(0.0, fallDistance.toDouble() - stepHeight, 0.0)), positionInfo.chunk))
+        if (entity.abilities.flying || movement.y > 0.0 || !entity.input.sneak) return false
+        return onGround || fallDistance < stepHeight && hasFloor(0.0, 0.0, (stepHeight - fallDistance).toDouble())
     }
 
     fun wouldCollideAt(position: BlockPosition, predicate: CollisionPredicate? = null): Boolean {
         val aabb = aabb ?: return false
         val offset = AABB(position.x + 0.0, aabb.min.y, position.z + 0.0, position.x + 1.0, aabb.max.y, position.z + 1.0).shrink(1.0E-7)
-        val collisions = collectCollisions(Vec3d.EMPTY, offset, predicate = predicate)
-        val intersects = collisions.intersects(aabb)
-        collisions.free()
-        return intersects
+        return WorldIterator(offset, entity.session.world, positionInfo.chunk).hasCollisions(entity, offset, false, predicate)
     }
 
-    private fun shouldSprint(): Boolean {
-        if (entity.attachment.vehicle == null && entity.healthCondition.hunger <= 6.0f && !entity.abilities.allowFly) {
+    fun canSprint(allowShallow: Boolean): Boolean {
+        if (entity.effects[VisionEffect.Blindness] != null) return false
+        val vehicle = entity.attachment.vehicle
+        if (vehicle != null) {
+            if (!vehicle.clientControlled || vehicle !is AbstractHorse) return false
+        } else if (entity.healthCondition.hunger <= 6 && !entity.abilities.allowFly) {
             return false
         }
+        return allowShallow || entity.abilities.flying || !inShallowWater
+    }
 
-        val inWater = submersion[WaterFluid] > 0.0
-        val walking = input.forwards > 0.0005
+    private fun updateSprinting(previous: PlayerMovementInput, wasForward: Boolean) {
+        val passenger = entity.attachment.vehicle != null
+        val usingForbids = entity.using != null
+        if (previous.sneak || usingForbids && !passenger || keys.backward) sprintTriggerTime = 0
 
-        if (isSwimming) {
-            if (!inWater) return false
-            if (!onGround && !entity.input.sneak && !walking) {
-                return false
-            }
+        val eyeSwimmable = eyeInWater
+        val canStart = !entity.isSprinting && hasForwardImpulse && canSprint(false) && !usingForbids && (!entity.isFlyingWithElytra || eyeSwimmable) && (!isMovingSlowly || eyeSwimmable)
+        if (canStart && !wasForward) {
+            if (sprintTriggerTime > 0) entity.isSprinting = true else sprintTriggerTime = sprintWindow
+        }
+        if (canStart && keys.sprint) entity.isSprinting = true
+
+        if (!entity.isSprinting) return
+        val stop = if (entity.isSwimming) {
+            !canSprint(true) || !inWater || !hasForwardImpulse && !onGround && !keys.sneak
         } else {
-            if (!walking) return false
-            if (inWater && !this.inWater) return false
-            if (horizontalCollision) return false
+            !canSprint(false) || !hasForwardImpulse || horizontalCollision && !minorHorizontalCollision
         }
-
-        if (entity.isSprinting) return true
-
-        if (!entity.input.sprint) return false
-        if (entity.using != null) return false
-        if (entity.isSleeping) return false
-        if (inWater && !this.inWater) return false
-        if (!isWalking()) return false
-        if (entity.effects[VisionEffect.Blindness] != null) return false
-
-        return true
+        if (stop) entity.isSprinting = false
     }
 
-    private fun updateSprinting() {
-        entity.isSprinting = shouldSprint()
-    }
-
-    private fun updateFlying() {
-        val toggleFly = entity.inputActions.toggleFly
-        if (toggleFly) {
-            entity.inputActions = entity.inputActions.copy(toggleFly = false)
-        }
-
+    private fun updateFlying(previous: PlayerMovementInput, autoJumped: Boolean): Boolean {
         if (entity.gamemode == Gamemodes.SPECTATOR) {
-            if (entity.abilities.flying) return
-
-            // enforce fly
-            entity.abilities = entity.abilities.copy(flying = true)
-            return
+            if (!entity.abilities.flying) entity.abilities = entity.abilities.copy(flying = true)
+            return false
         }
-        if (!entity.abilities.allowFly) return
-
-        if (!toggleFly) return
-        if (this.isSwimming) return
-
-        entity.abilities = entity.abilities.copy(flying = !entity.abilities.flying)
+        var toggled = false
+        if (entity.abilities.allowFly && !autoJumped && !previous.jump && keys.jump) {
+            if (jumpTriggerTime == 0) {
+                jumpTriggerTime = 7
+            } else if (!entity.isSwimming && (entity.attachment.vehicle == null || jumpableVehicle != null)) {
+                entity.abilities = entity.abilities.copy(flying = !entity.abilities.flying)
+                if (entity.abilities.flying && onGround) addJumpVelocity()
+                sender.sendFly()
+                jumpTriggerTime = 0
+                toggled = true
+            }
+        }
+        if (jumpTriggerTime > 0) jumpTriggerTime--
+        return toggled
     }
 
     private fun checkFlying() {
@@ -178,25 +184,184 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         sender.sendFly()
     }
 
-    private fun slowdown() {
-        val force = !entity.abilities.flying && !this.isSwimming && !wouldPoseCollide(Poses.SNEAKING) && (entity.input.sneak || !entity.isSleeping && wouldPoseCollide(Poses.STANDING))
-
-        val slowdown = force || (entity.pose == Poses.SWIMMING && submersion[WaterFluid] <= 0.0)
-        if (!slowdown) return
-
-        val swiftSneak = 0.3f + entity.equipment.getSwiftSneakBoost()
-        if (swiftSneak >= 1.0f) return
-
-        input.sideways *= swiftSneak
-        input.forwards *= swiftSneak
+    private fun computeCrouching(shift: Boolean): Boolean {
+        if (entity.abilities.flying || entity.isSwimming || entity.attachment.vehicle != null) return false
+        if (wouldPoseCollide(Poses.SNEAKING)) return false
+        return shift || !entity.isSleeping && wouldPoseCollide(Poses.STANDING)
     }
 
-    private fun slowdownUsing(vehicle: Entity?) {
-        if (vehicle != null) return
-        if (entity.using == null) return
+    fun modifyInput(raw: Vec2f): Vec2f {
+        if (raw.x == 0.0f && raw.y == 0.0f) return raw
+        var x = raw.x * 0.98f
+        var y = raw.y * 0.98f
+        if (entity.using != null && entity.attachment.vehicle == null) {
+            x *= ITEM_USE_MULTIPLIER
+            y *= ITEM_USE_MULTIPLIER
+        }
+        if (isMovingSlowly) {
+            val speed = entity.attributes[MinecraftAttributes.SNEAKING_SPEED].toFloat()
+            x *= speed
+            y *= speed
+        }
+        val length = sqrt(x * x + y * y)
+        if (length <= 0.0f) return Vec2f(x, y)
+        x /= length
+        y /= length
+        val ax = abs(x)
+        val ay = abs(y)
+        val ratio = if (ay > ax) ax / ay else ay / ax
+        val corrected = minOf(length * sqrt(1.0f + ratio * ratio), 1.0f)
+        return Vec2f(x * corrected, y * corrected)
+    }
 
-        input.sideways *= 0.2f
-        input.forwards *= 0.2f
+    private fun readInput() {
+        val keys = entity.input
+        this.keys = keys
+        val forward = impulse(keys.forward, keys.backward)
+        val strafe = impulse(keys.left, keys.right)
+        val length = sqrt(strafe * strafe + forward * forward)
+        moveVector = if (length < 1.0E-4f) Vec2f.EMPTY else Vec2f(strafe / length, forward / length)
+
+        if (entity.session.camera.entity != entity) {
+            input.applyAirResistance()
+            return
+        }
+        val modified = modifyInput(moveVector)
+        input.sideways = modified.x
+        input.forwards = modified.y
+        input.jumping = keys.jump
+    }
+
+    private fun updateFlyY() {
+        if (!entity.abilities.flying || entity.session.camera.entity != entity) return
+        var direction = 0
+        if (keys.sneak) direction--
+        if (keys.jump) direction++
+        if (direction == 0) return
+        this.velocity.y += direction * entity.abilities.flyingSpeed * 3.0f
+    }
+
+    private fun sink() {
+        if (!inWater || !keys.sneak || !canJumpOrSwim) return
+        this.velocity.y -= FLUID_GRAVITY
+    }
+
+    override fun tickMovement() {
+        updateSwimming()
+        if (sprintTriggerTime > 0) sprintTriggerTime--
+
+        val vehicle = entity.attachment.vehicle
+        val previous = keys
+        val wasForward = hasForwardImpulse
+        val wasJumping = input.jumping
+        crouching = computeCrouching(previous.sneak)
+        readInput()
+
+        val autoJumped = autoJumpRequest
+        if (autoJumped) {
+            input.jumping = true
+            autoJumpRequest = false
+        }
+
+        tryPushOutOfBlock()
+        updateSprinting(previous, wasForward)
+
+        val toggled = updateFlying(previous, autoJumped)
+        tickElytra(previous, toggled, vehicle)
+        sink()
+        updateFlyY()
+
+        tickRidingJump(wasJumping)
+        super.tickMovement()
+        checkFlying()
+    }
+
+    override fun push() = pushByEntities()
+
+    override fun updateGliding() {
+        if (entity.isFlyingWithElytra && !canGlide(ignoreGround = false)) entity.isFlyingWithElytra = false
+    }
+
+    override fun getVelocityMultiplier(): Float {
+        if (entity.abilities.flying || entity.isFlyingWithElytra) {
+            return 1.0f
+        }
+        return super.getVelocityMultiplier()
+    }
+
+    private fun travelSwimming(input: MovementInput) {
+        val look = rotation.front.y.toDouble()
+        val above = entity.session.world[BlockPosition(position.x.floor, (position.y + 0.9).floor, position.z.floor)]
+
+        if (look <= 0.0 || input.jumping || (above != null && above.block is FluidHolder)) {
+            val speed = if (look < -0.2) 0.085 else 0.06
+            this.velocity.y += (look - velocity.y) * speed
+        }
+
+        super.travel(input)
+    }
+
+    private fun travelFlying(input: MovementInput) {
+        val upwards = velocity.y * 0.6
+        val previousAirSpeed = this.airSpeed
+        this.airSpeed = entity.abilities.flyingSpeed
+
+        if (entity.isSprinting) {
+            this.airSpeed *= 2.0f
+        }
+
+        super.travel(input)
+        this.velocity.y = upwards
+
+        this.airSpeed = previousAirSpeed
+
+        fallDistance = 0.0f
+    }
+
+    override fun travel(input: MovementInput) {
+        when {
+            entity.attachment.vehicle != null -> super.travel(input)
+            entity.isSwimming -> travelSwimming(input)
+            entity.abilities.flying -> travelFlying(input)
+            else -> super.travel(input)
+        }
+    }
+
+    override fun afterMove(movement: Vec3d, collision: Vec3d) {
+        updateAutoJump(movement, collision)
+    }
+
+    private fun calculatePose(): Poses {
+        val pose = when {
+            entity.isSleeping -> Poses.SLEEPING
+            entity.isSwimming -> Poses.SWIMMING
+            entity.isFlyingWithElytra -> Poses.ELYTRA_FLYING
+            entity.isRiptideAttacking -> Poses.SPIN_ATTACK
+            keys.sneak && !entity.abilities.flying -> Poses.SNEAKING
+            else -> Poses.STANDING
+        }
+
+        if (entity.gamemode == Gamemodes.SPECTATOR || entity.attachment.vehicle != null || !wouldPoseCollide(pose)) {
+            return pose
+        }
+
+        if (!wouldPoseCollide(Poses.SNEAKING)) {
+            return Poses.SNEAKING
+        }
+        return Poses.SWIMMING
+    }
+
+    private fun updatePose() {
+        if (wouldPoseCollide(Poses.SWIMMING)) return
+
+        entity.pose = calculatePose()
+    }
+
+    override fun slowMovement(state: BlockState, multiplier: Vec3d) {
+        if (entity.abilities.flying) {
+            return
+        }
+        super.slowMovement(state, multiplier)
     }
 
     val jumpableVehicle: AbstractHorse? get() = entity.attachment.vehicle?.nullCast<AbstractHorse>()?.takeIf { it.isSaddled }
@@ -228,137 +393,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         }
     }
 
-    private fun updateInput(vehicle: Entity?) {
-        input.forwards = entity.input.forwards
-        input.sideways = entity.input.sideways
-        input.jumping = entity.input.jump
-
-        slowdown()
-        slowdownUsing(vehicle)
-    }
-
-    private fun updateFlyY() {
-        if (!entity.abilities.flying || entity.session.camera.entity != entity) return
-        val movement = entity.input.upwards
-
-        if (movement == 0.0f) return
-        this.velocity.y += movement * entity.abilities.flyingSpeed * 3.0f
-    }
-
-    private fun sink() {
-        if (submersion[WaterFluid] <= 0.0 || !entity.input.sneak || !canJumpOrSwim) return
-        this.velocity.y -= FLUID_GRAVITY
-    }
-
-    override fun tickMovement() {
-        updateSwimming()
-
-        val vehicle = entity.attachment.vehicle
-        val wasJumping = input.jumping
-
-        updateInput(vehicle)
-
-        tryPushOutOfBlock()
-
-        updateSprinting()
-
-        val flying = entity.abilities.flying
-        updateFlying()
-        val toggledFly = flying != entity.abilities.flying
-        if (toggledFly) {
-            sender.sendFly()
-        }
-        tickElytra(toggledFly, vehicle)
-        sink()
-        updateFlyY()
-
-        tickRidingJump(wasJumping)
-        super.tickMovement()
-        checkFlying()
-    }
-
-    override fun getVelocityMultiplier(): Float {
-        if (entity.abilities.flying || entity.isFlyingWithElytra) {
-            return 1.0f
-        }
-        return super.getVelocityMultiplier()
-    }
-
-    private fun travelSwimming(input: MovementInput) {
-        val pitch = rotation.front.y
-        val fluid = positionInfo.chunk?.get(positionInfo.position.inChunkPosition.with(y = (position.y + 0.9).toInt()))
-
-        if (pitch <= 0.0 || input.jumping || (fluid != null && fluid.block is FluidHolder)) {
-            val speed = if (pitch < -0.2) 0.085 else 0.06
-            this.velocity.y += (pitch - velocity.y) * speed
-        }
-
-        super.travel(input)
-    }
-
-    private fun travelFlying(input: MovementInput) {
-        val upwards = velocity.y * 0.6
-        val previousAirSpeed = this.airSpeed
-        this.airSpeed = entity.abilities.flyingSpeed
-
-        if (entity.isSprinting) {
-            this.airSpeed *= 2.0f
-        }
-
-        super.travel(input)
-        this.velocity.y = upwards
-
-
-        this.airSpeed = previousAirSpeed
-
-        fallDistance = 0.0f
-        entity.isFlyingWithElytra = false
-    }
-
-    override fun travel(input: MovementInput) {
-        when {
-            entity.attachment.vehicle != null -> super.travel(input)
-            isSwimming -> travelSwimming(input)
-            entity.abilities.flying -> travelFlying(input)
-            else -> super.travel(input)
-        }
-    }
-
-
-    private fun calculatePose(): Poses {
-        val pose = when {
-            entity.isFlyingWithElytra -> Poses.ELYTRA_FLYING
-            entity.isSleeping -> Poses.SLEEPING
-            entity.isSwimming -> Poses.SWIMMING
-            entity.isRiptideAttacking -> Poses.SPIN_ATTACK
-            entity.isSneaking && !entity.abilities.flying -> Poses.SNEAKING
-            else -> Poses.STANDING
-        }
-
-        if (entity.gamemode == Gamemodes.SPECTATOR || entity.attachment.vehicle != null || !wouldPoseCollide(pose)) {
-            return pose
-        }
-
-        if (!wouldPoseCollide(Poses.SNEAKING)) {
-            return Poses.SNEAKING
-        }
-        return Poses.SWIMMING
-    }
-
-
-    private fun updatePose() {
-        if (wouldPoseCollide(Poses.SWIMMING)) return
-
-        entity.pose = calculatePose()
-    }
-
-    override fun slowMovement(state: BlockState, multiplier: Vec3d) {
-        if (entity.abilities.flying) {
-            return
-        }
-        super.slowMovement(state, multiplier)
-    }
-
     override fun tickRiding() {
         super.tickRiding()
         val vehicle = entity.attachment.vehicle
@@ -369,5 +403,12 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
     companion object {
         val FLUID_GRAVITY = 0.04f.d
+        const val ITEM_USE_MULTIPLIER = 0.2f
+
+        private fun impulse(positive: Boolean, negative: Boolean) = when {
+            positive == negative -> 0.0f
+            positive -> 1.0f
+            else -> -1.0f
+        }
     }
 }

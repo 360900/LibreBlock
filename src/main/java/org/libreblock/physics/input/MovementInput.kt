@@ -13,11 +13,10 @@
 
 package org.libreblock.physics.input
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.math.Trigonometry
-import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.physics.PhysicsConstants
+import org.libreblock.physics.VanillaMath
+import org.libreblock.physics.VanillaMath.yawRad
 import kotlin.math.sqrt
 
 data class MovementInput(
@@ -42,31 +41,20 @@ data class MovementInput(
     }
 
     fun getVelocity(speed: Float, yaw: Float): Vec3d {
-        val velocity = MVec3d(forwards, upwards, sideways)
-        val length = velocity.length2()
-        if (length < 1.0E-7) return Vec3d.EMPTY
+        var x = sideways.toDouble()
+        var z = forwards.toDouble()
+        val length2 = x * x + z * z
+        if (length2 < 1.0E-7) return Vec3d.EMPTY
+        if (length2 > 1.0) {
+            val length = sqrt(length2)
+            x /= length
+            z /= length
+        }
+        x *= speed
+        z *= speed
+        val sin = VanillaMath.sin(yaw.yawRad)
+        val cos = VanillaMath.cos(yaw.yawRad)
 
-        velocity.normalizeAssign(length)
-        velocity *= speed.toDouble()
-        return velocity.rotate(yaw)
-    }
-
-
-    private fun MVec3d.normalizeAssign(length2: Double) {
-        if (length2 <= 1.0) return
-        val length = sqrt(length2)
-
-        x /= length
-        y /= length
-        z /= length
-    }
-
-
-    private fun MVec3d.rotate(yaw: Float): Vec3d {
-        val rad = yaw.rad
-        val sin = Trigonometry.sin(rad)
-        val cos = Trigonometry.cos(rad)
-
-        return Vec3d(z * cos - x * sin, y, x * cos + z * sin)
+        return Vec3d(x * cos - z * sin, 0.0, z * cos + x * sin)
     }
 }

@@ -56,16 +56,16 @@ class BubbleColumnIT {
         val player = PhysicsTestUtil.createPlayer(this.noDrag)
         player.forceTeleport(Vec3d(4.0, 17.0, 7.0))
         player.runTicks(4)
-        player.assertPosition(4.0, 18.489000022411343, 7.0)
-        player.assertVelocity(0.0, 0.715000010728836, 0.0)
+        player.assertPosition(4.0, 18.875, 7.0)
+        player.assertVelocity(0.0, 1.0999999999999999, 0.0)
     }
 
     fun bubbleColumnUp2() {
         val player = PhysicsTestUtil.createPlayer(this.noDrag)
         player.forceTeleport(Vec3d(4.0, 17.0, 7.0))
         player.runTicks(10)
-        player.assertPosition(4.0, 22.837708143972158, 7.0)
-        player.assertVelocity(0.0, 0.5214658887862557, 0.0)
+        player.assertPosition(4.0, 24.88059194759781, 7.0)
+        player.assertVelocity(0.0, 0.7102882275304341, 0.0)
     }
 
     fun bubbleColumnUpForward() {
@@ -73,8 +73,8 @@ class BubbleColumnIT {
         player.forceTeleport(Vec3d(4.0, 17.0, 7.0))
         player.input = PlayerMovementInput(forward = true)
         player.runTicks(10)
-        player.assertPosition(4.0, 22.424268131593465, 7.639423829879718)
-        player.assertVelocity(0.0, 0.39853468033746375, 0.08809752838194507)
+        player.assertPosition(4.0, 24.88059194759781, 7.679885855605683)
+        player.assertVelocity(0.0, 0.7102882275304341, 0.1019466362021526)
     }
 
     fun bubbleColumnUpForward2() {
@@ -82,24 +82,24 @@ class BubbleColumnIT {
         player.forceTeleport(Vec3d(4.0, 17.0, 7.0))
         player.input = PlayerMovementInput(forward = true)
         player.runTicks(17)
-        player.assertPosition(4.0, 23.459491105870534, 8.57281202612172)
-        player.assertVelocity(0.0, -0.17096977008391884, 0.14129261480287342)
+        player.assertPosition(4.0, 27.971431678392538, 8.687634376872632)
+        player.assertVelocity(0.0, 0.09967148118647645, 0.1484492953210131)
     }
 
     fun bubbleColumnUpSurface() {
         val player = PhysicsTestUtil.createPlayer(bubbleColumn(1, false))
         player.forceTeleport(Vec3d(4.0, 17.0, 7.0))
         player.runTicks(10)
-        player.assertPosition(4.0, 16.97077463276175, 7.0)
-        player.assertVelocity(0.0, 0.3925845144167298, 0.0)
+        player.assertPosition(4.0, 17.039207617757032, 7.0)
+        player.assertVelocity(0.0, 0.015369509390739446, 0.0)
     }
 
     fun bubbleColumnUpSurface2() {
         val player = PhysicsTestUtil.createPlayer(bubbleColumn(1, false))
         player.forceTeleport(Vec3d(4.0, 17.0, 7.0))
         player.runTicks(18)
-        player.assertPosition(4.0, 17.790628595164694, 7.0)
-        player.assertVelocity(0.0, -0.251012561400887, 0.0)
+        player.assertPosition(4.0, 17.327492526079666, 7.0)
+        player.assertVelocity(0.0, -0.21759619548414627, 0.0)
     }
 
     fun bubbleColumnUpSurfaceForward() {
@@ -107,8 +107,8 @@ class BubbleColumnIT {
         player.forceTeleport(Vec3d(4.0, 17.0, 7.0))
         player.input = PlayerMovementInput(forward = true)
         player.runTicks(18)
-        player.assertPosition(4.0, 17.790628595164694, 9.12125927324846)
-        player.assertVelocity(0.0, -0.251012561400887, 0.16188672002063723)
+        player.assertPosition(4.0, 17.327492526079666, 9.12125927324846)
+        player.assertVelocity(0.0, -0.21759619548414627, 0.16188672002063723)
     }
 
     fun bubbleColumnStartSwimming() {
@@ -116,8 +116,8 @@ class BubbleColumnIT {
         player.forceTeleport(Vec3d(4.0, 19.0, 7.0))
         player.input = PlayerMovementInput(forward = true, sprint = true)
         player.runTicks(10)
-        player.assertPosition(4.0, 16.937760820109034, 7.799062161009752)
-        player.assertVelocity(0.0, -0.24000000357627868, 0.11413376498826718)
+        player.assertPosition(4.0, 16.53625106345536, 7.799062161009752)
+        player.assertVelocity(0.0, -0.3, 0.11413376498826718)
         assertEquals(player.pose, Poses.SWIMMING)
     }
 
@@ -128,8 +128,8 @@ class BubbleColumnIT {
         player.runTicks(10)
         player.input = PlayerMovementInput()
         player.runTicks(1)
-        player.assertPosition(4.0, 16.712160816747332, 7.91319592599802)
-        player.assertVelocity(0.0, -0.24500000357627869, 0.09130701335119425)
+        player.assertPosition(4.0, 16.25425106345536, 7.91319592599802)
+        player.assertVelocity(0.0, -0.3, 0.09130701335119425)
         assertEquals(player.pose, Poses.SWIMMING)
     }
 
@@ -137,16 +137,16 @@ class BubbleColumnIT {
         val player = PhysicsTestUtil.createPlayer(this.drag)
         player.forceTeleport(Vec3d(4.0, 19.0, 7.0))
         player.runTicks(4)
-        player.assertPosition(4.0, 18.216999988555905, 7.0)
-        player.assertVelocity(0.0, -0.29300000429153444, 0.0)
+        player.assertPosition(4.0, 18.154999999999998, 7.0)
+        player.assertVelocity(0.0, -0.3, 0.0)
     }
 
     fun bubbleColumnDown2() {
         val player = PhysicsTestUtil.createPlayer(this.drag)
         player.forceTeleport(Vec3d(4.0, 19.0, 7.0))
         player.runTicks(10)
-        player.assertPosition(4.0, 16.69899996638297, 7.0)
-        player.assertVelocity(0.0, -0.24500000357627869, 0.0)
+        player.assertPosition(4.0, 16.354999999999993, 7.0)
+        player.assertVelocity(0.0, -0.3, 0.0)
     }
 
     fun bubbleColumnDown3() {
@@ -154,7 +154,7 @@ class BubbleColumnIT {
         player.forceTeleport(Vec3d(4.0, 19.0, 7.0))
         player.runTicks(20)
         player.assertPosition(4.0, 16.0, 7.0)
-        player.assertVelocity(0.0, -0.19700000286102295, 0.0)
+        player.assertVelocity(0.0, -0.245, 0.0)
         player.assertGround()
     }
 
@@ -163,7 +163,7 @@ class BubbleColumnIT {
         player.forceTeleport(Vec3d(4.0, 19.0, 7.0))
         player.runTicks(20)
         player.assertPosition(4.0, 16.0, 7.0)
-        player.assertVelocity(0.0, -0.19700000286102295, 0.0)
+        player.assertVelocity(0.0, -0.245, 0.0)
         player.assertGround()
     }
 
@@ -172,8 +172,8 @@ class BubbleColumnIT {
         player.forceTeleport(Vec3d(4.0, 19.0, 7.0))
         player.input = PlayerMovementInput(forward = true)
         player.runTicks(10)
-        player.assertPosition(4.0, 16.69899996638297, 7.630090695438521)
-        player.assertVelocity(0.0, -0.24500000357627869, 0.06998186785731764)
+        player.assertPosition(4.0, 16.354999999999993, 7.630090695438521)
+        player.assertVelocity(0.0, -0.3, 0.06998186785731764)
         player.assertGround(false)
     }
 
@@ -183,7 +183,7 @@ class BubbleColumnIT {
         player.input = PlayerMovementInput(forward = true)
         player.runTicks(19)
         player.assertPosition(4.0, 16.0, 8.475649371879049)
-        player.assertVelocity(0.0, -0.10100000143051148, 0.07727014213943671)
+        player.assertVelocity(0.0, -0.125, 0.07727014213943671)
         player.assertGround()
     }
 }

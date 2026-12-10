@@ -73,8 +73,8 @@ class LadderIT : ClimbingIT() {
 
     fun ladderWalkingCombined1() {
         val player = super.walkingCombined1()
-        player.assertPosition(6.794823791225974, 6.257217283679258, 5.641755869625952)
-        player.assertVelocity(0.12130861201338133, -0.41485637049930457, 0.04493551528116944)
+        player.assertPosition(6.794823760508873, 6.257217283679258, 5.641755867413833)
+        player.assertVelocity(0.12130860993727285, -0.41485637049930457, 0.04493551451213084)
         player.assertGround(false)
     }
 

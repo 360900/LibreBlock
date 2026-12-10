@@ -60,16 +60,16 @@ class ULavaFlowingIT : FlowingFluidIT() {
 
     fun ulavaStarOffset3() {
         val player = super.starOffset3()
-        player.assertPosition(3.401031534021715, 4.0, 9.598968465978288)
-        player.assertVelocity(-0.00262545337643569, -0.025, 0.00262545337643569)
+        player.assertPosition(3.456237950454315, 4.0, 9.543762049545684)
+        player.assertVelocity(-0.001099945763234197, -0.025, 0.001099945763234197)
         player.assertGround(true)
     }
 
     fun ulavaStartJumping() {
         val player = super.startJumping()
 
-        player.assertPosition(3.3629047556100695, 4.371999989703298, 3.3629047556100695)
-        player.assertVelocity(-0.0025514917616342525, 0.01259999965429304, -0.0025514917616342525)
+        player.assertPosition(3.362892379028689, 4.371999989703298, 3.362892379028689)
+        player.assertVelocity(-0.002555204736048347, 0.01259999965429304, -0.002555204736048347)
         player.assertGround(false)
     }
 
@@ -82,7 +82,7 @@ class ULavaFlowingIT : FlowingFluidIT() {
 
     fun ulavaLowJumping2() {
         val player = super.lowJumping2()
-        player.assertPosition(3.3648136809604705, 5.163015737295476, 10.135186319039533)
+        player.assertPosition(3.4430386200859746, 5.163015737295476, 10.056961379914023)
         player.assertVelocity(0.0, -0.017460312423412366, 0.0)
         player.assertGround(false)
     }

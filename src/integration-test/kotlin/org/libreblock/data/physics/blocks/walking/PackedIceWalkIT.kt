@@ -75,14 +75,14 @@ class PackedIceWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 1.0, -6.8810065172563935)
-        player.assertVelocity(-2.456291834852546E-18, -0.0784000015258789, -0.124838222076967)
+        player.assertVelocity(-1.528827357488859E-17, -0.0784000015258789, -0.124838222076967)
     }
 
     fun packedIceWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, 1.0, -14.641755815396055)
-        player.assertVelocity(-2.456291834852546E-18, -0.0784000015258789, -0.18475066865558915)
+        player.assertVelocity(-2.2625432488207257E-17, -0.0784000015258789, -0.18475066865558915)
     }
 
     fun packedIceWalking8() {
@@ -95,22 +95,22 @@ class PackedIceWalkIT : WalkIT() {
     fun packedIceWalking9() {
         val player = super.walking9()
 
-        player.assertPosition(-19.35198652032009, 1.0, 2.6161220435229264)
-        player.assertVelocity(-0.16640790187855525, -0.0784000015258789, -0.0744010079335596)
+        player.assertPosition(-19.43860242543009, 1.0, 2.630546442040754)
+        player.assertVelocity(-0.166403172628862, -0.0784000015258789, -0.07422872296705459)
     }
 
     fun packedIceSprintJump1() {
         val player = super.sprintJump1()
 
-        player.assertPosition(-6.0, 1.0, -5.937083998572499)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.03941756248656188)
+        player.assertPosition(-6.0, 1.0, -5.925853201670727)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.044286788487405304)
     }
 
     fun packedIceSprintJump2() {
         val player = super.sprintJump2()
 
-        player.assertPosition(-6.0, 2.0013359791121474, -5.136670854551173)
-        player.assertVelocity(0.0, 0.16477328182606651, 0.2426887021278192)
+        player.assertPosition(-6.0, 2.0013359791121474, -5.112276898741237)
+        player.assertVelocity(0.0, 0.16477328182606651, 0.24628462070426924)
     }
 
     fun packedIceSlabWalk() {

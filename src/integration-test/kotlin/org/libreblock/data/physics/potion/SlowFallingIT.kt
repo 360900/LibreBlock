@@ -84,8 +84,8 @@ class SlowFallingIT {
         player.applySlowFalling()
         player.input = PlayerMovementInput(forward = true, left = true)
         player.runTicks(22)
-        player.assertPosition(14.067676857469072, 7.011317668842605, 6.067676857469071)
-        player.assertVelocity(0.12503611382261814, -0.17582639550412438, 0.12503611382261814)
+        player.assertPosition(14.06767682208229, 7.011317668842605, 6.067676822082289)
+        player.assertVelocity(0.1250361116827162, -0.17582639550412438, 0.1250361116827162)
     }
 
     fun slowFallingMovement3() {
@@ -95,8 +95,8 @@ class SlowFallingIT {
         player.input = PlayerMovementInput(forward = true, left = true)
         player.forceRotate(EntityRotation(112.0f, 2.0f))
         player.runTicks(21)
-        player.assertPosition(9.487287028821642, 7.180732354640627, 5.066861381758541)
-        player.assertVelocity(-0.16045254496855785, -0.16941468579802124, 0.06812581691396043)
+        player.assertPosition(9.487184846944547, 7.180732354640627, 5.066620384308218)
+        player.assertVelocity(-0.16045906992481734, -0.16941468579802124, 0.0681104277092726)
     }
 
     fun slowFallingMovement4() {
@@ -106,8 +106,8 @@ class SlowFallingIT {
         player.input = PlayerMovementInput(backward = true, left = true)
         player.forceRotate(EntityRotation(87.0f, 29.0f))
         player.runTicks(21)
-        player.assertPosition(14.028803648871559, 7.180732354640627, 5.826437788086396)
-        player.assertVelocity(0.12955188771532442, -0.16941468579802124, 0.11662955327037396)
+        player.assertPosition(14.028628589277547, 7.180732354640627, 5.826632340766214)
+        player.assertVelocity(0.1295407090579521, -0.16941468579802124, 0.11664197668401705)
     }
 
     fun slowFallingMovement5() {
@@ -117,8 +117,8 @@ class SlowFallingIT {
         player.input = PlayerMovementInput(backward = true, right = true)
         player.forceRotate(EntityRotation(1.0f, 1.0f))
         player.runTicks(19)
-        player.assertPosition(5.367725707227726, 7.499800522325905, 2.3097449032621284)
-        player.assertVelocity(-0.11706669618255752, -0.1561960426845147, -0.12122507887124932)
+        player.assertPosition(5.367725735162909, 7.499800522325905, 2.3097449321896115)
+        player.assertVelocity(-0.11706669417904637, -0.1561960426845147, -0.12122507679657048)
     }
 
     fun slowFallingCollisionMovement1() {

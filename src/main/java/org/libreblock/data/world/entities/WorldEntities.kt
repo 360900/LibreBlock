@@ -52,6 +52,7 @@ class WorldEntities : Iterable<Entity> {
             if (entityUUID != null) {
                 uuidEntityMap[entityUUID] = entity
                 entityUUIDMap[entity] = entityUUID
+                entity._uuid = entityUUID
             }
             entities += entity
         } finally {

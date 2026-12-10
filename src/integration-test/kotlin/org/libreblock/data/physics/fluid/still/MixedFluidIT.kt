@@ -97,8 +97,8 @@ class MixedFluidIT {
         player.input = PlayerMovementInput(jump = true, forward = true)
         player.runTicks(2)
 
-        player.assertPosition(10.0, 2.790999980509281, 3.854880000075102)
-        player.assertVelocity(0.0, 0.2917999993205068, 0.028224000525951372)
+        player.assertPosition(10.0, 2.0979999979138375, 3.854880000075102)
+        player.assertVelocity(0.0, 0.04539999979734419, 0.028224000525951372)
     }
 
     fun mixedHeight2() {
@@ -111,8 +111,8 @@ class MixedFluidIT {
         player.input = PlayerMovementInput(jump = true, forward = true)
         player.runTicks(3)
 
-        player.assertPosition(10.0, 3.1227999789357184, 3.902704000544429)
-        player.assertVelocity(0.0, 0.2604400026965139, 0.038259200945568075)
+        player.assertPosition(10.0, 2.183399996817112, 3.902704000544429)
+        player.assertVelocity(0.0, 0.06332000014066692, 0.038259200945568075)
     }
 
     fun mixedHeight3() {

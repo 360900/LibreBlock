@@ -21,6 +21,7 @@ import org.libreblock.physics.entities.EntityPhysics
 
 interface BouncingHandler : LandingHandler {
     val bounceStrength: Double get() = 1.0
+    val restitution: Double get() = 1.0
 
     override fun onEntityLand(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
         val velocity = physics.velocity

@@ -15,7 +15,6 @@ package org.libreblock.physics.parts
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.primitive.DoubleUtil.matches
 import org.libreblock.data.Axes
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
@@ -24,6 +23,7 @@ import org.libreblock.data.registries.shapes.collision.CollisionShape
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
+import it.unimi.dsi.fastutil.floats.FloatArrayList
 import kotlin.math.abs
 
 object CollisionMovementPhysics {
@@ -73,48 +73,75 @@ object CollisionMovementPhysics {
         return adjusted
     }
 
+    fun resolve(movement: Vec3d, aabb: AABB, collisions: Shape): MVec3d {
+        val adjusted = MVec3d(movement)
+        val offset = MVec3d.EMPTY
+
+        adjusted.y = checkMovement(Axes.Y, adjusted.y, offset.unsafe, aabb, collisions)
+        offset.y = adjusted.y
+
+        val zFirst = abs(adjusted.z) > abs(adjusted.x)
+        if (zFirst) {
+            adjusted.z = checkMovement(Axes.Z, adjusted.z, offset.unsafe, aabb, collisions)
+            offset.z = adjusted.z
+        }
+        adjusted.x = checkMovement(Axes.X, adjusted.x, offset.unsafe, aabb, collisions)
+        offset.x = adjusted.x
+        if (!zFirst) {
+            adjusted.z = checkMovement(Axes.Z, adjusted.z, offset.unsafe, aabb, collisions)
+        }
+
+        return adjusted
+    }
+
     fun EntityPhysics<*>.collide(movement: Vec3d): MVec3d {
         val aabb = aabb ?: return MVec3d(movement)
+        if (movement.length2() == 0.0) return MVec3d(movement)
         if (aabb.min.y <= BlockPosition.MIN_Y || aabb.max.y >= BlockPosition.MAX_Y) return MVec3d(movement) // TODO: also check movement
 
         val collisions = collectCollisions(movement, aabb)
         try {
-            val collision = collide(movement, aabb, collisions)
-            if (stepHeight <= 0.0) {
-                return collision
-            }
+            val collision = resolve(movement, aabb, collisions)
+            if (stepHeight <= 0.0f) return collision
 
-            return collideStepping(movement, collision, collisions)
+            return collideStepping(movement, collision, aabb)
         } finally {
             collisions.free()
         }
     }
 
-    private fun EntityPhysics<*>.collideStepping(movement: Vec3d, collision: MVec3d, collisions: Shape): MVec3d {
-        val collidedX = movement.x.matches(collision.x) // TODO: currently not collided
-        val collidedY = movement.y.matches(collision.y)
-        val collidedZ = movement.z.matches(collision.z)
+    private fun EntityPhysics<*>.collideStepping(movement: Vec3d, collision: MVec3d, aabb: AABB): MVec3d {
+        val blocked = movement.y < 0.0 && collision.y != movement.y
+        if (!onGround && !blocked) return collision
+        if (movement.x == collision.x && movement.z == collision.z) return collision
 
-        val grounded = this.onGround || collidedY && movement.y < 0.0
+        val stepHeight = stepHeight
+        val ground = if (blocked) aabb.offset(Vec3d(0.0, collision.y, 0.0)) else aabb
+        var query = ground.extend(movement.x, stepHeight.toDouble(), movement.z)
+        if (!blocked) query = query.extend(y = -STEP_EPSILON)
 
-        if (!grounded || !(collidedX || collidedZ)) return collision
-
-        val stepHeight = stepHeight.toDouble()
-
-        val aabb = aabb ?: return collision
-        var total = collide(Vec3d(movement.x, stepHeight, movement.z), aabb, collisions)
-        val vertical = collide(Vec3d(0.0, stepHeight, 0.0), aabb.extend(movement.x, 0.0, movement.z), collisions)
-
-        if (vertical.y < stepHeight) {
-            val horizontal = collide(Vec3d(movement.x, 0.0, movement.z), aabb.offset(vertical), collisions) + vertical
-            if (horizontal.xz.length2() > total.length2()) {
-                total = horizontal
+        val colliders = collectCollisions(Vec3d(movement.x, stepHeight.toDouble(), movement.z), ground)
+        try {
+            val resolved = collision.y.toFloat()
+            val heights = FloatArrayList()
+            colliders.forEachY(query) {
+                val height = (it - ground.min.y).toFloat()
+                if (height < 0.0f || height == resolved || height > stepHeight || heights.contains(height)) return@forEachY
+                heights.add(height)
             }
+            heights.sort(null)
+            val distance = collision.xz.length2()
+            for (index in 0 until heights.size) {
+                val step = resolve(Vec3d(movement.x, heights.getFloat(index).toDouble(), movement.z), ground, colliders)
+                if (step.xz.length2() <= distance) continue
+                step.y -= aabb.min.y - ground.min.y
+                return step
+            }
+            return collision
+        } finally {
+            colliders.free()
         }
-        if (total.xz.length2() > collision.length2()) {
-            return total + collide(Vec3d(0.0, -total.y + movement.y, 0.0), aabb.offset(total), collisions)
-        }
-
-        return collision
     }
+
+    private const val STEP_EPSILON = 1.0E-5f.toDouble()
 }

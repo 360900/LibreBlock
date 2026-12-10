@@ -22,10 +22,10 @@ import org.libreblock.data.entities.entities.properties.FluidWalker
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.effects.movement.MovementEffect
-import org.libreblock.data.registries.enchantment.armor.MovementEnchantment
-import org.libreblock.data.registries.fluid.fluids.LavaFluid
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
-import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.flatten0
 import org.libreblock.physics.PhysicsConstants
@@ -36,20 +36,24 @@ import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
 import org.libreblock.physics.parts.elytra.ElytraPhysics.travelElytra
 import org.libreblock.physics.parts.input.InputPhysics.travelNormal
-import org.libreblock.tags.block.MinecraftBlockTags.SOUL_SPEED_BLOCKS
+import org.libreblock.data.registries.blocks.handler.entity.landing.BouncingHandler
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
+import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
+import kotlin.math.abs
 
 open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(entity) {
     protected val powderSnow = PowderSnowHandler(this)
     open val canMove: Boolean get() = entity.health > 0.0
     val input = MovementInput()
 
-    override val stepHeight get() = 0.6f
+    override val stepHeight get() = entity.attributes[MinecraftAttributes.STEP_HEIGHT].toFloat()
 
     open var airSpeed = 0.02f
     open var movementSpeed = 0.0f
 
-    private var jumpingCooldown = 0
+    protected var jumpingCooldown = 0
 
     open fun getActiveEyeHeight(pose: Poses) = eyeHeight
     open fun getEyeHeight(pose: Poses) = if (pose == Poses.SLEEPING) 0.2f else getActiveEyeHeight(pose)
@@ -82,20 +86,43 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         super.fall(movement, onGround, state, landingPosition)
     }
 
-    fun swimUpwards(fluid: Identified) {
-        this.velocity.y += SWIM_UPWARDS
-    }
-
     fun doesNotCollide(offset: Vec3d): Boolean {
         val aabb = aabb?.offset(offset) ?: return false
         return entity.session.world.isSpaceEmpty(entity, aabb, positionInfo.chunk, fluids = true)
     }
 
+    fun getEffectiveGravity(vertical: Double): Double {
+        if (!entity.hasGravity) return 0.0
+        val gravity = entity.attributes[MinecraftAttributes.GRAVITY]
+        if (vertical <= 0.0 && entity.effects[MovementEffect.SlowFalling] != null) return minOf(gravity, PhysicsConstants.SLOW_FALLING_GRAVITY)
+        return gravity
+    }
+
+    override fun getGravity(vertical: Double) = getEffectiveGravity(vertical)
+
+    fun getDrag(base: Float): Float {
+        val modifier = entity.attributes[MinecraftAttributes.AIR_DRAG_MODIFIER].toFloat()
+        return (1.0f - (1.0f - base) * modifier).coerceIn(0.0f, 1.0f)
+    }
+
+    override fun getVerticalDrag() = getDrag(PhysicsConstants.AIR_RESISTANCEf).toDouble()
+
+    override fun getRestitution(state: BlockState?, landing: Boolean, before: Double): Double {
+        val bounciness = entity.attributes[MinecraftAttributes.BOUNCINESS]
+        if (state == null) return if (entity.isSneaking) 0.0 else bounciness
+        if (!landing) return bounciness
+        if (-before <= getEffectiveGravity(before) || entity.isSneaking || state.isIn(entity.session.tags, SUPPRESSES_BOUNCE)) return 0.0
+        return maxOf(bounciness, state.block.nullCast<BouncingHandler>()?.restitution ?: 0.0)
+    }
+
     override fun getVelocityMultiplier(): Float {
-        if (entity.equipment[MovementEnchantment.SoulSpeed] > 0 && positionInfo.velocityState.isIn(entity.session.tags, SOUL_SPEED_BLOCKS)) { // TODO: move that to the block itself?
-            return 1.0f
+        val feet = positionInfo.state
+        var factor = feet?.block?.velocity ?: 1.0f
+        if (factor == 1.0f && feet?.block !is BubbleColumnBlock && !(feet?.block is FluidBlock && feet.block.fluid is WaterFluid)) {
+            factor = getOnState(FRICTION_OFFSET)?.block?.velocity ?: 1.0f
         }
-        return super.getVelocityMultiplier()
+        val efficiency = entity.attributes[MinecraftAttributes.MOVEMENT_EFFICIENCY].toFloat()
+        return factor + efficiency * (1.0f - factor)
     }
 
 
@@ -103,12 +130,11 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         if (!entity.clientControlled && this !is LocalPlayerPhysics) {
             return
         }
-        var gravity = PhysicsConstants.GRAVITY
-        val falling = velocity.y <= 0.0
-        if (falling && entity.effects[MovementEffect.SlowFalling] != null) {
-            gravity = PhysicsConstants.SLOW_FALLING_GRAVITY
+        if (entity.effects[MovementEffect.SlowFalling] != null || entity.effects[MovementEffect.Levitation] != null) {
             fallDistance = 0.0f
         }
+        val falling = velocity.y <= 0.0
+        val gravity = getEffectiveGravity(velocity.y)
         val state = this.positionInfo.state
         val fluid = state?.block?.nullCast<FluidHolder>()?.fluid
         val canWalkOn = fluid != null && entity is FluidWalker && entity.canWalkOnFluid(fluid, state)
@@ -116,49 +142,66 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         val primaryFluid = submersion.primaryFluid
         when {
             canJumpOrSwim && !canWalkOn && primaryFluid != null -> primaryFluid.travel(this, input, gravity, falling)
-            entity.isFlyingWithElytra -> travelElytra(gravity) // gravity should always be normal (0.08)
-            else -> travelNormal(gravity, input)
+            entity.isFlyingWithElytra && isClimbing() -> {
+                entity.isFlyingWithElytra = false
+                travelNormal(input)
+            }
+
+            entity.isFlyingWithElytra -> travelElytra(gravity)
+            else -> travelNormal(input)
         }
     }
 
     protected fun tryJump() {
-        if (jumpingCooldown > 0) {
-            jumpingCooldown--
-        }
-
         if (!input.jumping || !canJumpOrSwim) {
             jumpingCooldown = 0
             return
         }
-        val lavaHeight = submersion[LavaFluid]
-        val height: Double = when { // yah, this is screwed. Lava height has a higher priority than water
-            lavaHeight > 0.0 -> lavaHeight
-            else -> submersion[submersion.primaryFluid]
-        }
-
-        val inWater = submersion[WaterFluid] > 0.0 && height > 0.0 // height[WaterFluid] > 0.0 same as this
-        val shouldSwim = height > swimHeight
-
-        val primaryFluid = submersion.primaryFluid
-        if (primaryFluid != null && (shouldSwim || !onGround)) {
-            swimUpwards(primaryFluid)
-        } else if ((onGround || inWater) && jumpingCooldown == 0) {
+        val threshold = if (onGround) swimHeight else 0.0
+        if (submersion.heights.values.any { it > threshold }) {
+            this.velocity.y += SWIM_UPWARDS
+        } else if (onGround && jumpingCooldown == 0) {
             jump()
         }
     }
 
+    protected open fun updateGliding() = Unit
+    protected open fun push() = Unit
+
     open fun tickMovement() {
+        if (jumpingCooldown > 0) {
+            jumpingCooldown--
+        }
         if (this !is LocalPlayerPhysics) {
             this.velocity *= PhysicsConstants.AIR_RESISTANCE
         }
 
-        velocity.flatten0()
+        if (this is LocalPlayerPhysics) {
+            if (velocity.x * velocity.x + velocity.z * velocity.z < 9.0E-6) {
+                velocity.x = 0.0
+                velocity.z = 0.0
+            }
+            if (abs(velocity.y) < 0.003) velocity.y = 0.0
+        } else {
+            velocity.flatten0()
+        }
 
-        tryJump()
-
-        this.input.applyAirResistance()
+        if (this !is LocalPlayerPhysics) {
+            tryJump()
+            this.input.applyAirResistance()
+        } else {
+            if (entity.isSleeping) {
+                input.sideways = 0.0f
+                input.forwards = 0.0f
+                input.jumping = false
+            }
+            tryJump()
+        }
+        updateGliding()
 
         travel(this.input)
+        if (deferInsideBlocks) applyInsideBlocks()
+        push()
 
         powderSnow.tick()
 
@@ -176,5 +219,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
     private companion object {
         val SWIM_UPWARDS = 0.04f.d
+        val SUPPRESSES_BOUNCE = minecraft("suppresses_bounce")
     }
 }

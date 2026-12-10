@@ -17,6 +17,8 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.primitive.d
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.settings.BlockSettings
@@ -55,12 +57,13 @@ open class CobwebBlock(identifier: ResourceLocation = Companion.identifier, sett
     }
 
     override fun onEntityCollision(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
-        physics.slowMovement(state, SLOW)
+        physics.slowMovement(state, if (entity is LivingEntity && entity.effects[MovementEffect.Weaving] != null) WEAVING_SLOW else SLOW)
     }
 
     companion object : BlockFactory<CobwebBlock> {
         override val identifier = minecraft("cobweb")
         val SLOW = Vec3d(0.25, 0.05f.d, 0.25)
+        val WEAVING_SLOW = Vec3d(0.5, 0.25, 0.5)
 
         override fun build(registries: Registries, settings: BlockSettings) = CobwebBlock(settings = settings)
     }

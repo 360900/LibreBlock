@@ -105,7 +105,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
         val player = super.walkSideways2()
 
         player.assertPosition(7.0, 6.324999982118607, 5.0)
-        player.assertVelocity(0.012869343500835182, -0.0784000015258789, 0.012869343500835182)
+        player.assertVelocity(0.01286934328058575, -0.0784000015258789, 0.01286934328058575)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
         player.attachment.vehicle!!.assertVelocity(0.0, 0.0, 0.0)

@@ -18,6 +18,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
@@ -26,6 +27,7 @@ import org.libreblock.data.registries.shapes.aabb.AABBIterator
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.world.positions.BlockPosition
 
 class WorldIterator(
     private val iterator: AABBIterator,
@@ -113,16 +115,8 @@ class WorldIterator(
                 return true
                 //    }
             }
-            if (BlockStateFlags.COLLISIONS !in state.flags || state.block !is CollidableBlock) continue
             if (predicate != null && !predicate.invoke(state)) continue
-
-            val entity = chunk?.getBlockEntity(position.inChunkPosition)
-
-            val block = state.block
-            val shape = when {
-                BlockStateFlags.FULL_COLLISION in state.flags -> Shape.FULL
-                else -> block.collisionShape ?: block.getCollisionShape(state) ?: context?.let { block.getCollisionShape(world.session, context, position, state) ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) } }
-            } ?: continue
+            val shape = getCollisionShape(position, state, context) ?: continue
 
             if (aabb == null) return true
 
@@ -132,5 +126,19 @@ class WorldIterator(
             }
         }
         return false
+    }
+
+    fun getCollisionShape(position: BlockPosition, state: BlockState, context: CollisionContext?): Shape? {
+        if (BlockStateFlags.COLLISIONS !in state.flags || state.block !is CollidableBlock) return null
+        if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
+        val block = state.block
+        val entity = chunk?.getBlockEntity(position.inChunkPosition)
+        return block.collisionShape ?: block.getCollisionShape(state) ?: context?.let { block.getCollisionShape(world.session, context, position, state) ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) } }
+    }
+
+    inline fun forEachCollision(context: CollisionContext?, consumer: (BlockPosition, Shape) -> Unit) {
+        for ((position, state) in this) {
+            consumer(position, getCollisionShape(position, state, context) ?: continue)
+        }
     }
 }

@@ -31,21 +31,21 @@ class BedBounceIT : BounceIT() {
 
     fun bedLanding() {
         val player = super.landing()
-        player.assertPosition(5.0, 10.949414889345, 5.0)
-        player.assertVelocity(0.0, -0.0318966396070199, 0.0)
+        player.assertPosition(5.0, 11.164325031236828, 5.0)
+        player.assertVelocity(0.0, 0.03689390392243046, 0.0)
         player.assertGround(false)
     }
 
     fun bedLongFall() {
         val player = super.longFall()
-        player.assertPosition(5.0, 17.969425808565394, 5.0)
-        player.assertVelocity(0.0, 0.36146168642585, 0.0)
+        player.assertPosition(5.0, 19.606376220149887, 5.0)
+        player.assertVelocity(0.0, 0.5256464091403504, 0.0)
     }
 
     fun bedStillJump() {
         val player = super.stillJump()
-        player.assertPosition(5.0, 11.586924088213681, 5.0)
-        player.assertVelocity(0.0, -0.22768848754498797, 0.0)
+        player.assertPosition(5.0, 11.814703340253725, 5.0)
+        player.assertVelocity(0.0, -0.07544406518948656, 0.0)
     }
 
     fun bedFallJump() {

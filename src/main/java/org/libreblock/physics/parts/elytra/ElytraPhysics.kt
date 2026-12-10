@@ -19,9 +19,11 @@ import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
 import org.libreblock.data.registries.effects.movement.MovementEffect
-import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
@@ -36,33 +38,18 @@ object ElytraPhysics {
         entity.session.connection.send(EntityActionC2SP(entity.id, EntityActionC2SP.EntityActions.START_ELYTRA_FLYING))
     }
 
-    private fun LocalPlayerPhysics.canStartElytraFlight(): Boolean {
+    fun LocalPlayerPhysics.canGlide(ignoreGround: Boolean = false): Boolean {
         if (entity.abilities.flying) return false
-        if (isClimbing()) return false
-
-        val chestplate = entity.equipment[EquipmentSlots.CHEST]
-        val item = chestplate?.item
-        if (item !is ElytraItem) return false
-
-        if (onGround) return false
-        if (entity.isFlyingWithElytra) return false
-        if (submersion[WaterFluid] > 0.0) return false
+        if (!ignoreGround && onGround) return false
+        if (entity.attachment.vehicle != null) return false
         if (entity.effects[MovementEffect.Levitation] != null) return false
-
-        return true
+        return entity.equipment[EquipmentSlots.CHEST]?.item is ElytraItem
     }
 
-    fun LocalPlayerPhysics.tickElytra(toggled: Boolean, vehicle: Entity?) {
-        val startElytra = entity.inputActions.startElytraFly
-        if (startElytra) {
-            entity.inputActions = entity.inputActions.copy(startElytraFly = false)
-        }
-        val previous = previousStartElytra
-        previousStartElytra = startElytra
-
-        if (toggled || !startElytra || previous || vehicle != null) return
-
-        if (!canStartElytraFlight()) return
+    fun LocalPlayerPhysics.tickElytra(previous: PlayerMovementInput, toggled: Boolean, vehicle: Entity?) {
+        if (!keys.jump || previous.jump || toggled || vehicle != null) return
+        if (entity.isFlyingWithElytra || isClimbing() || submersion.heights.values.any { it > 0.0 }) return
+        if (!canGlide()) return
 
         startElytraFalling()
     }
@@ -77,6 +64,21 @@ object ElytraPhysics {
             Trigonometry.sin(pitch),
             Trigonometry.cos(yaw) * pitchCos,
         )
+    }
+
+    fun EntityPhysics<*>.applyFireworkBoost() {
+        val look = rotation.front
+        velocity.x += look.x * 0.1 + (look.x * 1.5 - velocity.x) * 0.5
+        velocity.y += look.y * 0.1 + (look.y * 1.5 - velocity.y) * 0.5
+        velocity.z += look.z * 0.1 + (look.z * 1.5 - velocity.z) * 0.5
+    }
+
+    fun LocalPlayerPhysics.boostByFireworks() {
+        if (!entity.isFlyingWithElytra) return
+        val id = entity.id ?: return
+        for (other in entity.session.world.entities) {
+            if (other is FireworkRocketEntity && other._attachedEntity == id) applyFireworkBoost()
+        }
     }
 
     private fun LivingEntityPhysics<*>.limitFallDistance() {

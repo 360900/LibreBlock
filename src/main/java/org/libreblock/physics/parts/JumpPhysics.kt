@@ -14,17 +14,15 @@
 package org.libreblock.physics.parts
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
-import de.bixilon.kutil.math.Trigonometry
-import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.physics.VanillaMath
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 
 object JumpPhysics {
     const val POTION_MODIFIER = 0.1f
-    const val BLOCK_MODIFIER = 0.42f
     const val SPRINT_BOOST = 0.2f
 
     fun LivingEntity.getJumpBoost(): Float {
@@ -32,37 +30,28 @@ object JumpPhysics {
         return POTION_MODIFIER * (effect.amplifier + 1)
     }
 
-    fun LivingEntityPhysics<*>.getJumpVelocityMultiplier(): Float {
-        val info = this.positionInfo
-        var state = info.state
+    fun LivingEntityPhysics<*>.getBlockJumpFactor(): Float {
+        val factor = positionInfo.state?.block?.jumpBoost ?: 1.0f
+        if (factor != 1.0f) return factor
+        return getOnState(EntityPhysics.FRICTION_OFFSET)?.block?.jumpBoost ?: 1.0f
+    }
 
-        if (state != null && BlockStateFlags.JUMP in state.flags) {
-            val multiplier = state.block.jumpBoost
-
-            if (multiplier != 1.0f || state.block !is PixLyzerBlock) {
-                return multiplier * BLOCK_MODIFIER
-            }
-        }
-        state = info.velocityState ?: return BLOCK_MODIFIER
-
-        if (BlockStateFlags.JUMP in state.flags) {
-            return state.block.jumpBoost * BLOCK_MODIFIER
-        }
-
-        return BLOCK_MODIFIER
+    fun LivingEntityPhysics<*>.getJumpPower(): Double {
+        return (entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH].toFloat() * getBlockJumpFactor()).toDouble() + entity.getJumpBoost()
     }
 
     fun LivingEntityPhysics<*>.applySprintJump(velocity: MVec3d) {
         if (!entity.isSprinting) return
 
-        val yaw = rotation.yaw.rad
-        velocity.x += -Trigonometry.sin(yaw) * SPRINT_BOOST
-        velocity.z += Trigonometry.cos(yaw) * SPRINT_BOOST
+        val yaw = rotation.yaw * VanillaMath.DEGREES_TO_RADIANS
+        velocity.x += -VanillaMath.sin(yaw) * SPRINT_BOOST
+        velocity.z += VanillaMath.cos(yaw) * SPRINT_BOOST
     }
 
     fun LivingEntityPhysics<*>.addJumpVelocity() {
-        val jumpBoost = getJumpVelocityMultiplier().toDouble() + entity.getJumpBoost()
-        val velocity = MVec3d(velocity.x, jumpBoost, velocity.z)
+        val power = getJumpPower()
+        if (power <= 1.0E-5) return
+        val velocity = MVec3d(velocity.x, maxOf(power, velocity.y), velocity.z)
 
         applySprintJump(velocity)
 

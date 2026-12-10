@@ -14,6 +14,8 @@
 package org.libreblock.physics.submersion
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.math.simple.DoubleMath.ceil
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.math.simple.IntMath.clamp
 import org.libreblock.data.Tickable
@@ -194,7 +196,90 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         update(physics.entity.session.registries.fluid.lava, aabb, pushable, previousLava)
     }
 
+    private class Contact {
+        var height = 0.0
+        val flow = MVec3d()
+        var count = 0
+    }
+
+    private fun updateLocal() {
+        waterSubmersionState = eye is WaterFluid
+        val previousWater = heights.getDouble(WaterFluid)
+        val previousLava = heights.getDouble(LavaFluid)
+        clear()
+        eye = null
+        val aabb = physics.aabb ?: return
+        val box = aabb.shrink(0.001)
+        val minX = box.min.x.floor
+        val minY = box.min.y.floor
+        val minZ = box.min.z.floor
+        val maxX = box.max.x.ceil - 1
+        val maxY = box.max.y.ceil - 1
+        val maxZ = box.max.z.ceil - 1
+        if (!world.hasFluid(AABB(minX - 1.0, minY.toDouble(), minZ - 1.0, maxX + 2.0, maxY + 1.0, maxZ + 2.0))) return
+
+        val water = physics.entity.session.registries.fluid.water
+        val lava = physics.entity.session.registries.fluid.lava
+        val vehicle = physics.entity.attachment.vehicle
+        val waterAllowed = vehicle !is SwimmingVehicle || vehicle.canUpdatePassengerFluidMovement(WaterFluid)
+        val contacts = arrayOf(Contact(), Contact())
+        val fluids = arrayOf<Fluid?>(water, lava)
+        val pushable = physics.fluidPushable
+        val eyeX = physics.position.x.floor
+        val eyeZ = physics.position.z.floor
+        val eyeY = physics.eyeY
+        val flow = MVec3d()
+        var eyeWater = false
+        var eyeLava = false
+
+        for (x in minX..maxX) for (y in minY..maxY) for (z in minZ..maxZ) {
+            val position = BlockPosition(x, y, z)
+            val state = world[position] ?: continue
+            val index = when {
+                waterAllowed && water != null && water.matches(state) -> 0
+                lava != null && lava.matches(state) -> 1
+                else -> continue
+            }
+            val fluid = fluids[index]!!
+            val above = world[position + Directions.UP]
+            val fluidHeight = if (fluid.matches(above)) 1.0f else fluid.getHeight(state)
+            val surface = y + fluidHeight.toDouble()
+            if (surface < box.min.y) continue
+            val contact = contacts[index]
+            contact.count++
+            contact.height = maxOf(contact.height, surface - aabb.min.y)
+            if (x == eyeX && z == eyeZ) {
+                val camera = if (fluid.getHeight(state) == Fluid.MAX_LEVEL && above != null && BlockStateFlags.FULL_COLLISION in above.flags) 1.0f else fluidHeight
+                if (eyeY >= y && eyeY <= y + camera.toDouble()) if (index == 0) eyeWater = true else eyeLava = true
+            }
+            if (!pushable) continue
+            val chunk = world.chunks[position.chunkPosition] ?: continue
+            fluid.updateVelocity(state, position, chunk, flow)
+            if (flow.isEmpty()) continue
+            if (contact.height < 0.4) flow *= contact.height
+            contact.flow += flow
+        }
+        eye = if (eyeWater) water else if (eyeLava) lava else null
+
+        physics.velocity += impulse(physics.velocity.unsafe, contacts.mapIndexed { index, contact -> Triple(contact.flow.unsafe, contact.count, fluids[index]?.getVelocityMultiplier(physics.entity.session) ?: 0.0) })
+
+        for ((index, contact) in contacts.withIndex()) {
+            val fluid = fluids[index] ?: continue
+            val previous = if (index == 0) previousWater else previousLava
+            if (contact.count == 0) {
+                if (fluid is FluidLeaveHandler) fluid.onLeave(physics)
+                continue
+            }
+            heights[fluid] = contact.height
+            if (primaryFluid == null) primaryFluid = fluid
+            if (previous > 0.0) {
+                if (fluid is FluidCollisionHandler) fluid.onCollision(physics, contact.height)
+            } else if (fluid is FluidEnterHandler) fluid.onEnter(physics, contact.height)
+        }
+    }
+
     override fun tick() {
+        if (physics.deferInsideBlocks) return updateLocal()
         update()
         updateWaterSubmersion()
     }
@@ -203,7 +288,22 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     operator fun get(fluid: ResourceLocation) = this.heights.getDouble(fluid) // that works because the fluid is using the identifier as hashCode and equals
     operator fun get(fluid: Identified) = this[fluid.identifier]
 
-    private companion object {
-        const val FLUID_SPEED = 0.0045000000000000005
+    companion object {
+        private const val FLUID_SPEED = 0.0045000000000000005
+
+        fun impulse(velocity: Vec3d, contacts: List<Triple<Vec3d, Int, Double>>): Vec3d {
+            val impulse = MVec3d()
+            for ((flow, count, scale) in contacts) {
+                if (count == 0 || flow.length2() < 1.0E-5) continue
+                impulse += flow * (scale / count)
+            }
+            val length = impulse.length()
+            val x = velocity.x + impulse.x
+            val z = velocity.z + impulse.z
+            if (x * x + z * z < 9.0E-6 && length > 1.0E-5 && length < FLUID_SPEED) {
+                impulse *= FLUID_SPEED / length
+            }
+            return impulse.unsafe
+        }
     }
 }

@@ -136,8 +136,8 @@ class GravityPhysicsIT {
         player.forceTeleport(Vec3d(45.0, 178.0, 13.0))
         player.input = PlayerMovementInput(forward = true, right = true)
         player.runTicks(37)
-        player.assertPosition(40.72633353510353, 136.14441316887843, 17.273666464896486, 37)
-        player.assertVelocity(-0.13862913662297455, -2.063689118167052, 0.13862913662297455, 37)
+        player.assertPosition(40.7263336082442, 136.14441316887843, 17.2736663917558, 37)
+        player.assertVelocity(-0.13862913425043788, -2.063689118167052, 0.13862913425043788, 37)
     }
 
     fun negativeFalling124() {
@@ -145,8 +145,8 @@ class GravityPhysicsIT {
         player.forceTeleport(Vec3d(45.0, 178.0, 13.0))
         player.input = PlayerMovementInput(backward = true, left = true)
         player.runTicks(124)
-        player.assertPosition(62.89592991916189, -128.08640972995516, -4.895929919161902, 124)
-        player.assertVelocity(0.14299155476093758, -3.599877832744839, -0.14299155476093758, 124)
+        player.assertPosition(62.895929612886086, -128.08640972995516, -4.89592961288611, 124)
+        player.assertVelocity(0.14299155231374128, -3.599877832744839, -0.14299155231374128, 124)
     }
 
     fun rotatedFalling5() {
@@ -165,7 +165,7 @@ class GravityPhysicsIT {
         player.forceRotate(EntityRotation(123.0f, 23.0f))
         player.input = PlayerMovementInput(backward = true, left = true)
         player.runTicks(12)
-        player.assertPosition(45.237969193687825, 173.15552175294314, 14.119310744403338, 12)
-        player.assertVelocity(0.02849208777799813, -0.8439105457704985, 0.13401524578106938, 12)
+        player.assertPosition(45.23796918961516, 173.15552175294314, 14.119310725247152, 12)
+        player.assertVelocity(0.02849208729037682, -0.8439105457704985, 0.13401524348749616, 12)
     }
 }

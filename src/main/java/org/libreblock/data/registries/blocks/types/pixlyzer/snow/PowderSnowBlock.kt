@@ -49,6 +49,7 @@ open class PowderSnowBlock(identifier: ResourceLocation = PowderSnowBlock.identi
         if (entity is LivingEntity && physics.positionInfo.state?.block !is PowderSnowBlock) {
             return
         }
+        physics.inPowderSnow = true
         physics.slowMovement(state, SLOW)
     }
 

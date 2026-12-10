@@ -15,10 +15,14 @@ package org.libreblock.physics.entities
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.math.simple.IntMath.clamp
 import de.bixilon.kutil.primitive.DoubleUtil
 import de.bixilon.kutil.primitive.DoubleUtil.matches
-import org.libreblock.data.direction.Directions
+import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.blocks.types.building.FenceBlock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
@@ -32,12 +36,18 @@ import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.shapes.aabb.AABBIterator
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
 import org.libreblock.physics.EntityPositionInfo
 import org.libreblock.physics.handlers.general.AbstractEntityPhysics
 import org.libreblock.physics.handlers.movement.SneakAdjuster
 import org.libreblock.physics.handlers.movement.StepAdjuster
 import org.libreblock.physics.parts.CollisionMovementPhysics.collide
 import org.libreblock.physics.submersion.SubmersionState
+import org.libreblock.physics.VanillaMath
+import org.libreblock.physics.entities.living.LivingEntityPhysics
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.sqrt
 
 open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), AbstractEntityPhysics, StepAdjuster {
     override val _entity: Entity get() = entity
@@ -100,8 +110,18 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     var walkDistance0 = 0.0f
         private set
 
+    var inPowderSnow = false
+    var wasInPowderSnow = false
+        private set
+
     override fun tick() {
         walkDistance0 = walkDistance
+        if (deferInsideBlocks) {
+            moves.clear()
+            tickStart = position
+            wasInPowderSnow = inPowderSnow
+            inPowderSnow = false
+        }
         submersion.tick()
     }
 
@@ -109,19 +129,64 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         this.velocity.clear()
     }
 
-    fun getLandingPosition(): BlockPosition {
-        val info = this.positionInfo
-        val position = BlockPosition(info.position.x, (position.y - 0.2).toInt().clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y), info.position.z) // TODO: can y get below 0?
-        val inChunk = position.inChunkPosition
-        val state = positionInfo.chunk?.get(inChunk)
-        if (state == null && inChunk.y > BlockPosition.MIN_Y) {
-            val down = positionInfo.chunk?.get(inChunk + Directions.DOWN)
-            // TODO: check if block is fence, fence gate or wall
-            // return down
-        }
-        return position
+    var supportingBlock: BlockPosition? = null
+        private set
+    private var groundWithoutBlock = false
+
+    fun getLandingPosition() = getOnPosition(FALL_OFFSET)
+
+    fun getOnPosition(offset: Float): BlockPosition {
+        val position = this.position
+        val y = (position.y - offset).floor.clampY()
+        val supporting = supportingBlock ?: return BlockPosition(position.x.floor, y, position.z.floor)
+        if (offset <= SUPPORT_OFFSET) return supporting
+        val state = entity.session.world[supporting]
+        if ((offset <= 0.5f && state?.block is FenceBlock) || state.isIn(entity.session.tags, WALLS) || state.isIn(entity.session.tags, FENCE_GATES)) return supporting
+        return BlockPosition(supporting.x, y, supporting.z)
     }
 
+    fun getOnState(offset: Float) = entity.session.world[getOnPosition(offset)]
+
+    private fun findSupportingBlock(area: AABB): BlockPosition? {
+        val world = entity.session.world
+        val iterator = AABBIterator(BlockPosition((area.min.x - 1.0E-7).floor - 1, (area.min.y - 1.0E-7).floor - 1, (area.min.z - 1.0E-7).floor - 1), BlockPosition((area.max.x + 1.0E-7).floor + 1, (area.max.y + 1.0E-7).floor + 1, (area.max.z + 1.0E-7).floor + 1))
+        val context = EntityCollisionContext(entity, this, area)
+        var best: BlockPosition? = null
+        var distance = Double.MAX_VALUE
+        WorldIterator(iterator, world, positionInfo.chunk).forEachCollision(context) { position, shape ->
+            if (!shape.intersects(area, -position)) return@forEachCollision
+            val dx = position.x + 0.5 - this.position.x
+            val dy = position.y + 0.5 - this.position.y
+            val dz = position.z + 0.5 - this.position.z
+            val current = dx * dx + dy * dy + dz * dz
+            if (current > distance) return@forEachCollision
+            if (current == distance) {
+                val previous = best!!
+                if (position.y < previous.y || position.y == previous.y && (position.z < previous.z || position.z == previous.z && position.x < previous.x)) return@forEachCollision
+            }
+            distance = current
+            best = position
+        }
+        return best
+    }
+
+    fun updateSupportingBlock(onGround: Boolean, movement: Vec3d?) {
+        val aabb = this.aabb
+        if (!onGround || aabb == null) {
+            supportingBlock = null
+            groundWithoutBlock = false
+            return
+        }
+        val area = AABB(aabb.min.x, aabb.min.y - 1.0E-6, aabb.min.z, aabb.max.x, aabb.min.y, aabb.max.z)
+        var found = findSupportingBlock(area)
+        if (found != null || groundWithoutBlock) {
+            supportingBlock = found
+        } else if (movement != null) {
+            found = findSupportingBlock(area.offset(Vec3d(-movement.x, 0.0, -movement.z)))
+            supportingBlock = found
+        }
+        groundWithoutBlock = found == null
+    }
 
     open fun getVelocityMultiplier(): Float {
         val info = this.positionInfo
@@ -142,14 +207,14 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         return 1.0f
     }
 
-    private fun applyMovementMultiplier(movement: MVec3d) {
+    private fun applyMovementMultiplier(movement: MVec3d, pushed: Boolean) {
         val multiplier = this.movementMultiplier
         if (multiplier.length2() <= 1.0E-7) return
 
         this.movementMultiplier = Vec3d.EMPTY
         this.velocity.clear()
 
-        movement *= multiplier
+        if (!pushed) movement *= multiplier
     }
 
     private fun updateCollision(movement: Vec3d, collision: Vec3d): Boolean {
@@ -168,19 +233,83 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         return collidedY
     }
 
+    open val deferInsideBlocks: Boolean get() = false
+    var verticalCollision = false
+        private set
+    var minorHorizontalCollision = false
+        private set
+    val moves: MutableList<Pair<Vec3d, Vec3d>> = ArrayList(2)
+    var tickStart = Vec3d.EMPTY
+
+    open fun afterMove(movement: Vec3d, collision: Vec3d) = Unit
+
+    open fun getRestitution(state: BlockState?, landing: Boolean, before: Double): Double = 0.0
+
+    private fun isMinorCollision(collision: Vec3d): Boolean {
+        val input = (this as? LivingEntityPhysics<*>)?.input ?: return false
+        val sin = VanillaMath.sin(rotation.yaw * VanillaMath.DEGREES_TO_RADIANS).toDouble()
+        val cos = VanillaMath.cos(rotation.yaw * VanillaMath.DEGREES_TO_RADIANS).toDouble()
+        val s = input.sideways.toDouble()
+        val f = input.forwards.toDouble()
+        val x = s * cos - f * sin
+        val z = f * cos + s * sin
+        val intended = x * x + z * z
+        val actual = collision.x * collision.x + collision.z * collision.z
+        if (intended < MINOR_EPSILON || actual < MINOR_EPSILON) return false
+        val dot = (x * collision.x + z * collision.z) / sqrt(intended * actual)
+        return acos(dot) < MINOR_ANGLE
+    }
+
+    private fun moveDeferred(requested: Vec3d, collision: Vec3d) {
+        val collidedX = abs(requested.x - collision.x) >= COLLISION_EPSILON
+        val collidedZ = abs(requested.z - collision.z) >= COLLISION_EPSILON
+        horizontalCollision = collidedX || collidedZ
+        verticalCollision = requested.y != collision.y
+        onGround = verticalCollision && requested.y < 0.0
+        minorHorizontalCollision = horizontalCollision && isMinorCollision(collision)
+        updateSupportingBlock(onGround, collision)
+
+        if (horizontalCollision) {
+            val restitution = getRestitution(null, false, 0.0)
+            if (collidedX) velocity.x = if (restitution == 0.0) 0.0 else -velocity.x * restitution
+            if (collidedZ) velocity.z = if (restitution == 0.0) 0.0 else -velocity.z * restitution
+        }
+        if (verticalCollision) {
+            val before = velocity.y
+            val restitution = getRestitution(getOnState(FALL_OFFSET), requested.y < 0.0, before)
+            velocity.y = if (restitution == 0.0 || before == 0.0) 0.0 else {
+                val progress = collision.y / before
+                val drag = 1.0 + progress * (getVerticalDrag() - 1.0)
+                (progress * getGravity(before) - before) * drag * restitution
+            }
+        }
+        applyVelocityMultiplier()
+        afterMove(requested, collision)
+    }
+
+    open fun getGravity(vertical: Double) = 0.0
+    open fun getVerticalDrag() = 1.0
+
     open fun move(movement: Vec3d = this.velocity.unsafe, pushed: Boolean = false) {
         val adjusted = MVec3d(movement)
 
-        applyMovementMultiplier(adjusted)
+        applyMovementMultiplier(adjusted, pushed)
 
         if (this is SneakAdjuster && !pushed) {
             adjustMovementForSneaking(adjusted)
         }
-        val collisionMovement = if (adjusted.length2() >= 1.0E-7) collide(adjusted.unsafe) else adjusted
+        val collisionMovement = collide(adjusted.unsafe)
         // TODO: prevent moving into unloaded chunks
 
-        forceMove(collisionMovement.unsafe)
+        val length2 = collisionMovement.length2()
+        if (length2 > 1.0E-7 || adjusted.length2() - length2 < 1.0E-7) {
+            val start = position
+            forceTeleport(position + collisionMovement.unsafe)
+            if (deferInsideBlocks) moves += start to position
+        }
         if (entity.attachment.vehicle == null) walkDistance += collisionMovement.xz.length().toFloat() * 0.6f
+        if (deferInsideBlocks) return moveDeferred(adjusted.unsafe, collisionMovement.unsafe)
+
         val vertical = updateCollision(adjusted.unsafe, collisionMovement.unsafe)
 
         handleFalling(collisionMovement.y, vertical)
@@ -255,5 +384,16 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         val position = this.position
         val y = position.y + entity.mountHeightOffset + passenger.entity.heightOffset
         passenger.forceTeleport(Vec3d(position.x, y, position.z))
+    }
+
+    companion object {
+        const val FRICTION_OFFSET = 0.500001f
+        const val SUPPORT_OFFSET = 1.0E-5f
+        const val FALL_OFFSET = 0.2f
+        private val WALLS = minecraft("walls")
+        private val FENCE_GATES = minecraft("fence_gates")
+        private const val COLLISION_EPSILON = 1.0E-5f.toDouble()
+        private const val MINOR_EPSILON = 1.0E-5f.toDouble()
+        private const val MINOR_ANGLE = 0.13962634f.toDouble()
     }
 }

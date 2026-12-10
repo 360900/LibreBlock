@@ -75,42 +75,42 @@ class StoneWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 1.0, -7.600801749198814, 10)
-        player.assertVelocity(-6.552841365123628E-18, -0.0784000015258789, -0.11719723621935406, 10)
+        player.assertVelocity(-1.435252264677124E-17, -0.0784000015258789, -0.11719723621935406, 10)
     }
 
     fun stoneWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, 1.0, -16.233706712587654)
-        player.assertVelocity(-6.552841365123628E-18, -0.0784000015258789, -0.1178590650404726)
+        player.assertVelocity(-1.4433573305044536E-17, -0.0784000015258789, -0.1178590650404726)
     }
 
     fun stoneWalking8() {
         val player = super.walking8()
 
-        player.assertPosition(-6.25524367359691, 1.0, -5.700367038791685)
-        player.assertVelocity(0.11758154782898447, -0.0784000015258789, 0.0)
+        player.assertPosition(-6.258988793691164, 1.0, -5.700964622064529)
+        player.assertVelocity(0.11758089591088926, -0.0784000015258789, 0.000276862224725537)
     }
 
     fun stoneWalking9() {
         val player = super.walking9()
 
-        player.assertPosition(-21.100826389493875, -0.14510670065164383, 2.2932725292642133)
-        player.assertVelocity(-0.12417366120373599, -0.44749789698341763, -0.07075699355378597)
+        player.assertPosition(-21.1089751119758, -0.14510670065164383, 2.291132490995561)
+        player.assertVelocity(-0.12416867450808453, -0.44749789698341763, -0.07076574759856138)
     }
 
     fun stoneSprintJump1() {
         val player = super.sprintJump1()
 
-        player.assertPosition(-6.0, 1.0, -5.937083998572499)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.03941756248656188)
+        player.assertPosition(-6.0, 1.0, -5.925853201670727)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.044286788487405304)
     }
 
     fun stoneSprintJump2() {
         val player = super.sprintJump2()
 
-        player.assertPosition(-6.0, 2.0013359791121474, -5.113580188105011)
-        player.assertVelocity(0.0, 0.16477328182606651, 0.210140673871018)
+        player.assertPosition(-6.0, 2.0013359791121474, -5.09240224882751)
+        player.assertVelocity(0.0, 0.16477328182606651, 0.21234225558493097)
     }
 
     fun stoneSlabWalk() {

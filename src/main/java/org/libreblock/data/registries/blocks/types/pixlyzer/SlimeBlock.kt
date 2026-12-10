@@ -43,7 +43,7 @@ open class SlimeBlock(identifier: ResourceLocation = SlimeBlock.identifier, sett
         val velocity = entity.physics.velocity
         if (abs(velocity.y) >= 0.1) return
 
-        val friction = 0.4 + velocity.y * 0.2
+        val friction = 0.4 + abs(velocity.y) * 0.2
         physics.velocity.x *= friction
         physics.velocity.z *= friction
     }

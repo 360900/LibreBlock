@@ -66,8 +66,8 @@ class LavaStillIT : StillFluidIT() {
 
     fun lavaSprinting1() {
         val player = super.sprinting1()
-        player.assertPosition(4.488558729386883, 16.0, 7.488558729386883)
-        player.assertVelocity(0.014149085881453943, -0.02, 0.014149085881453943)
+        player.assertPosition(4.506568185871605, 16.0, 7.506568185871605)
+        player.assertVelocity(0.014149866188240455, -0.02, 0.014149866188240455)
         player.assertGround()
     }
     fun lavaJumping1() {

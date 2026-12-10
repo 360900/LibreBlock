@@ -16,6 +16,9 @@ package org.libreblock.data.registries.blocks.types.fluid.water
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.properties.BlockProperties
@@ -43,9 +46,10 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
 
 
     override fun onEntityCollision(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
+        if (entity is LocalPlayerEntity && entity.abilities.flying) return
         val up = entity.session.world[position + Directions.UP]
         val drag = state.hasDrag()
-        if (up == null) {
+        if (up == null || BlockStateFlags.FLUID !in up.flags && entity.session.world.isSpaceEmpty(null, AABB.BLOCK + (position + Directions.UP))) {
             surfaceCollision(physics, drag)
         } else {
             onCollision(physics, drag)

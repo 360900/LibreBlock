@@ -13,7 +13,6 @@
 
 package org.libreblock.physics.parts
 
-import de.bixilon.kmath.vec.vec2.d.Vec2d
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.math.simple.IntMath.clamp
 import org.libreblock.data.Axes
@@ -26,8 +25,10 @@ object OutOfBlockPusher {
 
 
     private fun LocalPlayerPhysics.wouldCollidePushable(position: BlockPosition): Boolean {
-        return wouldCollideAt(position) { it.block.canPushOut(entity) }
+        return wouldCollideAt(position) { it.stateFlags?.suffocates == true }
     }
+
+    private val ORDER = arrayOf(Directions.WEST, Directions.EAST, Directions.NORTH, Directions.SOUTH)
 
     private fun LocalPlayerPhysics.pushOutOfBlocks(x: Double, z: Double) {
         val position = BlockPosition(x.floor, this.position.y.floor.clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y), z.floor)
@@ -35,16 +36,15 @@ object OutOfBlockPusher {
             return
         }
 
-        val nextX = x - this.position.x
-        val nextZ = z - this.position.z
+        val fractionX = x - position.x
+        val fractionZ = z - position.z
 
         var pushed: Directions? = null
         var distance = Double.MAX_VALUE
 
-
-        for (side in Directions.SIDES) {
-            val axis = if (side.axis == Axes.X) nextX else nextZ
-            val normed = if (side.vector[side.axis] == 1) 1.0 - axis else axis
+        for (side in ORDER) {
+            val fraction = if (side.axis == Axes.X) fractionX else fractionZ
+            val normed = if (side.vector[side.axis] > 0) 1.0 - fraction else fraction
             if (normed < distance && !wouldCollidePushable(position + side)) {
                 distance = normed
                 pushed = side
@@ -52,7 +52,6 @@ object OutOfBlockPusher {
         }
         if (pushed == null) return
 
-        val velocity = this.velocity
         if (pushed.axis == Axes.X) {
             this.velocity.x = 0.1 * pushed.vectord.x
         } else {
@@ -61,17 +60,14 @@ object OutOfBlockPusher {
     }
 
     fun LocalPlayerPhysics.tryPushOutOfBlock() {
-        if (entity.gamemode == Gamemodes.SPECTATOR) {
+        if (entity.gamemode == Gamemodes.SPECTATOR || entity.attachment.vehicle != null) {
             return
         }
-        val dimensions = Vec2d(entity.dimensions)
+        val offset = entity.dimensions.x * 0.35
 
-        val dimensionsX = dimensions.x * 0.35
-        val dimensionsY = dimensions.y * 0.35
-
-        pushOutOfBlocks(position.x - dimensionsX, position.z + dimensionsY)
-        pushOutOfBlocks(position.x - dimensionsX, position.z - dimensionsY)
-        pushOutOfBlocks(position.x + dimensionsX, position.z - dimensionsY)
-        pushOutOfBlocks(position.x + dimensionsX, position.z + dimensionsY)
+        pushOutOfBlocks(position.x - offset, position.z + offset)
+        pushOutOfBlocks(position.x - offset, position.z - offset)
+        pushOutOfBlocks(position.x + offset, position.z - offset)
+        pushOutOfBlocks(position.x + offset, position.z + offset)
     }
 }

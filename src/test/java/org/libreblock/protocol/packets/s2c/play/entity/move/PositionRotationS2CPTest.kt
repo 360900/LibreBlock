@@ -33,11 +33,28 @@ class PositionRotationS2CPTest {
         assertTrue(abs(expected.x - actual.x) < 1.0E-9 && abs(expected.y - actual.y) < 1.0E-9 && abs(expected.z - actual.z) < 1.0E-9, "expected $expected, got $actual")
     }
 
+    private fun rotate(velocity: Vec3d, from: EntityRotation, to: EntityRotation): Vec3d {
+        val pitch = Math.toRadians((from.pitch - to.pitch).toDouble())
+        val yaw = Math.toRadians((from.yaw - to.yaw).toDouble())
+        val y = velocity.y * cos(pitch) + velocity.z * sin(pitch)
+        val z = velocity.z * cos(pitch) - velocity.y * sin(pitch)
+        return Vec3d(velocity.x * cos(yaw) + z * sin(yaw), y, z * cos(yaw) - velocity.x * sin(yaw))
+    }
+
     @Test
-    fun `velocity along the view follows the new view`() {
+    fun `velocity along the view follows a yaw change`() {
+        val from = EntityRotation(30.0f, 10.0f)
+        val to = EntityRotation(120.0f, 10.0f)
+        assertClose(look(to), PositionRotationS2CP.rotate(look(from), from, to))
+    }
+
+    @Test
+    fun `pitch is rotated about the x axis before the yaw`() {
         val from = EntityRotation(30.0f, 10.0f)
         val to = EntityRotation(120.0f, -40.0f)
-        assertClose(look(to), PositionRotationS2CP.rotate(look(from), from, to))
+        val expected = rotate(look(from), from, to)
+        val actual = PositionRotationS2CP.rotate(look(from), from, to)
+        assertTrue(abs(expected.x - actual.x) < 1.0E-4 && abs(expected.y - actual.y) < 1.0E-4 && abs(expected.z - actual.z) < 1.0E-4, "expected $expected, got $actual")
     }
 
     @Test

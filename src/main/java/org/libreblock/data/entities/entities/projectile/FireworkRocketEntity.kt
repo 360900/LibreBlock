@@ -51,7 +51,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
     companion object : EntityFactory<FireworkRocketEntity> {
         override val identifier = minecraft("firework_rocket")
         private val ITEM_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_ITEM")
-        private val ATTACHED_ENTITY_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_ATTACHED_ENTITY")
+        val ATTACHED_ENTITY_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_ATTACHED_ENTITY")
         private val SHOT_AT_ANGLE_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_SHOT_AT_ANGLE")
 
 

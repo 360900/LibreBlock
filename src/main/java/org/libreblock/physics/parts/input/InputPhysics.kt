@@ -15,7 +15,10 @@ package org.libreblock.physics.parts.input
 
 import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.registries.effects.movement.MovementEffect
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.PhysicsConstants
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.climbing.ClimbingPhysics.applyClimbingSpeed
@@ -30,44 +33,36 @@ object InputPhysics {
     }
 
 
-    private fun LivingEntityPhysics<*>.applyLevitation(velocity: Double, gravity: Double): Double {
-        val levitation = entity.effects[MovementEffect.Levitation]?.amplifier ?: 0
-        if (levitation > 0) {
-            fallDistance = 0.0f
-            return velocity + (0.05 * (levitation + 1) - velocity) * 0.2
-        }
-        if (entity.hasGravity) {
-            return velocity - gravity
-        }
-        return velocity
+    fun LivingEntityPhysics<*>.getBlockFriction(): Float {
+        val friction = getOnState(EntityPhysics.FRICTION_OFFSET)?.block?.friction ?: BlockBase.DEFAULT_FRICTION
+        val modifier = entity.attributes[MinecraftAttributes.FRICTION_MODIFIER].toFloat()
+        return (1.0f - (1.0f - friction) * modifier).coerceIn(0.0f, 1.0f)
     }
 
-    private fun LivingEntityPhysics<*>.travelGround(input: MovementInput): Float {
-        val friction = positionInfo.velocityState?.block?.friction ?: BlockBase.DEFAULT_FRICTION
-        val speed = movementSpeed * (FRICTION_WEIGHT / (friction * friction * friction))
-
-        applyMovementInput(input, speed)
-
-        return friction * FRICTION_MULTIPLIER
+    fun LivingEntityPhysics<*>.getGroundSpeed(friction: Float): Float {
+        if (friction > 0.6) return movementSpeed * (FRICTION_WEIGHT / (friction * friction * friction))
+        return movementSpeed
     }
 
-    private fun LivingEntityPhysics<*>.travelAir(input: MovementInput): Float {
-        applyMovementInput(input, airSpeed)
-
-        return FRICTION_MULTIPLIER
+    private fun LivingEntityPhysics<*>.applyGravity(velocity: Double, gravity: Double): Double {
+        val levitation = entity.effects[MovementEffect.Levitation]
+        if (levitation != null) return velocity + (0.05 * (levitation.amplifier + 1) - velocity) * 0.2
+        if (positionInfo.chunk != null) return velocity - gravity
+        return if (position.y > BlockPosition.MIN_Y) -0.1 else 0.0
     }
 
-    fun LivingEntityPhysics<*>.travelNormal(gravity: Double, input: MovementInput) {
-        val slowdown: Float = if (onGround) travelGround(input) else travelAir(input)
+    fun LivingEntityPhysics<*>.travelNormal(input: MovementInput) {
+        val friction = if (onGround) getBlockFriction() else 1.0f
+        val horizontal = friction * getDrag(FRICTION_MULTIPLIER)
+        applyMovementInput(input, if (onGround) getGroundSpeed(friction) else airSpeed)
 
         limitClimbingSpeed()
         move()
+        val gravity = getEffectiveGravity(velocity.y)
         applyClimbingSpeed()
 
-        val velocity = this.velocity
-
-        this.velocity.x *= slowdown
-        this.velocity.y = applyLevitation(velocity.y, gravity) * PhysicsConstants.AIR_RESISTANCEf
-        this.velocity.z *= slowdown
+        this.velocity.x *= horizontal
+        this.velocity.y = applyGravity(velocity.y, gravity) * getDrag(PhysicsConstants.AIR_RESISTANCEf)
+        this.velocity.z *= horizontal
     }
 }

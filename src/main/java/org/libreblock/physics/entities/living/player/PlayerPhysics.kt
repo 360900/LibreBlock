@@ -59,12 +59,9 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
     }
 
     override fun tickMovement() {
+        this.airSpeed = if (entity.isSprinting) 0.025999999f else 0.02f
         super.tickMovement()
         tickBob()
-        this.airSpeed = 0.02f
-        if (entity.isSprinting) {
-            airSpeed += 0.006f
-        }
 
         // TODO: cramming
     }
@@ -72,8 +69,8 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
 
     override fun move(movement: Vec3d, pushed: Boolean) {
         if (entity.gamemode == Gamemodes.SPECTATOR) {
-            // no clip
-            return forceMove(movement)
+            horizontalCollision = false
+            return forceTeleport(position + movement)
         }
         super.move(movement, pushed)
     }

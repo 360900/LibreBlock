@@ -65,8 +65,8 @@ class SprintIT {
         player.runTicks(3)
         player.input = PlayerMovementInput()
         player.runTicks(3)
-        player.assertPosition(17.0, 9.0, 8.397700111502969)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.01482561015377492)
+        player.assertPosition(17.0, 9.0, 8.418702897324149)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.015258353804940132)
         assertFalse(player.isSprinting)
         assertEquals(player.physics().movementSpeed, 0.1f)
     }
@@ -77,8 +77,8 @@ class SprintIT {
         player.session.world[BlockPosition(17, 8, 8)] = IT.BLOCK_1
         player.input = PlayerMovementInput(forward = true, sprint = true)
         player.runTicks(5)
-        player.assertPosition(17.0, 9.0, 8.694907422181794)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.13469353477365476)
+        player.assertPosition(17.0, 9.0, 8.715117637305353)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.13548610547127543)
         assertTrue(player.isSprinting)
     }
 
@@ -148,8 +148,8 @@ class SprintIT {
         player.session.world.fill(10, 9, 9, 20, 9, 15, WaterTest0.state)
         player.input = PlayerMovementInput(forward = true, sprint = true)
         player.runTicks(20)
-        player.assertPosition(17.0, 9.0, 10.638288142020382)
-        player.assertVelocity(0.0, -0.005, 0.08124567810261885)
+        player.assertPosition(17.0, 9.0, 10.46050554123736)
+        player.assertVelocity(0.0, -0.005, 0.08040854464215318)
         player.assertGround()
         assertFalse(player.isSprinting)
     }
@@ -161,8 +161,8 @@ class SprintIT {
         player.session.world.fill(10, 9, 9, 20, 9, 15, player.session.registries.block[LavaFluidBlock]!!.states.default)
         player.input = PlayerMovementInput(forward = true, sprint = true)
         player.runTicks(20)
-        player.assertPosition(17.0, 9.0, 9.7527920785995)
-        player.assertVelocity(0.0, -0.02, 0.01960753797398108)
+        player.assertPosition(17.0, 9.0, 9.53488277353586)
+        player.assertVelocity(0.0, -0.02, 0.01960353650665463)
         player.assertGround()
         assertTrue(player.isSprinting)
     }
@@ -172,8 +172,8 @@ class SprintIT {
         player.forceTeleport(Vec3d(17.0, 9.0, 8.0))
         player.input = PlayerMovementInput(forward = true, sprint = true)
         player.runTicks(5)
-        player.assertPosition(17.0, 8.23152379758701, 8.314758828510087)
-        player.assertVelocity(0.0, -0.37663049823865513, 0.09319171771884109)
+        player.assertPosition(17.0, 8.23152379758701, 8.339322043174885)
+        player.assertVelocity(0.0, -0.37663049823865513, 0.09686102099449184)
         assertTrue(player.isSprinting)
     }
 }

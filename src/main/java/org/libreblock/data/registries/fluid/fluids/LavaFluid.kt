@@ -66,7 +66,7 @@ open class LavaFluid(identifier: ResourceLocation = Companion.identifier) : Flui
             physics.applyFluidMovingSpeed(gravity, falling, physics.velocity.unsafe)
         }
 
-        if (physics.entity.hasGravity) {
+        if (gravity != 0.0) {
             physics.velocity.y += -gravity / 4.0
         }
 
@@ -98,6 +98,7 @@ open class LavaFluid(identifier: ResourceLocation = Companion.identifier) : Flui
 
     override fun onCollision(physics: EntityPhysics<*>, height: Double) {
         // fire ticks
+        if (physics.deferInsideBlocks) return
         physics.fallDistance *= 0.5f
     }
 

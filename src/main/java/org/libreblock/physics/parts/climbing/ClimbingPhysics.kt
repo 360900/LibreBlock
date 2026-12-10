@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kutil.math.simple.DoubleMath.clamp
 import org.libreblock.data.registries.blocks.handler.entity.Climbable
 import org.libreblock.data.registries.blocks.types.climbing.ScaffoldingBlock
-import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock.Companion.canWalkOnPowderSnow
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -26,6 +25,7 @@ import org.libreblock.tags.block.MinecraftBlockTags.isIn
 
 object ClimbingPhysics {
     val TAG = minecraft("climbable")
+    val GLIDE_THROUGH = minecraft("can_glide_through")
 
     const val MAX_MOVEMENT = 0.15f.toDouble()
     const val UPWARDS = 0.2
@@ -49,7 +49,7 @@ object ClimbingPhysics {
 
     fun LivingEntityPhysics<*>.applyClimbingSpeed() {
         if (!horizontalCollision && !input.jumping) return
-        if (!isClimbing() && (positionInfo.state?.block !is PowderSnowBlock || !entity.canWalkOnPowderSnow())) return
+        if (!isClimbing() && (!wasInPowderSnow || !entity.canWalkOnPowderSnow())) return
 
         this.velocity.y = UPWARDS
     }
@@ -59,6 +59,7 @@ object ClimbingPhysics {
 
         val info = this.positionInfo
         val state = info.state ?: return false
+        if (entity.isFlyingWithElytra && state.isIn(entity.session.tags, GLIDE_THROUGH)) return false
 
         if (state.isIn(entity.session.tags, TAG)) {
             return true

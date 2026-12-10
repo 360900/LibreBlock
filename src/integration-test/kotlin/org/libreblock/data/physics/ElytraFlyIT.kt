@@ -125,8 +125,8 @@ class ElytraFlyIT {
         }
         assertEquals(player.physics.rotation.yaw, 125.184715f)
 
-        player.assertPosition(-47.475471315052964, 14.412523037084584, 18.44373760001819)
-        player.assertVelocity(-0.8389563402612562, -0.1494917721422921, -0.3833823856891355)
+        player.assertPosition(-47.5650178249574, 14.412523037084584, 18.447396769574627)
+        player.assertVelocity(-0.8394919179921301, -0.1494917721422921, -0.38387226128355384)
     }
 
     fun startFlyingInWater() {
@@ -156,7 +156,7 @@ class ElytraFlyIT {
         player.startElytra()
         player.runTicks(5)
 
-        assertTrue(player.isFlyingWithElytra)
+        assertFalse(player.isFlyingWithElytra)
 
         player.assertPosition(0.0, 31.884374993629752, 0.0)
         player.assertVelocity(0.0, -4.470348362317633E-10, 0.0)

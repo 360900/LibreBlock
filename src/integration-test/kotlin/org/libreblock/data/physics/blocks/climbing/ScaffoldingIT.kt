@@ -73,8 +73,8 @@ class ScaffoldingIT : ClimbingIT() {
 
     fun scaffoldingWalkingCombined1() {
         val player = super.walkingCombined1()
-        player.assertPosition(7.390313290491049, 5.305438451751212, 7.390313290491049)
-        player.assertVelocity(0.11278079011373845, -0.6517088341626173, 0.11278079011373845)
+        player.assertPosition(7.390313263660977, 5.305438451751212, 7.390313263660977)
+        player.assertVelocity(0.11278078830147648, -0.6517088341626173, 0.11278078830147648)
         player.assertGround(false)
     }
 

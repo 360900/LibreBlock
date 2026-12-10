@@ -73,8 +73,8 @@ class TwistedVinesIT : ClimbingIT() {
 
     fun twistedVinesWalkingCombined1() {
         val player = super.walkingCombined1()
-        player.assertPosition(6.794823791225974, 3.6899367391283855, 6.794823791225974)
-        player.assertVelocity(0.12130861201338133, -0.647166802007322, 0.12130861201338133)
+        player.assertPosition(6.794823760508873, 3.6899367391283855, 6.794823760508873)
+        player.assertVelocity(0.12130860993727285, -0.647166802007322, 0.12130860993727285)
         player.assertGround(false)
     }
 

@@ -1,0 +1,929 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.physics.spec
+
+import de.bixilon.kmath.vec.vec3.d.MVec3d
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
+import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
+import org.libreblock.data.physics.PhysicsTestUtil.addModifier
+import org.libreblock.data.physics.spec.MovementSpecUtil.FLOOR
+import org.libreblock.data.physics.spec.MovementSpecUtil.ground
+import org.libreblock.data.physics.spec.MovementSpecUtil.packets
+import org.libreblock.data.physics.spec.MovementSpecUtil.position
+import org.libreblock.data.physics.spec.MovementSpecUtil.set
+import org.libreblock.data.physics.spec.MovementSpecUtil.spawn
+import org.libreblock.data.physics.spec.MovementSpecUtil.state
+import org.libreblock.data.physics.spec.MovementSpecUtil.tag
+import org.libreblock.data.physics.spec.MovementSpecUtil.tick
+import org.libreblock.data.physics.spec.MovementSpecUtil.velocity
+import org.libreblock.data.physics.spec.MovementSpecUtil.world
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.movement.MovementEffect
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
+import org.libreblock.data.scoreboard.TeamCollisionRules
+import org.libreblock.data.scoreboard.team.Team
+import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.physics.input.MovementInput
+import org.libreblock.physics.parts.CollisionMovementPhysics.collide
+import org.libreblock.physics.parts.EntityPushPhysics.pushBy
+import org.libreblock.physics.parts.JumpPhysics.getJumpPower
+import org.libreblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
+import org.libreblock.physics.parts.climbing.ClimbingPhysics
+import org.libreblock.physics.parts.elytra.ElytraPhysics.applyFireworkBoost
+import org.libreblock.physics.parts.input.InputPhysics.getGroundSpeed
+import org.libreblock.physics.submersion.SubmersionState
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
+import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.RotationC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.VehicleInputC2SP
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
+import org.libreblock.test.IT
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+@Test(groups = ["physics"], dependsOnGroups = ["block"])
+class MovementSpecIT {
+    private val forward = PlayerMovementInput(forward = true)
+
+    private fun LocalPlayerEntity.effect(type: org.libreblock.data.registries.effects.StatusEffectType, amplifier: Int = 0) {
+        effects += StatusEffectInstance(type, amplifier, 10000.ticks)
+    }
+
+    fun `1 standing still starts the tick not on ground`() {
+        val player = world().spawn(onGround = true)
+        player.tick()
+        player.position(0.5, FLOOR, 0.5)
+        player.velocity(0.0, -0.0784, 0.0)
+        player.ground(false)
+    }
+
+    fun `2 standing still settles on ground`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.tick()
+        player.position(0.5, FLOOR, 0.5)
+        player.velocity(0.0, -0.0784, 0.0)
+        player.ground(true)
+    }
+
+    fun `3 to 5 walking forward`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = forward)
+        player.tick()
+        player.position(0.5, FLOOR, 0.598)
+        player.velocity(0.0, -0.0784, 0.053508)
+        player.ground(true)
+        player.tick()
+        player.position(0.5, FLOOR, 0.749508)
+        player.velocity(0.0, -0.0784, 0.082723368)
+        player.tick()
+        player.position(0.5, FLOOR, 0.9302314)
+        player.velocity(0.0, -0.0784, 0.098675)
+    }
+
+    fun `6 and 7 jumping`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(jump = true))
+        player.tick()
+        player.position(0.5, FLOOR + 0.42, 0.5)
+        player.velocity(0.0, 0.3332, 0.0)
+        player.ground(false)
+        player.tick(5)
+        player.position(0.5, FLOOR + 1.2522, 0.5, 1.0E-4)
+        player.velocity(0.0, -0.07544, 0.0, 1.0E-5)
+        player.ground(false)
+    }
+
+    fun `8 sprint jump`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.21586), onGround = true, input = PlayerMovementInput(forward = true, jump = true, sprint = true))
+        player.isSprinting = true
+        player.tick()
+        player.position(0.5, FLOOR + 0.42, 1.04326)
+        player.velocity(0.0, 0.3332, 0.29662)
+        player.ground(false)
+    }
+
+    private fun waterWorld(): PlaySession {
+        val session = world()
+        session.world.fill(BlockPosition(-8, 64, -8), BlockPosition(8, 72, 8), session.state("water"))
+        return session
+    }
+
+    fun `9 still water sinks`() {
+        val player = waterWorld().spawn(y = 66.0)
+        player.tick()
+        player.position(0.5, 66.0, 0.5)
+        player.velocity(0.0, -0.005, 0.0)
+    }
+
+    fun `10 water falling`() {
+        val player = waterWorld().spawn(y = 66.0, velocity = Vec3d(0.0, -0.009, 0.0))
+        player.tick()
+        player.velocity(0.0, -0.0122, 0.0)
+    }
+
+    fun `11 water jump`() {
+        val player = waterWorld().spawn(y = 66.0, input = PlayerMovementInput(jump = true))
+        player.tick()
+        player.position(0.5, 66.04, 0.5)
+        player.velocity(0.0, 0.027, 0.0)
+    }
+
+    fun `12 cobweb`() {
+        val session = world()
+        session[0, 66, 0] = session.state("cobweb")
+        val player = session.spawn(y = 66.0)
+        player.tick()
+        player.physics().velocity.put(Vec3d(0.0, -1.0, 0.0))
+        player.tick()
+        player.position(0.5, 66.0 - 0.05, 0.5)
+        player.velocity(0.0, -0.0784, 0.0)
+    }
+
+    fun `13 cobweb jump`() {
+        val session = world()
+        session[0, 64, 0] = session.state("cobweb")
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.tick()
+        player.physics().velocity.put(Vec3d.EMPTY)
+        player.input = PlayerMovementInput(jump = true)
+        player.tick()
+        player.position(0.5, FLOOR + 0.021, 0.5)
+        player.velocity(0.0, -0.0784, 0.0)
+    }
+
+    fun `14 powder snow`() {
+        val session = world()
+        session[0, 66, 0] = session.state("powder_snow")
+        val player = session.spawn(y = 66.0)
+        player.tick()
+        player.physics().velocity.put(Vec3d(0.0, -0.1, 0.0))
+        player.tick()
+        player.position(0.5, 66.0 - 0.15, 0.5)
+        player.velocity(0.0, -0.0784, 0.0)
+    }
+
+    private fun bubbles(from: Int, to: Int, drag: Boolean): PlaySession {
+        val session = world()
+        session.world.fill(BlockPosition(-3, from, -3), BlockPosition(3, to, 3), session.state("water"))
+        val column = session.state("bubble_column").withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to drag)
+        session.world.fill(BlockPosition(0, from, 0), BlockPosition(0, to, 0), column)
+        return session
+    }
+
+    fun `15 upward bubble column inside`() {
+        val player = bubbles(10, 20, false).spawn(y = 12.5, velocity = Vec3d(0.0, -0.0784, 0.0))
+        player.tick()
+        player.position(0.5, 12.4216, 0.5)
+        player.velocity(0.0, 0.11228, 0.0)
+    }
+
+    fun `71 upward bubble column over two blocks`() {
+        val player = bubbles(10, 20, false).spawn(y = 12.1, velocity = Vec3d(0.0, -0.0784, 0.0))
+        player.tick()
+        player.position(0.5, 12.0216, 0.5)
+        player.velocity(0.0, 0.05228, 0.0)
+    }
+
+    fun `72 upward bubble column order when rising`() {
+        val player = bubbles(8, 10, false).spawn(y = 8.95, velocity = Vec3d(0.0, 0.9, 0.0))
+        player.tick()
+        player.position(0.5, 9.85, 0.5)
+        player.velocity(0.0, 0.8, 0.0)
+    }
+
+    fun `16 above a downward bubble column`() {
+        val session = world()
+        session[0, 10, 0] = session.state("bubble_column").withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to true)
+        val player = session.spawn(y = 10.95)
+        player.tick()
+        player.velocity(0.0, -0.1084, 0.0)
+    }
+
+    fun `17 ladder climbing`() {
+        val session = world()
+        session[0, 66, 0] = session.state("ladder")
+        session.tag(ClimbingPhysics.TAG, "ladder")
+        val player = session.spawn(y = 66.0, input = PlayerMovementInput(jump = true))
+        player.tick()
+        player.velocity(0.0, 0.1176, 0.0)
+        player.tick()
+        player.position(0.5, 66.1176, 0.5)
+    }
+
+    fun `18 ladder holding shift`() {
+        val session = world()
+        session[0, 66, 0] = session.state("ladder")
+        session.tag(ClimbingPhysics.TAG, "ladder")
+        val player = session.spawn(y = 66.0, velocity = Vec3d(0.0, -0.5, 0.0), input = PlayerMovementInput(sneak = true))
+        player.tick()
+        player.position(0.5, 66.0, 0.5)
+        player.velocity(0.0, -0.0784, 0.0)
+    }
+
+    private fun LocalPlayerEntity.glide() {
+        equipment[EquipmentSlots.CHEST] = ItemStack(session.registries.item[ElytraItem]!!)
+        isFlyingWithElytra = true
+    }
+
+    fun `19 gliding`() {
+        val player = world().spawn(y = 100.0, velocity = Vec3d(0.0, 0.0, 1.0))
+        player.glide()
+        player.tick()
+        player.velocity(0.0, -0.01764, 0.991782)
+        player.position(0.5, 100.0 - 0.01764, 0.5 + 0.991782)
+    }
+
+    fun `20 firework boost`() {
+        val player = world().spawn(y = 100.0, velocity = Vec3d(0.0, 0.0, 1.0))
+        player.physics().applyFireworkBoost()
+        player.velocity(0.0, 0.0, 1.35)
+    }
+
+    fun `firework boost is applied at the start of the player's tick`() {
+        val session = world()
+        val player = session.spawn(y = 100.0, velocity = Vec3d(0.0, 0.0, 1.0))
+        player.glide()
+        val firework = FireworkRocketEntity(session, session.registries.entityType[FireworkRocketEntity]!!, EntityData(session), Vec3d(0.5, 100.0, 0.5), EntityRotation.EMPTY)
+        firework.init()
+        firework.data[FireworkRocketEntity.ATTACHED_ENTITY_DATA] = player.id
+        session.world.entities.add(1, null, firework)
+        assertEquals(firework._attachedEntity, player.id)
+        firework.forceTick()
+        player.velocity(0.0, 0.0, 1.0, 0.0)
+        player.tick()
+        val boosted = world().spawn(y = 100.0, velocity = Vec3d(0.0, 0.0, 1.35))
+        boosted.glide()
+        boosted.tick()
+        player.velocity(boosted.physics().velocity.x, boosted.physics().velocity.y, boosted.physics().velocity.z, 1.0E-12)
+    }
+
+    fun `21 slime landing`() {
+        val session = world()
+        session[0, 63, 0] = session.state("slime_block")
+        val player = session.spawn(velocity = Vec3d(0.0, -1.0, 0.0), onGround = true)
+        player.tick()
+        player.velocity(0.0, 0.9016, 0.0)
+    }
+
+    fun `22 bed landing`() {
+        val session = world()
+        session[0, 63, 0] = session.state("red_bed")
+        val player = session.spawn(y = 63.5625, velocity = Vec3d(0.0, -1.0, 0.0), onGround = true)
+        player.tick()
+        player.velocity(0.0, 0.6566, 0.0)
+    }
+
+    fun `23 honey slide`() {
+        val session = world(null)
+        session[0, 70, 0] = session.state("honey_block")
+        val player = session.spawn(x = 1.27, y = 70.5, velocity = Vec3d(0.0, -1.0, 0.1))
+        player.tick()
+        player.velocity(0.0, -0.1274, 0.1 * 0.91f * 0.05)
+    }
+
+    fun `24 slow falling`() {
+        val player = world().spawn(y = 100.0, velocity = Vec3d(0.0, -1.0, 0.0))
+        player.effect(MovementEffect.SlowFalling)
+        player.tick()
+        player.position(0.5, 99.0, 0.5)
+        player.velocity(0.0, -0.9898, 0.0)
+    }
+
+    fun `117 slow falling fall distance`() {
+        val player = world().spawn(y = 100.0, velocity = Vec3d(0.0, -1.0, 0.0))
+        player.effect(MovementEffect.SlowFalling)
+        player.physics().fallDistance = 5.0f
+        player.tick()
+        assertEquals(player.physics().fallDistance, 1.0f, 1.0E-6f)
+    }
+
+    fun `25 levitation`() {
+        val player = world().spawn(y = 100.0)
+        player.effect(MovementEffect.Levitation)
+        player.tick()
+        player.position(0.5, 100.0, 0.5)
+        player.velocity(0.0, 0.0098, 0.0)
+    }
+
+    fun `65 and 66 levitation amplifier 1`() {
+        val player = world().spawn(onGround = true)
+        player.effect(MovementEffect.Levitation, 1)
+        player.tick()
+        player.position(0.5, FLOOR, 0.5)
+        player.velocity(0.0, 0.0196, 0.0)
+        player.ground(false)
+        player.tick()
+        player.position(0.5, FLOOR + 0.0196, 0.5)
+        player.velocity(0.0, 0.0349664, 0.0)
+    }
+
+    fun `31 to 33 movement speed modifiers`() {
+        val player = world().spawn()
+        player.addModifier(MinecraftAttributes.MOVEMENT_SPEED, 0.2, 0)
+        assertEquals(player.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.12, 1.0E-7)
+        val slow = world().spawn()
+        slow.addModifier(MinecraftAttributes.MOVEMENT_SPEED, -0.15, 0)
+        assertEquals(slow.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.085, 1.0E-7)
+        val sprint = world().spawn()
+        sprint.isSprinting = true
+        assertEquals(sprint.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.13, 1.0E-7)
+    }
+
+    fun `34 jump boost power`() {
+        val player = world().spawn(onGround = true)
+        val base = player.physics().getJumpPower()
+        player.effect(MovementEffect.JumpBoost, 1)
+        assertEquals(player.physics().getJumpPower() - base, 0.2, 1.0E-6)
+    }
+
+    fun `35 ice acceleration`() {
+        val player = world(null).spawn()
+        assertEquals(player.physics().getGroundSpeed(0.98f), 0.0229496f, 1.0E-7f)
+    }
+
+    fun `36 soul sand`() {
+        val player = world(null).let { it.world.fill(BlockPosition(-8, 63, -8), BlockPosition(8, 63, 8), it.state("soul_sand")); it }.spawn(y = 63.875, velocity = Vec3d(0.0, -0.0784, 0.15), onGround = true)
+        player.tick()
+        player.velocity(0.0, -0.0784, 0.15 * 0.4 * 0.546)
+    }
+
+    fun `37 honey jump power`() {
+        val session = world(null)
+        session.world.fill(BlockPosition(-8, 63, -8), BlockPosition(8, 63, 8), session.state("honey_block"))
+        val player = session.spawn(y = 63.9375, onGround = true)
+        player.physics().updateSupportingBlock(true, Vec3d.EMPTY)
+        assertEquals(player.physics().getJumpPower(), 0.21, 1.0E-6)
+    }
+
+    private fun terminal(input: PlayerMovementInput, displacement: Double, velocity: Double) {
+        val player = world().spawn(z = -30.0, velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = input)
+        player.tick(99)
+        val before = player.physics().position.z
+        player.tick()
+        assertEquals(player.physics().position.z - before, displacement, 1.0E-5)
+        assertEquals(player.physics().velocity.z, velocity, 1.0E-5)
+    }
+
+    fun `38 walking terminal velocity`() = terminal(forward, 0.21586, 0.11786)
+    fun `39 sprinting terminal velocity`() = terminal(PlayerMovementInput(forward = true, sprint = true), 0.280617, 0.1532167)
+    fun `40 sneaking terminal velocity`() = terminal(PlayerMovementInput(forward = true, sneak = true), 0.06476, 0.03536)
+
+    fun `41 player input byte`() {
+        assertEquals(VehicleInputC2SP.flagsOf(PlayerMovementInput(forward = true, jump = true, sneak = true, sprint = true)), 113)
+    }
+
+    fun `42 to 44 teleport relative arithmetic`() {
+        assertEquals(PositionRotationS2CP.relativePosition(Vec3d(10.0, 5.0, 5.0), Vec3d(2.0, 7.0, 7.0), PositionRotationS2CP.RELATIVE_X), Vec3d(12.0, 7.0, 7.0))
+        assertEquals(PositionRotationS2CP.relativeRotation(EntityRotation(90.0f, 0.0f), 10.0f, true, 0.0f, false).yaw, 100.0f)
+        assertEquals(PositionRotationS2CP.relativeRotation(EntityRotation(0.0f, 0.0f), 0.0f, false, 100.0f, false).pitch, 90.0f)
+    }
+
+    fun `47 sprint command`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(forward = true, sprint = true))
+        player.session.packets()
+        player.tick()
+        val packets = player.session.packets()
+        assertTrue(packets.any { it is EntityActionC2SP && it.action == EntityActionC2SP.EntityActions.START_SPRINTING && it.entityId == player.id }, packets.toString())
+        assertTrue(packets.indexOfFirst { it is VehicleInputC2SP } < packets.indexOfFirst { it is EntityActionC2SP })
+    }
+
+    fun `49 and 50 position threshold`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.tick()
+        player.session.packets()
+        player.forceTeleport(player.physics().position + Vec3d(0.0001, 0.0, 0.0))
+        player.tick()
+        assertFalse(player.session.packets().any { it is PositionC2SP || it is PositionRotationC2SP })
+        player.forceTeleport(player.physics().position + Vec3d(0.0003, 0.0, 0.0))
+        player.tick()
+        assertTrue(player.session.packets().any { it is PositionC2SP })
+    }
+
+    fun `51 airborne walking`() {
+        val player = world().spawn(y = 100.0, input = forward)
+        player.tick()
+        player.position(0.5, 100.0, 0.5196)
+        assertEquals(player.physics().velocity.z, 0.017836, 1.0E-6)
+    }
+
+    fun `52 airborne sprinting`() {
+        val player = world().spawn(y = 100.0, input = PlayerMovementInput(forward = true, sprint = true))
+        player.isSprinting = true
+        player.tick()
+        player.position(0.5, 100.0, 0.52548)
+        assertEquals(player.physics().velocity.z, 0.023187, 1.0E-6)
+    }
+
+    fun `53 shallow water does not block the ground jump`() {
+        val session = world()
+        session[0, 64, 0] = session.state("water").withProperties(BlockProperties.FLUID_LEVEL to 5)
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(jump = true))
+        player.tick()
+        player.position(0.5, FLOOR + 0.42, 0.5, 1.0E-5)
+    }
+
+    fun `54 deep water liquid jump`() {
+        val session = world()
+        session[0, 64, 0] = session.state("water").withProperties(BlockProperties.FLUID_LEVEL to 3)
+        val player = session.spawn(onGround = true, input = PlayerMovementInput(jump = true))
+        player.tick()
+        player.position(0.5, FLOOR + 0.04, 0.5)
+        player.velocity(0.0, 0.027, 0.0)
+    }
+
+    fun `55 suffocation push`() {
+        val session = world()
+        session[0, 64, 0] = IT.BLOCK_1
+        val player = session.spawn()
+        player.physics().tryPushOutOfBlock()
+        player.velocity(0.1, 0.0, 0.0, 0.0)
+    }
+
+    fun `69 suffocation push ignores yaw`() {
+        val session = world()
+        session[0, 64, 0] = IT.BLOCK_1
+        val player = session.spawn(yaw = 90.0f)
+        player.physics().tryPushOutOfBlock()
+        player.velocity(0.1, 0.0, 0.0, 0.0)
+    }
+
+    fun `70 suffocation push with blocked neighbour`() {
+        val session = world()
+        for (y in 64..65) {
+            session[0, y, 0] = IT.BLOCK_1
+            session[1, y, 0] = IT.BLOCK_1
+        }
+        val player = session.spawn(yaw = 90.0f)
+        player.physics().tryPushOutOfBlock()
+        player.velocity(-0.1, 0.0, 0.1, 0.0)
+    }
+
+    private fun PlaySession.pusher(x: Double, team: Team? = null): RemotePlayerEntity {
+        val other = RemotePlayerEntity(this, registries.entityType[PlayerEntity]!!, EntityData(this), Vec3d(x, FLOOR, 0.5), EntityRotation.EMPTY, PlayerAdditional("pusher"))
+        other.init()
+        other.additional.team = team
+        return other
+    }
+
+    fun `77 team rules for living pushes`() {
+        val own = Team("A", collisions = TeamCollisionRules.PUSH_MATES)
+        val mates = world()
+        val player = mates.spawn(x = 1.0)
+        player.additional.team = own
+        player.physics().pushBy(mates.pusher(0.5, own))
+        player.velocity(0.0, 0.0, 0.0, 0.0)
+
+        val enemies = world()
+        val enemy = enemies.spawn(x = 1.0)
+        enemy.additional.team = Team("B")
+        enemy.physics().pushBy(enemies.pusher(0.5, own))
+        enemy.velocity(0.5 * 0.05f / kotlin.math.sqrt(0.5), 0.0, 0.0, 1.0E-12)
+        assertEquals(enemy.physics().velocity.x, 0.0353553, 1.0E-7)
+
+        val alone = world()
+        val single = alone.spawn(x = 1.0)
+        single.physics().pushBy(alone.pusher(0.5, Team("C", collisions = TeamCollisionRules.PUSH_ENEMIES)))
+        single.velocity(0.0, 0.0, 0.0, 0.0)
+    }
+
+    fun `102 minimum push separation`() {
+        val near = world()
+        val player = near.spawn(x = 0.5 + 0.00999999)
+        player.physics().pushBy(near.pusher(0.5))
+        player.velocity(0.0, 0.0, 0.0, 0.0)
+        val far = world()
+        val pushed = far.spawn(x = 0.5 + 0.0099999998)
+        pushed.physics().pushBy(far.pusher(0.5))
+        assertTrue(pushed.physics().velocity.x > 0.0)
+    }
+
+    fun `pushes are applied in the local player's push step`() {
+        val session = world()
+        val player = session.spawn(x = 1.0)
+        val pusher = session.pusher(0.5)
+        session.world.entities.add(1, null, pusher)
+        val boat = session.boat()
+        boat.forceTeleport(Vec3d(3.0, FLOOR, 0.5))
+        session.world.entities.add(2, null, boat)
+        pusher.forceTick()
+        boat.forceTick()
+        player.velocity(0.0, 0.0, 0.0, 0.0)
+        player.tick()
+        player.velocity(0.5 * 0.05f / kotlin.math.sqrt(0.5), -0.0784000015258789, 0.0, 1.0E-12)
+    }
+
+    private fun PlaySession.boat(): Boat {
+        val boat = Boat.build(this, (registries.entityType[minecraft("oak_boat")] ?: registries.entityType[Boat])!!, EntityData(this), Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY)
+        boat.init()
+        return boat
+    }
+
+    fun `78 and 79 boat push`() {
+        val session = world()
+        val player = session.spawn(x = 1.5)
+        player.physics().pushBy(session.boat())
+        player.velocity(0.05000000074505806, 0.0, 0.0, 0.0)
+        val raised = world()
+        val above = raised.spawn(x = 1.5, y = FLOOR + 0.1)
+        above.physics().pushBy(raised.boat())
+        above.velocity(0.0, 0.0, 0.0, 0.0)
+    }
+
+    private fun autoJump(z: Double, block: BlockPosition, input: PlayerMovementInput, pitch: Float = 0.0f): Boolean {
+        val session = world()
+        session.world[block] = IT.BLOCK_1
+        val player = session.spawn(z = z, velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = input, pitch = pitch)
+        player.physics().autoJump = true
+        player.tick()
+        return player.physics().autoJumpRequest
+    }
+
+    fun `56 auto jump`() = assertTrue(autoJump(0.5, BlockPosition(0, 64, 1), forward))
+    fun `58 auto jump reaches with the doubled movement`() = assertTrue(autoJump(0.15, BlockPosition(0, 64, 1), forward))
+    fun `75 auto jump backwards looking down`() = assertTrue(autoJump(0.5, BlockPosition(0, 64, -1), PlayerMovementInput(backward = true), 90.0f))
+    fun `76 no auto jump backwards`() = assertFalse(autoJump(0.5, BlockPosition(0, 64, -1), PlayerMovementInput(backward = true)))
+
+    fun `57 rotation correction`() {
+        val rotation = PositionRotationS2CP.relativeRotation(EntityRotation(90.0f, 0.0f), 10.0f, true, 100.0f, false)
+        assertEquals(rotation, EntityRotation(100.0f, 90.0f))
+    }
+
+    fun `59 collision axis order`() {
+        val session = world()
+        session[1, 64, 1] = IT.BLOCK_1
+        val player = session.spawn()
+        val result = player.physics().collide(Vec3d(0.4, 0.0, 0.3)).unsafe
+        assertEquals(result.x, 0.4, 1.0E-9)
+        assertEquals(result.z, 0.2, 1.0E-7)
+        player.physics().move(Vec3d(0.4, 0.0, 0.3))
+        player.position(0.9, FLOOR, 0.7, 1.0E-7)
+    }
+
+    fun `60 step up`() {
+        val session = world()
+        session[1, 64, 0] = session.state("stone_slab")
+        val player = session.spawn(onGround = true)
+        val result = player.physics().collide(Vec3d(0.4, -0.0784, 0.0)).unsafe
+        assertEquals(result.x, 0.4, 1.0E-9)
+        assertEquals(result.y, 0.5, 1.0E-7)
+        player.physics().move(Vec3d(0.4, -0.0784, 0.0))
+        player.position(0.9, FLOOR + 0.5, 0.5)
+        player.ground(true)
+    }
+
+    private fun edge(sneak: Boolean, y: Double = FLOOR, onGround: Boolean = true, fall: Float = 0.0f): MVec3d {
+        val session = world(null)
+        session[0, 63, 0] = IT.BLOCK_1
+        val player = session.spawn(y = y, onGround = onGround, input = PlayerMovementInput(sneak = sneak))
+        player.physics().fallDistance = fall
+        val movement = MVec3d(0.8, 0.0, 0.0)
+        player.physics().adjustMovementForSneaking(movement)
+        return movement
+    }
+
+    fun `61 sneaking edge protection`() {
+        assertEquals(edge(true).x, 0.75, 1.0E-9)
+        assertEquals(edge(false).x, 0.8)
+        val session = world(null)
+        session[0, 63, 0] = IT.BLOCK_1
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(sneak = true))
+        player.physics().move(Vec3d(0.8, 0.0, 0.0))
+        player.position(1.25, FLOOR, 0.5, 1.0E-9)
+    }
+
+    fun `85 and 86 edge protection in the air`() {
+        assertEquals(edge(true, FLOOR + 0.3, false, 0.2f).x, 0.75, 1.0E-9)
+        assertEquals(edge(true, FLOOR + 0.5, false, 0.2f).x, 0.8)
+    }
+
+    fun `62 and 63 fluid currents`() {
+        assertEquals(SubmersionState.impulse(Vec3d.EMPTY, listOf(Triple(Vec3d(0.002, 0.0, 0.0), 1, 0.014))), Vec3d.EMPTY)
+        val impulse = SubmersionState.impulse(Vec3d.EMPTY, listOf(Triple(Vec3d(0.14285714, 0.0, 0.0), 1, 0.014)))
+        assertEquals(impulse.x, 0.0045, 1.0E-12)
+        assertEquals(impulse.z, 0.0)
+    }
+
+    private fun jumpCeiling(release: Int): LocalPlayerEntity {
+        val session = world()
+        session[0, 66, 0] = IT.BLOCK_1
+        return session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(jump = true))
+    }
+
+    fun `73 jump delay while holding jump`() {
+        val player = jumpCeiling(0)
+        player.tick()
+        player.position(0.5, FLOOR + 0.2, 0.5, 1.0E-6)
+        player.velocity(0.0, -0.0784, 0.0)
+        player.ground(false)
+        player.tick()
+        player.position(0.5, FLOOR + 0.1216, 0.5, 1.0E-6)
+        player.velocity(0.0, -0.155232, 0.0)
+        player.tick()
+        player.position(0.5, FLOOR, 0.5)
+        player.ground(true)
+        for (tick in 4..10) {
+            player.tick()
+            player.position(0.5, FLOOR, 0.5)
+        }
+        player.tick()
+        player.position(0.5, FLOOR + 0.2, 0.5, 1.0E-6)
+        player.ground(false)
+    }
+
+    fun `74 releasing jump clears the delay`() {
+        val player = jumpCeiling(2)
+        player.tick()
+        player.input = PlayerMovementInput()
+        player.tick()
+        player.input = PlayerMovementInput(jump = true)
+        player.tick()
+        player.position(0.5, FLOOR, 0.5)
+        player.tick()
+        player.position(0.5, FLOOR + 0.2, 0.5, 1.0E-6)
+        player.velocity(0.0, -0.0784, 0.0)
+        player.ground(false)
+    }
+
+    fun `80 tiny clip is no collision`() {
+        val session = world()
+        session[2, 64, 0] = IT.BLOCK_1
+        val player = session.spawn(x = 1.400005, onGround = true)
+        player.physics().velocity.put(Vec3d(0.3, 0.0, 0.0))
+        player.physics().move(Vec3d(0.3, 0.0, 0.0))
+        assertFalse(player.physics().horizontalCollision)
+        assertEquals(player.physics().velocity.x, 0.3)
+    }
+
+    fun `81 no glide start while gliding`() {
+        val player = world().spawn(y = 100.0)
+        player.glide()
+        player.tick()
+        player.session.packets()
+        player.input = PlayerMovementInput(jump = true)
+        player.tick()
+        assertFalse(player.session.packets().any { it is EntityActionC2SP && it.action == EntityActionC2SP.EntityActions.START_ELYTRA_FLYING })
+    }
+
+    fun `84 rotation correction is still reported by the regular send`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.tick()
+        player.session.packets()
+        player.forceRotate(EntityRotation(10.0f, 0.0f))
+        player.tick()
+        val packets = player.session.packets()
+        assertTrue(packets.any { it is RotationC2SP && it.rotation.yaw == 10.0f || it is PositionRotationC2SP && it.rotation.yaw == 10.0f }, packets.toString())
+    }
+
+    fun `87 slow falling in still water`() {
+        val player = waterWorld().spawn(y = 66.0)
+        player.effect(MovementEffect.SlowFalling)
+        player.tick()
+        player.position(0.5, 66.0, 0.5)
+        player.velocity(0.0, -0.003, 0.0)
+    }
+
+    fun `88 flying through a cobweb`() {
+        val session = world()
+        session[0, 66, 0] = session.state("cobweb")
+        session[0, 66, 1] = session.state("cobweb")
+        val player = session.spawn(y = 66.0, velocity = Vec3d(0.0, 0.0, 0.5))
+        player.abilities = player.abilities.copy(allowFly = true, flying = true)
+        player.tick()
+        player.position(0.5, 66.0, 1.0)
+        player.velocity(0.0, 0.0, 0.455)
+    }
+
+    fun `89 fluid test box`() {
+        val session = world()
+        session[1, 64, 0] = session.state("water")
+        val outside = session.spawn(x = 0.7005)
+        outside.tick()
+        assertEquals(outside.physics().submersion[session.registries.fluid.water], 0.0)
+        val inside = session.spawn(x = 0.7015)
+        inside.tick()
+        assertEquals(inside.physics().submersion[session.registries.fluid.water], 8.0 / 9.0, 1.0E-6)
+        assertFalse(inside.physics().eyeInWater)
+    }
+
+    private fun shallow(flying: Boolean): LocalPlayerEntity {
+        val session = world()
+        session.world.fill(BlockPosition(-4, 64, -4), BlockPosition(4, 64, 4), session.state("water"))
+        session[0, 64, 0] = null
+        val player = session.spawn(x = 0.79, y = if (flying) FLOOR + 0.2 else FLOOR, velocity = if (flying) Vec3d.EMPTY else Vec3d(0.0, -0.0784, 0.0), onGround = !flying, input = PlayerMovementInput(forward = true))
+        if (flying) player.abilities = player.abilities.copy(allowFly = true, flying = true)
+        player.tick()
+        assertTrue(player.physics().inWater)
+        assertFalse(player.physics().eyeInWater)
+        session.world.fill(BlockPosition(-4, 65, -4), BlockPosition(4, 65, 4), session.state("water"))
+        player.isSprinting = true
+        player.tick()
+        assertTrue(player.physics().eyeInWater)
+        return player
+    }
+
+    fun `90 and 91 shallow water stops sprinting for one tick`() {
+        val player = shallow(false)
+        assertFalse(player.isSprinting)
+        player.input = PlayerMovementInput(forward = true, sprint = true)
+        player.tick()
+        assertTrue(player.isSprinting)
+    }
+
+    fun `92 flying allows shallow water`() = assertTrue(shallow(true).isSprinting)
+
+    fun `95 supporting block decides the friction`() {
+        val session = world(null)
+        session[0, 63, 0] = session.state("ice")
+        session[1, 63, 0] = IT.BLOCK_1
+        val player = session.spawn(x = 0.9, velocity = Vec3d(0.0, -0.0784, 0.1), onGround = true)
+        player.physics().updateSupportingBlock(true, Vec3d.EMPTY)
+        assertEquals(player.physics().supportingBlock, BlockPosition(0, 63, 0))
+        player.tick()
+        assertEquals(player.physics().velocity.z, 0.1 * (0.98f * 0.91f), 1.0E-6)
+    }
+
+    fun `96 to 99 supporting block ties and clearing`() {
+        val session = world(null)
+        session[0, 63, 0] = IT.BLOCK_1
+        session[1, 63, 0] = IT.BLOCK_1
+        val player = session.spawn(x = 1.0, onGround = true)
+        player.physics().updateSupportingBlock(true, Vec3d.EMPTY)
+        assertEquals(player.physics().supportingBlock, BlockPosition(1, 63, 0))
+        session[0, 63, 1] = IT.BLOCK_1
+        session[1, 63, 1] = IT.BLOCK_1
+        player.forceTeleport(Vec3d(1.0, FLOOR, 1.0))
+        player.physics().updateSupportingBlock(true, Vec3d.EMPTY)
+        assertEquals(player.physics().supportingBlock, BlockPosition(1, 63, 1))
+        player.physics().updateSupportingBlock(false, null)
+        assertNull(player.physics().supportingBlock)
+
+        val boat = world(null).spawn(x = 5.5, onGround = true)
+        boat.physics().updateSupportingBlock(true, Vec3d.EMPTY)
+        assertNull(boat.physics().supportingBlock)
+        assertEquals(boat.physics().getOnPosition(EntityPhysics.FRICTION_OFFSET), BlockPosition(5, 63, 0))
+    }
+
+    fun `97 supporting block tie on z`() {
+        val session = world(null)
+        session[0, 63, 0] = IT.BLOCK_1
+        session[0, 63, 1] = IT.BLOCK_1
+        val player = session.spawn(z = 1.0, onGround = true)
+        player.physics().updateSupportingBlock(true, Vec3d.EMPTY)
+        assertEquals(player.physics().supportingBlock, BlockPosition(0, 63, 1))
+    }
+
+    fun `103 and 104 hovering on ground`() {
+        val player = world().spawn(y = FLOOR + 0.0001, velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        for (tick in 0 until 3) {
+            player.tick()
+            player.position(0.5, FLOOR + 0.0001, 0.5, 0.0)
+            player.velocity(0.0, -0.0784, 0.0)
+            player.ground(true)
+        }
+        val lower = world().spawn(y = FLOOR + 0.001, velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        lower.tick()
+        lower.position(0.5, FLOOR, 0.5, 0.0)
+        lower.ground(true)
+    }
+
+    fun `105 camera on another entity decays the input`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        val other = LocalPlayerEntity(player.session.account, player.session, SignatureKeyManagement(player.session, player.session.account))
+        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.session.camera.entity = other
+        player.physics().input.forwards = 0.98f
+        player.physics().input.jumping = true
+        player.tick()
+        assertEquals(player.physics().input.forwards, 0.98f * 0.98f)
+        player.tick()
+        assertEquals(player.physics().input.forwards, 0.98f * 0.98f * 0.98f)
+        assertTrue(player.physics().input.jumping)
+    }
+
+    fun `109 sideways input`() {
+        val left = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(left = true))
+        left.tick()
+        left.position(0.598, FLOOR, 0.5)
+        left.velocity(0.053508, -0.0784, 0.0)
+        val right = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(right = true))
+        right.tick()
+        right.position(0.402, FLOOR, 0.5)
+        right.velocity(-0.053508, -0.0784, 0.0)
+    }
+
+    fun `110 forward at yaw 90`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = forward, yaw = 90.0f)
+        player.tick()
+        player.position(0.402, FLOOR, 0.5)
+        player.velocity(-0.053508, -0.0784, 6.7E-18, 1.0E-6)
+        assertTrue(player.physics().velocity.z > 0.0)
+    }
+
+    fun `111 diagonal input`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = PlayerMovementInput(forward = true, right = true))
+        player.tick()
+        player.position(0.4292893, FLOOR, 0.5707107)
+        player.velocity(-0.0386080, -0.0784, 0.0386080)
+        assertEquals(player.physics().input.forwards, 0.70710677f, 0.0f)
+        assertEquals(player.physics().input.sideways, -0.70710677f, 0.0f)
+    }
+
+    fun `112 input dead zone`() {
+        assertEquals(MovementInput(forwards = 0.0003f).getVelocity(0.1f, 0.0f), Vec3d.EMPTY)
+        assertEquals(MovementInput(forwards = 0.0004f).getVelocity(0.1f, 0.0f).z, 0.00004, 1.0E-9)
+    }
+
+    fun `113 slime walking`() {
+        val session = world()
+        session.world.fill(BlockPosition(-4, 63, -4), BlockPosition(4, 63, 4), session.state("slime_block"))
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = forward)
+        player.tick()
+        player.position(0.5, FLOOR, 0.54134375)
+        player.velocity(0.0, -0.0784, 0.012511)
+        player.ground(true)
+    }
+
+    fun `114 slab on slime`() {
+        val session = world()
+        session[0, 63, 0] = session.state("slime_block")
+        session[0, 64, 0] = session.state("stone_slab")
+        val player = session.spawn(y = 64.5, velocity = Vec3d(0.0, -1.0, 0.1), onGround = true)
+        player.physics().updateSupportingBlock(true, Vec3d.EMPTY)
+        player.tick()
+        player.position(0.5, 64.5, 0.6)
+        player.velocity(0.0, -0.0784, 0.0728)
+        player.ground(true)
+    }
+
+    fun `115 and 116 teleport velocity rotation`() {
+        val yaw = PositionRotationS2CP.rotate(Vec3d(0.0, 0.0, 1.0), EntityRotation(0.0f, 0.0f), EntityRotation(90.0f, 0.0f))
+        assertEquals(yaw.x, -1.0, 1.0E-9)
+        assertEquals(yaw.y, 0.0)
+        assertEquals(yaw.z, 1.2246469E-16, 1.0E-20)
+        val pitch = PositionRotationS2CP.rotate(Vec3d(0.0, 0.0, 1.0), EntityRotation(0.0f, 0.0f), EntityRotation(0.0f, 90.0f))
+        assertEquals(pitch.x, 0.0)
+        assertEquals(pitch.y, -1.0, 1.0E-9)
+        assertEquals(pitch.z, 1.2246469E-16, 1.0E-20)
+    }
+
+    fun `flight toggles on a second jump press within 7 ticks`() {
+        val player = world().spawn(y = 70.0)
+        player.abilities = player.abilities.copy(allowFly = true)
+        player.input = PlayerMovementInput(jump = true)
+        player.tick()
+        player.input = PlayerMovementInput()
+        player.tick(5)
+        player.input = PlayerMovementInput(jump = true)
+        player.tick()
+        assertTrue(player.abilities.flying)
+        val late = world().spawn(y = 70.0)
+        late.abilities = late.abilities.copy(allowFly = true)
+        late.input = PlayerMovementInput(jump = true)
+        late.tick()
+        late.input = PlayerMovementInput()
+        late.tick(6)
+        late.input = PlayerMovementInput(jump = true)
+        late.tick()
+        assertFalse(late.abilities.flying)
+    }
+
+    fun `flying vertical input`() {
+        val player = world().spawn(y = 70.0, input = PlayerMovementInput(jump = true))
+        player.abilities = player.abilities.copy(allowFly = true, flying = true)
+        player.tick()
+        player.position(0.5, 70.15, 0.5)
+        player.velocity(0.0, 0.09, 0.0)
+    }
+}

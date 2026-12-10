@@ -16,13 +16,13 @@ package org.libreblock.data.physics.input
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.local.Abilities
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.PhysicsTestUtil.assertGround
 import org.libreblock.data.physics.PhysicsTestUtil.assertPosition
 import org.libreblock.data.physics.PhysicsTestUtil.assertVelocity
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.physics.PhysicsTestUtil.runTicks
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
@@ -33,12 +33,24 @@ import org.testng.annotations.Test
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
 class FlyIT {
 
+    private fun LocalPlayerEntity.press() {
+        input = PlayerMovementInput(jump = true)
+        runTicks(1)
+        input = PlayerMovementInput()
+    }
+
+    private fun LocalPlayerEntity.doublePress() {
+        press()
+        runTicks(1)
+        press()
+    }
+
     fun flyLanding() {
         val player = createPlayer(createSession(3))
         player.forceTeleport(Vec3d(17.0, 9.5, 8.0))
         player.session.world[BlockPosition(17, 8, 8)] = IT.BLOCK_1
         player.abilities = Abilities(flying = true, allowFly = true)
-        player.input = PlayerMovementInput(flyDown = true)
+        player.input = PlayerMovementInput(sneak = true)
         player.runTicks(20)
         player.assertPosition(17.0, 9.0, 8.0)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
@@ -54,8 +66,8 @@ class FlyIT {
 
         player.input = PlayerMovementInput()
         player.runTicks(20)
-        player.inputActions = MovementInputActions(toggleFly = true)
-        player.runTicks(10)
+        player.doublePress()
+        player.runTicks(20)
 
         player.assertPosition(17.0, 9.0, 8.0)
         player.assertGround(true)
@@ -68,8 +80,7 @@ class FlyIT {
         player.session.world[BlockPosition(17, 8, 8)] = IT.BLOCK_1
         player.abilities = Abilities(flying = false, allowFly = true)
 
-        player.inputActions = MovementInputActions(toggleFly = true)
-        player.runTicks(1)
+        player.doublePress()
 
         player.assertGround(false)
         assertTrue(player.abilities.flying)
@@ -81,14 +92,13 @@ class FlyIT {
         player.session.world[BlockPosition(17, 8, 8)] = IT.BLOCK_1
         player.abilities = Abilities(flying = false, allowFly = true)
 
-        player.inputActions = MovementInputActions(toggleFly = true)
-        player.runTicks(1)
+        player.doublePress()
         assertTrue(player.abilities.flying)
-        player.inputActions = MovementInputActions(toggleFly = true)
         player.runTicks(1)
+        player.doublePress()
         assertFalse(player.abilities.flying)
-        player.inputActions = MovementInputActions(toggleFly = true)
         player.runTicks(1)
+        player.doublePress()
         assertTrue(player.abilities.flying)
     }
 
@@ -99,13 +109,11 @@ class FlyIT {
         player.forceTeleport(Vec3d(17.0, 9.5, 8.0))
         player.session.world[BlockPosition(17, 8, 8)] = IT.BLOCK_1
 
-        player.inputActions = MovementInputActions(toggleFly = true)
-        player.runTicks(1)
+        player.doublePress()
         player.assertGround(false)
         assertTrue(player.abilities.flying)
 
-        player.inputActions = MovementInputActions(toggleFly = true)
-        player.runTicks(1)
+        player.doublePress()
         player.assertGround(false)
         assertTrue(player.abilities.flying)
     }
@@ -118,13 +126,11 @@ class FlyIT {
         player.forceTeleport(Vec3d(17.0, 9.5, 8.0))
         player.session.world[BlockPosition(17, 8, 8)] = IT.BLOCK_1
 
-        player.inputActions = MovementInputActions(toggleFly = true)
-        player.runTicks(1)
+        player.doublePress()
         player.assertGround(false)
         assertTrue(player.abilities.flying)
 
-        player.inputActions = MovementInputActions(toggleFly = true)
-        player.runTicks(1)
+        player.doublePress()
         player.assertGround(false)
         assertTrue(player.abilities.flying)
     }

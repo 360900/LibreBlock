@@ -149,8 +149,8 @@ class LevitationIT {
         player.input = PlayerMovementInput(forward = true, left = true)
         player.applyLevitation(3)
         player.runTicks(22)
-        player.assertPosition(14.067676857469072, 12.15637572823701, 6.067676857469071)
-        player.assertVelocity(0.12503611382261814, 0.18062290764794509, 0.12503611382261814)
+        player.assertPosition(14.06767682208229, 12.15637572823701, 6.067676822082289)
+        player.assertVelocity(0.1250361116827162, 0.18062290764794509, 0.1250361116827162)
     }
 
     fun levitationMovement3() {
@@ -161,8 +161,8 @@ class LevitationIT {
         player.input = PlayerMovementInput(forward = true, left = true)
         player.applyLevitation(3)
         player.runTicks(21)
-        player.assertPosition(9.280562372698041, 11.975989370925113, 3.963403501976169)
-        player.assertVelocity(-0.1736532159418235, 0.18038635731189828, -0.0015858482934032185)
+        player.assertPosition(9.280562419239233, 11.975989370925113, 3.762138408212751)
+        player.assertVelocity(-0.17365321296987532, 0.18038635731189828, -0.015188960374824756)
     }
 
     fun levitationMovement4() {
@@ -173,8 +173,8 @@ class LevitationIT {
         player.input = PlayerMovementInput(backward = true, left = true)
         player.applyLevitation(3)
         player.runTicks(21)
-        player.assertPosition(14.339963735448979, 11.975989370925113, 5.405876713227169)
-        player.assertVelocity(0.14942141851993956, 0.18038635731189828, 0.08977408050054557)
+        player.assertPosition(14.339963695402206, 11.975989370925113, 5.405876689166613)
+        player.assertVelocity(0.14942141596270092, 0.18038635731189828, 0.08977407896412763)
     }
 
     fun levitationMovement5() {
@@ -185,8 +185,8 @@ class LevitationIT {
         player.input = PlayerMovementInput(backward = true, right = true)
         player.applyLevitation(3)
         player.runTicks(19)
-        player.assertPosition(5.367725707227726, 11.616204950967832, 2.3097449032621284)
-        player.assertVelocity(-0.11706669618255752, 0.17969978500691763, -0.12122507887124932)
+        player.assertPosition(5.367725735162909, 11.616204950967832, 2.3097449321896115)
+        player.assertVelocity(-0.11706669417904637, 0.17969978500691763, -0.12122507679657048)
     }
 
     fun levitationCollisionMovement1() {

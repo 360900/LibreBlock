@@ -77,7 +77,7 @@ class SweetBerryBushIT : SlowMovementIT() {
     fun sweetBerryBushCombinedMovement() {
         val player = super.combinedMovement()
 
-        player.assertPosition(4.848672361134072, 10.39357598707581, 5.151327638865928)
+        player.assertPosition(4.8486723637239315, 10.39357598707581, 5.1513276362760685)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
     }
     fun sweetBerryBushStanding() {

@@ -77,7 +77,7 @@ class CobwebIT : SlowMovementIT() {
     fun cobwebCombinedMovement() {
         val player = super.combinedMovement()
 
-        player.assertPosition(4.92441700366262, 10.886398397189684, 5.07558299633738)
+        player.assertPosition(4.924417004956167, 10.886398397189684, 5.075582995043833)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
     }
 

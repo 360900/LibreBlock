@@ -38,46 +38,46 @@ class WaterFlowingIT : FlowingFluidIT() {
 
     fun waterStarOffset() {
         val player = super.starOffset()
-        player.assertPosition(3.108210789369952, 4.0, 3.108210789369952)
-        player.assertVelocity(-0.036614189714959076, -0.005, -0.036614189714959076)
+        player.assertPosition(3.121693880365283, 4.0, 3.121693880365283)
+        player.assertVelocity(-0.03641520540088479, -0.005, -0.03641520540088479)
         player.assertGround(true)
     }
 
     fun waterStarOffset2() {
         val player = super.starOffset2()
-        player.assertPosition(2.6756500665059177, 4.0, 2.6756500665059177)
-        player.assertVelocity(-0.03919750472818282, -0.005, -0.03919750472818282)
+        player.assertPosition(2.6899945429923404, 4.0, 2.6899945429923404)
+        player.assertVelocity(-0.039170797502058416, -0.005, -0.039170797502058416)
         player.assertGround(true)
     }
 
     fun waterStarOffset3() {
         val player = super.starOffset3()
 
-        player.assertPosition(3.3159617347595995, 4.0, 9.684038265240401)
-        player.assertVelocity(-0.008689739732951745, -0.005, 0.008689739732951745)
+        player.assertPosition(3.3343743351907777, 4.0, 9.665625664809223)
+        player.assertVelocity(-0.008672736834123913, -0.005, 0.008672736834123913)
         player.assertGround(true)
     }
 
     fun waterStartJumping() {
         val player = super.startJumping()
 
-        player.assertPosition(3.0743292409910747, 4.748792123451086, 3.0743292409910747)
-        player.assertVelocity(-0.013639913468259983, -0.13109995848408168, -0.013639913468259983)
+        player.assertPosition(3.0883016035676296, 4.748792123451086, 3.0883016035676296)
+        player.assertVelocity(-0.0135374214438606, -0.13109995848408168, -0.0135374214438606)
         player.assertGround(false)
     }
 
     fun waterLowJumping() {
         val player = super.lowJumping()
-        player.assertPosition(2.6957498366308634, 4.404375995798588, 2.6957498366308634)
-        player.assertVelocity(-0.02940553933519609, 0.08912480119047161, -0.02940553933519609)
+        player.assertPosition(2.71006500957066, 4.404375995798588, 2.71006500957066)
+        player.assertVelocity(-0.02939277164383775, 0.08912480119047161, -0.02939277164383775)
         player.assertGround(false)
     }
 
     fun waterLowJumping2() {
         val player = super.lowJumping2()
 
-        player.assertPosition(3.22602542251511, 5.240647579523717, 10.27397457748489)
-        player.assertVelocity(-0.005400741256642114, 9.870522127327233E-4, 0.005400741256642114)
+        player.assertPosition(3.241106611729456, 5.240647579523717, 10.258893388270547)
+        player.assertVelocity(-0.005649435608523315, 0.0009870522127327233, 0.005649435608523315)
         player.assertGround(false)
     }
 }

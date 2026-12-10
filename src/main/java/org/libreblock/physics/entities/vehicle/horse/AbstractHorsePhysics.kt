@@ -22,9 +22,8 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
-import org.libreblock.physics.parts.JumpPhysics
 import org.libreblock.physics.parts.JumpPhysics.getJumpBoost
-import org.libreblock.physics.parts.JumpPhysics.getJumpVelocityMultiplier
+import org.libreblock.physics.parts.JumpPhysics.getBlockJumpFactor
 import org.libreblock.physics.parts.climbing.ClimbablePhysics
 
 abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntityPhysics<E>(entity), ClimbablePhysics {
@@ -38,7 +37,7 @@ abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntity
     }
 
     private fun jump(scale: Float, forwards: Float) {
-        velocity.y = entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH] * scale * getJumpVelocityMultiplier() / JumpPhysics.BLOCK_MODIFIER + entity.getJumpBoost()
+        velocity.y = entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH] * scale * getBlockJumpFactor() + entity.getJumpBoost()
         if (forwards <= 0.0f) return
         val yaw = rotation.yaw.rad
         velocity.x += -0.4f * Trigonometry.sin(yaw) * scale

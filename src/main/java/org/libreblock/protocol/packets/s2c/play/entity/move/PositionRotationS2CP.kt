@@ -20,10 +20,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
 import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import kotlin.math.cos
-import kotlin.math.sin
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -39,27 +37,22 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val entity = session.player
         val physics = entity.physics
-        val position = MVec3d(this.position)
-        if (flags.isBitMask(RELATIVE_X)) position.x += physics.position.x
-        if (flags.isBitMask(RELATIVE_Y)) position.y += physics.position.y
-        if (flags.isBitMask(RELATIVE_Z)) position.z += physics.position.z
+        val position = relativePosition(physics.position, this.position, flags)
+        val rotation = relativeRotation(physics.rotation, rotation.yaw, flags.isBitMask(RELATIVE_YAW), rotation.pitch, flags.isBitMask(RELATIVE_PITCH))
 
-        val yaw = if (flags.isBitMask(RELATIVE_YAW)) rotation.yaw + physics.rotation.yaw else rotation.yaw
-        val pitch = if (flags.isBitMask(RELATIVE_PITCH)) rotation.pitch + physics.rotation.pitch else rotation.pitch
-        val rotation = EntityRotation(yaw, pitch)
-
-        val current = physics.velocity.unsafe.let { if (flags.isBitMask(ROTATE_VELOCITY)) rotate(it, physics.rotation, rotation) else it }
+        val base = if (flags.isBitMask(ROTATE_VELOCITY)) rotate(physics.velocity.unsafe, physics.rotation, rotation) else physics.velocity.unsafe
         val velocity = MVec3d(this.velocity)
-        if (flags.isBitMask(RELATIVE_VELOCITY_X)) velocity.x += current.x
-        if (flags.isBitMask(RELATIVE_VELOCITY_Y)) velocity.y += current.y
-        if (flags.isBitMask(RELATIVE_VELOCITY_Z)) velocity.z += current.z
+        if (flags.isBitMask(RELATIVE_VELOCITY_X)) velocity.x += base.x
+        if (flags.isBitMask(RELATIVE_VELOCITY_Y)) velocity.y += base.y
+        if (flags.isBitMask(RELATIVE_VELOCITY_Z)) velocity.z += base.z
 
-        physics.velocity.put(velocity.unsafe)
-        entity.forceTeleport(position.unsafe)
-        entity.forceRotate(rotation)
+        if (entity.attachment.vehicle == null) {
+            physics.velocity.put(velocity.unsafe)
+            entity.forceTeleport(position)
+            entity.forceRotate(rotation)
+        }
 
-        session.connection.send(ConfirmTeleportC2SP(teleportId, position.unsafe, rotation))
-        session.connection.send(PositionRotationC2SP(position.unsafe, position.y + physics.eyeHeight, rotation, false))
+        session.connection.send(ConfirmTeleportC2SP(teleportId, physics.position, physics.rotation))
 
         if (session.state == PlaySessionStates.SPAWNING) {
             session.state = PlaySessionStates.PLAYING
@@ -82,14 +75,29 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         const val RELATIVE_VELOCITY_Z = 0x80
         const val ROTATE_VELOCITY = 0x100
 
-        /** Turns [velocity] with the view: into the [from] look frame, then out of the [to] one. */
+        fun relativePosition(current: Vec3d, position: Vec3d, flags: Int) = Vec3d(
+            if (flags.isBitMask(RELATIVE_X)) current.x + position.x else position.x,
+            if (flags.isBitMask(RELATIVE_Y)) current.y + position.y else position.y,
+            if (flags.isBitMask(RELATIVE_Z)) current.z + position.z else position.z,
+        )
+
+        fun relativeRotation(current: EntityRotation, yaw: Float, relativeYaw: Boolean, pitch: Float, relativePitch: Boolean): EntityRotation {
+            val nextYaw = if (relativeYaw) current.yaw + yaw else yaw
+            val nextPitch = if (relativePitch) current.pitch + pitch else pitch
+            return EntityRotation(nextYaw, nextPitch.coerceIn(-90.0f, 90.0f))
+        }
+
         fun rotate(velocity: Vec3d, from: EntityRotation, to: EntityRotation): Vec3d {
-            var (x, y, z) = Triple(velocity.x, velocity.y, velocity.z)
-            fun yaw(degrees: Float) { val r = Math.toRadians(degrees.toDouble()); val (c, s) = cos(r) to sin(r); val nx = x * c - z * s; z = x * s + z * c; x = nx }
-            fun pitch(degrees: Float) { val r = Math.toRadians(degrees.toDouble()); val (c, s) = cos(r) to sin(r); val ny = y * c - z * s; z = y * s + z * c; y = ny }
-            yaw(-from.yaw)
-            pitch(to.pitch - from.pitch)
-            yaw(to.yaw)
+            val pitch = ((from.pitch - to.pitch).toDouble() * (Math.PI / 180.0)).toFloat()
+            val yaw = ((from.yaw - to.yaw).toDouble() * (Math.PI / 180.0)).toFloat()
+            var sin = VanillaMath.sin(pitch).toDouble()
+            var cos = VanillaMath.cos(pitch).toDouble()
+            val y = velocity.y * cos + velocity.z * sin
+            var z = velocity.z * cos - velocity.y * sin
+            sin = VanillaMath.sin(yaw).toDouble()
+            cos = VanillaMath.cos(yaw).toDouble()
+            val x = velocity.x * cos + z * sin
+            z = z * cos - velocity.x * sin
             return Vec3d(x, y, z)
         }
     }

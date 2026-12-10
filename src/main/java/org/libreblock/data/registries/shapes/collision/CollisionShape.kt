@@ -30,6 +30,7 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBIterator
+import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.ShapeRaycastHit
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.World
@@ -50,9 +51,9 @@ class CollisionShape(
     chunk: Chunk?,
     predicate: CollisionPredicate? = null,
 ) : Shape {
-    private var count: Int
-    private val positions: LongArray
-    private val shapes: Array<Shape>
+    @PublishedApi internal var count: Int
+    @PublishedApi internal val positions: LongArray
+    @PublishedApi internal val shapes: Array<Shape>
 
     private val offset = MVec3d()
 
@@ -148,6 +149,23 @@ class CollisionShape(
         }
 
         return distance
+    }
+
+    inline fun forEachAABB(consumer: (AABB) -> Unit) {
+        for (index in 0 until count) {
+            val position = BlockPosition(this.positions[index])
+            val shape = this.shapes[index]
+            for (aabb in if (shape is AABBList) shape.aabbs else arrayOf(shape as? AABB ?: continue)) {
+                consumer(aabb + position)
+            }
+        }
+    }
+
+    fun forEachY(region: AABB, consumer: (Double) -> Unit) = forEachAABB {
+        if (it.intersects(region)) {
+            consumer(it.min.y)
+            consumer(it.max.y)
+        }
     }
 
     override fun raycast(position: Vec3d, direction: Vec3d) = Broken("This is for collisions only.")

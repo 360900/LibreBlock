@@ -53,4 +53,9 @@ interface MovementEffect {
         override val identifier = minecraft("dolphins_grace")
         override val color = 0x88A3BE.rgb()
     }
+
+    object Weaving : StatusEffectType(), MovementEffect, Identified, Colored, HarmfulEffect {
+        override val identifier = minecraft("weaving")
+        override val color = 0x78695A.rgb()
+    }
 }

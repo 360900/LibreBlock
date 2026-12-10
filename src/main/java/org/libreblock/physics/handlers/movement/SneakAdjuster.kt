@@ -14,10 +14,6 @@
 package org.libreblock.physics.handlers.movement
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
-import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec3.d._Vec3d
-import org.libreblock.data.Axes
-import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.physics.handlers.general.AbstractEntityPhysics
 
@@ -26,41 +22,26 @@ interface SneakAdjuster : StepAdjuster, AbstractEntityPhysics {
     fun shouldAdjustForSneaking(movement: MVec3d): Boolean
 
     private fun checkValue(value: Double) = when {
-        value < SNEAK_CHECK && value >= -SNEAK_CHECK -> 0.0
+        value <= SNEAK_CHECK && value >= -SNEAK_CHECK -> 0.0
         value > 0.0 -> value - SNEAK_CHECK
         else -> value + SNEAK_CHECK
     }
 
-    private inline fun Entity.isSpaceEmpty(aabb: AABB, offset: _Vec3d): Boolean {
-        return session.world.isSpaceEmpty(this, aabb.offset(offset), positionInfo.chunk)
-    }
-
-    private fun checkAxis(entity: Entity, value: Double, aabb: AABB, axis: Axes): Double {
-        var value = value
-        while (value != 0.0 && entity.isSpaceEmpty(aabb, MVec3d(0.0, -stepHeight.toDouble(), 0.0).apply { this[axis] = value })) {
-            value = checkValue(value)
-        }
-
-        return value
+    fun hasFloor(x: Double, z: Double, depth: Double): Boolean {
+        val aabb = aabb ?: return false
+        val probe = AABB(aabb.min.x + 1.0E-7 + x, aabb.min.y - depth - 1.0E-7, aabb.min.z + 1.0E-7 + z, aabb.max.x - 1.0E-7 + x, aabb.min.y, aabb.max.z - 1.0E-7 + z)
+        return !_entity.session.world.isSpaceEmpty(_entity, probe, positionInfo.chunk)
     }
 
     fun adjustMovementForSneaking(movement: MVec3d) {
-        val aabb = aabb ?: return
-        if (!shouldAdjustForSneaking(movement)) {
-            return
-        }
-        adjustMovementForSneaking(_entity, aabb, movement)
-    }
-
-    fun adjustMovementForSneaking(entity: Entity, aabb: AABB, movement: MVec3d) {
+        if (!shouldAdjustForSneaking(movement)) return
+        val step = stepHeight.toDouble()
         var x = movement.x
         var z = movement.z
 
-        x = checkAxis(entity, x, aabb, Axes.X)
-
-        z = checkAxis(entity, z, aabb, Axes.Z)
-
-        while (x != 0.0 && z != 0.0 && entity.isSpaceEmpty(aabb, Vec3d(x, -stepHeight.toDouble(), z))) {
+        while (x != 0.0 && !hasFloor(x, 0.0, step)) x = checkValue(x)
+        while (z != 0.0 && !hasFloor(0.0, z, step)) z = checkValue(z)
+        while (x != 0.0 && z != 0.0 && !hasFloor(x, z, step)) {
             x = checkValue(x)
             z = checkValue(z)
         }

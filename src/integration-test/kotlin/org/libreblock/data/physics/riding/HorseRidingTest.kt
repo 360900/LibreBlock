@@ -99,11 +99,11 @@ class HorseRidingTest : AbstractRidingTest<Horse>() {
     fun horseWalkSideways2() {
         val player = super.walkSideways2()
 
-        player.assertPosition(9.124161152733638, 5.850000017881394, 9.248322305467276)
-        player.assertVelocity(0.012869343500835182, -0.0784000015258789, 0.012869343500835182)
+        player.assertPosition(8.679296811231834, 5.850000017881394, 8.358593622463665)
+        player.assertVelocity(0.01286934328058575, -0.0784000015258789, 0.01286934328058575)
 
-        player.attachment.vehicle!!.assertPosition(9.124161152733638, 5.0, 9.248322305467276)
-        player.attachment.vehicle!!.assertVelocity(0.11801492695988425, -0.0784000015258789, 0.2360298539197685)
+        player.attachment.vehicle!!.assertPosition(8.679296811231834, 5.0, 8.358593622463665)
+        player.attachment.vehicle!!.assertVelocity(0.09329899017616702, -0.0784000015258789, 0.18659798035233405)
         player.attachment.vehicle!!.assertGround()
     }
 

@@ -93,9 +93,7 @@ class MovementPacketSender(
 
         if (sendPosition) {
             this.lastPacket = 0
-            if (positionChange) {
-                this.position = position
-            }
+            this.position = position
         }
         if (sendRotation) {
             this.rotation = rotation
@@ -137,7 +135,7 @@ class MovementPacketSender(
     }
 
     companion object {
-        const val MIN_MOVEMENT_SQUARED = 0.0002
+        const val MIN_MOVEMENT_SQUARED = 2.0E-4 * 2.0E-4
         const val MAX_POSITION_PACKET_INTERVAL = 20
     }
 }

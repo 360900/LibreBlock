@@ -40,6 +40,8 @@ open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, setti
     override val collisionShape get() = SHAPE
     override val outlineShape get() = AABB.BLOCK
 
+    private fun EntityPhysics<*>.previousVertical() = if (deferInsideBlocks) velocity.y / 0.98 + PhysicsConstants.GRAVITY else velocity.y
+
     private fun isSliding(position: BlockPosition, physics: EntityPhysics<*>): Boolean {
         if (physics.onGround) {
             return false
@@ -47,7 +49,7 @@ open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, setti
         if (physics.position.y > position.y + MAX_Y - 1.0E-7) {
             return false
         }
-        if (physics.velocity.y >= -PhysicsConstants.GRAVITY) {
+        if (physics.previousVertical() >= -PhysicsConstants.GRAVITY) {
             return false
         }
         val x = abs(position.x + 0.5 - physics.position.x) + 1.0E-7
@@ -58,10 +60,10 @@ open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, setti
     }
 
     private fun slide(physics: EntityPhysics<*>) {
-        val velocity = physics.velocity
-        val speed = if (velocity.y < -0.13) (-SLIDE_GRAVITY) / velocity.y else 1.0
+        val previous = physics.previousVertical()
+        val speed = if (previous < -0.13) (-SLIDE_GRAVITY) / previous else 1.0
         physics.velocity.x *= speed
-        physics.velocity.y = -SLIDE_GRAVITY
+        physics.velocity.y = if (physics.deferInsideBlocks) (-SLIDE_GRAVITY - PhysicsConstants.GRAVITY) * 0.98 else -SLIDE_GRAVITY
         physics.velocity.z *= speed
         physics.fallDistance = 0.0f
     }

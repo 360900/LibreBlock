@@ -51,8 +51,8 @@ class SpectatorTest {
         player.input = PlayerMovementInput(forward = true, left = true)
         player.forceRotate(EntityRotation(12.0f, 60.0f))
         player.runTicks(10)
-        player.assertPosition(12.463139249994395, 1.6537296175885952, 12.713092076628122, 10)
-        player.assertVelocity(0.06725386125352226, -0.7170746714356033, 0.10355027258673084, 10)
+        player.assertPosition(12.463070855785285, 1.6537296175885952, 12.713136439801879, 10)
+        player.assertVelocity(0.06724392952208254, -0.7170746714356033, 0.10355671469832624, 10)
     }
 
     fun spectatorTest4() {
@@ -61,8 +61,8 @@ class SpectatorTest {
         player.input = PlayerMovementInput(forward = true, right = true)
         player.forceRotate(EntityRotation(12.0f, 60.0f))
         player.runTicks(100)
-        player.assertPosition(-4.752302242873709, -216.99353744489684, -8.11970985131264, 100)
-        player.assertVelocity(-0.16957864530475542, -3.40013363788066, 0.11013798803217949, 100)
+        player.assertPosition(-4.753344443901598, -216.99353744489684, -8.121316600988113, 100)
+        player.assertVelocity(-0.16958919520027924, -3.40013363788066, 0.11012172337617226, 100)
     }
 
     fun spectatorTest5() {
@@ -72,7 +72,7 @@ class SpectatorTest {
         player.abilities = Abilities(flying = true)
         player.forceRotate(EntityRotation(12.0f, 60.0f))
         player.runTicks(100)
-        player.assertPosition(-29.880757167364045, 5.0, 8.200726385024396, 100)
-        player.assertVelocity(-0.42394662905513114, 0.0, 0.2753449803378482, 100)
+        player.assertPosition(-29.883362670030806, 5.0, 8.196709510686086, 100)
+        player.assertVelocity(-0.42397300379492286, 0.0, 0.27530431869631544, 100)
     }
 }

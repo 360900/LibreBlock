@@ -26,6 +26,7 @@ import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.physics.entities.living.LivingEntityPhysics
+import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
@@ -90,7 +91,7 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
     open fun travel(physics: LivingEntityPhysics<*>, input: MovementInput, gravity: Double, falling: Boolean) = Unit
 
     fun LivingEntityPhysics<*>.applyFluidMovingSpeed(gravity: Double, falling: Boolean, motion: Vec3d) {
-        if (!entity.hasGravity || entity.isSprinting) {
+        if (gravity == 0.0 || entity.isSprinting) {
             return
         }
 
@@ -108,6 +109,7 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
 
     protected fun LivingEntityPhysics<*>.applyBouncing(y: Double) {
         val velocity = this.velocity
+        if (this is LocalPlayerPhysics && !input.jumping && !entity.isSwimming) return
         if (!horizontalCollision || !doesNotCollide(Vec3d(velocity.x, velocity.y + 0.6f - position.y + y, velocity.z))) return
         this.velocity.y = 0.3
     }

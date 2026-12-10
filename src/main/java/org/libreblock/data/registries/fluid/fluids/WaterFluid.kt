@@ -18,7 +18,7 @@ import de.bixilon.kutil.random.RandomUtil.chance
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.effects.movement.MovementEffect
-import org.libreblock.data.registries.enchantment.armor.MovementEnchantment
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.FluidFactory
 import org.libreblock.data.registries.fluid.handler.FluidCollisionHandler
@@ -89,15 +89,15 @@ class WaterFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(id
         var friction = if (physics.entity.isSprinting) 0.9f else 0.8f
 
         var speed = 0.02f
-        var depthStrider = minOf(physics.entity.equipment[MovementEnchantment.DepthStrider].toFloat(), 3.0f)
+        var efficiency = physics.entity.attributes[MinecraftAttributes.WATER_MOVEMENT_EFFICIENCY].toFloat()
 
         if (!physics.onGround) {
-            depthStrider *= 0.5f
+            efficiency *= 0.5f
         }
 
-        if (depthStrider > 0.0f) {
-            friction += (0.54600006f - friction) * depthStrider / 3.0f
-            speed += (physics.movementSpeed - speed) * depthStrider / 3.0f
+        if (efficiency > 0.0f) {
+            friction += (0.54600006f - friction) * efficiency
+            speed += (physics.movementSpeed - speed) * efficiency
         }
 
         if (physics.entity.effects[MovementEffect.DolphinsGrace] != null) {
@@ -123,6 +123,7 @@ class WaterFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(id
 
     override fun onCollision(physics: EntityPhysics<*>, height: Double) {
         // physics.fireTicks = 0
+        if (physics.deferInsideBlocks) return
         physics.fallDistance = 0.0f
     }
 

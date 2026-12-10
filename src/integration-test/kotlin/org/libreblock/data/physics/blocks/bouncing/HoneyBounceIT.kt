@@ -82,7 +82,7 @@ class HoneyBounceIT : BounceIT() {
         player.input = PlayerMovementInput(forward = true)
         player.runTicks(30)
 
-        player.assertPosition(5.0, 5.630038399680596, 5.762499988079071)
-        player.assertVelocity(0.0, -0.12740000247955321, 0.0)
+        player.assertPosition(5.0, 5.63003845175122, 5.762499988079071)
+        player.assertVelocity(0.0, -0.1274, 0.0)
     }
 }

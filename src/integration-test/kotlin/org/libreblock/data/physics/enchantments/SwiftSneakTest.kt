@@ -20,8 +20,11 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.PhysicsTestUtil.assertGround
 import org.libreblock.data.physics.PhysicsTestUtil.assertPosition
 import org.libreblock.data.physics.PhysicsTestUtil.assertVelocity
+import org.libreblock.data.physics.PhysicsTestUtil.addModifier
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.physics.PhysicsTestUtil.runTicks
+import org.libreblock.data.registries.effects.attributes.AttributeOperations
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.enchantment.armor.MovementEnchantment
 import org.libreblock.data.registries.item.items.armor.materials.IronArmor
 import org.libreblock.data.world.WorldTestUtil.fill
@@ -45,6 +48,7 @@ class SwiftSneakTest {
             .with(MovementEnchantment.SwiftSneak, level)
 
         this.equipment[slot] = boots
+        if (slot == EquipmentSlots.LEGS) addModifier(MinecraftAttributes.SNEAKING_SPEED, 0.15 * level, 0, AttributeOperations.ADD)
     }
 
     fun wrongItem() {
@@ -55,8 +59,8 @@ class SwiftSneakTest {
 
         player.runTicks(20)
 
-        player.assertPosition(6.0, 1.0, 7.127381519292467)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.03535725486625218)
+        player.assertPosition(6.0, 1.0, 7.178611658118211)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.035357466169115136)
         player.assertGround(true)
     }
 
@@ -68,8 +72,8 @@ class SwiftSneakTest {
 
         player.runTicks(20)
 
-        player.assertPosition(6.0, 1.0, 7.691072164657802)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.053035878715268735)
+        player.assertPosition(6.0, 1.0, 7.731324305490879)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.05303604115485036)
         player.assertGround(true)
     }
 
@@ -81,8 +85,8 @@ class SwiftSneakTest {
 
         player.runTicks(20)
 
-        player.assertPosition(6.0, 1.0, 8.254763038584935)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.07071450973250436)
+        player.assertPosition(6.0, 1.0, 8.28403740108465)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.07071463047698698)
         player.assertGround(true)
     }
 
@@ -94,8 +98,8 @@ class SwiftSneakTest {
 
         player.runTicks(15)
 
-        player.assertPosition(6.0, 1.0, 8.009032542296579)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.08837021246297563)
+        player.assertPosition(6.0, 1.0, 8.027325761775082)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.08837176765456681)
         player.assertGround(true)
     }
 

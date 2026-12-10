@@ -14,7 +14,6 @@
 package org.libreblock.data.registries.enchantment.armor
 
 import org.libreblock.data.container.equipment.ArmorSlots
-import org.libreblock.data.container.equipment.EntityEquipment
 import org.libreblock.data.registries.enchantment.Enchantment
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -34,11 +33,5 @@ interface MovementEnchantment : ArmorEnchantment {
     object SwiftSneak : Enchantment(), MovementEnchantment, Identified {
         override val identifier = minecraft("swift_sneak")
         override val slots: Set<ArmorSlots> = setOf(ArmorSlots.LEGS)
-
-        fun EntityEquipment.getSwiftSneakBoost(): Float {
-            val amplifier = this[SwiftSneak]
-            if (amplifier <= 0) return 0.0f
-            return amplifier * 0.15f
-        }
     }
 }

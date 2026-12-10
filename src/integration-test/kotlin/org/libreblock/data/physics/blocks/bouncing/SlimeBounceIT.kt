@@ -38,30 +38,30 @@ class SlimeBounceIT : BounceIT() {
     fun slimeLanding() {
         val player = super.landing()
 
-        player.assertPosition(5.0, 11.664211276933782, 5.0)
-        player.assertVelocity(0.0, -0.036186325041706796, 0.0)
+        player.assertPosition(5.0, 11.831368060616091, 5.0)
+        player.assertVelocity(0.0, 0.003534516966999134, 0.0)
         player.assertGround(false)
     }
 
     fun slimeLongFall() {
         val player = super.longFall()
 
-        player.assertPosition(5.0, 23.946450471654025, 5.0)
-        player.assertVelocity(0.0, 0.9170712603890487, 0.0)
+        player.assertPosition(5.0, 24.106119294510947, 5.0)
+        player.assertVelocity(0.0, 0.9330859064170487, 0.0)
     }
 
     fun slimeStillJump() {
         val player = super.stillJump()
 
-        player.assertPosition(5.0, 11.796735600668693, 5.0)
-        player.assertVelocity(0.0, -0.30153472366278034, 0.0)
+        player.assertPosition(5.0, 11.495200877005914, 5.0)
+        player.assertVelocity(0.0, -0.3739040364667221, 0.0)
     }
 
     fun slimeFallJump1() {
         val player = super.fallJump()
 
         player.assertPosition(5.0, 11.0, 5.0)
-        player.assertVelocity(0.0, 0.3575294520655247, 0.0)
+        player.assertVelocity(0.0, 0.3764138568218066, 0.0)
         player.assertGround(true)
     }
 

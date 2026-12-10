@@ -77,8 +77,8 @@ class SpeedIT {
         player.applySpeed(1)
         player.input = PlayerMovementInput(forward = true, left = true)
         player.runTicks(50)
-        player.assertPosition(0.29948633645105016, 1.0, -0.7005136635489497)
-        player.assertVelocity(0.11905563086483577, -0.0784000015258789, 0.11905563086483577)
+        player.assertPosition(0.29948616018284313, 1.0, -0.7005138398171573)
+        player.assertVelocity(0.1190556288272854, -0.0784000015258789, 0.1190556288272854)
         player.assertGround(true)
     }
 
@@ -121,8 +121,8 @@ class SpeedIT {
         player.applySlowness(1)
         player.input = PlayerMovementInput(forward = true, left = true)
         player.runTicks(50)
-        player.assertPosition(-4.802609044696876, 1.0, -5.802609044696876)
-        player.assertVelocity(0.05952781543242086, -0.0784000015258789, 0.05952781543242086)
+        player.assertPosition(-4.802609133646438, 1.0, -5.8026091336464365)
+        player.assertVelocity(0.05952781441364569, -0.0784000015258789, 0.05952781441364569)
         player.assertGround(true)
     }
 
@@ -133,8 +133,8 @@ class SpeedIT {
         player.input = PlayerMovementInput(forward = true)
         player.forceRotate(EntityRotation(79.0f, 4.0f))
         player.runTicks(50)
-        player.assertPosition(-22.866750477070855, -4.68838879282739, -8.498302669811709)
-        player.assertVelocity(-0.182994765116179, -0.9054323524772837, 0.03557988601282002)
+        player.assertPosition(-22.8669903299465, -4.68838879282739, -8.499536310497865)
+        player.assertVelocity(-0.18299817637535587, -0.9054323524772837, 0.03556234080682531)
         player.assertGround(false)
     }
 
@@ -145,8 +145,8 @@ class SpeedIT {
         player.input = PlayerMovementInput(forward = true, jump = true)
         player.forceRotate(EntityRotation(12.0f, 4.0f))
         player.runTicks(50)
-        player.assertPosition(-11.96629594610332, 1.0, -1.7469784584323824)
-        player.assertVelocity(-0.03977211612750839, -0.0784000015258789, 0.1871601515585018)
+        player.assertPosition(-11.96718300468534, 1.0, -1.7471673442578959)
+        player.assertVelocity(-0.03979005859288662, -0.0784000015258789, 0.18715633097950807)
         player.assertGround(true)
     }
 
@@ -169,8 +169,8 @@ class SpeedIT {
         player.input = PlayerMovementInput(forward = true, jump = true, sprint = true)
         player.forceRotate(EntityRotation(54.0f, 4.0f))
         player.runTicks(33)
-        player.assertPosition(-19.201682667319968, 2.176759275064237, -4.314046925256089)
-        player.assertVelocity(-0.2727865709148412, -0.15233518685055708, 0.19820703197128983)
+        player.assertPosition(-19.234417875076357, 2.176759275064237, -4.290261486290512)
+        player.assertVelocity(-0.27283228475676913, -0.15233518685055708, 0.1982402477005177)
         player.assertGround(false)
     }
 }

@@ -13,7 +13,7 @@
 
 package org.libreblock.protocol.packets.s2c.play.entity.move
 
-import org.libreblock.data.entities.EntityRotation
+import org.libreblock.protocol.packets.c2s.play.entity.move.RotationC2SP
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -28,8 +28,9 @@ class PlayerRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val relativePitch = buffer.readBoolean()
 
     override fun handle(session: PlaySession) {
-        val current = session.player.physics.rotation
-        session.player.forceRotate(EntityRotation(if (relativeYaw) current.yaw + yaw else yaw, if (relativePitch) current.pitch + pitch else pitch))
+        val rotation = PositionRotationS2CP.relativeRotation(session.player.physics.rotation, yaw, relativeYaw, pitch, relativePitch)
+        session.player.forceRotate(rotation)
+        session.connection.send(RotationC2SP(rotation, false, false))
     }
 
     override fun log(reducedLog: Boolean) {

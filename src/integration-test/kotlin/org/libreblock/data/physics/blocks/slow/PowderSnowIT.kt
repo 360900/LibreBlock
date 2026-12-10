@@ -198,8 +198,8 @@ class PowderSnowIT : SlowMovementIT() {
     fun powderSnowCombinedMovement() {
         val player = super.combinedMovement()
 
-        player.assertPosition(4.398752019932013, 7.653729617588597, 5.601247980067987)
-        player.assertVelocity(-0.08730905063853293, -0.7170746714356033, 0.08730905063853293)
+        player.assertPosition(4.398752030221934, 7.653729617588597, 5.601247969778066)
+        player.assertVelocity(-0.08730904914430217, -0.7170746714356033, 0.08730904914430217)
     }
 
     fun powderSnowStanding() {

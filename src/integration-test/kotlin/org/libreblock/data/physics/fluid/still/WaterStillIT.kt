@@ -67,8 +67,8 @@ class WaterStillIT : StillFluidIT() {
 
     fun waterSprinting1() {
         val player = super.sprinting1()
-        player.assertPosition(4.875761690130636, 16.0, 7.875761690130636)
-        player.assertVelocity(0.055609437174596786, -0.005, 0.055609437174596786)
+        player.assertPosition(4.902265562154712, 16.0, 7.902265562154712)
+        player.assertVelocity(0.055829141256257465, -0.005, 0.055829141256257465)
         player.assertGround()
     }
 

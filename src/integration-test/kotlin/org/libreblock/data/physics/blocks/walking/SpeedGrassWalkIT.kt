@@ -84,42 +84,42 @@ class SpeedGrassWalkIT : WalkIT() {
         val player = super.walking6()
 
         player.assertPosition(-6.0, 1.0, -8.482394558069705)
-        player.assertVelocity(-1.0484545793618027E-17, -0.0784000015258789, -0.18735412633674173)
+        player.assertVelocity(-2.2944264113713462E-17, -0.0784000015258789, -0.18735412633674173)
     }
 
     fun grassWalking7() {
         val player = super.walking7()
 
         player.assertPosition(-6.0, -0.14510670065164383, -21.750768038282843)
-        player.assertVelocity(-2.1842801829110955E-18, -0.44749789698341763, -0.19159235076014583)
+        player.assertVelocity(-2.3463296933780606E-17, -0.44749789698341763, -0.19159235076014583)
     }
 
     fun grassWalking8() {
         val player = super.walking8()
 
-        player.assertPosition(-6.408389862541348, 1.0, -5.441348673920244)
-        player.assertVelocity(0.18813046951796888, -0.0784000015258789, 0.0)
+        player.assertPosition(-6.414382054468924, 1.0, -5.442299662939845)
+        player.assertVelocity(0.1881294264490554, -0.0784000015258789, 0.0004429795451662636)
     }
 
     fun grassWalking9() {
         val player = super.walking9()
 
-        player.assertPosition(-26.94764215417615, -31.121101718604383, 8.764840346975888)
-        player.assertVelocity(-0.17946317107449355, -1.8663786271174325, -0.07330073509208593)
+        player.assertPosition(-26.952401682160865, -31.121101718604383, 8.717520429037208)
+        player.assertVelocity(-0.1794583834650226, -1.8663786271174325, -0.07403586959973636)
     }
 
     fun grassSprintJump1() {
         val player = super.sprintJump1()
 
-        player.assertPosition(-6.0, 1.0, -5.937083998572499)
-        player.assertVelocity(0.0, -0.0784000015258789, 0.03941756248656188)
+        player.assertPosition(-6.0, 1.0, -5.925853201670727)
+        player.assertVelocity(0.0, -0.0784000015258789, 0.044286788487405304)
     }
 
     fun grassSprintJump2() {
         val player = super.sprintJump2()
 
-        player.assertPosition(-6.0, 2.0013359791121474, -4.957423968006168)
-        player.assertVelocity(0.0, 0.16477328182606651, 0.2447024583059974)
+        player.assertPosition(-6.0, 2.0013359791121474, -4.936246028728665)
+        player.assertVelocity(0.0, 0.16477328182606651, 0.2469040400199103)
     }
 
     fun soulSandSlabWalk() {
