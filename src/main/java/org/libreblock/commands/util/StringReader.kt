@@ -292,11 +292,11 @@ open class StringReader(val string: String) {
 
     fun readResourceLocation(): ResourceLocation? {
         val namespace = readWord() ?: return null
-        if (peek() != ':'.code) {
+        if (peekNext() != ':'.code) {
             return namespace.toResourceLocation()
         }
-        read()
-        val path = readWord() ?: return null
+        readNext()
+        val path = readWord(false) ?: return null
 
         return ResourceLocation(namespace, path)
     }

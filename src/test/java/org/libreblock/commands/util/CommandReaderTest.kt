@@ -196,6 +196,15 @@ internal class CommandReaderTest {
     }
 
     @Test
+    fun `resource location leaves the following whitespace`() {
+        for ((input, expected) in listOf("test Test" to "minecraft:test", "minecraft:test Test" to "minecraft:test", "a:b/c Test" to "a:b/c")) {
+            val reader = CommandReader(input)
+            assertEquals(reader.readResourceLocation().toString(), expected)
+            assertEquals(reader.peekNext(), ' '.code, input)
+        }
+    }
+
+    @Test
     fun readEmptyJson() {
         val reader = CommandReader("{}")
         assertEquals(reader.readJson(), emptyMap())

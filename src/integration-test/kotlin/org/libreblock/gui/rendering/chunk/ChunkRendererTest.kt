@@ -33,6 +33,8 @@ import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.update.WorldUpdateEvent
+import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderContext
@@ -266,6 +268,22 @@ class ChunkRendererTest {
         ChunkRendererChangeListener.register(renderer)
 
         assert(renderer.isMeshing(section))
+    }
+
+    fun `placing or removing a block entity without a block model remeshes its section`() {
+        val renderer = create()
+        ChunkRendererChangeListener.register(renderer)
+        val chunk = renderer.create(ChunkPosition(2, 2), true, true)
+        val section = chunk.sections.create(1)!!.apply { this.blocks[5, 5, 5] = TestBlockStates.MODEL1 }
+        val chest = IT.REGISTRIES.block["minecraft:chest"]!!.states.default
+        val position = BlockPosition(2 * 16 + 1, 16 + 2, 2 * 16 + 3)
+
+        for ((previous, state) in listOf(null to chest, chest to null)) {
+            renderer.meshingQueue.clear()
+            section.blocks[1, 2, 3] = state
+            renderer.context.events.fire(WorldUpdateEvent(renderer.session, SingleBlockUpdate(chunk, position, previous, state)))
+            assert(renderer.isMeshing(section)) { "$previous -> $state" }
+        }
     }
 
     fun `loading queue load it`() {

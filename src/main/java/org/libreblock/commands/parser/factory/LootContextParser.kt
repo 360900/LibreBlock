@@ -25,7 +25,7 @@ object LootContextParser : ArgumentParser<String>, ArgumentParserFactory<LootCon
     override val identifier = libreblock("loot_context")
     override val examples: List<Any?> = emptyList()
 
-    override fun parse(reader: CommandReader): String = reader.readRest() ?: ""
+    override fun parse(reader: CommandReader): String = reader.readString() ?: ""
     override fun getSuggestions(reader: CommandReader): Collection<Suggestion> = emptyList()
 
     override fun read(buffer: PlayInByteBuffer): LootContextParser {

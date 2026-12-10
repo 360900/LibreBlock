@@ -16,7 +16,9 @@ package org.libreblock.gui.rendering.chunk.util
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
@@ -39,7 +41,10 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 
 object ChunkRendererChangeListener {
 
+    private val BlockState.hasEntity get() = block is BlockWithEntity<*> || BlockEntityTypes.typeOf(block.identifier) != null
+
     private fun canIgnore(state: BlockState?, previous: BlockState?): Boolean {
+        if (state?.hasEntity == true || previous?.hasEntity == true) return false
         val model = state?.block?.model ?: state?.model
         if (state != null && state.block is FluidBlock) {
             return state.block.fluid.getHeight(state) == state.block.fluid.getHeight(previous)

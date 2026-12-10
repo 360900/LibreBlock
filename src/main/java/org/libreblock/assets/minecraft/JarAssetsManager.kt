@@ -179,6 +179,7 @@ class JarAssetsManager(
         private val REQUIRED_FILE_PREFIXES = arrayOf(
             "blockstates/",
             "font/",
+            "items/",
             "lang/",
             "models/",
             "particles/",
@@ -187,7 +188,7 @@ class JarAssetsManager(
             "recipes/",
         )
 
-        private fun isRequired(name: String): Boolean {
+        internal fun isRequired(name: String): Boolean {
             for (prefix in REQUIRED_FILE_PREFIXES) {
                 if (name.startsWith(prefix)) {
                     return true

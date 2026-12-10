@@ -14,6 +14,8 @@
 
 package org.libreblock.protocol.packets.s2c.play
 
+import org.libreblock.commands.stack.CommandStack
+import org.libreblock.commands.util.CommandReader
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVectorError
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.session
@@ -86,6 +88,40 @@ class CommandsPacketTest {
         readVectorError(session, "11 01 00 FF FF FF FF 0F 00", ::CommandsS2CP)
         readVectorError(session, "11 FF FF FF FF 0F 00", ::CommandsS2CP)
         readVectorError(session, "11 01 00 01 00 00", ::CommandsS2CP)
+    }
+
+    fun `valid commands parse against a received tree`() {
+        fun string(value: String) = "%02X ".format(value.length) + value.toByteArray().joinToString(" ") { "%02X".format(it) }
+        fun node(flags: Int, children: List<Int>, body: String) = "%02X %02X ".format(flags, children.size) + children.joinToString("") { "%02X ".format(it) } + body
+        fun literal(name: String, vararg children: Int) = node(1, children.toList(), string(name))
+        fun argument(name: String, type: Int, properties: String, executable: Boolean, vararg children: Int) = node(if (executable) 6 else 2, children.toList(), string(name) + " %02X %s".format(type, properties))
+        val nodes = listOf(
+            node(0, listOf(1, 9, 13), ""),
+            literal("item", 2), literal("replace", 3), literal("entity", 4),
+            argument("targets", 12, "00", false, 5), argument("slots", 50, "05", false, 6), literal("with", 7),
+            argument("item", 28, "", true, 8), argument("count", 24, "00", true),
+            literal("bossbar", 10), literal("add", 11), argument("id", 44, "", false, 12), argument("name", 6, "", true),
+            literal("scoreboard", 14), literal("objectives", 15), literal("setdisplay", 16),
+            argument("slot", 49, "", true, 17), argument("objective", 37, "", true),
+        )
+        read("11 %02X %s 00".format(nodes.size, nodes.joinToString(" "))).handle(session)
+        val commands = session.commands!!
+
+        for (command in listOf(
+            "item replace entity @s armor.chest with minecraft:iron_chestplate",
+            "item replace entity @s armor.chest with minecraft:iron_chestplate 2",
+            "bossbar add test Test",
+            "bossbar add test \"Test\"",
+            "bossbar add minecraft:test {\"text\":\"Test\"}",
+            "scoreboard objectives setdisplay sidebar",
+            "scoreboard objectives setdisplay sidebar kills",
+        )) {
+            commands.getSuggestions(command)
+        }
+        val stack = CommandStack()
+        commands.getSuggestions(CommandReader("item replace entity @s armor.chest with minecraft:iron_chestplate"), stack)
+        assertEquals(stack["slots"], "armor.chest")
+        assertThrows(Throwable::class.java) { commands.getSuggestions("item replace entity @s armor.chest wiht minecraft:iron_chestplate") }
     }
 
     fun `command handling errors`() {
