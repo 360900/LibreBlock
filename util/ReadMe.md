@@ -42,6 +42,10 @@ Test with `python3 util/pack/test_generate.py`.
 
 To publish, create the GitHub release `pack-1` and upload the zip as `libreblock-pack-1.zip`, then update `URL`, `SIZE` and `SHA512` in `src/main/java/org/libreblock/assets/resource/DefaultResourcePack.kt`.
 
+## World Art
+
+Redraws the armor trims, trim palettes, piglin banner and shield, conduit wind, end crystal beam, end flash and chiseled soulshale in `pack/assets/minecraft/textures`: `python3 util/pack/art/world.py`.
+
 ## Missing Language Keys
 
 `python3 util/lang/missing_keys.py <vanilla en_us.json>` prints the keys missing from the integrated English file (`src/main/resources/assets_defaults/minecraft/lang/en_us.json`) and the keys it has that the vanilla file no longer has.
