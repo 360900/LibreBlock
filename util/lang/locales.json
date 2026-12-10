@@ -1,0 +1,722 @@
+{
+ "af_za": [
+  "Afrikaans (South Africa)",
+  "Afrikaans",
+  "Suid-Afrika"
+ ],
+ "ar_sa": [
+  "Arabic (Saudi Arabia)",
+  "العربية",
+  "المملكة العربية السعودية"
+ ],
+ "ast_es": [
+  "Asturian (Spain)",
+  "Asturianu",
+  "Asturies"
+ ],
+ "az_az": [
+  "Azerbaijani (Azerbaijan)",
+  "Azərbaycanca",
+  "Azərbaycan"
+ ],
+ "ba_ru": [
+  "Bashkir (Russia)",
+  "Башҡортса",
+  "Башҡортостан"
+ ],
+ "bar": [
+  "Bavarian",
+  "Boarisch",
+  "Bayern"
+ ],
+ "be_by": [
+  "Belarusian in Cyrillic script (Belarus)",
+  "Беларуская",
+  "Беларусь"
+ ],
+ "be_latn": [
+  "Belarusian in Łacinka Latin script (Belarus)",
+  "Biełaruskaja",
+  "Biełaruś"
+ ],
+ "bg_bg": [
+  "Bulgarian (Bulgaria)",
+  "Български",
+  "България"
+ ],
+ "br_fr": [
+  "Breton (France)",
+  "Brezhoneg",
+  "Breizh"
+ ],
+ "brb": [
+  "Brabantian Dutch dialect",
+  "Braobans",
+  "Braobant"
+ ],
+ "bs_ba": [
+  "Bosnian in Latin script (Bosnia and Herzegovina)",
+  "Bosanski",
+  "Bosna i Hercegovina"
+ ],
+ "ca_es": [
+  "Catalan (Spain)",
+  "Català",
+  "Catalunya"
+ ],
+ "cbk_zam": [
+  "Chavacano (Zamboanga, Philippines)",
+  "Chavacano",
+  "Zamboanga"
+ ],
+ "cs_cz": [
+  "Czech (Czechia)",
+  "Čeština",
+  "Česko"
+ ],
+ "cv_cu": [
+  "Chuvash",
+  "Чӑвашла",
+  "Чӑваш Ен"
+ ],
+ "cy_gb": [
+  "Welsh (United Kingdom)",
+  "Cymraeg",
+  "Cymru"
+ ],
+ "da_dk": [
+  "Danish (Denmark)",
+  "Dansk",
+  "Danmark"
+ ],
+ "de_at": [
+  "Austrian German (Austria): Standard German with Austrian vocabulary and usage",
+  "Deutsch",
+  "Österreich"
+ ],
+ "de_ch": [
+  "Swiss Standard German (Switzerland): use ss instead of ß, Swiss vocabulary",
+  "Deutsch",
+  "Schweiz"
+ ],
+ "de_de": [
+  "German (Germany)",
+  "Deutsch",
+  "Deutschland"
+ ],
+ "el_gr": [
+  "Greek (Greece)",
+  "Ελληνικά",
+  "Ελλάδα"
+ ],
+ "en_au": [
+  "Australian English: Australian spelling (colour, centre, -ise) and vocabulary; change only what differs from American English",
+  "English",
+  "Australia"
+ ],
+ "en_ca": [
+  "Canadian English: Canadian spelling (colour, centre, -ize) and vocabulary; change only what differs from American English",
+  "English",
+  "Canada"
+ ],
+ "en_gb": [
+  "British English: British spelling (colour, centre, -ise) and vocabulary; change only what differs from American English",
+  "English",
+  "United Kingdom"
+ ],
+ "en_nz": [
+  "New Zealand English: NZ spelling (colour, centre, -ise) and vocabulary; change only what differs from American English",
+  "English",
+  "New Zealand"
+ ],
+ "en_pt": [
+  "Pirate Speak: a playful English pirate dialect (ye, matey, arr, ship and sea vocabulary), still understandable",
+  "Pirate Speak",
+  "The Seven Seas"
+ ],
+ "en_ud": [
+  "English upside down",
+  "uʍop ǝpᴉsdn ɥsᴉꞁᵷuƎ",
+  "puɐꞁᵷuƎ"
+ ],
+ "enp": [
+  "Anglish: English using only words of Germanic origin, replacing Latin, French and Greek loanwords with native English coinages",
+  "Anglish",
+  "Foroldenland"
+ ],
+ "enws": [
+  "Early Modern English in the style of Shakespeare (thee, thou, doth, -eth endings)",
+  "Shakespearean English",
+  "Kingdom of England"
+ ],
+ "eo_uy": [
+  "Esperanto",
+  "Esperanto",
+  "Esperantujo"
+ ],
+ "es_ar": [
+  "Argentinian Spanish (Argentina, voseo)",
+  "Español",
+  "Argentina"
+ ],
+ "es_cl": [
+  "Chilean Spanish (Chile)",
+  "Español",
+  "Chile"
+ ],
+ "es_ec": [
+  "Ecuadorian Spanish (Ecuador)",
+  "Español",
+  "Ecuador"
+ ],
+ "es_es": [
+  "Spanish (Spain)",
+  "Español",
+  "España"
+ ],
+ "es_mx": [
+  "Mexican Spanish (Mexico)",
+  "Español",
+  "México"
+ ],
+ "es_uy": [
+  "Uruguayan Spanish (Uruguay, voseo)",
+  "Español",
+  "Uruguay"
+ ],
+ "es_ve": [
+  "Venezuelan Spanish (Venezuela)",
+  "Español",
+  "Venezuela"
+ ],
+ "esan": [
+  "Andalusian Spanish, written with the EPA Andalusian orthography",
+  "Andaluz",
+  "Andalucía"
+ ],
+ "et_ee": [
+  "Estonian (Estonia)",
+  "Eesti",
+  "Eesti"
+ ],
+ "eu_es": [
+  "Basque (Spain)",
+  "Euskara",
+  "Euskal Herria"
+ ],
+ "fa_ir": [
+  "Persian (Iran)",
+  "فارسی",
+  "ایران"
+ ],
+ "fi_fi": [
+  "Finnish (Finland)",
+  "Suomi",
+  "Suomi"
+ ],
+ "fil_ph": [
+  "Filipino (Philippines)",
+  "Filipino",
+  "Pilipinas"
+ ],
+ "fo_fo": [
+  "Faroese (Faroe Islands)",
+  "Føroyskt",
+  "Føroyar"
+ ],
+ "fr_ca": [
+  "Canadian French (Quebec)",
+  "Français",
+  "Canada"
+ ],
+ "fr_ch": [
+  "Swiss French (Switzerland): septante, nonante, Swiss vocabulary",
+  "Français",
+  "Suisse"
+ ],
+ "fr_fr": [
+  "French (France)",
+  "Français",
+  "France"
+ ],
+ "fra_de": [
+  "East Franconian German dialect",
+  "Fränggisch",
+  "Franggn"
+ ],
+ "fur_it": [
+  "Friulian (Italy)",
+  "Furlan",
+  "Friûl"
+ ],
+ "fy_nl": [
+  "West Frisian (Netherlands)",
+  "Frysk",
+  "Fryslân"
+ ],
+ "ga_ie": [
+  "Irish (Ireland)",
+  "Gaeilge",
+  "Éire"
+ ],
+ "gd_gb": [
+  "Scottish Gaelic (United Kingdom)",
+  "Gàidhlig",
+  "Alba"
+ ],
+ "gl_es": [
+  "Galician (Spain)",
+  "Galego",
+  "Galicia"
+ ],
+ "go_fr": [
+  "Gallo (the Romance language of eastern Brittany, France)",
+  "Galo",
+  "Bertaèyn"
+ ],
+ "got_de": [
+  "Gothic (the extinct East Germanic language, written in Gothic script)",
+  "𐌲𐌿𐍄𐌹𐍃𐌺",
+  "𐌲𐌿𐍄𐌸𐌹𐌿𐌳𐌰"
+ ],
+ "hal_ua": [
+  "Halychyna dialect of Ukrainian (Galicia, Cyrillic script)",
+  "Галицка",
+  "Галичина"
+ ],
+ "haw_us": [
+  "Hawaiian (United States)",
+  "ʻŌlelo Hawaiʻi",
+  "Hawaiʻi"
+ ],
+ "he_il": [
+  "Hebrew (Israel)",
+  "עברית",
+  "ישראל"
+ ],
+ "hi_in": [
+  "Hindi (India)",
+  "हिंदी",
+  "भारत"
+ ],
+ "hn_no": [
+  "Høgnorsk (High Norwegian, a conservative Nynorsk standard)",
+  "Høgnorsk",
+  "Noreg"
+ ],
+ "hr_hr": [
+  "Croatian (Croatia)",
+  "Hrvatski",
+  "Hrvatska"
+ ],
+ "hu_hu": [
+  "Hungarian (Hungary)",
+  "Magyar",
+  "Magyarország"
+ ],
+ "hy_am": [
+  "Armenian (Armenia)",
+  "Հայերեն",
+  "Հայաստան"
+ ],
+ "id_id": [
+  "Indonesian (Indonesia)",
+  "Bahasa Indonesia",
+  "Indonesia"
+ ],
+ "ig_ng": [
+  "Igbo (Nigeria)",
+  "Igbo",
+  "Naịjịrịa"
+ ],
+ "io_en": [
+  "Ido (the constructed language)",
+  "Ido",
+  "Idia"
+ ],
+ "is_is": [
+  "Icelandic (Iceland)",
+  "Íslenska",
+  "Ísland"
+ ],
+ "isv": [
+  "Interslavic (the constructed pan-Slavic language, Latin script)",
+  "Medžuslovjansky",
+  "Slovjanstvo"
+ ],
+ "it_it": [
+  "Italian (Italy)",
+  "Italiano",
+  "Italia"
+ ],
+ "ja_jp": [
+  "Japanese (Japan)",
+  "日本語",
+  "日本"
+ ],
+ "jbo_en": [
+  "Lojban (the constructed logical language)",
+  "la .lojban.",
+  "la jbogu'e"
+ ],
+ "jv_id": [
+  "Javanese in Latin script (Indonesia)",
+  "Basa Jawa",
+  "Indonésia"
+ ],
+ "ka_ge": [
+  "Georgian (Georgia)",
+  "ქართული",
+  "საქართველო"
+ ],
+ "kk_kz": [
+  "Kazakh in Cyrillic script (Kazakhstan)",
+  "Қазақша",
+  "Қазақстан"
+ ],
+ "kn_in": [
+  "Kannada (India)",
+  "ಕನ್ನಡ",
+  "ಭಾರತ"
+ ],
+ "ko_kr": [
+  "Korean (South Korea)",
+  "한국어",
+  "대한민국"
+ ],
+ "ksh": [
+  "Kölsch (Ripuarian dialect of Cologne)",
+  "Kölsch",
+  "Kölle"
+ ],
+ "kw_gb": [
+  "Cornish (United Kingdom)",
+  "Kernewek",
+  "Kernow"
+ ],
+ "ky_kg": [
+  "Kyrgyz (Kyrgyzstan)",
+  "Кыргызча",
+  "Кыргызстан"
+ ],
+ "la_la": [
+  "Latin (Classical Latin)",
+  "Latina",
+  "Latium"
+ ],
+ "lb_lu": [
+  "Luxembourgish (Luxembourg)",
+  "Lëtzebuergesch",
+  "Lëtzebuerg"
+ ],
+ "li_li": [
+  "Limburgish",
+  "Limburgs",
+  "Limburg"
+ ],
+ "lmo": [
+  "Lombard",
+  "Lombard",
+  "Lombardia"
+ ],
+ "lo_la": [
+  "Lao (Laos)",
+  "ລາວ",
+  "ລາວ"
+ ],
+ "lol_us": [
+  "LOLCAT: playful internet cat-speak English (misspellings, I CAN HAS, kitteh), still understandable",
+  "LOLCAT",
+  "Kitteh land"
+ ],
+ "lt_lt": [
+  "Lithuanian (Lithuania)",
+  "Lietuvių",
+  "Lietuva"
+ ],
+ "lv_lv": [
+  "Latvian (Latvia)",
+  "Latviešu",
+  "Latvija"
+ ],
+ "lzh": [
+  "Literary Chinese (Classical Chinese, traditional characters)",
+  "文言",
+  "華夏"
+ ],
+ "mk_mk": [
+  "Macedonian (North Macedonia)",
+  "Македонски",
+  "Северна Македонија"
+ ],
+ "mn_mn": [
+  "Mongolian in Cyrillic script (Mongolia)",
+  "Монгол",
+  "Монгол Улс"
+ ],
+ "ms_my": [
+  "Malay (Malaysia)",
+  "Bahasa Melayu",
+  "Malaysia"
+ ],
+ "mt_mt": [
+  "Maltese (Malta)",
+  "Malti",
+  "Malta"
+ ],
+ "nah": [
+  "Nahuatl (Classical/Central Nahuatl, Latin script)",
+  "Nāhuatl",
+  "Mēxihco"
+ ],
+ "nds_de": [
+  "Low German (Germany)",
+  "Plattdüütsch",
+  "Düütschland"
+ ],
+ "nl_be": [
+  "Flemish Dutch (Belgium)",
+  "Nederlands",
+  "België"
+ ],
+ "nl_nl": [
+  "Dutch (Netherlands)",
+  "Nederlands",
+  "Nederland"
+ ],
+ "nn_no": [
+  "Norwegian Nynorsk (Norway)",
+  "Norsk nynorsk",
+  "Noreg"
+ ],
+ "no_no": [
+  "Norwegian Bokmål (Norway)",
+  "Norsk bokmål",
+  "Norge"
+ ],
+ "oc_fr": [
+  "Occitan (France)",
+  "Occitan",
+  "Occitània"
+ ],
+ "ovd": [
+  "Elfdalian (Övdalian, Sweden)",
+  "Övdalsk",
+  "Swerre"
+ ],
+ "pl_pl": [
+  "Polish (Poland)",
+  "Polski",
+  "Polska"
+ ],
+ "pls": [
+  "Popoloca (Mexico)",
+  "Ngiigua",
+  "Mēxihco"
+ ],
+ "pt_br": [
+  "Brazilian Portuguese (Brazil)",
+  "Português",
+  "Brasil"
+ ],
+ "pt_pt": [
+  "European Portuguese (Portugal)",
+  "Português",
+  "Portugal"
+ ],
+ "qcb_es": [
+  "Cantabrian (Spain)",
+  "Cántabru",
+  "Cantabria"
+ ],
+ "qid": [
+  "Indonesian in the old pre-1972 Van Ophuijsen spelling (oe for u, dj for j, tj for c)",
+  "Bahasa Indonesia edjaan lama",
+  "Hindia"
+ ],
+ "qya_aa": [
+  "Quenya (Tolkien's High-elven language, Latin script)",
+  "Quenya",
+  "Arda"
+ ],
+ "ro_ro": [
+  "Romanian (Romania)",
+  "Română",
+  "România"
+ ],
+ "rpr": [
+  "Pre-reform Russian orthography (Russian written with the pre-1918 spelling: ѣ, і, ѳ, final ъ)",
+  "Русскій дореформенный",
+  "Россійская Имперія"
+ ],
+ "ru_ru": [
+  "Russian (Russia)",
+  "Русский",
+  "Россия"
+ ],
+ "ry_ua": [
+  "Rusyn (Ukraine, Cyrillic script)",
+  "Русиньскый",
+  "Підкарпатя"
+ ],
+ "sah_sah": [
+  "Yakut (Sakha, Cyrillic script)",
+  "Сахалыы",
+  "Саха Сирэ"
+ ],
+ "se_no": [
+  "Northern Sami (Norway)",
+  "Davvisámegiella",
+  "Sápmi"
+ ],
+ "sk_sk": [
+  "Slovak (Slovakia)",
+  "Slovenčina",
+  "Slovensko"
+ ],
+ "sl_si": [
+  "Slovenian (Slovenia)",
+  "Slovenščina",
+  "Slovenija"
+ ],
+ "so_so": [
+  "Somali (Somalia)",
+  "Af-Soomaali",
+  "Soomaaliya"
+ ],
+ "sq_al": [
+  "Albanian (Albania)",
+  "Shqip",
+  "Shqipëri"
+ ],
+ "sr_cs": [
+  "Serbian in Latin script",
+  "Srpski",
+  "Srbija"
+ ],
+ "sr_sp": [
+  "Serbian in Cyrillic script",
+  "Српски",
+  "Србија"
+ ],
+ "sv_se": [
+  "Swedish (Sweden)",
+  "Svenska",
+  "Sverige"
+ ],
+ "sxu": [
+  "Upper Saxon German dialect",
+  "Säggs'sch",
+  "Saggsn"
+ ],
+ "szl": [
+  "Silesian (Poland)",
+  "Ślōnski",
+  "Gōrny Ślōnsk"
+ ],
+ "ta_in": [
+  "Tamil (India)",
+  "தமிழ்",
+  "இந்தியா"
+ ],
+ "th_th": [
+  "Thai (Thailand)",
+  "ไทย",
+  "ประเทศไทย"
+ ],
+ "tl_ph": [
+  "Tagalog (Philippines)",
+  "Tagalog",
+  "Pilipinas"
+ ],
+ "tlh_aa": [
+  "Klingon (the Star Trek constructed language, Latin transcription)",
+  "tlhIngan Hol",
+  "tlhIngan wo'"
+ ],
+ "tok": [
+  "Toki Pona (the minimalist constructed language)",
+  "toki pona",
+  "ma pona"
+ ],
+ "tr_tr": [
+  "Turkish (Turkey)",
+  "Türkçe",
+  "Türkiye"
+ ],
+ "tt_ru": [
+  "Tatar in Cyrillic script (Russia)",
+  "Татарча",
+  "Татарстан"
+ ],
+ "tzo_mx": [
+  "Tzotzil (Mexico)",
+  "Bats'i k'op",
+  "Mexiko"
+ ],
+ "uk_ua": [
+  "Ukrainian (Ukraine)",
+  "Українська",
+  "Україна"
+ ],
+ "uz_uz": [
+  "Uzbek in Latin script (Uzbekistan)",
+  "Oʻzbekcha",
+  "Oʻzbekiston"
+ ],
+ "val_es": [
+  "Valencian (Spain)",
+  "Valencià",
+  "País Valencià"
+ ],
+ "vec_it": [
+  "Venetian (Italy)",
+  "Vèneto",
+  "Vèneto"
+ ],
+ "vi_vn": [
+  "Vietnamese (Vietnam)",
+  "Tiếng Việt",
+  "Việt Nam"
+ ],
+ "vp_vl": [
+  "Viossa (the pidgin constructed language)",
+  "Viossa",
+  "Vilanta"
+ ],
+ "vro": [
+  "Võro (South Estonian)",
+  "Võro",
+  "Võromaa"
+ ],
+ "yi_de": [
+  "Yiddish (Hebrew script)",
+  "ייִדיש",
+  "אייראָפּע"
+ ],
+ "yo_ng": [
+  "Yoruba (Nigeria)",
+  "Yorùbá",
+  "Nàìjíríà"
+ ],
+ "zh_cn": [
+  "Simplified Chinese (China)",
+  "简体中文",
+  "中国大陆"
+ ],
+ "zh_hk": [
+  "Cantonese in traditional characters (Hong Kong)",
+  "繁體中文",
+  "香港特別行政區"
+ ],
+ "zh_tw": [
+  "Traditional Chinese (Taiwan)",
+  "繁體中文",
+  "台灣"
+ ],
+ "zlm_arab": [
+  "Malay in Jawi (Arabic) script",
+  "بهاس ملايو",
+  "مليسيا"
+ ]
+}
