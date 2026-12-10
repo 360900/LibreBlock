@@ -23,6 +23,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import zoneinfo
@@ -41,8 +42,8 @@ VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
 EX_TEMPFAIL = 75  # usage limit reached
 DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash"
-# DeepSeek writes, revises and pre-reviews; Opus alone approves, since spec accuracy bounds everything built on it
-MODELS = {"dirty": DEEPSEEK, "prereview": DEEPSEEK, "review": "claude-opus-5-5"}
+AGY_MODEL = "gemini-4-neon-high"
+MODELS = {"dirty": AGY_MODEL, "prereview": AGY_MODEL, "review": AGY_MODEL, "clean": AGY_MODEL}
 APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODEL}, session <your session id>"` in the draft\'s front matter, and change nothing else.',
             "prereview": "If approved, change nothing in the draft: a final review decides."}
 # dirty-room roles run on Claude Code: no user memory or instructions, file tools and the spec check only, confined and offline
@@ -121,7 +122,7 @@ def promote(spec: str):
         sys.exit(f"no draft {spec}")
     text = draft.read_text()
     field = lambda key: (re.search(rf"^{key}:\s*\"?([^\"\n]*)", text, re.M) or [None, ""])[1].strip()
-    gate = os.environ.get("LIBREBLOCK_REVIEW_MODEL") or MODELS["review"]
+    gate = agy_slug(os.environ.get("LIBREBLOCK_REVIEW_MODEL") or MODELS["review"])
     if field("source") != "decompiled" or field("status") != "approved" or gate not in field("reviewer"):
         sys.exit(f"only reviewed drafts (source: decompiled, status: approved, reviewer {gate}) can be promoted")
     check = [sys.executable, str(HERE / "check_spec.py")]
@@ -139,9 +140,74 @@ def promote(spec: str):
     print(target)
 
 
+def is_agy(model: str) -> bool:
+    return model.startswith(("agy:", "gemini-"))
+
+
+def agy_slug(model: str) -> str:
+    return model.removeprefix("agy:")
+
+
+def agy_dirty_settings() -> str:
+    blocked = sorted({str(p) for base in (REPO, SPECS, WORKTREES) for p in (base, base.resolve())})
+    deny = ["read_url(*)", "execute_url(*)", "mcp(*)"] + [f"{act}({p})" for p in blocked for act in ("read_file", "write_file")]
+    return json.dumps({"agentMode": "", "enableTerminalSandbox": True, "toolPermission": "request-review",
+                       "permissions": {"allow": ["command(python3 tools/check_spec.py)"], "deny": deny}})
+
+
+def agy_clean_settings() -> str:
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "libreblock"
+    git_dirs = sorted({str(p) for p in (REPO / ".git", (REPO / ".git").resolve())})
+    allow = [f"read_file({SPECS})", f"read_file({DATA / 'libreblock-tools'})", f"read_file({cache})",
+             "read_file(/tmp)", "write_file(/tmp)",
+             *[f"{act}({g})" for g in git_dirs for act in ("read_file", "write_file")]]
+    deny = [f"{act}({p})" for p in sorted({str(DIRTY), str(DIRTY.resolve())}) for act in ("read_file", "write_file")]
+    return json.dumps({"agentMode": "", "enableTerminalSandbox": True, "toolPermission": "proceed-in-sandbox",
+                       "permissions": {"allow": allow, "deny": deny}})
+
+
+def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], settings: str, clean_conv: bool) -> tuple[int, str, str]:
+    """Runs headless agy over stream-json; returns (exit_code, response_text, diagnostics)."""
+    command = ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--model", agy_slug(model),
+               "--disable-slash-commands", "--sandbox", "--settings", settings]
+    payload = json.dumps({"event": "user", "message": {"content": message}}) + "\n"
+    proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    def feed():
+        try:
+            proc.stdin.write(payload)
+            proc.stdin.close()
+        except OSError:
+            pass
+    feeder = threading.Thread(target=feed, daemon=True)
+    feeder.start()
+    cid, response, error, status = None, "", "", None
+    try:
+        for line in proc.stdout:
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            cid = event.get("conversation_id") or cid
+            if event.get("event") == "result":
+                res = event.get("result") or {}
+                cid = res.get("conversation_id") or cid
+                status, response, error = res.get("status"), res.get("response") or "", res.get("error") or ""
+        stderr = proc.stderr.read()
+        proc.wait()
+        feeder.join(timeout=5)
+    finally:
+        if clean_conv and cid:
+            subprocess.run(["agy", "conversations", "clean", "--yes", cid], capture_output=True)
+    code = proc.returncode or (1 if status and status != "SUCCESS" else 0)
+    return code, response, "\n".join(part for part in (error, stderr.strip()) if part)
+
+
 def agent(role: str, name: str, brief: Path, spec: str | None = None):
-    model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or MODELS.get(role) or os.environ.get("LIBREBLOCK_AGENT_MODEL") \
-        or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an opencode provider/model or a Claude model")
+    model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or os.environ.get("LIBREBLOCK_AGENT_MODEL") or MODELS.get(role) \
+        or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an agy, opencode or Claude model")
     fallback = os.environ.get("LIBREBLOCK_FALLBACK_MODEL")  # opencode provider/model used while an opencode model's usage limit lasts
     resets = json.loads(LIMITS.read_text()) if LIMITS.exists() else {}
     if fallback and "/" in model and resets.get(model, 0) > time.time():
@@ -155,6 +221,13 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
         tree = WORKTREES / name
         if not tree.exists():
             subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(tree)], cwd=REPO, check=True)
+        if is_agy(model):
+            code, response, diag = run_agy(model, prompt(role, agy_slug(model), brief), tree, headless, agy_clean_settings(), clean_conv=False)
+            if response:
+                sys.stdout.write(response if response.endswith("\n") else response + "\n")
+            if code and diag:
+                print(diag, file=sys.stderr)
+            sys.exit(code)
         sys.exit(subprocess.run(["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk",
                                  "--permission-prompts", "none", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--add-dir", str(SPECS),
                                  "--settings", json.dumps(CLEAN_CLAUDE_SETTINGS)],
@@ -197,6 +270,16 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
     """Runs a dirty-room agent; returns its exit code and, if it hit a usage limit, when that resets."""
     environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
     instructions = INSTRUCTIONS.read_text() if INSTRUCTIONS.exists() else ""
+    (DIRTY / "logs").mkdir(exist_ok=True)
+    log = DIRTY / "logs" / f"{role}-{name}.log"
+    if is_agy(model):
+        message = (instructions + "\n\n" if instructions else "") + prompt(role, agy_slug(model), brief)
+        code, response, diag = run_agy(model, message, DIRTY, environment, agy_dirty_settings(), clean_conv=True)
+        log.write_text("\n".join(part for part in (response, diag if code else "") if part) + "\n")
+        limit = code and re.search(r"(?:hit|reached) your [^\n]*limit[^\n]*|quota[^\n]*exhausted[^\n]*|RESOURCE_EXHAUSTED[^\n]*|rate.?limit[^\n]*", diag, re.I)
+        if limit:
+            print(limit.group(0), file=sys.stderr)
+        return code, limit and reset_time(limit.group(0))
     home = None
     if "/" in model:  # opencode provider/model: a private server without the user's config but their providers, confined by the room's; its session is deleted afterwards
         session = f"ses_dirty_{secrets.token_hex(8)}"
@@ -222,8 +305,6 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
         command += ["--append-system-prompt", instructions] if instructions else []
         message = prompt(role, model, brief)
     # transcripts name the game's code: logged inside, only changed draft ids come out
-    (DIRTY / "logs").mkdir(exist_ok=True)
-    log = DIRTY / "logs" / f"{role}-{name}.log"
     try:
         with open(log, "w") as output:
             code = subprocess.run(command, cwd=DIRTY, env=environment, input=message, text=True, stdout=output, stderr=subprocess.STDOUT).returncode

@@ -10,6 +10,7 @@
 #  This software is not affiliated with Mojang AB, the original developer of Minecraft.
 
 import io
+import json
 import os
 import sys
 import tempfile
@@ -60,6 +61,36 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(self.run_agent("dirty"), ["a/reviewed", "b/revised"])
         for spec in self.drafts:
             self.assertEqual([path.read_text() for path in (self.dirty / "history" / spec).iterdir()], [f"{spec} before\n"])
+
+    def test_agy_model_detection_and_settings(self):
+        self.assertTrue(dirtyroom.is_agy("gemini-4-neon-high"))
+        self.assertTrue(dirtyroom.is_agy("agy:claude-opus-5-5-high"))
+        self.assertEqual(dirtyroom.agy_slug("agy:claude-opus-5-5-high"), "claude-opus-5-5-high")
+        self.assertFalse(dirtyroom.is_agy("claude-opus-5-5"))
+        self.assertFalse(dirtyroom.is_agy("provider/model"))
+
+        dirty_cfg = json.loads(dirtyroom.agy_dirty_settings())
+        self.assertTrue(dirty_cfg["enableTerminalSandbox"])
+        self.assertEqual(dirty_cfg["toolPermission"], "request-review")
+        self.assertIn("command(python3 tools/check_spec.py)", dirty_cfg["permissions"]["allow"])
+        self.assertIn(f"read_file({dirtyroom.REPO})", dirty_cfg["permissions"]["deny"])
+
+        clean_cfg = json.loads(dirtyroom.agy_clean_settings())
+        self.assertTrue(clean_cfg["enableTerminalSandbox"])
+        self.assertEqual(clean_cfg["toolPermission"], "proceed-in-sandbox")
+        self.assertIn(f"read_file({self.dirty})", clean_cfg["permissions"]["deny"])
+        self.assertIn(f"write_file({self.dirty})", clean_cfg["permissions"]["deny"])
+
+    def test_run_agy_parses_stream_and_cleans_conversation(self):
+        stream = "\n".join([
+            json.dumps({"event": "init", "conversation_id": "conv-123"}),
+            json.dumps({"event": "result", "result": {"conversation_id": "conv-123", "status": "SUCCESS", "response": "done"}}),
+        ]) + "\n"
+        fake_proc = mock.MagicMock(stdin=io.StringIO(), stdout=io.StringIO(stream), stderr=io.StringIO(""), returncode=0)
+        with mock.patch("subprocess.Popen", return_value=fake_proc), mock.patch("subprocess.run") as clean_run:
+            code, resp, diag = dirtyroom.run_agy("gemini-4-neon-high", "hello", self.dirty, {}, "{}", clean_conv=True)
+        self.assertEqual((code, resp, diag), (0, "done", ""))
+        clean_run.assert_called_once_with(["agy", "conversations", "clean", "--yes", "conv-123"], capture_output=True)
 
 
 if __name__ == "__main__":
