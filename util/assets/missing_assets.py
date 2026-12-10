@@ -92,7 +92,8 @@ def main():
     for prefix in sorted(silent):
         out += details(f"<code>{prefix}</code>", silent[prefix])
     out += ["## Asset index", "", "Everything except the sounds, which are listed by event above.", "", *details("index entries", index)]
-    out += ["## Vanilla copies in the default pack", "", "Files in the default resource pack that are identical to vanilla and that the integrated assets do not override yet.", "", *details("identical files", copies)]
+    if copies:
+        out += ["## Vanilla copies in the default pack", "", "Files in the default resource pack that are identical to vanilla and that the integrated assets do not override yet.", "", *details("identical files", copies)]
     OUT.write_text("\n".join(out) + "\n")
     print(f"{OUT.relative_to(ROOT)}: {sum(map(len, missing.values()))} jar assets, {sum(map(len, silent.values()))} sound events, {len(index)} index entries, {len(copies)} vanilla copies")
     return 0
