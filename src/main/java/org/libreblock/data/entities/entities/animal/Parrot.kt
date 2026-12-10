@@ -22,9 +22,12 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ShoulderRidingAnimal(session, entityType, data, position, rotation) {
+    var jukeboxPosition: BlockPosition? = null
+    var jukeboxPlaying = false
 
     @get:SynchronizedEntityData
     val variant: ParrotVariants

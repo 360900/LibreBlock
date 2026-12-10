@@ -22,8 +22,10 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.time.TimeUtil.sleep
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.camera.CameraDefinition.CAMERA_UP_VEC3
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
@@ -139,6 +141,27 @@ class AudioPlayer(
             return
         }
         queue += add@{ playSound(soundManager[sound] ?: return@add, position, volume, pitch) }
+    }
+
+    override fun playLevel(
+        sound: ResourceLocation,
+        position: Vec3d?,
+        category: SoundCategories,
+        volume: Float,
+        pitch: Float,
+        attenuation: SoundAttenuation,
+        delay: Int,
+        seed: Long?,
+    ) {
+        val target = if (attenuation == SoundAttenuation.NONE) null else position
+        if (delay <= 0) {
+            play(sound, target, volume, pitch)
+            return
+        }
+        var remaining = delay
+        session.ticker += {
+            if (remaining-- == 0) play(sound, target, volume, pitch)
+        }
     }
 
     override fun play2D(sound: ResourceLocation, volume: Float, pitch: Float) {

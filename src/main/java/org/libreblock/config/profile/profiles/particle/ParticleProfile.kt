@@ -17,11 +17,13 @@ import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
 import org.libreblock.config.profile.delegate.primitive.IntDelegate
+import org.libreblock.config.profile.delegate.types.EnumDelegate
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.particle.types.TypesC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
@@ -59,6 +61,9 @@ class ParticleProfile(
      * @see ParticleRenderer.MAXIMUM_AMOUNT
      */
     var maxAmount by IntDelegate(this, ParticleRenderer.MAXIMUM_AMOUNT, arrayOf(0..ParticleRenderer.MAXIMUM_AMOUNT))
+
+    /** The particle visibility setting; limits ordinary spawned particles. */
+    var status by EnumDelegate(this, ParticleStatuses.ALL, ParticleStatuses)
     val types = TypesC(this)
 
 

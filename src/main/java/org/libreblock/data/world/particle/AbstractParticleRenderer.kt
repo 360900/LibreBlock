@@ -13,13 +13,25 @@
 
 package org.libreblock.data.world.particle
 
+import de.bixilon.kmath.vec.vec3.d.MVec3d
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.gui.rendering.particle.types.Particle
+import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
 interface AbstractParticleRenderer {
     val random: Random
 
     fun add(particle: Particle)
+
+    /** Builds and queues a particle of [type]; types without a factory are skipped. */
+    fun spawn(session: PlaySession, type: ParticleType, position: Vec3d, velocity: MVec3d = MVec3d(), data: ParticleData = type.default()): Particle? {
+        val particle = type.factory?.build(session, position, velocity, data) ?: return null
+        add(particle)
+        return particle
+    }
 
     operator fun plusAssign(particle: Particle?) {
         add(particle ?: return)

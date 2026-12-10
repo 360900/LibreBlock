@@ -51,6 +51,7 @@ class ClientSettingsManager(
 
         profile::language.observe(this) { sendLanguage() }
         session.profiles.eros.general::language.observe(this) { sendLanguage() }
+        session.profiles.particle::status.observe(this) { sendClientSettings() }
     }
 
     fun initSkins() {
@@ -87,6 +88,7 @@ class ClientSettingsManager(
             mainArm = profile.mainArm,
             disableTextFiltering = !session.profiles.gui.chat.textFiltering,
             allowListing = profile.playerListing,
+            particleStatus = session.profiles.particle.status,
         ))
     }
 }

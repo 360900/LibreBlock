@@ -13,8 +13,10 @@
 package org.libreblock.data.registries.biomes
 
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
+import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.FloatUtil.toFloat
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
@@ -31,6 +33,8 @@ data class Biome(
     val waterColor: RGBColor? = null,
     val waterFogColor: RGBColor? = null,
     val precipitation: BiomePrecipitation? = null,
+    val waterEvaporates: Boolean? = null,
+    val defaultDripstoneParticle: ResourceLocation? = null,
 ) : RegistryItem() {
     val grassModifier = GrassColorModifiers.BIOME_MAP[identifier]
 
@@ -45,7 +49,7 @@ data class Biome(
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): Biome {
             val effects = data["effects"].toJsonObject() // nbt data
             val attributes = data["attributes"].toJsonObject()
-            fun attribute(name: String) = attributes?.get("minecraft:visual/$name")
+            fun attribute(name: String) = attributes?.get("minecraft:$name") ?: attributes?.get("minecraft:visual/$name")
             val skyColor = (data["sky_color"] ?: effects?.get("sky_color") ?: attribute("sky_color"))?.jsonTint()
             val fogColor = (data["fog_color"] ?: effects?.get("fog_color") ?: attribute("fog_color"))?.jsonTint()
             val waterColor = (data["water_color"] ?: effects?.get("water_color") ?: attribute("water_color"))?.jsonTint()
@@ -60,6 +64,8 @@ data class Biome(
                 waterColor = waterColor,
                 waterFogColor = waterFogColor,
                 precipitation = data["precipitation"]?.let { if (it is Int) BiomePrecipitation.getOrNull(it - 1) else if (it.toString().lowercase() == "none") null else BiomePrecipitation[it] },
+                waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
+                defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.toString()?.toResourceLocation(),
             )
         }
     }

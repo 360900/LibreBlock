@@ -25,7 +25,9 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.border.WorldBorder
@@ -79,6 +81,10 @@ class World(
     var audio: AbstractAudioPlayer? = null
     var particle: AbstractParticleRenderer? = null
 
+    /** Songs started by level events 1010, tracked per jukebox block position. */
+    val levelEventSongs: MutableMap<BlockPosition, JukeboxSong> = mutableMapOf()
+    var nowPlaying: ChatComponent? = null
+
     var occlusion by observed(0)
 
 
@@ -98,6 +104,8 @@ class World(
         time = WorldTime()
         weather = WorldWeather.SUNNY
         border.reset()
+        levelEventSongs.clear()
+        nowPlaying = null
         lock.unlock()
     }
 

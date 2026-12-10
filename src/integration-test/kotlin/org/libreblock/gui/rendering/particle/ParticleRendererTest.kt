@@ -114,6 +114,16 @@ class ParticleRendererTest {
         assertEquals(b.vertices, 1); assertEquals(b.tryTicks, 1)
     }
 
+    fun `discard above render group cap`() {
+        val renderer = create()
+        ParticleRenderer::class.java.getDeclaredField("random").apply { isAccessible = true }.set(renderer, object : java.util.Random() {
+            override fun nextFloat() = 0.0f
+        })
+        repeat(ParticleQueue.MAX_GROUP_SIZE + 1) { renderer += TestParticle(renderer.context.requireSession()) }
+        renderer.draw()
+        assertEquals(renderer.size, ParticleQueue.MAX_GROUP_SIZE)
+    }
+
     fun `discard with maxAmount`() {
         val renderer = create()
         assertEquals(renderer.size, 0)

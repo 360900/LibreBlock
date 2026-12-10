@@ -14,11 +14,7 @@
 package org.libreblock.protocol.packets.s2c.play.world
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.misc.event.world.DefaultWorldEventHandlers
-import org.libreblock.data.registries.misc.event.world.handler.BlockDestroyedHandler
+import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -35,23 +31,7 @@ class WorldEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val isGlobal: Boolean = buffer.readBoolean()
 
     override fun handle(session: PlaySession) {
-        if (isGlobal) {
-            if (eventId in GLOBAL_EVENTS) playGlobal(session)
-            return
-        }
-        if (eventId in GLOBAL_EVENTS) return
-
-        when (eventId) {
-            BLOCK_DESTROYED -> BlockDestroyedHandler.handle(session, position, data, false)
-            DESTROY_PARTICLES -> BlockDestroyedHandler.handleParticles(session, position, data)
-            else -> event?.let { DefaultWorldEventHandlers[it] }?.handle(session, position, data, false)
-        }
-    }
-
-    private fun playGlobal(session: PlaySession) {
-        val camera = session.camera.entity.nullCast<Entity>() ?: return
-        val soundPosition = globalSoundPosition(position, camera.physics.position) ?: return
-        session.world.audio?.play(WITHER_SPAWN, soundPosition, 1.0f, 1.0f)
+        LevelEventHandler.handle(session, eventId, position, data, isGlobal)
     }
 
     override fun log(reducedLog: Boolean) {
@@ -59,16 +39,11 @@ class WorldEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     companion object {
-        const val BLOCK_DESTROYED = 2001
-        const val DESTROY_PARTICLES = 2014
-        private val GLOBAL_EVENTS = setOf(1023, 1028, 1038)
-        private val WITHER_SPAWN = minecraft("entity.wither.spawn")
-
-        /** Two blocks from [camera] towards the event position, or null when both are equal. */
-        fun globalSoundPosition(event: BlockPosition, camera: Vec3d): Vec3d? {
+        /** Two blocks from [camera] towards the event position, or when closer than the threshold the camera itself. */
+        fun globalSoundPosition(event: BlockPosition, camera: Vec3d): Vec3d {
             val delta = Vec3d(event.x + 0.5, event.y + 0.5, event.z + 0.5) - camera
             val length = delta.length()
-            if (length == 0.0) return null
+            if (length < 0.00000999999974737875) return camera
             return camera + delta * (2.0 / length)
         }
 
