@@ -89,6 +89,7 @@ class GUIRenderer(
         }
         gui.loadBaseAtlases()
         loadAtlas()
+        resolutionUpdate = true
     }
 
     fun postInitPlay() {

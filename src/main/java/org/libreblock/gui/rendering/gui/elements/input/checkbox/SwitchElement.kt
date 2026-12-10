@@ -40,13 +40,13 @@ open class SwitchElement(
     var onChange: (state: Boolean) -> Unit,
 ) : AbstractCheckboxElement(guiRenderer) {
     protected val textElement = TextElement(guiRenderer, text, background = null).apply { this.parent = this@SwitchElement }
-    private val atlas = guiRenderer.atlas[ATLAS]
-    private val disabledAtlas = atlas["disabled"]
-    private val normalAtlas = atlas["normal"]
-    private val hoveredAtlas = atlas["hovered"]
+    private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
+    private val disabledAtlas get() = atlas["disabled"]
+    private val normalAtlas get() = atlas["normal"]
+    private val hoveredAtlas get() = atlas["hovered"]
 
-    private val onStateAtlas = atlas["state_on"]
-    private val offStateAtlas = atlas["state_off"]
+    private val onStateAtlas get() = atlas["state_on"]
+    private val offStateAtlas get() = atlas["state_off"]
 
     var state: Boolean = state
         set(value) {

@@ -22,10 +22,10 @@ open class ButtonElement(
     disabled: Boolean = false,
     var onSubmit: () -> Unit,
 ) : AbstractButtonElement(guiRenderer, text, disabled) {
-    private val atlas = guiRenderer.atlas[ATLAS]
-    override val disabledAtlas = atlas?.get("disabled")
-    override val normalAtlas = atlas?.get("normal")
-    override val hoveredAtlas = atlas?.get("hovered")
+    private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
+    override val disabledAtlas get() = atlas?.get("disabled")
+    override val normalAtlas get() = atlas?.get("normal")
+    override val hoveredAtlas get() = atlas?.get("hovered")
 
     override fun submit() {
         onSubmit()

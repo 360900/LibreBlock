@@ -17,14 +17,18 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.client.server.ServerCard
 import org.libreblock.client.server.ServerConnector
 import org.libreblock.client.server.ServerListService
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -45,6 +49,7 @@ import org.libreblock.protocol.versions.Versions
 import java.net.ConnectException
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -194,6 +199,42 @@ class ConnectFlowTest {
         }
     }
 
+    fun `a pause menu picks up the atlas while playing`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        var replacement: RenderEnvironment? = null
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+
+            val session = createPlaySession()
+            client.connect({ session }, starter = {})
+            session.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            awaitFrames(context, 2)
+
+            guiRenderer.gui.push(PauseMenu)
+            awaitFrames(context, 2)
+            val pause = screen<PauseMenu>(guiRenderer)
+            assertNotNull(pause)
+            assertTrue(menuButtonElements(pause!!).all { normalAtlas(it) == null })
+
+            replacement = ClientAssets.createIntegrated(client.profiles)
+            replacement.assets += widgetAssets()
+            client.applyEnvironment(replacement)
+            awaitFrames(context, 2)
+
+            assertSame(screen<PauseMenu>(guiRenderer), pause)
+            assertTrue(menuButtonElements(pause).all { normalAtlas(it) != null })
+        } finally {
+            replacement?.assets?.unload()
+            client.stop()
+        }
+    }
+
     fun `game menu on a native multiplayer session offers disconnect`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
@@ -301,13 +342,65 @@ class ConnectFlowTest {
         }
     }
 
+    fun `a disconnect screen picks up the atlas after the assets load`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        var replacement: RenderEnvironment? = null
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+
+            client.connect({ throw ConnectException("Connection refused") })
+            awaitFrames(context, 2)
+            val disconnected = screen<DisconnectedScreen>(guiRenderer)
+            assertNotNull(disconnected)
+            assertTrue(menuButtonElements(disconnected!!).all { normalAtlas(it) == null })
+
+            val element = guiRenderer.gui.elementOrder.first() as LayoutedGUIElement<*>
+            val mesh = element.mesh
+            assertNotNull(mesh)
+
+            replacement = ClientAssets.createIntegrated(client.profiles)
+            replacement.assets += widgetAssets()
+            client.applyEnvironment(replacement)
+            awaitFrames(context, 2)
+
+            assertSame(screen<DisconnectedScreen>(guiRenderer), disconnected)
+            assertTrue(menuButtonElements(disconnected).all { normalAtlas(it) != null })
+            assertNotSame(element.mesh, mesh)
+        } finally {
+            replacement?.assets?.unload()
+            client.stop()
+        }
+    }
+
     private inline fun <reified T> screen(guiRenderer: GUIRenderer): T? {
         return (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
     }
 
     private fun menuButtons(menu: Menu): List<String> {
+        return menuButtonElements(menu).map { it.textElement.chatComponent.message }
+    }
+
+    private fun menuButtonElements(menu: Menu): List<AbstractButtonElement> {
         val rows = Menu::class.java.getDeclaredField("rows").apply { isAccessible = true }.get(menu) as List<*>
-        return rows.flatMap { it as List<*> }.filterIsInstance<AbstractButtonElement>().map { it.textElement.chatComponent.message }
+        return rows.flatMap { it as List<*> }.filterIsInstance<AbstractButtonElement>()
+    }
+
+    private fun normalAtlas(button: AbstractButtonElement): Any? {
+        return AbstractButtonElement::class.java.getDeclaredMethod("getNormalAtlas").apply { isAccessible = true }.invoke(button)
+    }
+
+    private fun widgetAssets(): MemoryAssetsManager {
+        val assets = MemoryAssetsManager()
+        val texture = ConnectFlowTest::class.java.getResourceAsStream("/tint/grass.png")!!.readBytes()
+        for (name in listOf("button", "button_disabled", "button_highlighted")) {
+            assets.push(minecraft("textures/gui/sprites/widget/$name.png"), texture)
+        }
+        return assets
     }
 
     private fun createPlaySession(): PlaySession {

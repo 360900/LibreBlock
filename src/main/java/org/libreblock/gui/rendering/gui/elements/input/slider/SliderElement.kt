@@ -36,7 +36,7 @@ class SliderElement(
     initialValue: Float,
     private val onChange: (Float) -> Unit
 ) : Element(guiRenderer), MouseCapturing {
-    private val buttonAtlas = guiRenderer.atlas[BUTTON_ATLAS]
+    private val buttonAtlas get() = guiRenderer.atlas.getOrNull(BUTTON_ATLAS)
 
     var textElement: TextElement
     private var isDragging = false

@@ -116,6 +116,14 @@ class Client(
                 if (context.session != null) {
                     pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
                     pendingEnvironment = environment
+                    val gui = context.renderer[GUIRenderer]
+                    val sessionEnvironment = context.environment
+                    context.environment = environment
+                    try {
+                        gui?.reloadAtlas()
+                    } finally {
+                        context.environment = sessionEnvironment
+                    }
                     return@runOnRenderThread
                 }
                 pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
@@ -133,6 +141,8 @@ class Client(
                         gui?.unload()
                         gui?.reloadAtlas()
                         gui?.gui?.open(TitleScreen)
+                    } else {
+                        gui?.reloadAtlas()
                     }
                 } finally {
                     previous.assets.unload()
