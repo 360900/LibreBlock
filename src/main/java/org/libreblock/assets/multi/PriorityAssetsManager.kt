@@ -28,6 +28,7 @@ open class PriorityAssetsManager(
     private val managers: MutableSet<AssetsManager> = mutableSetOf()
     override val loaded: Boolean
         get() {
+            if (managers.isEmpty()) return false
             for (manager in managers) {
                 if (!manager.loaded) {
                     return false

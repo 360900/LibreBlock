@@ -72,6 +72,10 @@ class GUIManager(
             RespawnMenu.register(guiRenderer)
             CreditsScreen.register(guiRenderer)
         }
+        loadBaseAtlases()
+    }
+
+    fun loadBaseAtlases() {
         guiRenderer.atlas.load(SwitchElement.ATLAS)
         guiRenderer.atlas.load(ButtonElement.ATLAS)
         guiRenderer.atlas.load(TitleButtonElement.ATLAS)
@@ -344,19 +348,13 @@ class GUIManager(
     }
 
     fun clear() {
-        val remaining: MutableList<GUIElement> = mutableListOf()
         orderLock.acquire()
         for (element in elementOrder) {
-            if (!element.canPop) {
-                remaining += element
-                continue
-            }
             element.onClose()
         }
         orderLock.release()
         orderLock.lock()
         elementOrder.clear()
-        elementOrder += remaining
         orderLock.unlock()
         guiRenderer.popper.clear()
         guiRenderer.dragged.element = null
@@ -366,12 +364,16 @@ class GUIManager(
     fun unload() {
         clear()
         orderLock.lock()
-        val iterator = elementCache.entries.iterator()
+        try {
+            val iterator = elementCache.entries.iterator()
 
-        while (iterator.hasNext()) {
-            val (_, element) = iterator.next()
-            iterator.remove()
-            element.unload()
+            while (iterator.hasNext()) {
+                val (_, element) = iterator.next()
+                iterator.remove()
+                element.unload()
+            }
+        } finally {
+            orderLock.unlock()
         }
     }
 

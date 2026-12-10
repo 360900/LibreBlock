@@ -26,6 +26,7 @@ import java.util.TreeSet
 class DummyStaticTextureArray(context: RenderContext) : StaticTextureArray(context, false, 0) {
     private val indices = mutableListOf<Int>()
     private val sessionIndices = mutableListOf<Int>()
+    private val atlasIndices = mutableListOf<Int>()
     private val freeIndices = TreeSet<Int>()
     private var nextIndex = 0
 
@@ -36,7 +37,11 @@ class DummyStaticTextureArray(context: RenderContext) : StaticTextureArray(conte
         val index = freeIndices.pollFirst() ?: nextIndex++
         indices += index
         if (state == TextureArrayStates.UPLOADED) {
-            sessionIndices += index
+            if (textures.all { it in atlasTextures }) {
+                atlasIndices += index
+            } else {
+                sessionIndices += index
+            }
         }
         for (texture in textures) {
             texture.renderData = DummyTextureRenderData
@@ -63,11 +68,19 @@ class DummyStaticTextureArray(context: RenderContext) : StaticTextureArray(conte
     }
 
     override fun unloadSessionArrays() {
-        for (index in sessionIndices) {
+        unloadArrays(sessionIndices)
+    }
+
+    override fun unloadAtlasArrays() {
+        unloadArrays(atlasIndices)
+    }
+
+    private fun unloadArrays(toUnload: MutableList<Int>) {
+        for (index in toUnload) {
             indices.remove(index)
             freeIndices += index
         }
-        sessionIndices.clear()
+        toUnload.clear()
     }
 
     override fun update(texture: Texture) = Unit

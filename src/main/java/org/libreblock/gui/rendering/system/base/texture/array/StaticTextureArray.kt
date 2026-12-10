@@ -38,6 +38,7 @@ abstract class StaticTextureArray(
     protected val other: MutableSet<Texture> = mutableSetOf()
     protected val pending: MutableList<Texture> = mutableListOf()
     private val session: MutableSet<Texture> = mutableSetOf()
+    protected val atlasTextures: MutableSet<Texture> = mutableSetOf()
     private val shaders: MutableMap<TextureShader, MutableSet<String>> = mutableMapOf()
     private val applied: MutableMap<TextureShader, Set<Int>> = mutableMapOf()
     private var baseAnimations = 0
@@ -99,6 +100,16 @@ abstract class StaticTextureArray(
     }
 
     operator fun plusAssign(texture: Texture) = push(texture)
+
+    fun pushAtlas(texture: Texture) {
+        lock.lock()
+        atlasTextures += texture
+        lock.unlock()
+        push(texture)
+        lock.lock()
+        session -= texture
+        lock.unlock()
+    }
 
     fun push(texture: Texture) {
         if (state == TextureArrayStates.PREPARING) {
@@ -205,5 +216,21 @@ abstract class StaticTextureArray(
         refreshShaders()
     }
 
+    open fun unloadAtlas() {
+        unloadAtlasArrays()
+        lock.lock()
+        for (texture in atlasTextures) {
+            pending.remove(texture)
+            other.remove(texture)
+            named.entries.removeAll { it.value === texture }
+            session.remove(texture)
+        }
+        atlasTextures.clear()
+        lock.unlock()
+        refreshShaders()
+    }
+
     protected open fun unloadSessionArrays() = Unit
+
+    protected open fun unloadAtlasArrays() = Unit
 }

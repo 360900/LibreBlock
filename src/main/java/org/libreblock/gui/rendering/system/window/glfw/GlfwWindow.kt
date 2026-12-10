@@ -46,7 +46,6 @@ import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.KEY_CODE_MAPPING
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.glfw
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.scalePosition
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.unscalePosition
-import org.libreblock.modding.event.master.AbstractEventMaster
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.logging.Log
@@ -63,7 +62,6 @@ import org.lwjgl.system.MemoryUtil
 
 class GlfwWindow(
     private val context: RenderContext,
-    private val eventMaster: AbstractEventMaster = context.environment.events,
 ) : Window {
     override val heldObservers = ObserverOwner.holder()
     private var mouse = Vec2f.EMPTY
@@ -437,10 +435,10 @@ class GlfwWindow(
     private fun fire(event: RenderEvent): Boolean {
         // It looks like glfwPollEvents is mixing threads
         if (Rendering.currentContext != event.context) {
-            event.context.queue += { event.context.environment.events.fire(event) }
+            event.context.queue += { event.context.events.fire(event) }
             return false
         }
-        return event.context.environment.events.fire(event)
+        return event.context.events.fire(event)
     }
 
     companion object {

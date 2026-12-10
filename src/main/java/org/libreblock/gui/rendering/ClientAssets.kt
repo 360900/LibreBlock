@@ -15,10 +15,10 @@ package org.libreblock.gui.rendering
 
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.config.profile.SelectedProfiles
-import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -27,27 +27,33 @@ import org.libreblock.util.logging.LogMessageType
 object ClientAssets {
 
     fun create(profiles: SelectedProfiles): RenderEnvironment {
-        return RenderEnvironment(
-            profiles = profiles,
-            assets = loadAssets(profiles),
-            account = profiles.account.selected,
-            events = EventMaster(),
-        )
+        return loadVersion(profiles, null) ?: createIntegrated(profiles)
     }
 
-    private fun loadAssets(profiles: SelectedProfiles): SessionAssetsManager {
-        val version = AssetsVersionProperties.latest
-        if (version != null) {
-            var manager: SessionAssetsManager? = null
-            try {
-                manager = AssetsLoader.create(profiles.resources, version)
-                manager.load()
-                return manager
-            } catch (error: Throwable) {
-                manager?.let { ignoreAll { it.unload() } }
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not load assets for $version, using integrated assets: $error" }
-            }
+    fun createIntegrated(profiles: SelectedProfiles): RenderEnvironment {
+        val version = AssetsVersionProperties.latest ?: Versions.AUTOMATIC
+        return environment(profiles, AssetsLoader.createIntegrated(profiles.resources, version).also { it.load() })
+    }
+
+    fun loadVersion(profiles: SelectedProfiles, progress: AssetsProgress?): RenderEnvironment? {
+        val version = AssetsVersionProperties.latest ?: return null
+        var manager: SessionAssetsManager? = null
+        try {
+            manager = AssetsLoader.create(profiles.resources, version, progress = progress)
+            manager.load()
+            return environment(profiles, manager)
+        } catch (error: Throwable) {
+            manager?.let { ignoreAll { it.unload() } }
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not load assets for $version, using integrated assets: $error" }
+            return null
         }
-        return AssetsLoader.createIntegrated(profiles.resources, version ?: Versions.AUTOMATIC).also { it.load() }
+    }
+
+    private fun environment(profiles: SelectedProfiles, assets: SessionAssetsManager): RenderEnvironment {
+        return RenderEnvironment(
+            profiles = profiles,
+            assets = assets,
+            account = profiles.account.selected,
+        )
     }
 }

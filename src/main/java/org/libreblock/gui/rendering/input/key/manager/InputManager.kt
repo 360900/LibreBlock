@@ -50,10 +50,10 @@ class InputManager(
 
 
     fun init() {
-        context.environment.events.listen<CharInputEvent> { onChar(it.char) }
-        context.environment.events.listen<KeyInputEvent> { onKey(it.code, it.change) }
-        context.environment.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { scroll(it.offset) }
-        context.environment.events.listen<MouseMoveEvent> { onMouse(it.delta, it.position) }
+        context.events.listen<CharInputEvent> { onChar(it.char) }
+        context.events.listen<KeyInputEvent> { onKey(it.code, it.change) }
+        context.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { scroll(it.offset) }
+        context.events.listen<MouseMoveEvent> { onMouse(it.delta, it.position) }
     }
 
     fun initPlay() {

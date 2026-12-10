@@ -24,6 +24,7 @@ import de.bixilon.kutil.primitive.LongUtil.toLong
 import de.bixilon.kutil.string.StringUtil.formatPlaceholder
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.error.AssetCorruptedError
 import org.libreblock.assets.error.AssetNotFoundError
 import org.libreblock.assets.minecraft.MinecraftAssetsManager
@@ -55,6 +56,7 @@ class IndexAssetsManager(
     private val indexHash: String,
     private val types: Set<IndexAssetsType>,
     packFormat: Int,
+    private val progress: AssetsProgress? = null,
 ) : MinecraftAssetsManager {
     private val verify: Boolean = profile.verify
     private val assets: MutableMap<ResourceLocation, AssetsProperty> = synchronizedMapOf()
@@ -103,6 +105,7 @@ class IndexAssetsManager(
         val worker = UnconditionalWorker(pool = DefaultIOPool)
 
         val hashes: MutableSet<String> = ObjectOpenHashSet()
+        val toVerify: MutableList<AssetsProperty> = mutableListOf()
 
         for ((path, data) in assets) {
             check(data is Map<*, *>)
@@ -124,9 +127,14 @@ class IndexAssetsManager(
                 continue
             }
             hashes += hash
+            toVerify += property
+        }
 
+        progress?.addTotal(toVerify.size)
+        for (property in toVerify) {
             worker += UnconditionalTask(priority = ThreadPool.Priorities.LOW) {
                 verifyAsset(property) // TODO: This first verifies the asset, it will be verified another time when loading
+                progress?.step()
             }
         }
 

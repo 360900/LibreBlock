@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.particle.mesh.ParticleMeshBuilder
 import org.libreblock.gui.rendering.particle.types.Particle
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
@@ -41,6 +42,7 @@ class ParticleRendererTest {
 
     private fun create(): ParticleRenderer {
         val context = RenderContext::class.java.allocate()
+        context::events.forceSet(EventMaster())
         context::session.forceSet(createSession(1))
         context::state.forceSet(DataObserver(RenderingStates.RUNNING))
         context::system.forceSet(DummyRenderSystem(context))

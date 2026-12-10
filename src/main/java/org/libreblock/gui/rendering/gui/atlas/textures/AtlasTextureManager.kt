@@ -66,7 +66,7 @@ class AtlasTextureManager(private val context: RenderContext) {
 
     fun load() {
         for (texture in textures) {
-            context.textures.static += texture.texture
+            context.textures.static.pushAtlas(texture.texture)
         }
         this.cache.clear()
         this.textures.clear()

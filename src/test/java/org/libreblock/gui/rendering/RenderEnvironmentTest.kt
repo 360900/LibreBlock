@@ -32,7 +32,6 @@ import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.data.accounts.types.offline.OfflineAccount
-import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.test.Test
 import kotlin.test.assertSame
@@ -57,19 +56,16 @@ class RenderEnvironmentTest {
         )
         val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(5)))
         val account = OfflineAccount("test", null)
-        val events = EventMaster()
 
         val session = UnsafeUtil.UNSAFE.allocateInstance(PlaySession::class.java) as PlaySession
         PlaySession::profiles.field.set(session, profiles)
         PlaySession::assets.field.set(session, assets)
         PlaySession::account.field.set(session, account)
-        PlaySession::events.field.set(session, events)
 
         val environment = RenderEnvironment.from(session)
 
         assertSame(profiles, environment.profiles)
         assertSame(assets, environment.assets)
         assertSame(account, environment.account)
-        assertSame(events, environment.events)
     }
 }

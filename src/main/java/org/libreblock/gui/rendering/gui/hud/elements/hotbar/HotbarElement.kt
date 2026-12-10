@@ -187,7 +187,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
         player.items::hotbar.observeRendering(this) { core.base.apply() }
 
-        context.environment.events.listen<ChatMessageEvent> {
+        context.events.listen<ChatMessageEvent> {
             if (it.message.type.position != ChatTextPositions.HOTBAR) {
                 return@listen
             }

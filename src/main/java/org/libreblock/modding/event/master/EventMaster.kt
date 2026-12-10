@@ -95,6 +95,24 @@ open class EventMaster(vararg parents: AbstractEventMaster) : AbstractEventMaste
         return false
     }
 
+    fun addParent(parent: AbstractEventMaster) {
+        parentLock.lock()
+        try {
+            parents += parent
+        } finally {
+            parentLock.unlock()
+        }
+    }
+
+    fun removeParent(parent: AbstractEventMaster) {
+        parentLock.lock()
+        try {
+            parents -= parent
+        } finally {
+            parentLock.unlock()
+        }
+    }
+
     override fun unregister(invoker: EventListener?) {
         eventInvokerLock.lock()
         try {

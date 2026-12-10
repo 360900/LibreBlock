@@ -13,21 +13,55 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.account
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.LibreBlockSIT
 import org.libreblock.client.Client
 import org.libreblock.client.account.AccountService
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 @Test(groups = ["rendering"])
 class AccountsScreenTest {
+
+    fun `click account label opens accounts`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val profiles = createProfiles()
+        AccountService.addOffline(profiles.account, "Test")
+        val client = Client(profiles)
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+            val titleCount = gui.elementOrder.size
+
+            runOnRenderThread(client.context) {
+                val title = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as TitleScreen
+                title.forceSilentApply()
+                val position = Vec2f(2.0f, title.size.y - title.accountLabel.size.y - 2.0f) + title.accountLabel.size / 2.0f
+                gui.onMouseMove(position)
+                gui.onKey(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+                gui.onKey(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
+            }
+            awaitFrames(client.context, 2)
+
+            assertEquals(gui.elementOrder.size, titleCount + 1)
+            assertTrue((gui.elementOrder.first() as LayoutedGUIElement<*>).layout is AccountsScreen)
+        } finally {
+            client.stop()
+        }
+    }
 
     fun `open account screens`() {
         LibreBlockSIT.setup()
@@ -36,7 +70,7 @@ class AccountsScreenTest {
         AccountService.addOffline(profiles.account, "Test")
         val client = Client(profiles)
         try {
-            client.start(audio = false)
+            client.start(audio = false, assets = false)
             val guiRenderer = client.context.renderer[GUIRenderer]!!
             val gui = guiRenderer.gui
             val title = gui.elementOrder.size

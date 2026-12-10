@@ -103,7 +103,7 @@ class ParticleRenderer(
 
         // TODO: unload particles when renderer is paused
 
-        context.environment.events.listen<CameraMatrixChangeEvent> { matrixUpdate = true }
+        context.events.listen<CameraMatrixChangeEvent> { matrixUpdate = true }
 
 
         loadTextures()

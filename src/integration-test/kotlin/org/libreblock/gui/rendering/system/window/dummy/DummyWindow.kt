@@ -18,13 +18,14 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.RenderEvent
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.WindowFactory
 
-class DummyWindow : Window {
+class DummyWindow(private val context: RenderContext? = null) : Window {
     override val heldObservers = ObserverOwner.holder()
     override val systemScale by observed(Vec2f(1.0f))
     override var size by observed(Vec2i(1, 1))
@@ -57,7 +58,9 @@ class DummyWindow : Window {
 
     override fun setIcon(vararg buffers: TextureBuffer) = Unit
 
+    fun fire(event: RenderEvent): Boolean = context?.events?.fire(event) ?: false
+
     companion object : WindowFactory {
-        override fun create(context: RenderContext) = DummyWindow()
+        override fun create(context: RenderContext) = DummyWindow(context)
     }
 }

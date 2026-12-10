@@ -106,14 +106,14 @@ class AudioPlayer(
         listener.masterVolume = volumeConfig.master
         volumeConfig::master.observe(this) { queue += { listener.masterVolume = it } }
 
-        environment.events.listen<CameraPositionChangeEvent> {
+        rendering.context.events.listen<CameraPositionChangeEvent> {
             queue += {
                 listener.position = Vec3f(it.position)
                 listener.setOrientation(it.context.camera.view.view.front, CAMERA_UP_VEC3)
             }
         }
 
-        DefaultAudioBehavior.register(session, environment)
+        DefaultAudioBehavior.register(session, rendering.context.events)
 
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "OpenAL loaded!" }
 

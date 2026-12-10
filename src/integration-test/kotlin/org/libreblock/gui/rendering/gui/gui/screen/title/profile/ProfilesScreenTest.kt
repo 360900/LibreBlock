@@ -28,7 +28,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
-import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -46,7 +45,7 @@ class ProfilesScreenTest {
         val profiles = createProfiles()
         val renderer = GuiRenderTestUtil.create()
         val assets = AssetsLoader.createIntegrated(profiles.resources, Versions.AUTOMATIC).also { it.load() }
-        renderer.context.environment = RenderEnvironment(profiles, assets, null, EventMaster())
+        renderer.context.environment = RenderEnvironment(profiles, assets, null)
         renderer.atlas.load()
         return renderer
     }

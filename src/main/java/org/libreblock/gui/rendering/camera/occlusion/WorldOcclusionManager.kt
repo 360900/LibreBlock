@@ -57,7 +57,7 @@ class WorldOcclusionManager(
     init {
         session.world::occlusion.observe(this) { invalid = true }
 
-        context.environment.events.listen<WorldUpdateEvent> {
+        context.events.listen<WorldUpdateEvent> {
             // captured with occlusion update
             if (it.update is SingleBlockUpdate) return@listen
             if (it.update is ChunkLocalBlockUpdate) return@listen
@@ -120,7 +120,7 @@ class WorldOcclusionManager(
         }
         if (!RenderConstants.CPU_OCCLUSION_CULLING) {
             if (!invalid) return
-            context.environment.events.fire(VisibilityGraphChangeEvent(context))
+            context.events.fire(VisibilityGraphChangeEvent(context))
             invalid = false
             return
         }
@@ -137,6 +137,6 @@ class WorldOcclusionManager(
 
         workQueue(tracer.queue)
 
-        context.environment.events.fire(VisibilityGraphChangeEvent(context))
+        context.events.fire(VisibilityGraphChangeEvent(context))
     }
 }

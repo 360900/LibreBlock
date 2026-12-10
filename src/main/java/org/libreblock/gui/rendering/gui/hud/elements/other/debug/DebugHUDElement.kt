@@ -243,7 +243,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         layout += LineSpacerElement(guiRenderer)
 
-        layout += TextElement(guiRenderer, "${context.environment.events.size.format()}x listeners", properties = RIGHT)
+        layout += TextElement(guiRenderer, "${context.events.size.format()}x listeners", properties = RIGHT)
 
         layout += LineSpacerElement(guiRenderer)
 

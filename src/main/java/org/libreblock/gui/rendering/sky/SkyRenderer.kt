@@ -67,7 +67,7 @@ class SkyRenderer(
             renderer.postInit()
         }
         session.world::time.observe(this) { updateTime = true }
-        context.environment.events.listen<CameraMatrixChangeEvent> {
+        context.events.listen<CameraMatrixChangeEvent> {
             matrix = it.projectionMatrix * Mat4f(Mat3f(it.viewMatrix))
         }
         session.world::dimension.observe(this) { effects = it.effects }

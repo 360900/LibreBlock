@@ -234,7 +234,7 @@ class SignEditorScreen(
 
         fun register(guiRenderer: GUIRenderer) {
             guiRenderer.atlas.load(ATLAS)
-            guiRenderer.environment.events.listen<OpenSignEditorEvent> { guiRenderer.gui.push(SignEditorScreen(guiRenderer, it.position, it.side)) }
+            guiRenderer.context.events.listen<OpenSignEditorEvent> { guiRenderer.gui.push(SignEditorScreen(guiRenderer, it.position, it.side)) }
         }
     }
 }

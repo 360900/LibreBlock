@@ -52,7 +52,7 @@ class GUIRenderer(
     var resolutionUpdate = true
     override val framebuffer: IntegratedFramebuffer get() = context.framebuffer.gui
     val shader = context.system.shader.create(libreblock("gui")) { GUIShader(it) }
-    val atlas = AtlasManager(context)
+    var atlas = AtlasManager(context)
 
     var currentMousePosition: Vec2f by observed(Vec2f.EMPTY)
         private set
@@ -63,13 +63,32 @@ class GUIRenderer(
         for (atlas in HUDManager.ATLASES) {
             this.atlas.load(atlas)
         }
-        atlas.load()
+        if (context.session != null) {
+            atlas.load()
+        }
     }
 
     fun initPlay() {
         val hud = HUDManager(this)
         this.hud = hud
         hud.init()
+    }
+
+    private fun loadAtlas() {
+        atlas.load()
+        context.textures.static.load(null)
+        context.textures.static.upload(null)
+    }
+
+    fun reloadAtlas() {
+        atlas.unload()
+        val atlas = AtlasManager(context)
+        this.atlas = atlas
+        for (name in HUDManager.ATLASES) {
+            atlas.load(name)
+        }
+        gui.loadBaseAtlases()
+        loadAtlas()
     }
 
     fun postInitPlay() {
@@ -90,6 +109,10 @@ class GUIRenderer(
 
         context.window::systemScale.observeRendering(this) { updateResolution(systemScale = it) }
         profile::scale.observeRendering(this) { updateResolution(scale = it) }
+
+        if (context.session == null) {
+            loadAtlas()
+        }
 
         gui.postInit()
         hud?.postInit()

@@ -63,12 +63,12 @@ class SkyboxRenderer(
             color.onStrike(lightnings.maxOf { it.duration.duration })
         }
 
-        sky.context.environment.events.listen<WorldUpdateEvent> {
+        sky.context.events.listen<WorldUpdateEvent> {
             if (it.update !is ChunkDataUpdate) return@listen
             if (!it.update.chunk.neighbours.complete) return@listen
             color.updateBase()
         }
-        sky.context.environment.events.listen<CameraPositionChangeEvent> {
+        sky.context.events.listen<CameraPositionChangeEvent> {
             color.updateBase()
         }
     }

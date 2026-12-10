@@ -60,6 +60,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.versions.TestVersions
 import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.modding.event.master.EventMaster
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
@@ -68,6 +69,7 @@ class SolidSectionMesherTest {
 
     private fun createContext(session: PlaySession): RenderContext {
         val context = RenderContext::class.java.allocate()
+        context::events.forceSet(EventMaster())
         context::session.forceSet(session)
         context::system.forceSet(DummyRenderSystem(context))
         context::camera.forceSet(Camera(context))

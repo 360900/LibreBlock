@@ -43,6 +43,7 @@ class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
 
 
     override fun draw() {
+        if (elements.isEmpty()) return
         framebuffer.bind()
 
         for (element in elements) {

@@ -33,6 +33,8 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 abstract class Menu(
     guiRenderer: GUIRenderer,
     val preferredElementWidth: Float = 150.0f,
+    private val columnMargin: Float = COLUMN_MARGIN,
+    private val buttonYMargin: Float = BUTTON_Y_MARGIN,
 ) : Screen(guiRenderer), AbstractLayout<Element> {
     private val rows: MutableList<List<Element>> = mutableListOf()
     private val elements: List<Element> get() = rows.flatten()
@@ -47,11 +49,11 @@ abstract class Menu(
     private var capturingElementOffset: Vec2f = Vec2f.EMPTY
 
     override fun forceSilentApply() {
-        val elementWidth = maxOf(minOf(preferredElementWidth, size.x - 2 * BUTTON_Y_MARGIN), 0.0f)
+        val elementWidth = maxOf(minOf(preferredElementWidth, size.x - 2 * buttonYMargin), 0.0f)
         var maxElementWidth = elementWidth
         val listRows = rows.filter { row -> row.any { it is ScrollListElement } }
         if (listRows.isNotEmpty()) {
-            val fixed = rows.filter { row -> row.none { it is ScrollListElement } }.sumOf { it.height.toDouble() }.toFloat() + (rows.size - 1) * BUTTON_Y_MARGIN + 2 * SCREEN_MARGIN
+            val fixed = rows.filter { row -> row.none { it is ScrollListElement } }.sumOf { it.height.toDouble() }.toFloat() + (rows.size - 1) * buttonYMargin + 2 * SCREEN_MARGIN
             val height = (size.y - fixed) / listRows.size
             for (row in listRows) {
                 for (list in row.filterIsInstance<ScrollListElement>()) list.fit(height)
@@ -60,17 +62,17 @@ abstract class Menu(
 
         var totalHeight = 0.0f
         for (row in rows) {
-            val width = (elementWidth - (row.size - 1) * COLUMN_MARGIN) / row.size
+            val width = (elementWidth - (row.size - 1) * columnMargin) / row.size
             var height = 0.0f
             for (element in row) {
                 element.size = Vec2f(width, element.size.y)
                 height = maxOf(height, element.size.y)
             }
-            maxElementWidth = maxOf(maxElementWidth, row.sumOf { it.size.x.toDouble() }.toFloat() + (row.size - 1) * COLUMN_MARGIN) // width may not be changeable
+            maxElementWidth = maxOf(maxElementWidth, row.sumOf { it.size.x.toDouble() }.toFloat() + (row.size - 1) * columnMargin) // width may not be changeable
             totalHeight += height
         }
         this.maxElementWidth = maxElementWidth
-        totalHeight += maxOf(0.0f, (rows.size - 1) * BUTTON_Y_MARGIN)
+        totalHeight += maxOf(0.0f, (rows.size - 1) * buttonYMargin)
         this.totalHeight = totalHeight
         super.forceSilentApply()
         cacheUpToDate = false
@@ -83,7 +85,7 @@ abstract class Menu(
         forceSilentApply()
     }
 
-    private val List<Element>.width get() = sumOf { it.size.x.toDouble() }.toFloat() + (size - 1) * COLUMN_MARGIN
+    private val List<Element>.width get() = sumOf { it.size.x.toDouble() }.toFloat() + (size - 1) * columnMargin
     private val List<Element>.height get() = maxOf { it.size.y }
 
     operator fun plusAssign(element: Element) = add(element)
@@ -97,9 +99,9 @@ abstract class Menu(
             var x = (maxElementWidth - row.width) / 2
             for (element in row) {
                 element.render(offset + startOffset + Vec2f(x, 0.0f), consumer, options)
-                x += element.size.x + COLUMN_MARGIN
+                x += element.size.x + columnMargin
             }
-            startOffset.y += BUTTON_Y_MARGIN + row.height
+            startOffset.y += buttonYMargin + row.height
         }
     }
 
@@ -166,11 +168,11 @@ abstract class Menu(
                 for (element in row) {
                     if (x < 0) return null
                     if (x < element.size.x) return if (y < element.size.y) Pair(element, Vec2f(x, y)) else null
-                    x -= element.size.x + COLUMN_MARGIN
+                    x -= element.size.x + columnMargin
                 }
                 return null
             }
-            y -= row.height + BUTTON_Y_MARGIN
+            y -= row.height + buttonYMargin
         }
         return null
     }

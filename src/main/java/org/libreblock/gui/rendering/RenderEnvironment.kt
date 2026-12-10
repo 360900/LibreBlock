@@ -16,21 +16,18 @@ package org.libreblock.gui.rendering
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
-import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 
 data class RenderEnvironment(
     var profiles: SelectedProfiles,
     val assets: SessionAssetsManager,
-    val account: Account?,
-    val events: EventMaster,
+    var account: Account?,
 ) {
     companion object {
         fun from(session: PlaySession) = RenderEnvironment(
             profiles = session.profiles,
             assets = session.assets,
             account = session.account,
-            events = session.events,
         )
     }
 }

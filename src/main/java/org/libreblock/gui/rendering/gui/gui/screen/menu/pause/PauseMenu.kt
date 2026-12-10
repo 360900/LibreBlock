@@ -15,10 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.shutdown.ShutdownManager
-import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.eros.Eros
-import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -43,9 +40,6 @@ class PauseMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
         this += ButtonElement(guiRenderer, "menu.pause.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }
         this += ButtonElement(guiRenderer, "menu.pause.options.debug".i18n()) { guiRenderer.gui.push(DebugMenu) }
         this += NeutralizedButtonElement(guiRenderer, "menu.pause.disconnect".i18n(), "menu.pause.disconnect.confirm".i18n()) { guiRenderer.context.requireSession().terminate() }
-        if (ErosProfileManager.selected.general.hideErosOnceConnected) {
-            add(ButtonElement(guiRenderer, "menu.pause.show_eros".i18n()) { JavaFXUtil.runLater { Eros.setVisibility(true) } })
-        }
         this += NeutralizedButtonElement(guiRenderer, "menu.pause.exit".i18n(), "menu.pause.exit.confirm".i18n()) { guiRenderer.context.requireSession().terminate(); ShutdownManager.shutdown() }
     }
 

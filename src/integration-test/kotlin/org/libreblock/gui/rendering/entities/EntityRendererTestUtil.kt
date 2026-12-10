@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.shader.ShaderManager
+import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -55,6 +56,7 @@ object EntityRendererTestUtil {
         session::scoreboard.forceSet(ScoreboardManager(session))
         session::tabList.forceSet(TabList())
         val context = RenderContext::class.java.allocate()
+        context::events.forceSet(EventMaster())
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(context.system.createTextureManager())
         context::shaders.forceSet(ShaderManager(context))

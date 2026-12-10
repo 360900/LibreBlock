@@ -79,7 +79,7 @@ class BlockBreakRenderer(
     }
 
     override fun init(latch: AbstractLatch) {
-        context.environment.events.listen<BlockBreakAnimationEvent> {
+        context.events.listen<BlockBreakAnimationEvent> {
             if (it.progress == null) {
                 unload(it.id)
                 return@listen

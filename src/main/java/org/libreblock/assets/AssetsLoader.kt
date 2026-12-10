@@ -55,7 +55,7 @@ object AssetsLoader {
         }
     }
 
-    fun create(profile: ResourcesProfile, version: Version, property: AssetsVersionProperty = AssetsVersionProperties[version] ?: throw IllegalAccessException("$version has no assets!")): SessionAssetsManager {
+    fun create(profile: ResourcesProfile, version: Version, property: AssetsVersionProperty = AssetsVersionProperties[version] ?: throw IllegalAccessException("$version has no assets!"), progress: AssetsProgress? = null): SessionAssetsManager {
         val properties = profile.createPackProperties(version)
 
         val manager = SessionAssetsManager(properties)
@@ -65,10 +65,10 @@ object AssetsLoader {
         manager.addResourcePacks(profile, IntegratedAssets.DEFAULTS)
 
         if (!profile.assets.disableIndexAssets) {
-            manager += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat)
+            manager += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat, progress)
         }
         if (!profile.assets.disableJarAssets) {
-            manager += JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES)
+            manager += JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress)
         }
         manager += IntegratedAssets.DEFAULT
 

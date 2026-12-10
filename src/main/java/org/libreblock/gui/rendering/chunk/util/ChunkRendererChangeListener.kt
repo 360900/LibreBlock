@@ -178,7 +178,7 @@ object ChunkRendererChangeListener {
     }
 
     fun register(renderer: ChunkRenderer) {
-        val events = renderer.context.environment.events
+        val events = renderer.context.events
 
         events.listen<WorldUpdateEvent> { renderer.handle(it.update) }
 

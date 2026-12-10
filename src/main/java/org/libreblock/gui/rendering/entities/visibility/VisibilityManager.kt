@@ -32,8 +32,8 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     private var eyePosition = renderer.session.camera.entity.physics.positionInfo.eyePosition
 
     fun init() {
-        renderer.context.environment.events.listen<VisibilityGraphChangeEvent> { invalidate() }
-        renderer.context.environment.events.listen<ViewDistanceChangeEvent> { updateViewDistance(server = it.viewDistance) }
+        renderer.context.events.listen<VisibilityGraphChangeEvent> { invalidate() }
+        renderer.context.events.listen<ViewDistanceChangeEvent> { updateViewDistance(server = it.viewDistance) }
         renderer.profile.general::renderDistance.observe(this, true) { updateViewDistance(entity = it) }
     }
 

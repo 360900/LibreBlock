@@ -18,6 +18,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.string.StringUtil.formatPlaceholder
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.InvalidAssetException
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
@@ -57,6 +58,7 @@ class JarAssetsManager(
     val profile: ResourcesProfile,
     val version: Version,
     val expectedTarBytes: Int = DEFAULT_TAR_BYTES,
+    private val progress: AssetsProgress? = null,
 ) : MinecraftAssetsManager {
     override var loaded: Boolean = false
         private set
@@ -94,7 +96,10 @@ class JarAssetsManager(
     override fun load(latch: AbstractLatch?) {
         check(!loaded) { "Already loaded!" }
 
+        progress?.addTotal(1)
+
         if (tryLoadAssets()) {
+            progress?.step()
             return
         }
 
@@ -142,6 +147,7 @@ class JarAssetsManager(
 
         this.assets = assets
         loaded = true
+        progress?.step()
     }
 
     override fun get(path: ResourceLocation): InputStream {

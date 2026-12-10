@@ -162,38 +162,38 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
     }
 
     override fun postInit() {
-        context.environment.events.listen<ObjectivePositionSetEvent> {
+        context.events.listen<ObjectivePositionSetEvent> {
             if (it.position != ScoreboardPositions.SIDEBAR) {
                 return@listen
             }
 
             this.objective = it.objective
         }
-        context.environment.events.listen<ScoreboardObjectiveUpdateEvent> {
+        context.events.listen<ScoreboardObjectiveUpdateEvent> {
             if (it.objective != this.objective) {
                 return@listen
             }
             this.updateName()
         }
-        context.environment.events.listen<ScoreboardScoreRemoveEvent> {
+        context.events.listen<ScoreboardScoreRemoveEvent> {
             if (it.objective != this.objective) {
                 return@listen
             }
             this.removeScore(it.entity)
         }
-        context.environment.events.listen<ScoreboardScorePutEvent> {
+        context.events.listen<ScoreboardScorePutEvent> {
             if (it.objective != this.objective) {
                 return@listen
             }
             this.updateScore(it.entity, it.score)
         }
-        context.environment.events.listen<ScoreTeamChangeEvent> {
+        context.events.listen<ScoreTeamChangeEvent> {
             if (it.objective != this.objective) {
                 return@listen
             }
             this.updateScore(it.entity, it.score)
         }
-        context.environment.events.listen<TeamUpdateEvent> {
+        context.events.listen<TeamUpdateEvent> {
             val objective = this.objective ?: return@listen
             for ((entity, score) in objective.scores) {
                 if (it.team != score.team) {

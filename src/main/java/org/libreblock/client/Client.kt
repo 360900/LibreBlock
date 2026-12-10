@@ -18,6 +18,7 @@ import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
+import org.libreblock.assets.AssetsProgress
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.text.ChatComponent
@@ -40,7 +41,7 @@ import org.libreblock.util.DNSUtil
 
 class Client(
     val profiles: SelectedProfiles = SelectedProfiles(),
-    val environment: RenderEnvironment = ClientAssets.create(profiles),
+    @Volatile var environment: RenderEnvironment = ClientAssets.createIntegrated(profiles),
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
 
@@ -65,12 +66,79 @@ class Client(
     @Volatile
     private var lastTitle: ChatComponent? = null
 
-    fun start(audio: Boolean = true) {
+    private val environmentLock = Any()
+    private var pendingEnvironment: RenderEnvironment? = null
+
+    fun start(audio: Boolean = true, assets: Boolean = true) {
         state = ClientStates.BOOTING
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
         state = ClientStates.TITLE
+
+        val progress = if (assets) AssetsProgress() else null
+        context.assetsProgress = progress
         openTitle()
+
+        if (progress != null) {
+            loadAssets(progress)
+        }
+    }
+
+    private fun loadAssets(progress: AssetsProgress) {
+        DefaultThreadPool += {
+            try {
+                val environment = ClientAssets.loadVersion(this.environment.profiles, progress)
+                if (environment != null) {
+                    applyEnvironment(environment)
+                }
+            } finally {
+                progress.finish()
+            }
+        }
+    }
+
+    fun applyEnvironment(environment: RenderEnvironment) {
+        synchronized(environmentLock) {
+            if (state == ClientStates.QUITTING) {
+                environment.assets.unload()
+                return
+            }
+            rendering.runOnRenderThread {
+                if (state == ClientStates.QUITTING) {
+                    environment.assets.unload()
+                    return@runOnRenderThread
+                }
+                if (context.session != null) {
+                    pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
+                    pendingEnvironment = environment
+                    return@runOnRenderThread
+                }
+                pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
+                pendingEnvironment = null
+                val previous = this.environment
+                environment.profiles = previous.profiles
+                environment.account = environment.profiles.account.selected
+                this.environment = environment
+                rendering.environment = environment
+                context.environment = environment
+                context.models.updateEnvironment()
+                val gui = context.renderer[GUIRenderer]
+                try {
+                    gui?.unload()
+                    gui?.reloadAtlas()
+                    gui?.gui?.open(TitleScreen)
+                } finally {
+                    previous.assets.unload()
+                }
+            }
+        }
+    }
+
+    private fun applyPendingEnvironment() {
+        val environment = synchronized(environmentLock) {
+            pendingEnvironment.also { pendingEnvironment = null }
+        } ?: return
+        applyEnvironment(environment)
     }
 
     fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }) {
@@ -251,14 +319,19 @@ class Client(
         if (context.session != null) {
             rendering.detachSession()
         }
+        applyPendingEnvironment()
     }
 
     fun stop() {
+        synchronized(environmentLock) {
+            state = ClientStates.QUITTING
+        }
         val active = session
         release(active)
         active?.terminate()
-        state = ClientStates.QUITTING
         rendering.stop()
+        environment.assets.unload()
+        pendingEnvironment?.assets?.unload()
         if (instance === this) instance = null
     }
 

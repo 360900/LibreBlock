@@ -41,7 +41,7 @@ class RenderLoop(
 
     init {
         context.profile.performance::slowRendering.observe(this) { this.slowRendering = it }
-        context.environment.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
+        context.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
     }
 
     private fun loop() {

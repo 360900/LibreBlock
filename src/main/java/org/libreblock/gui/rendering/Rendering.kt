@@ -35,7 +35,7 @@ import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.Version
 
 class Rendering(
-    val environment: RenderEnvironment,
+    var environment: RenderEnvironment,
     val client: Client? = null,
 ) {
     val context: RenderContext = RenderContext(this, environment)
@@ -128,7 +128,7 @@ class Rendering(
             }
             exception.printStackTrace()
             try {
-                context.environment.events.fire(WindowCloseEvent(context, window = context.window))
+                context.events.fire(WindowCloseEvent(context, window = context.window))
             } catch (_: Throwable) {
             }
             context.session?.error = exception
@@ -172,20 +172,21 @@ class Rendering(
     fun attachSession(session: PlaySession) {
         runOnRenderThread {
             check(context.session == null) { "A session is already attached" }
-            playListeners = context.environment.events.toSet()
+            playListeners = context.events.toSet()
             playBindings = context.input.bindings.names()
             val baseShaders = context.system.shader.toSet()
             context.session = session
+            session.events.addParent(context.events)
             context.environment = RenderEnvironment(
                 profiles = environment.profiles,
                 assets = session.assets,
                 account = session.account,
-                events = session.events,
             )
             context.models.updateEnvironment()
             try {
                 context.attachPlay()
             } catch (error: Throwable) {
+                session.events.removeParent(context.events)
                 ignoreAll { context.unloadPlay() }
                 removePlayListeners()
                 context.input.bindings.removeAllExcept(playBindings)
@@ -207,7 +208,8 @@ class Rendering(
 
     fun detachSession() {
         runOnRenderThread {
-            if (context.session == null) return@runOnRenderThread
+            val session = context.session ?: return@runOnRenderThread
+            session.events.removeParent(context.events)
             try {
                 context.unloadPlay()
             } finally {
@@ -225,7 +227,7 @@ class Rendering(
     }
 
     private fun removePlayListeners() {
-        val events = context.environment.events
+        val events = context.events
         for (listener in events.toList()) {
             if (listener in playListeners) continue
             events.unregister(listener)

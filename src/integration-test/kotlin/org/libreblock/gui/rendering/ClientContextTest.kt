@@ -67,10 +67,10 @@ class ClientContextTest {
 
             val position = Vec2f(context.window.size) / 2.0f
             // the first move after opening a screen is swallowed
-            context.environment.events.fire(MouseMoveEvent(context, position = position, delta = Vec2f.EMPTY))
-            context.environment.events.fire(MouseMoveEvent(context, position = position, delta = Vec2f.EMPTY))
-            context.environment.events.fire(KeyInputEvent(context, KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS))
-            context.environment.events.fire(KeyInputEvent(context, KeyCodes.KEY_A, KeyChangeTypes.PRESS))
+            context.events.fire(MouseMoveEvent(context, position = position, delta = Vec2f.EMPTY))
+            context.events.fire(MouseMoveEvent(context, position = position, delta = Vec2f.EMPTY))
+            context.events.fire(KeyInputEvent(context, KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS))
+            context.events.fire(KeyInputEvent(context, KeyCodes.KEY_A, KeyChangeTypes.PRESS))
 
             assertEquals(screen.submits, 1)
             assertEquals(screen.keys, 1)

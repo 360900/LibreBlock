@@ -24,6 +24,9 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.IntegratedFramebuffer
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
@@ -58,6 +61,9 @@ class TitleBackgroundRenderer(
     private var cloudLayer: Mesh? = null
     private var logoLayer: Mesh? = null
     private val start = System.nanoTime()
+
+    private val showLogo: Boolean
+        get() = (context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TitleScreen
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
@@ -94,6 +100,7 @@ class TitleBackgroundRenderer(
         shader.offset = Vec2f(-((seconds * CLOUD_SPEED % size.x) / half.x).toFloat(), 0.0f)
         cloudLayer.draw()
 
+        if (!showLogo) return
         shader.offset = Vec2f(0.0f, (sin(seconds * LOGO_BOB_SPEED) * LOGO_BOB / half.y).toFloat())
         logoLayer.draw()
     }

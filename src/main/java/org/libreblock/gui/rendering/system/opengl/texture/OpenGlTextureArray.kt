@@ -43,6 +43,7 @@ class OpenGlTextureArray(
     private val handles: MutableMap<Int, Int> = mutableMapOf()
     private val indices: MutableList<Int> = mutableListOf()
     private val sessionIndices: MutableList<Int> = mutableListOf()
+    private val atlasIndices: MutableList<Int> = mutableListOf()
 
     private val resolution = Array<MutableList<Texture>>(RESOLUTIONS.size) { mutableListOf() }
 
@@ -155,7 +156,7 @@ class OpenGlTextureArray(
                 val active = system.allocateTextureIndex()
                 indices += active
                 if (!first) {
-                    sessionIndices += active
+                    if (shard.all { it in atlasTextures }) atlasIndices += active else sessionIndices += active
                 }
 
                 handles[active] = upload(active, RESOLUTIONS[index], shard)
@@ -175,7 +176,15 @@ class OpenGlTextureArray(
     override fun arrayCount(): Int = indices.size
 
     override fun unloadSessionArrays() {
-        for (active in sessionIndices) {
+        unloadArrays(sessionIndices)
+    }
+
+    override fun unloadAtlasArrays() {
+        unloadArrays(atlasIndices)
+    }
+
+    private fun unloadArrays(toUnload: MutableList<Int>) {
+        for (active in toUnload) {
             val handle = handles.remove(active) ?: continue
             gl { glDeleteTextures(handle) }
             indices.remove(active)
@@ -184,7 +193,7 @@ class OpenGlTextureArray(
                 system.boundTexture = -1
             }
         }
-        sessionIndices.clear()
+        toUnload.clear()
         for (textures in resolution) {
             textures.clear()
         }

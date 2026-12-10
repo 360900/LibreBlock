@@ -54,7 +54,7 @@ class ConnectFlowTest {
         IntegratedLanguage.load("en_us")
         val client = Client(createProfiles())
         try {
-            client.start(audio = false)
+            client.start(audio = false, assets = false)
             val context = client.context
             val guiRenderer = context.renderer[GUIRenderer]!!
             val window = context.window
@@ -155,7 +155,7 @@ class ConnectFlowTest {
         val card = ServerCard(server)
         val client = Client(profiles)
         try {
-            client.start(audio = false)
+            client.start(audio = false, assets = false)
             val context = client.context
             val guiRenderer = context.renderer[GUIRenderer]!!
 
@@ -198,7 +198,7 @@ class ConnectFlowTest {
         val server = ServerListService.add(profiles.eros, "Broken", "127.0.0.1:25565", Versions.AUTOMATIC, emptyMap(), false)
         val client = Client(profiles)
         try {
-            client.start(audio = false)
+            client.start(audio = false, assets = false)
             val context = client.context
             val guiRenderer = context.renderer[GUIRenderer]!!
 

@@ -233,6 +233,8 @@ libreblock:menu.options=Options...
 libreblock:menu.quit=Quit Game
 libreblock:menu.no_account=Not signed in
 libreblock:menu.version=LibreBlock %1$s
+libreblock:menu.loading_assets=Downloading assets...
+libreblock:menu.loading_assets_count=Downloading assets... %1$s/%2$s
 
 ### Mods & Packs
 

@@ -145,6 +145,7 @@ class ChunkRendererTest {
         session.camera::entity.forceSet(DataObserver(player))
 
         val context = RenderContext::class.java.allocate()
+        context::events.forceSet(EventMaster())
         context::session.forceSet(session)
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(DummyTextureManager(context))

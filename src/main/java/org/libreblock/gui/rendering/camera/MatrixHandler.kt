@@ -143,9 +143,9 @@ class MatrixHandler(
             camera.occlusion.update(cameraBlockPosition.sectionPosition)
         }
 
-        context.environment.events.fire(CameraPositionChangeEvent(context, useEyePosition))
+        context.events.fire(CameraPositionChangeEvent(context, useEyePosition))
 
-        context.environment.events.fire(CameraMatrixChangeEvent(
+        context.events.fire(CameraMatrixChangeEvent(
             context = context,
             viewMatrix = viewMatrix,
             projectionMatrix = projectionMatrix,

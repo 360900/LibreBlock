@@ -100,7 +100,7 @@ class ChunkRenderer(
         textShader.load()
 
 
-        context.environment.events.listen<VisibilityGraphChangeEvent> { visibility.invalidate(VisibilityGraphInvalidReason.VISIBILITY_GRAPH) }
+        context.events.listen<VisibilityGraphChangeEvent> { visibility.invalidate(VisibilityGraphInvalidReason.VISIBILITY_GRAPH) }
 
         ChunkRendererChangeListener.register(this)
 

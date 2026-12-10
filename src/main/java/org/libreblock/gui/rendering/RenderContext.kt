@@ -19,6 +19,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
+import org.libreblock.assets.AssetsProgress
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
@@ -35,6 +36,7 @@ import org.libreblock.gui.rendering.system.base.RenderSystemFactory
 import org.libreblock.gui.rendering.system.window.WindowFactory
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.ScreenshotTaker
+import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class RenderContext(
@@ -47,9 +49,13 @@ class RenderContext(
     var environment: RenderEnvironment
         get() = _environment ?: RenderEnvironment.from(requireSession()).also { _environment = it }
         set(value) { _environment = value }
+    val environmentOrNull: RenderEnvironment? get() = _environment
     var profile = this.environment.profiles.rendering
 
     fun requireSession(): PlaySession = session ?: throw IllegalStateException("No play session is attached to this render context")
+
+    /** Client wide event bus. Does not belong to the environment, so it survives environment switches. */
+    val events = EventMaster()
 
     val window = WindowFactory.factory?.create(this) ?: throw IllegalStateException("Expected a window factory, but none is set.")
     val system = RenderSystemFactory.factory?.create(this) ?: throw IllegalStateException("Expected a rendering api factory, but none is set.")
@@ -82,6 +88,8 @@ class RenderContext(
     var state by observed(RenderingStates.LOADING)
 
     var profiler: StackedProfiler? = null
+
+    var assetsProgress: AssetsProgress? = null
 
     init {
         profile.experimental::fps.observe(this, true) { renderStats = if (it) ExperimentalRenderStats() else RenderStats() }

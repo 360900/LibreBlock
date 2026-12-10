@@ -44,4 +44,8 @@ class AtlasManager(val context: RenderContext) {
         if (loader != null) return null
         return this.atlas[atlas]
     }
+
+    fun unload() {
+        context.textures.static.unloadAtlas()
+    }
 }

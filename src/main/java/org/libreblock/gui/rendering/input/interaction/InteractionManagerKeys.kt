@@ -75,7 +75,7 @@ class InteractionManagerKeys(
 
         val session = interactions.session
         var currentScrollOffset = 0.0
-        input.context.environment.events.listen<MouseScrollEvent> {
+        input.context.events.listen<MouseScrollEvent> {
             if (input.handler.handler != null) return@listen // a screen consumes it
             currentScrollOffset += it.offset.y
 

@@ -17,8 +17,15 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
+import org.libreblock.data.world.chunk.update.WorldUpdateEvent
+import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
@@ -26,11 +33,14 @@ import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
@@ -46,7 +56,7 @@ class ClientLifecycleTest {
         LibreBlockPropertiesLoader.load()
         val client = Client(createProfiles())
         try {
-            client.start(audio = false)
+            client.start(audio = false, assets = false)
             assertEquals(client.state, ClientStates.TITLE)
 
             val context = client.context
@@ -77,7 +87,7 @@ class ClientLifecycleTest {
                 assertTrue(context.framebuffer.count() > base.framebuffers)
                 assertTrue(context.textures.static.textureCount() > base.textures)
                 assertTrue(context.textures.static.arrayCount() > base.textureArrays)
-                assertTrue(context.environment.events.size > base.listeners)
+                assertTrue(context.events.size > base.listeners)
                 assertTrue(context.input.bindings.count() > base.bindings)
                 assertTrue(context.system.shader.count() > base.shaders)
                 awaitFrames(context, 2)
@@ -101,6 +111,90 @@ class ClientLifecycleTest {
                 assertTrue(client.loop === loop)
             }
         } finally {
+            client.stop()
+        }
+    }
+
+    fun `world events reach a renderer listener only while attached`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            var received = 0
+            val listener = context.events.listen<WorldUpdateEvent> { received++ }
+            val update = object : AbstractWorldUpdate {
+                override val chunk: Chunk get() = error("not used")
+            }
+
+            val session = createPlaySession()
+            client.enterPlay(session)
+            context.rendering.runOnRenderThread { session.events.fire(WorldUpdateEvent(session, update)) }
+            assertEquals(1, received)
+
+            client.leavePlay()
+            context.rendering.runOnRenderThread { session.events.fire(WorldUpdateEvent(session, update)) }
+            assertEquals(1, received)
+
+            context.events.unregister(listener)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `input works across attach detach and environment switch`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var replacement: RenderEnvironment? = null
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+
+            fun press() {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F24, KeyChangeTypes.PRESS))
+                assertTrue(context.input.isKeyDown(KeyCodes.KEY_F24))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F24, KeyChangeTypes.RELEASE))
+                assertFalse(context.input.isKeyDown(KeyCodes.KEY_F24))
+            }
+
+            press()
+
+            val session = createPlaySession()
+            client.enterPlay(session)
+            press()
+
+            client.leavePlay()
+            press()
+
+            replacement = ClientAssets.createIntegrated(client.profiles)
+            client.applyEnvironment(replacement)
+            press()
+        } finally {
+            replacement?.assets?.unload()
+            client.stop()
+        }
+    }
+
+    fun `switch environment unloads replaced assets`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var replacement: RenderEnvironment? = null
+        try {
+            client.start(audio = false, assets = false)
+            val previous = client.environment.assets
+            assertTrue(previous.loaded)
+
+            replacement = ClientAssets.createIntegrated(client.profiles)
+            client.applyEnvironment(replacement)
+
+            assertFalse(previous.loaded)
+            assertEquals(client.environment, replacement)
+            assertEquals(client.context.environment, replacement)
+        } finally {
+            replacement?.assets?.unload()
             client.stop()
         }
     }
@@ -154,7 +248,7 @@ class ClientLifecycleTest {
         companion object {
             fun of(context: RenderContext) = Snapshot(
                 renderers = context.renderer.count(),
-                listeners = context.environment.events.size,
+                listeners = context.events.size,
                 bindings = context.input.bindings.count(),
                 shaders = context.system.shader.count(),
                 framebuffers = context.framebuffer.count(),
