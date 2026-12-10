@@ -72,7 +72,7 @@ class UpdateCheckerTest {
     @Test
     fun `newer stable release is downloaded next to the old one`() {
         val payload = "new pumpkin".toByteArray()
-        val old = root.resolve("runtimes/pumpkin/0.2.2+26.3-26.60/linux-x86_64/pumpkin-X64-Linux")
+        val old = root.resolve("runtimes/pumpkin/0.2.2+26.4-26.70/linux-x86_64/pumpkin-X64-Linux")
         Files.createDirectories(old.parent)
         Files.writeString(old, "old pumpkin")
 
@@ -131,6 +131,16 @@ class UpdateCheckerTest {
     fun `release without a supported protocol is ignored`() {
         val payload = "pumpkin".toByteArray()
         server.routes["/pumpkin-release"] = fixture("newer-stable-old-protocol.json", payload)
+        server.routes["/viaproxy-release"] = fixture("viaproxy-same.json", payload)
+
+        assertNull(check())
+        assertEquals(0, requests("/pumpkin"))
+    }
+
+    @Test
+    fun `older release is not downloaded`() {
+        val payload = "pumpkin".toByteArray()
+        server.routes["/pumpkin-release"] = fixture("older-stable.json", payload)
         server.routes["/viaproxy-release"] = fixture("viaproxy-same.json", payload)
 
         assertNull(check())

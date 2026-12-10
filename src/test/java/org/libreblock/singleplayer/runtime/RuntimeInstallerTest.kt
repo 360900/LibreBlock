@@ -67,7 +67,7 @@ class RuntimeInstallerTest {
 
     private fun manifest(asset: RuntimeAsset) = RuntimeManifest(
         1,
-        RuntimeManifest.Pumpkin("0.2.2+26.3-26.60", 777, "2026-11-08", mapOf(PlatformTarget.LINUX_X86_64.id to asset)),
+        RuntimeManifest.Pumpkin("0.2.2+26.4-26.70", 778, "2026-12-10", mapOf(PlatformTarget.LINUX_X86_64.id to asset)),
         RuntimeManifest.ViaProxy("3.4.14", 777, "2026-09-27", emptyMap()),
     )
 
@@ -75,7 +75,7 @@ class RuntimeInstallerTest {
 
     private fun server(payload: ByteArray, status: Int = 200, failures: Int = 0) = Server(payload, status, failures).also { servers += it }
 
-    private fun runtimeFile() = root / "runtimes" / "pumpkin" / "0.2.2+26.3-26.60" / "linux-x86_64" / "pumpkin-X64-Linux"
+    private fun runtimeFile() = root / "runtimes" / "pumpkin" / "0.2.2+26.4-26.70" / "linux-x86_64" / "pumpkin-X64-Linux"
 
     private fun assertNoPartialDownloads() {
         val downloads = root / "downloads"
@@ -159,7 +159,7 @@ class RuntimeInstallerTest {
         val asset = RuntimeAsset("ViaProxy-3.4.14.jar", server.url, payload.size.toLong(), sha256(payload))
         val manifest = RuntimeManifest(
             1,
-            RuntimeManifest.Pumpkin("0.2.2+26.3-26.60", 777, "2026-11-08", emptyMap()),
+            RuntimeManifest.Pumpkin("0.2.2+26.4-26.70", 778, "2026-12-10", emptyMap()),
             RuntimeManifest.ViaProxy("3.4.14", 777, "2026-09-27", mapOf("universal" to asset)),
         )
 

@@ -17,13 +17,13 @@ import org.libreblock.protocol.versions.VersionLoader
 
 object RuntimeCompatibility {
     const val CLIENT_PROTOCOL = VersionLoader.PROTOCOL
-    const val PUMPKIN_PROTOCOL = 777
+    const val PUMPKIN_PROTOCOL = 778
     const val BRIDGE_PROTOCOL = 777
-    const val PUMPKIN_VERSION = "26.3"
+    const val PUMPKIN_VERSION = "26.4"
 
     private val PROTOCOLS = mapOf(
-        "26.3" to PUMPKIN_PROTOCOL,
-        "26.4" to CLIENT_PROTOCOL,
+        "26.3" to 777,
+        "26.4" to PUMPKIN_PROTOCOL,
     )
     private val BRIDGE_PROTOCOLS = mapOf(
         "3.4.14" to BRIDGE_PROTOCOL,

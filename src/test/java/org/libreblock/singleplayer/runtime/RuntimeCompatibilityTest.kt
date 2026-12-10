@@ -24,7 +24,7 @@ class RuntimeCompatibilityTest {
 
     @Test
     fun `matching protocols connect directly`() {
-        val compatibility = RuntimeCompatibility.check(777, 777, 777)
+        val compatibility = RuntimeCompatibility.check(778, 778, 777)
 
         assertTrue(compatibility.isSupported)
         assertFalse(compatibility.requiresBridge)
@@ -33,24 +33,33 @@ class RuntimeCompatibilityTest {
     }
 
     @Test
-    fun `current client is not supported`() {
+    fun `current client connects directly`() {
         val compatibility = RuntimeCompatibility.check()
 
         assertEquals(778, compatibility.clientProtocol)
-        assertFalse(compatibility.isSupported)
-        assertNotNull(compatibility.reason)
-        assertTrue(compatibility.reason!!.contains("778"))
-        assertTrue(compatibility.reason!!.contains("777"))
-        assertNotNull(compatibility.recommendedAction)
+        assertEquals(778, RuntimeCompatibility.PUMPKIN_PROTOCOL)
+        assertEquals("26.4", RuntimeCompatibility.PUMPKIN_VERSION)
+        assertTrue(compatibility.isSupported)
+        assertFalse(compatibility.requiresBridge)
+        assertNull(compatibility.reason)
+        assertNull(compatibility.recommendedAction)
+    }
+
+    @Test
+    fun `protocol table knows current and previous game versions`() {
+        assertEquals(778, RuntimeCompatibility.protocol("26.4"))
+        assertEquals(777, RuntimeCompatibility.protocol("26.3"))
+        assertNull(RuntimeCompatibility.protocol("26.2"))
     }
 
     @Test
     fun `future client is not supported`() {
-        val compatibility = RuntimeCompatibility.check(779, 777, 777)
+        val compatibility = RuntimeCompatibility.check(779, 778, 777)
 
         assertFalse(compatibility.isSupported)
         assertFalse(compatibility.requiresBridge)
         assertTrue(compatibility.reason!!.contains("779"))
+        assertNotNull(compatibility.recommendedAction)
     }
 
     @Test

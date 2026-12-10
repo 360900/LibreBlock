@@ -44,7 +44,7 @@ class ViaProxyServerTest {
         try {
             val status = server.start()
 
-            assertEquals(777, status.protocol)
+            assertEquals(778, status.protocol)
             assertEquals("Fake world", status.motd)
             assertEquals(ports.proxy, server.port)
             assertTrue(Files.isDirectory(root))

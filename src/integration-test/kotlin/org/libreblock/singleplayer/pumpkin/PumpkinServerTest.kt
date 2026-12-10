@@ -36,7 +36,7 @@ class PumpkinServerTest {
     private fun command(port: Int, motd: String, vararg options: String): List<String> {
         return listOf(
             java().toString(), "-cp", System.getProperty("java.class.path"),
-            FakeStatusServer::class.java.name, port.toString(), "777", motd, *options,
+            FakeStatusServer::class.java.name, port.toString(), "778", motd, *options,
         )
     }
 
@@ -57,7 +57,7 @@ class PumpkinServerTest {
         try {
             val status = server.start()
 
-            assertEquals(777, status.protocol)
+            assertEquals(778, status.protocol)
             assertEquals("LibreBlock test", status.motd)
             assertEquals(port, server.port)
             assertTrue(Files.isRegularFile(root.resolve(PumpkinConfig.FILE)))

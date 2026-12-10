@@ -29,6 +29,6 @@ Runtime update checks are off by default. When enabled, LibreBlock checks for ne
 
 ## Version support
 
-Singleplayer needs a Pumpkin or ViaProxy release that supports the client's Minecraft version. The client currently uses 26.4 (protocol 778). Pumpkin 0.2.2 supports 26.3 (protocol 777), and ViaProxy 3.4.14 supports up to 26.3, so Play stays disabled until one of them ships 26.4 support.
+Singleplayer needs a Pumpkin or ViaProxy release that supports the client's Minecraft version. The client uses 26.4 (protocol 778). No Pumpkin release supports 26.4 yet, so LibreBlock pins its own build of Pumpkin's 26.4 branch from [360900/Pumpkin](https://github.com/360900/Pumpkin) and connects to it directly. The update check switches to an upstream Pumpkin release once one supports 26.4. ViaProxy 3.4.14 supports up to 26.3 (protocol 777) and is only used when the runtime's protocol differs from the client's.
 
 See [Credits](../Credits.md) for licenses and source links.

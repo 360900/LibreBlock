@@ -19,14 +19,14 @@ import kotlin.test.assertFailsWith
 
 class RuntimeManifestTest {
     private val manifest = RuntimeManifest.PINNED
-    private val sha256 = "3755df414cdece664223388a93421c5c674682f5b9264387416b8a9074cd8d59"
+    private val sha256 = "8328d3786ed3379df2945fce500f0c46001152a45dd0b575722e552da7cf802e"
 
     @Test
     fun `pinned releases`() {
         assertEquals(1, manifest.schema)
-        assertEquals("0.2.2+26.3-26.60", manifest.pumpkin.version)
-        assertEquals("2026-11-08", manifest.pumpkin.released)
-        assertEquals(777, manifest.pumpkin.protocol)
+        assertEquals("0.2.2+26.4-26.70", manifest.pumpkin.version)
+        assertEquals("2026-12-10", manifest.pumpkin.released)
+        assertEquals(778, manifest.pumpkin.protocol)
         assertEquals("3.4.14", manifest.viaProxy.version)
         assertEquals("2026-09-27", manifest.viaProxy.released)
         assertEquals(777, manifest.viaProxy.maxProtocol)
@@ -44,14 +44,14 @@ class RuntimeManifestTest {
     @Test
     fun `pinned sizes`() {
         val assets = manifest.pumpkin.assets
-        assertEquals(128961608, assets.getValue("linux-x86_64").size)
-        assertEquals(129688304, assets.getValue("linux-x86_64-v3").size)
-        assertEquals(124906104, assets.getValue("linux-aarch64").size)
-        assertEquals(111292216, assets.getValue("windows-x86_64").size)
-        assertEquals(112567616, assets.getValue("windows-x86_64-v3").size)
-        assertEquals(94929216, assets.getValue("windows-aarch64").size)
-        assertEquals(101392320, assets.getValue("macos-aarch64").size)
-        assertEquals(125817776, assets.getValue("android-aarch64").size)
+        assertEquals(143272632, assets.getValue("linux-x86_64").size)
+        assertEquals(143908728, assets.getValue("linux-x86_64-v3").size)
+        assertEquals(138426120, assets.getValue("linux-aarch64").size)
+        assertEquals(126588928, assets.getValue("windows-x86_64").size)
+        assertEquals(128151552, assets.getValue("windows-x86_64-v3").size)
+        assertEquals(108106752, assets.getValue("windows-aarch64").size)
+        assertEquals(112923792, assets.getValue("macos-aarch64").size)
+        assertEquals(139568864, assets.getValue("android-aarch64").size)
         assertEquals(48835170, manifest.viaProxy.assets.getValue("universal").size)
         assertEquals(50902974, manifest.viaProxy.assets.getValue("java8").size)
     }
@@ -59,7 +59,7 @@ class RuntimeManifestTest {
     @Test
     fun `pinned hashes`() {
         assertEquals(sha256, manifest.pumpkin.assets.getValue("linux-x86_64").sha256)
-        assertEquals("b9fc3db0dfd41867c60abedc901539ec08da54454d2e8550fbd8e43a1c3447e1", manifest.pumpkin.assets.getValue("macos-aarch64").sha256)
+        assertEquals("12f8094abaca98bd0284894378caa427c1f3e38ac1eda15f5ef73fbf3ffb2359", manifest.pumpkin.assets.getValue("macos-aarch64").sha256)
         assertEquals("2894bbfb2f4342f8fde887af6c689313efd5b0e46a8006775eea0e21e2948ab5", manifest.viaProxy.assets.getValue("universal").sha256)
     }
 

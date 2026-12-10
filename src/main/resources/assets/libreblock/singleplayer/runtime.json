@@ -1,57 +1,57 @@
 {
   "schema": 1,
   "pumpkin": {
-    "version": "0.2.2+26.3-26.60",
-    "protocol": 777,
-    "released": "2026-11-08",
+    "version": "0.2.2+26.4-26.70",
+    "protocol": 778,
+    "released": "2026-12-10",
     "assets": {
       "linux-x86_64": {
         "name": "pumpkin-X64-Linux",
-        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-X64-Linux",
-        "size": 128961608,
-        "sha256": "3755df414cdece664223388a93421c5c674682f5b9264387416b8a9074cd8d59"
+        "url": "https://github.com/360900/Pumpkin/releases/download/0.2.2%2B26.4-26.70-libreblock.1/pumpkin-X64-Linux",
+        "size": 143272632,
+        "sha256": "8328d3786ed3379df2945fce500f0c46001152a45dd0b575722e552da7cf802e"
       },
       "linux-x86_64-v3": {
         "name": "pumpkin-X64-v3-Linux",
-        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-X64-v3-Linux",
-        "size": 129688304,
-        "sha256": "b2d82f6b22014af45153a209a233b9cedf77cce905bdc042d72fe7f6decb1fe2"
+        "url": "https://github.com/360900/Pumpkin/releases/download/0.2.2%2B26.4-26.70-libreblock.1/pumpkin-X64-v3-Linux",
+        "size": 143908728,
+        "sha256": "ccd2984591ecfc432f097ed844926fe316f729efe5743169c12dd0407c671a00"
       },
       "linux-aarch64": {
         "name": "pumpkin-ARM64-Linux",
-        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-ARM64-Linux",
-        "size": 124906104,
-        "sha256": "9882aa350ee8674d12870ee7c9fa6eed387101c32c34a5f3071a9040b1c29fd3"
+        "url": "https://github.com/360900/Pumpkin/releases/download/0.2.2%2B26.4-26.70-libreblock.1/pumpkin-ARM64-Linux",
+        "size": 138426120,
+        "sha256": "6a44a7fb43a04cbdf5b87613644b367ce96f6dd279b1151ff761e537e338aa4d"
       },
       "windows-x86_64": {
         "name": "pumpkin-X64-Windows.exe",
-        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-X64-Windows.exe",
-        "size": 111292216,
-        "sha256": "9a0370da82dd156b88421e74bc87deebdb13601a79b67ef3de0b64e2baae876d"
+        "url": "https://github.com/360900/Pumpkin/releases/download/0.2.2%2B26.4-26.70-libreblock.1/pumpkin-X64-Windows.exe",
+        "size": 126588928,
+        "sha256": "8806e448813ccb0cd41f39f0742bf1154675ec443954f3253477cec454c8a193"
       },
       "windows-x86_64-v3": {
         "name": "pumpkin-X64-v3-Windows.exe",
-        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-X64-v3-Windows.exe",
-        "size": 112567616,
-        "sha256": "d85fe9829bf6fa7d36c87f127eb3de4c7d936a715c5b016edc79af0a6f1361ae"
+        "url": "https://github.com/360900/Pumpkin/releases/download/0.2.2%2B26.4-26.70-libreblock.1/pumpkin-X64-v3-Windows.exe",
+        "size": 128151552,
+        "sha256": "77345c31b49db137f0c8afd4110e350b7c6ecabe70a70d9867a633f000ab8de2"
       },
       "windows-aarch64": {
         "name": "pumpkin-ARM64-Windows.exe",
-        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-ARM64-Windows.exe",
-        "size": 94929216,
-        "sha256": "38748e5f211ef4a6e3191056b1c7b2663d549a978291b34708b49634f4990bf1"
+        "url": "https://github.com/360900/Pumpkin/releases/download/0.2.2%2B26.4-26.70-libreblock.1/pumpkin-ARM64-Windows.exe",
+        "size": 108106752,
+        "sha256": "5e77f77df54669231f857a0e3e34710a1f46b3a3bfc193858a0795959beee59e"
       },
       "macos-aarch64": {
         "name": "pumpkin-ARM64-macOS",
-        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-ARM64-macOS",
-        "size": 101392320,
-        "sha256": "b9fc3db0dfd41867c60abedc901539ec08da54454d2e8550fbd8e43a1c3447e1"
+        "url": "https://github.com/360900/Pumpkin/releases/download/0.2.2%2B26.4-26.70-libreblock.1/pumpkin-ARM64-macOS",
+        "size": 112923792,
+        "sha256": "12f8094abaca98bd0284894378caa427c1f3e38ac1eda15f5ef73fbf3ffb2359"
       },
       "android-aarch64": {
         "name": "pumpkin-aarch64-android",
-        "url": "https://github.com/Pumpkin-MC/Pumpkin/releases/download/0.2.2%2B26.3-26.60/pumpkin-aarch64-android",
-        "size": 125817776,
-        "sha256": "77a0fc7f2ec01646b849524509043ba884a246a7687a838c78a7bfb40b171ab1"
+        "url": "https://github.com/360900/Pumpkin/releases/download/0.2.2%2B26.4-26.70-libreblock.1/pumpkin-aarch64-android",
+        "size": 139568864,
+        "sha256": "cc90f1927d7f1d93f18e46bd50a05ab00eff8fd3c6a8641adb5243a2701cbd67"
       }
     }
   },
