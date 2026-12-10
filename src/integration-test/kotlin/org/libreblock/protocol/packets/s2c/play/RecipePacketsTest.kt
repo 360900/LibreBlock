@@ -16,6 +16,9 @@ package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.bytes
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.quotaComponent
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readBytes
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVectorError
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.session
@@ -34,6 +37,7 @@ import org.libreblock.protocol.protocol.buffers.play.TagSlotDisplay
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -54,6 +58,13 @@ class RecipePacketsTest {
         val trim = readVector(session, "41 01 03 08 04 01 04 01 01 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
         assertEquals(((trim.display as StonecutterRecipeDisplay).ingredient as SmithingTrimSlotDisplay).pattern.id, 0)
         readVector(session, "41 01 03 08 04 01 04 01 00 $a ${text("T")} 00 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+    }
+
+    fun `smithing trim description quota`() {
+        val prefix = bytes("01 03 08 04 01 04 01 00 $a")
+        val suffix = bytes("00 05 02 05 00 00 04 01")
+        readBytes(session, prefix + quotaComponent(2096906) + suffix, ::CraftingRecipeS2CP)
+        assertThrows(Throwable::class.java) { readBytes(session, prefix + quotaComponent(2096907) + suffix, ::CraftingRecipeS2CP) }
     }
 
     fun `ghost recipe item tags`() {

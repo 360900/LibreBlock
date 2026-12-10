@@ -92,14 +92,14 @@ class PlayInByteBuffer : InByteBuffer {
         return readNbtChatComponent(readNbt(Int.MAX_VALUE, maxDepth, false), registryAccess)
     }
 
-    /** A text component with the 2097152-byte NBT size quota. */
+    /** A text component with the 2097152-byte accounted NBT size quota. */
     fun readNbtChatComponentWithQuota(): ChatComponent {
-        return readNbtChatComponent(readNBT(NBT_MAX_BYTES, NBT_MAX_DEPTH), true)
+        return readNbtChatComponent(readNbt(NBT_MAX_BYTES, NBT_MAX_DEPTH, accounted = true), true)
     }
 
     /** A text component with no NBT size quota; only the depth limit applies. */
     fun readNbtChatComponentWithoutQuota(): ChatComponent {
-        return readNbtChatComponent(readNBT(Int.MAX_VALUE, NBT_MAX_DEPTH), true)
+        return readNbtChatComponent(readNbt(Int.MAX_VALUE, NBT_MAX_DEPTH, accounted = false), true)
     }
 
     private fun readNbtChatComponent(nbt: Any?, registryAccess: Boolean): ChatComponent {

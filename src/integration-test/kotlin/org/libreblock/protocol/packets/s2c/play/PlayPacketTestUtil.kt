@@ -72,9 +72,13 @@ object PlayPacketTestUtil {
 
     /** Decodes one packet body and requires it to consume every byte. */
     fun <T> read(session: PlaySession, hex: String, constructor: (PlayInByteBuffer) -> T): T {
-        val buffer = buffer(session, hex)
+        return readBytes(session, bytes(hex), constructor)
+    }
+
+    fun <T> readBytes(session: PlaySession, body: ByteArray, constructor: (PlayInByteBuffer) -> T): T {
+        val buffer = PlayInByteBuffer(body, session)
         val packet = constructor(buffer)
-        assertEquals(buffer.offset, buffer.size, "unread bytes in $hex")
+        assertEquals(buffer.offset, buffer.size, "unread bytes in ${body.size}-byte body")
         return packet
     }
 
@@ -115,4 +119,10 @@ object PlayPacketTestUtil {
     }
 
     fun repeat(hex: String, count: Int): String = List(count) { hex }.joinToString(" ")
+
+    /** The spec's quota component: a compound with an empty text and a byte array of [arrayLength] zeros under x. */
+    fun quotaComponent(arrayLength: Int): ByteArray {
+        val length = byteArrayOf((arrayLength ushr 24).toByte(), (arrayLength ushr 16).toByte(), (arrayLength ushr 8).toByte(), arrayLength.toByte())
+        return bytes("0A 08 00 04 74 65 78 74 00 00 07 00 01 78") + length + ByteArray(arrayLength) + byteArrayOf(0)
+    }
 }

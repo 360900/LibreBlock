@@ -30,7 +30,7 @@ import java.util.*
 
 class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val uuid: UUID = buffer.readUUID()
-    val name: String = buffer.readString()
+    val name: String = buffer.readStringMax(16)
     val properties: PlayerProperties? = buffer.readPlayerProperties()
     val sessionId: UUID = buffer.readUUID()
     val options: Byte? = if (buffer.session.version.protocolId >= 778) buffer.readByte() else null

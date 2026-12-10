@@ -112,6 +112,10 @@ class EntityPacketsTest {
         assertEquals(rotation.rotation.yaw, 90.0f)
         assertEquals(rotation.rotation.pitch, 0.0f)
 
+        val trailing = readVector(session, "38 07 04 01 01 10 00 00 00 00 00 02 00 00 00 00 10 00 40 00", ::MovementRotationS2CP)
+        assertEquals(trailing.movement.steps.size, 2)
+        assertEquals(trailing.rotation.yaw, 90.0f)
+
         readVectorError(session, "37 07 06 01 " + repeat("00", 14), ::RelativeMoveS2CP)
     }
 

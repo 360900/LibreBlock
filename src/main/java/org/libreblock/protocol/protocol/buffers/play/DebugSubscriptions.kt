@@ -135,13 +135,13 @@ data class DebugStructureInfo(
 
 fun PlayInByteBuffer.readDebugSubscriptionUpdate(): DebugSubscriptionUpdate {
     val type = readVarInt()
-    check(type != 0) { "Debug subscription 0 has no value format" }
+    check(type in 1..MAX_DEBUG_SUBSCRIPTION) { "Debug subscription $type outside 1..$MAX_DEBUG_SUBSCRIPTION" }
     return DebugSubscriptionUpdate(type, readOptional { readDebugSubscriptionData(type) })
 }
 
 fun PlayInByteBuffer.readDebugSubscriptionEvent(): DebugSubscriptionEvent {
     val type = readVarInt()
-    check(type != 0) { "Debug subscription 0 has no value format" }
+    check(type in 1..MAX_DEBUG_SUBSCRIPTION) { "Debug subscription $type outside 1..$MAX_DEBUG_SUBSCRIPTION" }
     return DebugSubscriptionEvent(type, readDebugSubscriptionData(type))
 }
 
@@ -251,6 +251,7 @@ private fun PlayInByteBuffer.readDebugStructureInfo(): DebugStructureInfo {
     )
 }
 
+private const val MAX_DEBUG_SUBSCRIPTION = 15
 private const val MAX_GOAL_NAME = 255
 private const val MAX_REDSTONE_ORIENTATION = 47
 private const val MAX_ENTITY_BLOCK_INTERSECTION = 2

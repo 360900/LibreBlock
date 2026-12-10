@@ -23,7 +23,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class MovementRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    val movement: EntityMovement = buffer.readEntityMovement(trailingBytes = 2)
+    val movement: EntityMovement = buffer.readEntityMovement()
     val rotation = buffer.readEntityRotation()
 
     override fun handle(session: PlaySession) {

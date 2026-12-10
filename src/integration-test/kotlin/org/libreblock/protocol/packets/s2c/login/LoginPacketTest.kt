@@ -167,6 +167,14 @@ class LoginPacketTest {
         assertNull(packet.properties!!.textures)
     }
 
+    fun `login finished name is at most sixteen characters`() {
+        val body = ByteArray(16) + bytes("10") + "a".repeat(16).toByteArray() + bytes("00") + ByteArray(16) + bytes("00")
+        assertEquals(SuccessS2CP(raw(body)).name, "a".repeat(16))
+        assertThrows(Throwable::class.java) {
+            SuccessS2CP(raw(ByteArray(16) + bytes("11") + "a".repeat(17).toByteArray() + bytes("00") + ByteArray(16) + bytes("00")))
+        }
+    }
+
     fun `login finished with a negative property count`() {
         val packet = SuccessS2CP(raw(ByteArray(16) + bytes("02 41 62 FF FF FF FF 0F") + ByteArray(16) + bytes("00")))
 

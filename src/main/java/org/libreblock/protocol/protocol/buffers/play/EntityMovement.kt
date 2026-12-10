@@ -21,15 +21,14 @@ class EntityMovement(val onGround: Boolean, val startImmediately: Boolean, val s
 /** One movement delta: the single linear one, or an entry of the stepped array relative to the previous step. */
 class EntityMoveStep(val tickOffset: Int, val delta: Vec3d)
 
-/** [trailingBytes] are bytes of the packet after this movement, which the step bound counts as available. */
-fun PlayInByteBuffer.readEntityMovement(trailingBytes: Int = 0): EntityMovement {
+fun PlayInByteBuffer.readEntityMovement(): EntityMovement {
     val properties = readVarInt()
     val stepCount = properties ushr 1
     val onGround = properties and 0x01 != 0
     if (stepCount == 0) return EntityMovement(onGround, false, listOf(EntityMoveStep(0, readPositionDelta())))
 
     val startImmediately = readBoolean()
-    check(stepCount <= (remaining - trailingBytes) / STEP_SIZE) { "Entity movement with $stepCount steps above the bytes left" }
+    check(stepCount <= remaining / STEP_SIZE) { "Entity movement with $stepCount steps above the bytes left" }
     return EntityMovement(onGround, startImmediately, List(stepCount) { EntityMoveStep(readVarInt(), readPositionDelta()) })
 }
 

@@ -23,6 +23,9 @@ import org.libreblock.data.registries.statistics.StatisticUnits
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.bytes
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.quotaComponent
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readBytes
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVectorError
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.session
@@ -36,6 +39,7 @@ import org.libreblock.protocol.packets.s2c.play.world.GameRuleValuesS2CP
 import org.libreblock.protocol.packets.s2c.play.world.TimeS2CP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -90,6 +94,26 @@ class WorldPacketsTest {
         assertEquals(size.size!!.y, 4)
         assertEquals(size.size!!.z, 5)
         assertNull(readVector(session, "82 01 ${text("ok")} 00", ::TestInstanceBlockStatusS2CP).size)
+    }
+
+    fun `test instance block status quota`() {
+        assertNull(readBytes(session, quotaComponent(2096906) + byteArrayOf(0), ::TestInstanceBlockStatusS2CP).size)
+        assertThrows(Throwable::class.java) { readBytes(session, quotaComponent(2096907) + byteArrayOf(0), ::TestInstanceBlockStatusS2CP) }
+
+        fun nested(levels: Int): ByteArray {
+            var data = byteArrayOf(0x0A)
+            repeat(levels - 1) { data += byteArrayOf(0x0A, 0, 0) }
+            return data + ByteArray(levels + 1)
+        }
+
+        readBytes(session, nested(512), ::TestInstanceBlockStatusS2CP)
+        assertThrows(Throwable::class.java) { readBytes(session, nested(513), ::TestInstanceBlockStatusS2CP) }
+    }
+
+    fun `map item data display name quota`() {
+        val prefix = bytes("00 00 00 01 01 00 00 00 00 01")
+        assertTrue(readBytes(session, prefix + quotaComponent(2096906) + byteArrayOf(0), ::MapS2CP).pins.values.single().displayName != null)
+        assertThrows(Throwable::class.java) { readBytes(session, prefix + quotaComponent(2096907) + byteArrayOf(0), ::MapS2CP) }
     }
 
     fun `transfer`() {

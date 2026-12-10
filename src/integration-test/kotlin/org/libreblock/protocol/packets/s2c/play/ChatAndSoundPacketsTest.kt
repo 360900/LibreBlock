@@ -164,6 +164,7 @@ class ChatAndSoundPacketsTest {
         readVector(session, "1D 05 01 00", ::DebugEntityValueS2CP)
         readVector(session, "1D 05 01 01 01 00 00 00 40 00 00 30 02 00 04 00", ::DebugEntityValueS2CP)
         readVectorError(session, "1D 05 00", ::DebugEntityValueS2CP)
+        readVectorError(session, "1D 05 10 00", ::DebugEntityValueS2CP)
         readVector(session, "1E 0D 04", ::DebugEventS2CP)
         readVectorError(session, "1E 00", ::DebugEventS2CP)
     }
