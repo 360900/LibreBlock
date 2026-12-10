@@ -31,7 +31,7 @@ class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, po
         get() = data.get(SIZE_DATA, 0)
 
     override val dimensions: Vec2f
-        get() = Vec2f(type.width, type.height) * (1.0f + 0.15f * size.coerceIn(0, 64)) * sizeScale
+        get() = Vec2f(type.width, type.height) * (1.0f + 0.15f * size) * sizeScale
 
 
     companion object : EntityFactory<Phantom> {

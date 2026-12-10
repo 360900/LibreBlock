@@ -75,6 +75,25 @@ class EntityTypeTest {
         assertEquals(entity.eyeHeight, eye, 0.0f)
     }
 
+    private fun assertBox(entity: Entity, minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) {
+        val box = entity.defaultAABB!!
+        assertEquals(box.min.x, minX, 1.0E-12)
+        assertEquals(box.min.y, minY, 1.0E-12)
+        assertEquals(box.min.z, minZ, 1.0E-12)
+        assertEquals(box.max.x, maxX, 1.0E-12)
+        assertEquals(box.max.y, maxY, 1.0E-12)
+        assertEquals(box.max.z, maxZ, 1.0E-12)
+    }
+
+    private fun shulker(face: Directions, peek: Byte, ticks: Int): Shulker {
+        val shulker = build("shulker", Shulker::class.java)
+        shulker.init()
+        shulker.data[16] = face
+        shulker.data[17] = peek
+        repeat(ticks) { shulker.forceTick() }
+        return shulker
+    }
+
     private fun types(): List<EntityType> = (0..162).map { registries.entityType.getOrNull(it)!! }
 
     fun `registry indices`() {
@@ -211,6 +230,9 @@ class EntityTypeTest {
             Triple("villager", 0.49f to 0.98f, 0.63f),
             Triple("wandering_trader", 0.3f to 0.975f, 0.81f),
             Triple("wolf", 0.3f to 0.425f, 0.34375f),
+            Triple("nautilus", 0.4375f to 0.475f, 0.13755f),
+            Triple("squid", 0.5f to 0.5f, 0.37f),
+            Triple("glow_squid", 0.5f to 0.5f, 0.37f),
         )
         for ((name, size, eye) in rows) {
             val entity = build(name, LivingEntity::class.java)
@@ -392,6 +414,12 @@ class EntityTypeTest {
         val horse = build("horse", LivingEntity::class.java)
         horse.data[16] = true
         assertSize(horse, 0.97753906f, 1.12f, 1.064f)
+        val skeletonHorse = build("skeleton_horse", LivingEntity::class.java)
+        skeletonHorse.data[16] = true
+        assertSize(skeletonHorse, 0.97753906f, 1.12f, 1.064f)
+        val zombieHorse = build("zombie_horse", LivingEntity::class.java)
+        zombieHorse.data[16] = true
+        assertSize(zombieHorse, 0.97753906f, 1.12f, 1.064f)
 
         val cow = build("cow", Cow::class.java)
         cow.data[16] = true
@@ -436,6 +464,8 @@ class EntityTypeTest {
         mannequin.data[6] = Poses.DYING
         scale(mannequin, 2.0)
         assertSize(mannequin, 0.2f, 0.2f, 1.62f)
+        mannequin.data[6] = Poses.LONG_JUMPING
+        assertSize(mannequin, 1.2f, 3.6f, 3.24f)
     }
 
     fun `special sizes`() {
@@ -511,6 +541,10 @@ class EntityTypeTest {
         assertSize(puffer, 0.7f, 0.7f, 0.455f)
 
         val salmon = build("salmon", LivingEntity::class.java)
+        salmon.data[17] = -1
+        assertSize(salmon, 0.35f, 0.2f, 0.13f)
+        salmon.data[17] = 7
+        assertSize(salmon, 1.05f, 0.6f, 0.39f)
         salmon.data[17] = 0
         assertSize(salmon, 0.35f, 0.2f, 0.13f)
         salmon.data[17] = 2
@@ -524,38 +558,76 @@ class EntityTypeTest {
         scale(shulker, 5.0)
         assertSize(shulker, 3.0f, 3.0f, 1.5f)
 
-        val floor = build("shulker", Shulker::class.java)
-        floor.init()
-        floor.data[17] = 100.toByte()
-        repeat(20) { floor.forceTick() }
-        assertSize(floor, 1.0f, 2.0f, 1.0f)
-        assertEquals(floor.defaultAABB.min.y, 0.0)
-        assertEquals(floor.defaultAABB.max.y, 2.0)
+        val floor = shulker(Directions.DOWN, 0, 0)
+        assertSize(floor, 1.0f, 1.0f, 0.5f)
+        assertBox(floor, -0.5, 0.0, -0.5, 0.5, 1.0, 0.5)
 
-        val negative = build("shulker", Shulker::class.java)
-        negative.init()
-        negative.data[17] = (-50).toByte()
-        repeat(10) { negative.forceTick() }
+        val half = shulker(Directions.DOWN, 50, 11)
+        assertSize(half, 1.0f, 1.5f, 0.75f)
+        assertBox(half, -0.5, 0.0, -0.5, 0.5, 1.5, 0.5)
+
+        val full = shulker(Directions.DOWN, 100, 20)
+        assertSize(full, 1.0f, 2.0f, 1.0f)
+        assertBox(full, -0.5, 0.0, -0.5, 0.5, 2.0, 0.5)
+
+        val negative = shulker(Directions.DOWN, (-50).toByte(), 10)
         assertSize(negative, 1.0f, 1.0f, 0.5f)
-        assertEquals(negative.defaultAABB.max.y, 1.5)
+        assertBox(negative, -0.5, 0.0, -0.5, 0.5, 1.5, 0.5)
 
-        val ceiling = build("shulker", Shulker::class.java)
-        ceiling.init()
-        ceiling.data[16] = Directions.UP
-        ceiling.data[17] = 100.toByte()
-        repeat(20) { ceiling.forceTick() }
+        val ceiling = shulker(Directions.UP, 100, 20)
         assertSize(ceiling, 1.0f, 1.0f, 0.5f)
-        assertEquals(ceiling.defaultAABB.min.y, -1.0)
-        assertEquals(ceiling.defaultAABB.max.y, 1.0)
+        assertBox(ceiling, -0.5, -1.0, -0.5, 0.5, 1.0, 0.5)
 
-        val wall = build("shulker", Shulker::class.java)
-        wall.init()
-        wall.data[16] = Directions.NORTH
-        wall.data[17] = 100.toByte()
-        repeat(20) { wall.forceTick() }
-        assertSize(wall, 1.0f, 1.0f, 0.5f)
-        assertEquals(wall.defaultAABB.min.z, -0.5)
-        assertEquals(wall.defaultAABB.max.z, 1.5)
+        val north = shulker(Directions.NORTH, 100, 20)
+        assertSize(north, 1.0f, 1.0f, 0.5f)
+        assertBox(north, -0.5, 0.0, -0.5, 0.5, 1.0, 1.5)
+
+        val south = shulker(Directions.SOUTH, 100, 20)
+        assertSize(south, 1.0f, 1.0f, 0.5f)
+        assertBox(south, -0.5, 0.0, -1.5, 0.5, 1.0, 0.5)
+
+        val west = shulker(Directions.WEST, 100, 20)
+        assertSize(west, 1.0f, 1.0f, 0.5f)
+        assertBox(west, -0.5, 0.0, -0.5, 1.5, 1.0, 0.5)
+
+        val east = shulker(Directions.EAST, 100, 20)
+        assertSize(east, 1.0f, 1.0f, 0.5f)
+        assertBox(east, -1.5, 0.0, -0.5, 0.5, 1.0, 0.5)
+    }
+
+    fun `shulker reported size lags attachment change`() {
+        val shulker = shulker(Directions.DOWN, 50, 11)
+        assertSize(shulker, 1.0f, 1.5f, 0.75f)
+
+        shulker.data[16] = Directions.NORTH
+        assertSize(shulker, 1.0f, 1.5f, 0.75f)
+        assertBox(shulker, -0.5, 0.0, -0.5, 0.5, 1.0, 1.0)
+
+        shulker.data[17] = 0
+        shulker.forceTick()
+        assertSize(shulker, 1.0f, 1.0f, 0.5f)
+        assertBox(shulker, -0.5, 0.0, -0.5, 0.5, 1.0, 0.9218017086386681)
+
+        shulker.data[16] = Directions.DOWN
+        assertSize(shulker, 1.0f, 1.0f, 0.5f)
+        assertBox(shulker, -0.5, 0.0, -0.5, 0.5, 1.4218017086386681, 0.5)
+
+        shulker.data[17] = 100
+        shulker.forceTick()
+        assertSize(shulker, 1.0f, 1.5f, 0.75f)
+        assertBox(shulker, -0.5, 0.0, -0.5, 0.5, 1.5, 0.5)
+    }
+
+    fun `client cube and phantom sizes are unclamped`() {
+        val slime = build("slime", Slime::class.java)
+        slime.data[18] = 0
+        assertSize(slime, 0.0f, 0.0f, 0.0f)
+        slime.data[18] = 200
+        assertSize(slime, 104.0f, 104.0f, 65.0f)
+
+        val phantom = build("phantom", Phantom::class.java)
+        phantom.data[16] = 100
+        assertSize(phantom, 14.4f, 8.0f, 2.8f)
     }
 
     fun `polar bear standing`() {
@@ -573,6 +645,15 @@ class EntityTypeTest {
         bear.forceTick()
         assertEquals(bear.dimensions.y, 2.8f)
         assertEquals(bear.dimensions.x, 1.4f)
+    }
+
+    fun `table sine`() {
+        assertEquals(Shulker.tableSine(0.0), 0.0f)
+        assertEquals(Shulker.tableSine(Math.PI / 2), 1.0f)
+        assertEquals(Shulker.tableSine(Math.PI), 0.0f)
+        assertEquals(Shulker.tableSine(3 * Math.PI / 2), -1.0f)
+        assertEquals(Shulker.tableSine(2 * Math.PI), 0.0f)
+        assertEquals(Shulker.tableSine(-Math.PI / 2), -1.0f)
     }
 
     fun `wind charge box`() {

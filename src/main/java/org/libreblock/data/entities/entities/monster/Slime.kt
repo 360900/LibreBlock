@@ -31,7 +31,7 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
         get() = data.get(SIZE_DATA, 1)
 
     override val dimensions: Vec2f
-        get() = Vec2f(type.width, type.height) * size.coerceIn(1, 127) * sizeScale
+        get() = Vec2f(type.width, type.height) * size * sizeScale
 
 
     companion object : EntityFactory<Slime> {

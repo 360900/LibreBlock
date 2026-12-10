@@ -54,15 +54,33 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
     var peekAmount = 0.0f
         private set
 
+    private var reportedFace = attachmentFace
+    private var reportedPeek = peekAmount
+    private var reportedPose = pose
+    private var reportedScale = sizeScale
+
+    private fun updateReported() {
+        val scale = sizeScale
+        if (peekAmount == reportedPeek && pose == reportedPose && scale == reportedScale) return
+        reportedPeek = peekAmount
+        reportedPose = pose
+        reportedScale = scale
+        reportedFace = attachmentFace
+    }
+
     override val dimensions: Vec2f
         get() {
+            updateReported()
             val base = Vec2f(type.width, type.height) * sizeScale
-            if (attachmentFace == Directions.DOWN && peekAmount > 0.0f) return Vec2f(base.x, base.y * (1.0f + peekAmount))
+            if (reportedFace == Directions.DOWN && peekAmount > 0.0f) return Vec2f(base.x, base.y * (1.0f + peekAmount))
             return base
         }
 
     override val eyeHeight: Float
-        get() = if (attachmentFace == Directions.DOWN) dimensions.y * 0.5f else type.eyeHeight * sizeScale
+        get() {
+            updateReported()
+            return if (reportedFace == Directions.DOWN) dimensions.y * 0.5f else type.eyeHeight * sizeScale
+        }
 
     override val defaultAABB: AABB
         get() {
@@ -72,21 +90,18 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
             val half = size / 2.0
             return when (face.axis) {
                 org.libreblock.data.Axes.Y -> {
-                    val extent = size * (1.0 + q)
-                    if (face == Directions.DOWN) AABB(-half, 0.0, -half, half, extent, half)
-                    else AABB(-half, -extent / 2.0, -half, half, extent / 2.0, half)
+                    if (face == Directions.DOWN) AABB(-half, 0.0, -half, half, size * (1.0 + q), half)
+                    else AABB(-half, -size * q, -half, half, size, half)
                 }
                 org.libreblock.data.Axes.X -> {
-                    val extent = size * (1.0 + q)
                     val axisMin = if (face == Directions.WEST) -half else -half - size * q
                     val axisMax = if (face == Directions.WEST) half + size * q else half
-                    AABB(axisMin, -half, -half, axisMax, half, half)
+                    AABB(axisMin, 0.0, -half, axisMax, size, half)
                 }
                 org.libreblock.data.Axes.Z -> {
-                    val extent = size * (1.0 + q)
                     val axisMin = if (face == Directions.NORTH) -half else -half - size * q
                     val axisMax = if (face == Directions.NORTH) half + size * q else half
-                    AABB(-half, -half, axisMin, half, half, axisMax)
+                    AABB(-half, 0.0, axisMin, half, size, axisMax)
                 }
             }
         }
@@ -109,7 +124,7 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         private val PEEK_DATA = EntityDataField("SHULKER_PEEK")
         private val COLOR_DATA = EntityDataField("SHULKER_COLOR")
 
-        private fun tableSine(x: Double): Float {
+        fun tableSine(x: Double): Float {
             val index = ((kotlin.math.abs(x) * 10430.378350470453) + 0.5).toLong().toInt() and 0xFFFF
             val value = when (index) {
                 0 -> 0.0f

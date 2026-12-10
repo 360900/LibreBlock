@@ -54,8 +54,8 @@ abstract class PlayerEntity(
 
     override fun getDimensions(pose: Poses): Vec2f? {
         if (pose == Poses.DYING || pose == Poses.SLEEPING) return DIMENSIONS[pose]
-        val size = if (pose == Poses.SNEAKING) SNEAKING else DIMENSIONS[pose]
-        return size?.times(sizeScale)
+        val size = if (pose == Poses.SNEAKING) SNEAKING else DIMENSIONS[pose] ?: DIMENSIONS[Poses.STANDING]!!
+        return size.times(sizeScale)
     }
 
     override val eyeHeight: Float
