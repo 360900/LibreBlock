@@ -34,9 +34,14 @@ class OutlineC(profile: BlockProfile) {
 
     /**
      * The color of the block that is currently selected
-     * Defaults to light red
+     * Only used in debug mode
      */
     var outlineColor by ColorDelegate(profile, ChatColors.RED)
+
+    /**
+     * Uses [outlineColor] instead of the vanilla translucent black outline
+     */
+    var debugColors by BooleanDelegate(profile, false)
 
 
     /**

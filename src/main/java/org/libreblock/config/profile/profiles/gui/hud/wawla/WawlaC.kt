@@ -19,7 +19,7 @@ import org.libreblock.config.profile.profiles.gui.hud.wawla.block.BlockC
 import org.libreblock.config.profile.profiles.gui.hud.wawla.entity.EntityC
 
 class WawlaC(profile: GUIProfile) {
-    var enabled by BooleanDelegate(profile, true)
+    var enabled by BooleanDelegate(profile, false)
     var limitReach by BooleanDelegate(profile, true)
 
     var identifier by BooleanDelegate(profile, false)

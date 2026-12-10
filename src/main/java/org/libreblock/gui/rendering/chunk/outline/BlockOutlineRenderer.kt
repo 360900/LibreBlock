@@ -27,6 +27,7 @@ import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
@@ -72,6 +73,7 @@ class BlockOutlineRenderer(
         this.profile::enabled.observe(this) { reload = true }
         this.profile::collisions.observe(this) { reload = true }
         this.profile::outlineColor.observe(this) { reload = true }
+        this.profile::debugColors.observe(this) { reload = true }
         this.profile::collisionColor.observe(this) { reload = true }
     }
 
@@ -133,7 +135,7 @@ class BlockOutlineRenderer(
 
         val outline = block.outlineShape ?: block.getOutlineShape(state) ?: target.entity?.let { block.getOutlineShape(session, target.blockPosition, state, it) } ?: block.getOutlineShape(session, target.blockPosition, state)
 
-        outline?.let { mesh.drawShape(it, blockOffset.unsafe, RenderConstants.DEFAULT_LINE_WIDTH, profile.outlineColor.rgba()) }
+        outline?.let { mesh.drawShape(it, blockOffset.unsafe, RenderConstants.DEFAULT_LINE_WIDTH, if (profile.debugColors) profile.outlineColor.rgba() else OUTLINE_COLOR) }
 
 
         if (BlockStateFlags.COLLISIONS in state.flags && state.block is CollidableBlock && profile.collisions) { // TODO: block entity
@@ -164,6 +166,7 @@ class BlockOutlineRenderer(
     }
 
     companion object : RendererBuilder<BlockOutlineRenderer> {
+        private val OUTLINE_COLOR = RGBAColor(0, 0, 0, 102)
 
         override fun build(context: RenderContext): BlockOutlineRenderer {
             return BlockOutlineRenderer(context.requireSession(), context)

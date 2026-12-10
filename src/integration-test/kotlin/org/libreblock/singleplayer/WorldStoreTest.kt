@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.storage.StorageProfileManager
@@ -120,12 +121,57 @@ class WorldStoreTest {
         assertTrue(Files.isDirectory(store.directory(fresh)))
     }
 
-    fun `allocates the world directory from the id`() {
+    fun `names the world directory after the world`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Folder"))
 
-        assertEquals(data.resolve("worlds").resolve(world.id.toString()), store.directory(world))
-        assertFalse(store.directory(world).fileName.toString().contains("Folder"))
+        assertEquals(data.resolve("worlds").resolve("Folder"), store.directory(world))
+        assertEquals("Folder", world.directoryName)
+        assertTrue(Files.isDirectory(store.directory(world)))
+    }
+
+    fun `sanitizes invalid characters in world directory names`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "A/B\\C:D*E?F\"G<H>I|J"))
+
+        assertEquals("A_B_C_D_E_F_G_H_I_J", world.directoryName)
+        assertTrue(Files.isDirectory(store.directory(world)))
+    }
+
+    fun `appends suffixes to taken world directory names`() {
+        val store = store()
+        val first = store.create(SingleplayerWorld(name = "Same"))
+        val second = store.create(SingleplayerWorld(name = "Same"))
+        val third = store.create(SingleplayerWorld(name = "Same"))
+
+        assertEquals("Same", first.directoryName)
+        assertEquals("Same (1)", second.directoryName)
+        assertEquals("Same (2)", third.directoryName)
+
+        store.delete(second)
+        assertEquals("Same (1)", store.create(SingleplayerWorld(name = "Same")).directoryName)
+
+        Files.createDirectories(data.resolve("worlds").resolve("Orphan"))
+        assertEquals("Orphan (1)", store.create(SingleplayerWorld(name = "Orphan")).directoryName)
+    }
+
+    fun `keeps legacy uuid folders`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Legacy"))
+        val uuid = world.id.toString()
+        Files.delete(store.directory(world))
+        Files.createDirectories(data.resolve("worlds").resolve(uuid))
+        world.directory = null
+        store.save(world)
+
+        val node = Jackson.MAPPER.readTree(Files.readString(profileFile()))
+        (node["worlds"][0] as ObjectNode).remove("directory")
+        Files.writeString(profileFile(), Jackson.MAPPER.writeValueAsString(node))
+
+        val reloaded = store()
+        val loaded = requireNotNull(reloaded.get(world.id))
+        assertNull(loaded.directory)
+        assertEquals(data.resolve("worlds").resolve(uuid), reloaded.directory(loaded))
     }
 
     fun `world lock follows the world directory`() {

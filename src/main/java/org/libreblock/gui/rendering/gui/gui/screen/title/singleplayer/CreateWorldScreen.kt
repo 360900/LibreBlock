@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.elements.layout.RowLayout
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
@@ -52,8 +53,11 @@ class CreateWorldScreen(
 
     init {
         this += TextElement(guiRenderer, "createWorld.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += label("createWorld.name".i18n())
         this += nameBox
+        this += label("createWorld.seed".i18n())
         this += seedBox
+        this += label(TextComponent(translated("createWorld.seed.hint")).color(ChatColors.GRAY))
         add(gameModeButton, difficultyButton)
         this += worldTypeButton
         this += TextElement(guiRenderer, TextComponent(translated("createWorld.worldType.unsupported")).color(ChatColors.GRAY), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
@@ -99,6 +103,10 @@ class CreateWorldScreen(
     private fun gameModeText(): String = translated("createWorld.gameMode", gameMode)
 
     private fun difficultyText(): String = translated("createWorld.difficulty", difficulty)
+
+    private fun label(text: Any) = RowLayout(guiRenderer).apply {
+        this += TextElement(guiRenderer, text, background = null, properties = TextRenderProperties(HorizontalAlignments.LEFT))
+    }
 
     companion object : GUIBuilder<LayoutedGUIElement<CreateWorldScreen>> {
         private const val PREFERRED_WIDTH = 320.0f

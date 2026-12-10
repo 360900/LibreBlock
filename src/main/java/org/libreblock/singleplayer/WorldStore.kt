@@ -40,6 +40,7 @@ class WorldStore(
         require(get(world.id) == null) { "World ${world.id} already exists" }
 
         world.name = name
+        world.directory = uniqueDirectory(name)
         profile.worlds += world
         persist()
         Files.createDirectories(directory(world))
@@ -80,18 +81,40 @@ class WorldStore(
             pumpkinVersion = "",
             bridgeVersion = null,
             iconPath = null,
+            directory = null,
         )
+        create(fresh)
         delete(world)
-        return create(fresh)
+        return fresh
     }
 
     fun directory(world: SingleplayerWorld): Path = root.resolve("worlds").resolve(world.directoryName)
 
     fun lock(world: SingleplayerWorld): WorldLock = WorldLock.acquire(directory(world))
 
+    private fun uniqueDirectory(name: String): String {
+        val base = sanitizeDirectoryName(name)
+        val taken = profile.worlds.mapNotNullTo(mutableSetOf()) { it.directory }
+        var candidate = base
+        var suffix = 1
+        while (candidate in taken || Files.exists(root.resolve("worlds").resolve(candidate))) {
+            candidate = "$base (${suffix++})"
+        }
+        return candidate
+    }
+
     private fun persist() {
         val storage = profile.storage as? FileStorage ?: error("World store is not loaded")
         storage.invalid = true
         manager.save(profile)
+    }
+
+    private fun sanitizeDirectoryName(name: String): String {
+        val sanitized = name.replace(INVALID_FILENAME_CHARS, "_").trim().trimEnd('.', ' ')
+        return if (sanitized.isEmpty() || sanitized == "." || sanitized == "..") "world" else sanitized
+    }
+
+    private companion object {
+        val INVALID_FILENAME_CHARS = Regex("[<>:\"/\\\\|?*\\x00-\\x1F\\x7F]")
     }
 }
