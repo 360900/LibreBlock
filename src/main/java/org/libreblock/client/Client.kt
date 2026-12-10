@@ -35,6 +35,7 @@ import org.libreblock.modding.event.listener.CallbackEventListener
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
@@ -166,7 +167,7 @@ class Client(
         session::state.observe(this, instant = true) { onSessionState(session, it) }
         session::error.observe(this) { error ->
             if (error == null) return@observe
-            lastReason = ChatComponent.of(error.message ?: error.toString())
+            lastReason = errorReason(error)
             lastTitle = ChatComponent.of("session.play.state.error".i18n())
         }
         kickListener = session.events.listen<KickEvent> { event ->
@@ -200,7 +201,7 @@ class Client(
             sessionState == PlaySessionStates.PLAYING -> DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { attach(session) }
             sessionState.disconnected -> {
                 if (sessionState == PlaySessionStates.ERROR && session.error != null) {
-                    lastReason = ChatComponent.of(session.error!!.message ?: session.error.toString())
+                    lastReason = errorReason(session.error!!)
                     lastTitle = ChatComponent.of("session.play.state.error".i18n())
                 }
                 DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { disconnect(session) }
@@ -213,10 +214,15 @@ class Client(
         try {
             enterPlay(session)
         } catch (error: Throwable) {
-            lastReason = ChatComponent.of(error.message ?: error.toString())
+            lastReason = errorReason(error)
             lastTitle = ChatComponent.of("session.play.state.error".i18n())
             disconnect(session)
         }
+    }
+
+    private fun errorReason(error: Throwable): ChatComponent {
+        if (error is PacketHandleException) return ChatComponent.of("disconnect.packetError".i18n())
+        return ChatComponent.of(error.message ?: error.toString())
     }
 
     @Synchronized

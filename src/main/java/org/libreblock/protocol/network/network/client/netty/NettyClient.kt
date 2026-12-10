@@ -207,7 +207,8 @@ class NettyClient(
             cause = error.cause ?: cause
         }
         var log = true
-        if (cause !is NetworkException || cause is CriticalNetworkException || connection.state == ProtocolStates.LOGIN) {
+        val packetError = cause is PacketHandleException
+        if (packetError || cause !is NetworkException || cause is CriticalNetworkException || connection.state == ProtocolStates.LOGIN) {
             session.error = cause
             log = false
             disconnect()

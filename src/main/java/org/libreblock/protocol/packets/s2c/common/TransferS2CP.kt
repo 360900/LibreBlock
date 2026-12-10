@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.common
 
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -36,6 +37,7 @@ class TransferS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
+        check(session.connection is NetworkConnection) { "The current connection has no multiplayer server entry" }
         session.transferHandler?.invoke(host, port, properties)
     }
 

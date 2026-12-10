@@ -17,12 +17,17 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.session.CodeOfConductScr
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CodeOfConductS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val codeOfConduct = buffer.readString()
+
+    fun write(buffer: PlayOutByteBuffer) {
+        buffer.writeString(codeOfConduct)
+    }
 
     override fun handle(session: PlaySession) {
         Client.active?.openScreen { CodeOfConductScreen.open(it, session, codeOfConduct) }

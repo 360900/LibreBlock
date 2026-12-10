@@ -38,6 +38,7 @@ import org.libreblock.protocol.packets.s2c.common.KickS2CP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.libreblock.protocol.packets.s2c.common.TagsS2CP
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
+import org.libreblock.protocol.packets.s2c.configuration.CodeOfConductS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ShowDialogS2CP
@@ -187,6 +188,18 @@ class ConfigurationPacketTest {
         assertEquals(transfer("0C 01 68 DD C7 01 00", "h", 25566), org.libreblock.protocol.address.HandshakeAddress("h?_o=h%3A25565", 25566, 3))
         assertThrows { AddressBuilder.transfer("h", 70000, emptyMap(), "h", 70000) }
         assertThrows { AddressBuilder.transfer("h:25565", 25565, emptyMap(), "h", 25565) }
+    }
+
+    fun `transfer fails without a multiplayer server entry`() {
+        val local = createSession()
+        local.connection.connect(local)
+        var invoked = false
+        local.transferHandler = { _, _, _ -> invoked = true }
+        assertThrows(IllegalStateException::class.java) {
+            (decodeS2C(hex("0C 01 68 DD C7 01 00"), local) as TransferS2CP).handle(local)
+        }
+        assertEquals(invoked, false)
+        assertEquals(local.connection.active, true)
     }
 
     fun `custom payload bounds`() {
@@ -401,6 +414,14 @@ class ConfigurationPacketTest {
         assertThrows { decodeS2C(hex("10 01 01 61 81 20") + "b".repeat(4097).toByteArray()) }
     }
 
+    fun `code of conduct`() {
+        val packet = decodeS2C(hex("14 03 61 62 63")) as CodeOfConductS2CP
+        assertEquals(packet.codeOfConduct, "abc")
+        assertBody(hex("14 03 61 62 63"), encodeS2C("code_of_conduct") { packet.write(it) })
+        assertBody(hex("09"), encodeC2S("accept_code_of_conduct", AcceptCodeOfConductC2SP()))
+        assertThrows { decodeC2S(hex("09 00")) }
+    }
+
     fun `enabled features collapse duplicates`() {
         val packet = decodeS2C(hex("0D 02 03 61 3A 62 03 61 3A 62")) as FeaturesS2CP
         assertEquals(packet.features.map { it.toString() }, listOf("a:b"))
@@ -478,11 +499,11 @@ class ConfigurationPacketTest {
         decodeS2C(title + repeatBytes(hex("0A 00 01 78"), 511) + zeros(512))
         assertThrows { decodeS2C(title + repeatBytes(hex("0A 00 01 78"), 512) + zeros(513)) }
 
-        decodeS2C(title + hex("0A 00 01 78 09 01 00 02 76 25") + zeros(161317) + byteArrayOf(0))
+        decodeS2C(title + hex("07 00 01 78 00 1F FF E9") + zeros(2097129) + byteArrayOf(0))
     }
 
     fun `text components depth and quota`() {
-        decodeS2C(hex("02 0A 08 00 04 74 65 78 74 00 00 0A 00 01 78 09 01 00 02 76 25") + zeros(161317) + byteArrayOf(0), configSession())
+        decodeS2C(hex("02 0A 08 00 04 74 65 78 74 00 00 07 00 01 78 00 1F FF E9") + zeros(2097129) + byteArrayOf(0), configSession())
         assertThrows {
             decodeS2C(hex("11 01 00 0A 08 00 04 74 65 78 74 00 00") + repeatBytes(hex("0A 00 01 78"), 512) + zeros(513) + byteArrayOf(0), configSession())
         }
