@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -17,14 +17,14 @@ import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.deprecated
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
-import org.libreblock.gui.eros.ErosOptions
+import org.libreblock.client.ClientOptions
 import org.libreblock.terminal.arguments.AppliedArgument
 
-class ErosArgument : OptionGroup(), AppliedArgument {
-    private val _disable by option("--disable_eros").flag(default = ErosOptions.disabled).deprecated("--disable_eros is deprecated, use --no-eros instead")
-    val disable by option("--no-eros").flag(default = ErosOptions.disabled)
+class ClientArgument : OptionGroup(), AppliedArgument {
+    private val _noEros by option("--no-eros").flag(default = ClientOptions.skipTitle).deprecated("--no-eros is deprecated, use --no-title instead")
+    val noTitle by option("--no-title").flag(default = ClientOptions.skipTitle)
 
     override fun apply() {
-        ErosOptions.disabled = _disable || disable
+        ClientOptions.skipTitle = _noEros || noTitle
     }
 }

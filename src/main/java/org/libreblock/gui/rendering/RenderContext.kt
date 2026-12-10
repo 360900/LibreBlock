@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
@@ -90,6 +91,7 @@ class RenderContext(
     var profiler: StackedProfiler? = null
 
     var assetsProgress: AssetsProgress? = null
+    var bootProgress: AbstractLatch? = null
 
     init {
         profile.experimental::fps.observe(this, true) { renderStats = if (it) ExperimentalRenderStats() else RenderStats() }

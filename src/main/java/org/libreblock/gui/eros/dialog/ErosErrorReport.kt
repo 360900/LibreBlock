@@ -21,6 +21,7 @@ import org.libreblock.data.text.TranslatableComponents.GENERAL_IGNORE
 import org.libreblock.gui.eros.ErosOptions
 import org.libreblock.gui.eros.controller.DialogController
 import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
+import org.libreblock.gui.eros.util.JavaFXInitializer
 import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.eros.util.JavaFXUtil.ctext
 import org.libreblock.gui.eros.util.JavaFXUtil.text
@@ -75,7 +76,10 @@ class ErosErrorReport : DialogController() {
             if (ErosOptions.disabled) {
                 return
             }
-
+            if (!JavaFXInitializer.ensureStarted()) {
+                this?.printStackTrace()
+                return
+            }
 
             JavaFXUtil.openModalAsync<ErosErrorReport>(TITLE(this), LAYOUT) {
                 it.exception = this

@@ -1,13 +1,14 @@
 # Headless
 
-LibreBlock has two gui modules, the main gui (so called eros) and the rendering.
-You can turn off both individually from each other.
+LibreBlock renders the game and the in-game title screen itself. JavaFX is only started lazily for crash and error dialogs.
+You can turn off the client title screen, rendering, or both.
 
 ## Start arguments
 
-### Eros
+### Title screen
 
-To disable eros, just add `--no-eros` as start argument
+To skip the title screen and connect directly, add `--no-title` together with `--connect` or `--local`.
+`--no-eros` is a deprecated alias for it.
 
 ### Rendering
 
@@ -16,7 +17,7 @@ To disable rendering, just add `--no-rendering` as start argument.
 ## Disable all gui
 
 To disable all gui components you can also just add `--headless` as argument.
-If present, eros and rendering will be disabled.
+If present, rendering and the JavaFX dialogs will be disabled.
 
 ## Auto connect
 

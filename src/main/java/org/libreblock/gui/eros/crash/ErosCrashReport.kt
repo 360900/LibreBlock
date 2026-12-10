@@ -139,25 +139,7 @@ class ErosCrashReport : JavaFXWindowController() {
                 return
             }
 
-            if (!JavaFXInitializer.initializing && !JavaFXInitializer.initialized) {
-                try {
-                    JavaFXInitializer.start()
-                } catch (exception: Throwable) {
-                    Log.log(LogMessageType.JAVAFX, LogLevels.WARN) { "Can not show crash report screen!" }
-                    exception.printStackTrace()
-                    return
-                }
-            }
-
-            for (i in 0 until 10) {
-                try {
-                    JavaFXInitializer.await()
-                } catch (error: InterruptedException) {
-                    continue
-                }
-                break
-            }
-            if (!JavaFXInitializer.initialized) {
+            if (!JavaFXInitializer.ensureStarted()) {
                 Log.log(LogMessageType.JAVAFX, LogLevels.FATAL) { "JavaFX Toolkit still not initialized, can't wait longer. Exit!" }
                 ShutdownManager.shutdown(reason = AbstractShutdownReason.CRASH)
                 return

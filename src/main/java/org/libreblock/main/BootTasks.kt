@@ -21,14 +21,12 @@ enum class BootTasks {
     DEFAULT_REGISTRIES,
     LAN_SERVERS,
     KEYS,
-    STARTUP_PROGRESS,
     ASSETS_OVERRIDE,
     CLI,
     MODS,
 
     DATA_FIXER,
 
-    JAVAFX,
-    EROS,
+    CLIENT,
     ;
 }

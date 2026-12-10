@@ -45,7 +45,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.TextFormattable
 import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.gui.eros.ErosOptions
+import org.libreblock.gui.eros.util.JavaFXInitializer
 import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -215,7 +215,7 @@ object KUtil {
             }
         }
         ShutdownManager += {
-            if (!ErosOptions.disabled) {
+            if (JavaFXInitializer.initialized) {
                 Platform.exit()
             }
         }

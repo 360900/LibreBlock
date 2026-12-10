@@ -28,7 +28,7 @@ import org.libreblock.terminal.arguments.connect.AutoConnectFactory
 import org.libreblock.terminal.arguments.connect.ConnectArgument
 import org.libreblock.terminal.arguments.connect.LocalArgument
 import org.libreblock.terminal.arguments.connect.SingleplayerArgument
-import org.libreblock.terminal.arguments.ui.ErosArgument
+import org.libreblock.terminal.arguments.ui.ClientArgument
 import org.libreblock.terminal.arguments.ui.RenderingArgument
 import org.libreblock.terminal.arguments.ui.UiArgument
 import org.libreblock.terminal.commands.AboutCommand.printAbout
@@ -41,7 +41,7 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     val storage by StorageArgument()
     val update by UpdateArgument()
 
-    val eros by ErosArgument()
+    val client by ClientArgument()
     val rendering by RenderingArgument()
     val ui by UiArgument()
 
@@ -73,7 +73,7 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         storage.apply()
         update.apply()
 
-        eros.apply()
+        client.apply()
         rendering.apply()
         ui.apply()
 

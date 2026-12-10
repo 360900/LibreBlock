@@ -15,6 +15,7 @@ package org.libreblock.client
 
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
@@ -72,8 +73,9 @@ class Client(
     private val environmentLock = Any()
     private var pendingEnvironment: RenderEnvironment? = null
 
-    fun start(audio: Boolean = true, assets: Boolean = true) {
+    fun start(audio: Boolean = true, assets: Boolean = true, boot: AbstractLatch? = null) {
         state = ClientStates.BOOTING
+        context.bootProgress = boot
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
         state = ClientStates.TITLE
@@ -371,11 +373,11 @@ class Client(
 
         val active: Client? get() = instance
 
-        fun obtain(profiles: SelectedProfiles = SelectedProfiles(), audio: Boolean = true): Client {
+        fun obtain(profiles: SelectedProfiles = SelectedProfiles(), audio: Boolean = true, boot: AbstractLatch? = null): Client {
             instance?.let { return it }
             return synchronized(this) {
                 instance ?: Client(profiles).also {
-                    it.start(audio)
+                    it.start(audio, boot = boot)
                     instance = it
                 }
             }

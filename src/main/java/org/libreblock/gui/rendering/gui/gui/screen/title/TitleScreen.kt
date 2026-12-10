@@ -74,7 +74,17 @@ class TitleScreen(
         progressLabel.parent = this
     }
 
-    private val loading get() = progress?.let { !it.finished } ?: false
+    private val booting get() = (context.bootProgress?.count ?: 0) > 0
+    private val loading get() = (progress?.finished == false) || booting
+
+    private val fraction get(): Float {
+        val progress = progress
+        return when {
+            progress != null && !progress.finished -> progress.fraction
+            booting -> context.bootProgress?.let { if (it.total == 0) 0.0f else (it.total - it.count).toFloat() / it.total } ?: 0.0f
+            else -> 0.0f
+        }
+    }
 
     private var progressMessage: String? = null
 
@@ -97,13 +107,12 @@ class TitleScreen(
             cacheUpToDate = false
         }
 
-        val progress = progress ?: return
-        val message = if (progress.finished) {
-            ChatComponent.EMPTY
-        } else if (progress.total == 0) {
-            IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.loading_assets"))
-        } else {
-            IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.loading_assets_count"), progress.done, progress.total)
+        val progress = progress
+        val message = when {
+            progress != null && !progress.finished && progress.total == 0 -> IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.loading_assets"))
+            progress != null && !progress.finished -> IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.loading_assets_count"), progress.done, progress.total)
+            booting -> IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.loading"))
+            else -> ChatComponent.EMPTY
         }
         if (message.message == progressMessage) return
         progressMessage = message.message
@@ -142,8 +151,7 @@ class TitleScreen(
         progressLabel.render(offset + Vec2f((size.x - progressLabel.size.x) / 2.0f, size.y * 0.36f), consumer, options)
         val left = (size.x - TitleButtonElement.WIDTH) / 2.0f
         val top = size.y * 0.36f + progressLabel.size.y + 4.0f
-        val progress = progress ?: return
-        progressBar.size = Vec2f(TitleButtonElement.WIDTH * progress.fraction, 2.0f)
+        progressBar.size = Vec2f(TitleButtonElement.WIDTH * fraction, 2.0f)
         progressBarBackground.render(offset + Vec2f(left, top), consumer, options)
         progressBar.render(offset + Vec2f(left, top), consumer, options)
     }

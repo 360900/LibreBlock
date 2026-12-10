@@ -15,7 +15,6 @@ package org.libreblock.gui.eros.util
 
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
-import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.assets.IntegratedAssets
@@ -28,6 +27,7 @@ import org.libreblock.util.system.SystemUtil
 import javafx.application.Application
 import javafx.application.Platform
 import javafx.stage.Stage
+import kotlin.time.Duration.Companion.seconds
 
 
 class JavaFXInitializer internal constructor() : Application() {
@@ -54,12 +54,12 @@ class JavaFXInitializer internal constructor() : Application() {
             get() = LATCH.count == 0
 
         val initializing: Boolean
-            get() = LATCH.count >= 1
+            get() = LATCH.count == 1
 
         @JvmStatic
         @Synchronized
         fun start() {
-            check(initializing) { "Already initialized!" }
+            check(!initializing && !initialized) { "Already initialized!" }
             Thread.setDefaultUncaughtExceptionHandler { _, exception ->
                 if (ShutdownManager.shuttingDown) {
                     return@setDefaultUncaughtExceptionHandler
@@ -71,11 +71,19 @@ class JavaFXInitializer internal constructor() : Application() {
             Log.log(LogMessageType.JAVAFX, LogLevels.VERBOSE) { "Initializing JavaFX Toolkit..." }
             Thread({ launch(JavaFXInitializer::class.java) }, "JavaFX Toolkit Initializing Thread").start()
             LATCH.dec()
-            catchAll { await() }
         }
 
-        fun await() {
-            LATCH.await()
+        @JvmStatic
+        fun ensureStarted(): Boolean {
+            if (!initialized) {
+                try {
+                    if (!initializing) start()
+                    LATCH.await(10.seconds)
+                } catch (error: Throwable) {
+                    error.printStackTrace()
+                }
+            }
+            return initialized
         }
     }
 }

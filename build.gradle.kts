@@ -782,6 +782,6 @@ tasks.register<Exec>("nsight") {
         "--output-dir", ".",
         "--exe", "$home/bin/java",
         "--args",
-        "-classpath " + sourceSets.main.get().runtimeClasspath.asPath + " " + application.mainClass.get() + " --no-cursor-catch --connect --address 127.0.0.1 --no-eros",
+        "-classpath " + sourceSets.main.get().runtimeClasspath.asPath + " " + application.mainClass.get() + " --no-cursor-catch --connect --address 127.0.0.1 --no-title",
     )
 }
