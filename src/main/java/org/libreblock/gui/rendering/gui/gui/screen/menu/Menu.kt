@@ -184,6 +184,15 @@ abstract class Menu(
         super.tick()
     }
 
+    protected val focusedElement get() = focused
+
+    fun focus(element: Element?) {
+        activeElement?.onMouseLeave()
+        activeElement = element
+        focused = element
+        element?.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+    }
+
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type != KeyChangeTypes.RELEASE && key == KeyCodes.KEY_TAB) {
             var element: Element?

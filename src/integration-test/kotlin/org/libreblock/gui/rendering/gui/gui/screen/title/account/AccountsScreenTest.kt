@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
@@ -58,6 +59,31 @@ class AccountsScreenTest {
 
             assertEquals(gui.elementOrder.size, titleCount + 1)
             assertTrue((gui.elementOrder.first() as LayoutedGUIElement<*>).layout is AccountsScreen)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `offline account username has focus and enter submits`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val profiles = createProfiles()
+        val client = Client(profiles)
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+
+            runOnRenderThread(client.context) { gui.push(OfflineAccountScreen) }
+            awaitFrames(client.context, 2)
+
+            runOnRenderThread(client.context) {
+                "Test".forEach { gui.onCharPress(it.code) }
+                gui.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+            }
+            awaitFrames(client.context, 2)
+
+            assertTrue(profiles.account.entries.containsKey("Test"))
+            assertTrue(profiles.account.selected is OfflineAccount)
         } finally {
             client.stop()
         }

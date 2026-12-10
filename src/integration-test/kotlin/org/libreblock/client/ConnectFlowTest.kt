@@ -26,12 +26,18 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -131,8 +137,8 @@ class ConnectFlowTest {
             awaitFrames(context, 2)
             val errored = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(errored)
-            assertEquals(errored!!.reasonText.message, "boom")
-            assertEquals(errored.titleText.message, "Session errored!")
+            assertEquals(errored!!.reasonText.message, "An unexpected error occurred")
+            assertEquals(errored.titleText.message, "Failed to connect to the server")
 
             client.backToTitle()
             awaitFrames(context, 2)
@@ -187,6 +193,64 @@ class ConnectFlowTest {
         }
     }
 
+    fun `game menu on a native multiplayer session offers disconnect`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            val session = createPlaySession()
+            session::connection.forceSet(NetworkConnection(ServerAddress("localhost", 25565), native = true))
+            client.connect({ session }, starter = {})
+            session.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            awaitFrames(context, 2)
+
+            guiRenderer.gui.push(PauseMenu)
+            awaitFrames(context, 2)
+            val labels = menuButtons(screen<PauseMenu>(guiRenderer)!!)
+
+            assertTrue(labels.contains("Disconnect"))
+            assertTrue(!labels.contains("Open to LAN"))
+            assertTrue(!labels.contains("Save and Quit to Title"))
+            assertTrue(!labels.contains("Debug options"))
+            assertTrue(!labels.contains("Exit"))
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `leaving through the game menu returns to the multiplayer screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+
+            val session = createPlaySession()
+            client.connect({ session }, starter = {})
+            session.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            awaitFrames(context, 2)
+
+            client.disconnectToMultiplayer()
+            awaitState(client, ClientStates.TITLE)
+            awaitFrames(context, 2)
+
+            assertNull(context.session)
+            assertNotNull(screen<MultiplayerScreen>(guiRenderer))
+            assertNull(screen<DisconnectedScreen>(guiRenderer))
+        } finally {
+            client.stop()
+        }
+    }
+
     fun `a server that fails to build shows the reason`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
@@ -207,7 +271,8 @@ class ConnectFlowTest {
             awaitFrames(context, 2)
             val disconnected = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(disconnected)
-            assertEquals(disconnected!!.reasonText.message, "boom")
+            assertEquals(disconnected!!.reasonText.message, "An unexpected error occurred")
+            assertEquals(disconnected.titleText.message, "Failed to connect to the server")
         } finally {
             client.stop()
         }
@@ -215,6 +280,11 @@ class ConnectFlowTest {
 
     private inline fun <reified T> screen(guiRenderer: GUIRenderer): T? {
         return (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
+    }
+
+    private fun menuButtons(menu: Menu): List<String> {
+        val rows = Menu::class.java.getDeclaredField("rows").apply { isAccessible = true }.get(menu) as List<*>
+        return rows.flatMap { it as List<*> }.filterIsInstance<AbstractButtonElement>().map { it.textElement.chatComponent.message }
     }
 
     private fun createPlaySession(): PlaySession {

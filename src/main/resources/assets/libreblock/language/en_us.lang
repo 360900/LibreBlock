@@ -51,6 +51,15 @@ libreblock:session.play.state.dead=Session is dead!
 libreblock:disconnect.title=Disconnected
 libreblock:disconnect.generic=You were disconnected
 libreblock:disconnect.back=Back to Title Screen
+libreblock:disconnect.failed=Failed to connect to the server
+libreblock:disconnect.connection_refused=Connection refused
+libreblock:disconnect.unknown_host=Unknown host
+libreblock:disconnect.no_route=No route to host
+libreblock:disconnect.timed_out=Timed out
+libreblock:disconnect.connection_lost=Connection Lost
+libreblock:disconnect.unexpected=An unexpected error occurred
+libreblock:disconnect.server_closed=Connection closed
+libreblock:disconnect.packetError=A network packet error occurred
 
 libreblock:session.status.state.waiting=Waiting...
 libreblock:session.status.state.resolving=Resolving hostname...
@@ -292,7 +301,10 @@ libreblock:multiplayer.title=Play Multiplayer
 libreblock:multiplayer.tab.online=Online
 libreblock:multiplayer.tab.lan=LAN
 libreblock:multiplayer.status.unknown=???
+libreblock:multiplayer.status.cannot_connect=Can't connect to server
+libreblock:multiplayer.direct.title=Direct Connection
 libreblock:selectServer.select=Join Server
+libreblock:selectServer.direct=Direct Connection
 libreblock:selectServer.add=Add Server
 libreblock:selectServer.edit=Edit
 libreblock:selectServer.delete=Delete
@@ -307,6 +319,7 @@ libreblock:addServer.add=Done
 libreblock:server_edit.version=Version: %1$s
 libreblock:server_profiles.default=Default
 libreblock:gui.cancel=Cancel
+libreblock:gui.back=Back
 libreblock:gui.done=Done
 libreblock:gui.up=Up
 libreblock:gui.down=Down
@@ -317,9 +330,13 @@ libreblock:pack.openFolder=Browse Pack Folder
 
 ### Pause
 
-libreblock:menu.pause.back_to_game=Back to game
+libreblock:menu.game=Game Menu
+libreblock:menu.pause.back_to_game=Back to Game
+libreblock:menu.pause.advancements=Advancements
+libreblock:menu.pause.statistics=Statistics
 libreblock:menu.pause.options=Options
 libreblock:menu.pause.options.debug=Debug options
+libreblock:menu.pause.open_lan=Open to LAN
 libreblock:menu.pause.disconnect=Disconnect
 libreblock:menu.pause.disconnect.confirm=§cClick again to disconnect
 libreblock:menu.pause.save_quit=Save and Quit to Title
@@ -327,6 +344,7 @@ libreblock:menu.pause.save_quit.confirm=§cClick again to save and quit
 libreblock:menu.pause.show_eros=Show eros again
 libreblock:menu.pause.exit=Exit
 libreblock:menu.pause.exit.confirm=§cClick again to exit
+libreblock:menu.pause.placeholder=This screen is not available yet.
 
 ### Options Menu
 

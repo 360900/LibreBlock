@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -26,40 +25,40 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
-import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.singleplayer.SingleplayerSessions
-import org.libreblock.terminal.RunConfiguration
 
 class PauseMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
 
     init {
-        this += TextElement(guiRenderer, RunConfiguration.APPLICATION_NAME, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 3.0f))
+        this += TextElement(guiRenderer, "menu.game".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
         this += SpacerElement(guiRenderer, Vec2f(0, 20))
 
         this += ButtonElement(guiRenderer, "menu.pause.back_to_game".i18n()) { guiRenderer.gui.popOrPause() }
+        this += ButtonElement(guiRenderer, "menu.pause.advancements".i18n()) { PlaceholderScreen.open(guiRenderer, "menu.pause.advancements".i18n()) }
+        this += ButtonElement(guiRenderer, "menu.pause.statistics".i18n()) { PlaceholderScreen.open(guiRenderer, "menu.pause.statistics".i18n()) }
         this += ButtonElement(guiRenderer, "menu.pause.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }
-        this += ButtonElement(guiRenderer, "menu.pause.options.debug".i18n()) { guiRenderer.gui.push(DebugMenu) }
         val session = guiRenderer.context.requireSession()
-        if ((session.connection as? NetworkConnection)?.native == true) {
+        val manager = SingleplayerSessions.manager(session)
+        if (manager != null) {
+            this += ButtonElement(guiRenderer, "menu.pause.open_lan".i18n()) { PlaceholderScreen.open(guiRenderer, "menu.pause.open_lan".i18n()) }
             this += NeutralizedButtonElement(guiRenderer, "menu.pause.save_quit".i18n(), "menu.pause.save_quit.confirm".i18n()) {
-                val manager = SingleplayerSessions.manager(session)
                 val client = guiRenderer.context.rendering.client
                 guiRenderer.context.queue += {
                     client?.leavePlay()
-                    manager?.let {
-                        Thread({ it.stop() }, "singleplayer-save-quit").apply {
-                            isDaemon = true
-                            start()
-                        }
+                    Thread({ manager.stop() }, "singleplayer-save-quit").apply {
+                        isDaemon = true
+                        start()
                     }
                 }
             }
         } else {
-            this += NeutralizedButtonElement(guiRenderer, "menu.pause.disconnect".i18n(), "menu.pause.disconnect.confirm".i18n()) { session.terminate() }
+            this += ButtonElement(guiRenderer, "menu.pause.disconnect".i18n()) {
+                val client = guiRenderer.context.rendering.client
+                if (client != null) client.disconnectToMultiplayer() else session.terminate()
+            }
         }
-        this += NeutralizedButtonElement(guiRenderer, "menu.pause.exit".i18n(), "menu.pause.exit.confirm".i18n()) { session.terminate(); ShutdownManager.shutdown() }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<PauseMenu>> {

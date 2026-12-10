@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.account
 
 import org.libreblock.client.account.AccountService
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
@@ -27,6 +28,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.protocol.ProtocolDefinition
 
 class OfflineAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
@@ -47,6 +49,15 @@ class OfflineAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
         super.onOpen()
         username.value = ""
         updateAdd()
+        focus(username)
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (key == KeyCodes.KEY_ENTER && type != KeyChangeTypes.RELEASE && focusedElement === username) {
+            add()
+            return true
+        }
+        return super.onKey(key, type)
     }
 
     private fun updateAdd() {

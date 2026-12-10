@@ -25,6 +25,7 @@ import org.libreblock.client.server.ServerCard
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -38,12 +39,13 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.status.ServerStatus
 import org.libreblock.protocol.status.StatusPong
-import org.libreblock.util.KUtil.text
 
 class ServerEntryElement(
     guiRenderer: GUIRenderer,
@@ -53,7 +55,7 @@ class ServerEntryElement(
 ) : Element(guiRenderer) {
     private val background = ColorElement(guiRenderer, Vec2f.EMPTY, NORMAL_COLOR)
     private val iconBackground = ColorElement(guiRenderer, ICON_SIZE, ICON_COLOR)
-    private val favicon = DynamicImageElement(guiRenderer, null, size = ICON_SIZE, parent = this)
+    private val favicon = DynamicImageElement(guiRenderer, defaultFavicon(guiRenderer), size = ICON_SIZE, parent = this)
     private val name = TextElement(guiRenderer, card.server.name, background = null, parent = this)
     private val motd = TextElement(guiRenderer, ChatComponent.EMPTY, background = null, parent = this)
     private val players = TextElement(guiRenderer, ChatComponent.EMPTY, background = null, parent = this)
@@ -127,7 +129,7 @@ class ServerEntryElement(
         val error = ping.error
         when {
             error != null -> {
-                motd.text = error.text
+                motd.text = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayer.status.cannot_connect"))
                 players.text = ChatComponent.EMPTY
                 version.text = ChatComponent.EMPTY
                 latency.text = ChatComponent.EMPTY
@@ -237,6 +239,19 @@ class ServerEntryElement(
     }
 
     companion object {
+        private fun defaultFavicon(guiRenderer: GUIRenderer): DynamicTexture? {
+            val assets = try {
+                guiRenderer.context.environment.assets
+            } catch (_: Throwable) {
+                return null
+            }
+            for (name in listOf(libreblock("misc/unknown_server"), minecraft("misc/unknown_server"))) {
+                val data = assets.getOrNull(name.texture())?.use { it.readBytes() } ?: continue
+                return guiRenderer.context.textures.dynamic.pushRaw("server-icon:default:$name", async = false) { data }
+            }
+            return null
+        }
+
         const val ROW_HEIGHT = 36.0f
 
         private val ICON_SIZE = Vec2f(32.0f, 32.0f)

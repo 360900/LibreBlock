@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.listener.CallbackEventListener
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -167,8 +168,7 @@ class Client(
         session::state.observe(this, instant = true) { onSessionState(session, it) }
         session::error.observe(this) { error ->
             if (error == null) return@observe
-            lastReason = errorReason(error)
-            lastTitle = ChatComponent.of("session.play.state.error".i18n())
+            setError(error)
         }
         kickListener = session.events.listen<KickEvent> { event ->
             lastReason = event.reason
@@ -201,8 +201,7 @@ class Client(
             sessionState == PlaySessionStates.PLAYING -> DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { attach(session) }
             sessionState.disconnected -> {
                 if (sessionState == PlaySessionStates.ERROR && session.error != null) {
-                    lastReason = errorReason(session.error!!)
-                    lastTitle = ChatComponent.of("session.play.state.error".i18n())
+                    setError(session.error!!)
                 }
                 DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { disconnect(session) }
             }
@@ -214,15 +213,9 @@ class Client(
         try {
             enterPlay(session)
         } catch (error: Throwable) {
-            lastReason = errorReason(error)
-            lastTitle = ChatComponent.of("session.play.state.error".i18n())
+            setError(error)
             disconnect(session)
         }
-    }
-
-    private fun errorReason(error: Throwable): ChatComponent {
-        if (error is PacketHandleException) return ChatComponent.of("disconnect.packetError".i18n())
-        return ChatComponent.of(error.message ?: error.toString())
     }
 
     @Synchronized
@@ -279,10 +272,21 @@ class Client(
     private fun fail(error: Throwable, retry: (() -> Unit)?) {
         retryAction = retry
         state = ClientStates.DISCONNECTED
-        val reason = ChatComponent.of(error.message ?: error.toString())
+        val message = DisconnectMessages.of(error)
         context.queue += {
-            gui()?.let { DisconnectedScreen.open(it, ChatComponent.of("disconnect.title".i18n()), reason, retry, ::backToTitle) }
+            gui()?.let { DisconnectedScreen.open(it, message.title, message.reason, retry, ::backToTitle) }
         }
+    }
+
+    private fun setError(error: Throwable) {
+        if (error is PacketHandleException) {
+            lastTitle = ChatComponent.of("disconnect.failed".i18n())
+            lastReason = ChatComponent.of("disconnect.packetError".i18n())
+            return
+        }
+        val message = DisconnectMessages.of(error)
+        lastTitle = message.title
+        lastReason = message.reason
     }
 
     private fun cancel(session: PlaySession) {
@@ -311,6 +315,19 @@ class Client(
         release(active)
         active?.terminate()
         backToTitle()
+    }
+
+    fun disconnectToMultiplayer() {
+        val active = session
+        retryAction = null
+        lastTitle = null
+        lastReason = null
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+            release(active)
+            active?.terminate()
+            state = ClientStates.TITLE
+            rendering.runOnRenderThread { gui()?.gui?.open(MultiplayerScreen) }
+        }
     }
 
     private fun openTitle() {

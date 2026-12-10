@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
+import org.libreblock.client.server.ConnectError
 import org.libreblock.client.server.ServerCard
 import org.libreblock.client.server.ServerConnector
 import org.libreblock.client.server.ServerFilter
@@ -35,6 +36,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 
 class MultiplayerScreen(
     guiRenderer: GUIRenderer,
@@ -71,20 +73,20 @@ class MultiplayerScreen(
     }
 
     private val joinButton = ButtonElement(guiRenderer, "selectServer.select".i18n()) { selected?.let(::joinEntry) }
+    private val directButton = ButtonElement(guiRenderer, "selectServer.direct".i18n()) { direct() }
     private val addButton = ButtonElement(guiRenderer, "selectServer.add".i18n()) { ServerEditScreen.open(guiRenderer, onSaved = ::rebuild) }
     private val editButton = ButtonElement(guiRenderer, "selectServer.edit".i18n()) { editSelected() }
     private val deleteButton = ButtonElement(guiRenderer, "selectServer.delete".i18n()) { deleteSelected() }
     private val refreshButton = ButtonElement(guiRenderer, "selectServer.refresh".i18n()) { refresh() }
-    private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
+    private val cancelButton = ButtonElement(guiRenderer, "gui.back".i18n()) { guiRenderer.gui.pop() }
 
     init {
         this += title
         add(onlineTab, lanTab)
         this += list
         add(hideOffline, hideFull, hideEmpty)
-        add(joinButton, addButton)
-        add(editButton, deleteButton)
-        add(refreshButton, cancelButton)
+        add(joinButton, directButton, addButton)
+        add(editButton, deleteButton, refreshButton, cancelButton)
         onlineTab.selected = true
         updateButtons()
     }
@@ -124,8 +126,19 @@ class MultiplayerScreen(
     }
 
     private fun joinEntry(entry: ServerEntryElement) {
-        if (entry.card.canConnect(account.selected) != null) return
-        join(entry.card)
+        when (entry.card.canConnect(account.selected)) {
+            ConnectError.NO_ACCOUNT -> AccountsScreen.open(guiRenderer)
+            null -> join(entry.card)
+            else -> Unit
+        }
+    }
+
+    private fun direct() {
+        if (account.selected == null) {
+            AccountsScreen.open(guiRenderer)
+            return
+        }
+        DirectConnectScreen.open(guiRenderer)
     }
 
     private fun editSelected() {
@@ -162,7 +175,7 @@ class MultiplayerScreen(
     private fun updateButtons() {
         val server = selected?.card?.server
         val error = selected?.card?.canConnect(account.selected)
-        joinButton.disabled = selected == null || error != null
+        joinButton.disabled = selected == null || error == ConnectError.ALREADY_CONNECTED
         addButton.disabled = model.readOnly
         editButton.disabled = model.readOnly || server !is ErosServer
         deleteButton.disabled = model.readOnly || server == null
