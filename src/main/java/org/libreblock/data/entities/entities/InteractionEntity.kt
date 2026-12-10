@@ -29,10 +29,13 @@ class InteractionEntity(session: PlaySession, entityType: EntityType, data: Enti
     override var defaultAABB: AABB? = null
 
     @get:SynchronizedEntityData
-    val width: Float by data(WIDTH, 1.0f) // TODO: default
+    val width: Float by data(WIDTH, 1.0f)
 
     @get:SynchronizedEntityData
-    val height: Float by data(HEIGHT, 1.0f) // TODO: default
+    val height: Float by data(HEIGHT, 1.0f)
+
+    @get:SynchronizedEntityData
+    val isResponsive: Boolean by data(RESPONSE, false)
 
     private fun updateFlags(force: Boolean) {
         val dimensions = Vec2f(width, height)

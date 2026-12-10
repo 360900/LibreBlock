@@ -22,6 +22,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class SpawnerMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecart(session, entityType, data, position, rotation) {
 
+    override val defaultBlock
+        get() = session.registries.block[minecraft("spawner")]?.states?.default
+
     companion object : EntityFactory<SpawnerMinecart> {
         override val identifier = minecraft("spawner_minecart")
 

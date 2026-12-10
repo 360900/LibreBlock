@@ -58,7 +58,7 @@ data class EntityType(
 ) : RegistryItem(), Translatable {
 
     fun build(session: PlaySession, position: Vec3d, rotation: EntityRotation, entityData: EntityData?, uuid: UUID?): Entity? {
-        return DefaultEntityFactories.buildEntity(factory, session, position, rotation, entityData, uuid)
+        return factory.build(session, this, entityData ?: EntityData(session), position, rotation, uuid)
     }
 
     override fun toString() = identifier.toString()

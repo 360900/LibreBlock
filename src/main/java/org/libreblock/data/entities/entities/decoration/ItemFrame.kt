@@ -39,7 +39,7 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
         get() = data.get(ROTATION_DATA, 0)
 
     @get:SynchronizedEntityData
-    var facing: Directions = Directions.NORTH
+    var facing: Directions by data(FACING_DATA, Directions.SOUTH)
 
 
     override fun setObjectData(data: Int) {
@@ -52,6 +52,7 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
 
     companion object : EntityFactory<ItemFrame> {
         override val identifier = minecraft("item_frame")
+        private val FACING_DATA = EntityDataField("ITEM_FRAME_FACING")
         private val ITEM_DATA = EntityDataField("ITEM_FRAME_ITEM")
         private val ROTATION_DATA = EntityDataField("ITEM_FRAME_ROTATION")
 

@@ -27,7 +27,9 @@ class Villager(session: PlaySession, entityType: EntityType, data: EntityData, p
 
     @get:SynchronizedEntityData
     val villagerData: VillagerData?
-        get() = data.get(VILLAGER_DATA_DATA, null) // ToDo: default villager data
+        get() = data.get(VILLAGER_DATA_DATA, null) ?: defaultVillagerData
+
+    private val defaultVillagerData by lazy { VillagerData.default(session) }
 
     companion object : EntityFactory<Villager> {
         override val identifier = minecraft("villager")

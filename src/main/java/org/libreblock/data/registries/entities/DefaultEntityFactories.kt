@@ -210,4 +210,36 @@ object DefaultEntityFactories : DefaultFactory<EntityFactory<*>>(
         "ThrownItemEntity".toResourceLocation() to ThrowableItemProjectile::class,
         "MerchantEntity".toResourceLocation() to AbstractVillager::class,
     )
+
+    /** Types without a dedicated class, spawned with the closest existing one. */
+    private val FALLBACKS: Map<String, EntityFactory<*>> = mapOf(
+        "acacia_boat" to Boat, "birch_boat" to Boat, "cherry_boat" to Boat, "dark_oak_boat" to Boat,
+        "jungle_boat" to Boat, "mangrove_boat" to Boat, "oak_boat" to Boat, "pale_oak_boat" to Boat,
+        "poplar_boat" to Boat, "spruce_boat" to Boat, "bamboo_raft" to Boat,
+        "acacia_chest_boat" to ChestBoat, "birch_chest_boat" to ChestBoat, "cherry_chest_boat" to ChestBoat,
+        "dark_oak_chest_boat" to ChestBoat, "jungle_chest_boat" to ChestBoat, "mangrove_chest_boat" to ChestBoat,
+        "oak_chest_boat" to ChestBoat, "pale_oak_chest_boat" to ChestBoat, "poplar_chest_boat" to ChestBoat,
+        "spruce_chest_boat" to ChestBoat, "bamboo_chest_raft" to ChestBoat,
+        "armadillo" to Sheep,
+        "bogged" to Skeleton,
+        "breeze_wind_charge" to WindCharge,
+        "camel_husk" to Camel,
+        "copper_golem" to IronGolem,
+        "creaking" to Giant,
+        "cushion" to Marker,
+        "frostbite" to Zombie,
+        "happy_ghast" to Ghast,
+        "ice_ball" to ThrownSnowball,
+        "lingering_potion" to ThrownPotion, "splash_potion" to ThrownPotion,
+        "mannequin" to ArmorStand,
+        "nautilus" to Squid,
+        "ominous_item_spawner" to ItemEntity,
+        "parched" to Skeleton,
+        "sulfur_cube" to MagmaCube,
+        "zombie_nautilus" to Zombie,
+    )
+
+    init {
+        for ((name, factory) in FALLBACKS) add(minecraft(name), factory)
+    }
 }

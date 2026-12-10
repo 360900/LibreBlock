@@ -34,6 +34,8 @@ object ParticleDataFactories {
         "entity_effect" to COLOR, "tinted_leaves" to COLOR, "flash" to COLOR,
         "effect" to EFFECT, "instant_effect" to EFFECT,
         "dragon_breath" to codec("power" to Codecs.FLOAT),
+        "current_down" to codec("radius" to Codecs.FLOAT),
+        "bubble_column_up" to codec("pop_chance" to Codecs.FLOAT),
         "geyser" to GEYSER, "geyser_plume" to GEYSER, "geyser_base" to GEYSER_BURST, "geyser_poof" to GEYSER_BURST,
         "sculk_charge" to SculkChargeParticleData,
         "item" to ItemParticleData,

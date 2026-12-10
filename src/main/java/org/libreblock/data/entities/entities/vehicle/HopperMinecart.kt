@@ -22,6 +22,12 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class HopperMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecartContainer(session, entityType, data, position, rotation) {
 
+    override val defaultBlock
+        get() = session.registries.block[minecraft("hopper")]?.states?.default
+
+    override val blockYOffset: Int
+        get() = data.get(BLOCK_Y_OFFSET_DATA, 1)
+
     companion object : EntityFactory<HopperMinecart> {
         override val identifier = minecraft("hopper_minecart")
 

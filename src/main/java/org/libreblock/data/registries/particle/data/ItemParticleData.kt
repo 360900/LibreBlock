@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -15,21 +15,23 @@ package org.libreblock.data.registries.particle.data
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.readItemStackTemplate
 
-class ItemParticleData(val stack: ItemStack?, type: ParticleType) : ParticleData(type) {
+class ItemParticleData(val template: ItemStackTemplate, val stack: ItemStack?, type: ParticleType) : ParticleData(type) {
 
     override fun toString(): String {
-        return "$type: $stack"
+        return "$type: $template"
     }
 
     companion object : ParticleDataFactory<ItemParticleData> {
 
         override fun read(buffer: PlayInByteBuffer, type: ParticleType): ItemParticleData {
-            val itemId = buffer.readVarInt()
-            val item = buffer.session.registries.item[itemId]
-
-            return ItemParticleData(ItemStackUtil.of(item), type)
+            val template = buffer.readItemStackTemplate()
+            val item = buffer.session.registries.item[template.item]
+            val stack = if (template.count > 0) ItemStackUtil.of(item, template.count, buffer.session, template.components) else null
+            return ItemParticleData(template, stack, type)
         }
     }
 }

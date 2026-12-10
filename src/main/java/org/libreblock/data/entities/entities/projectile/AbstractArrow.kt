@@ -41,6 +41,10 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
         get() = data.get(PIERCE_LEVEL_DATA, 0)
 
     @get:SynchronizedEntityData
+    val isInGround: Boolean
+        get() = data.getBoolean(IN_GROUND_DATA, false)
+
+    @get:SynchronizedEntityData
     val ownerUUID: UUID?
         get() = data.get(OWNER_DATA, null)
 
@@ -52,6 +56,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
     companion object {
         private val FLAGS_DATA = EntityDataField("ABSTRACT_ARROW_FLAGS")
         private val PIERCE_LEVEL_DATA = EntityDataField("ABSTRACT_ARROW_PIERCE_LEVEL")
+        private val IN_GROUND_DATA = EntityDataField("ABSTRACT_ARROW_IN_GROUND")
         private val OWNER_DATA = EntityDataField("ABSTRACT_ARROW_OWNER_UUID")
     }
 }

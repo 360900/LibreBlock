@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,17 +14,20 @@
 package org.libreblock.data.entities.data.types.registry
 
 import org.libreblock.data.registries.Motif
-import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
-import org.libreblock.util.KUtil.toResourceLocation
 
 object MotifEntityDataType : RegistryEntityDataType<Motif> {
 
-    /** `ID or Painting Variant`: inline variants are named after their asset. */
-    override fun read(buffer: PlayInByteBuffer): Motif? {
+    /** `ID or Painting Variant`: an inline variant's width and height are varints. */
+    override fun read(buffer: PlayInByteBuffer): Motif {
         val id = buffer.readVarInt()
-        if (id != 0) return buffer.session.registries.motif.getOrNull(id - 1)
-        val inline = ItemComponentCodecs.PAINTING_VARIANT.read(buffer)
-        return Motif((inline["asset_id"] as String).toResourceLocation(), inline["width"] as Int, inline["height"] as Int)
+        if (id != 0) return buffer.session.registries.motif.getOrNull(id - 1) ?: throw IllegalArgumentException("Unknown painting variant $id")
+        val width = buffer.readVarInt()
+        val height = buffer.readVarInt()
+        val asset = buffer.readMetadataIdentifier()
+        Codecs.optional(Codecs.TEXT).read(buffer)
+        Codecs.optional(Codecs.TEXT).read(buffer)
+        return Motif(asset, width, height)
     }
 }

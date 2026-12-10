@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.animal
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -22,7 +23,6 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.CatVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -36,9 +36,9 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
                 return variant
             }
             if (variant is Int) {
-                return session.registries.catVariants[variant]
+                return session.registries.catVariants.getOrNull(variant)
             }
-            return null
+            return session.registries.catVariants[minecraft("black")] ?: session.registries.catVariants.getOrNull(0)
         }
 
     @get:SynchronizedEntityData
@@ -51,7 +51,7 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
 
     @get:SynchronizedEntityData
     val collarColor: RGBColor
-        get() = ChatColors.VALUES.getOrNull(data.get(COLLAR_COLOR_DATA, 0x0C))?.rgb() ?: ChatColors.RED.rgb()
+        get() = DyeColors.VALUES.getOrNull(data.get(COLLAR_COLOR_DATA, 14))?.rgb ?: DyeColors.WHITE.rgb
 
     companion object : EntityFactory<Cat> {
         override val identifier = minecraft("cat")

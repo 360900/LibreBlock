@@ -20,28 +20,72 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.registries.entities.DefaultEntityFactories
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.util.KUtil.toResourceLocation
 
 /** Entity data indices from our table: a class's fields follow those of all its ancestors. */
 object EntityDataLayout {
     private val FILE = libreblock("entities/data.json")
 
+    /** Entity data serializer names used by the table, by the 26.4 serializer ids. */
+    private val SERIALIZERS = mapOf(
+        "Byte" to 0, "VarInt" to 1, "VarLong" to 2, "Float" to 3, "String" to 4,
+        "Text Component" to 5, "Optional Text Component" to 6, "Slot" to 7, "Boolean" to 8,
+        "Rotations" to 9, "Position" to 10, "Optional Position" to 11, "Direction" to 12,
+        "Optional Living Entity Reference" to 13, "Block State" to 14, "Optional Block State" to 15,
+        "Particle" to 16, "Particles" to 17, "Villager Data" to 18, "Optional VarInt" to 19,
+        "Pose" to 20, "Cat Variant" to 21, "Cat Sound Variant" to 22, "Cow Variant" to 23,
+        "Cow Sound Variant" to 24, "Wolf Variant" to 25, "Wolf Sound Variant" to 26,
+        "Frog Variant" to 27, "Pig Variant" to 28, "Pig Sound Variant" to 29,
+        "Chicken Variant" to 30, "Chicken Sound Variant" to 31, "Zombie Nautilus Variant" to 32,
+        "Painting Variant" to 34, "Sniffer State" to 35, "Armadillo State" to 36,
+        "Copper Golem State" to 37, "Weathering Copper State" to 38, "Vector3" to 39,
+        "Quaternion" to 40, "Resolvable Profile" to 41, "Humanoid Arm" to 42, "Dye Color" to 43,
+    )
+
+    private val entitySerializers: MutableMap<ResourceLocation, List<Int>> = mutableMapOf()
+
     fun load(registries: Registries) {
-        val classes: Map<String, Map<String, Any>> = IntegratedAssets.DEFAULT[FILE].readJson<Map<String, Any>>()["classes"].unsafeCast()
+        val data = IntegratedAssets.DEFAULT[FILE].readJson<Map<String, Any>>()
+        val classes: Map<String, Map<String, Any>> = data["classes"].unsafeCast()
         val fields = fields()
+
+        val classSerializers = mutableMapOf<String, List<Int>>()
+        fun serializers(name: String): List<Int> {
+            classSerializers[name]?.let { return it }
+            val entry = classes[name] ?: throw IllegalStateException("Unknown entity data class $name")
+            val parent = entry["parent"] as String?
+            val list = ArrayList<Int>()
+            if (parent != null) list += serializers(parent)
+            for (slot in (entry["data"] as List<*>).unsafeCast<List<List<String?>>>()) {
+                list += SERIALIZERS[slot[0]] ?: throw IllegalStateException("Unknown entity data serializer ${slot[0]}")
+            }
+            classSerializers[name] = list
+            return list
+        }
+
         fun offset(name: String): Int {
             val parent = classes[name]!!["parent"] as String? ?: return 0
             return offset(parent) + (classes[parent]!!["data"] as List<*>).size
         }
-        for ((name, data) in classes) {
+        for ((name, entry) in classes) {
             val start = offset(name)
-            for ((index, slot) in data["data"].unsafeCast<List<List<String?>>>().withIndex()) {
+            for ((index, slot) in (entry["data"] as List<*>).unsafeCast<List<List<String?>>>().withIndex()) {
                 for (reference in slot.drop(1)) {
                     registries.entityDataIndexMap[fields[reference ?: continue] ?: throw IllegalStateException("Unknown entity data field $reference")] = start + index
                 }
             }
         }
+
+        val entities: Map<String, String> = data["entities"].unsafeCast()
+        for ((entity, name) in entities) {
+            entitySerializers[entity.toResourceLocation()] = serializers(name)
+        }
     }
+
+    /** The serializer id of every field of [entity], by absolute index. Null for an entity the table does not know. */
+    fun serializers(entity: ResourceLocation): List<Int>? = entitySerializers[entity]
 
     /** Every [EntityDataField] an entity class declares, as `Class.NAME`. */
     private fun fields(): Map<String, EntityDataField> {

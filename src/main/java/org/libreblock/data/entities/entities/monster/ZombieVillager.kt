@@ -31,7 +31,9 @@ class ZombieVillager(session: PlaySession, entityType: EntityType, data: EntityD
 
     @get:SynchronizedEntityData
     val villagerData: VillagerData?
-        get() = data.get(VILLAGER_DATA_DATA, null) // ToDo: Default villager data
+        get() = data.get(VILLAGER_DATA_DATA, null) ?: defaultVillagerData
+
+    private val defaultVillagerData by lazy { VillagerData.default(session) }
 
 
     companion object : EntityFactory<ZombieVillager> {

@@ -39,7 +39,7 @@ open class Llama(session: PlaySession, entityType: EntityType, data: EntityData,
 
     @get:SynchronizedEntityData
     val variant: LlamaVariant
-        get() = LlamaVariant.VALUES.getOrNull(data.get(VARIANT_DATA, LlamaVariant.CREAMY.ordinal)) ?: LlamaVariant.CREAMY
+        get() = LlamaVariant.VALUES[data.get(VARIANT_DATA, 0).coerceIn(0, 3)]
 
 
     enum class LlamaVariant {

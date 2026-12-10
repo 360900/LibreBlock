@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,13 +13,13 @@
 
 package org.libreblock.data.entities.data.types
 
-import org.libreblock.data.entities.data.types.registry.RegistryEntityDataType
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.entities.data.types.registry.RegistryEntityDataType
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object BlockStateEntityDataType : RegistryEntityDataType<BlockState> {
 
-    override fun read(buffer: PlayInByteBuffer): BlockState? {
-        return read(buffer, buffer.session.registries.blockState)
+    override fun read(buffer: PlayInByteBuffer): BlockState {
+        return read(buffer, buffer.session.registries.blockState) ?: throw IllegalArgumentException("Unknown block state")
     }
 }

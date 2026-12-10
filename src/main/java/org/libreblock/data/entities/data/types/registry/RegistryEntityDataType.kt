@@ -20,7 +20,8 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 interface RegistryEntityDataType<T> : EntityDataType<T> {
 
     fun <R> read(buffer: PlayInByteBuffer, registry: AbstractRegistry<R>): R? {
-        return registry[buffer.readVarInt()]
+        val id = buffer.readVarInt()
+        return registry[id] ?: throw IllegalArgumentException("Unknown registry id $id")
     }
 
 

@@ -42,7 +42,7 @@ class Bee(session: PlaySession, entityType: EntityType, data: EntityData, positi
 
     @get:SynchronizedEntityData
     val remainingAngerTimer: Int
-        get() = data.get(REMAINING_ANGER_DATA, 0)
+        get() = data.get(REMAINING_ANGER_DATA, -1)
 
 
     companion object : EntityFactory<Bee> {

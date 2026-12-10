@@ -24,6 +24,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class FurnaceMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecartContainer(session, entityType, data, position, rotation) {
 
+    override val defaultBlock
+        get() = session.registries.block[minecraft("furnace")]?.states?.default
+
     @get:SynchronizedEntityData
     val hasFuel: Boolean
         get() = data.getBoolean(HAS_FUEL_DATA, false)

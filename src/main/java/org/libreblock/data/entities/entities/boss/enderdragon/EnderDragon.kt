@@ -29,7 +29,7 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
 
     @get:SynchronizedEntityData
     val phase: DragonPhases
-        get() = DragonPhases.VALUES.getOrNull(data.get(PHASE_DATA, DragonPhases.HOVER.ordinal)) ?: DragonPhases.HOVER
+        get() = DragonPhases.VALUES.getOrNull(data.get(PHASE_DATA, DragonPhases.HOVER.ordinal)) ?: DragonPhases.HOLDING
 
     enum class DragonPhases {
         HOLDING,

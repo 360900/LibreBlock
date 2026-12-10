@@ -13,10 +13,20 @@
 package org.libreblock.data.entities.entities.npc.villager.data
 
 import org.libreblock.data.registries.entities.villagers.VillagerProfession
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.network.session.play.PlaySession
 
 data class VillagerData(
     val type: ResourceLocation,
     val profession: VillagerProfession,
     val level: Int,
-)
+) {
+    companion object {
+        fun default(session: PlaySession): VillagerData? {
+            val professions = session.registries.villagerProfession
+            val profession = professions.getOrNull(professions.size.takeIf { it > 0 }?.let { kotlin.random.Random.nextInt(it) } ?: 0) ?: return null
+            return VillagerData(minecraft("plains"), profession, 1)
+        }
+    }
+}

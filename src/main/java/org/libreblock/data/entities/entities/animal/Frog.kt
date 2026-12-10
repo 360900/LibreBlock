@@ -27,7 +27,7 @@ class Frog(session: PlaySession, entityType: EntityType, data: EntityData, posit
 
     @get:SynchronizedEntityData
     val variant: FrogVariant?
-        get() = data.get(VARIANT_DATA, null)
+        get() = data.get(VARIANT_DATA, null) ?: session.registries.frogVariants[minecraft("temperate")] ?: session.registries.frogVariants.getOrNull(0)
 
     val target: Int?
         get() = data.get(TARGET_DATA, null)

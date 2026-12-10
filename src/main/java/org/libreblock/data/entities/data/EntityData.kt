@@ -82,7 +82,7 @@ class EntityData(
                     when (K::class) {
                         Byte::class -> return data.toByte() as K
                         Int::class -> return data.toInt() as K
-                        Boolean::class -> return (data.toInt() == 1) as K
+                        Boolean::class -> return (data.toInt() != 0) as K
                     }
                 }
                 Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Entity data $data can not be casted to ${K::class}" }
@@ -100,7 +100,7 @@ class EntityData(
             return data
         }
         if (data is Number) {
-            return data == 0x01
+            return data.toInt() != 0
         }
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Invalid boolean $data" }
         return default

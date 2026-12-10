@@ -28,7 +28,7 @@ class Mooshroom(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     @get:SynchronizedEntityData
     val variant: MooshroomVariants
-        get() = MooshroomVariants.NAME_MAP[data.get(VARIANT_DATA, MooshroomVariants.RED.name).lowercase()] ?: MooshroomVariants.RED
+        get() = MooshroomVariants.VALUES[data.get(VARIANT_DATA, 0).coerceIn(0, 1)]
 
 
     enum class MooshroomVariants {

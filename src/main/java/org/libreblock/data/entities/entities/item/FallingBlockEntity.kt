@@ -34,8 +34,8 @@ class FallingBlockEntity(session: PlaySession, entityType: EntityType, data: Ent
         private set
 
     @get:SynchronizedEntityData
-    val spawnPosition: BlockPosition?
-        get() = data.get(SPAWN_POSITION_DATA, null)
+    val spawnPosition: BlockPosition
+        get() = data.get(SPAWN_POSITION_DATA, BlockPosition())
 
 
     override fun onAttack(attacker: Entity): Boolean = false

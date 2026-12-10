@@ -18,6 +18,7 @@ import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -25,6 +26,13 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
 
+    @get:SynchronizedEntityData
+    val state: States
+        get() = data.get(STATE, States.IDLE)
+
+    @get:SynchronizedEntityData
+    val finishDigTime: Int
+        get() = data.get(FINISH_DIG_TIME, 0)
 
     enum class States {
         IDLE,

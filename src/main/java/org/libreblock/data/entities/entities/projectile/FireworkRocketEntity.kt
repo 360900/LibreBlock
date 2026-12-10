@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -28,7 +29,10 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
 
     @get:SynchronizedEntityData
     val fireworkItem: ItemStack?
-        get() = data.get(ITEM_DATA, null)
+        get() = data.get(ITEM_DATA, defaultItem)
+
+    private val defaultItem: ItemStack?
+        get() = session.registries.item[minecraft("firework_rocket")]?.let { ItemStackUtil.of(it) }
 
     @get:SynchronizedEntityData
     var _attachedEntity: Int?

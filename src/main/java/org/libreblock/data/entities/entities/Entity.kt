@@ -165,14 +165,14 @@ abstract class Entity(
 
     @get:SynchronizedEntityData
     val hasGlowingEffect: Boolean
-        get() = getEntityFlag(0x20)
+        get() = getEntityFlag(0x40)
 
     var isFlyingWithElytra: Boolean
         get() = getEntityFlag(0x80)
         set(value) = setEntityFlag(0x80, value)
 
     @get:SynchronizedEntityData
-    val airSupply: Int
+    open val airSupply: Int
         get() = data.get(AIR_SUPPLY_DATA, 300)
 
     @get:SynchronizedEntityData

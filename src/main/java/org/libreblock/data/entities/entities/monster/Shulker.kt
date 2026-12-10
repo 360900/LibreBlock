@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -22,7 +23,6 @@ import org.libreblock.data.entities.entities.animal.AbstractGolem
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -31,7 +31,7 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     @get:SynchronizedEntityData
     val attachmentFace: Directions
-        get() = data.get(ATTACH_FACE_DATA, Directions.NORTH)
+        get() = data.get(ATTACH_FACE_DATA, Directions.DOWN)
 
     @get:SynchronizedEntityData
     val attachmentPosition: BlockPosition?
@@ -43,7 +43,11 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     @get:SynchronizedEntityData
     val color: RGBColor
-        get() = ChatColors.VALUES.getOrNull(data.get(COLOR_DATA, 0x00))?.rgb() ?: ChatColors.DARK_PURPLE.rgb()
+        get() {
+            val id = data.get(COLOR_DATA, 16)
+            if (id < 0) return DyeColors.WHITE.rgb
+            return DyeColors.VALUES.getOrNull(id)?.rgb ?: DyeColors.PURPLE.rgb
+        }
 
 
     companion object : EntityFactory<Shulker> {

@@ -28,7 +28,7 @@ class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, pos
 
     @get:SynchronizedEntityData
     val variant: ParrotVariants
-        get() = ParrotVariants.VALUES.getOrNull(data.get(VARIANT_DATA, ParrotVariants.RED_BLUE.ordinal)) ?: ParrotVariants.RED_BLUE
+        get() = ParrotVariants.VALUES[data.get(VARIANT_DATA, 0).coerceIn(0, 4)]
 
     enum class ParrotVariants {
         RED_BLUE,

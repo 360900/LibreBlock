@@ -16,7 +16,6 @@ package org.libreblock.data.entities.data.types
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.data.types.registry.MotifEntityDataType
-import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.data.entities.data.types.registry.VariantsEntityDataType
 
 enum class EntityDataTypes(val type: EntityDataType<*>) {
@@ -32,12 +31,12 @@ enum class EntityDataTypes(val type: EntityDataType<*>) {
     ITEM_STACK(ItemStackEntityDataType),
     BOOLEAN(BooleanEntityDataType),
     VEC3I(Vec3iEntityDataType),
-    ROTATION(Vec3EntityDataType),
+    ROTATION(RotationsEntityDataType),
     OPTIONAL_VEC3I(OptionalVec3iEntityDataType),
     DIRECTION(DirectionEntityDataType),
     OPTIONAL_UUID(OptionalUUIDEntityDataType),
     BLOCK_STATE(BlockStateEntityDataType),
-    OPTIONAL_BLOCK_STATE(BlockStateEntityDataType),
+    OPTIONAL_BLOCK_STATE(OptionalBlockStateEntityDataType),
     NBT(NbtEntityDataType),
     PARTICLE(ParticleDataEntityDataType),
     VILLAGER_DATA(VillagerDataEntityDataType),
@@ -57,7 +56,23 @@ enum class EntityDataTypes(val type: EntityDataType<*>) {
     SNIFFER_STATE(SnifferStateEntityDataType),
 
     PARTICLES(ParticlesEntityDataType),
-    RESOLVABLE_PROFILE(CodecEntityDataType(ItemComponentCodecs.RESOLVABLE_PROFILE)),
+    RESOLVABLE_PROFILE(ResolvableProfileEntityDataType),
+
+    CAT_SOUND_VARIANT(VarIntEntityDataType),
+    COW_VARIANT(VarIntEntityDataType),
+    COW_SOUND_VARIANT(VarIntEntityDataType),
+    WOLF_VARIANT(VarIntEntityDataType),
+    WOLF_SOUND_VARIANT(VarIntEntityDataType),
+    PIG_VARIANT(VarIntEntityDataType),
+    PIG_SOUND_VARIANT(VarIntEntityDataType),
+    CHICKEN_VARIANT(VarIntEntityDataType),
+    CHICKEN_SOUND_VARIANT(VarIntEntityDataType),
+    ZOMBIE_NAUTILUS_VARIANT(VarIntEntityDataType),
+    ARMADILLO_STATE(BoundedEntityDataType(3)),
+    COPPER_GOLEM_STATE(BoundedEntityDataType(4)),
+    COPPER_OXIDATION_STATE(BoundedEntityDataType(3, clamp = true)),
+    MAIN_ARM(BoundedEntityDataType(1)),
+    DYE_COLOR(BoundedEntityDataType(15)),
     ;
 
     companion object : ValuesEnum<EntityDataTypes> {

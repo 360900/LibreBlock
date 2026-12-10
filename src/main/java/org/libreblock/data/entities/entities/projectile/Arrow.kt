@@ -26,7 +26,7 @@ class Arrow(session: PlaySession, entityType: EntityType, data: EntityData, posi
 
     @get:SynchronizedEntityData
     val effectColor: Int
-        get() = data.get(EFFECT_COLOR_DATA, 0)
+        get() = data.get(EFFECT_COLOR_DATA, -1)
 
 
     companion object : EntityFactory<Arrow> {

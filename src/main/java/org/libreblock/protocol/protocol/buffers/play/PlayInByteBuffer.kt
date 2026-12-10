@@ -20,6 +20,7 @@ import org.libreblock.data.chat.signature.ChatSignatureProperties
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
 import org.libreblock.data.registries.chat.ChatParameter
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.*
 import org.libreblock.data.registries.particle.data.vibration.VibrationSource
@@ -109,7 +110,8 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     fun readParticleData(): ParticleData {
-        val type = session.registries.particleType[readVarInt()]
+        val id = readVarInt()
+        val type = session.registries.particleType[id] ?: throw IllegalArgumentException("Unknown particle type $id")
         return readParticleData(type)
     }
 
@@ -127,15 +129,21 @@ class PlayInByteBuffer : InByteBuffer {
 
     fun readItemStack() = SlotCodec.read(this)
 
-    fun readEntityData(): Int2ObjectOpenHashMap<Any?> {
-        val data: Int2ObjectOpenHashMap<Any?> = Int2ObjectOpenHashMap()
+    fun readEntityDataEntries(): List<EntityDataEntry> {
+        val entries = ArrayList<EntityDataEntry>()
         var index = readUnsignedByte()
         while (index != 0xFF) {
-            val id = readVarInt()
-            val type = session.registries.entityDataTypes[id] ?: throw IllegalArgumentException("Can not get entity data type (id=$id)")
-            data[index] = type.type.read(this)
+            val serializer = readVarInt()
+            val type = session.registries.entityDataTypes[serializer] ?: throw IllegalArgumentException("Can not get entity data type (id=$serializer)")
+            entries += EntityDataEntry(index, serializer, type.type.read(this))
             index = readUnsignedByte()
         }
+        return entries
+    }
+
+    fun readEntityData(): Int2ObjectOpenHashMap<Any?> {
+        val data: Int2ObjectOpenHashMap<Any?> = Int2ObjectOpenHashMap()
+        for (entry in readEntityDataEntries()) data[entry.index] = entry.value
         return data
     }
 
@@ -315,12 +323,48 @@ class PlayInByteBuffer : InByteBuffer {
         return ChunkPosition(long.toInt(), (long shr 32).toInt())
     }
 
+    /** An identifier with the metadata namespace and path rules; a leading colon means the minecraft namespace. */
+    fun readMetadataIdentifier(): ResourceLocation {
+        val text = readStringLimit(32767)
+        val namespace: String
+        val path: String
+        when {
+            !text.contains(':') -> {
+                namespace = "minecraft"
+                path = text
+            }
+
+            text.startsWith(':') -> {
+                namespace = "minecraft"
+                path = text.substring(1)
+            }
+
+            else -> {
+                val split = text.split(':', limit = 2)
+                namespace = split[0]
+                path = split[1]
+            }
+        }
+        require(namespace != "..") { "Illegal namespace $namespace" }
+        require(namespace.all { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' || it == '-' }) { "Illegal namespace $namespace" }
+        require(path.all { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' || it == '-' || it == '/' }) { "Illegal path $path" }
+        return ResourceLocation(namespace, path)
+    }
+
     fun readStringLimit(max: Int): String {
         val length = readVarInt()
-        require(length in 0..max * 4) { "String too long: $length" }
+        require(length in 0..max * 3) { "String too long: $length" }
         val value = readString(length)
         require(value.length <= max) { "String too long: ${value.length} > $max" }
         return value
+    }
+
+    /** A text component without a size quota; the root container counts towards the 512 level limit. */
+    fun readMetadataChatComponent(): ChatComponent {
+        val type = NBTTagTypes[readUnsignedByte()]
+        require(type != NBTTagTypes.END) { "Empty text component" }
+        val nbt = readNbtTag(type, 1, Int.MAX_VALUE, NBT_MAX_DEPTH, false).first
+        return ChatComponent.of(nbt, session.language, null, restricted = true)
     }
 }
 

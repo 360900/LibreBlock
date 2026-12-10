@@ -33,11 +33,11 @@ class Horse(session: PlaySession, entityType: EntityType, data: EntityData, posi
 
     @get:SynchronizedEntityData
     val color: HorseColors
-        get() = HorseColors.VALUES.getOrNull(variant and 0xFF) ?: HorseColors.WHITE
+        get() = HorseColors.VALUES[(variant and 0xFF) % 7]
 
     @get:SynchronizedEntityData
     val markings: HorseMarkings
-        get() = HorseMarkings.VALUES.getOrNull((variant shr 8) and 0xFF) ?: HorseMarkings.NONE
+        get() = HorseMarkings.VALUES[((variant shr 8) and 0xFF) % 5]
 
     // ToDo
     @get:SynchronizedEntityData

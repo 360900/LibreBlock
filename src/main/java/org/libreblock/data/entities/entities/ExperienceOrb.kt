@@ -15,6 +15,8 @@ package org.libreblock.data.entities.entities
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -24,19 +26,19 @@ class ExperienceOrb : Entity {
 
     @get:SynchronizedEntityData
     val count: Int
+        get() = data.get(VALUE, 0)
 
-    constructor(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : super(session, entityType, data, position, rotation) {
-        count = 0
-    }
+    constructor(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : super(session, entityType, data, position, rotation)
 
     constructor(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, count: Int) : super(session, entityType, data, position, EntityRotation(0.0f, 0.0f)) {
-        this.count = count
+        data[VALUE] = count
     }
 
     override fun onAttack(attacker: Entity): Boolean = false
 
     companion object : EntityFactory<ExperienceOrb> {
         override val identifier = minecraft("experience_orb")
+        private val VALUE = EntityDataField("EXPERIENCE_ORB_VALUE")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ExperienceOrb {
             return ExperienceOrb(session, entityType, data, position, rotation)

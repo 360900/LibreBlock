@@ -16,13 +16,35 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 
 @Deprecated("TODO")
 class TextDisplayEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : DisplayEntity(session, entityType, data, position, rotation) {
+
+    @get:SynchronizedEntityData
+    val text: ChatComponent?
+        get() = data.get(TEXT, null)
+
+    @get:SynchronizedEntityData
+    val lineWidth: Int
+        get() = data.get(LINE_WIDTH, 200)
+
+    @get:SynchronizedEntityData
+    val backgroundColor: Int
+        get() = data.get(BACKGROUND, 0x40000000)
+
+    @get:SynchronizedEntityData
+    val textOpacity: Int
+        get() = data.get(TEXT_OPACITY, -1.toByte()).toInt() and 0xFF
+
+    @get:SynchronizedEntityData
+    val flags: Int
+        get() = data.get(TEXT_DISPLAY_FLAGS, 0.toByte()).toInt()
 
     companion object : EntityFactory<TextDisplayEntity> {
         override val identifier = minecraft("text_display")

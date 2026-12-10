@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2026 LibreBlock contributors
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -17,5 +17,10 @@ import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object ParticlesEntityDataType : EntityDataType<List<ParticleData>> {
-    override fun read(buffer: PlayInByteBuffer) = List(buffer.readVarInt()) { buffer.readParticleData() }
+
+    override fun read(buffer: PlayInByteBuffer): List<ParticleData> {
+        val count = buffer.readVarInt()
+        require(count >= 0) { "Negative particle count $count" }
+        return List(count) { buffer.readParticleData() }
+    }
 }

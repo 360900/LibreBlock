@@ -30,11 +30,11 @@ class Goat(session: PlaySession, entityType: EntityType, data: EntityData, posit
 
     @get:SynchronizedEntityData
     val hasLeftHorn: Boolean
-        get() = data.getBoolean(LEFT_HORN_DATA, false)
+        get() = data.getBoolean(LEFT_HORN_DATA, true)
 
     @get:SynchronizedEntityData
     val hasRightHorn: Boolean
-        get() = data.getBoolean(RIGHT_HORN_DATA, false)
+        get() = data.getBoolean(RIGHT_HORN_DATA, true)
 
     companion object : EntityFactory<Goat> {
         override val identifier = minecraft("goat")

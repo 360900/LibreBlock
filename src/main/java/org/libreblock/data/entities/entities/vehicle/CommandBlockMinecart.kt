@@ -25,6 +25,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class CommandBlockMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecart(session, entityType, data, position, rotation) {
 
+    override val defaultBlock
+        get() = session.registries.block[minecraft("command_block")]?.states?.default
+
     @get:SynchronizedEntityData
     val command: String
         get() = data.get(COMMAND_DATA, "")

@@ -39,7 +39,7 @@ class Painting(
 
     @get:SynchronizedEntityData
     val motif: Motif?
-        get() = fixedMotif ?: data.get<Motif?>(MOTIF_DATA, null)
+        get() = fixedMotif ?: data.get<Motif?>(MOTIF_DATA, null) ?: session.registries.motif.getOrNull(0)
 
     companion object : EntityFactory<Painting> {
         override val identifier = minecraft("painting")

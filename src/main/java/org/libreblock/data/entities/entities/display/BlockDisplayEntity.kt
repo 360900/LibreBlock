@@ -16,6 +16,8 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -23,6 +25,10 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 @Deprecated("TODO")
 class BlockDisplayEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : DisplayEntity(session, entityType, data, position, rotation) {
+
+    @get:SynchronizedEntityData
+    val blockState: BlockState?
+        get() = session.registries.blockState.getOrNull(data.get(BLOCK_STATE, 0))
 
     companion object : EntityFactory<BlockDisplayEntity> {
         override val identifier = minecraft("block_display")

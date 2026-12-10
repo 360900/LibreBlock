@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.animal.water
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -26,9 +27,25 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class TropicalFish(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractSchoolingFish(session, entityType, data, position, rotation) {
 
+    private val packed: Int
+        get() = data.get(VARIANT_DATA, 0)
+
     @get:SynchronizedEntityData
     val variant: TropicalFishVariants
-        get() = TropicalFishVariants.VALUES.getOrNull(data.get(VARIANT_DATA, TropicalFishVariants.KOB.ordinal)) ?: TropicalFishVariants.KOB
+        get() {
+            val pattern = packed and 0xFFFF
+            val large = pattern and 0x100 != 0
+            val index = pattern and 0xFF
+            return TropicalFishVariants.VALUES.getOrNull(if (large) index + 6 else index) ?: TropicalFishVariants.KOB
+        }
+
+    @get:SynchronizedEntityData
+    val baseColor: DyeColors
+        get() = DyeColors.VALUES.getOrNull((packed ushr 16) and 0xFF) ?: DyeColors.WHITE
+
+    @get:SynchronizedEntityData
+    val patternColor: DyeColors
+        get() = DyeColors.VALUES.getOrNull((packed ushr 24) and 0xFF) ?: DyeColors.WHITE
 
 
     enum class TropicalFishVariants {

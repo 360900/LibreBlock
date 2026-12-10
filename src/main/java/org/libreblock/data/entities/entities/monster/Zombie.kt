@@ -36,12 +36,17 @@ open class Zombie(session: PlaySession, entityType: EntityType, data: EntityData
     val isConvertingToDrowned: Boolean
         get() = data.getBoolean(DROWNING_CONVERSION_DATA, false)
 
+    @get:SynchronizedEntityData
+    val isConvertingToFrostbite: Boolean
+        get() = data.getBoolean(FREEZING_CONVERSION_DATA, false)
+
 
     companion object : EntityFactory<Zombie> {
         override val identifier = minecraft("zombie")
         private val IS_BABY_DATA = EntityDataField("ZOMBIE_IS_BABY")
         private val SPECIAL_TYPE_DATA = EntityDataField("ZOMBIE_SPECIAL_TYPE")
         private val DROWNING_CONVERSION_DATA = EntityDataField("ZOMBIE_DROWNING_CONVERSION")
+        private val FREEZING_CONVERSION_DATA = EntityDataField("ZOMBIE_FREEZING_CONVERSION")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Zombie {
             return Zombie(session, entityType, data, position, rotation)

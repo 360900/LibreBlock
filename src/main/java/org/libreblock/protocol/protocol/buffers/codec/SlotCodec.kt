@@ -29,7 +29,7 @@ object SlotCodec : NetworkCodec<ItemStack?> {
         val count = buffer.readVarInt()
         if (count <= 0) return null
         val registries = buffer.session.registries
-        val item = registries.item[buffer.readVarInt()]
+        val item = registries.item[buffer.readVarInt()] ?: throw IllegalArgumentException("Unknown item")
         val components = buffer.readItemComponents()
         return ItemStackUtil.of(item, count, buffer.session, components)
     }

@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.animal
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -20,7 +21,6 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -29,7 +29,7 @@ class Sheep(session: PlaySession, entityType: EntityType, data: EntityData, posi
 
     @get:SynchronizedEntityData
     val color: RGBColor
-        get() = ChatColors.VALUES.getOrNull(data.get(FLAGS_DATA, 0x0F) and 0x0F)?.rgb() ?: ChatColors.WHITE.rgb()
+        get() = DyeColors.VALUES.getOrNull(data.get(FLAGS_DATA, 0x00) and 0x0F)?.rgb ?: DyeColors.WHITE.rgb
 
     @get:SynchronizedEntityData
     val isSheared: Boolean

@@ -30,7 +30,7 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
 
     @get:SynchronizedEntityData
     val lastPoseTick: Long
-        get() = data.get(LAST_POSE_TICK_DATA, -52L)
+        get() = data.get(LAST_POSE_TICK_DATA, 0L)
 
 
     companion object : EntityFactory<Camel> {

@@ -22,6 +22,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class TNTMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecart(session, entityType, data, position, rotation) {
 
+    override val defaultBlock
+        get() = session.registries.block[minecraft("tnt")]?.states?.default
+
     companion object : EntityFactory<TNTMinecart> {
         override val identifier = minecraft("tnt_minecart")
 

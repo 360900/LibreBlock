@@ -22,6 +22,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -31,21 +32,18 @@ class AreaEffectCloud(session: PlaySession, entityType: EntityType, data: Entity
         private set
 
     @get:SynchronizedEntityData
-    val ignoreRadius: Boolean by data(IGNORE_RADIUS_DATA, false) { it.toBoolean() }
+    val radius: Float by data(RADIUS_DATA, 3.0f)
 
-    @get:SynchronizedEntityData
-    val radius: Float by data(RADIUS_DATA, 0.5f)
-
-    @get:SynchronizedEntityData
-    val color: Int by data(COLOR_DATA, 0)
-
-    // ignore radius???
     @get:SynchronizedEntityData
     val isWaiting: Boolean
         get() = data.getBoolean(WAITING_DATA, false)
 
     @get:SynchronizedEntityData
-    val particle: ParticleData? by data(PARTICLE_DATA, null)
+    val particle: ParticleData?
+        get() = data.get(PARTICLE_DATA, null) ?: defaultParticle
+
+    private val defaultParticle: ParticleData?
+        get() = session.registries.particleType[minecraft("entity_effect")]?.let { CodecParticleData(it, mapOf("color" to -1)) }
 
 
     init {
@@ -54,9 +52,7 @@ class AreaEffectCloud(session: PlaySession, entityType: EntityType, data: Entity
 
     companion object : EntityFactory<AreaEffectCloud> {
         override val identifier = minecraft("area_effect_cloud")
-        private val IGNORE_RADIUS_DATA = EntityDataField("AREA_EFFECT_CLOUD_IGNORE_RADIUS")
         private val RADIUS_DATA = EntityDataField("AREA_EFFECT_CLOUD_RADIUS")
-        private val COLOR_DATA = EntityDataField("AREA_EFFECT_CLOUD_COLOR")
         private val WAITING_DATA = EntityDataField("AREA_EFFECT_CLOUD_WAITING")
         private val PARTICLE_DATA = EntityDataField("AREA_EFFECT_CLOUD_PARTICLE")
 

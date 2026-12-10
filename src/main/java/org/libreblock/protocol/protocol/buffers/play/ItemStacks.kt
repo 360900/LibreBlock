@@ -32,7 +32,7 @@ fun PlayInByteBuffer.readItemStackTemplate(): ItemStackTemplate {
     val count = readVarInt()
     check(count != 0) { "Item stack template with count 0" }
     check(item != 0) { "Item stack template with item air" }
-    session.registries.item[item]
+    check(session.registries.item[item] != null) { "Unknown item $item" }
     return ItemStackTemplate(item, count, readItemComponents())
 }
 

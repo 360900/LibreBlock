@@ -40,22 +40,24 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
 
     @get:SynchronizedEntityData
     val blockId: BlockState?
-        get() = session.registries.blockState.getOrNull(data.get(BLOCK_DATA, 0))
+        get() = data.get<BlockState?>(BLOCK_DATA, null) ?: defaultBlock
 
     @get:SynchronizedEntityData
-    val blockYOffset: Int
-        get() = data.get(BLOCK_Y_OFFSET_DATA, 0)
+    open val blockYOffset: Int
+        get() = data.get(BLOCK_Y_OFFSET_DATA, 6)
 
     @get:SynchronizedEntityData
     val isShowingBlock: Boolean
         get() = data.getBoolean(IS_SHOWING_BLOCK_DATA, false)
+
+    protected open val defaultBlock: BlockState? get() = null
 
     companion object {
         private val SHAKING_POWER_DATA = EntityDataField("MINECART_HURT")
         private val SHAKING_DIRECTION_DATA = EntityDataField("MINECART_HURT_DIRECTION")
         private val SHAKING_MULTIPLIER_DATA = EntityDataField("MINECART_DAMAGE_TAKEN")
         private val BLOCK_DATA = EntityDataField("MINECART_BLOCK_ID")
-        private val BLOCK_Y_OFFSET_DATA = EntityDataField("MINECART_BLOCK_Y_OFFSET")
+        val BLOCK_Y_OFFSET_DATA = EntityDataField("MINECART_BLOCK_Y_OFFSET")
         private val IS_SHOWING_BLOCK_DATA = EntityDataField("MINECART_SHOW_BLOCK")
     }
 }

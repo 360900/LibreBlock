@@ -13,11 +13,14 @@
 package org.libreblock.data.entities.entities.display
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -26,20 +29,83 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
 
     override val dimensions get() = SIZE // TODO
 
+    @get:SynchronizedEntityData
+    val interpolationStartDelay: Int
+        get() = data.get(INTERPOLATION_START, 0)
+
+    @get:SynchronizedEntityData
+    val interpolationDuration: Int
+        get() = data.get(INTERPOLATION_DURATION, 0)
+
+    @get:SynchronizedEntityData
+    val positionRotationDuration: Int
+        get() = data.get(POSITION_ROTATION_DURATION, 0)
+
+    @get:SynchronizedEntityData
+    val translation: Vec3f
+        get() = data.get(TRANSLATION, Vec3f(0.0f, 0.0f, 0.0f))
+
+    @get:SynchronizedEntityData
+    val scale: Vec3f
+        get() = data.get(SCALE, Vec3f(1.0f, 1.0f, 1.0f))
+
+    @get:SynchronizedEntityData
+    val leftRotation: Vec4f
+        get() = data.get(LEFT_ROTATION, QUATERNION)
+
+    @get:SynchronizedEntityData
+    val rightRotation: Vec4f
+        get() = data.get(RIGHT_ROTATION, QUATERNION)
+
+    @get:SynchronizedEntityData
+    val billboard: Int
+        get() = data.get(BILLBOARD, 0.toByte()).toInt().takeIf { it in 0..3 } ?: 0
+
+    @get:SynchronizedEntityData
+    val brightness: Int
+        get() = data.get(BRIGHTNESS, -1)
+
+    @get:SynchronizedEntityData
+    val viewRange: Float
+        get() = data.get(VIEW_RANGE, 1.0f)
+
+    @get:SynchronizedEntityData
+    val shadowRadius: Float
+        get() = data.get(SHADOW_RADIUS, 0.0f)
+
+    @get:SynchronizedEntityData
+    val shadowStrength: Float
+        get() = data.get(SHADOW_STRENGTH, 1.0f)
+
+    @get:SynchronizedEntityData
+    val cullingWidth: Float
+        get() = data.get(CULLING_WIDTH, 0.0f)
+
+    @get:SynchronizedEntityData
+    val cullingHeight: Float
+        get() = data.get(CULLING_HEIGHT, 0.0f)
+
+    @get:SynchronizedEntityData
+    val glowColorOverride: Int
+        get() = data.get(GLOW_COLOR_OVERRIDE, -1)
+
     private companion object {
         val SIZE = Vec2f(1.0f)
+        val QUATERNION = Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
         private val INTERPOLATION_START = EntityDataField("INTERPOLATION_START")
         private val INTERPOLATION_DURATION = EntityDataField("INTERPOLATION_DURATION")
+        private val POSITION_ROTATION_DURATION = EntityDataField("POSITION_ROTATION_DURATION")
         private val TRANSLATION = EntityDataField("TRANSLATION")
         private val SCALE = EntityDataField("SCALE")
         private val LEFT_ROTATION = EntityDataField("LEFT_ROTATION")
         private val RIGHT_ROTATION = EntityDataField("RIGHT_ROTATION")
+        private val BILLBOARD = EntityDataField("BILLBOARD")
         private val BRIGHTNESS = EntityDataField("BRIGHTNESS")
         private val VIEW_RANGE = EntityDataField("VIEW_RANGE")
         private val SHADOW_RADIUS = EntityDataField("SHADOW_RADIUS")
         private val SHADOW_STRENGTH = EntityDataField("SHADOW_STRENGTH")
-        private val WIDTH = EntityDataField("WIDTH")
-        private val HEIGHT = EntityDataField("HEIGHT")
+        private val CULLING_WIDTH = EntityDataField("CULLING_WIDTH", "WIDTH")
+        private val CULLING_HEIGHT = EntityDataField("CULLING_HEIGHT", "HEIGHT")
         private val GLOW_COLOR_OVERRIDE = EntityDataField("GLOW_COLOR_OVERRIDE")
     }
 }

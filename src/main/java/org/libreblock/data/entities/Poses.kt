@@ -33,6 +33,9 @@ enum class Poses {
     SNIFFING,
     EMERGING,
     DIGGING,
+    SLIDING,
+    SHOOTING,
+    INHALING,
     ;
 
     companion object : ValuesEnum<Poses> {

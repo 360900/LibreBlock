@@ -13,9 +13,11 @@
 package org.libreblock.data.entities.entities.display
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -23,6 +25,14 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 @Deprecated("TODO")
 class ItemDisplayEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : DisplayEntity(session, entityType, data, position, rotation) {
+
+    @get:SynchronizedEntityData
+    val item: ItemStack?
+        get() = data.get(ITEM, null)
+
+    @get:SynchronizedEntityData
+    val displayContext: Int
+        get() = data.get(ITEM_DISPLAY, 0.toByte()).toInt().takeIf { it in 0..9 } ?: 0
 
     companion object : EntityFactory<ItemDisplayEntity> {
         override val identifier = minecraft("item_display")
