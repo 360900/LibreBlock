@@ -23,6 +23,10 @@ import java.nio.file.Path
 interface SingleplayerRuntime {
     val pumpkinVersion: String
     val bridgeVersion: String
+    val protocol: Int get() = RuntimeCompatibility.PUMPKIN_PROTOCOL
+    val bridgeProtocol: Int get() = RuntimeCompatibility.BRIDGE_PROTOCOL
+
+    fun compatibility(clientProtocol: Int): Compatibility = RuntimeCompatibility.check(clientProtocol, protocol, bridgeProtocol)
 
     fun installPumpkin()
     fun installBridge()
@@ -33,12 +37,15 @@ interface SingleplayerRuntime {
 class InstalledRuntime(
     private val installer: RuntimeInstaller = RuntimeInstaller(),
     private val manifest: RuntimeManifest = RuntimeManifest.installed(),
+    private val local: LocalPumpkin? = LocalPumpkin.fromEnvironment(),
 ) : SingleplayerRuntime {
-    override val pumpkinVersion: String get() = manifest.pumpkin.version
+    override val pumpkinVersion: String get() = local?.version ?: manifest.pumpkin.version
     override val bridgeVersion: String get() = manifest.viaProxy.version
+    override val protocol: Int get() = local?.protocol ?: manifest.pumpkin.protocol
+    override val bridgeProtocol: Int get() = manifest.viaProxy.maxProtocol
 
     override fun installPumpkin() {
-        installer.pumpkin(manifest = manifest)
+        if (local == null) installer.pumpkin(manifest = manifest)
     }
 
     override fun installBridge() {
@@ -46,10 +53,11 @@ class InstalledRuntime(
     }
 
     override fun pumpkin(directory: Path, config: PumpkinConfig): ServerHandle {
-        return PumpkinServer(directory, config, PumpkinServer.command(installer.pumpkin(manifest = manifest)), protocol = manifest.pumpkin.protocol)
+        val binary = local?.binary ?: installer.pumpkin(manifest = manifest)
+        return PumpkinServer(directory, config, PumpkinServer.command(binary), protocol = protocol)
     }
 
     override fun bridge(directory: Path, config: ViaProxyConfig): ServerHandle {
-        return ViaProxyServer(directory, config, ViaProxyServer.command(installer.bridge(manifest), config), protocol = manifest.pumpkin.protocol)
+        return ViaProxyServer(directory, config, ViaProxyServer.command(installer.bridge(manifest), config), protocol = protocol)
     }
 }
