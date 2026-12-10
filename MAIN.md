@@ -1,0 +1,149 @@
+# MAIN: orchestrator handoff (port/26.4)
+
+State as of 2026-12-11 02:22. Tracked in git (along with `SCOPE.md`). Whoever picks this up: read this file, `SCOPE.md` (the user's own words; only the user's quotes go there), `doc/CleanRoom.md` and the user's global `~/.claude/CLAUDE.md` first. Update this file when anything below changes.
+
+## 1. Project in one paragraph
+
+LibreBlock (repo github.com/360900/LibreBlock, package `org.libreblock`) is a GPLv3 hard fork of Minosoft, a Kotlin Minecraft Java client. Goal: full vanilla parity, built clean-room. Branch `port/26.4` moves the client from 1.20.4 to Minecraft 26.4 (protocol 778) only. Singleplayer and tests use Pumpkin (Rust server, black box) through ViaVersion. The UI is Minecraft-like, not oneDesign.
+
+## 2. My role (the main session)
+
+- **Dirty-side orchestrator.** I may read the dirty room (decompiled 26.4). I write **no client implementation code**. I never read decompiled code in the main session and never copy dirty-room text anywhere clean.
+- I write briefs, run the spec pipeline, launch clean implementation agents, review their results (diff, screenshots, report), merge, test, commit, and keep tooling, docs and memory current.
+- The user decides everything (scope, approach, naming). I propose; I don't expand scope.
+- **Models:** user, 2026-12-11: "No need to wait for opus anymore now that you are here. Replace Opus 5.5 with antigravity-cli subagents. Spawn them as you wish." Every role (spec drafts, reviews, revisions, clean implementation) uses Antigravity CLI (`agy --model gemini-4-neon-high`) inside its OS terminal sandbox.
+- **Agent count:** user, 2026-12-10: up to 100 agents at once, scale dynamically to resources, "you are in charge". The fleet scheduler (section 5) does this.
+
+## 3. Hard rules (from the user, all still in force)
+
+- Never push without the user's confirmation. They approve each push.
+- Conventional Commits, split by topic. No co-author, "assisted by" or AI attribution anywhere.
+- Never create CLAUDE.md or AGENTS.md. `MAIN.md` and `SCOPE.md` are tracked in git (not ignored). SCOPE.md holds only the user's quotes; subagents must never touch `SCOPE.md` or `MAIN.md`. Check them after agents finish.
+- No em dashes in anything written to the user. Talk to the user tersely, end with what changed and what they must decide.
+- Clean up what you create (worktrees, temp dirs, scopes, screenshots, daemons).
+- Treat the user's personal info as private.
+- Verify UI headless (Xvfb on displays 120-199, never the user's screen). Strip `DISPLAY` and `WAYLAND_DISPLAY` from every agent (an agent once popped a crash dialog on the user's screen).
+- Docker is allowed for packaging tests; never touch the user's containers.
+- Never weaken or skip tests to make things pass. Agents that regenerate expected values from their own code get sent back (see the movement case in section 8).
+- Mojang-derived files stay in the dirty room, never in `/tmp`, the scratchpad or the repo. Never ship Mojang files.
+- A second session the user supervises (assets, translations, default pack) commits on `port/26.4` in the same working tree and may edit SCOPE.md. **Never** `git add -A`, `git reset --hard`, `git stash`, `git clean` in the main tree. Stage only the files in the patch you apply. Don't touch that session's worktrees or uncommitted files.
+- Process safety: never `pkill -f`/`killall`, never kill by pattern. Kill by saved PID or stop a known scope (`systemctl --user stop lb-NAME-*.scope`). Agents killed each other once via pgrep patterns.
+- Memory safety: every heavy process (agents, gradle, test clients, Pumpkin, Xvfb) runs in a capped scope via `lb-run.sh` (section 4). oomd once killed the user's terminal tab.
+
+## 4. Locations
+
+| What | Where |
+|---|---|
+| Repo / main tree | repo root (branch `port/26.4`) |
+| Clean-room tooling (in repo) | `util/cleanroom/dirtyroom.py` (agent launcher, roles), `rounds.py` (spec driver), `check_spec.py` (spec format checker, valid `AREAS`), `roles/` (role prompts), tests `test_*.py`; docs `doc/CleanRoom.md` |
+| Dirty room (decompiled 26.4, never readable by clean agents) | `~/.local/share/libreblock-dirtyroom/` : `versions/26.4/src` decompiled, `drafts/<area>/<id>.md` spec drafts, `reviews/`, `rounds/<spec>.md` last review copy, `public/26.3/` public protocol wiki, `scratch/`, `tools/` (vineflower, check_spec copy, TEMPLATE.md), `log.jsonl`, `SCOPE.md` (dirty-side copy) |
+| Spec-writer instructions | `~/.config/libreblock/dirtyroom.md` (adjusted copy of the user's CLAUDE.md) |
+| Orchestrator (mine, inside the dirty room) | `~/.local/share/libreblock-dirtyroom/orchestrator/`: `briefs/` (dirty-NAME.md, review-NAME.md, clean-NAME.md, their `.out` logs, `rounds.out`), `fleet.py` + `fleet/` (queue, events, state.json, pid, fleet.out), `briefgen.py` + `specs-2.json`, `clean-template.md`, `future-specs.md` (follow-up backlog), misc helper scripts |
+| Promoted specs (clean agents read these) | `~/.local/share/libreblock-specs/<area>/<id>.md` (front matter `status`, `implemented-in: ["hash", ...]`) |
+| Agent-facing tools (clean agents may use; never name dirty paths in briefs) | `~/.local/share/libreblock-tools/`: `lb-run.sh`, `lb-share` (percent of RAM for lb.slice, now 85; restore to 58 when the user reopens apps), `pumpkin-local.sh PORT DIR` (local 26.4 Pumpkin, offline, op level 4), `agent-inputs/` (patches handed to agents), `reports/`, `water-ref/` |
+| Clean agent worktrees | `~/.local/share/libreblock-worktrees/impl-NAME` (detached at the HEAD they started from) |
+| Memory notes | `~/.claude/projects/<repo-slug>/memory/` (index MEMORY.md) |
+| Scratchpad | session scratchpad under `/tmp` (tmpfs, lost on reboot; clean agents can read it, so no Mojang data there) |
+
+### lb-run.sh and lb.slice
+
+`lb-run.sh NAME MEMMAX CMD...` runs CMD in `lb-NAME-<epoch>.scope` inside `lb.slice`. The slice caps all agents together: MemoryHigh = (share-8)% and MemoryMax = share% of RAM (share from `lb-share`), MemorySwapMax 6G, ManagedOOMMemoryPressure=auto (no pressure kills). Implementation agents get 10G, spec runners 3G, my test runs 6G.
+
+## 5. The pipeline
+
+### 5a. Specs (dirty side)
+
+1. I write `briefs/dirty-NAME.md` (what the spec must cover, `id area/id`, cite promoted specs) and `briefs/review-NAME.md` (what the reviewer checks, rejection rule, rulings). Generate them with `python3 orchestrator/briefgen.py some.json` where each entry is `"name": ["area/id", "covers...", "checks..."]`. Areas must be in `check_spec.py` AREAS (rendering, ui, inventory, physics, world, entity, protocol, data, command, sound, light, combat, ...).
+2. `rounds.py` drives a spec: `agy` (`gemini-4-neon-high`) first draft, then review and revise until a review approves; then it promotes into `~/.local/share/libreblock-specs`. Log lines go to `briefs/rounds.out` ("promoted", "questions from dirty/review", "stuck").
+3. **Questions from agents:** answer by appending `Ruling (do not reopen): ...` to both `dirty-NAME.md` and `review-NAME.md`; the driver rereads briefs each step. Delete stale rulings that cause loops.
+4. Manual run: `cd repo; setsid nohup ~/.local/share/libreblock-tools/lb-run.sh roundsN 8G python3 util/cleanroom/rounds.py --briefs ~/.local/share/libreblock-dirtyroom/orchestrator/briefs --workers N --parallel N --model gemini-4-neon-high --draft-models gemini-4-neon-high name=area/id ... >> briefs/rounds.out 2>&1 < /dev/null &`.
+
+### 5b. Implementation (clean side)
+
+- Launch: `env -u DISPLAY -u WAYLAND_DISPLAY LIBREBLOCK_CLEAN_MODEL=gemini-4-neon-high setsid nohup ~/.local/share/libreblock-tools/lb-run.sh NAME 10G python3 util/cleanroom/dirtyroom.py agent clean impl-NAME briefs/clean-NAME.md > briefs/clean-NAME.out 2>&1 < /dev/null &` from the repo. `dirtyroom.py` makes the worktree, runs `agy` over `stream-json` inside its OS terminal sandbox with the dirty room unmounted and denied (`read_file`/`write_file` deny rules), headless.
+- `dirtyroom.py` streams events and writes the final response to stdout when the agent finishes; `.out` stays empty until then. Liveness = PID alive.
+- Brief template: `orchestrator/clean-template.md` (SPEC placeholder). Every brief says: stay in the worktree, don't touch SCOPE.md or MAIN.md, don't commit, apply only named patches, stop only own PIDs, one gradle build at a time, Pumpkin via `pumpkin-local.sh` on ports 25700-25799, Xvfb displays 120-199, run `./gradlew test integrationTest`, report differences, tests, in-game check, unclear spec points.
+- Briefs never contain dirty-room text or paths.
+
+### 5c. Fleet scheduler (dynamic agent count)
+
+- `orchestrator/fleet.py`, running as PID in `orchestrator/fleet/pid` (started with `cd repo; setsid nohup python3 .../fleet.py >> fleet/fleet.out 2>&1 < /dev/null & echo $! > fleet/pid`). Start only one instance.
+- Queue: append `spec NAME` or `impl NAME` lines to `fleet/queue` (needs `briefs/dirty-NAME.md` or `briefs/clean-NAME.md`).
+- Every 20 s it starts queued jobs while lb.slice has room: headroom = min(90% of slice MemoryHigh minus non-cache usage, MemAvailable minus 3G) minus 5G for each implementation agent younger than 10 min. A spec job needs 1G, an impl job 6G and cpu.pressure avg60 < 60. Max 100 `dirtyroom.py agent` processes. Gaps: 5 s between specs, 90 s between impl agents.
+- When a spec of a `dirty-NAME.md` brief is promoted and has no `clean-NAME.md`, it writes one from the template and queues `impl NAME`.
+- When a job exits it stops the job's scope (kills leftover Gradle/Kotlin daemons) and logs `finished`.
+- Events: `fleet/events`. Running jobs: `fleet/state.json`. A restart forgets running jobs (their scopes then aren't auto-stopped; stop them after merging).
+
+### 5d. Merging a finished implementation agent (me, manual)
+
+1. Read `briefs/clean-NAME.out` (the report). Look at its screenshots. Check which existing tests it changed (`git -C W diff HEAD --stat | grep -E "Test|IT"`); expected values changed without a spec reason = send back.
+2. `W=~/.local/share/libreblock-worktrees/impl-NAME; git -C $W add -N .; git -C $W diff HEAD --binary > patch`
+3. In the main tree: `git status` (other session's files may be there), `git apply --3way --binary patch`, `git reset -q`.
+4. `timeout 1500 ~/.local/share/libreblock-tools/lb-run.sh test 6G ./gradlew -q test integrationTest`.
+5. Stage only the patch's files (`grep '^diff --git' patch | awk '{print substr($3,3); print substr($4,3)}' | sort -u | xargs git add -A --`), commit `feat(area): ...` with body `Spec: area/id`.
+6. Set `implemented-in: ["hash"]` (and `status: implemented` when complete) in the promoted spec.
+7. `git worktree remove --force W`, stop its scope, delete its `/tmp` dirs, log its out-of-scope findings in `future-specs.md`.
+8. If the apply conflicts: restore only the patch's files one by one (`git checkout HEAD -- f`, or rm if new), save the patch to `~/.local/share/libreblock-tools/agent-inputs/`, and launch a port agent that applies it on the new HEAD (as done for block events).
+9. zsh doesn't word-split `$var`; use while-read loops or `${=var}`.
+
+### 5e. Watching
+
+I keep Monitors on: `fleet/events` (finished / queued impl / errors), `briefs/rounds.out` (promoted / questions / stuck / exit != 0), manual agent PIDs, and the journal for OOM kills (`journalctl --user -f | grep -iE "oom-kill|oomd killed|Out of memory"`). Monitors expire after 30 min; re-arm them.
+
+## 6. Status (2026-12-11 01:05)
+
+### Commits
+
+- Pushed to origin up to `977108c83` (user approved 2026-12-11).
+- **Local, not pushed (needs the user's OK):** `b20814149`..`a0aebdcfb` (5 commits: antigravity-cli `agy` sandbox support and fixes for cleanroom tooling).
+
+### Promoted specs and implementation state
+
+| Spec | State |
+|---|---|
+| protocol/* (chunk-format, entity-metadata, item-components, login-flow, packet-changes, packets-*), block/*, entity/types, world/level-events | promoted earlier; implemented in earlier commits |
+| world/block-events | implemented, 579d086b5 |
+| physics/movement | implemented, de4a335d4 (riptide, vehicles, passengers, horse jump left for physics/vehicles) |
+| ui/hud | implemented bb9ebf80b + 2f18b45a1 (gaps: attack strength, portal/nausea overlays, totem animation, durability bar formula, scoreboard formats) |
+| rendering/block-entity-models | implemented 56346198b + a05d2a1ee (gaps: dragon head) |
+| rendering/sky | done in agent-inputs/sky-done.patch (base 2f18b45a1); port agent `impl-sky-port` queued in fleet |
+| rendering/particles | paused worktree preserved; `impl-particles` queued in fleet to continue |
+| inventory/containers | paused worktree preserved; `impl-containers` queued in fleet to continue |
+| rendering/entity-models | paused worktree preserved; `impl-entity-models` queued in fleet to continue |
+| rendering/maps | promoted 2026-12-10 23:18; auto-queued by fleet (`impl-maps`) |
+
+### Bug-fix agents
+
+- `impl-fixes-1`: merged and pushed as `977108c83`.
+- `impl-fixes-2` (running in fleet, continuing existing worktree): no respawn screen at 0 hp, black frame at pitch 90, F3 reliability, launcher failing on Java 21 without a clear message.
+
+### Specs in the dirty-room pipeline (`agy` / `gemini-4-neon-high` via fleet)
+
+- Batch 1+2 (25 specs) + Batch 3 (25 specs in `specs-3.json`: item/client-behavior, ui/social-accessibility, ui/advancements-stats, ui/debug-overlay, ui/multiplayer-realms, ui/options-video, ui/book-sign-edit, ui/title-loading, rendering/skins-capes, rendering/shaders-core, rendering/block-breaking-outline, rendering/item-glint-dye, world/time-weather-sync, world/waypoints, world/biome-blending, entity/interpolation-tracking, entity/combat-visuals, fluid/client-rendering, block/client-prediction, data/translations-fonts, data/nbt-text-components, protocol/cookies-transfers-links, ui/dialogs, sound/music-jukebox, other/client-lifecycle-telemetry).
+- Plus 7 implementation jobs queued (`fixes-2`, `sky-port`, `maps`, `particles`, `containers`, `entity-models`, `fixes-3`); each promoted spec auto-queues its implementation agent.
+
+## 7. What I will do next (and you should)
+
+1. Keep the monitors armed (section 5e). On each `finished` event or manual-agent exit: merge per 5d, or send back with a focused follow-up brief.
+2. Answer spec-agent questions with rulings (5a.3). Watch for "stuck".
+3. Keep the queue fed so resources stay used: when the spec queue runs low, write more briefs (briefgen.py) for uncovered areas. Not yet covered: item/client behavior details, ui/social and accessibility (narrator), rendering/shaders beyond post effects, player skins/capes if not in entity-models, world/time sync, waypoints, and Pumpkin-side gaps (user: "If Pumkin has missing features, we can add implement them and maybe create PRs upstream"; propose before starting).
+4. Work the backlog in `orchestrator/future-specs.md` (fixes found by agents: first-person held items missing, flat 3D items stub, dragon head, particles citing rendering/sky, etc.). Queue bug-fix agents for them via `clean-fixes-N.md` + `impl fixes-N`.
+5. Ask the user before each push. Report merges tersely.
+6. When the user reopens their apps, set `~/.local/share/libreblock-tools/lb-share` back to 58.
+7. Keep memory notes current (section 4 path), keep `SCOPE.md` to the user's quotes, keep this file current.
+
+## 8. Lessons that cost time
+
+- Agents regenerated ~37 physics test expectations from their own code; caught at review, sent to a verify agent that justified each value by spec rule and fixed 3 code bugs. Always check changed expected values.
+- Agents shared state across threads (entity push on the ticker thread). Ask where new code runs.
+- Leaked Gradle/Kotlin daemons stay in a finished agent's scope (up to 5 GB); stop the scope after merging (the fleet does it for its own jobs).
+- `memory.current` of the slice includes page cache; the fleet subtracts `file` from memory.stat.
+- Writing `pgrep` output to a pid file can capture extra PIDs; use `$!`.
+- An older conflict: a patch made on an old commit failed to apply after renderers were rewritten; a port agent fixed it in one pass.
+- Pumpkin limits: never sets on-fire flag, rejects `/scoreboard objectives setdisplay`, sends no bell events, doesn't resend boss bars on reconnect.
+
+## 9. Migrated to Antigravity CLI (2026-12-11 01:05)
+
+- Stopped the 16 rate-limited Opus `rounds.py` scopes and 3 orphaned clean-agent scopes.
+- Switched `dirtyroom.py` and `fleet.py` to `agy` (`gemini-4-neon-high`) inside OS terminal sandboxes (dirty room: `request-review` + `check_spec.py` allow + repo denied + conversation cleaned after each run; clean room: `proceed-in-sandbox` + dirty room unmounted and denied).
+- Preserved partial work in `impl-fixes-2`, `impl-particles`, `impl-containers`, and `impl-entity-models` worktrees and queued all 6 impl jobs + 25 specs in `fleet.py`.

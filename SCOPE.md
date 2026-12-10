@@ -1,0 +1,87 @@
+# OpenBlock scope
+
+## Original request (2026-12-08)
+
+> Purpose: Create a fork that is stable, performant, robust and more than par to Minecraft.
+
+> Tasks: We'll make a proper launcher. We'll create proper installation methods for different platforms. We'll make the in-game UI authentic and beautiful (not oneDesign. It doesn't fit. Minecraft-like but not so much with our flavor is what we are looking for)
+
+> Use an openly licensed texture pack from minecraft as our default. Stay True etc they look really good but idk if we can use them.
+
+> Bundle a minecraft server for singleplayer (paper/spigot/etc) lightweight. Have all the features minecraft has. Versions, skins etc. There are a LOT, I mean A LOT of bugs right now. We'll constantly debug, fix, improve, add and keep building. See all the issues and pull requests, let's fix them and then start the actual work.
+
+> We need to have our mod integration BUILT-IN TO THE GAME (like fabric but mods will be version-agnostic or at least will be very easy to port to newer versions).
+
+> We'll support texture packs, data packs and shaders (iris-/optifine-like)
+
+> FULL MINECRAFT PARITY. NOT JUST WHAT I SAID. FULL. ALL.
+
+## Direction (2026-12-08, after the packaging work)
+
+"To keep our workload at minimal, we'll keep (or install) older server versions for older worlds/saves and we'll always aim to keep the client up-to-date with the latest minecraft version. Since our client is viaversion-ed, we'll be able to play older worlds/saves and servers.
+Your task will be to reverse engineer and cleanroom implement everything. Highest performance and quality is mandatory. Compatibility with mods (that don't break with updates) is mandatory. Compatibility with Neoforge and Fabric mods and modpacks is mandatory (seeing sinytra connector will help). We'll have our own mod loader but LibreBlock will also have fabric and neoforge support. We'll support texture packs and shaders like iris/optifine. Like Distant Horizons, we'll have LOD. Settings (including LOD) will be automatically adjusted at start to user hardware. We will, like Prism Launcher, download mods and modpacks and organize them, edit their configs, etc except ours will work in-game. If our client is modded and we are playing singleplayer, we'll host moddable servers (there was a high-performance server that worked with mods but I can't remember its name. LibreCraft will also have a feature to install, use and manage plugins for singleplayer servers unlike minecraft. We'll connect to spigot/bukkit/etc (it will be like our mod-downloader). The server I'm talking about could, as far as I remember, load both plugins and mods.
+We'll have a realms alternative. We should use e4mc if possible (integrated into the game). It will be free, of course, but I can't figure out how the server will be up-to-date for anyone like realms to avoid desync without having a server that hosts the game.
+We are aiming 1:1 minecraft parity with our own flavor, cleanroom and libre so this will involve a lot of reverse-engineering, research, implementation, debugging and fixing. Use subagents to accelerate this as much as possible and delegate their work continuously. opencode subagents will come in handy because deepseek v4.1 flash latest is extremely fast and you'll use the fast variant from command code for extra speed.
+Nothing will be half-baked. Everything will be punctiliously and carefully thought-out and implemented. The user-experience and the user-interface will be carefully engineered and beautiful. This can take years, I don't care. You are doing a hard work here by making subagents do the hard work flawlessly for you to utilize."
+
+## Decisions
+
+Answers to questions asked during the session:
+
+- Rebrand: "Full rename" (packages to `org.openblock`).
+- Protocol: "Latest + ViaVersion" (implement the latest protocol natively, embed ViaVersion for older servers).
+- Singleplayer backend: "Pumpkin (Rust)".
+- Default assets: "Fully free by default" (no Mojang download needed).
+- Tooling: "I'll install both" (Xvfb and JDK 21 installed system-wide).
+- Test server: "Yes, accept EULA" (local Paper 1.20.4 on localhost for testing).
+- kutil out-of-memory bug: "Vendor kutil until it's patched upstream".
+- Feature order (asked which feature to start first): "any order works, really."
+- Pushing to github.com/360900/OpenBlock: "yes"; repo setup: "Public standalone repo".
+- Upstream PR #42 (options menu): "Merge and fix (Recommended)" (merge, then vanilla two-column layout, language names from language files, shared scroll list).
+- Logo (asked whether to provide a new one): "Prototype some options and present what you come up with".
+- Logo pick (shown concepts A cutaway, B open box, C window block): "A (teal) is absolutely beautiful."
+- Pushing the options menu and fix branches: "Yes"; deleting the empty design artifact: "Yes".
+- Pushing the logo commits: "yes". Logo at the top of the README: "with the beautifully colored text you designed in the artifact too".
+- Merging into master (asked whether to merge or open a PR): "merge".
+- App ID (asked which to use): "I got the libreblock.org domain". Asked whether to rename the project: "Rename to LibreBlock".
+- Install formats now: "Flatpak (Recommended), AUR (Recommended), deb + rpm (Recommended)" (Windows + macOS not picked).
+- "I renamed the repository so update git" (github.com/360900/LibreBlock).
+- Docker for packaging tests: "you can. don't touch my containers." Maintainer contact for deb/rpm: "contact@libreblock.org is good". Store screenshots: "no need for screenshots for now. game will undergo drastic changes anyway". Pushing rename-libreblock and merging into master: "yes".
+- Pushing the packaging commits: "yes". First release tag: "v0.1.0-alpha". AUR version bump and Flathub submission: "not yet. stability first. not everything we wanted (minecraft-parity) is built yet so this is just alpha." Filing the flatpak generator plugin bug upstream: "not yet." "Note: before pushing, make sure we also build an AppImage too." "When these are all done, we'll start the actual work."
+- Release (asked about pre-release): "ok (not pre-release. just make it release)". Pushing the flatpak fix, test-running the release workflow and moving the tag: "ok". appimagetool in Docker: "ok, I allow appimagetool in Docker".
+- Pushing the flatpak CI fix, test-running the release workflow, moving the tag: "ok to 1, 2, 3." Singleplayer servers (asked about the Pumpkin conflict): "Pumpkin for vanilla only plus a Java server for modded." Realms alternative: "whoever opens the world hosts it, and friends join through e4mc. Free, but the world is offline when the host is." Clean room: "set up that split before any reverse-engineering starts."
+- Clean room (asked: black-box first, where specs live, Fabric/NeoForge approach, lawyer): "set up Contributing.md. Set up the spec template that will work with AI agents. Implement that check. Create a dirty-room workspace outside the repo. Set up that test harness. No black-box. Specs from tests are public. Specs that came from decompiling stay local. For mod support, our mod loader will have a compatibility layer that translate classes to ours. Sinytra connector is a resource to analyze, not to implement directly. I'll have my lawyer sister review, don't worry about that."
+- Clean-room follow-up (asked: push, dirty room on 26.4 while the client is on 1.20.4, spec writer model): "yes"; "LibreBlock will be updated to 26.4."; "spec writers can use opus 5.5."
+- Spec writer runtime (asked how to pay for Opus 5.5), first work item = client update to 26.4, pushing: "just claude code. my subscription is active."; "yes"; "yes". Later: "it would be nice if claude code in dirty-room would have my CLAUDE.md (adjusted if needed)"
+- 26.4 data source (asked: (A) generate on the player's machine with Mojang's data generator, or (B) own data in the repo): "If it's gonna be clean when we implement it, we can go with A. This project being legal and not taken down is very important. After all, people will still use their Microsoft accounts to log in to play legitimately, just with a different implementation." Old native versions: "Drop the old native versions. The less to maintain, the better. The only reason I decided "latest + ViaVersion" was to minimize the workload." Java 25 and Gradle 9: "Yes, do those."
+- 26.4 port plan (branch port/26.4; vanilla data from the player's own server jar and data generator; protocol from public docs; dirty-room specs for the rest; then remove old versions): "go"
+- Block data the generator lacks (asked: (A) commit our own table written from reviewed dirty-room specs, or (B) take values from the wiki at build time): "A"
+- Role split after every spec loop stayed rejected (asked why I can't read the dirty room; said reading it means I stop writing code): "You are an orchestrator. You are not implementing anything. You let agents do it in a cleanroom environment. You can read the dirty room and fix the pipeline. Also, don't let all the work they had done go to waste." Chose: "I go dirty".
+- Spec agents' cost (after dirty-room agents ran out the subscription's limit): "They exhausted my limits very quickly. How much would making them all DeepSeek hurt the process? Maybe little to none?" Chose: "DeepSeek, Opus as gate".
+- Usage limits: "whenever my subscription limits are exhausted (like it just did), use commandcode MOAT deepseek v4.1 flash latest until the limits reset. I bought MOAT and a lot of credits just for this project."
+- Models: "don't use flash-fast anymore"; "to accelerate the workflow, you can also use opencode go deepseek flash v4.1 latest. note: we didn't need to configure moat. the normal commandcode automatically switches from GOAT to MOAT when the subscription is exhausted."
+- Non-clean-room work while specs are written: "while they are working, you work on the launcher, assets, UI/UX etc. everything that doesn't require cleanroom"
+- Launcher (asked: in-game menus, classic launcher window, or instance manager): "In-game menus" (the game starts at a Minecraft-like title screen drawn by the engine; JavaFX only for crash and error dialogs).
+- Default assets (asked how to get to fully free): "Phase it. Sounds from Mineclonia/VoxeLibre. Own English text, own shaders and fonts at first. We'll replace models and blockstates by time."
+- Singleplayer while Pumpkin targets 26.3 (asked: vanilla server meanwhile, wait for Pumpkin, or Pumpkin via ViaVersion): "Pumkin via ViaVersion will allow us to identify translation quirks and fix them. If Pumkin has missing features, we can add implement them and maybe create PRs upstream."
+- Subagents: "you can use opencode commandcode deepseek v4.1 flash latest as subagents. they are less capable than you but they are significantly faster so you can get multiple things done at once and check their work to accelerate this workflow"
+- Sound delivery (asked: GitHub release asset, bundle in the app, or throttled per-file download from Codeberg): chose "GitHub release asset".
+- Default font (asked among free pixel fonts, rendered side by side): chose "Galmuri7".
+- Vanilla sounds (asked: download them by default as fallback for events the free pack lacks, in the background, or not at all by default): chose "Skip by default".
+- Missing assets (after the list in doc/MissingAssets.md; asked about the default pack's vanilla copies, the missing textures, and the non-English languages): "we will override them with our own"; "another free pack if the looks match. if not, we'll look for a pack that looks similar to Minecraft but diverged like stay true and pixel perfect and has all textures we need."; "Plan our own translations. If deepseek's translation is good, we can just use it to do all the translations. Sure, not perfect at first, but a good enough start."
+- Follow-up (asked: fill gaps from Pixel Perfection Fidelity, end.txt from Julian Gough's CC0 End Poem or our own, bundle GNU Unifont and which languages, load our replacements only with the default pack): "yes"; "use that"; "all of them. don't let deepseek subagents block your work."; "our default pack must be a merge of them. yes, fix that."
+- Singleplayer on 26.4 (no Pumpkin release supports it yet; asked: build from Pumpkin PR #4872 ourselves or wait): "we will build Pumpkin from that PR branch ourselves and publish it as a runtime asset until upstream releases 26.4. We'll create a PR against upstream too"
+- Next dirty-room specs (asked: block-entity models, block events, particles) and pushing port/26.4: "1. yes 2. yes".
+- Memory and agent count (asked: is memory limiting the work; stop idle Gradle/opencode daemons and raise the agent cap): "I approve. Raise the cap from 3 to 10 agents but first, I'll reboot this machine."
+- Next specs after the reboot (asked: entity models, movement and physics, HUD and screens, sky/fog/weather): all four picked.
+- GPU: asked for dGPU, then: "Nevermind the dGPU, then. Running it on iGPU is not going to be a problem that we'll optimize the game anyway."
+- Models: "Until I say otherwise, replace all models in the workflow with opus 5.5."
+- Pushing (asked after the HUD and block-entity work): "push local commits". Parallelism: "increase subagents that you run in parallel".
+- Agent count: "increase and decrease subagents dynamically, making sure you are not underutilizing the resources we have. launch as many subagents as possible so we can develop everything rapidly. The hard cap is 100 agents, anything below that is fine and you are in charge."
+- Models (2026-12-11, after Opus hit its 5-hour usage limit): "No need to wait for opus anymore now that you are here. Replace Opus 5.5 with antigravity-cli subagents. Spawn them as you wish." Pushing local commits: "2. Yes." RAM cap (`lb-share`): "3. However you think would be the best."
+- Agent files (2026-12-11): "Files for agents like MAIN.md or SCOPE.md will no longer be in .gitignore. They will be tracked."
+
+## Order of work
+
+1. Fix upstream issues and PRs (GitHub Bixilon/Minosoft, GitLab bixilon/minosoft).
+2. Then the feature work above.
