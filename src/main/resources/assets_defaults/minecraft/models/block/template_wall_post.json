@@ -32,7 +32,7 @@
             12,
             12
           ],
-          "texture": "#top",
+          "texture": "#wall",
           "cullface": "up"
         },
         "north": {

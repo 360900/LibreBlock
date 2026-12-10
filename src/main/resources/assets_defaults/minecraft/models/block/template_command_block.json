@@ -1,6 +1,9 @@
 {
   "textures": {
-    "particle": "#side"
+    "0": "block/command_block_back",
+    "2": "block/command_block_front",
+    "4": "block/command_block_side",
+    "particle": "#0"
   },
   "elements": [
     {
@@ -22,7 +25,7 @@
             16,
             16
           ],
-          "texture": "#side",
+          "texture": "#4",
           "cullface": "down"
         },
         "up": {
@@ -32,7 +35,7 @@
             16,
             16
           ],
-          "texture": "#side",
+          "texture": "#4",
           "cullface": "up"
         },
         "north": {
@@ -42,7 +45,7 @@
             16,
             16
           ],
-          "texture": "#front",
+          "texture": "#2",
           "cullface": "north"
         },
         "south": {
@@ -52,7 +55,7 @@
             16,
             16
           ],
-          "texture": "#back",
+          "texture": "#0",
           "cullface": "south"
         },
         "west": {
@@ -62,7 +65,7 @@
             16,
             16
           ],
-          "texture": "#side",
+          "texture": "#4",
           "cullface": "west"
         },
         "east": {
@@ -72,7 +75,7 @@
             16,
             16
           ],
-          "texture": "#side",
+          "texture": "#4",
           "cullface": "east"
         }
       }
