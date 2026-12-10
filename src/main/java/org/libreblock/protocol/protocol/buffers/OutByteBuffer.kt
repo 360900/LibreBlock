@@ -25,6 +25,7 @@ import org.libreblock.protocol.protocol.buffers.InByteBuffer.Companion.LP_CONTIN
 import org.libreblock.protocol.protocol.buffers.InByteBuffer.Companion.LP_MAX
 import org.libreblock.protocol.protocol.buffers.InByteBuffer.Companion.LP_SCALE_BITS
 import org.libreblock.util.json.Jackson
+import org.libreblock.util.nbt.ModifiedUtf8
 import org.libreblock.util.nbt.tag.NBTTagTypes
 import org.libreblock.util.nbt.tag.NBTUtil.nbtType
 
@@ -108,8 +109,8 @@ open class OutByteBuffer : de.bixilon.kutil.buffer.bytes.out.OutByteBuffer {
             }
 
             is CharSequence -> {
-                val bytes = tag.toString().toByteArray(Charsets.UTF_8)
-                if (bytes.size > Short.MAX_VALUE * 2) {
+                val bytes = ModifiedUtf8.encode(tag.toString())
+                if (bytes.size > 0xFFFF) {
                     error("String exceeds max length!")
                 }
                 writeShort(bytes.size)

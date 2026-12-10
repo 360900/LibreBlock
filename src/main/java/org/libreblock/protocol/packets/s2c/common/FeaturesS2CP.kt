@@ -14,12 +14,22 @@ package org.libreblock.protocol.packets.s2c.common
 
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class FeaturesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val features = buffer.readArray { buffer.readResourceLocation() }.toSet()
+    val features = LinkedHashSet<org.libreblock.data.registries.identified.ResourceLocation>().apply {
+        val count = buffer.readVarInt()
+        require(count >= 0) { "Negative feature count: $count" }
+        repeat(count) { add(buffer.readResourceLocation()) }
+    }
+
+    fun write(buffer: PlayOutByteBuffer) {
+        buffer.writeVarInt(features.size)
+        for (feature in features) buffer.writeResourceLocation(feature)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Features (features=$features)" }

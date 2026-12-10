@@ -20,7 +20,11 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ServerLinksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val links = buffer.readArray { Link(buffer.readLabel(), buffer.readString()) }
+    val links = ArrayList<Link>().apply {
+        val count = buffer.readVarInt()
+        require(count >= 0) { "Negative server link count: $count" }
+        repeat(count) { add(Link(buffer.readLabel(), buffer.readString())) }
+    }
 
     sealed interface Label {
         data class BuiltIn(val id: Int) : Label
@@ -33,7 +37,11 @@ class ServerLinksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     )
 
     private fun PlayInByteBuffer.readLabel(): Label {
-        return if (readBoolean()) Label.BuiltIn(readVarInt()) else Label.Custom(readNbtChatComponent())
+        if (readBoolean()) {
+            val id = readVarInt()
+            return Label.BuiltIn(if (id in 0..9) id else 0)
+        }
+        return Label.Custom(readNbtChatComponent(512, registryAccess = false))
     }
 
     override fun log(reducedLog: Boolean) {

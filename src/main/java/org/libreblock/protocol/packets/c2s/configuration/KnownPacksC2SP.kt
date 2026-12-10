@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.c2s.configuration
 
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -22,8 +23,20 @@ import org.libreblock.util.logging.LogMessageType
 
 class KnownPacksC2SP(val packs: Collection<KnownPack>) : PlayC2SPacket {
 
+    constructor(buffer: PlayInByteBuffer) : this(ArrayList<KnownPack>().apply {
+        val count = buffer.readVarInt()
+        require(count in 0..64) { "Invalid known pack count: $count" }
+        repeat(count) { add(KnownPack(buffer.readString(), buffer.readString(), buffer.readString())) }
+    })
+
     override fun write(buffer: PlayOutByteBuffer) {
-        buffer.writeArray(packs) { buffer.writeString(it.namespace); buffer.writeString(it.id); buffer.writeString(it.version) }
+        require(packs.size <= 64) { "Too many known packs: ${packs.size}" }
+        buffer.writeVarInt(packs.size)
+        for (pack in packs) {
+            buffer.writeString(pack.namespace)
+            buffer.writeString(pack.id)
+            buffer.writeString(pack.version)
+        }
     }
 
     override fun log(reducedLog: Boolean) {

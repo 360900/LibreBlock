@@ -14,7 +14,9 @@ package org.libreblock.protocol.packets.s2c.common.resourcepack
 
 import de.bixilon.kutil.url.URLUtil.checkWeb
 import de.bixilon.kutil.url.URLUtil.toURL
+import org.libreblock.client.Client
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.modding.event.events.ResourcePackRequestEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
@@ -29,7 +31,7 @@ class ResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val url: String = buffer.readString().apply { toURL().checkWeb() }
     val hash: String = buffer.readString()
     val forced = buffer.readBoolean()
-    var promptText: ChatComponent? = buffer.readOptional { buffer.readNbtChatComponent() }
+    var promptText: ChatComponent? = buffer.readOptional { buffer.readNbtChatComponent(512, registryAccess = false) }
         private set
 
     override fun handle(session: PlaySession) {
@@ -37,7 +39,12 @@ class ResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (session.events.fire(event)) {
             return
         }
-        session.connection.send(ResourcepackC2SP(uuid, ResourcepackC2SP.ResourcePackStates.SUCCESSFULLY)) // ToDo: This fakes it, to not get kicked on most servers
+        val client = Client.active
+        if (client == null) {
+            session.connection.send(ResourcepackC2SP(uuid, ResourcepackC2SP.ResourcePackStates.SUCCESSFULLY))
+            return
+        }
+        client.openScreen { ResourcePackScreen.open(it, session, uuid, promptText, forced) }
     }
 
     override fun log(reducedLog: Boolean) {

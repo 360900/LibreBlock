@@ -33,6 +33,7 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.nbt.ModifiedUtf8
 import org.libreblock.util.nbt.tag.NBTTagTypes
 import java.nio.charset.StandardCharsets
 
@@ -122,6 +123,10 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         return ChunkPosition(readInt(), readInt())
     }
 
+    fun readNbtString(): String {
+        return ModifiedUtf8.decode(readByteArray(readUnsignedShort()))
+    }
+
     fun readNBTTag(tagType: NBTTagTypes): Any? {
         return readNBTTag(tagType, 0, offset, Int.MAX_VALUE, Int.MAX_VALUE)
     }
@@ -139,7 +144,7 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
             NBTTagTypes.FLOAT -> readFloat()
             NBTTagTypes.DOUBLE -> readDouble()
             NBTTagTypes.BYTE_ARRAY -> readByteArray(readInt())
-            NBTTagTypes.STRING -> readString(readUnsignedShort())
+            NBTTagTypes.STRING -> readNbtString()
             NBTTagTypes.LIST -> {
                 val listType = NBTTagTypes[readUnsignedByte()]
                 val length = readInt()
@@ -158,7 +163,7 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
                         // end tag
                         break
                     }
-                    val tagName: String = readString(readUnsignedShort())
+                    val tagName: String = readNbtString()
                     val tag = readNBTTag(compoundTagType, depth + 1, start, maxBytes, maxDepth) ?: continue
                     out[tagName] = tag
                 }
@@ -173,6 +178,124 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         return tag
     }
 
+    /**
+     * Reads one tag with the root container at level 1.
+     * With [accounted] the quota uses the spec's tag size table instead of the encoded size.
+     */
+    fun readNbt(maxBytes: Int, maxDepth: Int, accounted: Boolean): Any? {
+        val type = NBTTagTypes[readUnsignedByte()]
+        return readNbtTag(type, 1, maxBytes, maxDepth, accounted).first
+    }
+
+    private fun readNbtTag(tagType: NBTTagTypes, depth: Int, maxBytes: Int, maxDepth: Int, accounted: Boolean): Pair<Any?, Int> {
+        if (tagType == NBTTagTypes.END) return null to 0
+        check(depth <= maxDepth) { "NBT depth $depth above $maxDepth" }
+
+        val value: Any?
+        val size: Int
+        when (tagType) {
+            NBTTagTypes.BYTE -> {
+                value = readByte()
+                size = 9
+            }
+
+            NBTTagTypes.SHORT -> {
+                value = readShort()
+                size = 10
+            }
+
+            NBTTagTypes.INT -> {
+                value = readInt()
+                size = 12
+            }
+
+            NBTTagTypes.LONG -> {
+                value = readLong()
+                size = 16
+            }
+
+            NBTTagTypes.FLOAT -> {
+                value = readFloat()
+                size = 12
+            }
+
+            NBTTagTypes.DOUBLE -> {
+                value = readDouble()
+                size = 16
+            }
+
+            NBTTagTypes.BYTE_ARRAY -> {
+                val length = readInt()
+                require(length >= 0) { "Negative byte array length: $length" }
+                value = readByteArray(length)
+                size = 24 + length
+            }
+
+            NBTTagTypes.STRING -> {
+                val string = readNbtString()
+                value = string
+                size = 36 + 2 * string.length
+            }
+
+            NBTTagTypes.LIST -> {
+                val elementType = NBTTagTypes[readUnsignedByte()]
+                val length = readInt()
+                require(length >= 0) { "Negative list length: $length" }
+                require(elementType != NBTTagTypes.END || length == 0) { "List of end tags with $length elements" }
+                val out: MutableList<Any> = mutableListOf()
+                var elements = 0
+                for (i in 0 until length) {
+                    val (element, elementSize) = readNbtTag(elementType, depth + 1, maxBytes, maxDepth, accounted)
+                    element?.let { out.add(it) }
+                    elements += elementSize
+                }
+                value = out
+                size = 36 + 4 * length + elements
+            }
+
+            NBTTagTypes.COMPOUND -> {
+                val out: MutableMap<String, Any> = linkedMapOf()
+                val keys = HashSet<String>()
+                var entries = 0
+                while (true) {
+                    val entryType = NBTTagTypes[readUnsignedByte()]
+                    if (entryType == NBTTagTypes.END) break
+                    val key = readNbtString()
+                    val (entry, entrySize) = readNbtTag(entryType, depth + 1, maxBytes, maxDepth, accounted)
+                    entries += 28 + 2 * key.length + entrySize
+                    if (keys.add(key)) entries += 36
+                    entry?.let { out[key] = it }
+                }
+                value = out
+                size = 48 + entries
+            }
+
+            NBTTagTypes.INT_ARRAY -> {
+                val length = readInt()
+                require(length >= 0) { "Negative int array length: $length" }
+                value = readIntArray(length)
+                size = 24 + 4 * length
+            }
+
+            NBTTagTypes.LONG_ARRAY -> {
+                val length = readInt()
+                require(length >= 0) { "Negative long array length: $length" }
+                value = readLongArray(length)
+                size = 24 + 8 * length
+            }
+
+            NBTTagTypes.END -> {
+                value = null
+                size = 0
+            }
+        }
+
+        if (accounted) {
+            check(size <= maxBytes) { "NBT size $size above $maxBytes" }
+        }
+        return value to size
+    }
+
     fun readNBTTag(compressed: Boolean, named: Boolean): Any? {
         if (compressed) {
             val length = readShort().toInt()
@@ -185,7 +308,7 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         }
         val type = NBTTagTypes[readUnsignedByte()]
         if (type === NBTTagTypes.COMPOUND && named) {
-            var name = readString(readUnsignedShort()) // ToDo: Should this name be ignored?
+            var name = readNbtString() // ToDo: Should this name be ignored?
         }
         return readNBTTag(type)
     }

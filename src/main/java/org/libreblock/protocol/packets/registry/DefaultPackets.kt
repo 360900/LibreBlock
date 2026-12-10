@@ -18,6 +18,7 @@ import org.libreblock.protocol.packets.c2s.common.HeartbeatC2SP
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
+import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
 import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
 import org.libreblock.protocol.packets.c2s.configuration.ReadyC2SP
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
@@ -83,9 +84,11 @@ import org.libreblock.protocol.packets.s2c.common.StoreCookieS2CP
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
 import org.libreblock.protocol.packets.s2c.common.resourcepack.RemoveResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.common.resourcepack.ResourcepackS2CP
+import org.libreblock.protocol.packets.s2c.configuration.CodeOfConductS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
 import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
+import org.libreblock.protocol.packets.s2c.configuration.ShowDialogS2CP as ConfigurationShowDialogS2CP
 import org.libreblock.protocol.packets.s2c.login.ChannelS2CP
 import org.libreblock.protocol.packets.s2c.login.EncryptionS2CP
 import org.libreblock.protocol.packets.s2c.login.ApplyOptionsS2CP
@@ -189,6 +192,8 @@ object DefaultPackets {
 
             register("finish_configuration", ReadyC2SP::class)
             register("select_known_packs", KnownPacksC2SP::class)
+            register("custom_click_action", CustomClickActionC2SP::class)
+            register("accept_code_of_conduct", AcceptCodeOfConductC2SP::class)
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             register("custom_payload", org.libreblock.protocol.packets.c2s.common.ChannelC2SP::class, threadSafe = false)
@@ -312,9 +317,9 @@ object DefaultPackets {
             registerPlay("custom_report_details", ::CustomReportDetailsS2CP)
             registerPlay("server_links", ::ServerLinksS2CP)
             registerPlay("clear_dialog", ::ClearDialogS2CP)
-            registerPlay("show_dialog", { IgnoredS2CP("show_dialog", it) })
-            registerPlay("code_of_conduct", { IgnoredS2CP("code_of_conduct", it) })
-            registerPlay("commands", { IgnoredS2CP("commands", it) })
+            registerPlay("show_dialog", ::ConfigurationShowDialogS2CP)
+            registerPlay("code_of_conduct", ::CodeOfConductS2CP)
+            registerPlay("commands", ::CommandsS2CP)
             registerPlay("post_effects", { org.libreblock.protocol.packets.s2c.play.world.PostEffectsS2CP(it) })
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {

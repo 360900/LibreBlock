@@ -22,14 +22,18 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class KnownPacksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val packs = buffer.readArray { KnownPack(buffer.readString(), buffer.readString(), buffer.readString()) }
+    val packs = ArrayList<KnownPack>().apply {
+        val count = buffer.readVarInt()
+        require(count >= 0) { "Negative known pack count: $count" }
+        repeat(count) { add(KnownPack(buffer.readString(), buffer.readString(), buffer.readString())) }
+    }
 
     override fun handle(session: PlaySession) {
         session.connection.send(KnownPacksC2SP(emptyList())) // the server then sends every registry entry in full
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Known packs (packs=${packs.contentToString()})" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Known packs (packs=$packs)" }
     }
 
     data class KnownPack(val namespace: String, val id: String, val version: String)

@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.c2s.common
 
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -23,6 +24,8 @@ class ResourcepackC2SP(
     val uuid: UUID,
     val status: ResourcePackStates,
 ) : PlayC2SPacket {
+
+    constructor(buffer: PlayInByteBuffer) : this(buffer.readUUID(), readStatus(buffer))
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeUUID(uuid)
@@ -45,5 +48,18 @@ class ResourcepackC2SP(
         FAILED_RELOAD,
         DISCARDED,
         ;
+
+        companion object {
+            fun of(id: Int): ResourcePackStates {
+                require(id in ResourcePackStates.entries.indices) { "Invalid resource pack result: $id" }
+                return ResourcePackStates.entries[id]
+            }
+        }
+    }
+
+    companion object {
+        private fun readStatus(buffer: PlayInByteBuffer): ResourcePackStates {
+            return ResourcePackStates.of(buffer.readVarInt())
+        }
     }
 }

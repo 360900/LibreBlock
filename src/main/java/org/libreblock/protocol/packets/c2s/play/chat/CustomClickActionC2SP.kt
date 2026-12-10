@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.c2s.play.chat
 
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -25,6 +26,8 @@ class CustomClickActionC2SP(
     val payload: Any?,
 ) : PlayC2SPacket {
 
+    constructor(buffer: PlayInByteBuffer) : this(buffer.readResourceLocation(), readPayload(buffer))
+
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeResourceLocation(id)
         val data = PlayOutByteBuffer(buffer.session).apply { writeNBT(payload) }.toArray()
@@ -34,5 +37,14 @@ class CustomClickActionC2SP(
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Custom click action (id=$id, payload=$payload)" }
+    }
+
+    companion object {
+        private fun readPayload(buffer: PlayInByteBuffer): Any? {
+            val length = buffer.readVarInt()
+            require(length in 1..65536) { "Invalid NBT payload length: $length" }
+            val data = buffer.readByteArray(length)
+            return PlayInByteBuffer(data, buffer.session).readNbt(32768, 16, accounted = true)
+        }
     }
 }

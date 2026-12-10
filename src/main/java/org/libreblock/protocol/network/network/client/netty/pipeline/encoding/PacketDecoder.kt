@@ -50,7 +50,11 @@ class PacketDecoder(
         val state = client.connection.state ?: return null
         val type = version?.s2c?.get(state, packetId) ?: DefaultPacketMapping.S2C_PACKET_MAPPING[state, packetId]
         if (type == null) {
-            if ((state == org.libreblock.protocol.protocol.ProtocolStates.CONFIGURATION || state == org.libreblock.protocol.protocol.ProtocolStates.PLAY) && UNKNOWN.add("$state:$packetId")) {
+            if (state == org.libreblock.protocol.protocol.ProtocolStates.CONFIGURATION) {
+                NetworkAllocator.free(data.array)
+                throw UnknownPacketIdException(packetId, state, version)
+            }
+            if (state == org.libreblock.protocol.protocol.ProtocolStates.PLAY && UNKNOWN.add("$state:$packetId")) {
                 Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Skipping unknown packet $packetId in $state" }
             }
             NetworkAllocator.free(data.array)

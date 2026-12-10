@@ -19,9 +19,6 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class IgnoredS2CP(private val name: String, buffer: PlayInByteBuffer) : PlayS2CPacket {
-    init {
-        buffer.readRemaining()
-    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Ignoring packet $name" }

@@ -22,7 +22,19 @@ import org.libreblock.util.logging.LogMessageType
 
 class RegistriesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val registry = buffer.readResourceLocation()
-    val entries = buffer.readArray { buffer.readResourceLocation() to buffer.readOptional { buffer.readNBT() } }
+    val entries = ArrayList<Pair<org.libreblock.data.registries.identified.ResourceLocation, Any?>>().apply {
+        val count = buffer.readVarInt()
+        require(count >= 0) { "Negative registry entry count: $count" }
+        repeat(count) {
+            val id = buffer.readResourceLocation()
+            val data = if (buffer.readBoolean()) {
+                buffer.readNbt(2097152, 512, accounted = true) ?: throw IllegalArgumentException("Registry entry ${id} has no NBT")
+            } else {
+                null
+            }
+            add(id to data)
+        }
+    }
 
     override fun handle(session: PlaySession) {
         session.registries.updateNbt(session.version, mapOf(registry.toString() to entries.mapIndexed { id, (name, data) -> mapOf("name" to name.toString(), "id" to id, "element" to data) }))

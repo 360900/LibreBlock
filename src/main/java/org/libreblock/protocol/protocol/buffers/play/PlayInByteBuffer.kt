@@ -87,12 +87,16 @@ class PlayInByteBuffer : InByteBuffer {
         return ChatComponent.of(string, session.language, null, restricted = true)
     }
 
-    fun readNbtChatComponent(): ChatComponent {
-        val nbt = readNBT()
+    fun readNbtChatComponent(maxDepth: Int = Int.MAX_VALUE, registryAccess: Boolean = true): ChatComponent {
+        val nbt = readNbt(Int.MAX_VALUE, maxDepth, false)
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(nbt)) }
         }
-        return ChatComponent.of(nbt, session.language, null, restricted = true)
+        return if (registryAccess) {
+            ChatComponent.of(nbt, session.language, null, restricted = true)
+        } else {
+            org.libreblock.data.text.NbtComponents.of(nbt, session.language, session.registries)
+        }
     }
 
     /** A text component with no NBT size quota; only the depth limit applies. */
@@ -311,9 +315,9 @@ class PlayInByteBuffer : InByteBuffer {
         return ChunkPosition(long.toInt(), (long shr 32).toInt())
     }
 
-    private fun readStringLimit(max: Int): String {
+    fun readStringLimit(max: Int): String {
         val length = readVarInt()
-        require(length in 0..max * 3) { "String too long: $length" }
+        require(length in 0..max * 4) { "String too long: $length" }
         val value = readString(length)
         require(value.length <= max) { "String too long: ${value.length} > $max" }
         return value

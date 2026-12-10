@@ -23,6 +23,7 @@ import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.MinecraftTagTypes.BLOCK
 import org.libreblock.tags.MinecraftTagTypes.ENTITY_TYPE
 import org.libreblock.tags.MinecraftTagTypes.FLUID
@@ -37,62 +38,58 @@ import org.libreblock.util.logging.LogMessageType
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet
 
 class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+    val raw = linkedMapOf<ResourceLocation, Map<ResourceLocation, IntArray>>()
     val tags: TagManager
 
     init {
-        val tags: MutableMap<ResourceLocation, TagList<*>> = mutableMapOf()
-        for (i in 0 until buffer.readVarInt()) {
+        val registries = buffer.readVarInt()
+        require(registries >= 0) { "Negative registry count: $registries" }
+        for (i in 0 until registries) {
             val identifier = buffer.readResourceLocation()
+            val count = buffer.readVarInt()
+            require(count >= 0) { "Negative tag count: $count" }
+            val entries = linkedMapOf<ResourceLocation, IntArray>()
+            for (index in 0 until count) {
+                val key = buffer.readResourceLocation()
+                val size = buffer.readVarInt()
+                require(size >= 0) { "Negative tag entry count: $size" }
+                entries[key] = IntArray(size) { buffer.readVarInt() }
+            }
+            raw[identifier] = entries
+        }
+        val tags: MutableMap<ResourceLocation, TagList<*>> = linkedMapOf()
+        for ((identifier, entries) in raw) {
             tags[identifier] = when (identifier) {
-                BLOCK -> buffer.readBlockTags()
-                ITEM -> buffer.readItemTags()
-                FLUID -> buffer.readFluidTags()
-                ENTITY_TYPE -> buffer.readEntityTypeTags()
-                GAME_EVENT -> buffer.readGameEventTags()
-                else -> buffer.readTagList(Registry())
+                BLOCK -> build(entries, buffer.session.registries.block)
+                ITEM -> build(entries, buffer.session.registries.item)
+                FLUID -> build(entries, buffer.session.registries.fluid)
+                ENTITY_TYPE -> build(entries, buffer.session.registries.entityType)
+                GAME_EVENT -> build(entries, Registry())
+                else -> build(entries, Registry())
             }
         }
         this.tags = TagManager(tags.unsafeCast())
     }
 
-    private fun PlayInByteBuffer.readBlockTags(): TagList<Block> {
-        return readTagList(session.registries.block)
-    }
-
-    private fun PlayInByteBuffer.readItemTags(): TagList<Item> {
-        return readTagList(session.registries.item)
-    }
-
-    private fun PlayInByteBuffer.readFluidTags(): TagList<Fluid> {
-        return readTagList(session.registries.fluid)
-    }
-
-    private fun PlayInByteBuffer.readEntityTypeTags(): TagList<EntityType> {
-        return readTagList(session.registries.entityType)
-    }
-
-    @Deprecated("TODO: Game events")
-    private fun PlayInByteBuffer.readGameEventTags(): TagList<*> {
-        return readTagList(Registry())
-    }
-
-    private fun <T : RegistryItem> PlayInByteBuffer.readTag(registry: Registry<T>): Tag<T> {
-        val items: MutableSet<T> = ObjectOpenHashSet()
-        for (id in readVarIntArray()) {
-            items += registry.getOrNull(id) ?: continue
+    fun write(buffer: PlayOutByteBuffer) {
+        buffer.writeVarInt(raw.size)
+        for ((registry, tags) in raw) {
+            buffer.writeResourceLocation(registry)
+            buffer.writeVarInt(tags.size)
+            for ((name, entries) in tags) {
+                buffer.writeResourceLocation(name)
+                buffer.writeVarInt(entries.size)
+                for (entry in entries) buffer.writeVarInt(entry)
+            }
         }
-        return Tag(items)
     }
 
-
-    private fun <T : RegistryItem> PlayInByteBuffer.readTagList(registry: Registry<T>): TagList<T> {
-        val entries: MutableMap<ResourceLocation, Tag<T>> = mutableMapOf()
-        for (index in 0 until readVarInt()) {
-            val key = readResourceLocation()
-            val tag = readTag(registry)
-            entries[key] = tag
-        }
-        return TagList(entries)
+    private fun <T : RegistryItem> build(entries: Map<ResourceLocation, IntArray>, registry: Registry<T>): TagList<T> {
+        return TagList(entries.mapValues { (_, ids) ->
+            val items: MutableSet<T> = ObjectOpenHashSet()
+            for (id in ids) items += registry.getOrNull(id) ?: continue
+            Tag(items)
+        })
     }
 
     override fun handle(session: PlaySession) {

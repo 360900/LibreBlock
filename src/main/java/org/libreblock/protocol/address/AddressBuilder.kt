@@ -49,6 +49,7 @@ object AddressBuilder {
     }
 
     fun transfer(host: String, port: Int, source: Map<String, String>, resolvedHost: String, resolvedPort: Int): HandshakeAddress {
+        validateTransfer(host, port)
         val properties = LinkedHashMap<String, String>()
         for ((key, value) in source) properties[key] = value
         properties.remove("_o")
@@ -56,6 +57,21 @@ object AddressBuilder {
             properties["_o"] = "$host:$port"
         }
         return HandshakeAddress(host(resolvedHost, properties), resolvedPort, 3)
+    }
+
+    fun validateTransfer(host: String, port: Int) {
+        require(port in 0..65535) { "Port out of range: $port" }
+        require(!containsPort(host)) { "Host already contains a port: $host" }
+    }
+
+    private fun containsPort(host: String): Boolean {
+        if (host.startsWith("[")) {
+            val end = host.indexOf(']')
+            return end >= 0 && end + 1 < host.length && host[end + 1] == ':'
+        }
+        val colon = host.indexOf(':')
+        if (colon < 0 || host.indexOf(':', colon + 1) >= 0) return false
+        return host.substring(colon + 1).toIntOrNull() != null
     }
 
     fun realms(address: String, reportedHost: String, reportedPort: Int): HandshakeAddress {

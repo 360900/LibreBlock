@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.s2c.common
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -23,6 +24,16 @@ class TransferS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val host = buffer.readString()
     val port = buffer.readVarInt()
     val properties: Map<String, String> = buffer.readMap(key = { buffer.readString() }, value = { buffer.readString() })
+
+    fun write(buffer: PlayOutByteBuffer) {
+        buffer.writeString(host)
+        buffer.writeVarInt(port)
+        buffer.writeVarInt(properties.size)
+        for ((key, value) in properties) {
+            buffer.writeString(key)
+            buffer.writeString(value)
+        }
+    }
 
     override fun handle(session: PlaySession) {
         session.transferHandler?.invoke(host, port, properties)

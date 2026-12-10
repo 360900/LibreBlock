@@ -17,6 +17,7 @@ import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -33,6 +34,18 @@ class SettingsC2SP(
     val allowListing: Boolean,
     val particleStatus: ParticleStatuses = ParticleStatuses.ALL,
 ) : PlayC2SPacket {
+
+    constructor(buffer: PlayInByteBuffer) : this(
+        locale = buffer.readStringLimit(16),
+        viewDistance = buffer.readByte().toInt(),
+        chatMode = ChatModes.VALUES[Math.floorMod(buffer.readVarInt(), ChatModes.VALUES.size)],
+        chatColors = buffer.readBoolean(),
+        skinParts = readSkinParts(buffer),
+        mainArm = Arms.VALUES.getOrElse(buffer.readVarInt()) { Arms.LEFT },
+        disableTextFiltering = buffer.readBoolean(),
+        allowListing = buffer.readBoolean(),
+        particleStatus = ParticleStatuses.VALUES[Math.floorMod(buffer.readVarInt(), ParticleStatuses.VALUES.size)],
+    )
 
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeString(locale) // locale
@@ -52,6 +65,13 @@ class SettingsC2SP(
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Settings (locale=$locale, viewDistance=$viewDistance, chatMode=$chatMode, chatColors=$chatColors, skinParts=${skinParts.contentToString()}, mainHand=$mainArm, disableTextFiltering=$disableTextFiltering, allowListing=$allowListing, particleStatus=$particleStatus)" }
+    }
+
+    companion object {
+        private fun readSkinParts(buffer: PlayInByteBuffer): Array<SkinParts> {
+            val bits = buffer.readByte().toInt()
+            return SkinParts.VALUES.filter { bits and it.bitmask != 0 }.toTypedArray()
+        }
     }
 
     enum class ParticleStatuses {
