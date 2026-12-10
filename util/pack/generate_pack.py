@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Build the LibreBlock default resource pack.
+
+Usage: python3 util/pack/generate_pack.py [PIXEL_PERFECTION FIDELITY] [--output ZIP]
+
+Without paths the pinned zips are downloaded into the cache.
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+import pathlib
+import re
+import urllib.request
+import zipfile
+
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+OWN = ROOT / "pack" / "assets" / "minecraft"
+EXCLUDE = pathlib.Path(__file__).resolve().parent / "exclude.txt"
+FIDELITY = pathlib.Path(__file__).resolve().parent / "fidelity.txt"
+LICENSES = ROOT / "util" / "sounds" / "licenses"
+LOGO = ROOT / "doc" / "img" / "LibreBlock_logo.png"
+PACK_FORMAT_FILE = ROOT / "src" / "main" / "java" / "org" / "libreblock" / "assets" / "minecraft" / "MinecraftPackFormat.kt"
+DEFAULT_OUTPUT = ROOT / "build" / "pack" / "libreblock-pack-1.zip"
+CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME", pathlib.Path.home() / ".cache")) / "libreblock" / "pack"
+PREFIX = "assets/minecraft/"
+
+PIXEL_PERFECTION = {
+    "file": "pixel-perfection-legacy.zip",
+    "url": "https://cdn.modrinth.com/data/6w3F4SEu/versions/UT4foa3M/Pixel%20Perfection%2026.3-97.2.zip",
+    "size": 34_824_963,
+    "sha512": "ea6a690ac750c01e836ce28c141faa30b0e7b90e4f6236c5873a32ee6c2bf3f290e9cddd5246ff93c3fd01ef42a6f82fb3476fb0dccc5f276e9b67781bcbca86",
+}
+PIXEL_PERFECTION_FIDELITY = {
+    "file": "pixel-perfection-fidelity.zip",
+    "url": "https://cdn.modrinth.com/data/JTabr6nO/versions/PKfbrv5x/Pixel%20Perfection%20Fidelity%20vR2.1-104%20%2026.4.zip",
+    "size": 27_636_314,
+    "sha512": "d3b82d7d74210edb3c8143607c42da5e0347cdfdcdf0174f614ea08a58186aad34204a7675c026ce9dbe939990212ce8985338ca9ad49c8873619a4b2f3dc5b0",
+}
+
+SOURCES = {
+    "own": {
+        "title": "LibreBlock own files",
+        "author": "LibreBlock contributors",
+        "url": "https://github.com/360900/LibreBlock",
+        "license": "GPL-3.0",
+    },
+    "pp": {
+        "title": "Pixel Perfection Legacy",
+        "author": "XSSheep, continued by NovaWostra",
+        "url": "https://modrinth.com/resourcepack/pixel-perfection-legacy",
+        "license": "CC BY-SA 4.0",
+    },
+    "fidelity": {
+        "title": "Pixel Perfection Fidelity",
+        "author": "SourAlien",
+        "url": "https://modrinth.com/resourcepack/pixel-perfection-fidelity",
+        "license": "CC BY-SA 4.0",
+    },
+    "end": {
+        "title": "End Poem",
+        "author": "Julian Gough",
+        "url": "https://en.wikisource.org/wiki/End_Poem",
+        "license": "CC0 1.0",
+    },
+}
+SOURCE_ORDER = ("own", "pp", "fidelity", "end")
+
+LICENSE_URLS = {
+    "CC0 1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "GPL-3.0": "https://www.gnu.org/licenses/gpl-3.0.html",
+}
+LICENSE_FILES = {
+    "CC0 1.0": "CC0-1.0.txt",
+    "CC BY-SA 4.0": "CC-BY-SA-4.0.txt",
+    "GPL-3.0": "GPL-3.0.txt",
+}
+
+ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
+ZIP_MODE = 0o100644
+ICON_SIZE = 128
+
+
+def summary(source):
+    return PIXEL_PERFECTION if source == "pp" else PIXEL_PERFECTION_FIDELITY
+
+
+def digest(data):
+    return hashlib.sha512(data).hexdigest()
+
+
+def verify(path, spec):
+    path = pathlib.Path(path)
+    if not path.is_file() or path.stat().st_size != spec["size"]:
+        return False
+    return digest(path.read_bytes()) == spec["sha512"]
+
+
+def fetch(spec, cache=None):
+    cache = pathlib.Path(CACHE if cache is None else cache)
+    cache.mkdir(parents=True, exist_ok=True)
+    target = cache / spec["file"]
+    if verify(target, spec):
+        return target
+    with urllib.request.urlopen(spec["url"]) as response:
+        data = response.read()
+    if len(data) != spec["size"] or digest(data) != spec["sha512"]:
+        raise ValueError(f"invalid download: {spec['url']}")
+    target.write_bytes(data)
+    return target
+
+
+def sources(pixel_perfection=None, fidelity=None, cache=None):
+    if bool(pixel_perfection) != bool(fidelity):
+        raise ValueError("Pass both zips or neither")
+    if pixel_perfection:
+        paths = [pathlib.Path(pixel_perfection), pathlib.Path(fidelity)]
+        for path, spec in zip(paths, (PIXEL_PERFECTION, PIXEL_PERFECTION_FIDELITY)):
+            if not verify(path, spec):
+                raise ValueError(f"{path}: size or sha512 mismatch")
+        return paths
+    return fetch(PIXEL_PERFECTION, cache), fetch(PIXEL_PERFECTION_FIDELITY, cache)
+
+
+def read_list(path):
+    return {line.strip() for line in pathlib.Path(path).read_text().splitlines() if line.strip()}
+
+
+def pack_format(path=PACK_FORMAT_FILE):
+    match = re.search(r"const val LATEST = (\d+)", pathlib.Path(path).read_text())
+    if not match:
+        raise ValueError(f"no pack format in {path}")
+    return int(match.group(1))
+
+
+def own_files(root=OWN):
+    root = pathlib.Path(root)
+    return {str(path.relative_to(root)): path.read_bytes() for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def zip_files(archive):
+    return {
+        name[len(PREFIX):]: archive.read(name)
+        for name in archive.namelist()
+        if name.startswith(PREFIX) and not name.endswith("/")
+    }
+
+
+def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths):
+    merged = {name: (data, "own") for name, data in own.items()}
+    for name, data in sorted(zip_files(pixel_perfection).items()):
+        if name not in excludes and name not in merged:
+            merged[name] = (data, "pp")
+    files = zip_files(fidelity)
+    for name in fidelity_paths:
+        if name not in files:
+            raise ValueError(f"fidelity file missing: {name}")
+        if name not in merged or merged[name][1] != "own":
+            merged[name] = (files[name], "fidelity")
+    if "texts/end.txt" in merged:
+        merged["texts/end.txt"] = (merged["texts/end.txt"][0], "end")
+    return merged
+
+
+def mcmeta(format):
+    data = {"pack": {"pack_format": format, "description": "LibreBlock default pack"}}
+    return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
+
+
+def icon(path=LOGO, size=ICON_SIZE):
+    with Image.open(path) as image:
+        image = image.convert("RGBA").resize((size, size), getattr(Image, "Resampling", Image).LANCZOS)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()
+
+
+def credits(files):
+    rows = {source: [] for source in SOURCE_ORDER}
+    for name, (_, source) in files.items():
+        rows[source].append(name)
+    lines = [
+        "# LibreBlock default pack",
+        "",
+        "Generated by `util/pack/generate_pack.py`; do not edit manually.",
+        "",
+        "## Sources",
+        "",
+    ]
+    for source in SOURCE_ORDER:
+        if not rows[source]:
+            continue
+        info = SOURCES[source]
+        count = len(rows[source])
+        lines += [
+            f"### [{info['title']}]({info['url']})",
+            "",
+            f"By {info['author']}. [{info['license']}]({LICENSE_URLS[info['license']]}).",
+            "",
+            f"{count} file{'s' if count != 1 else ''}:",
+            "",
+        ]
+        lines += [f"- `{name}`" for name in sorted(rows[source])]
+        lines.append("")
+    lines += ["## Licenses", "", "Full license texts are in `licenses/`:", ""]
+    used = sorted({SOURCES[source]["license"] for source in SOURCE_ORDER if rows[source]})
+    for license in used:
+        lines.append(f"- [{license}]({LICENSE_URLS[license]}) (`licenses/{LICENSE_FILES[license]}`)")
+    return "\n".join(lines) + "\n"
+
+
+def archive_entries(files, format, logo=LOGO, credits_text=None):
+    entries = {
+        "pack.mcmeta": mcmeta(format),
+        "pack.png": icon(logo),
+        "CREDITS.md": (credits_text or credits(files)).encode(),
+    }
+    for name, (data, _) in files.items():
+        entries[f"{PREFIX}{name}"] = data
+    used = sorted({SOURCES[source]["license"] for _, source in files.values()})
+    for license in used:
+        name = LICENSE_FILES[license]
+        entries[f"licenses/{name}"] = (LICENSES / name).read_bytes()
+    return entries
+
+
+def build_zip(entries):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name in sorted(entries):
+            info = zipfile.ZipInfo(name, date_time=ZIP_TIMESTAMP)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = ZIP_MODE << 16
+            archive.writestr(info, entries[name])
+    return buffer.getvalue()
+
+
+def write(files, output=DEFAULT_OUTPUT, format=None, logo=LOGO):
+    text = credits(files)
+    data = build_zip(archive_entries(files, pack_format() if format is None else format, logo, text))
+    output = pathlib.Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(data)
+    return len(data), hashlib.sha256(data).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("pixel_perfection", nargs="?")
+    parser.add_argument("fidelity", nargs="?")
+    parser.add_argument("--output", type=pathlib.Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--cache", type=pathlib.Path, default=CACHE)
+    args = parser.parse_args()
+    pixel_perfection, fidelity = sources(args.pixel_perfection, args.fidelity, args.cache)
+    with zipfile.ZipFile(pixel_perfection) as pp, zipfile.ZipFile(fidelity) as fid:
+        files = merge(own_files(), pp, fid, read_list(EXCLUDE), read_list(FIDELITY))
+    size, sha = write(files, args.output)
+    print(f"{args.output}: {size} bytes sha256={sha}")
+
+
+if __name__ == "__main__":
+    main()

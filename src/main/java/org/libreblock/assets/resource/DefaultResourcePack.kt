@@ -17,9 +17,9 @@ import java.net.URI
 import java.nio.file.Path
 
 object DefaultResourcePack {
-    private const val URL = "https://cdn.modrinth.com/data/6w3F4SEu/versions/UT4foa3M/Pixel%20Perfection%2026.3-97.2.zip"
-    private const val SIZE = 34_824_963L
-    private const val SHA512 = "ea6a690ac750c01e836ce28c141faa30b0e7b90e4f6236c5873a32ee6c2bf3f290e9cddd5246ff93c3fd01ef42a6f82fb3476fb0dccc5f276e9b67781bcbca86"
+    internal const val URL = "https://github.com/360900/LibreBlock/releases/download/pack-1/libreblock-pack-1.zip"
+    internal const val SIZE = 30_748_744L
+    internal const val SHA512 = "5ce94c9cb305e35b6517c3bfa3c0a63d7a5a2f23451814a13f449d2be28a038c9141b824f548ba2757f6b7fb92abb4a255358748f8b8670f4d7b51c47fd47df3"
 
     private val download = ResourcePackDownload(SIZE, SHA512)
 

@@ -49,7 +49,7 @@ def main():
         return 2
     jar, pack = zipfile.ZipFile(sys.argv[1]), zipfile.ZipFile(sys.argv[4])
     vanilla, packed = files(jar), files(pack)
-    own = {str(p.relative_to(d)) for d in (RES / "assets/minecraft", RES / "assets_override/minecraft", RES / "assets_defaults/minecraft") for p in d.rglob("*") if p.is_file()}
+    own = {str(p.relative_to(d)) for d in (RES / "assets/minecraft", RES / "assets_override/minecraft", RES / "assets_defaults/minecraft", ROOT / "pack/assets/minecraft") for p in d.rglob("*") if p.is_file()}
     read = tuple(re.findall(r'"(\w+/)"', JAR_MANAGER.read_text().split("REQUIRED_FILE_PREFIXES")[1].split(")")[0]))
 
     total, missing, copies = defaultdict(int), defaultdict(list), []
