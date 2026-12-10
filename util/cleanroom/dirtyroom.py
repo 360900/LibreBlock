@@ -148,9 +148,10 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
         model = fallback
     if role == "clean":
         # prompts go through stdin: a command line is visible to every process
+        headless = {key: value for key, value in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}  # windows go to their own Xvfb, never the user's screen
         if "/" in model:
             sys.exit(subprocess.run(["opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name],
-                                    input=prompt(role, model, brief), text=True, cwd=REPO).returncode)
+                                    input=prompt(role, model, brief), text=True, cwd=REPO, env=headless).returncode)
         tree = WORKTREES / name
         if not tree.exists():
             subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(tree)], cwd=REPO, check=True)
@@ -158,7 +159,7 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
                                  "--permission-prompts", "none", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--add-dir", str(SPECS),
                                  "--settings", json.dumps(CLEAN_CLAUDE_SETTINGS)],
                                 input=prompt(role, model, brief), text=True, cwd=tree,
-                                env=os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}).returncode)
+                                env=headless | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}).returncode)
     before = {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
     code, reset = run_agent(role, name, model, brief)
     if reset and fallback and "/" in model and model != fallback:
