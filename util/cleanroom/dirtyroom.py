@@ -52,7 +52,7 @@ CLAUDE_SETTINGS = {
                 "filesystem": {"denyRead": ["~/"], "allowRead": [str(DIRTY)]}, "network": {"allowedDomains": []}},
 }
 # clean agents on Claude Code: like the repository's .opencode config, kept out of the dirty room
-CLEAN_CLAUDE_SETTINGS = {"permissions": {"deny": [f"{tool}(/{DIRTY}/**)" for tool in ("Read", "Edit", "Write", "Grep", "Glob")] + ["Bash(*libreblock-dirtyroom*)"]}}
+CLEAN_CLAUDE_SETTINGS = {"permissions": {"deny": [f"{tool}(/{DIRTY}/**)" for tool in ("Read", "Edit")] + ["Bash(*libreblock-dirtyroom*)"]}}  # Read and Edit rules cover every file tool
 WORKTREES = DATA / "libreblock-worktrees"  # clean agents on Claude Code each work in one
 # dirty-room agents stay inside it and offline; clean agents are kept out by the repository's .opencode config
 DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [  # last match wins: deny all, then allow file tools and the spec check
