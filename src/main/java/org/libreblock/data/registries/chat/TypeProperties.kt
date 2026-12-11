@@ -26,6 +26,7 @@ import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors.toColor
 import org.libreblock.util.KUtil.toResourceLocation
 
+/** A chat decoration (spec protocol/secure-chat statement 34). */
 data class TypeProperties(
     val translationKey: String,
     val parameters: List<ChatParameter>,
@@ -52,6 +53,8 @@ data class TypeProperties(
     fun decorate(translator: Translator, parameters: Map<ChatParameter, ChatComponent>): ChatComponent {
         return translator.forceTranslate(translationKey.toResourceLocation(), style(), restricted = true, fallback = translationKey, data = formatParameters(parameters))
     }
+
+    fun decorate(translator: Translator, sender: ChatComponent, target: ChatComponent?, content: ChatComponent) = decorate(translator, mapOf(ChatParameter.SENDER to sender, ChatParameter.TARGET to (target ?: TextComponent("")), ChatParameter.CONTENT to content))
 
     companion object {
         private val FORMATTING = arrayOf(FormattingCodes.BOLD, FormattingCodes.ITALIC, FormattingCodes.UNDERLINED, FormattingCodes.STRIKETHROUGH, FormattingCodes.OBFUSCATED)

@@ -16,7 +16,6 @@ package org.libreblock.protocol.packets.c2s.play.chat
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
-import org.libreblock.protocol.protocol.buffers.play.packetChecksum
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -36,7 +35,7 @@ class SignedChatMessageC2SP(
         buffer.writeLong(salt)
         buffer.writeOptional(signature) { buffer.writeSignatureData(it) }
         buffer.writeAcknowledgement(acknowledgement)
-        buffer.writeByte(acknowledgement.packetChecksum().toInt())
+        buffer.writeByte(acknowledgement.checksum.toInt())
     }
 
     override fun log(reducedLog: Boolean) {

@@ -13,12 +13,9 @@
 
 package org.libreblock.data.chat.sender
 
-import org.libreblock.protocol.PlayerPublicKey
 import java.util.*
 
 abstract class PlayerMessageSender(
     override val uuid: UUID,
     val name: String,
-) : MessageSender {
-    abstract val publicKey: PlayerPublicKey?
-}
+) : MessageSender

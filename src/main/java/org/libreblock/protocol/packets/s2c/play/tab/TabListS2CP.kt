@@ -71,6 +71,7 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 val name = data.name ?: continue // player not added, only contains data. ignore it
 
                 item = if (entity === session.player) session.player.additional else PlayerAdditional(name)
+                session.secureChat.reset(item)
 
                 session.tabList.uuid[uuid] = item
                 session.tabList.name[name] = item
@@ -83,6 +84,8 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                     }
                 }
             }
+
+            if (data.initializeChat) session.secureChat.initialize(item, uuid, data.chatSession)
 
             if (entity === session.player) {
                 // we can not change specific values (e.g. gamemode) for the local player with this packet

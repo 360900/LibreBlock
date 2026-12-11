@@ -15,9 +15,11 @@ package org.libreblock.data.text.events.click
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
+import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.data.registries.factory.name.MultiNameFactory
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SendMessageDialog
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SignatureRequiredDialog
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 
@@ -31,7 +33,7 @@ class SendMessageClickEvent(
         }
         val command = "/" + message.removePrefix("/")
         if (!guiRenderer.environment.profiles.gui.confirmation.sendMessage) {
-            guiRenderer.context.requireSession().util.typeChat(command)
+            send(guiRenderer, command)
             return
         }
         val dialog = SendMessageDialog(guiRenderer, command)
@@ -48,6 +50,14 @@ class SendMessageClickEvent(
     }
 
     companion object : ClickEventFactory<SendMessageClickEvent>, MultiNameFactory<SendMessageClickEvent> {
+
+        fun send(guiRenderer: GUIRenderer, message: String) {
+            val session = guiRenderer.context.requireSession()
+            if (!message.startsWith(SessionNode.COMMAND_PREFIX)) return session.util.typeChat(message)
+            val command = message.removePrefix(SessionNode.COMMAND_PREFIX.toString())
+            if (!session.util.runCommand(command)) SignatureRequiredDialog(guiRenderer, command).show()
+        }
+
         override val name: String = "send_message"
         override val aliases: Set<String> = setOf("run_command")
 

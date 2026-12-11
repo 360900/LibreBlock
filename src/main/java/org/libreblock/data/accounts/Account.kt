@@ -23,7 +23,6 @@ import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.account.minecraft.MinecraftPrivateKey
 import java.util.*
 
 abstract class Account(
@@ -67,5 +66,6 @@ abstract class Account(
         storage?.invalidate()
     }
 
-    open fun fetchKey(latch: AbstractLatch?): MinecraftPrivateKey? = null
+    /** The account services' profile key response, null when the services return nothing. */
+    open fun fetchKey(): Map<String, Any>? = null
 }

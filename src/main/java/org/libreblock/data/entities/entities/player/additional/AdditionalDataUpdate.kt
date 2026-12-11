@@ -17,7 +17,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.protocol.PlayerPublicKey
+import org.libreblock.data.chat.signature.RemoteChatSession
 
 data class AdditionalDataUpdate(
     var name: String? = null,
@@ -28,7 +28,8 @@ data class AdditionalDataUpdate(
     var properties: PlayerProperties? = null,
     var team: Team? = null,
     var removeFromTeam: Boolean = false,
-    var publicKey: PlayerPublicKey? = null,
+    var initializeChat: Boolean = false,
+    var chatSession: RemoteChatSession? = null,
     var listed: Boolean? = null,
     var listPriority: Int? = null,
     var hat: Boolean? = null,

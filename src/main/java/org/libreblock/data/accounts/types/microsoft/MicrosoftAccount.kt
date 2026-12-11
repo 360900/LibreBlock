@@ -14,10 +14,7 @@
 package org.libreblock.data.accounts.types.microsoft
 
 import com.fasterxml.jackson.annotation.JacksonInject
-import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
-import de.bixilon.kutil.concurrent.lock.Lock
-import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.AbstractLatch.Companion.child
 import org.libreblock.config.profile.profiles.account.AccountProfileManager
@@ -30,7 +27,6 @@ import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.util.account.AccountUtil
 import org.libreblock.util.account.microsoft.MicrosoftOAuthUtils
-import org.libreblock.util.account.minecraft.MinecraftPrivateKey
 import org.libreblock.util.account.minecraft.MinecraftTokens
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -45,16 +41,12 @@ class MicrosoftAccount(
     username: String,
     @field:JsonProperty private var msa: MicrosoftTokens,
     @field:JsonProperty private var minecraft: MinecraftTokens,
-    @field:JsonProperty var key: MinecraftPrivateKey? = null,
     override val properties: PlayerProperties?,
 ) : Account(username, storage) {
     override val id: String = uuid.toString()
     override val type = identifier
 
     override val capabilities = AccountCapabilities.set(AccountCapabilities.SKIN, AccountCapabilities.ENCRYPTION)
-
-    @JsonIgnore
-    private val keyLock = Lock.lock()
 
     @Synchronized
     override fun join(serverId: String) {
@@ -152,22 +144,7 @@ class MicrosoftAccount(
         }
     }
 
-    override fun fetchKey(latch: AbstractLatch?): MinecraftPrivateKey {
-        var key = key
-        if (key == null || key.shouldRefresh() || key.signatureV2 == null) {
-            keyLock.lock()
-            try {
-                key = AccountUtil.fetchPrivateKey(minecraft)
-                this.key = key
-                save()
-                Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Fetched private key for $this. Expires at ${key.expiresAt}" }
-            } finally {
-                keyLock.unlock()
-            }
-        }
-
-        return key ?: Broken()
-    }
+    override fun fetchKey() = AccountUtil.fetchPrivateKey(minecraft)
 
     override fun toString(): String {
         return "MicrosoftAccount{$username}"

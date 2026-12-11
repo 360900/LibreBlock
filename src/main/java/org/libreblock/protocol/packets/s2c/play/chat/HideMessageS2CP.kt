@@ -20,14 +20,13 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class HideMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val id = buffer.readVarInt() - 1
-    val signature = if (id < 0) buffer.readSignatureData() else null
+    val signature = buffer.readPackedSignature()
 
     override fun handle(session: PlaySession) {
-        session.chat.delete(signature ?: return) // the indexed form needs the signature cache of protocol/secure-chat
+        session.secureChat.delete(signature)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Hide message (id=$id, signature=$signature)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Hide message (signature=$signature)" }
     }
 }

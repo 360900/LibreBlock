@@ -13,58 +13,38 @@
 
 package org.libreblock.data.chat.signature.signer
 
-import de.bixilon.kutil.primitive.IntUtil.toByteArray
-import de.bixilon.kutil.primitive.LongUtil.toByteArray
+import org.libreblock.data.chat.signature.ChatSignatureProperties.SIGNATURE_SIZE
 import org.libreblock.data.chat.signature.LastSeenMessageList
-import org.libreblock.data.chat.signature.signer.MessageSigningUtil.update
-import org.libreblock.data.text.ChatComponent
-import org.libreblock.protocol.ProtocolUtil.encodeNetwork
+import org.libreblock.data.chat.signature.MessageBody
+import org.libreblock.data.chat.signature.MessageLink
+import org.libreblock.data.chat.signature.MessageSignature
 import org.libreblock.protocol.protocol.encryption.CryptManager
-import java.nio.ByteOrder
 import java.security.PrivateKey
 import java.time.Instant
 import java.util.*
-import java.util.concurrent.atomic.AtomicInteger
 
+/** Signing chain of a chat session (spec protocol/secure-chat statements 10 to 12). */
 class MessageSigner3(
-    private val sessionId: UUID,
-) : MessageSigner {
-    private var index = AtomicInteger()
+    val sessionId: UUID,
+    private var index: Int = 0,
+) {
+    private var ended = false
 
-    override fun reset() {
-        index.set(0)
-    }
+    @Synchronized
+    fun sign(key: PrivateKey, sender: UUID, body: MessageBody): MessageSignature? {
+        if (ended) return null
+        val link = MessageLink(index, sender, sessionId)
+        if (index == Int.MAX_VALUE) ended = true else index++
 
-    override fun signMessage(privateKey: PrivateKey, message: String, preview: ChatComponent?, salt: Long, sender: UUID, time: Instant, lastSeen: LastSeenMessageList): ByteArray {
-        return signMessage(privateKey, message, salt, sender, time, lastSeen)
-    }
-
-    fun signMessage(privateKey: PrivateKey, message: String, salt: Long, sender: UUID, time: Instant, lastSeen: LastSeenMessageList): ByteArray {
         val signature = CryptManager.createSignature()
+        signature.initSign(key)
+        signature.update(MessageSigningUtil.payload(link, body))
+        val bytes = signature.sign()
+        check(bytes.size == SIGNATURE_SIZE) { "Signature size ${bytes.size} is not $SIGNATURE_SIZE" }
+        return MessageSignature(bytes)
+    }
 
-        signature.initSign(privateKey)
-
-        signature.update(1.toByteArray(ByteOrder.BIG_ENDIAN))
-
-        signature.update(sender)
-        signature.update(sessionId)
-
-        val index = index.getAndIncrement()
-        signature.update(index.toByteArray(ByteOrder.BIG_ENDIAN))
-
-        // message body
-        signature.update(salt.toByteArray(ByteOrder.BIG_ENDIAN))
-        signature.update(time.epochSecond.toByteArray(ByteOrder.BIG_ENDIAN))
-        val encoded = message.encodeNetwork()
-        signature.update(encoded.size.toByteArray(ByteOrder.BIG_ENDIAN))
-        signature.update(encoded)
-
-        signature.update(lastSeen.entries.size.toByteArray(ByteOrder.BIG_ENDIAN))
-
-        for (lastSeenMessage in lastSeen.entries) {
-            signature.update(lastSeenMessage.signature)
-        }
-
-        return signature.sign()
+    fun signMessage(privateKey: PrivateKey, message: String, salt: Long, sender: UUID, time: Instant, lastSeen: LastSeenMessageList): ByteArray? {
+        return sign(privateKey, sender, MessageBody(message, time, salt, lastSeen))?.bytes
     }
 }

@@ -14,18 +14,8 @@
 package org.libreblock.commands.stack
 
 import org.libreblock.commands.nodes.NamedNode
-import org.libreblock.data.chat.signature.LastSeenMessageList
-import org.libreblock.data.chat.signature.signer.MessageSigner
-import org.libreblock.protocol.network.session.play.PlaySession
-import java.security.PrivateKey
-import java.time.Instant
 
 data class CommandStackEntry(
     val node: NamedNode,
     val data: Any?,
-) {
-
-    fun sign(session: PlaySession, signer: MessageSigner, key: PrivateKey, salt: Long, time: Instant): ByteArray {
-        return signer.signMessage(key, data.toString(), null, salt, session.account.uuid, time, LastSeenMessageList(emptyArray()))
-    }
-}
+)

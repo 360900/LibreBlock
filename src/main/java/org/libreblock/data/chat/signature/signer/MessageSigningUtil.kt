@@ -13,15 +13,39 @@
 
 package org.libreblock.data.chat.signature.signer
 
-import de.bixilon.kutil.primitive.LongUtil.toByteArray
-import java.nio.ByteOrder
-import java.security.Signature
+import org.libreblock.data.chat.signature.ChatSignatureProperties.FORMAT_VERSION
+import org.libreblock.data.chat.signature.MessageBody
+import org.libreblock.data.chat.signature.MessageLink
+import org.libreblock.data.chat.signature.MessageSignature
+import org.libreblock.protocol.ProtocolUtil.encodeNetwork
+import org.libreblock.protocol.protocol.encryption.CryptManager
+import java.nio.ByteBuffer
+import java.security.PublicKey
 import java.util.*
 
+/** Signed payload (spec protocol/secure-chat statement 11). */
 object MessageSigningUtil {
 
-    fun Signature.update(uuid: UUID) {
-        update(uuid.mostSignificantBits.toByteArray(ByteOrder.BIG_ENDIAN))
-        update(uuid.leastSignificantBits.toByteArray(ByteOrder.BIG_ENDIAN))
+    private fun ByteBuffer.putUUID(uuid: UUID) = putLong(uuid.mostSignificantBits).putLong(uuid.leastSignificantBits)
+
+    fun payload(link: MessageLink, body: MessageBody): ByteArray {
+        val content = body.content.encodeNetwork()
+        val lastSeen = body.lastSeen.entries
+        val buffer = ByteBuffer.allocate(4 + 16 + 16 + 4 + 8 + 8 + 4 + content.size + 4 + lastSeen.sumOf { it.bytes.size })
+        buffer.putInt(FORMAT_VERSION).putUUID(link.sender).putUUID(link.session).putInt(link.index)
+        buffer.putLong(body.salt).putLong(Math.floorDiv(body.timestamp.toEpochMilli(), 1000L))
+        buffer.putInt(content.size).put(content)
+        buffer.putInt(lastSeen.size)
+        for (entry in lastSeen) buffer.put(entry.bytes)
+        return buffer.array()
+    }
+
+    fun verify(key: PublicKey, signature: MessageSignature, link: MessageLink, body: MessageBody) = try {
+        val instance = CryptManager.createSignature()
+        instance.initVerify(key)
+        instance.update(payload(link, body))
+        instance.verify(signature.bytes)
+    } catch (error: Exception) {
+        false
     }
 }

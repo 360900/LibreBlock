@@ -15,14 +15,11 @@ package org.libreblock.data.entities.entities.player.local
 
 import org.libreblock.protocol.PlayerPublicKey
 import java.security.PrivateKey
-import java.security.PublicKey
 import java.time.Instant
 
-class PlayerPrivateKey(
-    val expiresAt: Instant,
-    val signature: ByteArray,
+/** Profile key pair (spec protocol/secure-chat statement 1). */
+data class PlayerPrivateKey(
     val private: PrivateKey,
-    val public: PublicKey,
-) {
-    val playerKey: PlayerPublicKey = PlayerPublicKey(expiresAt, public, signature)
-}
+    val playerKey: PlayerPublicKey,
+    val refreshAfter: Instant,
+)

@@ -35,6 +35,7 @@ import org.libreblock.data.accounts.Account
 import org.libreblock.data.bossbar.BossbarManager
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.SessionChat
+import org.libreblock.data.chat.signature.SecureChat
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
@@ -102,6 +103,7 @@ class PlaySession(
     val debugSamples = DebugSamples()
     val debugSubscriber = DebugSubscriber()
     val util = SessionUtil(this)
+    val secureChat = SecureChat(this)
     val ticker = SessionTicker(this)
     val channels = SessionChannelHandler(this)
     val serverInfo = ServerInfo()
@@ -256,9 +258,7 @@ class PlaySession(
             }
 
             val keyManagement = SignatureKeyManagement(this, account)
-            if (!profiles.session.signature.disableKeys && connection is NetworkConnection) {
-                worker += { keyManagement.init(latch) }
-            }
+            if (connection is NetworkConnection) keyManagement.prepare()
 
             worker.work(latch)
             error?.let { throw it }

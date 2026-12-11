@@ -25,6 +25,7 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.bossbar.BossbarManager
 import org.libreblock.data.chat.SessionChat
+import org.libreblock.data.chat.signature.SecureChat
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.dialog.DialogRegistry
@@ -82,6 +83,7 @@ object SessionTestUtil {
     private val DEBUG_SUBSCRIBER = PlaySession::debugSubscriber.field
     private val BOSSBARS = PlaySession::bossbarManager.field
     private val CHAT = PlaySession::chat.field
+    private val SECURE_CHAT = PlaySession::secureChat.field
     private val COOKIES = PlaySession::cookies.field
     private val DEFERRED = PlaySession::deferred.field
     private val DIALOGS = PlaySession::dialogs.field
@@ -122,6 +124,7 @@ object SessionTestUtil {
         DEBUG_SUBSCRIBER.set(session, DebugSubscriber())
         BOSSBARS.set(session, BossbarManager())
         CHAT.set(session, SessionChat(session))
+        SECURE_CHAT.set(session, SecureChat(session))
         COOKIES.set(session, CookieStorage())
         DEFERRED.set(session, DeferredPackets { session.connection.send(it) })
         DIALOGS.set(session, DialogRegistry())

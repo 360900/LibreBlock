@@ -16,7 +16,7 @@ package org.libreblock.protocol.packets.c2s.play
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.data.chat.signature.LastSeenMessageList
-import org.libreblock.data.chat.signature.lastSeen.MessageSignatureData
+import org.libreblock.data.chat.signature.MessageSignature
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
@@ -93,7 +93,7 @@ class PlayServerboundPacketsTest {
     }
 
     fun `chat with signature and acknowledgement`() {
-        val lastSeen = LastSeenMessageList(arrayOf(MessageSignatureData(UUID(0, 0), byteArrayOf(28))))
+        val lastSeen = LastSeenMessageList(listOf(MessageSignature(byteArrayOf(28))))
         val acknowledged = BitSet().apply {
             set(0)
             set(9)

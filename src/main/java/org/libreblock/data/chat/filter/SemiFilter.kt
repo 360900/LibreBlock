@@ -15,6 +15,6 @@ package org.libreblock.data.chat.filter
 
 import java.util.*
 
-class SemiFilter(
+data class SemiFilter(
     val bitset: BitSet,
 ) : Filter

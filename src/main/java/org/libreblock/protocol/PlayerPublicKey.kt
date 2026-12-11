@@ -13,35 +13,27 @@
 
 package org.libreblock.protocol
 
-import de.bixilon.kutil.base64.Base64Util.fromBase64
-import de.bixilon.kutil.base64.Base64Util.toBase64
-import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.primitive.LongUtil.toLong
-import org.libreblock.protocol.protocol.encryption.CryptManager
-import org.libreblock.util.account.minecraft.key.MinecraftKeyPair
+import java.nio.ByteBuffer
 import java.security.PublicKey
 import java.time.Instant
 import java.util.*
 
+/** Public key record: expiry, RSA public key and key signature (spec protocol/secure-chat statement 1). */
 class PlayerPublicKey(
     val expiresAt: Instant,
     val publicKey: PublicKey,
     val signature: ByteArray,
 ) {
 
-    constructor(nbt: JsonObject) : this(Instant.ofEpochMilli(nbt["expires_at"].toLong()), CryptManager.getPlayerPublicKey(nbt["key"].toString()), nbt["signature"].toString().fromBase64())
-
-    fun toNbt() = mapOf(
-        "expires_at" to expiresAt.epochSecond,
-        "key" to publicKey.encoded.toBase64(),
-        "signature" to signature.toBase64(),
-    )
-
-    fun isExpired(): Boolean {
-        return expiresAt.isAfter(Instant.now())
+    /** Key signature payload (spec protocol/secure-chat statement 28). */
+    fun payload(profile: UUID): ByteArray {
+        val encoded = publicKey.encoded
+        return ByteBuffer.allocate(24 + encoded.size).putLong(profile.mostSignificantBits).putLong(profile.leastSignificantBits).putLong(expiresAt.toEpochMilli()).put(encoded).array()
     }
 
-    fun isSignatureCorrect(uuid: UUID): Boolean {
-        return MinecraftKeyPair.isSignatureCorrect(uuid, expiresAt, publicKey, signature)
-    }
+    override fun equals(other: Any?) = other is PlayerPublicKey && other.expiresAt == expiresAt && other.publicKey == publicKey && other.signature.contentEquals(signature)
+
+    override fun hashCode() = Objects.hash(expiresAt, publicKey, signature.contentHashCode())
+
+    override fun toString() = "PlayerPublicKey(expiresAt=$expiresAt)"
 }

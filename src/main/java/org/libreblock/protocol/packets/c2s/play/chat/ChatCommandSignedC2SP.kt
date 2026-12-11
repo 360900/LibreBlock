@@ -14,9 +14,10 @@
 package org.libreblock.protocol.packets.c2s.play.chat
 
 import org.libreblock.data.chat.signature.Acknowledgement
+import org.libreblock.data.chat.signature.ChatSignatureProperties.MAX_ARGUMENT_NAME
+import org.libreblock.data.chat.signature.ChatSignatureProperties.MAX_SIGNED_ARGUMENTS
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
-import org.libreblock.protocol.protocol.buffers.play.packetChecksum
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -30,6 +31,11 @@ class ChatCommandSignedC2SP(
     val acknowledgement: Acknowledgement,
 ) : PlayC2SPacket {
 
+    init {
+        require(signature.size <= MAX_SIGNED_ARGUMENTS) { "${signature.size} argument signatures above $MAX_SIGNED_ARGUMENTS" }
+        for (argument in signature.keys) require(argument.length <= MAX_ARGUMENT_NAME) { "Argument name $argument above $MAX_ARGUMENT_NAME" }
+    }
+
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeString(command)
         buffer.writeInstant(time)
@@ -40,7 +46,7 @@ class ChatCommandSignedC2SP(
             buffer.writeSignatureData(signature)
         }
         buffer.writeAcknowledgement(acknowledgement)
-        buffer.writeByte(acknowledgement.packetChecksum().toInt())
+        buffer.writeByte(acknowledgement.checksum.toInt())
     }
 
     override fun log(reducedLog: Boolean) {

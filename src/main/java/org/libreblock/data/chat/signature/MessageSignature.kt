@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2023 Moritz Zwerger
+ * Copyright (C) 2020-2025 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,18 +11,16 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.data.chat.signature.signer
+package org.libreblock.data.chat.signature
 
-import org.libreblock.data.chat.signature.LastSeenMessageList
-import org.libreblock.data.text.ChatComponent
-import org.libreblock.protocol.ProtocolUtil.encodeNetwork
-import java.security.PrivateKey
-import java.time.Instant
-import java.util.*
+/** A message signature compared by content (spec protocol/secure-chat statement 19 for [hash]). */
+class MessageSignature(val bytes: ByteArray) {
 
-object DummyMessageSigner : MessageSigner {
+    fun hash() = bytes.contentHashCode()
 
-    override fun signMessage(privateKey: PrivateKey, message: String, preview: ChatComponent?, salt: Long, sender: UUID, time: Instant, lastSeen: LastSeenMessageList): ByteArray {
-        return message.encodeNetwork()
-    }
+    override fun equals(other: Any?) = other is MessageSignature && other.bytes.contentEquals(bytes)
+
+    override fun hashCode() = hash()
+
+    override fun toString() = "MessageSignature(${bytes.size} bytes, hash=${hash()})"
 }

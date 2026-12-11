@@ -14,13 +14,10 @@
 package org.libreblock.data.chat.sender
 
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.protocol.PlayerPublicKey
 import java.util.*
 
 class PlayerEntityMessageSender(
     uuid: UUID,
     name: String,
     val player: PlayerEntity,
-) : PlayerMessageSender(uuid, name) {
-    override val publicKey: PlayerPublicKey? get() = player.additional.publicKey
-}
+) : PlayerMessageSender(uuid, name)

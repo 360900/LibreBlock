@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.modding.event.events.AdvancementsUpdateEvent
+import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.modding.event.events.RecipeNotificationEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.protocol.buffers.play.CompositeSlotDisplay
@@ -89,6 +90,12 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     override fun postInit() {
         val session = context.session ?: return
         session.events.listen<AdvancementsUpdateEvent> { event -> pending += { update(event) } }
+        session.events.listen<SystemToastEvent> { system(it) }
+        session.secureChat.toast?.let { system(it) }
+    }
+
+    private fun system(event: SystemToastEvent) {
+        if (event.take()) add(SystemToast(null, event.title, event.message, event.time > ToastSpec.DURATION_MS))
     }
 
     fun add(toast: Toast) {

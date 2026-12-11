@@ -18,7 +18,7 @@ import de.bixilon.kutil.uuid.UUIDUtil.toUUID
 import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.chat.signature.LastSeenMessageList
 import org.libreblock.data.chat.signature.SignatureTestUtil
-import org.libreblock.data.chat.signature.lastSeen.MessageSignatureData
+import org.libreblock.data.chat.signature.MessageSignature
 import org.testng.annotations.Test
 import org.testng.internal.junit.ArrayAsserts.assertArrayEquals
 import java.time.Instant
@@ -34,7 +34,7 @@ class MessageSigner3Test {
         val message = "bixilon began the development during lockdown"
         val time = Instant.ofEpochMilli(1673102470_1234)
         val signer = create("a26b7114-36c4-4eea-acac-108f516ef72d".toUUID())
-        val signature = signer.signMessage(SignatureTestUtil.key.pair.private, message, -4886770986649219020L, TestAccount.uuid, time, LastSeenMessageList(emptyArray()))
+        val signature = signer.signMessage(SignatureTestUtil.key.pair.private, message, -4886770986649219020L, TestAccount.uuid, time, LastSeenMessageList.EMPTY)
 
 
         val expected = "UKzEfea2lAHcBTqv1G8dq2VYwXoUr9MNKUZyiL2YjB4DnX/harx2bQebkTelFoEc4EXe5n9TLowcfHFuj1LeGfjlduooST6Y88pFZjZNza2HwtvF+caczh5mcrYScYs5bXCD5Td42H9Ri7JKR0uRzK7OGXiHA/4b6RvF68SwcsvUTfiS5YTSnWBCdd8dQWkaRQS+H+gGXL5H3ofvGHlIIglHsZL8rkkuqknsg8sPSnh8xPzUUztV82Gbe7ZCXTR0yrO0zL4EI1URM4KawCothG168uXMNAju6Ad15Iit86PPTbAudzfZ4iBYsrENP+ntDsD9C0frFiAhr/OmXwGpHg==".fromBase64()
@@ -45,7 +45,7 @@ class MessageSigner3Test {
         val message = "reversing signature code is pita"
         val time = Instant.ofEpochMilli(1673103191_5678)
         val signer = create("79f3da83-a6a1-4d55-9aca-39d5faf4ad8b".toUUID())
-        val signature = signer.signMessage(SignatureTestUtil.key.pair.private, message, 1856442944183750824L, TestAccount.uuid, time, LastSeenMessageList(emptyArray()))
+        val signature = signer.signMessage(SignatureTestUtil.key.pair.private, message, 1856442944183750824L, TestAccount.uuid, time, LastSeenMessageList.EMPTY)
 
 
         val expected = "UJCsmqR5rUjeEAuvxqVCDj3bprQ5ObbngoPJdJTmvq5KLXHTUM2bQydzjstxd29+ykGwDC1e8gLXI8mR4O+4rC+36A8jgbz7ipeqHPqC5WZw/tngEqNRr9vf5PaiM0PIrB1L+kn13UBHYKx2FbtBspdXcB7SX2phJKPNDZ3RqdhUJ+n7MdZwRcdgoWZ5ItRVVFbaAJaAqSupTTCY1WGrjxSNqmhZcGiMC/z9/4LAzXLFcwPMnRuLCqYiz5Rn055H1+l4ZMZGCTKTMjDjnGlVnS09m5lXlji1XnNtI1ecnlYya8gI8+eQX0Y+tDxvTuR3Ra8tKfMQlXh8LGnA5u0djQ==".fromBase64()
@@ -57,7 +57,7 @@ class MessageSigner3Test {
         val time = Instant.ofEpochMilli(1673103854_8402)
         val signer = create("5c31705b-963c-4832-b8a5-1ee617a4b362".toUUID())
 
-        val lastSeen = LastSeenMessageList(arrayOf(MessageSignatureData(UUID(0L, 0L), "/OmblHW9CwdAawdE7WtVurRs7umsa/my8EeTT/NY36lqg3HmtAsqyRQ4fXHelw6pOA4o8UroAlmx+inwiEFHXkDICEIVM69vHKapQvoAaeEVrQ4pn9vURTY3GcUVOgr12V3d00odEpwviXaF6kchG1b/pZsLsfpacMiiVHkxZoqolvUNifHQKXVS48Gu1AKkwRw6bkcOKYZpcZgffe6U273rEQQefwzIdT/8F1P04WhiH7SREexVOolkuoKo6gYxXELf5M0BUf0ssG3SS1k8Wr3ys9nzB6hSoEd/ftKqGVxoqeq7pd1GgKfaRWpka8ZNyDpdm8JqvrmlN/phpS5X4Q==".fromBase64()))) // uuid does not matter, bytes are random
+        val lastSeen = LastSeenMessageList(listOf(MessageSignature("/OmblHW9CwdAawdE7WtVurRs7umsa/my8EeTT/NY36lqg3HmtAsqyRQ4fXHelw6pOA4o8UroAlmx+inwiEFHXkDICEIVM69vHKapQvoAaeEVrQ4pn9vURTY3GcUVOgr12V3d00odEpwviXaF6kchG1b/pZsLsfpacMiiVHkxZoqolvUNifHQKXVS48Gu1AKkwRw6bkcOKYZpcZgffe6U273rEQQefwzIdT/8F1P04WhiH7SREexVOolkuoKo6gYxXELf5M0BUf0ssG3SS1k8Wr3ys9nzB6hSoEd/ftKqGVxoqeq7pd1GgKfaRWpka8ZNyDpdm8JqvrmlN/phpS5X4Q==".fromBase64()))) // bytes are random
         val signature = signer.signMessage(SignatureTestUtil.key.pair.private, message, 6392082609L, TestAccount.uuid, time, lastSeen)
 
 
@@ -70,7 +70,7 @@ class MessageSigner3Test {
         val time = Instant.ofEpochMilli(1739579479_6302)
         val signer = create("232170f7-ef39-4959-bf4a-354145b9483a".toUUID())
 
-        val signature = signer.signMessage(SignatureTestUtil.key.pair.private, message, 6392082609L, TestAccount.uuid, time, LastSeenMessageList(emptyArray()))
+        val signature = signer.signMessage(SignatureTestUtil.key.pair.private, message, 6392082609L, TestAccount.uuid, time, LastSeenMessageList.EMPTY)
 
 
         val expected = "n9stopralm3Ns3H4QgESZHp8gSyKtQ71bSJqSHPPGo1OwXCXYpFrYURquMW56PN8eZuvz4ppoGIrrw6QN+Z3wxDs6I5ex9uy3nyzGHaJ5iL6N7QZCqE4N/dnkVc6i4wp/lpp6AMO6tBzR8HE44UIBLKY+42J2AZitCX8N305Qq4kwB3TpqUWMr3/zW6HvmDa3mP43hhlBDqnFcKtTQy1iIkHZHEcqAj1fodP0UPJJJvmgtyI6dFyvc8JaxQV2BqRVoj8sl0cxYlEKx93//HByBNMHo37t8VfY8A6YT/DsxJD0Tz/Zv+ild+GLGXrde0fl0YNs5LXmMRN3OHkLlBRfw==".fromBase64()
@@ -95,9 +95,9 @@ class MessageSigner3Test {
 
         val signer = create("de2f95c2-8730-47ba-a5aa-8db09fcec48e".toUUID())
 
-        val signatures: MutableList<ByteArray> = mutableListOf()
+        val signatures: MutableList<ByteArray?> = mutableListOf()
         for ((message, time) in messages) {
-            signatures += signer.signMessage(SignatureTestUtil.key.pair.private, message, 6392082609L, TestAccount.uuid, time, LastSeenMessageList(emptyArray()))
+            signatures += signer.signMessage(SignatureTestUtil.key.pair.private, message, 6392082609L, TestAccount.uuid, time, LastSeenMessageList.EMPTY)
         }
 
 

@@ -13,4 +13,4 @@
 
 package org.libreblock.data.chat.filter
 
-class PassFilter : Filter
+object PassFilter : Filter

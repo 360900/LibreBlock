@@ -101,13 +101,12 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.border.reset()
         playerEntity.physics().moveToFreeStandingY()
 
-        session.util.signer.reset()
-        session.player.keyManagement.sendSession()
+        session.secureChat.login(onlineMode, enforcesSecureChat)
 
         session.state = PlaySessionStates.SPAWNING
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Initialize (entityId=$entityId, gamemode=$gamemode, dimension=$dimension, hardcore=$isHardcore, viewDistance=$viewDistance)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Initialize (entityId=$entityId, gamemode=$gamemode, dimension=$dimension, hardcore=$isHardcore, viewDistance=$viewDistance, onlineMode=$onlineMode, enforcesSecureChat=$enforcesSecureChat)" }
     }
 }

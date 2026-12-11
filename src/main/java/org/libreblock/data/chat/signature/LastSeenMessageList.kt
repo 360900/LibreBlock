@@ -13,8 +13,18 @@
 
 package org.libreblock.data.chat.signature
 
-import org.libreblock.data.chat.signature.lastSeen.MessageSignatureData
+data class LastSeenMessageList(
+    val entries: List<MessageSignature>,
+) {
 
-class LastSeenMessageList(
-    val entries: Array<MessageSignatureData>,
-)
+    /** Spec protocol/secure-chat statement 19: never 0, an empty list gives 1. */
+    fun checksum(): Byte {
+        var checksum = 1
+        for (entry in entries) checksum = 31 * checksum + entry.hash()
+        return if (checksum.toByte().toInt() == 0) 1 else checksum.toByte()
+    }
+
+    companion object {
+        val EMPTY = LastSeenMessageList(emptyList())
+    }
+}

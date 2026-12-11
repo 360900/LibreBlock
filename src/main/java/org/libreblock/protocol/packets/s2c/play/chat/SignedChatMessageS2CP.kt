@@ -13,7 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.chat
 
 import org.libreblock.data.chat.filter.ChatFilter
-import org.libreblock.data.chat.signature.lastSeen.IndexedMessageSignatureData
+import org.libreblock.data.chat.signature.MessageSignature
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -26,32 +26,23 @@ class SignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val globalIndex = buffer.readVarInt()
     val sender = buffer.readUUID()
     val index = buffer.readVarInt()
-    val signature = buffer.readOptional { buffer.readSignatureData() }
+    val signature = buffer.readOptional { MessageSignature(buffer.readSignatureData()) }
     val content = buffer.readStringMax(MAX_CONTENT)
     val sent = buffer.readInstant()
     val salt = buffer.readLong()
-    val previousMessages = buffer.readArray(buffer.readVarInt().also { check(it in 0..MAX_LAST_SEEN) { "Last seen count $it outside 0..$MAX_LAST_SEEN" } }) { buffer.readIndexedLastSeenMessage() }
+    val lastSeen = buffer.readArray(buffer.readVarInt().also { check(it in 0..MAX_LAST_SEEN) { "Last seen count $it outside 0..$MAX_LAST_SEEN" } }) { buffer.readPackedSignature() }.toList()
     val unsignedContent = buffer.readOptional { buffer.readNbtChatComponent() }
     val filter = (ChatFilter.VALUES.getOrNull(buffer.readVarInt()) ?: ChatFilter.UNFILTERED).reader.invoke(buffer)
     val type = buffer.readChatType()
     val senderName = buffer.readNbtChatComponent()
     val targetName = buffer.readOptional { buffer.readNbtChatComponent() }
 
-    fun PlayInByteBuffer.readIndexedLastSeenMessage(): IndexedMessageSignatureData {
-        val id = readVarInt() - 1
-        var signature: ByteArray? = null
-        if (id == -1) {
-            signature = readSignatureData()
-        }
-        return IndexedMessageSignatureData(id, signature)
-    }
-
     override fun handle(session: PlaySession) {
-        session.chat.receive(this)
+        session.secureChat.receive(this)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Chat message (sender=$sender, content=$content, unsigned=$unsignedContent, type=$type)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Player chat (index=$globalIndex, sender=$sender, content=$content, signature=$signature)" }
     }
 
     companion object {

@@ -18,6 +18,7 @@ import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.chat.message.ChatErrorMessage
 import org.libreblock.data.chat.message.ChatMessage
 import org.libreblock.data.chat.message.SignedChatMessage
+import org.libreblock.data.chat.signature.MessageValidator
 import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.language.placeholder.PlaceholderUtil
@@ -68,6 +69,7 @@ class SessionChatTest {
         val spoken = mutableListOf<String>()
         val deleted = mutableListOf<ByteArray>()
         val phases = mutableListOf<ChatConfigurationEvent.Phases>()
+        var index = 0
     }
 
     private fun setup(mode: NarratorModes = NarratorModes.ALL, block: Setup.() -> Unit) {
@@ -106,7 +108,7 @@ class SessionChatTest {
     private fun uuid(uuid: UUID) = "%016x%016x".format(uuid.mostSignificantBits, uuid.leastSignificantBits).chunked(2).joinToString(" ")
 
     private fun Setup.player(sender: UUID, content: String, signed: Boolean = false): SignedChatMessageS2CP {
-        val body = "00 ${uuid(sender)} 00 ${if (signed) "01 $signature" else "00"} ${PlayPacketTestUtil.varInt(content.length)} ${content.toByteArray().joinToString(" ") { "%02x".format(it) }} ${repeat("00", 8)} ${repeat("00", 8)} 00 00 00 02 ${text("Steve")} 00"
+        val body = "${PlayPacketTestUtil.varInt(index++)} ${uuid(sender)} 00 ${if (signed) "01 $signature" else "00"} ${PlayPacketTestUtil.varInt(content.length)} ${content.toByteArray().joinToString(" ") { "%02x".format(it) }} ${repeat("00", 8)} ${repeat("00", 8)} 00 00 00 02 ${text("Steve")} 00"
         return read(session, body, ::SignedChatMessageS2CP).apply { handle(session) }
     }
 
@@ -165,6 +167,7 @@ class SessionChatTest {
 
     fun `delayed messages and delete chat`() = setup {
         session.profiles.gui.chat.delay = 2.0
+        session.tabList.uuid[steve]!!.validator = MessageValidator { message, _ -> message }
         player(steve, "first", signed = true)
         player(UUID(0, 9), "error", signed = true)
         assertEquals(session.chat.queue.size, 2)

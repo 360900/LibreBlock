@@ -40,6 +40,7 @@ abstract class CommandNode(
 
     open fun execute(reader: CommandReader, stack: CommandStack) {
         checkForDeadEnd(reader)
+        if (redirect is RootNode) stack.redirectToRoot()
         val pointer = reader.pointer
         val stackSize = stack.size
 

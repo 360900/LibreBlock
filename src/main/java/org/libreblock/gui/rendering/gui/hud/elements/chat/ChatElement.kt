@@ -714,6 +714,11 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         private const val TAG_TOOLTIP_WIDTH = 210
         private const val ELLIPSIS = "..."
 
+        fun open(guiRenderer: GUIRenderer, text: String) {
+            guiRenderer.gui.open(ChatElement)
+            guiRenderer.gui[ChatElement].layout.setInput(text)
+        }
+
         fun visibility(mode: ChatModes) = when (mode) {
             ChatModes.EVERYTHING -> ChatLog.Visibility.FULL
             ChatModes.COMMANDS_ONLY -> ChatLog.Visibility.SYSTEM

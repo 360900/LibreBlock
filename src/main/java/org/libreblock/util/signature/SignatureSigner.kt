@@ -28,6 +28,7 @@ abstract class SignatureSigner(
     val algorithm: String,
 ) {
     private var key: PublicKey? = null
+    val loaded get() = key != null
 
     open fun load() {
         if (key != null) throw IllegalStateException("Already loaded!")

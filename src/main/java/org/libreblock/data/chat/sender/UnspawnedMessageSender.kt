@@ -14,12 +14,9 @@
 package org.libreblock.data.chat.sender
 
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
-import org.libreblock.protocol.PlayerPublicKey
 import java.util.*
 
 class UnspawnedMessageSender(
     uuid: UUID,
     val tab: PlayerAdditional,
-) : PlayerMessageSender(uuid, tab.name) {
-    override val publicKey: PlayerPublicKey? get() = tab.publicKey
-}
+) : PlayerMessageSender(uuid, tab.name)

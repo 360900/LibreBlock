@@ -19,6 +19,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 object ChatAction : AbstractAction {
 
     override fun read(buffer: PlayInByteBuffer, entry: AdditionalDataUpdate) {
-        entry.publicKey = buffer.readOptional { buffer.readPlayerPublicKey() }
+        entry.initializeChat = true
+        entry.chatSession = buffer.readOptional { buffer.readChatSession() }
     }
 }

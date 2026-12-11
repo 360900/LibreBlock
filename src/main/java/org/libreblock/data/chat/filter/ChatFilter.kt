@@ -18,8 +18,8 @@ import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 enum class ChatFilter(val reader: (buffer: PlayInByteBuffer) -> Filter) {
-    UNFILTERED({ PassFilter() }),
-    FILTERED({ FullFilter() }),
+    UNFILTERED({ PassFilter }),
+    FILTERED({ FullFilter }),
     SEMI_FILTERED({ SemiFilter(it.readNetworkBitSet()) }),
     ;
 

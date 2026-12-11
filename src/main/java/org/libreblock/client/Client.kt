@@ -23,7 +23,9 @@ import org.libreblock.assets.AssetsProgress
 import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.data.chat.signature.ChatDisconnectException
 import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.ClientAssets
@@ -290,7 +292,9 @@ class Client(
             val address = if (host.contains(':') && !host.startsWith('[')) "[$host]:$port" else "$host:$port"
             val resolved = DNSUtil.resolve(address).first()
             val native = (session.connection as? NetworkConnection)?.native ?: false
-            connect(PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles, cookies))
+            val next = PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles, cookies)
+            next.secureChat.toastShown = session.secureChat.toastShown
+            connect(next)
         } catch (error: Throwable) {
             fail(error, null, ChatComponent.of(TRANSFER_FAILED.i18n()))
         }
@@ -333,6 +337,11 @@ class Client(
     }
 
     private fun setError(error: Throwable) {
+        generateSequence(error) { it.cause }.filterIsInstance<ChatDisconnectException>().firstOrNull()?.let { chat ->
+            lastTitle = ChatComponent.of("disconnect.connection_lost".i18n())
+            lastReason = runCatching { session!!.language.forceTranslate(minecraft(chat.reason), data = *chat.arguments) }.getOrElse { ChatComponent.of(chat.reason) }
+            return
+        }
         if (error is PacketHandleException) {
             lastTitle = ChatComponent.of("disconnect.failed".i18n())
             lastReason = ChatComponent.of("disconnect.packetError".i18n())

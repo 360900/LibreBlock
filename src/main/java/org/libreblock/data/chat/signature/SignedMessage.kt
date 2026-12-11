@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2025 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,18 +11,31 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.data.chat.signature.signer
+package org.libreblock.data.chat.signature
 
-import de.bixilon.kutil.exception.Broken
-import org.libreblock.data.chat.signature.LastSeenMessageList
+import org.libreblock.data.chat.filter.Filter
 import org.libreblock.data.text.ChatComponent
-import java.security.PrivateKey
 import java.time.Instant
 import java.util.*
 
-interface MessageSigner {
+data class MessageLink(val index: Int, val sender: UUID, val session: UUID) {
 
-    fun reset(): Unit = Broken("Not yet implemented")
+    fun isDescendantOf(other: MessageLink) = index > other.index && sender == other.sender && session == other.session
 
-    fun signMessage(privateKey: PrivateKey, message: String, preview: ChatComponent?, salt: Long, sender: UUID, time: Instant, lastSeen: LastSeenMessageList): ByteArray
+    companion object {
+        val NIL = UUID(0L, 0L)
+
+        fun unsigned(sender: UUID) = MessageLink(0, sender, NIL)
+    }
 }
+
+data class MessageBody(val content: String, val timestamp: Instant, val salt: Long, val lastSeen: LastSeenMessageList)
+
+/** A received player chat message (spec protocol/secure-chat statement 22). */
+data class SignedMessage(
+    val link: MessageLink,
+    val signature: MessageSignature?,
+    val body: MessageBody,
+    val unsigned: ChatComponent?,
+    val filter: Filter,
+)

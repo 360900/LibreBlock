@@ -20,7 +20,8 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.protocol.PlayerPublicKey
+import org.libreblock.data.chat.signature.MessageValidator
+import org.libreblock.data.chat.signature.RemoteChatSession
 import org.libreblock.util.KUtil.nullCompare
 
 class PlayerAdditional(
@@ -30,7 +31,6 @@ class PlayerAdditional(
     displayName: ChatComponent? = null,
     properties: PlayerProperties? = null,
     team: Team? = null,
-    publicKey: PlayerPublicKey? = null,
     listed: Boolean = true,
     listPriority: Int = 0,
     hat: Boolean = true,
@@ -41,7 +41,8 @@ class PlayerAdditional(
     var displayName by observed(displayName)
     var properties by observed(properties)
     var team by observed(team)
-    var publicKey by observed(publicKey)
+    var chatSession: RemoteChatSession? = null
+    var validator: MessageValidator = MessageValidator.AcceptUnsigned
     var listed by observed(listed)
     var listPriority by observed(listPriority)
     var hat by observed(hat)
@@ -63,7 +64,6 @@ class PlayerAdditional(
     fun merge(data: AdditionalDataUpdate) {
         spareMerge(data)
         data.gamemode?.let { gamemode = it }
-        data.publicKey?.let { publicKey = it }
         data.properties?.let { properties = it }
     }
 

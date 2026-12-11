@@ -19,11 +19,6 @@ import org.libreblock.config.profile.profiles.session.SessionProfile
 class SignatureC(profile: SessionProfile) {
 
     /**
-     * Hides all bad signed messages
-     */
-    val ignoreBadSignedMessages by BooleanDelegate(profile, false)
-
-    /**
      * Does not fetch/load the private key, thus forcing the unsigned mode
      */
     val disableKeys by BooleanDelegate(profile, false)

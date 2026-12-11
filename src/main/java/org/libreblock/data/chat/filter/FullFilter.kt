@@ -13,4 +13,4 @@
 
 package org.libreblock.data.chat.filter
 
-class FullFilter : Filter
+object FullFilter : Filter

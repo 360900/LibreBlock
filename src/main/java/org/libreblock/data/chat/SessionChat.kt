@@ -25,6 +25,7 @@ import org.libreblock.data.chat.message.ChatMessage
 import org.libreblock.data.chat.message.FormattedChatMessage
 import org.libreblock.data.chat.message.SignedChatMessage
 import org.libreblock.data.chat.message.SimpleChatMessage
+import org.libreblock.data.chat.signature.SignedMessage
 import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.registries.chat.ChatMessageType
 import org.libreblock.data.registries.chat.ChatParameter
@@ -55,7 +56,7 @@ class SessionChat(private val session: PlaySession) {
     val hidden: MutableSet<UUID> = synchronizedSetOf()
 
     /** Called with a released player message's signature and whether it was shown, for chat acknowledgement. */
-    var acknowledge: (signature: ByteArray?, shown: Boolean) -> Unit = { _, _ -> }
+    var acknowledge: (signature: ByteArray?, shown: Boolean) -> Unit = { signature, shown -> session.secureChat.track(signature, shown) }
 
     val delay get() = ChatDelayQueue.millis(profile.delay)
     private val integrated get() = session.connection !is NetworkConnection
@@ -142,30 +143,31 @@ class SessionChat(private val session: PlaySession) {
         session.events.fire(ChatMessageEvent(session, message))
     }
 
-    /** Player chat on arrival (statement 3). */
-    fun receive(packet: SignedChatMessageS2CP) {
-        if (session.tabList.uuid[packet.sender] == null) return error(packet.type, packet.senderName, packet.targetName, packet.sender, packet.signature)
+    /** Player chat on arrival, with the [message] its sender's validator returned (statement 3, protocol/secure-chat statement 30). */
+    fun receive(packet: SignedChatMessageS2CP, message: SignedMessage, arrival: Instant) {
         val secureOnly = profile.onlyShowSecureChat
-        val arrival = Instant.now()
-        val displayed = if (secureOnly) TextComponent(packet.content) else packet.unsignedContent ?: TextComponent(packet.content)
-        queue.add(delay, packet.signature) { release(packet, displayed, secureOnly, arrival) }
+        val content = message.body.content
+        val displayed = if (secureOnly) TextComponent(content) else message.unsigned ?: TextComponent(content)
+        val signature = message.signature?.bytes
+        queue.add(delay, signature) { release(packet, message, signature, displayed, secureOnly, arrival) }
     }
 
     /** Player chat on release (statement 4). */
-    private fun release(packet: SignedChatMessageS2CP, displayed: ChatComponent, secureOnly: Boolean, arrival: Instant): Boolean {
+    private fun release(packet: SignedChatMessageS2CP, signed: SignedMessage, signature: ByteArray?, displayed: ChatComponent, secureOnly: Boolean, arrival: Instant): Boolean {
+        val text = signed.body.content
         val decorated = packet.type.chat.decorate(session.language, parameters(packet.senderName, packet.targetName, displayed))
-        val trust = ChatTrust.evaluate(integrated && packet.sender == session.player.uuid, packet.signature != null, arrival, packet.sent, decorated, packet.content, packet.unsignedContent)
-        val shown = !(secureOnly && trust != ChatTrust.SECURE) && !blocked(packet.sender) && packet.filter !is FullFilter && !friendOnly(packet.sender) && receivesPlayer
+        val trust = ChatTrust.evaluate(integrated && packet.sender == session.player.uuid, signature != null, arrival, signed.body.timestamp, decorated, text, signed.unsigned)
+        val shown = !(secureOnly && trust == ChatTrust.NOT_SECURE) && !blocked(packet.sender) && signed.filter !is FullFilter && !friendOnly(packet.sender) && receivesPlayer
         if (!shown) {
-            acknowledge(packet.signature, false)
+            acknowledge(signature, false)
             return false
         }
-        val filter = packet.filter
-        val content = if (filter is SemiFilter) ChatText.filtered(packet.content, filter.bitset, session.language.forceTranslate(minecraft("chat.filtered"))) else displayed
-        val message = SignedChatMessage(session, packet.content, packet.type, session.getMessageSender(packet.sender), parameters(packet.senderName, packet.targetName, content), filter, packet.sent, arrival, packet.signature, trust)
+        val filter = signed.filter
+        val content = if (filter is SemiFilter) ChatText.filtered(text, filter.bitset, session.language.forceTranslate(minecraft("chat.filtered"))) else displayed
+        val message = SignedChatMessage(session, text, packet.type, session.getMessageSender(packet.sender), parameters(packet.senderName, packet.targetName, content), filter, signed.body.timestamp, arrival, signature, trust)
         display(message)
         narrator.narrate(ChatNarrator.Kind.CHAT, ChatText.raw(message.narration))
-        acknowledge(packet.signature, true)
+        acknowledge(signature, true)
         return true
     }
 

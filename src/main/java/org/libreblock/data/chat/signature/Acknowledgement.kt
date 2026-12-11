@@ -13,16 +13,16 @@
 
 package org.libreblock.data.chat.signature
 
-import org.libreblock.data.chat.signature.lastSeen.MessageSignatureData
 import java.util.*
 
+/** Last-seen update (spec protocol/packets-play-serverbound, Notation). */
 class Acknowledgement(
     val offset: Int,
     val lastSeen: LastSeenMessageList,
-    val lastReceived: MessageSignatureData? = null,
     val acknowledged: BitSet,
+    val checksum: Byte = lastSeen.checksum(),
 ) {
     companion object {
-        val EMPTY = Acknowledgement(0, LastSeenMessageList(emptyArray()), null, BitSet.valueOf(byteArrayOf()))
+        val EMPTY = Acknowledgement(0, LastSeenMessageList.EMPTY, BitSet(), 0)
     }
 }

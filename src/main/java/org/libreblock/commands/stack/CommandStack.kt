@@ -19,17 +19,15 @@ import org.libreblock.commands.nodes.RootNode
 import org.libreblock.commands.nodes.SignedNode
 import org.libreblock.commands.stack.print.PrintTarget
 import org.libreblock.commands.stack.print.SystemPrintTarget
-import org.libreblock.data.chat.signature.signer.MessageSigner
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.protocol.network.session.play.PlaySession
-import java.security.PrivateKey
-import java.time.Instant
 
 class CommandStack(
     session: PlaySession? = null,
     print: PrintTarget = SystemPrintTarget,
 ) {
     private val stack: MutableList<CommandStackEntry> = mutableListOf()
+    private var rootRedirect = -1
     val size: Int get() = stack.size
     val nodes: List<NamedNode> get() = stack.map { it.node }
 
@@ -59,22 +57,22 @@ class CommandStack(
     fun reset(size: Int) {
         var index = 0
         stack.removeAll { index++ >= size }
+        if (rootRedirect > size) rootRedirect = -1
+    }
+
+    /** Marks a redirect back to the root node; signing stops there (spec protocol/secure-chat statement 14). */
+    fun redirectToRoot() {
+        if (rootRedirect < 0) rootRedirect = stack.size
     }
 
     fun push(node: NamedNode, data: Any?) {
         stack.add(CommandStackEntry(node, data))
     }
 
-    fun sign(signer: MessageSigner, key: PrivateKey, salt: Long, time: Instant): Map<String, ByteArray> {
-        val output: MutableMap<String, ByteArray> = mutableMapOf()
-        for (entry in stack) {
-            if (entry.node !is SignedNode || !entry.node.sign) {
-                continue
-            }
-            // TODO: properly sign
-            output[entry.node.name] = entry.sign(session, signer, key, salt, time)
-        }
-        return output
+    /** Signable arguments as (name, value) in parse order (spec protocol/secure-chat statement 14). */
+    fun signableArguments(): List<Pair<String, String>> {
+        val end = if (rootRedirect < 0) stack.size else rootRedirect
+        return stack.subList(0, end).filter { it.node is SignedNode && it.node.sign && it.data != null }.map { it.node.name to it.data.toString() }
     }
 
 
@@ -91,6 +89,7 @@ class CommandStack(
         val stack = CommandStack(null, print)
         stack.restrictedUsable = restrictedUsable
         stack.stack += this.stack
+        stack.rootRedirect = this.rootRedirect
         stack.executor = this.executor
         if (this::session.isInitialized) {
             stack.session = this.session
@@ -102,6 +101,7 @@ class CommandStack(
     fun join(stack: CommandStack) {
         this.stack.clear()
         this.stack += stack.stack
+        this.rootRedirect = stack.rootRedirect
         this.print = stack.print
         this.executor = stack.executor
         if (stack::session.isInitialized) {

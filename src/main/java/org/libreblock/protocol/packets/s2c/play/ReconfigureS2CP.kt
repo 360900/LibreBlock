@@ -28,7 +28,7 @@ import org.libreblock.util.logging.LogMessageType
 class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
-        session.chat.reconfigure()
+        session.secureChat.reconfigure()
         session.util.resetWorld()
         session.waypoints.clear()
         session.world.maps.clearAll()

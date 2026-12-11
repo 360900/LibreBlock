@@ -55,6 +55,7 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     private fun addDefault() {
+        tasks += Runnable { session.secureChat.tick() }
         tasks += Runnable {
             session.world.entities.tick()
             session.world.music.tick()

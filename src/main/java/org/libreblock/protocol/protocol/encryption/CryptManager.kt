@@ -12,7 +12,6 @@
  */
 package org.libreblock.protocol.protocol.encryption
 
-import de.bixilon.kutil.base64.Base64Util.fromBase64
 import java.nio.charset.StandardCharsets
 import java.security.*
 import java.security.spec.PKCS8EncodedKeySpec
@@ -81,8 +80,20 @@ object CryptManager {
         return cipher
     }
 
+    /** Spec protocol/secure-chat statement 3: after the header up to and including the footer's first character, MIME base64. */
+    fun decodeKeyText(text: String, header: String, footer: String): ByteArray {
+        var body = text
+        val start = text.indexOf(header)
+        if (start >= 0) {
+            val end = text.indexOf(footer, start + header.length)
+            require(end >= 0) { "Key text without footer" }
+            body = text.substring(start + header.length, end + 1)
+        }
+        return Base64.getMimeDecoder().decode(body)
+    }
+
     fun getPlayerPrivateKey(key: String): PrivateKey {
-        return getPlayerPrivateKey(key.replace("\n", "").removePrefix("-----BEGIN RSA PRIVATE KEY-----").removeSuffix("-----END RSA PRIVATE KEY-----").fromBase64())
+        return getPlayerPrivateKey(decodeKeyText(key, "-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"))
     }
 
     fun getPlayerPrivateKey(key: ByteArray): PrivateKey {
@@ -91,7 +102,7 @@ object CryptManager {
     }
 
     fun getPlayerPublicKey(key: String): PublicKey {
-        return getPlayerPublicKey(key.replace("\n", "").removePrefix("-----BEGIN RSA PUBLIC KEY-----").removeSuffix("-----END RSA PUBLIC KEY-----").fromBase64())
+        return getPlayerPublicKey(decodeKeyText(key, "-----BEGIN RSA PUBLIC KEY-----", "-----END RSA PUBLIC KEY-----"))
     }
 
     fun getPlayerPublicKey(key: ByteArray): PublicKey {

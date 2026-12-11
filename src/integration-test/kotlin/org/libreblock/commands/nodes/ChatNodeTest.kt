@@ -18,7 +18,6 @@ import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.suggestion.Suggestion
 import org.libreblock.commands.util.CommandReader
-import org.libreblock.data.chat.signature.signer.DummyMessageSigner
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -30,7 +29,6 @@ import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.security.SecureRandom
 
 @Test(groups = ["brigadier"])
 class ChatNodeTest {
@@ -49,9 +47,7 @@ class ChatNodeTest {
     private fun ChatNode.execute(command: String): CommandStack {
         val session = SessionTestUtil.createSession()
         val util = SessionUtil::class.java.allocate()
-        util::signer.forceSet(DummyMessageSigner)
         util::class.java.getFieldOrNull("session")!!.forceSet(util, session)
-        util::class.java.getFieldOrNull("random")!!.forceSet(util, SecureRandom())
         session::util.forceSet(util)
         session.commands = root
         val stack = CommandStack(session)

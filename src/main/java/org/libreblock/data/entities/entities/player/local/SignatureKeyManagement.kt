@@ -13,98 +13,34 @@
 
 package org.libreblock.data.entities.entities.player.local
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.concurrent.lock.RWLock
-import de.bixilon.kutil.concurrent.schedule.TaskScheduler.runLater
-import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.time.Interval
 import org.libreblock.data.accounts.Account
-import org.libreblock.data.chat.message.internal.InternalChatMessage
-import org.libreblock.data.chat.signature.ChatSignatureProperties
-import org.libreblock.data.chat.signature.errors.KeyExpiredError
-import org.libreblock.data.text.TextComponent
-import org.libreblock.modding.event.events.chat.ChatMessageEvent
-import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.SessionDataC2SP
-import org.libreblock.protocol.protocol.ProtocolStates
-import org.libreblock.util.account.minecraft.MinecraftPrivateKey
-import java.time.Instant
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
+import java.util.concurrent.CompletableFuture
 
+/** A connection's view of the profile key pair: its pending preparation (spec protocol/secure-chat statements 5 to 7). */
 class SignatureKeyManagement(
     val session: PlaySession,
     val account: Account,
 ) {
-    private val lock = RWLock.rwlock()
+    var manager: ProfileKeyManager? = null
+        get() = field ?: if (session.profiles.session.signature.disableKeys) null else ProfileKeyManager.of(account).also { field = it }
+    private var pending: CompletableFuture<PlayerPrivateKey?>? = null
 
-    var key: PlayerPrivateKey? = null
-        private set
+    val key: PlayerPrivateKey? get() = manager?.pair
 
-    fun init(latch: AbstractLatch?) {
-        if (key != null) throw IllegalStateException("Already initialized!")
-        fetchKey(latch)
+    fun prepare() = manager?.prepare()
+
+    fun startPending() {
+        pending = prepare()
     }
 
-    private fun registerRefresh(interval: Interval) {
-        runLater(interval) {
-            val connection = session.connection.nullCast<NetworkConnection>() ?: return@runLater
-            if (session.error != null || (session.established && !connection.active) || (connection.active && !connection.client!!.encrypted)) {
-                // session is dead
-                return@runLater
-            }
-            try {
-                fetchKey(null)
-            } catch (error: Throwable) {
-                session.events.fire(ChatMessageEvent(session, InternalChatMessage(TextComponent("Failed to refresh private key. Trying again in 60s: $error"))))
-                registerRefresh(60.seconds)
-            }
-        }
-    }
-
-    private fun updateKey(key: MinecraftPrivateKey) {
-        key.requireSignature(account.uuid)
-        this.key = PlayerPrivateKey(
-            expiresAt = key.expiresAt,
-            signature = key.signatureBytesV2,
-            private = key.pair.private,
-            public = key.pair.public,
-        )
-        val refreshInterval = maxOf((key.refreshedAfter.toEpochMilli() - System.currentTimeMillis()).milliseconds, 100.milliseconds) // TODO: kotlin instant
-        registerRefresh(refreshInterval)
-        sendSession()
-    }
-
-    private fun fetchKey(latch: AbstractLatch?) {
-        lock.lock()
-        try {
-            account.fetchKey(latch)?.let { updateKey(it) }
-        } finally {
-            lock.unlock()
-        }
-    }
-
-
-    fun acquire() = lock.acquire()
-    fun release() = lock.release()
-
-    fun sendSession() {
-        val key = key?.playerKey ?: return
-        if (session.connection !is NetworkConnection) return
-        if (session.connection.state != ProtocolStates.PLAY) return
-        if (!session.connection.client!!.encrypted) {
-            return
-        }
-        session.connection.send(SessionDataC2SP(session.sessionId, key))
-    }
-
-    companion object {
-
-        fun verify(key: PlayerPrivateKey, time: Instant) {
-            if (time.isAfter(key.expiresAt.minusMillis(ChatSignatureProperties.MINIMUM_KEY_TTL.toLong()))) {
-                throw KeyExpiredError(key)
-            }
-        }
+    /** Refreshes when due (only with a local chat session), then consumes a finished pending result. */
+    @Synchronized
+    fun tick(session: Boolean): PlayerPrivateKey? {
+        val manager = manager ?: return null
+        if (session && manager.refreshDue()) pending = manager.prepare()
+        val pending = pending?.takeIf { it.isDone } ?: return null
+        this.pending = null
+        return pending.getNow(null)
     }
 }

@@ -17,7 +17,6 @@ import de.bixilon.kutil.uuid.UUIDUtil.trim
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 import org.libreblock.util.account.microsoft.minecraft.MinecraftNotPurchasedError
 import org.libreblock.util.account.microsoft.minecraft.MinecraftProfile
-import org.libreblock.util.account.minecraft.MinecraftPrivateKey
 import org.libreblock.util.account.minecraft.MinecraftTokens
 import org.libreblock.util.http.HTTP2.getJson
 import org.libreblock.util.http.HTTP2.postJson
@@ -59,7 +58,7 @@ object AccountUtil {
         Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { "Mojang server join successful (profile=$profile, serverId=$serverId)" }
     }
 
-    fun fetchPrivateKey(token: MinecraftTokens): MinecraftPrivateKey {
+    fun fetchPrivateKey(token: MinecraftTokens): Map<String, Any>? {
         val response = emptyMap<String, Any>().postJson(CERTIFICATE_URL, mapOf(
             "Authorization" to "Bearer ${token.accessToken}",
         ))
@@ -68,6 +67,6 @@ object AccountUtil {
             throw MinecraftAPIException(response)
         }
 
-        return Jackson.MAPPER.convertValue(response.body, MinecraftPrivateKey::class.java)
+        return response.body
     }
 }

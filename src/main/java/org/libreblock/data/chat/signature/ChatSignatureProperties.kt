@@ -13,9 +13,19 @@
 
 package org.libreblock.data.chat.signature
 
-object ChatSignatureProperties {
-    const val MESSAGE_TTL = 5 * 60 * 1000 // 5 Minutes
-    const val SIGNATURE_SIZE = 256
+import java.time.Duration
 
-    const val MINIMUM_KEY_TTL = MESSAGE_TTL
+/** Spec protocol/secure-chat, Constants and formulas. */
+object ChatSignatureProperties {
+    const val SIGNATURE_SIZE = 256
+    const val FORMAT_VERSION = 1
+    const val LAST_SEEN = 20
+    const val ACK_THRESHOLD = 64
+    const val CACHE_SIZE = 128
+    const val MAX_SIGNED_ARGUMENTS = 8
+    const val MAX_ARGUMENT_NAME = 16
+    const val TOAST_TIME = 10000L
+
+    val KEY_REFRESH: Duration = Duration.ofHours(1)
+    val KEY_EXPIRY_GRACE: Duration = Duration.ofHours(8)
 }

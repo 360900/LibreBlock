@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation
 
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.SendMessageClickEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 
@@ -28,8 +29,8 @@ class SendMessageDialog(
     override fun createButtons(): Array<ButtonElement> {
         return arrayOf(
             ButtonElement(guiRenderer, "Yes, send it!") {
-                guiRenderer.context.requireSession().util.typeChat(message)
                 close()
+                SendMessageClickEvent.send(guiRenderer, message)
             },
             createCopyToClipboardButton(message)
         )

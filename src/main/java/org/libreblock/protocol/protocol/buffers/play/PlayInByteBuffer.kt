@@ -17,6 +17,9 @@ import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.chat.signature.ChatSignatureProperties
+import org.libreblock.data.chat.signature.MessageSignature
+import org.libreblock.data.chat.signature.RemoteChatSession
+import org.libreblock.data.chat.signature.SignatureCache
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
 import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
 import org.libreblock.data.registries.chat.ChatParameter
@@ -254,9 +257,14 @@ class PlayInByteBuffer : InByteBuffer {
         return readByteArray(ChatSignatureProperties.SIGNATURE_SIZE)
     }
 
-    fun readPlayerPublicKey(): PlayerPublicKey? {
-        readUUID()
-        return PlayerPublicKey(readInstant(), CryptManager.getPlayerPublicKey(readByteArray()), readByteArray())
+    /** Packed signature (spec protocol/secure-chat statement 24). */
+    fun readPackedSignature(): SignatureCache.PackedSignature {
+        val id = readVarInt() - 1
+        return SignatureCache.PackedSignature(id, if (id == -1) MessageSignature(readSignatureData()) else null)
+    }
+
+    fun readChatSession(): RemoteChatSession {
+        return RemoteChatSession(readUUID(), PlayerPublicKey(readInstant(), CryptManager.getPlayerPublicKey(readByteArray()), readByteArray()))
     }
 
     inline fun <reified T : Enum<T>> readEnumSet(enum: ValuesEnum<T>): Set<T> {
