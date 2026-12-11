@@ -24,6 +24,7 @@ import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
+import org.libreblock.data.bossbar.BossbarManager
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
@@ -71,6 +72,7 @@ object SessionTestUtil {
     private val TAB_LIST = PlaySession::tabList.field
     private val WAYPOINTS = PlaySession::waypoints.field
     private val DEBUG_SAMPLES = PlaySession::debugSamples.field
+    private val BOSSBARS = PlaySession::bossbarManager.field
 
     private val language = LanguageManager()
 
@@ -102,6 +104,7 @@ object SessionTestUtil {
         TAB_LIST.set(session, TabList())
         WAYPOINTS.set(session, WaypointManager())
         DEBUG_SAMPLES.set(session, DebugSamples())
+        BOSSBARS.set(session, BossbarManager())
 
         session.camera.init()
         if (worldSize > 0) {

@@ -14,97 +14,253 @@
 package org.libreblock.gui.rendering.sky
 
 import de.bixilon.kmath.mat.mat3.f.Mat3f
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.data.world.environment.SkyBox
+import org.libreblock.data.world.time.MoonPhases
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.fog.FogType
 import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
 import org.libreblock.gui.rendering.framebuffer.IntegratedFramebuffer
-import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
-import org.libreblock.gui.rendering.sky.box.SkyboxRenderer
-import org.libreblock.gui.rendering.sky.planet.MoonRenderer
-import org.libreblock.gui.rendering.sky.planet.SunRenderer
-import org.libreblock.gui.rendering.sky.planet.scatter.SunScatterRenderer
+import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.phases.PreDrawable
+import org.libreblock.gui.rendering.system.base.shader.NativeShader
+import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
+import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 
+/** Draws the sky box of the dimension type: dome, sunrise fan, sun, moon, stars, occluder, end sky and end flash (rendering/sky, rules 7 to 16). */
 class SkyRenderer(
     val session: PlaySession,
     override val context: RenderContext,
-) : Renderer, PreDrawable, AsyncRenderer {
+) : Renderer, PreDrawable {
     override val framebuffer: IntegratedFramebuffer? = null
-    private val renderer: MutableList<SkyChildRenderer> = mutableListOf()
-    var effects by observed(session.world.dimension.effects)
-    var matrix by observed(Mat4f())
-    val profile = context.environment.profiles.rendering.sky
-    var time = session.world.time
+    private val environment = session.world.environment
+    private val profile = context.environment.profiles.rendering.sky
+    private val shader = context.system.shader.create(libreblock("sky/environment")) { SkyShader(it) }
+    private val occluderShader = context.system.shader.create(libreblock("sky/occluder")) { OccluderShader(it) }
+    var matrix = Mat4f()
         private set
-    private var updateTime: Boolean = true
 
-    val box = SkyboxRenderer(this)
-    val sun = SunRenderer(this)
-    val sunScatter = SunScatterRenderer(this, sun)
-    val moon = MoonRenderer(this)
+    private lateinit var white: ShaderTexture
+    private lateinit var sun: Texture
+    private lateinit var moon: List<Pair<Texture, Array<Vec2f>>>
+    private lateinit var endSky: Texture
+    private lateinit var endFlash: Texture
+
+    private lateinit var dome: Mesh
+    private lateinit var fan: Mesh
+    private lateinit var sunMesh: Mesh
+    private lateinit var moonMeshes: List<Mesh>
+    private lateinit var stars: Mesh
+    private lateinit var endMesh: Mesh
+    private lateinit var flashMesh: Mesh
+    private lateinit var screen: Mesh
+
+    private fun texture(path: ResourceLocation, legacy: ResourceLocation? = null): Texture {
+        val texture = path.texture()
+        if (legacy == null || texture in context.environment.assets) return context.textures.static.create(texture)
+        return context.textures.static.create(legacy.texture())
+    }
 
     override fun init(latch: AbstractLatch) {
-        box.register()
-        sunScatter.register()
-        sun.register()
-        moon.register()
+        environment.camera = { context.camera.view.view.eyePosition }
+        white = context.textures.whiteTexture.texture
+        sun = texture(minecraft("environment/celestial/sun"), minecraft("environment/sun"))
+        endSky = texture(minecraft("environment/end_sky"))
+        endFlash = texture(minecraft("environment/celestial/end_flash"))
+        val modern = minecraft("environment/celestial/moon/full_moon").texture() in context.environment.assets
+        moon = if (modern) MOON_PHASES.map { texture(minecraft("environment/celestial/moon/$it")) to SkyGeometry.MOON_UV } else {
+            val sheet = texture(minecraft("environment/moon_phases"))
+            LEGACY_MOON.map { (column, row) -> sheet to SkyGeometry.MOON_UV.map { Vec2f((column + it.x) / 4.0f, (row + it.y) / 2.0f) }.toTypedArray() }
+        }
+    }
 
-        for (renderer in renderer) {
-            renderer.init()
+    private fun builder(vertices: Int) = SkyMeshBuilder(context, vertices)
+
+    private fun SkyMeshBuilder.fan(points: List<Vec3f>, alphas: (Int) -> Float = { 1.0f }) {
+        for (index in 1 until points.size - 1) {
+            add(points[0], alpha = alphas(0))
+            add(points[index], alpha = alphas(index))
+            add(points[index + 1], alpha = alphas(index + 1))
+        }
+    }
+
+    private fun SkyMeshBuilder.quad(corners: List<Vec3f>, uv: Array<Vec2f>, texture: Texture?, color: Float = 1.0f) {
+        for (index in intArrayOf(0, 1, 2, 2, 3, 0)) {
+            val coordinates = texture?.transformUV(uv[index]) ?: Vec2f(0.0f, 0.0f)
+            add(corners[index], coordinates, texture ?: white, color)
         }
     }
 
     override fun postInit(latch: AbstractLatch) {
-        for (renderer in renderer) {
-            renderer.postInit()
-        }
-        session.world::time.observe(this) { updateTime = true }
+        shader.load()
+        occluderShader.load()
+        context.textures.static.use(shader)
+
+        dome = builder(8 * 3).apply { fan(SkyGeometry.DOME) }.bake()
+        fan = builder(16 * 3).apply { fan(SkyGeometry.sunriseFanLocal()) { if (it == 0) 1.0f else 0.0f } }.bake()
+        sunMesh = builder(6).apply { quad(SkyGeometry.CORNERS.map { Vec3f(it.x * SkyGeometry.SUN_SIZE, SkyGeometry.CELESTIAL_HEIGHT, it.y * SkyGeometry.SUN_SIZE) }, SkyGeometry.CORNER_UV, sun) }.bake()
+        moonMeshes = moon.map { (texture, uv) -> builder(6).apply { quad(SkyGeometry.CORNERS.map { Vec3f(it.x * SkyGeometry.MOON_SIZE, SkyGeometry.CELESTIAL_HEIGHT, it.y * SkyGeometry.MOON_SIZE) }, uv, texture) }.bake() }
+        stars = builder(SkyGeometry.STARS.size * 6).apply { for (star in SkyGeometry.STARS) quad(star, SkyGeometry.CORNER_UV, null) }.bake()
+        endMesh = builder(36).apply {
+            for (face in SkyGeometry.END_FACES) for (index in intArrayOf(0, 1, 2, 2, 3, 0)) add(face[index], SkyGeometry.END_UV[index], endSky)
+        }.bake()
+        flashMesh = builder(6).apply { quad(SkyGeometry.CORNERS.map { Vec3f(it.x * SkyGeometry.END_FLASH_SIZE, SkyGeometry.CELESTIAL_HEIGHT, it.y * SkyGeometry.END_FLASH_SIZE) }, SkyGeometry.CORNER_UV, endFlash) }.bake()
+        screen = object : MeshBuilder(context, PositionOnlyMeshStruct, PrimitiveTypes.TRIANGLE, 3) {}.apply {
+            data.add(-1.0f, -1.0f, 0.0f); data.add(3.0f, -1.0f, 0.0f); data.add(-1.0f, 3.0f, 0.0f)
+        }.bake()
+        for (mesh in listOf(dome, fan, sunMesh, stars, endMesh, flashMesh, screen) + moonMeshes) mesh.load()
+
         context.events.listen<CameraMatrixChangeEvent> {
-            matrix = it.projectionMatrix * Mat4f(Mat3f(it.viewMatrix))
-        }
-        session.world::dimension.observe(this) { effects = it.effects }
-    }
-
-    override fun prepareDrawAsync() {
-        if (updateTime) {
-            this.time = session.world.time
-            for (renderer in renderer) {
-                renderer.onTimeUpdate(time)
-            }
-            updateTime = false
-        }
-        for (renderer in renderer) {
-            renderer.updateAsync()
+            val projection = MMat4f(it.projectionMatrix)
+            projection[2, 2] = -(FAR + NEAR) / (FAR - NEAR)
+            projection[2, 3] = -(2.0f * FAR * NEAR) / (FAR - NEAR)
+            matrix = projection.unsafe * Mat4f(Mat3f(it.viewMatrix))
         }
     }
 
-    override fun postPrepareDraw() {
-        for (renderer in renderer) {
-            renderer.update()
-        }
+    private fun blend(source: BlendingFunctions, destination: BlendingFunctions, sourceAlpha: BlendingFunctions, destinationAlpha: BlendingFunctions) {
+        context.system.enable(RenderingCapabilities.BLENDING)
+        context.system.setBlendFunction(source, destination, sourceAlpha, destinationAlpha)
+    }
+
+    private fun overlay() = blend(BlendingFunctions.SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ONE, BlendingFunctions.ZERO)
+    private fun translucent() = blend(BlendingFunctions.SOURCE_ALPHA, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+
+    private fun draw(mesh: Mesh, model: Mat4f = IDENTITY, tint: EnvColor = EnvColor.WHITE, flags: Int = 0) {
+        shader.use()
+        shader.matrix = matrix
+        shader.model = model
+        shader.tint = Vec4f(tint.r, tint.g, tint.b, tint.a)
+        shader.flags = flags
+        mesh.draw()
+    }
+
+    private fun screen(color: EnvColor, angles: Vec2f?) {
+        occluderShader.use()
+        occluderShader.color = Vec4f(color.r, color.g, color.b, 1.0f)
+        occluderShader.matrix = matrix
+        occluderShader.angles = angles ?: Vec2f(0.0f, 0.0f)
+        occluderShader.occlude = if (angles == null) 0 else 1
+        screen.draw()
     }
 
     override fun drawPre() {
-        context.system.reset(depth = DepthFunctions.LESS_OR_EQUAL, depthMask = false)
-        for (renderer in renderer) {
-            renderer.draw()
+        environment.hideFlash = profile.hideLightningFlash
+        val fog = context.camera.fog.state
+        val partial = environment.partial
+        context.system.reset(depthTest = false, depth = DepthFunctions.LESS_OR_EQUAL, depthMask = false, faceCulling = true)
+        screen(fog.color, null)
+        val skybox = session.world.dimension.environment.skybox
+        if (fog.skipSky || skybox == SkyBox.NONE) return context.system.reset()
+
+        if (skybox == SkyBox.END) {
+            translucent()
+            draw(endMesh, tint = END_SKY)
+            val intensity = environment.endFlash.intensity(partial)
+            if (intensity > 0.00001f) {
+                overlay()
+                draw(flashMesh, SkyGeometry.endFlashModel(environment.endFlash.xAngle, environment.endFlash.yAngle), EnvColor(intensity, intensity, intensity, intensity))
+            }
+            return context.system.reset()
+        }
+
+        context.system.disable(RenderingCapabilities.BLENDING)
+        shader.use()
+        shader.fogColor = Vec4f(fog.color.r, fog.color.g, fog.color.b, 1.0f)
+        shader.skyEnd = fog.skyEnd
+        draw(dome, tint = environment[EnvironmentAttributes.SKY_COLOR, partial].copy(a = 1.0f), flags = FLAG_FOG)
+
+        val sunAngle = environment[EnvironmentAttributes.SUN_ANGLE, partial]
+        val sunrise = environment[EnvironmentAttributes.SUNRISE_SUNSET_COLOR, partial]
+        if (sunrise.a > 0.001f) {
+            translucent()
+            draw(fan, SkyGeometry.sunriseFanModel(sunrise.a, sunAngle), sunrise, FLAG_DISCARD_CLEAR)
+        }
+
+        overlay()
+        val bodies = SkyGeometry.celestialColor(session.world.weather.rain)
+        draw(sunMesh, SkyGeometry.celestialModel(sunAngle), bodies)
+        val phase = environment[EnvironmentAttributes.MOON_PHASE, partial]
+        draw(moonMeshes[phase.ordinal], SkyGeometry.celestialModel(environment[EnvironmentAttributes.MOON_ANGLE, partial]), bodies)
+        val brightness = environment[EnvironmentAttributes.STAR_BRIGHTNESS, partial]
+        if (brightness > 0.0f) draw(stars, SkyGeometry.celestialModel(environment[EnvironmentAttributes.STAR_ANGLE, partial]), EnvColor(brightness, brightness, brightness, brightness))
+
+        if (environment[EnvironmentAttributes.HAS_SKY_OCCLUDER, partial]) {
+            translucent()
+            val eye = session.player.renderInfo.eyePosition.y < session.world.dimension.minY
+            screen(fog.color, SkyGeometry.occluder(eye, fog.type == FogType.WATER))
+        }
+        context.system.reset()
+    }
+
+    private class SkyShader(native: NativeShader) : Shader(native), TextureShader {
+        override var textures: TextureManager by textureManager()
+        var matrix by uniform("uMatrix", Mat4f())
+        var model by uniform("uModel", Mat4f())
+        var tint by uniform("uTint", Vec4f(1.0f))
+        var fogColor by uniform("uFogColor", Vec4f(0.0f))
+        var skyEnd by uniform("uSkyEnd", 512.0f)
+        var flags by uniform("uFlags", 0, NativeShader::setUInt)
+    }
+
+    private class OccluderShader(native: NativeShader) : Shader(native) {
+        var matrix by uniform("uMatrix", Mat4f())
+        var color by uniform("uColor", Vec4f(0.0f))
+        var angles by uniform("uAngles", Vec2f(0.0f, 0.0f))
+        var occlude by uniform("uOcclude", 0, NativeShader::setUInt)
+    }
+
+    private class SkyMeshBuilder(context: RenderContext, vertices: Int) : MeshBuilder(context, SkyMeshStruct, PrimitiveTypes.TRIANGLE, vertices / 3 + 1) {
+        private val white = context.textures.whiteTexture.texture
+
+        fun add(position: Vec3f, uv: Vec2f = Vec2f(0.0f, 0.0f), texture: ShaderTexture = white, color: Float = 1.0f, alpha: Float = 1.0f) {
+            data.add(position.x, position.y, position.z, uv.x, uv.y, texture.shaderId.buffer(), color, color, color, alpha)
         }
     }
 
-    private fun <T : SkyChildRenderer> T.register(): T {
-        renderer += this
-        return this
+    private data class SkyMeshStruct(val position: Vec3f, val uv: Vec2f, val texture: ShaderTexture, val color: Vec3f, val alpha: Float) {
+        companion object : MeshStruct(SkyMeshStruct::class)
     }
 
     companion object : RendererBuilder<SkyRenderer> {
+        private const val NEAR = 0.05f
+        private const val FAR = 4096.0f
+        private const val FLAG_FOG = 0x01
+        private const val FLAG_DISCARD_CLEAR = 0x02
+        private val IDENTITY = Mat4f()
+        private val END_SKY = EnvColor.rgb(0x282828)
+        private val MOON_PHASES = listOf("full_moon", "waning_gibbous", "third_quarter", "waning_crescent", "new_moon", "waxing_crescent", "first_quarter", "waxing_gibbous")
+        private val LEGACY_MOON = listOf(0 to 0, 3 to 1, 2 to 1, 1 to 1, 0 to 1, 3 to 0, 2 to 0, 1 to 0)
+
+        init {
+            check(MOON_PHASES.size == MoonPhases.entries.size)
+        }
 
         override fun build(context: RenderContext): SkyRenderer {
             return SkyRenderer(context.requireSession(), context)

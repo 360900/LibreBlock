@@ -21,6 +21,8 @@ class WorldTime(
     val fraction: Float = 0.0f,
     val rate: Float = 0.0f,
 ) {
+    /** Total ticks of the dimension's default clock, sampled by the timelines (rendering/sky, rule 18). */
+    val clock = time
     val time = Math.floorMod(time, TICKS_PER_DAY.toLong()).toInt()
     val cycling get() = rate != 0.0f
 
@@ -37,7 +39,7 @@ class WorldTime(
     fun tick(): WorldTime {
         val advanced = fraction + rate
         val whole = kotlin.math.floor(advanced)
-        return WorldTime(time + whole.toLong(), age + 1, advanced - whole, rate)
+        return WorldTime(clock + whole.toLong(), age + 1, advanced - whole, rate)
     }
 
     companion object {

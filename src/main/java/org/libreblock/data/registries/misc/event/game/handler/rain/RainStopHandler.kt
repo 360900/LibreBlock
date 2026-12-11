@@ -15,13 +15,12 @@ package org.libreblock.data.registries.misc.event.game.handler.rain
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.game.GameEventHandler
-import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.session.play.PlaySession
 
 object RainStopHandler : GameEventHandler {
     override val identifier = minecraft("rain_stop")
 
     override fun handle(data: Float, session: PlaySession) {
-        session.world.weather = WorldWeather(0.0f, 0.0f)
+        session.world.weather = session.world.weather.withRain(0.0f)
     }
 }

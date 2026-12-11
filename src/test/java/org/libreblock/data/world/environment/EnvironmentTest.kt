@@ -1,0 +1,251 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.world.environment
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.junit.jupiter.api.Test
+import org.libreblock.data.world.environment.AttributeModifier.Override
+import org.libreblock.data.world.time.MoonPhases
+import org.libreblock.util.math.LegacyRandom
+import kotlin.test.assertEquals
+import org.libreblock.data.world.environment.EnvironmentAttributes as A
+
+/** Test vectors of rendering/sky: attribute evaluation, sky colour, timelines and sky darkening. */
+class EnvironmentTest {
+    private val plains: AttributeMap = mapOf(A.SKY_COLOR to Override(EnvColor.rgb(0x78a7ff)))
+    private val position = Vec3d(0.5, 64.0, 0.5)
+
+    private fun input(time: Long = 6000, rain: Float = 0.0f, thunder: Float = 0.0f, flash: Boolean = false, dimension: DimensionEnvironment = DimensionEnvironment.SHIPPED[DimensionEnvironment.OVERWORLD]!!, biome: AttributeMap = plains, key: org.libreblock.data.registries.identified.ResourceLocation? = dimension.identifier) =
+        EnvironmentInput(dimension, key, true, { _, _, _ -> biome }, biome.keys, time, rain, thunder * rain, flash)
+
+    private fun <T : Any> eval(attribute: EnvironmentAttribute<T>, input: EnvironmentInput) = Environment.evaluate(attribute, input, position)
+
+    private fun assertColor(expected: EnvColor, actual: EnvColor, delta: Float = 0.002f) {
+        assertEquals(expected.r, actual.r, delta, "red of $actual")
+        assertEquals(expected.g, actual.g, delta, "green of $actual")
+        assertEquals(expected.b, actual.b, delta, "blue of $actual")
+        assertEquals(expected.a, actual.a, delta, "alpha of $actual")
+    }
+
+    @Test
+    fun `defaults without dimension, biome, timeline or weather`() {
+        val input = EnvironmentInput(DimensionEnvironment(), null)
+        assertEquals(0x000000, eval(A.SKY_COLOR, input).rgb())
+        assertEquals(0x000000, eval(A.FOG_COLOR, input).rgb())
+        assertEquals(EnvColor.TRANSPARENT, eval(A.CLOUD_COLOR, input))
+        assertEquals(192.33f, eval(A.CLOUD_HEIGHT, input))
+        assertEquals(0.0f, eval(A.SUN_ANGLE, input))
+        assertEquals(0.0f, eval(A.MOON_ANGLE, input))
+        assertEquals(0.0f, eval(A.STAR_ANGLE, input))
+        assertEquals(0.0f, eval(A.STAR_BRIGHTNESS, input))
+        assertEquals(false, eval(A.HAS_SKY_OCCLUDER, input))
+        assertEquals(0.0f, eval(A.FOG_START, input))
+        assertEquals(1024.0f, eval(A.FOG_END, input))
+        assertEquals(512.0f, eval(A.SKY_FOG_END, input))
+        assertEquals(2048.0f, eval(A.CLOUD_FOG_END, input))
+        assertEquals(0x050533, eval(A.WATER_FOG_COLOR, input).rgb())
+        assertEquals(-8.0f, eval(A.WATER_FOG_START, input))
+        assertEquals(96.0f, eval(A.WATER_FOG_END, input))
+    }
+
+    @Test
+    fun `overworld plains at noon`() {
+        val input = input(6000)
+        assertEquals(0x78a7ff, eval(A.SKY_COLOR, input).rgb())
+        assertEquals(0xc0d8ff, eval(A.FOG_COLOR, input).rgb())
+        assertEquals(0.0f, eval(A.SUN_ANGLE, input))
+        assertEquals(180.0f, eval(A.MOON_ANGLE, input))
+        assertEquals(0.0f, eval(A.STAR_ANGLE, input))
+        assertEquals(0.0f, eval(A.STAR_BRIGHTNESS, input))
+        val sunrise = eval(A.SUNRISE_SUNSET_COLOR, input)
+        assertEquals(0xffe533, sunrise.rgb())
+        assertEquals(0.0f, sunrise.a)
+    }
+
+    @Test
+    fun `overworld plains at midnight`() {
+        val input = input(18000)
+        assertEquals(0x000000, eval(A.SKY_COLOR, input).rgb())
+        assertColor(EnvColor.rgb(0xc0d8ff) * EnvColor.rgb(0x0f0f16), eval(A.FOG_COLOR, input), 0.0001f)
+        assertEquals(180.0f, eval(A.SUN_ANGLE, input), 0.01f)
+        assertEquals(360.0f, eval(A.MOON_ANGLE, input), 0.01f)
+        assertEquals(180.0f, eval(A.STAR_ANGLE, input), 0.01f)
+        assertEquals(0.5f, eval(A.STAR_BRIGHTNESS, input))
+        assertEquals(MoonPhases.FULL_MOON, eval(A.MOON_PHASE, input))
+    }
+
+    @Test
+    fun `angles and sky multiplier around the day`() {
+        assertEquals(0.78436f, Timelines.ANGLE_EASING.ease(0.75f), 0.00002f)
+        assertEquals(0.21564f, Timelines.ANGLE_EASING.ease(0.25f), 0.00002f)
+        val dawn = input(0)
+        assertEquals(0.92623f, eval(A.SKY_COLOR, dawn).b, 0.00002f)
+        assertEquals(282.4f, eval(A.SUN_ANGLE, dawn), 0.05f)
+        assertEquals(462.4f, eval(A.MOON_ANGLE, dawn), 0.05f)
+        val dusk = input(12000)
+        assertEquals(0.92623f, eval(A.SKY_COLOR, dusk).b, 0.00002f)
+        assertEquals(0x6f9bec, eval(A.SKY_COLOR, dusk).rgb())
+        assertEquals(77.6f, eval(A.SUN_ANGLE, dusk), 0.05f)
+        assertEquals(257.6f, eval(A.MOON_ANGLE, dusk), 0.05f)
+        val morning = input(3000)
+        assertEquals(0x78a7ff, eval(A.SKY_COLOR, morning).rgb())
+        assertEquals(325.4f, eval(A.SUN_ANGLE, morning), 0.05f)
+        assertEquals(505.4f, eval(A.MOON_ANGLE, morning), 0.05f)
+        assertEquals(325.4f, eval(A.STAR_ANGLE, morning), 0.05f)
+        val afternoon = input(9000)
+        assertEquals(0x78a7ff, eval(A.SKY_COLOR, afternoon).rgb())
+        assertEquals(34.6f, eval(A.SUN_ANGLE, afternoon), 0.05f)
+        assertEquals(214.6f, eval(A.MOON_ANGLE, afternoon), 0.05f)
+        assertEquals(34.6f, eval(A.STAR_ANGLE, afternoon), 0.05f)
+        assertEquals(0.0f, eval(A.STAR_BRIGHTNESS, afternoon))
+    }
+
+    @Test
+    fun `moon phases follow the moon timeline`() {
+        for ((index, phase) in MoonPhases.entries.withIndex()) {
+            assertEquals(phase, eval(A.MOON_PHASE, input(index * 24000L + 6000)))
+        }
+        assertEquals(MoonPhases.FULL_MOON, eval(A.MOON_PHASE, input(192000L)))
+        assertEquals(MoonPhases.WANING_GIBBOUS, eval(A.MOON_PHASE, input(24000L)))
+    }
+
+    @Test
+    fun `two biome sources blend by weight`() {
+        val a: AttributeMap = mapOf(A.SKY_COLOR to Override(EnvColor.rgb(0x6eb1ff)))
+        val b: AttributeMap = mapOf(A.SKY_COLOR to Override(EnvColor.rgb(0x79a6ff)))
+        val color = Environment.blend(A.SKY_COLOR, EnvColor.BLACK, linkedMapOf(a to 0.5f, b to 0.5f))
+        assertColor(EnvColor(0.453f, 0.673f, 1.0f), color)
+        assertEquals(0x74acff, color.rgb())
+    }
+
+    @Test
+    fun `gaussian tap weights`() {
+        val fractional = Environment.weights(0.25f)
+        for ((index, expected) in floatArrayOf(0.75f, 3.25f, 5.5f, 4.5f, 1.75f, 0.25f).withIndex()) assertEquals(expected, fractional[index])
+        val whole = Environment.weights(0.0f)
+        for ((index, expected) in floatArrayOf(1.0f, 4.0f, 6.0f, 4.0f, 1.0f, 0.0f).withIndex()) assertEquals(expected, whole[index])
+        val sources = Environment.sources(Vec3d(3.0, 2.0, 2.0)) { x, _, _ -> if (x < 4) plains else emptyMap() }
+        assertEquals(4096.0f, sources.values.sum(), 0.01f)
+    }
+
+    @Test
+    fun `weather layers apply only to the overworld`() {
+        val caves = DimensionEnvironment.SHIPPED[DimensionEnvironment.OVERWORLD_CAVES]!!
+        val input = input(6000, rain = 1.0f, dimension = caves)
+        assertEquals(0x78a7ff, eval(A.SKY_COLOR, input).rgb())
+        assertEquals(15.0f, eval(A.SKY_LIGHT_LEVEL, input))
+        val end = input(6000, rain = 1.0f, dimension = DimensionEnvironment.SHIPPED[DimensionEnvironment.END]!!, biome = emptyMap())
+        assertEquals(15.0f, eval(A.SKY_LIGHT_LEVEL, end))
+        assertEquals(0.0f, eval(A.SKY_LIGHT_FACTOR, end))
+        assertEquals(0.0f, eval(A.STAR_BRIGHTNESS, end))
+        val keyed = input(6000, rain = 1.0f, key = DimensionEnvironment.END)
+        assertEquals(15.0f, eval(A.SKY_LIGHT_LEVEL, keyed))
+        val nonPositional: AttributeMap = mapOf(A.SKY_LIGHT_LEVEL to Override(1.0f))
+        assertEquals(15.0f, eval(A.SKY_LIGHT_LEVEL, input(6000, biome = nonPositional)))
+    }
+
+    @Test
+    fun `rain and thunder layers`() {
+        assertColor(EnvColor(0.405f, 0.451f, 0.537f), eval(A.SKY_COLOR, input(6000, rain = 1.0f)))
+        val half = input(6000, rain = 0.5f)
+        assertEquals(13.28125f, eval(A.SKY_LIGHT_LEVEL, half))
+        assertEquals(1, skyDarkening(eval(A.SKY_LIGHT_LEVEL, half)))
+        assertColor(EnvColor(0.4376f, 0.5528f, 0.7685f), eval(A.SKY_COLOR, half))
+        assertEquals(0.25f, eval(A.STAR_BRIGHTNESS, input(18000, rain = 0.5f)))
+        assertEquals(0.09375f, eval(A.STAR_BRIGHTNESS, input(18000, rain = 1.0f, thunder = 0.25f)))
+        assertColor(EnvColor(0.172f, 0.183f, 0.204f), eval(A.SKY_COLOR, input(6000, rain = 1.0f, thunder = 1.0f)))
+    }
+
+    @Test
+    fun `lightning flash layer`() {
+        val night = input(18000, flash = true)
+        assertColor(EnvColor(0.176f, 0.176f, 0.22f), eval(A.SKY_COLOR, night), 0.0001f)
+        assertEquals(1.0f, eval(A.SKY_LIGHT_FACTOR, night))
+    }
+
+    @Test
+    fun `nether and end atmosphere`() {
+        val nether = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!
+        val wastes: AttributeMap = mapOf(A.FOG_COLOR to Override(EnvColor.rgb(0x330808)))
+        val input = input(6000, dimension = nether, biome = wastes)
+        assertEquals(SkyBox.NONE, nether.skybox)
+        assertEquals(10.0f, eval(A.FOG_START, input))
+        assertEquals(96.0f, eval(A.FOG_END, input))
+        assertEquals(0x330808, eval(A.FOG_COLOR, input).rgb())
+        assertEquals(0x7a7aff, eval(A.SKY_LIGHT_COLOR, input).rgb())
+        assertEquals(0.0f, eval(A.SKY_LIGHT_FACTOR, input))
+        assertEquals(EnvColor.TRANSPARENT, eval(A.CLOUD_COLOR, input))
+        assertEquals(11, skyDarkening(eval(A.SKY_LIGHT_LEVEL, input)))
+
+        val end = DimensionEnvironment.SHIPPED[DimensionEnvironment.END]!!
+        val endInput = input(6000, dimension = end, biome = emptyMap())
+        assertEquals(SkyBox.END, end.skybox)
+        assertEquals(0x181318, eval(A.FOG_COLOR, endInput).rgb())
+        assertEquals(0xac60cd, eval(A.SKY_LIGHT_COLOR, endInput).rgb())
+        assertEquals(0.0f, eval(A.SKY_LIGHT_FACTOR, endInput))
+        assertEquals(0, skyDarkening(eval(A.SKY_LIGHT_LEVEL, endInput)))
+    }
+
+    @Test
+    fun `sky darkening`() {
+        assertEquals(0, skyDarkening(eval(A.SKY_LIGHT_LEVEL, input(6000))))
+        assertEquals(11, skyDarkening(eval(A.SKY_LIGHT_LEVEL, input(18000))))
+        assertEquals(11.5625f, eval(A.SKY_LIGHT_LEVEL, input(6000, rain = 1.0f)))
+        assertEquals(3, skyDarkening(11.5625f))
+        assertEquals(1, skyDarkening(13.28125f))
+        assertEquals(9.19921875f, eval(A.SKY_LIGHT_LEVEL, input(6000, rain = 1.0f, thunder = 1.0f)))
+        assertEquals(5, skyDarkening(9.19921875f))
+    }
+
+    @Test
+    fun `cloud color by day and night`() {
+        assertEquals(0xccffffff.toInt(), eval(A.CLOUD_COLOR, input(6000)).argb())
+        assertEquals(192.33f, eval(A.CLOUD_HEIGHT, input(6000)))
+        assertEquals(0xcc191926.toInt(), eval(A.CLOUD_COLOR, input(18000)).argb())
+    }
+
+    @Test
+    fun `sampler interpolates and drops unread attributes`() {
+        var value = 0.0f
+        val sampler = EnvironmentSampler { value }
+        value = 10.0f
+        assertEquals(10.0f, sampler[A.FOG_START, 0.5f])
+        sampler.tick()
+        value = 20.0f
+        assertEquals(15.0f, sampler[A.FOG_START, 0.5f])
+        assertEquals(20.0f, sampler[A.SUN_ANGLE, 0.5f])
+        sampler.tick()
+        sampler.tick()
+        value = 30.0f
+        assertEquals(30.0f, sampler[A.FOG_START, 0.25f])
+        assertEquals(355.0f, AttributeKind.Angle.wrapped(0.5f, 350.0f, 0.0f), 0.001f)
+        assertEquals(180.0f, AttributeKind.Angle.wrapped(0.5f, 0.0f, 180.0f))
+    }
+
+    @Test
+    fun `color modifiers`() {
+        assertEquals(0x0f0f15, EnvColor.lerpInt(0.5f, 0x0a0a0a, 0x141420) and 0xFFFFFF)
+        assertEquals(0.75f, AttributeModifier.FloatAlphaBlend(1.0f, 0.5f).apply(0.5f))
+    }
+
+    @Test
+    fun `double uniforms carry single precision`() {
+        assertEquals(Math.scalb(1.0, -26), draw(1, 0), 0.0)
+        assertEquals(1.0, draw((1 shl 26) - 1, (1 shl 27) - 1), 0.0)
+        assertEquals(3.7252903e-9, draw(0, (1 shl 25) + 1), 1e-16)
+        assertEquals(Math.scalb(1.0, -28), draw(0, (1 shl 25) + 1), 0.0)
+    }
+
+    private fun draw(high: Int, low: Int) = LegacyRandom.double((high.toLong() shl 27) + low)
+}

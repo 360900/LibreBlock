@@ -53,4 +53,10 @@ class DimensionPropertiesTest {
         val properties = DimensionProperties.deserialize(null, emptyMap())
         assertEquals(properties, DimensionProperties())
     }
+
+    @Test
+    fun `dripstone particle sent as a particle compound`() {
+        val properties = DimensionProperties.deserialize(null, mapOf("attributes" to mapOf("minecraft:visual/default_dripstone_particle" to mapOf("type" to "minecraft:dripping_dripstone_water"))))
+        assertEquals("minecraft:dripping_dripstone_water", properties.defaultDripstoneParticle.toString())
+    }
 }

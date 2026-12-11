@@ -14,6 +14,7 @@
 #version 330 core
 
 #define FOG
+#define FOG_TERRAIN
 
 out lowp vec4 foutColor;
 

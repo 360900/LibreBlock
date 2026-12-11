@@ -13,189 +13,133 @@
 
 package org.libreblock.gui.rendering.sky.clouds
 
-import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import de.bixilon.kutil.observer.ObserverOwner
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
-import org.libreblock.gui.rendering.sky.SkyRenderer
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
+import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
+import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.network.session.play.PlaySessionStates
-import kotlin.math.pow
-import kotlin.time.Duration.Companion.seconds
 
+/** Fast and fancy clouds from the cloud texture (rendering/sky, rules 21 to 27 and 39b). */
 class CloudRenderer(
-    private val sky: SkyRenderer,
     val session: PlaySession,
     override val context: RenderContext,
-) : WorldRenderer, AsyncRenderer, ObserverOwner {
-    override val heldObservers = ObserverOwner.holder()
-    private val color = CloudColor(sky)
+) : WorldRenderer, AsyncRenderer {
     override val layers = LayerSettings()
-    val shader = context.system.shader.create(libreblock("sky/clouds")) { CloudShader(it) }
-    val matrix = CloudMatrix()
-    private val cloudLayers: MutableList<CloudLayer> = mutableListOf()
-    private var position = Vec2i(Int.MIN_VALUE)
-    private var maxDistance = 0.0f
-    private var baseHeight = 0
-    private var nextLayers = 0
-    var flat: Boolean = false
-        private set
-    private var toUnload: MutableSet<CloudLayer> = mutableSetOf()
+    private val shader = context.system.shader.create(libreblock("sky/clouds")) { CloudShader(it) }
+    private val profile = context.environment.profiles.rendering.sky.clouds
+    private var texture: CloudGrid.CloudTexture? = null
 
-    private var time = now()
-    var delta = 0.0f
-        private set
+    private var key: Key? = null
+    private var mesh: Mesh? = null
+    private var pending: MeshBuilder? = null
+    private var unload: Mesh? = null
+    private var origin = CloudGrid.Origin(0, 0, 0.0f, 0.0f)
+    private var bottom = 0.0f
+    private var color = EnvColor.TRANSPARENT
 
-    private var reset = false
-
+    private data class Key(val cellX: Int, val cellZ: Int, val relation: CloudGrid.Relation, val radius: Int, val fancy: Boolean)
 
     override fun registerLayers() {
         layers.register(CloudRenderLayer, shader, this::draw, this::canSkip)
     }
 
     override fun asyncInit(latch: AbstractLatch) {
-        matrix.load(context.environment.assets)
-
-        context.camera.offset::offset.observe(this) { reset() }
-    }
-
-    private fun canSkip(): Boolean {
-        if (!sky.effects.clouds) return true
-        if (!sky.profile.clouds.enabled) return true
-        if (cloudLayers.isEmpty()) return true
-        if (context.environment.profiles.block.viewDistance < 3) return true
-        if ((session.camera.entity.physics.position.y + 10) < session.world.dimension.minY) return true
-
-        return false
-    }
-
-    private fun getCloudHeight(index: Int): IntRange {
-        val base = sky.effects.getCloudHeight(session)
-        this.baseHeight = base.first
-        val cloudHeight = base.last - base.first
-
-        return IntRange(baseHeight + index * cloudHeight, baseHeight + (index + 1) * cloudHeight)
+        val buffer = context.environment.assets.getOrNull(minecraft("environment/clouds").texture())?.readTexture() ?: return
+        texture = CloudGrid.CloudTexture(buffer.size.x, buffer.size.y) { x, z -> buffer.getA(x, z) }
     }
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
-        sky.profile.clouds::movement.observe(this, instant = true) {
-            for (layer in cloudLayers) {
-                layer.movement = it
-            }
-        }
-        sky.profile.clouds::maxDistance.observe(this, instant = true) { this.maxDistance = it }
-        session::state.observe(this) {
-            if (it == PlaySessionStates.SPAWNING) {
-                if (!sky.effects.clouds) {
-                    return@observe
-                }
-                // reset clouds
-                position = Vec2i(Int.MIN_VALUE)
-                for ((index, layer) in this.cloudLayers.withIndex()) {
-                    layer.height = getCloudHeight(index)
-                }
-            }
-        }
-        sky.profile.clouds::layers.observe(this, instant = true) { this.nextLayers = it }
-        sky.profile.clouds::flat.observe(this, instant = true) { this.flat = it }
     }
 
-    private fun reset() {
-        reset = true
-    }
-
-    private fun updateLayers(layers: Int) {
-        while (layers < this.cloudLayers.size) {
-            toUnload += this.cloudLayers.removeAt(this.cloudLayers.size - 1)
-        }
-        for (index in this.cloudLayers.size until layers) {
-            val layer = CloudLayer(sky, this, index, getCloudHeight(index))
-            this.cloudLayers += layer
-        }
-    }
+    private fun canSkip() = mesh == null || !profile.enabled || color.a <= 0.0f
 
     override fun prepareDrawAsync() {
-        if (!sky.effects.clouds) {
-            return
-        }
-        if (reset) {
-            updateLayers(0)
-            updateLayers(nextLayers)
-            reset = false
-        }
-        if (cloudLayers.size != nextLayers) {
-            updateLayers(nextLayers)
-        }
+        val texture = this.texture ?: return
+        val environment = session.world.environment
+        val partial = environment.partial
+        color = EnvColor.argb(environment[EnvironmentAttributes.CLOUD_COLOR, partial].argb())
+        if (!profile.enabled || color.a <= 0.0f) return
+        val camera = context.camera.view.view.eyePosition
+        bottom = environment[EnvironmentAttributes.CLOUD_HEIGHT, partial]
+        origin = CloudGrid.origin(camera.x, camera.z, session.world.time.age, partial, texture.width, texture.height)
+        val key = Key(origin.cellX, origin.cellZ, CloudGrid.relation(bottom, camera.y), CloudGrid.radius(profile.range), !profile.flat)
+        if (key == this.key || pending != null) return
+        this.key = key
+        pending = build(texture, key)
+    }
 
-        val time = now()
-        val delta = time - this.time
-        this.delta = (delta / 1.seconds).toFloat()
-        this.time = time
-
-        for (layer in cloudLayers) {
-            layer.prepareAsync()
+    private fun build(texture: CloudGrid.CloudTexture, key: Key): MeshBuilder {
+        val builder = object : MeshBuilder(context, CloudMeshStruct, PrimitiveTypes.TRIANGLE, 4096) {}
+        fun face(x: Int, z: Int, face: CloudGrid.Face, interior: Boolean, brightness: Float = face.brightness) {
+            val corners = if (interior) face.corners.reversedArray() else face.corners
+            for (index in intArrayOf(0, 1, 2, 2, 3, 0)) {
+                val corner = corners[index]
+                builder.data.add(x + corner[0], corner[1], z + corner[2], brightness)
+            }
         }
+        for ((x, z) in CloudGrid.cells(key.radius)) {
+            val cell = texture[key.cellX + x, key.cellZ + z] ?: continue
+            if (!key.fancy) {
+                face(x, z, CloudGrid.Face.BOTTOM, false, CloudGrid.Face.TOP.brightness)
+                continue
+            }
+            val (faces, interior) = CloudGrid.faces(cell, x, z, key.relation)
+            for (face in faces) face(x, z, face, false)
+            for (face in interior) face(x, z, face, true)
+        }
+        return builder
     }
 
     override fun postPrepareDraw() {
-        for (unload in toUnload) {
-            unload.unload()
-        }
-        if (!sky.effects.clouds) {
-            return
-        }
-        for (layer in cloudLayers) {
-            layer.prepare()
-        }
-    }
-
-
-    private fun setYOffset() {
-        val y = (context.requireSession().camera.entity.renderInfo.eyePosition.y - context.camera.offset.offset.y).toFloat()
-        var yOffset = 0.0f
-        val over = (baseHeight - y)
-        if (over > 0.0f) {
-            yOffset = -(over / 15.0f).pow(2)
-            if (yOffset < -80.0f) {
-                yOffset = -80.0f
-            }
-        }
-        shader.yOffset = yOffset
+        unload?.unload()
+        unload = null
+        val pending = this.pending ?: return
+        this.pending = null
+        unload = mesh
+        mesh = pending.bake().apply { load() }
     }
 
     private fun draw() {
-        val fullbright = context.environment.profiles.rendering.light.fullbright
-        shader.cloudsColor = if (fullbright) WHITE else color.calculate()
-        setYOffset()
+        val mesh = this.mesh ?: return
+        val camera = context.camera.view.view.eyePosition
+        val offset = context.camera.offset.offset
+        shader.camera = Vec3f((camera.x - offset.x).toFloat(), (camera.y - offset.y).toFloat(), (camera.z - offset.z).toFloat())
+        shader.origin = Vec3f(-origin.offsetX, (bottom - camera.y).toFloat(), -origin.offsetZ)
+        shader.color = Vec4f(color.r, color.g, color.b, color.a)
+        shader.fogEnd = context.camera.fog.state.cloudEnd
+        if (key?.fancy == true) context.system.enable(RenderingCapabilities.FACE_CULLING) else context.system.disable(RenderingCapabilities.FACE_CULLING)
+        mesh.draw()
+    }
 
-
-        for (layer in cloudLayers) {
-            layer.draw()
-        }
+    private data class CloudMeshStruct(val position: Vec3f, val brightness: Float) {
+        companion object : MeshStruct(CloudMeshStruct::class)
     }
 
     private object CloudRenderLayer : RenderLayer {
-        override val settings = RenderSettings(faceCulling = false)
-        override val priority get() = -1
+        override val settings = RenderSettings(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+        override val priority get() = 2500
     }
 
     companion object : RendererBuilder<CloudRenderer> {
-        private val WHITE = Vec3f(1.0f, 1.0f, 1.0f)
-
-        override fun build(context: RenderContext): CloudRenderer? {
-            val sky = context.renderer[SkyRenderer] ?: return null
-            return CloudRenderer(sky, context.requireSession(), context)
-        }
+        override fun build(context: RenderContext) = CloudRenderer(context.requireSession(), context)
     }
 }

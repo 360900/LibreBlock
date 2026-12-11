@@ -24,7 +24,12 @@ class LightC(profile: RenderingProfile) {
      * In original minecraft this setting is called brightness
      * Must be non-negative and may not exceed 1
      */
-    var gamma by FloatDelegate(profile, 0.0f, arrayOf(0.0f..1.0f))
+    var gamma by FloatDelegate(profile, 0.5f, arrayOf(0.0f..1.0f))
+
+    /**
+     * Darkness effect scale, stored as the square of its slider position
+     */
+    var darknessScale by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
 
     /**
      * Makes everything bright

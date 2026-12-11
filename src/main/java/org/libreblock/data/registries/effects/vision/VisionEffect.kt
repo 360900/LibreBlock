@@ -18,13 +18,10 @@ import org.libreblock.data.registries.effects.properties.categories.BeneficalEff
 import org.libreblock.data.registries.effects.properties.categories.HarmfulEffect
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
-import org.libreblock.gui.rendering.camera.fog.FogOptions
 
 interface VisionEffect {
-
 
     object Nausea : StatusEffectType(), VisionEffect, Identified, Colored, HarmfulEffect {
         override val identifier = minecraft("nausea")
@@ -34,7 +31,6 @@ interface VisionEffect {
     object Blindness : StatusEffectType(), VisionEffect, Identified, Colored, HarmfulEffect {
         override val identifier = minecraft("blindness")
         override val color = 0x1F1F23.rgb()
-        val FOG_OPTIONS = FogOptions(start = 3.0f, end = 5.0f, color = ChatColors.BLACK.rgb())
     }
 
     object NightVision : StatusEffectType(), VisionEffect, Identified, Colored, BeneficalEffect {

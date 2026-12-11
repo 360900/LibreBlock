@@ -20,6 +20,9 @@ import org.libreblock.gui.rendering.shader.uniform.AnyShaderUniform
 interface FogShader : AbstractShader, CameraPositionShader {
     var fog: FogManager
 
+    /** Whether the shader defines FOG_TERRAIN and reads the improved fog sky background. */
+    val terrainFog: Boolean get() = false
+
     fun fog(default: FogManager = native.context.camera.fog): AnyShaderUniform<FogManager> {
         return uniform("fog", default) { native, _, value -> value.use(this) }
     }

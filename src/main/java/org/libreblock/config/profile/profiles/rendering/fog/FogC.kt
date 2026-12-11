@@ -22,4 +22,9 @@ class FogC(profile: RenderingProfile) {
      * Enables or disables fog
      */
     var enabled by BooleanDelegate(profile, true)
+
+    /**
+     * Fogs terrain toward the sky behind it instead of the plain fog color
+     */
+    var improved by BooleanDelegate(profile, true)
 }

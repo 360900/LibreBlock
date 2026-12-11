@@ -21,6 +21,6 @@ object ThunderGradientSetHandler : GameEventHandler {
     override val identifier = minecraft("thunder_gradient_set")
 
     override fun handle(data: Float, session: PlaySession) {
-        session.world.weather = session.world.weather.copy(thunder = data)
+        session.world.weather = session.world.weather.withThunder(data)
     }
 }

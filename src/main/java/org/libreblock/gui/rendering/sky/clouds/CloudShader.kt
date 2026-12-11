@@ -15,20 +15,18 @@ package org.libreblock.gui.rendering.sky.clouds
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import org.libreblock.gui.rendering.camera.fog.FogManager
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.gui.rendering.shader.Shader
-import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 
 class CloudShader(
     native: NativeShader,
-) : Shader(native), ViewProjectionShader, FogShader {
+) : Shader(native), ViewProjectionShader {
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
-    override var cameraPosition: Vec3f by cameraPosition()
-    override var fog: FogManager by fog()
 
-    var cloudsColor by uniform("uCloudsColor", Vec3f.EMPTY)
-    var offset by uniform("uOffset", 0.0f)
-    var yOffset by uniform("uYOffset", 0.0f)
+    var camera by uniform("uCamera", Vec3f.EMPTY)
+    var origin by uniform("uOrigin", Vec3f.EMPTY)
+    var color by uniform("uCloudsColor", Vec4f(0.0f))
+    var fogEnd by uniform("uFogEnd", 2048.0f)
 }

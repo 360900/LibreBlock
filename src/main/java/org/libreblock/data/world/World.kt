@@ -45,6 +45,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.data.world.view.WorldView
+import org.libreblock.data.world.environment.WorldEnvironment
 import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.Backports.nextIntPort
@@ -67,6 +68,9 @@ class World(
     var difficulty: WorldDifficulty? by observed(null)
     var time by observed(WorldTime())
     var weather by observed(WorldWeather.SUNNY)
+    var flat = false
+    var seaLevel = 63
+    val environment = WorldEnvironment(this)
     val view = WorldView(session)
     val border = WorldBorder()
 
@@ -103,6 +107,7 @@ class World(
         lightTasks.reset()
         time = WorldTime()
         weather = WorldWeather.SUNNY
+        environment.reset()
         border.reset()
         levelEventSongs.clear()
         nowPlaying = null
@@ -239,7 +244,7 @@ class World(
         val level = getLight(position)
         var max = level.block
         if (dimension.hasSkyLight()) {
-            max = maxOf(max, level.sky)
+            max = maxOf(max, level.sky - environment.skyDarkening)
         }
         return dimension.ambientLight[max]
     }

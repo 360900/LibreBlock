@@ -1,0 +1,90 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.sky.clouds
+
+import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.sky.clouds.CloudGrid.Face
+import org.libreblock.gui.rendering.sky.clouds.CloudGrid.Relation
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Test vectors of rendering/sky: clouds. */
+class CloudGridTest {
+
+    @Test
+    fun `cloud grid coordinate scrolls toward positive x`() {
+        val start = CloudGrid.origin(100.0, 50.0, 0, 0.0f, 256, 256)
+        assertEquals(8, start.cellX)
+        assertEquals(4.0f, start.offsetX, 0.0001f)
+        assertEquals(53.96f, start.cellZ * 12 + start.offsetZ, 0.0001f)
+        val next = CloudGrid.origin(100.0, 50.0, 1, 0.0f, 256, 256)
+        assertEquals(4.030000001f, next.offsetX, 0.000001f)
+        assertEquals(0.6f, (CloudGrid.origin(100.0, 50.0, 20, 0.0f, 256, 256).offsetX - start.offsetX), 0.0001f)
+    }
+
+    @Test
+    fun `cloud radius and first cells`() {
+        assertEquals(3, CloudGrid.radius(2))
+        val cells = CloudGrid.cells(3)
+        val expected = listOf(0 to 0, -1 to 0, 0 to -1, 0 to 1, 1 to 0, -2 to 0, -1 to -1, -1 to 1, 0 to -2, 0 to 2, 1 to -1, 1 to 1, 2 to 0)
+        assertEquals(expected, cells.take(13))
+        assertFalse((-3 to 1) in cells)
+        assertFalse((-1 to 3) in cells)
+        assertFalse((0 to 4) in cells)
+        assertTrue((-2 to 2) in cells && (-2 to -2) in cells)
+    }
+
+    @Test
+    fun `camera relation to the cloud layer`() {
+        assertEquals(Relation.INSIDE, CloudGrid.relation(192.33f, 192.33f.toDouble()))
+        assertEquals(Relation.INSIDE, CloudGrid.relation(192.0f, 196.0))
+        assertEquals(Relation.ABOVE, CloudGrid.relation(192.0f, 196.5))
+        assertEquals(Relation.BELOW, CloudGrid.relation(192.0f, 100.0))
+    }
+
+    private fun cell(north: Boolean = false, east: Boolean = false, south: Boolean = false, west: Boolean = false) = CloudGrid.Cell(north, east, south, west)
+
+    @Test
+    fun `fancy faces`() {
+        val (inside, interior) = CloudGrid.faces(cell(true, true, true, true), 0, 0, Relation.INSIDE)
+        assertEquals(listOf(Face.TOP, Face.BOTTOM), inside)
+        assertEquals(listOf(Face.BOTTOM, Face.TOP, Face.NORTH, Face.SOUTH, Face.WEST, Face.EAST), interior)
+        val (below, belowInterior) = CloudGrid.faces(cell(west = true), 1, 0, Relation.BELOW)
+        assertEquals(listOf(Face.BOTTOM, Face.WEST), below)
+        assertEquals(6, belowInterior.size)
+        val (above, aboveInterior) = CloudGrid.faces(cell(north = true, south = true), 0, 2, Relation.ABOVE)
+        assertEquals(listOf(Face.TOP, Face.NORTH), above)
+        assertTrue(aboveInterior.isEmpty())
+        assertEquals(listOf(0.7f, 1.0f, 0.8f, 0.8f, 0.9f, 0.9f), Face.entries.map { it.brightness })
+    }
+
+    @Test
+    fun `cloud texture cells`() {
+        val texture = CloudGrid.CloudTexture(4, 4) { x, z -> if (x == 1 && z == 1) 255 else if (x == 2 && z == 1) 10 else 9 }
+        assertNull(texture[0, 0])
+        val cell = texture[1, 1]!!
+        assertTrue(cell.north && cell.south && cell.west)
+        assertFalse(cell.east)
+        assertTrue(texture[2, 1]!!.east)
+        assertTrue(texture[5, 5] === cell)
+    }
+
+    @Test
+    fun `cloud fog alpha`() {
+        assertEquals(0.4f, CloudGrid.fogAlpha(0.8f, 1024.0f, 2048.0f))
+        assertEquals(0.0f, CloudGrid.fogAlpha(0.8f, 100.0f, 0.0f))
+    }
+}

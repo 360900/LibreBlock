@@ -23,6 +23,7 @@ import org.libreblock.data.registries.dimension.effects.DimensionEffects
 import org.libreblock.data.registries.dimension.effects.minecraft.OverworldEffects
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.nbt.tag.NBTUtil.get
 
@@ -46,6 +47,7 @@ data class DimensionProperties(
     val defaultClock: ResourceLocation? = null,
     val waterEvaporates: Boolean? = null,
     val defaultDripstoneParticle: ResourceLocation? = null,
+    val environment: DimensionEnvironment = DimensionEnvironment(),
 ) {
     val maxY = height + minY - 1
     val sections = height / ChunkSize.SECTION_HEIGHT_Y
@@ -85,7 +87,8 @@ data class DimensionProperties(
                 supports3DBiomes = data["supports_3d_biomes"]?.toBoolean() ?: true,
                 defaultClock = data["default_clock"]?.toString()?.toResourceLocation(),
                 waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
-                defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.toString()?.toResourceLocation(),
+                defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.let { (it as? Map<*, *>)?.get("type") ?: it }?.toString()?.toResourceLocation(),
+                environment = DimensionEnvironment.deserialize(identifier, data),
             )
         }
     }

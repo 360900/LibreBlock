@@ -13,21 +13,74 @@
 package org.libreblock.data.entities.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
-import org.libreblock.util.Backports.nextIntPort
+import org.libreblock.util.math.LegacyRandom
 
 class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d) : Entity(session, entityType, data, position, EntityRotation(0.0f, 0.0f)) {
-    val duration = random.nextIntPort(50, 150).ticks
+    val flashes = Flashes(LegacyRandom(random.nextLong()))
     override val defaultAABB get() = null
+    private var removing = false
+
+    override fun tick() {
+        super.tick()
+        val world = session.world
+        val set = flashes.tick(isSilent) { thunder, impact ->
+            world.audio?.play(THUNDER, physics.position, 10000.0f, thunder, SoundCategories.WEATHER)
+            world.audio?.play(IMPACT, physics.position, 2.0f, impact, SoundCategories.WEATHER)
+        }
+        if (set) world.environment.flash = 2
+        if (!flashes.removed || removing) return
+        removing = true
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { world.entities.remove(this) }
+    }
+
+    /** The bolt's life, restarts and seed (rendering/sky, rule 56). */
+    class Flashes(private val nextLong: () -> Long, private val nextInt: (Int) -> Int, private val nextFloat: () -> Float) {
+        constructor(random: LegacyRandom) : this(random::nextLong, random::nextInt, random::nextFloat)
+
+        var seed = nextLong()
+            private set
+        var additional = nextInt(3) + 1
+            private set
+        var life = 2
+            private set
+        var removed = false
+            private set
+
+        /** Advances one tick; [sound] receives the thunder and impact pitches. Returns whether the sky flash counter is set. */
+        fun tick(silent: Boolean, sound: (Float, Float) -> Unit): Boolean {
+            if (removed) return false
+            if (life == 2 && !silent) {
+                val thunder = 0.8f + 0.2f * nextFloat()
+                val impact = 0.5f + 0.2f * nextFloat()
+                sound(thunder, impact)
+            }
+            life--
+            if (life < 0) {
+                if (additional == 0) {
+                    removed = true
+                } else if (life < -nextInt(10)) {
+                    additional--
+                    life = 1
+                    seed = nextLong()
+                }
+            }
+            return !removed && life >= 0
+        }
+    }
 
     companion object : EntityFactory<LightningBolt> {
         override val identifier = minecraft("lightning_bolt")
+        private val THUNDER = minecraft("entity.lightning_bolt.thunder")
+        private val IMPACT = minecraft("entity.lightning_bolt.impact")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): LightningBolt {
             return LightningBolt(session, entityType, data, position)

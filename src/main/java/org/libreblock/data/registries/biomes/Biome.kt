@@ -21,6 +21,11 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.environment.AttributeMap
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.environment.EnvironmentAttribute
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.tint.TintManager.Companion.jsonTint
 import org.libreblock.gui.rendering.tint.tints.ColorMapTint
 
@@ -35,6 +40,9 @@ data class Biome(
     val precipitation: BiomePrecipitation? = null,
     val waterEvaporates: Boolean? = null,
     val defaultDripstoneParticle: ResourceLocation? = null,
+    val attributes: AttributeMap = emptyMap(),
+    val hasPrecipitation: Boolean = precipitation != null,
+    val frozen: Boolean = false,
 ) : RegistryItem() {
     val grassModifier = GrassColorModifiers.BIOME_MAP[identifier]
 
@@ -66,7 +74,18 @@ data class Biome(
                 precipitation = data["precipitation"]?.let { if (it is Int) BiomePrecipitation.getOrNull(it - 1) else if (it.toString().lowercase() == "none") null else BiomePrecipitation[it] },
                 waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
                 defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.toString()?.toResourceLocation(),
+                attributes = AttributeModifier.parseMap(attributes).ifEmpty { legacyAttributes(skyColor, fogColor, waterFogColor) },
+                hasPrecipitation = data["has_precipitation"]?.toBoolean() ?: data["precipitation"]?.let { it != 0 && it.toString().lowercase() != "none" } ?: false,
+                frozen = data["temperature_modifier"]?.toString()?.removePrefix("minecraft:") == "frozen",
             )
+        }
+
+        private fun legacyAttributes(sky: RGBColor?, fog: RGBColor?, waterFog: RGBColor?): AttributeMap {
+            val result = LinkedHashMap<EnvironmentAttribute<*>, AttributeModifier>()
+            sky?.let { result[EnvironmentAttributes.SKY_COLOR] = AttributeModifier.Override(EnvColor.rgb(it.rgb)) }
+            fog?.let { result[EnvironmentAttributes.FOG_COLOR] = AttributeModifier.Override(EnvColor.rgb(it.rgb)) }
+            waterFog?.let { result[EnvironmentAttributes.WATER_FOG_COLOR] = AttributeModifier.Override(EnvColor.rgb(it.rgb)) }
+            return result
         }
     }
 }

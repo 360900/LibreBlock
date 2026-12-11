@@ -15,58 +15,71 @@
 
 in vec3 finFragmentPosition;
 
-
 uniform vec3 uCameraPosition;
-uniform float uFogStart = 60.0f * 60.0f;
-uniform float uFogDistance = 15.0f * 15.0f;
+uniform float uFogStart = 0.0f;
+uniform float uFogEnd = 1024.0f;
+uniform float uFogRenderStart = 172.8f;
+uniform float uFogRenderEnd = 192.0f;
 uniform vec4 uFogColor;
 uniform uint uFogFlags = 0u;
+uniform vec4 uFogSkyColor;
+uniform float uFogSkyEnd = 512.0f;
+uniform vec2 uFogOccluder;
 
+#define FOG_ENABLE 0x01u
+#define FOG_IMPROVED 0x02u
+#define FOG_DOME 0x04u
+#define FOG_OCCLUDER 0x08u
 
-#define FOG_ENABLE 0x01u << 0u
-#define FOG_USE_COLOR 0x01u << 1u
-
-#ifndef DISTANCE_MULTIPLIER
-#define DISTANCE_MULTIPLIER 1.0f
-#endif
-
-float fog_alpha_from_distance(float distance2) {
-    float alpha = 1.0f - clamp((distance2 - uFogStart) / uFogDistance, 0.0f, 1.0f);
-
-    return alpha * alpha;
+float fog_ramp(float distance, float start, float end) {
+    if (distance <= start) return 0.0f;
+    if (distance >= end) return 1.0f;
+    return (distance - start) / (end - start);
 }
 
-float fog_calculate_distance() {
-    vec3 distance = finFragmentPosition.xyz - uCameraPosition.xyz;
-    distance.y *= 0.7f;// increase possible distance on y axis; if you change this, also update fog clipping in MatrixHandler.kt
-    return dot(distance, distance);
+float fog_environmental() {
+    return fog_ramp(length(finFragmentPosition - uCameraPosition), uFogStart, uFogEnd);
 }
 
+float fog_render() {
+    vec3 delta = finFragmentPosition - uCameraPosition;
+    return fog_ramp(max(length(delta.xz), abs(delta.y)), uFogRenderStart, uFogRenderEnd);
+}
 
 float fog_calculate_alpha() {
-    float distance = fog_calculate_distance();
-    return fog_alpha_from_distance(distance * DISTANCE_MULTIPLIER);
+    return 1.0f - max(fog_environmental(), fog_render());
 }
 
-void fog_mix_alpha(float alpha) {
-    if (alpha <= 0.0f) discard;
-    foutColor.a = foutColor.a * alpha;
-}
-
-void fog_mix_color(float alpha) {
-    foutColor.rgb = mix(uFogColor.rgb, foutColor.rgb, foutColor.a * alpha);// multiply with uFogColor.a to interpolate when fog color is unset?
-    foutColor.a = 1.0f;
+// the sky drawn alone behind a fragment: fogged dome and occluder over the fog color
+vec3 fog_background(vec3 direction) {
+    vec3 color = uFogColor.rgb;
+    if ((uFogFlags & FOG_DOME) == 0u) return color;
+    if (direction.y > 0.0f) {
+        vec3 dome = direction * (16.0f / direction.y);
+        if (length(dome.xz) <= 512.0f) {
+            float amount = max(clamp(length(dome) / max(uFogSkyEnd, 0.0001f), 0.0f, 1.0f), max(length(dome.xz), abs(dome.y)) > uFogSkyEnd ? 1.0f : 0.0f);
+            color = mix(uFogSkyColor.rgb, uFogColor.rgb, amount);
+        }
+    }
+    if ((uFogFlags & FOG_OCCLUDER) != 0u) {
+        float elevation = degrees(asin(clamp(direction.y, -1.0f, 1.0f)));
+        float t = clamp((elevation - uFogOccluder.x) / (uFogOccluder.y - uFogOccluder.x), 0.0f, 1.0f);
+        color = mix(color, uFogColor.rgb, t * t * (3.0f - 2.0f * t));
+    }
+    return color;
 }
 
 void fog_set() {
     if ((uFogFlags & FOG_ENABLE) == 0u) return;
-
-    float alpha = fog_calculate_alpha();
-
-
-    if ((uFogFlags & FOG_USE_COLOR) != 0u) {
-        fog_mix_color(alpha);
-    } else {
-        fog_mix_alpha(alpha);
+    float environmental = fog_environmental();
+    float render = fog_render();
+    float amount = max(environmental, render);
+    vec3 target = uFogColor.rgb;
+    #ifdef FOG_TERRAIN
+    if ((uFogFlags & FOG_IMPROVED) != 0u) {
+        float background = max(smoothstep(0.9f, 1.0f, environmental), render);
+        target = mix(uFogColor.rgb, fog_background(normalize(finFragmentPosition - uCameraPosition)), background);
     }
+    #endif
+    foutColor.rgb = mix(foutColor.rgb, target, amount * uFogColor.a);
 }

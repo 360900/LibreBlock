@@ -33,7 +33,7 @@ class TimeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val id = session.world.dimension.defaultClock?.let { session.registries.worldClock.getId(it) }
         val old = session.world.time
         val clock = clocks[id]
-        session.world.time = clock?.let { WorldTime(it.time, age, it.fraction, it.rate) } ?: WorldTime(old.time.toLong(), age, old.fraction, old.rate)
+        session.world.time = clock?.let { WorldTime(it.time, age, it.fraction, it.rate) } ?: WorldTime(old.clock, age, old.fraction, old.rate)
     }
 
     override fun log(reducedLog: Boolean) {

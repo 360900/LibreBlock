@@ -13,11 +13,16 @@
 
 package org.libreblock.data.world.weather
 
+/** Client rain level and thunder attribute; the thunder level is the attribute times the rain level (rendering/sky, rule 47). */
 data class WorldWeather(
     val rain: Float = 0.0f,
     val thunder: Float = 0.0f,
 ) {
     val raining: Boolean get() = rain > 0.0f
+    val thunderLevel: Float get() = thunder * rain
+
+    fun withRain(rain: Float) = copy(rain = rain.coerceIn(0.0f, 1.0f))
+    fun withThunder(thunder: Float) = copy(thunder = thunder.coerceIn(0.0f, 1.0f))
 
     companion object {
         val SUNNY = WorldWeather(0.0f, 0.0f)

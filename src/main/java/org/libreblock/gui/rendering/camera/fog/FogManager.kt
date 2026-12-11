@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2026 Moritz Zwerger
+ * Copyright (C) 2020-2025 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,165 +13,189 @@
 
 package org.libreblock.gui.rendering.camera.fog
 
-import de.bixilon.kutil.math.interpolation.FloatInterpolation.interpolateLinear
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import de.bixilon.kutil.time.TimeUtil
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.time.TimeUtil.now
-import org.libreblock.data.registries.biomes.Biome
-import org.libreblock.data.registries.dimension.effects.FogEffects
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
+import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
+import org.libreblock.data.registries.effects.damage.DamageEffect
 import org.libreblock.data.registries.effects.vision.VisionEffect
-import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.text.formatting.color.ColorInterpolation.interpolateSine
-import org.libreblock.data.text.formatting.color.Colors
-import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.fluids.LavaFluid
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.data.world.environment.SkyBox
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.AbstractShader
 import org.libreblock.gui.rendering.shader.types.FogShader
-import org.libreblock.gui.rendering.tint.sampler.gaussian.GaussianTintSampler
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
+import org.libreblock.gui.rendering.sky.SkyGeometry
+import org.libreblock.protocol.network.session.play.tick.TickUtil
+import kotlin.math.floor
+import kotlin.math.sqrt
 
+/** Resolves the fog of every frame and hands it to the fogged shaders (rendering/sky, rules 28 to 46 and 39a). */
 class FogManager(
     private val context: RenderContext,
 ) {
-    private val sampler = GaussianTintSampler()
-    private val player = context.requireSession().player
-
-    private var interpolation = FogInterpolationStart()
+    private val session = context.requireSession()
+    private val environment = session.world.environment
+    private val profile = context.environment.profiles.rendering
     val state = FogState()
-    private var options: FogOptions? = null
+    private var rainFog = 0.0f
+    private var lastFrame = now()
+    private var waterVisionTime = 0
+    private var registered = false
 
-    private var updateShaders = false
+    /** Water vision amount of the local player: zero unless the eye is in water (rule 37). */
+    val waterVision get() = if (session.player.physics.submersion.eye is WaterFluid) FogCalculator.waterVision(waterVisionTime) else 0.0f
 
+    private fun tick() {
+        val player = session.player
+        waterVisionTime = FogCalculator.tickWaterVision(waterVisionTime, player.physics.submersion.eye is WaterFluid, player.gamemode == Gamemodes.SPECTATOR)
+    }
 
-    init {
-        state::revision.observe(this) { updateShaders = true }
+    private fun fluid(fluid: Fluid, position: BlockPosition): FogCalculator.Fluid? {
+        val state = session.world[position] ?: return null
+        if (!fluid.matches(state)) return null
+        val type = if (fluid is WaterFluid) FogType.WATER else if (fluid is LavaFluid) FogType.LAVA else return null
+        var surface = fluid.getHeight(state).toDouble()
+        if (surface >= Fluid.MAX_LEVEL) {
+            val above = session.world[position + BlockPosition(0, 1, 0)]
+            if (above != null && BlockStateFlags.FULL_COLLISION in above.flags) surface = 1.0
+        }
+        return FogCalculator.Fluid(type, surface, fluid is WaterFluid)
+    }
+
+    private fun fluid(x: Int, y: Int, z: Int): FogCalculator.Fluid? {
+        val position = BlockPosition(x, y, z)
+        val holder = session.world[position]?.block as? FluidHolder ?: return null
+        return fluid(holder.fluid, position)
+    }
+
+    private fun type(camera: Vec3d): FogType {
+        val view = context.camera.view.view
+        val forward = Vec3d(view.front)
+        val length = sqrt(forward.x * forward.x + forward.z * forward.z)
+        val right = if (length == 0.0) Vec3d(1.0, 0.0, 0.0) else Vec3d(-forward.z / length, 0.0, forward.x / length)
+        val up = Vec3d(right.y * forward.z - right.z * forward.y, right.z * forward.x - right.x * forward.z, right.x * forward.y - right.y * forward.x)
+        val window = context.window.size
+        val (height, width) = FogCalculator.nearPlane(profile.camera.fov, window.x, maxOf(window.y, 1))
+        return FogCalculator.type(camera, forward, up, right * -1.0, height, width, ::fluid) { x, y, z -> session.world[BlockPosition(x, y, z)]?.block is PowderSnowBlock }
+    }
+
+    private fun input(partial: Float, type: FogType): FogInput {
+        val camera = context.camera.view.view.eyePosition
+        val entity = session.camera.entity
+        val living = entity as? LivingEntity
+        val blindness = living?.effects?.get(VisionEffect.Blindness)
+        val darkness = living?.effects?.get(VisionEffect.Darkness)
+        val nightVision = living?.effects?.get(VisionEffect.NightVision)
+        val weather = session.world.weather
+        val local = entity == session.player
+        val now = now()
+        val ticks = ((now - lastFrame) / TickUtil.TIME_PER_TICK).toFloat()
+        lastFrame = now
+        val position = BlockPosition(floor(camera.x).toInt(), floor(camera.y).toInt(), floor(camera.z).toInt())
+        rainFog = FogCalculator.rainFog(rainFog, weather.rain, session.world.getLight(position).sky, session.world.biomes[position]?.hasPrecipitation == true, ticks)
+        fun <T : Any> get(attribute: org.libreblock.data.world.environment.EnvironmentAttribute<T>) = environment[attribute, partial]
+        return FogInput(
+            type = type,
+            renderChunks = session.world.view.viewDistance,
+            spectator = (entity as? PlayerEntity)?.gamemode == Gamemodes.SPECTATOR,
+            fireResistance = living?.effects?.get(DamageEffect.FireResistance) != null,
+            localPlayer = local,
+            blindness = blindness?.let { if (it.infinite) -1 else it.remaining.ticks },
+            darkness = darkness?.let { 1.0f },
+            nightVision = if (nightVision != null && darkness == null) FogCalculator.nightVision(if (nightVision.infinite) -1 else nightVision.remaining.ticks, partial) else 0.0f,
+            waterVision = if (local) waterVision else 1.0f,
+            fogColor = get(EnvironmentAttributes.FOG_COLOR),
+            fogStart = get(EnvironmentAttributes.FOG_START),
+            fogEnd = get(EnvironmentAttributes.FOG_END),
+            skyFogEnd = get(EnvironmentAttributes.SKY_FOG_END),
+            cloudFogEnd = get(EnvironmentAttributes.CLOUD_FOG_END),
+            cloudRangeChunks = profile.sky.clouds.range,
+            waterFogColor = get(EnvironmentAttributes.WATER_FOG_COLOR),
+            waterStart = get(EnvironmentAttributes.WATER_FOG_START),
+            waterEnd = get(EnvironmentAttributes.WATER_FOG_END),
+            skyColor = get(EnvironmentAttributes.SKY_COLOR),
+            sunrise = get(EnvironmentAttributes.SUNRISE_SUNSET_COLOR),
+            sunAngle = get(EnvironmentAttributes.SUN_ANGLE),
+            forward = Vec3d(context.camera.view.view.front),
+            rain = weather.rain,
+            thunder = weather.thunderLevel,
+            rainFog = rainFog,
+            cameraY = camera.y,
+            minY = session.world.dimension.minY,
+            superflat = session.world.flat,
+            bossFog = session.bossbarManager.bossbars.values.any { it.flags.fog },
+            bossDarkening = environment.bossDarkening(partial),
+        )
     }
 
     fun draw() {
-        update()
-        if (interpolation.change != TimeUtil.NULL) {
-            interpolate()
+        if (!registered) {
+            session.ticker += Runnable { tick() }
+            registered = true
         }
-        updateShaders()
-    }
-
-    private fun getOptions(effects: FogEffects): FogOptions? {
-        val fluid = player.physics.submersion.eye
-
-        return when {
-            fluid is FoggedFluid -> fluid.getFogOptions(context.requireSession().world, player.physics.positionInfo)
-            player.effects[VisionEffect.Blindness] != null -> VisionEffect.Blindness.FOG_OPTIONS
-            player.physics.positionInfo.eyePosition.y + 3 < context.requireSession().world.dimension.minY -> VOID_FOG
-            // TODO: powder snow
-            else -> {
-                val end = context.requireSession().world.view.viewDistance.toFloat() * ChunkSize.SECTION_WIDTH_X
-                val distance = end / 8.0f
-
-                val position = context.requireSession().camera.entity.physics.positionInfo
-                val color = position.chunk?.let { sampler.getCustomColor(it, position.eyePosition, Biome::fogColor) }
-
-                FogOptions(effects.start * (end - distance), end, color = color)
-            }
-        }
-    }
-
-    private fun update() {
-        val effects = context.requireSession().world.dimension.effects.fog
-        val enabled = effects != null && context.environment.profiles.rendering.fog.enabled
-        if (state.enabled != enabled) {
+        val partial = environment.partial
+        val type = type(context.camera.view.view.eyePosition)
+        val result = FogCalculator.calculate(input(partial, type))
+        val changed = result.start != state.start || result.end != state.end || result.renderEnd != state.renderEnd
+        state.enabled = profile.fog.enabled
+        state.type = type
+        state.color = result.color
+        state.start = result.start
+        state.end = result.end
+        state.skyEnd = result.skyEnd
+        state.cloudEnd = result.cloudEnd
+        state.renderStart = result.renderStart
+        state.renderEnd = result.renderEnd
+        state.skipSky = result.skipSky
+        if (changed) {
             state.revision++
+            context.camera.matrix.invalidate()
         }
-        state.enabled = enabled
-        if (!enabled) return
-
-        val options = getOptions(effects)
-        if (this.options == options) {
-            return
-        }
-
-        this.options = options
-        state.revision++
-        save()
-        context.camera.matrix.invalidate()
-    }
-
-    private fun save() {
-        val time = now()
-        interpolate(time)
-        interpolation.change = time
-        interpolation.start = state.start
-        interpolation.end = state.end
-        interpolation.color = state.color
-    }
-
-    private fun interpolate(time: ValueTimeMark = now()) {
-        val delta = time - interpolation.change
-        val progress = (delta / INTERPOLATE_DURATION).toFloat()
-        state.start = interpolateLinear(progress, interpolation.start, options?.start ?: 0.0f)
-        state.end = interpolateLinear(progress, interpolation.end, options?.end ?: 0.0f)
-
-        val sourceColor = interpolation.color ?: options?.color?.rgba() ?: Colors.TRANSPARENT
-        val targetColor = options?.color?.rgba() ?: Colors.TRANSPARENT
-        var color: RGBAColor? = interpolateSine(progress, sourceColor, targetColor)
-        if (color == Colors.TRANSPARENT) {
-            color = null
-        }
-        state.color = color
-        if (progress >= 1.0f) {
-            interpolation.change = TimeUtil.NULL // this avoid further interpolations with the same data
-            interpolation.color = options?.color?.rgba()
-        }
-
-        state.revision++
-        context.camera.matrix.invalidate()
-    }
-
-
-    private fun updateShaders() {
-        if (!updateShaders) return
-
-        val start = state.start * state.start
-        val end = state.end * state.end
-        val distance = end - start
-        val color = state.color
-        val flags = state.flags()
-
         for (shader in context.system.shader) {
-            if (shader !is FogShader || shader.fog != this) {
-                continue
-            }
-            shader.update(start, distance, color, flags)
+            if (shader !is FogShader || shader.fog != this) continue
+            shader.update()
         }
-        this.updateShaders = false
     }
 
-    fun use(shader: AbstractShader) {
-        val start = state.start * state.start
-        val end = state.end * state.end
-        val distance = end - start
-        val color = state.color
-        val flags = state.flags()
+    fun use(shader: AbstractShader) = shader.update()
 
-        shader.update(start, distance, color, flags)
-    }
-
-    private fun AbstractShader.update(start: Float, distance: Float, color: RGBAColor?, flags: Int) {
+    private fun AbstractShader.update() {
         use()
-
         val native = native
-
-        native["uFogStart"] = start
-        native["uFogDistance"] = distance
-
-        color?.let { native["uFogColor"] = it }
+        val skybox = session.world.dimension.environment.skybox
+        val overworld = !state.skipSky && skybox == SkyBox.OVERWORLD
+        val partial = environment.partial
+        native["uFogStart"] = state.start
+        native["uFogEnd"] = state.end
+        native["uFogRenderStart"] = state.renderStart
+        native["uFogRenderEnd"] = state.renderEnd
+        native["uFogColor"] = Vec4f(state.color.r, state.color.g, state.color.b, 1.0f)
+        var flags = if (state.enabled) FLAG_ENABLE else 0
+        if (profile.fog.improved) flags = flags or FLAG_IMPROVED
+        if (overworld) flags = flags or FLAG_DOME
+        if (overworld && environment[EnvironmentAttributes.HAS_SKY_OCCLUDER, partial]) flags = flags or FLAG_OCCLUDER
         native.setUInt("uFogFlags", flags)
+        if (this !is FogShader || !terrainFog) return
+        val sky = environment[EnvironmentAttributes.SKY_COLOR, partial]
+        native["uFogSkyColor"] = Vec4f(sky.r, sky.g, sky.b, 1.0f)
+        native["uFogSkyEnd"] = state.skyEnd
+        native["uFogOccluder"] = SkyGeometry.occluder(session.player.renderInfo.eyePosition.y < session.world.dimension.minY, state.type == FogType.WATER).let { Vec2f(it.x, it.y) }
     }
 
-
-    companion object {
-        private val INTERPOLATE_DURATION = 300.milliseconds
-        val VOID_FOG = FogOptions(start = 10.0f, end = 15.0f, color = ChatColors.BLACK.rgb())
+    private companion object {
+        const val FLAG_ENABLE = 0x01
+        const val FLAG_IMPROVED = 0x02
+        const val FLAG_DOME = 0x04
+        const val FLAG_OCCLUDER = 0x08
     }
 }

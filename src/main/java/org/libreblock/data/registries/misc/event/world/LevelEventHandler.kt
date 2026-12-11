@@ -1111,7 +1111,7 @@ object LevelEventHandler {
     /** Inserts an ordinary particle through the shared particle insertion rules. */
     fun insertParticle(session: PlaySession, type: ParticleType, position: Vec3d, velocity: MVec3d) = insert(session, type, position, velocity)
 
-    private fun insert(
+    internal fun insert(
         session: PlaySession,
         type: ParticleType,
         position: Vec3d,
@@ -1137,7 +1137,7 @@ object LevelEventHandler {
         if (create) renderer.spawn(session, type, position, velocity, data)
     }
 
-    private fun type(session: PlaySession, identifier: ResourceLocation): ParticleType? = session.registries.particleType[identifier]
+    internal fun type(session: PlaySession, identifier: ResourceLocation): ParticleType? = session.registries.particleType[identifier]
 
     private fun outline(session: PlaySession, position: BlockPosition, state: BlockState): Shape {
         val block = state.block

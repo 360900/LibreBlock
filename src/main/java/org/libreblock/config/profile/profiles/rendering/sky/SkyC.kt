@@ -26,9 +26,9 @@ class SkyC(profile: RenderingProfile) {
     var biomeRadius by IntDelegate(profile, 3, arrayOf(0..5))
 
     /**
-     * Enables or disables the (ugly?) sun scatter
+     * Suppresses the sky flash of lightning bolts and the end flash light
      */
-    var sunScatter by BooleanDelegate(profile, true)
+    var hideLightningFlash by BooleanDelegate(profile, false)
 
     val clouds = CloudC(profile)
 }

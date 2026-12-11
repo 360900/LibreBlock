@@ -15,14 +15,12 @@ package org.libreblock.data.registries.misc.event.game.handler.gradients
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.game.GameEventHandler
-import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.session.play.PlaySession
 
 object RainGradientSetHandler : GameEventHandler {
     override val identifier = minecraft("rain_gradient_set")
 
     override fun handle(data: Float, session: PlaySession) {
-        val weather = session.world.weather
-        session.world.weather = WorldWeather(rain = data, thunder = if (data <= 0.0f) 0.0f else weather.thunder)
+        session.world.weather = session.world.weather.withRain(data)
     }
 }

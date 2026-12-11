@@ -14,6 +14,7 @@
 package org.libreblock.config.profile.profiles.rendering.overlay.weather
 
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 
 class WeatherC(profile: RenderingProfile) {
@@ -27,4 +28,9 @@ class WeatherC(profile: RenderingProfile) {
      * Enables snow overlay
      */
     var snow by BooleanDelegate(profile, true)
+
+    /**
+     * Weather sheet and rain splash radius in blocks
+     */
+    var radius by IntDelegate(profile, 10, arrayOf(3..10))
 }

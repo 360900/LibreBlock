@@ -1,0 +1,137 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.world.environment
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.World
+import org.libreblock.data.world.audio.SoundAttenuation
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.tick.TickUtil
+
+/** Boss world darkening amount and its previous tick value (rule 66). */
+class BossDarkening {
+    var amount = 0.0f
+        private set
+    var previous = 0.0f
+        private set
+
+    fun tick(runsNormally: Boolean, darken: Boolean) {
+        if (!runsNormally) return
+        previous = amount
+        if (darken) amount = minOf(amount + 0.05f, 1.0f) else if (amount > 0.0f) amount -= 0.0125f
+    }
+
+    fun at(partial: Float) = previous + partial * (amount - previous)
+}
+
+/** The client's environment attributes at the camera, ticked with the client (rendering/sky, rules 2, 6 and 58). */
+class WorldEnvironment(private val world: World) {
+    /** Camera position recorded at each client tick; the renderer replaces it with the main camera. */
+    var camera: () -> Vec3d? = { world.session.camera.entity?.renderInfo?.eyePosition }
+    private var position: Vec3d? = null
+    private var supplied: Set<EnvironmentAttribute<*>> = emptySet()
+    private var suppliedSize = -1
+    private var lastTick = now()
+    val sampler = EnvironmentSampler { Environment.evaluate(it, input(), position) }
+
+    /** Sky flash counter set by lightning bolts (rule 56). */
+    @Volatile
+    var flash = 0
+    var hideFlash = false
+    var skyDarkening = 0
+        private set
+    val endFlash = EndFlash()
+    val splashes = RainSplashes(world)
+
+    val boss = BossDarkening()
+    val bossDarkening get() = boss.amount
+
+    val partial: Float get() = ((now() - lastTick) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+
+    private fun supplied(): Set<EnvironmentAttribute<*>> {
+        val registry = world.session.registries.biome
+        if (registry.size != suppliedSize) {
+            suppliedSize = registry.size
+            supplied = registry.flatMapTo(HashSet()) { it.attributes.keys }
+        }
+        return supplied
+    }
+
+    fun input(): EnvironmentInput {
+        val dimension = world.dimension
+        val weather = world.weather
+        return EnvironmentInput(
+            dimension = dimension.environment,
+            dimensionKey = world.name,
+            hasSkyLight = dimension.skyLight,
+            biomes = { x, y, z -> world.biomes[BlockPosition(x, y, z)]?.attributes },
+            supplied = supplied(),
+            clock = world.time.clock,
+            rain = weather.rain,
+            thunder = weather.thunderLevel,
+            flash = flash > 0 && !hideFlash,
+        )
+    }
+
+    fun <T : Any> evaluate(attribute: EnvironmentAttribute<T>, position: Vec3d? = this.position) = Environment.evaluate(attribute, input(), position)
+
+    operator fun <T : Any> get(attribute: EnvironmentAttribute<T>, partial: Float = this.partial) = sampler[attribute, partial]
+
+    fun <T : Any> current(attribute: EnvironmentAttribute<T>) = sampler.current(attribute)
+
+    fun bossDarkening(partial: Float) = boss.at(partial)
+
+    fun reset() {
+        sampler.reset()
+        flash = 0
+    }
+
+    private fun tickBoss() {
+        boss.tick(world.runsNormally, world.session.bossbarManager.bossbars.values.any { it.flags.darkSky })
+    }
+
+    private fun tickEndFlash() {
+        if (world.dimension.environment.skybox != SkyBox.END) return
+        if (!endFlash.tick(world.time.clock)) return
+        val camera = position ?: return
+        world.audio?.playLevel(END_FLASH_SOUND, camera + endFlash.direction() * 10.0, SoundCategories.WEATHER, 1.0f, 1.0f, SoundAttenuation.NONE, delay = 30)
+    }
+
+    private fun tickSplashes() {
+        if (!world.runsNormally || (world.particle == null && world.audio == null)) return
+        val camera = position ?: return
+        val profiles = world.session.profiles
+        splashes.tick(camera, world.weather.rain, profiles.rendering.overlay.weather.radius, profiles.particle.status)
+    }
+
+    fun tick(advanceTime: Boolean) {
+        skyDarkening = skyDarkening(evaluate(EnvironmentAttributes.SKY_LIGHT_LEVEL))
+        if (advanceTime) world.time.let { if (it.cycling) world.time = it.tick() }
+        if (flash > 0) flash--
+        if (hideFlash) flash = 0
+        position = camera()
+        tickBoss()
+        tickEndFlash()
+        tickSplashes()
+        sampler.tick()
+        lastTick = now()
+    }
+
+    private companion object {
+        val END_FLASH_SOUND = minecraft("weather.end_flash")
+    }
+}

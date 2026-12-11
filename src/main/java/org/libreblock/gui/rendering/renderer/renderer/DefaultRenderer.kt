@@ -24,6 +24,8 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
+import org.libreblock.gui.rendering.sky.weather.LightningRenderer
+import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 
 object DefaultRenderer {
@@ -41,7 +43,9 @@ object DefaultRenderer {
         ParticleRenderer,
 
         EntitiesRenderer,
+        LightningRenderer,
         CloudRenderer,
+        WeatherRenderer,
         ChunkBorderRenderer,
         WorldBorderRenderer,
         ArmRenderer,

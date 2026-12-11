@@ -26,14 +26,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.camera.fog.FogOptions
-import org.libreblock.gui.rendering.camera.fog.FoggedFluid
 import org.libreblock.gui.rendering.models.fluid.fluids.LavaFluidModel
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.lava.LavaParticle
-import org.libreblock.physics.EntityPositionInfo
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
@@ -41,7 +36,7 @@ import org.libreblock.physics.parts.input.InputPhysics.applyMovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
-open class LavaFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(identifier), FluidCollisionHandler, FoggedFluid {
+open class LavaFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(identifier), FluidCollisionHandler {
     private val lavaParticleType: ParticleType = unsafeNull()
     override val priority: Int get() = 1
 
@@ -106,12 +101,9 @@ open class LavaFluid(identifier: ResourceLocation = Companion.identifier) : Flui
         return LavaFluidModel()
     }
 
-    override fun getFogOptions(world: World, position: EntityPositionInfo) = FOG_OPTIONS // TODO: check for fire resistance
-
     companion object : FluidFactory<LavaFluid>, AliasedIdentified {
         override val identifier = minecraft("lava")
         override val identifiers = setOf(minecraft("flowing_lava"))
-        private val FOG_OPTIONS = FogOptions(start = 0.2f, end = 1.0f, color = RGBColor(0.6f, 0.1f, 0.0f))
         const val FRICTION = 0.5
 
         override fun build(identifier: ResourceLocation, registries: Registries) = LavaFluid()

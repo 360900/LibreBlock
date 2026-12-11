@@ -62,6 +62,11 @@ class LightmapBuffer(private val system: RenderSystem) {
         return RGBColor(buffer.data.get(offset + 0), buffer.data.get(offset + 1), buffer.data.get(offset + 2))
     }
 
+    fun color(sky: Int, block: Int): FloatArray {
+        val offset = ((sky shl 4) or block) * 4
+        return floatArrayOf(buffer.data.get(offset + 0), buffer.data.get(offset + 1), buffer.data.get(offset + 2))
+    }
+
     fun upload() {
         if (!upload) {
             return

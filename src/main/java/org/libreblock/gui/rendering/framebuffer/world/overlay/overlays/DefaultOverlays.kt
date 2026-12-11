@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays
 
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.*
-import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.weather.WeatherOverlay
 
 object DefaultOverlays {
     val OVERLAYS = listOf(
@@ -25,6 +24,5 @@ object DefaultOverlays {
         PowderSnowOverlay,
         FireOverlay,
         VignetteOverlay,
-        WeatherOverlay,
     )
 }

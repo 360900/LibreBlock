@@ -21,6 +21,6 @@ object RainStartHandler : GameEventHandler {
     override val identifier = minecraft("rain_start")
 
     override fun handle(data: Float, session: PlaySession) {
-        session.world.weather = session.world.weather.copy(rain = 1.0f)
+        session.world.weather = session.world.weather.withRain(1.0f)
     }
 }

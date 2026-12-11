@@ -14,26 +14,19 @@
 package org.libreblock.gui.rendering.camera.fog
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
-import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.environment.EnvColor
 
-data class FogState(
-    var enabled: Boolean = true,
-    var start: Float = 0.0f,
-    var end: Float = 0.0f,
-    var color: RGBAColor? = null,
-) {
+/** The fog of the current frame (rendering/sky, rules 28 to 46). */
+class FogState {
+    var enabled = true
+    var type = FogType.ATMOSPHERIC
+    var color = EnvColor.BLACK
+    var start = 0.0f
+    var end = 1024.0f
+    var skyEnd = 512.0f
+    var cloudEnd = 2048.0f
+    var renderStart = 172.8f
+    var renderEnd = 192.0f
+    var skipSky = false
     var revision by observed(-1)
-
-
-    fun flags(): Int {
-        var flags = 0
-        if (enabled) {
-            flags = flags or FogFlags.ENABLE.mask
-        }
-        if (color != null) {
-            flags = flags or FogFlags.USE_COLOR.mask
-        }
-
-        return flags
-    }
 }

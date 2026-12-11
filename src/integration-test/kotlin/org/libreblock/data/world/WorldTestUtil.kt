@@ -30,6 +30,7 @@ import org.libreblock.data.world.chunk.light.LightTaskQueue
 import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.container.SectionDataProvider
 import org.libreblock.data.world.entities.WorldEntities
+import org.libreblock.data.world.environment.WorldEnvironment
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.time.WorldTime
@@ -61,6 +62,9 @@ object WorldTestUtil {
         world::nowPlaying.forceSet(null)
         world::hardcore.forceSet(DataObserver(false))
         world::difficulty.forceSet(DataObserver(null))
+        world::name.forceSet(DataObserver(null))
+        world::seaLevel.forceSet(63)
+        world::environment.forceSet(WorldEnvironment(world))
 
         return world
     }

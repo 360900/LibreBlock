@@ -64,6 +64,8 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
         session.world.dimension = dimension
         session.world.name = world
+        session.world.flat = isFlat
+        session.world.seaLevel = seaLevel
 
         session.state = PlaySessionStates.SPAWNING
     }

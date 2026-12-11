@@ -61,9 +61,7 @@ class SessionTicker(private val session: PlaySession) {
         if (DebugOptions.LIGHT_DEBUG_MODE || DebugOptions.INFINITE_TORCHES) {
             tasks += RepeatedTask(INTERVAL) { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) }
         }
-        if (!DebugOptions.SIMULATE_TIME) {
-            tasks += RepeatedTask(INTERVAL) { session.world.time.let { if (it.cycling) session.world.time = it.tick() } }
-        }
+        tasks += RepeatedTask(INTERVAL) { session.world.environment.tick(!DebugOptions.SIMULATE_TIME) }
         if (DebugOptions.SIMULATE_TIME) {
             tasks += RepeatedTask(INTERVAL) {
                 val time = session.world.time.time

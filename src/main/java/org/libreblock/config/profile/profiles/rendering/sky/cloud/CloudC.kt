@@ -42,6 +42,11 @@ class CloudC(profile: RenderingProfile) {
 
 
     /**
+     * Cloud range in chunks
+     */
+    var range by IntDelegate(profile, 128, arrayOf(2..128))
+
+    /**
      * Number of cloud layers
      */
     var layers by IntDelegate(profile, 3, arrayOf(0..10))
