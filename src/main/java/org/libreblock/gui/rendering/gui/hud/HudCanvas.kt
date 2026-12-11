@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.hud
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
@@ -28,6 +29,10 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.textures.atlas.GuiQuad
+import org.libreblock.gui.rendering.textures.atlas.GuiScaling
+import org.libreblock.gui.rendering.textures.atlas.GuiSprites
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 
@@ -44,14 +49,14 @@ class HudCanvas(
 
     fun sprite(path: String, x: Int, y: Int, width: Int, height: Int, color: Int = WHITE) {
         val sprite = HudSprites[gui, path] ?: return
-        quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), 0.0f, 0.0f, 1.0f, 1.0f, color)
+        for (quad in GuiSprites.quads(scaling(path), x, y, width, height)) quad(sprite, quad, color)
     }
 
     /** Draws the part of a [spriteWidth] by [spriteHeight] sprite from (u, v) with size w by h at (x, y). */
     fun sprite(path: String, spriteWidth: Int, spriteHeight: Int, u: Int, v: Int, x: Int, y: Int, width: Int, height: Int, color: Int = WHITE) {
         if (width <= 0 || height <= 0) return
         val sprite = HudSprites[gui, path] ?: return
-        quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), u.toFloat() / spriteWidth, v.toFloat() / spriteHeight, (u + width).toFloat() / spriteWidth, (v + height).toFloat() / spriteHeight, color)
+        for (quad in GuiSprites.part(scaling(path), spriteWidth, spriteHeight, u, v, x, y, width, height)) quad(sprite, quad, color)
     }
 
     /** Draws the uv fraction ([u0], [v0]) to ([u1], [v1]) of [sprite] into the w by h rectangle at (x, y). */
@@ -59,6 +64,10 @@ class HudCanvas(
         if (sprite == null || width <= 0.0f || height <= 0.0f) return
         quad(sprite, x, y, x + width, y + height, u0, v0, u1, v1, color)
     }
+
+    private fun scaling(path: String) = gui.context.textures.atlases?.get(TextureAtlasType.GUI)?.sprites?.get(minecraft(path))?.metadata?.gui?.scaling ?: GuiScaling.Stretch
+
+    private fun quad(sprite: AtlasElement, quad: GuiQuad, color: Int) = quad(sprite, quad.x0, quad.y0, quad.x1, quad.y1, quad.u0, quad.v0, quad.u1, quad.v1, color)
 
     /** Draws [texture] from uv (0, 0) to ([u], [v]) into the w by h rectangle at (x, y). */
     fun texture(texture: ShaderTexture, x: Int, y: Int, width: Int, height: Int, u: Float, v: Float, color: Int = WHITE) {

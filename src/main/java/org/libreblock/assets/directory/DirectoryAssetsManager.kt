@@ -101,4 +101,8 @@ class DirectoryAssetsManager(
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
         return if (path in assets) this else null
     }
+
+    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
+        return assets.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) }
+    }
 }

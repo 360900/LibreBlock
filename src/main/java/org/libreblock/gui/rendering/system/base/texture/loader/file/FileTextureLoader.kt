@@ -13,40 +13,26 @@
 
 package org.libreblock.gui.rendering.system.base.texture.loader.file
 
-import org.libreblock.assets.AssetsManager
-import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResult
-import org.libreblock.gui.rendering.textures.properties.ImageProperties
+import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
+import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
+import java.io.FileNotFoundException
 
 abstract class FileTextureLoader(val file: ResourceLocation) : TextureLoader {
 
-    protected abstract fun read(assets: AssetsManager): TextureBuffer
+    protected abstract fun read(data: ByteArray): TextureBuffer
 
     override fun load(context: RenderContext): TextureLoaderResult {
-        val assets = context.environment.assets
-        val buffer = read(assets)
-        val properties = assets.readImageProperties(file)
+        val resource = TextureAssetAccess.getTopWithMeta(context.environment.assets, file) ?: throw FileNotFoundException("Can not find texture $file")
+        val texture = TextureMetadataParser.parseTextureOnly(resource.meta)
 
-        return TextureLoaderResult(buffer, properties)
+        return TextureLoaderResult(read(resource.data), texture)
     }
 
 
     override fun toString() = file.toString()
-
-    companion object {
-
-        fun AssetsManager.readImageProperties(texture: ResourceLocation): ImageProperties? {
-            try {
-                val stream = this.getMetadataOrNull(texture) ?: return null
-                return stream.readJson(reader = ImageProperties.READER)
-            } catch (error: Throwable) {
-                error.printStackTrace()
-            }
-            return null
-        }
-    }
 }

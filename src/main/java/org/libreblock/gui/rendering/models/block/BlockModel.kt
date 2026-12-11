@@ -44,14 +44,14 @@ data class BlockModel(
 
     fun createTexture(name: String, textures: TextureManager): Texture? {
         if (!name.startsWith("#")) {
-            return textures.static.create(name.toResourceLocation())
+            return textures.model(name.toResourceLocation())
         }
         val texture = this.textures?.get(name.substring(1))
         if (texture == null || texture !is ResourceLocation) {
             return null
         }
 
-        return textures.static.create(texture)
+        return textures.model(texture)
     }
 
     fun getOrNullTexture(name: String, textures: TextureManager): Texture? {

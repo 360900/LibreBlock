@@ -13,26 +13,20 @@
 
 package org.libreblock.gui.rendering.system.base.texture.animator
 
-import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kutil.array.ArrayUtil.cast
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.system.base.texture.animator.SpriteUtil.mapNext
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.textures.properties.AnimationProperties
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
-import kotlin.time.Duration
+import org.libreblock.gui.rendering.textures.atlas.AnimationStepGate
+import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
 
 class SpriteAnimator(val context: RenderContext) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val animations: MutableList<TextureAnimation> = ArrayList()
-    private val invalidFrames = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val gate = AnimationStepGate()
     private var enabled = true
     private var previous = TimeUtil.NULL
     val size get() = animations.size
@@ -49,77 +43,26 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         }
     }
 
-    fun updateAsync() {
-        if (!enabled) return
+    /** Rule 35: one step for every animated sprite in a rendered frame with a client tick due, while the level runs game elements. */
+    fun draw() {
         val now = now()
-        val delta = now - previous
+        val delta = if (previous == TimeUtil.NULL) 0L else (now - previous).inWholeNanoseconds
         previous = now
-        if (context.session?.world?.runsNormally == false) return
-        updateAsync(delta)
-    }
-
-    fun update() {
-        if (!enabled) return
-
-        for (animation in animations) {
-            context.textures.static.update(animation.texture) // TODO: split from interpolation (async)?
-        }
-    }
-
-    fun interpolate(animation: TextureAnimation) {
-        val destination = animation.texture.data.collect()
-        val a = animation.frame.data.collect()
-        val b = animation.frame.next.data.collect()
-
-        assert(destination.size == a.size && destination.size == b.size)
-
-
-        for (index in 0 until destination.size) {
-            destination[index].interpolate(a[index], b[index], if (animation.interpolate) animation.progress else 0.0f)
-        }
-    }
-
-    private fun updateAsync(delta: Duration) {
-        for (animation in animations) {
-            animation.update(delta)
-
-            interpolate(animation)
-        }
-    }
-
-    fun create(texture: Texture, source: TextureBuffer, properties: AnimationProperties): TextureAnimation {
-        val data = properties.create(source.size)
-
-        val sprites: Array<TextureBuffer> = arrayOfNulls<TextureBuffer?>(data.textures).cast()
-        for (i in 0 until data.textures) {
-            val buffer = source.create(data.size)
-            buffer.put(source, Vec2i(0, i * data.size.y), Vec2i.EMPTY, data.size)
-
-            sprites[i] = buffer
-        }
-
-        val frames: Array<AnimationFrame> = arrayOfNulls<AnimationFrame?>(data.frames.size).cast()
-
-        for ((index, frame) in data.frames.withIndex()) {
-            var sprite = sprites.getOrNull(frame.texture)
-            if (sprite == null) {
-                if (invalidFrames.add(texture.toString())) {
-                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Animation is referencing invalid frame: $texture (frame=${frame.texture})" }
-                }
-                sprite = sprites.first()
+        val session = context.session
+        if (!gate.onFrame(delta, session == null || session.world.runsNormally) || !enabled) return
+        val static = context.textures.static
+        synchronized(this) {
+            for (animation in animations) {
+                if (animation.step()) static.update(animation.texture)
             }
-            frames[index] = AnimationFrame(frame.time, texture.createData(buffer = sprite))
         }
+    }
 
-        frames.mapNext()
-
-
-        val animation = TextureAnimation(texture, frames, properties.interpolate)
-
+    fun create(texture: Texture, sprite: AtlasSprite, levels: Array<TextureBuffer>): TextureAnimation {
+        val animation = TextureAnimation(texture, sprite, levels)
         synchronized(this) {
             this.animations += animation
         }
-
         return animation
     }
 }

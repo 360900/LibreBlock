@@ -14,9 +14,9 @@
 package org.libreblock.gui.rendering.system.base.texture.loader
 
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.textures.properties.ImageProperties
+import org.libreblock.gui.rendering.textures.atlas.TextureSectionMeta
 
 data class TextureLoaderResult(
     val buffer: TextureBuffer,
-    val properties: ImageProperties?,
+    val texture: TextureSectionMeta = TextureSectionMeta.DEFAULT,
 )

@@ -48,4 +48,8 @@ abstract class FileAssetsManager(private val canUnload: Boolean = true) : Assets
         assets.clear()
         loaded = false
     }
+
+    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
+        return assets.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) }
+    }
 }

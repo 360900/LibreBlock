@@ -228,6 +228,7 @@ class OpenGlRenderSystem(
 
     override lateinit var vendorString: String
         private set
+    override val maxTextureSize: Int get() = gl { glGetInteger(GL_MAX_TEXTURE_SIZE) }
     override lateinit var version: String
         private set
     override lateinit var gpuType: String

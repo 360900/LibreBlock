@@ -97,6 +97,14 @@ interface AssetsManager {
     fun getMetadataOrNull(path: ResourceLocation): InputStream? = getOrNull(ResourceLocation(path.namespace, path.path + ".mcmeta"))
     operator fun contains(path: ResourceLocation) = getAssetsManager(path) != null
 
+    fun listAssets(prefix: String, suffix: String = ""): Set<ResourceLocation> = emptySet()
+
+    /** Pack layers ordered highest priority to lowest priority. */
+    fun layers(): List<AssetsManager> = listOf(this)
+
+    /** Whether this pack's filter hides [path] in lower-priority packs. */
+    fun blocksLower(path: ResourceLocation): Boolean = false
+
 
     companion object {
         const val DEFAULT_ASSETS_PREFIX = "assets"

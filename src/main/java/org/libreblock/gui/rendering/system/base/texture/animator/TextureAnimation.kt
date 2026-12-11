@@ -13,37 +13,37 @@
 
 package org.libreblock.gui.rendering.system.base.texture.animator
 
-import de.bixilon.kutil.time.DurationUtil.rem
-import de.bixilon.kutil.time.DurationUtil.sumOf
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import kotlin.time.Duration
+import org.libreblock.gui.rendering.textures.atlas.AtlasBlitter
+import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
+import org.libreblock.gui.rendering.textures.atlas.SpriteAnimationState
+import org.libreblock.gui.rendering.textures.atlas.SpriteLevels
 
+/** An animated atlas sprite drawn into its texture's frame-sized levels (rules 34 to 38). */
 class TextureAnimation(
     val texture: Texture,
-    val frames: Array<AnimationFrame>,
-    val interpolate: Boolean,
+    val sprite: AtlasSprite,
+    val levels: Array<TextureBuffer>,
 ) {
-    private val total = frames.sumOf { it.time }
-    private var time = Duration.ZERO
-
-    var frame: AnimationFrame = frames.first()
-        private set
-    var progress = 0.0f
-        private set
-
+    val state = SpriteAnimationState(sprite.animation!!)
 
     init {
-        assert(frames.isNotEmpty() && total > Duration.ZERO) { "Invalid texture animation!" }
+        draw()
     }
 
-    fun update(delta: Duration) {
-        val delta = delta % total
-        var left = this.time + delta
-        while (left >= frame.time) {
-            left -= frame.time
-            frame = frame.next
-        }
-        this.time = left
-        this.progress = if (left == Duration.ZERO) 0.0f else (left / frame.time).toFloat()
+    /** One animation step; true when the frame was redrawn. */
+    fun step(): Boolean {
+        if (!state.step()) return false
+        draw()
+        return true
+    }
+
+    private fun draw() {
+        val spec = state.spec
+        val current = state.currentCell
+        val next = state.nextCell
+        AtlasBlitter.blitInterpolated(levels, sprite.mipChain, 0, 0, sprite.width, sprite.height, 0, current % spec.columns, current / spec.columns, next % spec.columns, next / spec.columns, state.interpolationFactor)
+        SpriteLevels.refill(levels, sprite.mipChain.size)
     }
 }

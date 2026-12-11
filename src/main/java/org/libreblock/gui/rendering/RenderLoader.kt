@@ -30,6 +30,8 @@ import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.map.GpuMapTextureBackend
 import org.libreblock.gui.rendering.map.WorldMapDrawer
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
+import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.util.Stopwatch
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
@@ -97,6 +99,8 @@ object RenderLoader {
     fun RenderContext.loadPlay(latch: AbstractLatch) {
         val playSession = requireSession()
         playSession.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
+        val config = profile.textures
+        textures.atlases = TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, Long.MAX_VALUE))
         camera = Camera(this)
         skeletal = SkeletalManager(this)
 
@@ -165,6 +169,7 @@ object RenderLoader {
             it.backend = null
         }
         textures.static.unloadSession()
+        textures.atlases = null
     }
 
     private fun RenderContext.finish(latch: AbstractLatch) {

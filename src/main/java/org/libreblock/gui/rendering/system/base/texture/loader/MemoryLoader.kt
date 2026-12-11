@@ -21,6 +21,6 @@ class MemoryLoader(
 ) : TextureLoader {
 
     override fun load(context: RenderContext): TextureLoaderResult {
-        return TextureLoaderResult(loader.invoke(), null)
+        return TextureLoaderResult(loader.invoke())
     }
 }

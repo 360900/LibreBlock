@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,16 +11,14 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.rendering.system.base.texture.animator
+package org.libreblock.gui.rendering.system.base.texture.loader
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import org.libreblock.gui.rendering.system.base.texture.data.TextureData
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import kotlin.time.Duration
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
 
-data class AnimationFrame(
-    val time: Duration,
-    val data: TextureData,
-) {
-    val next: AnimationFrame = unsafeNull()
+class SpriteTextureLoader(val sprite: AtlasSprite) : TextureLoader {
+
+    override fun load(context: RenderContext) = TextureLoaderResult(sprite.mipChain[0], sprite.metadata.texture)
+
+    override fun toString() = sprite.id.toString()
 }

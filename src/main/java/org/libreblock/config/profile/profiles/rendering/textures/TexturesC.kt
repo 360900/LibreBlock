@@ -13,10 +13,24 @@
 
 package org.libreblock.config.profile.profiles.rendering.textures
 
+import de.bixilon.kutil.enums.EnumUtil
+import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.delegate.types.EnumDelegate
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
+
+enum class TextureFiltering {
+    NONE,
+    RGSS,
+    ANISOTROPIC,
+    ;
+
+    companion object : ValuesEnum<TextureFiltering> {
+        override val VALUES: Array<TextureFiltering> = entries.toTypedArray()
+        override val NAME_MAP: Map<String, TextureFiltering> = EnumUtil.getEnumValues(VALUES)
+    }
+}
 
 class TexturesC(profile: RenderingProfile) {
 
@@ -24,6 +38,8 @@ class TexturesC(profile: RenderingProfile) {
      * Weather to use mipmaps for all static textures
      */
     var mipmaps by IntDelegate(profile, 4, arrayOf(0..4))
+    var filtering by EnumDelegate(profile, TextureFiltering.NONE, TextureFiltering)
+    var anisotropy by IntDelegate(profile, 2, arrayOf(1..3))
 
     /**
      * Font texture can be compressed on the gpu which massively reduces vram usage.

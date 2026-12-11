@@ -101,8 +101,7 @@ class RenderLoop(
         }
 
         context.profiler("animations") {
-            context.textures.static.animator.updateAsync() // TODO: do async
-            context.textures.static.animator.update()
+            context.textures.static.animator.draw()
         }
 
         context.profiler("end") { context.window.end() }

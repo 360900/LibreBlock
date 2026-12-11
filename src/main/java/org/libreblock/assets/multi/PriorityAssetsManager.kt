@@ -103,4 +103,15 @@ open class PriorityAssetsManager(
 
         return null
     }
+
+    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
+        val result = linkedSetOf<ResourceLocation>()
+        for (layer in layers().asReversed()) {
+            result.removeIf { layer.blocksLower(it) }
+            result += layer.listAssets(prefix, suffix)
+        }
+        return result
+    }
+
+    override fun layers(): List<AssetsManager> = managers.flatMap { it.layers() }
 }

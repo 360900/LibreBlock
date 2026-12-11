@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2021 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,10 +11,13 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.rendering.textures.properties
+package org.libreblock.gui.rendering.system.base.texture.data
 
-data class TextureProperties(
-    val blur: Boolean = false,
-    val clamp: Boolean = false,
-    // ToDo: mipmaps
-)
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+
+class LevelTextureData(val levels: Array<TextureBuffer>) : TextureData(levels[0]) {
+
+    override fun collect() = levels
+
+    override fun copy() = LevelTextureData(Array(levels.size) { levels[it].copy() })
+}

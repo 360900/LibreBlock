@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.system.base.texture
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
@@ -24,9 +25,12 @@ import org.libreblock.gui.rendering.system.base.shader.ShaderUniforms
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 
 abstract class TextureManager {
     abstract val static: StaticTextureArray
@@ -34,6 +38,7 @@ abstract class TextureManager {
     abstract val maps: DynamicTextureArray
     abstract val font: FontTextureArray
 
+    var atlases: TextureAtlasRegistry? = null
     lateinit var debugTexture: Texture
         private set
     lateinit var whiteTexture: CodeTexturePart
@@ -45,8 +50,16 @@ abstract class TextureManager {
         if (this::debugTexture.isInitialized) {
             throw IllegalStateException("Already initialized!")
         }
-        debugTexture = static.create(RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION)
+        debugTexture = static.create(RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION, loader = SpriteTextureLoader(MissingTexture.sprite(static.mipmaps)))
         whiteTexture = CodeTexturePart(texture = static.create(libreblock("white").texture(), mipmaps = false), uvStart = Vec2f(0.0f, 0.0f), uvEnd = Vec2f(0.001f, 0.001f), size = Vec2i(16, 16))
+    }
+
+    /** Rule 42: a block or item model texture, from the items atlas, else the blocks atlas, else the missing texture. */
+    fun model(file: ResourceLocation): Texture {
+        val atlases = atlases ?: return static.create(file)
+        val id = ResourceLocation(file.namespace, file.path.removePrefix("textures/").removeSuffix(".png"))
+        val sprite = atlases.model(id) ?: return debugTexture
+        return static.create(sprite.file)
     }
 
     fun initializeSkins(environment: RenderEnvironment) {

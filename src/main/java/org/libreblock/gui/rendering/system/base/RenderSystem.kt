@@ -101,6 +101,7 @@ interface RenderSystem {
 
 
     val vendorString: String
+    val maxTextureSize: Int get() = 16384
     val version: String
     val gpuType: String
 

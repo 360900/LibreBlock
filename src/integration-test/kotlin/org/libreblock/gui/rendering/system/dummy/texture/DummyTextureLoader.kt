@@ -21,5 +21,5 @@ import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResu
 
 object DummyTextureLoader : TextureLoader {
 
-    override fun load(context: RenderContext) = TextureLoaderResult(RGBA8Buffer(Vec2i(1, 1)), null)
+    override fun load(context: RenderContext) = TextureLoaderResult(RGBA8Buffer(Vec2i(1, 1)))
 }

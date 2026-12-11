@@ -13,14 +13,11 @@
 
 package org.libreblock.gui.rendering.system.base.texture.loader.file
 
-import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 
 class PNGTextureLoader(file: ResourceLocation) : FileTextureLoader(file) {
 
-    override fun read(assets: AssetsManager): TextureBuffer {
-        return assets[file].readTexture()
-    }
+    override fun read(data: ByteArray): TextureBuffer = TextureAssetAccess.decodePngRgba(data)
 }

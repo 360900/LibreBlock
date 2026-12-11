@@ -184,6 +184,16 @@ class JarAssetsManager(
         return if (path.path in assets) this else null
     }
 
+    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
+        val result = linkedSetOf<ResourceLocation>()
+        for (path in assets.keys) {
+            if (path.startsWith(prefix) && path.endsWith(suffix)) {
+                result += ResourceLocation(Namespaces.MINECRAFT, path)
+            }
+        }
+        return result
+    }
+
     companion object {
         const val DEFAULT_TAR_BYTES = 10_000_000
         private val REQUIRED_FILE_PREFIXES = arrayOf(

@@ -16,20 +16,26 @@ package org.libreblock.gui.rendering.system.base.texture.texture
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import org.libreblock.gui.rendering.RenderConstants
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.animator.TextureAnimation
+import org.libreblock.gui.rendering.system.base.texture.data.LevelTextureData
 import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
 import org.libreblock.gui.rendering.system.base.texture.data.TextureData
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
-import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResult
+import org.libreblock.gui.rendering.system.base.texture.loader.file.FileTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
-import org.libreblock.gui.rendering.textures.properties.AnimationProperties
-import org.libreblock.gui.rendering.textures.properties.ImageProperties
+import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
+import org.libreblock.gui.rendering.textures.atlas.MipmapGenerator
+import org.libreblock.gui.rendering.textures.atlas.MipmapStrategy
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.SpriteLevels
+import org.libreblock.gui.rendering.textures.atlas.SpriteTransparency
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -43,18 +49,14 @@ class Texture(
     var state = TextureStates.DECLARED
     private var _size: Vec2i? = null
     val size: Vec2i get() = _size!!
-    var properties: ImageProperties = unsafeNull()
+    var sprite: AtlasSprite? = null
+        private set
     var animation: TextureAnimation? = null
     override var transparency: TextureTransparencies = unsafeNull()
 
     var renderData: TextureRenderData = unsafeNull()
 
     var data: TextureData = unsafeNull()
-
-    /** Keep the loaded image in [pixels] after upload, for models built from sprite pixels. */
-    var keepPixels = false
-    var pixels: TextureBuffer? = null
-        private set
 
     override val shaderId get() = renderData.shaderTextureId
 
@@ -63,44 +65,52 @@ class Texture(
     fun load(context: RenderContext) {
         if (state == TextureStates.LOADED) return
 
-        val (buffer, properties) = tryRead(context)
-        this.properties = properties ?: ImageProperties.DEFAULT
-        if (keepPixels) this.pixels = buffer.copy()
-
-
-        this.properties.animation?.let { loadSprites(context, it, buffer) } ?: load(buffer)
+        val sprite = when (val loader = loader) {
+            is SpriteTextureLoader -> loader.sprite
+            is FileTextureLoader -> context.textures.atlases?.get(loader.file)
+            else -> null
+        }
+        if (sprite != null) load(context, sprite) else load(context, tryRead(context))
 
         state = TextureStates.LOADED
     }
 
-
-    private fun loadSprites(context: RenderContext, properties: AnimationProperties, buffer: TextureBuffer) {
-        val animation = context.textures.static.animator.create(this, buffer, properties)
-        this.animation = animation
-        this._size = animation.frame.data.size
-
-        this.data = animation.frame.data.copy() // TODO: use native memory
-
-        this.transparency = buffer.getTransparency()
+    private fun load(context: RenderContext, sprite: AtlasSprite) {
+        this.sprite = sprite
+        this._size = Vec2i(sprite.width, sprite.height)
+        this.transparency = sprite.transparency.toLegacy()
+        val levels = context.textures.static.mipmaps
+        if (sprite.animation == null) {
+            this.data = LevelTextureData(SpriteLevels.fit(sprite.mipChain, levels))
+            return
+        }
+        val frames = Array<TextureBuffer>(levels + 1) { RGBA8Buffer(Vec2i(sprite.width shr it, sprite.height shr it)) }.takeWhile { it.size.x > 0 && it.size.y > 0 }.toTypedArray()
+        this.data = LevelTextureData(frames)
+        this.animation = context.textures.static.animator.create(this, sprite, frames)
     }
 
-    private fun load(buffer: TextureBuffer) {
-        val data = createData(mipmaps, buffer)
-
-        this._size = data.size
-        this.transparency = buffer.getTransparency()
-        this.data = data
+    /** Standalone textures (rules 52 to 55) and code generated ones. */
+    private fun load(context: RenderContext, buffer: TextureBuffer) {
+        this._size = buffer.size
+        this.transparency = SpriteTransparency.classifyWholeSheet(buffer).toLegacy()
+        if (loader !is FileTextureLoader) {
+            this.data = createData(mipmaps, buffer)
+            return
+        }
+        val image = buffer as RGBA8Buffer
+        val chain = if (loader.file == WORLD_BORDER) MipmapGenerator.generate(loader.file, image, MipmapGenerator.level(image.size.x, image.size.y, 4), MipmapStrategy.AUTO) else arrayOf(image)
+        this.data = LevelTextureData(SpriteLevels.fit(chain, context.textures.static.mipmaps))
     }
 
-    private fun tryRead(context: RenderContext): TextureLoaderResult {
+    private fun tryRead(context: RenderContext): TextureBuffer {
         try {
-            return loader.load(context)
+            return loader.load(context).buffer
         } catch (error: Throwable) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load texture ${loader}: $error" }
             if (error !is FileNotFoundException) {
                 Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { error }
             }
-            return TextureLoaderResult(context.environment.assets[RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION].readTexture(), null)
+            return MissingTexture.createImage()
         }
     }
 
@@ -115,5 +125,9 @@ class Texture(
     fun createData(mipmaps: Int = this.mipmaps, buffer: TextureBuffer): TextureData {
         if (mipmaps <= 0) return TextureData(buffer)
         return MipmapTextureData(buffer, mipmaps)
+    }
+
+    companion object {
+        val WORLD_BORDER = minecraft("textures/misc/forcefield.png")
     }
 }

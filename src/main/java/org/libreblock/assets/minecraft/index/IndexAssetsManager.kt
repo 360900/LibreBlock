@@ -171,4 +171,8 @@ class IndexAssetsManager(
         if (VanillaBrandingAssets.isBlocked(path)) return null
         return if (path in assets) this else null
     }
+
+    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
+        return assets.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) }
+    }
 }

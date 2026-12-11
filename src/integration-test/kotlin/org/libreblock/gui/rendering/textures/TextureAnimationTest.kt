@@ -14,121 +14,81 @@
 package org.libreblock.gui.rendering.textures
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
-import org.libreblock.gui.rendering.system.base.texture.animator.AnimationFrame
-import org.libreblock.gui.rendering.system.base.texture.animator.SpriteUtil.mapNext
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.system.base.texture.animator.TextureAnimation
-import org.libreblock.gui.rendering.system.base.texture.data.TextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
+import org.libreblock.gui.rendering.textures.atlas.AnimationSectionMeta
+import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
+import org.libreblock.gui.rendering.textures.atlas.LoadedSprite
+import org.libreblock.gui.rendering.textures.atlas.SpriteLoader
+import org.libreblock.gui.rendering.textures.atlas.SpriteMetadata
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertSame
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 @Test(groups = ["textures"])
 class TextureAnimationTest {
-    private val a = TextureData(RGBA8Buffer(Vec2i(1, 1)))
-    private val b = TextureData(RGBA8Buffer(Vec2i(1, 1)))
-    private val c = TextureData(RGBA8Buffer(Vec2i(1, 1)))
+    private val id = minecraft("block/test")
 
-    private fun create(frames: Array<AnimationFrame> = arrayOf(AnimationFrame(500.milliseconds, a), AnimationFrame(1.seconds, b), AnimationFrame(2.seconds, c))): TextureAnimation {
-        frames.mapNext()
-        return TextureAnimation(Texture(DummyTextureLoader), frames, true)
+    /** A 2 by 6 sheet of three 2 by 2 cells with red 0, 100 and 200, shown for 10, 20 and 40 steps. */
+    private fun create(interpolate: Boolean = true): Pair<TextureAnimation, Array<TextureBuffer>> {
+        val sheet = RGBA8Buffer(Vec2i(2, 6))
+        for (y in 0 until 6) for (x in 0 until 2) sheet.setRGBA(x, y, (y / 2) * 100, 0, 0, 255)
+        val meta = AnimationSectionMeta(frames = listOf(AnimationSectionMeta.RawFrame(0, 10), AnimationSectionMeta.RawFrame(1, 20), AnimationSectionMeta.RawFrame(2, 40)), interpolate = interpolate)
+        val animation = SpriteLoader.resolveAnimation(id, 2, 6, 2, 2, meta)
+        val loaded = LoadedSprite(id, minecraft("textures/block/test.png"), sheet, 2, 2, SpriteMetadata(animation = meta), animation)
+        val atlas = BuiltTextureAtlas.buildFromLoaded(TextureAtlasType.ITEMS, listOf(SpriteLoader.createMissingSprite(), loaded), composite = false)
+        val levels = arrayOf<TextureBuffer>(RGBA8Buffer(Vec2i(2, 2)), RGBA8Buffer(Vec2i(1, 1)))
+        return TextureAnimation(Texture(DummyTextureLoader), atlas[id], levels) to levels
     }
 
-    private fun assertSame(frame: AnimationFrame, data: TextureData) {
-        assertSame(frame.data, data)
+    private fun TextureAnimation.steps(count: Int) = (0 until count).count { step() }
+
+    fun `first frame is drawn on creation`() {
+        val (animation, levels) = create()
+        assertEquals(animation.state.currentCell, 0)
+        assertEquals(levels[0].getR(1, 1), 0)
+        assertEquals(levels[0].getA(1, 1), 255)
+        assertEquals(levels[1].getA(0, 0), 255)
     }
 
-    fun `corrext next frame pointer`() {
-        val animation = create()
-
-        assertSame(animation.frame, a)
-        assertSame(animation.frame.next, b)
-        assertSame(animation.frame.next.next, c)
-        assertSame(animation.frame.next.next.next, a)
+    fun `half of the first entry`() {
+        val (animation, levels) = create()
+        animation.steps(5)
+        assertEquals(animation.state.currentCell, 0)
+        assertEquals(animation.state.interpolationFactor, 0.5f)
+        assertEquals(levels[0].getR(0, 0), 50)
     }
 
-    fun `first frame`() {
-        val animation = create()
-        assertSame(animation.frame, a)
-        assertEquals(animation.progress, 0.0f)
+    fun `entry advances after its time`() {
+        val (animation, levels) = create()
+        animation.steps(10)
+        assertEquals(animation.state.currentCell, 1)
+        assertEquals(animation.state.interpolationFactor, 0.0f)
+        assertEquals(levels[0].getR(0, 0), 100)
     }
 
-    fun `draw 0,5 frames`() {
-        val animation = create()
-        animation.update(0.25f)
-        assertSame(animation.frame, a)
-        assertEquals(animation.progress, 0.5f)
+    fun `wraps after the last entry`() {
+        val (animation, levels) = create()
+        animation.steps(70)
+        assertEquals(animation.state.currentCell, 0)
+        assertEquals(levels[0].getR(0, 0), 0)
+        animation.steps(50)
+        assertEquals(animation.state.currentCell, 2)
+        assertEquals(animation.state.interpolationFactor, 0.5f)
+        assertEquals(levels[0].getR(0, 0), 100)
     }
 
-    fun `draw 1,0 frames`() {
-        val animation = create()
-        animation.update(0.5f)
-        assertSame(animation.frame, b)
-        assertEquals(animation.progress, 0.0f)
+    fun `non interpolating sprite redraws only on cell change`() {
+        val (animation, _) = create(interpolate = false)
+        assertEquals(animation.steps(9), 0)
+        assertTrue(animation.step())
+        assertFalse(animation.step())
+        assertEquals(animation.steps(59), 2)
     }
-
-    fun `draw 1,5 frames`() {
-        val animation = create()
-        animation.update(1.0f)
-        assertSame(animation.frame, b)
-        assertEquals(animation.progress, 0.5f)
-    }
-
-    fun `draw 2,0 frames`() {
-        val animation = create()
-        animation.update(1.5f)
-        assertSame(animation.frame, c)
-        assertEquals(animation.progress, 0.0f)
-    }
-
-    fun `draw 2,5 frames`() {
-        val animation = create()
-        animation.update(2.5f)
-        assertSame(animation.frame, c)
-        assertEquals(animation.progress, 0.5f)
-    }
-
-    fun `draw 3,0 frames`() {
-        val animation = create()
-        animation.update(3.0f)
-        assertSame(animation.frame, c)
-        assertEquals(animation.progress, 0.75f)
-    }
-
-    fun `draw 3,5 frames`() {
-        val animation = create()
-        animation.update(3.5f)
-        assertSame(animation.frame, a)
-        assertEquals(animation.progress, 0.0f)
-    }
-
-    fun `draw 2 frames at once`() {
-        val animation = create()
-        animation.update(2.0f)
-        assertSame(animation.frame, c)
-        assertEquals(animation.progress, 0.25f)
-    }
-
-    fun `draw but just one frame available`() {
-        val animation = create(arrayOf(AnimationFrame(1.seconds, a)))
-        animation.update(2.0f)
-        assertSame(animation.frame, a)
-        assertEquals(animation.progress, 0.0f)
-    }
-
-    fun `update 2,5 frames`() {
-        val animation = create()
-        animation.update(1.0f)
-        animation.update(1.0f)
-        animation.update(0.5f)
-        assertSame(animation.frame, c)
-        assertEquals(animation.progress, 0.5f)
-    }
-
-    private fun TextureAnimation.update(seconds: Float) = update(seconds.toDouble().seconds)
 }
-

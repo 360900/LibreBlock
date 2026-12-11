@@ -20,14 +20,15 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGB8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBufferFactory
 import de.matthiasmann.twl.utils.PNGDecoder
 import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import javax.imageio.ImageIO
 
@@ -55,12 +56,9 @@ object TextureUtil {
     }
 
     private fun InputStream.readTexture2(factory: TextureBufferFactory<*>?): TextureBuffer {
-        val image: BufferedImage = ImageIO.read(this)
+        val image: BufferedImage = ImageIO.read(this) ?: throw IOException("Failed to decode image")
         val size = Vec2i(image.width, image.height)
-        val buffer = factory?.create(size) ?: when {
-            image.raster.numBands == 3 -> RGB8Buffer(size)
-            else -> RGBA8Buffer(size)
-        }
+        val buffer = factory?.create(size) ?: RGBA8Buffer(size)
 
         for (y in 0 until image.height) {
             for (x in 0 until image.width) {
@@ -80,12 +78,12 @@ object TextureUtil {
         return RGBAColor(gray, gray, gray, alpha)
     }
 
-    fun InputStream.readTexture(factory: TextureBufferFactory<*>? = null) = use {
+    fun InputStream.readTexture(factory: TextureBufferFactory<*>? = null): TextureBuffer = use {
+        val bytes = readBytes()
         try {
-            readTexture1(factory)
-        } catch (exception: Throwable) {
-            this.reset()
-            readTexture2(factory)
+            ByteArrayInputStream(bytes).readTexture1(factory)
+        } catch (_: Throwable) {
+            ByteArrayInputStream(bytes).readTexture2(factory)
         }
     }
 

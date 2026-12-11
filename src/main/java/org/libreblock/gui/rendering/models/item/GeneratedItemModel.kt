@@ -57,15 +57,17 @@ object GeneratedItemModel {
         return runs
     }
 
-    /** The runs of every distinct animation frame of [texture], or none when its pixels were not kept. */
+    /** The runs of every distinct animation frame of [texture], or none when it is not an atlas sprite. */
     fun runs(texture: Texture): Set<Run> {
-        val pixels = texture.pixels ?: return emptySet()
-        val size = texture.size
-        val frames = texture.properties.animation?.create(pixels.size)?.frames?.map { it.texture }?.distinct() ?: listOf(0)
+        val sprite = texture.sprite ?: return emptySet()
+        val sheet = sprite.mipChain[0]
+        val animation = sprite.animation
         val runs = LinkedHashSet<Run>()
-        for (frame in frames) {
-            val offset = frame * size.y
-            runs += runs(size.x, size.y) { x, y -> pixels.getA(x, offset + y) != 0 }
+        for (cell in animation?.distinctCells ?: intArrayOf(0)) {
+            val origin = animation?.cellOrigin(cell, sprite.width, sprite.height)
+            val ox = origin?.x ?: 0
+            val oy = origin?.y ?: 0
+            runs += runs(sprite.width, sprite.height) { x, y -> sheet.getA(ox + x, oy + y) != 0 }
         }
         return runs
     }

@@ -30,13 +30,13 @@ class ItemModel(
 
     fun load(textures: TextureManager): ItemModelPrototype? {
         if (this.textures == null) return null
-        val particle = this.textures["particle"]?.let { textures.static.create(it.toResourceLocation().texture()) }
+        val particle = this.textures["particle"]?.let { textures.model(it.toResourceLocation().texture()) }
 
         val layers: MutableList<IndexedValue<Texture>> = mutableListOf()
         for ((key, texture) in this.textures) {
             if (!key.startsWith("layer")) continue
             val index = key.removePrefix("layer").toInt()
-            layers += IndexedValue(index, textures.static.create(texture.toResourceLocation().texture()).apply { keepPixels = true })
+            layers += IndexedValue(index, textures.model(texture.toResourceLocation().texture()))
         }
         if (layers.isEmpty()) return null
 

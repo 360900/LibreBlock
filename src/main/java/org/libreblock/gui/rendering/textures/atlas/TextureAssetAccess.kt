@@ -1,0 +1,152 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.textures.atlas
+
+import com.fasterxml.jackson.databind.DeserializationFeature
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.json.JsonMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.libreblock.assets.AssetsManager
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import java.io.ByteArrayInputStream
+import java.io.IOException
+
+object TextureAssetAccess {
+    val STRICT_JSON: JsonMapper = JsonMapper.builder()
+        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+        .build()
+
+    val ID_COMPARATOR: Comparator<ResourceLocation> = Comparator { a, b ->
+        val p = a.path.compareTo(b.path)
+        if (p != 0) p else a.namespace.compareTo(b.namespace)
+    }
+
+    fun isValidNamespace(namespace: String): Boolean {
+        if (namespace.isEmpty()) return false
+        for (ch in namespace) {
+            if (ch !in 'a'..'z' && ch !in '0'..'9' && ch != '_' && ch != '-' && ch != '.') return false
+        }
+        return true
+    }
+
+    fun isValidPath(path: String): Boolean {
+        for (ch in path) {
+            if (ch !in 'a'..'z' && ch !in '0'..'9' && ch != '_' && ch != '-' && ch != '.' && ch != '/') return false
+        }
+        return true
+    }
+
+    fun parseIdentifier(raw: String): ResourceLocation {
+        val colon = raw.indexOf(':')
+        val ns: String
+        val path: String
+        if (colon < 0) {
+            ns = Namespaces.MINECRAFT
+            path = raw
+        } else {
+            ns = raw.substring(0, colon)
+            path = raw.substring(colon + 1)
+        }
+        if (!isValidNamespace(ns)) throw IllegalArgumentException("Invalid namespace: $raw")
+        if (!isValidPath(path)) throw IllegalArgumentException("Invalid path: $raw")
+        return ResourceLocation(ns, path)
+    }
+
+    fun parseStrictObject(bytes: ByteArray): ObjectNode {
+        val node: JsonNode = STRICT_JSON.readTree(bytes) ?: throw IOException("Empty JSON")
+        if (node !is ObjectNode) throw IOException("Expected JSON object")
+        return node
+    }
+
+    fun decodePngRgba(bytes: ByteArray): RGBA8Buffer {
+        val buf = ByteArrayInputStream(bytes).readTexture(RGBA8Buffer)
+        return buf as? RGBA8Buffer ?: throw IOException("Expected RGBA8Buffer")
+    }
+
+    /** Copies of [path] ordered bottom-to-top, respecting pack filters (rule 3). */
+    fun getStackedBytes(assets: AssetsManager, path: ResourceLocation): List<ByteArray> {
+        val layers = assets.layers()
+        val topDown = mutableListOf<ByteArray>()
+        for (layer in layers) {
+            layer.getOrNull(path)?.use { topDown += it.readBytes() }
+            if (layer.blocksLower(path)) break
+        }
+        topDown.reverse()
+        return topDown
+    }
+
+    data class ResourceWithMeta(
+        val data: ByteArray,
+        val meta: ByteArray?,
+    )
+
+    /** Topmost copy of [path] with `.mcmeta` from its pack or higher only (rule 13). */
+    fun getTopWithMeta(assets: AssetsManager, path: ResourceLocation): ResourceWithMeta? {
+        val layers = assets.layers()
+        var foundIndex = -1
+        var fileBytes: ByteArray? = null
+        for ((index, layer) in layers.withIndex()) {
+            val stream = layer.getOrNull(path)
+            if (stream != null) {
+                fileBytes = stream.use { it.readBytes() }
+                foundIndex = index
+                break
+            }
+            if (layer.blocksLower(path)) return null
+        }
+        val data = fileBytes ?: return null
+        val metaPath = ResourceLocation(path.namespace, "${path.path}.mcmeta")
+        var metaBytes: ByteArray? = null
+        for (index in 0..foundIndex) {
+            val layer = layers[index]
+            val stream = layer.getOrNull(metaPath)
+            if (stream != null) {
+                metaBytes = stream.use { it.readBytes() }
+                break
+            }
+            if (layer.blocksLower(metaPath)) break
+        }
+        return ResourceWithMeta(data, metaBytes)
+    }
+
+    fun getTopBytes(assets: AssetsManager, path: ResourceLocation): ByteArray? {
+        for (layer in assets.layers()) {
+            val stream = layer.getOrNull(path)
+            if (stream != null) return stream.use { it.readBytes() }
+            if (layer.blocksLower(path)) return null
+        }
+        return null
+    }
+
+    fun existsTop(assets: AssetsManager, path: ResourceLocation): Boolean {
+        for (layer in assets.layers()) {
+            if (path in layer) return true
+            if (layer.blocksLower(path)) return false
+        }
+        return false
+    }
+
+    /** Lists topmost matching assets across packs, respecting filters, sorted by identifier ascending (rule 7). */
+    fun listTop(assets: AssetsManager, prefix: String, suffix: String): List<ResourceLocation> {
+        val found = linkedSetOf<ResourceLocation>()
+        for (layer in assets.layers().asReversed()) {
+            found.removeIf { layer.blocksLower(it) }
+            found += layer.listAssets(prefix, suffix)
+        }
+        return found.sortedWith(ID_COMPARATOR)
+    }
+}
