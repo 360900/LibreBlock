@@ -18,10 +18,12 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.system.base.texture.TexturePart
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
@@ -95,7 +97,25 @@ open class AtlasImageElement(
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val texture = texture ?: return
         val textureLike = texturePart ?: return
+        if (textureLike is AtlasElement && textureLike.scaling !is GuiSpriteScaling.Stretch && uvStart == null && uvEnd == null) {
+            return renderScaled(offset, textureLike, consumer, options)
+        }
         consumer.addQuad(offset, offset + size, texture, uvStart ?: textureLike.uvStart, uvEnd ?: textureLike.uvEnd, tint, options)
+    }
+
+    private fun renderScaled(offset: Vec2f, sprite: AtlasElement, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val spriteSize = when (val scaling = sprite.scaling) {
+            is GuiSpriteScaling.NineSlice -> Vec2f(scaling.width, scaling.height)
+            is GuiSpriteScaling.Tile -> Vec2f(scaling.width, scaling.height)
+            else -> Vec2f(sprite.size)
+        }
+        val uvSize = sprite.uvEnd - sprite.uvStart
+        for (piece in sprite.scaling.pieces(0, 0, size.x.toInt(), size.y.toInt(), spriteSize.x.toInt(), spriteSize.y.toInt())) {
+            val start = offset + Vec2f(piece.x, piece.y)
+            val uvStart = sprite.uvStart + uvSize * Vec2f(piece.u0 / spriteSize.x, piece.v0 / spriteSize.y)
+            val uvEnd = sprite.uvStart + uvSize * Vec2f(piece.u1 / spriteSize.x, piece.v1 / spriteSize.y)
+            consumer.addQuad(start, start + Vec2f(piece.width, piece.height), sprite.texture, uvStart, uvEnd, tint, options)
+        }
     }
 
     override fun forceSilentApply() = Unit

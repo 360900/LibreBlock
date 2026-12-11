@@ -1,0 +1,14 @@
+{
+  "scroller": {
+    "18": {
+      "texture": "gui/sprites/widget/scroller",
+      "resolution": [6, 32]
+    }
+  },
+  "background": {
+    "18": {
+      "texture": "gui/sprites/widget/scroller_background",
+      "resolution": [6, 32]
+    }
+  }
+}

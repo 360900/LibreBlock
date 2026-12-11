@@ -31,6 +31,9 @@ import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
@@ -105,6 +108,9 @@ class GUIManager(
     fun loadBaseAtlases() {
         guiRenderer.atlas.load(SwitchElement.ATLAS)
         guiRenderer.atlas.load(ButtonElement.ATLAS)
+        guiRenderer.atlas.load(SliderElement.ATLAS)
+        guiRenderer.atlas.load(TextBoxElement.ATLAS)
+        guiRenderer.atlas.load(ScrollListElement.ATLAS)
         guiRenderer.atlas.load(TitleButtonElement.ATLAS)
         ContainerGUIManager.loadAtlases(guiRenderer)
         EditScreenSprites.register(guiRenderer)
@@ -234,6 +240,9 @@ class GUIManager(
         return screen.menuBlur
     }
 
+    val capturesTextInput: Boolean
+        get() = (elementOrder.firstOrNull() as? GUIMeshElement<*>)?.element?.capturesTextInput == true
+
     fun pause() {
         val session = context.session ?: return
         if (elementOrder.isNotEmpty()) return
@@ -324,6 +333,7 @@ class GUIManager(
     private fun _push(element: GUIElement) {
         if (elementOrder.isEmpty()) {
             context.input.handler.handler = guiRenderer
+            guiRenderer.widgetInput.onScreenOpened(false)
         }
         orderLock.acquire()
         val copy = elementOrder.toList()

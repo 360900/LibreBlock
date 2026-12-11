@@ -31,11 +31,16 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
+import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.window.CursorModes
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
@@ -63,6 +68,7 @@ class GUIRenderer(
 
     var currentMousePosition: Vec2f by observed(Vec2f.EMPTY)
         private set
+    val widgetInput = WidgetInputTracker()
 
     override fun init(latch: AbstractLatch) {
         gui.init()
@@ -124,6 +130,7 @@ class GUIRenderer(
 
         context.window::systemScale.observeRendering(this) { updateResolution(systemScale = it) }
         profile::scale.observeRendering(this) { updateResolution(scale = it) }
+        profile::allowCursorChanges.observeRendering(this) { if (!it) context.window.resetCursor() }
 
         if (context.session == null) {
             loadAtlas()
@@ -164,6 +171,8 @@ class GUIRenderer(
     override fun onMouseMove(position: Vec2f): Boolean {
         val scaledPosition = position.scale()
         currentMousePosition = scaledPosition
+        widgetInput.onMouseMove(scaledPosition.x.toDouble(), scaledPosition.y.toDouble())
+        updateCursorVisibility()
         return popper.onMouseMove(scaledPosition) || dragged.onMouseMove(scaledPosition) || gui.onMouseMove(scaledPosition)
     }
 
@@ -172,10 +181,18 @@ class GUIRenderer(
     }
 
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+        if (MouseButtons[code] != null) {
+            widgetInput.onMouseButton()
+        } else if (gui.elementOrder.isNotEmpty()) {
+            widgetInput.onKeyEvent(WidgetKeys.fromKeyCode(code, repeat = change == KeyChangeTypes.REPEAT), true, gui.capturesTextInput)
+        }
+        updateCursorVisibility()
         return popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
     }
 
     override fun onScroll(scrollOffset: Vec2f): Boolean {
+        widgetInput.onMouseWheel()
+        updateCursorVisibility()
         return popper.onScroll(scrollOffset) || dragged.onScroll(scrollOffset) || gui.onScroll(scrollOffset)
     }
 
@@ -207,6 +224,16 @@ class GUIRenderer(
     fun Vec2f.scale(systemScale: Vec2f = context.window.systemScale, scale: Int = guiScale): Vec2f {
         val totalScale = systemScale * scale.toFloat()
         return this / totalScale
+    }
+
+    fun requestCursor(shape: CursorShapes) {
+        context.window.cursorShape = if (profile.allowCursorChanges) shape else CursorShapes.ARROW
+    }
+
+    private fun updateCursorVisibility() {
+        if (gui.elementOrder.isEmpty() || dragged.element != null) return
+        val mode = if (widgetInput.cursorHidden) CursorModes.HIDDEN else CursorModes.NORMAL
+        if (context.window.cursorMode != mode) context.window.cursorMode = mode
     }
 
     fun isKeyDown(vararg keyCodes: KeyCodes): Boolean {

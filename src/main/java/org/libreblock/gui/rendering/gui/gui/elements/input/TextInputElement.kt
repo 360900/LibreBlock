@@ -52,6 +52,7 @@ open class TextInputElement(
     protected val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, RenderConstants.TEXT_BACKGROUND_COLOR)
     protected var cursorOffset: Vec2f = Vec2f.EMPTY
     val _value = StringBuffer(256)
+    override val capturesTextInput: Boolean get() = editable
     var value: String
         get() = _value.toString()
         set(value) {

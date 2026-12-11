@@ -1,0 +1,46 @@
+{
+  "track": {
+    "0": {
+      "texture": "gui/widgets",
+      "start": [0, 46],
+      "end": [200, 66]
+    },
+    "18": {
+      "texture": "gui/sprites/widget/slider",
+      "resolution": [200, 20]
+    }
+  },
+  "track_highlighted": {
+    "0": {
+      "texture": "gui/widgets",
+      "start": [0, 46],
+      "end": [200, 66]
+    },
+    "18": {
+      "texture": "gui/sprites/widget/slider_highlighted",
+      "resolution": [200, 20]
+    }
+  },
+  "handle": {
+    "0": {
+      "texture": "gui/widgets",
+      "start": [0, 66],
+      "end": [200, 86]
+    },
+    "18": {
+      "texture": "gui/sprites/widget/slider_handle",
+      "resolution": [8, 20]
+    }
+  },
+  "handle_highlighted": {
+    "0": {
+      "texture": "gui/widgets",
+      "start": [0, 86],
+      "end": [200, 106]
+    },
+    "18": {
+      "texture": "gui/sprites/widget/slider_handle_highlighted",
+      "resolution": [8, 20]
+    }
+  }
+}

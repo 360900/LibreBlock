@@ -14,18 +14,27 @@
 package org.libreblock.gui.rendering.gui.elements.input.slider
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
+import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
-import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
+import org.libreblock.gui.rendering.gui.widgets.SliderModel
+import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.roundToInt
 
 class SliderElement(
@@ -37,31 +46,30 @@ class SliderElement(
     private val format: ((Float) -> String)? = null,
     private val onChange: (Float) -> Unit
 ) : Element(guiRenderer), MouseCapturing {
-    private val buttonAtlas get() = guiRenderer.atlas.getOrNull(BUTTON_ATLAS)
+    private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
 
-    var textElement: TextElement
-    private var isDragging = false
+    lateinit var textElement: TextElement
     private var isHovered = false
-    private var isHandleHovered = false
-    
+    private val model = object : SliderModel(0, 0, normalize(initialValue), { WidgetSound.playClick(guiRenderer) }) {
+        override fun applyValue() = onChange(this@SliderElement.value)
+        override fun updateMessage() = updateText()
+    }
+
     var disabled: Boolean = false
         set(value) {
             if (field == value) return
             field = value
+            model.enabled = !value
             cacheUpToDate = false
         }
-    
-    override val isCapturingMouse: Boolean get() = isDragging
 
-    var value: Float = initialValue.coerceIn(min, max)
+    override val isCapturingMouse: Boolean get() = model.dragging
+
+    var value: Float
+        get() = min + model.value.toFloat() * (max - min)
         set(value) {
-            val clamped = value.coerceIn(min, max)
-            if (field != clamped) {
-                field = clamped
-                updateText()
-                onChange(clamped)
-                cacheUpToDate = false
-            }
+            model.width = size.x.toInt()
+            model.setValue(normalize(value))
         }
 
     init {
@@ -70,16 +78,22 @@ class SliderElement(
         size = Vec2f(textElement.size.x + TEXT_PADDING * 2, SLIDER_HEIGHT)
     }
 
+    override val canFocus: Boolean get() = !disabled
+
+    private fun normalize(value: Float) = if (max == min) 0.0 else ((value - min) / (max - min)).toDouble()
+
     private fun getDisplayText(): String {
         return format?.invoke(value) ?: "$label: ${value.roundToInt()}"
     }
 
     private fun updateText() {
+        if (!this::textElement.isInitialized) return
         textElement.text = getDisplayText()
         textElement.silentApply()
         if (size.x == 0.0f) {
             size = Vec2f(textElement.size.x + TEXT_PADDING * 2, SLIDER_HEIGHT)
         }
+        cacheUpToDate = false
     }
 
     override fun forceSilentApply() {
@@ -89,142 +103,99 @@ class SliderElement(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val size = size
-        val renderOptions = if (disabled) options.copy(alpha = 0.4f) else options
+        model.width = size.x.toInt()
+        val input = guiRenderer.widgetInput.inputType
+        val active = !disabled
+        val atlas = atlas
 
-        val trackTexture = buttonAtlas?.get("disabled") ?: guiRenderer.context.textures.whiteTexture
-        val trackBackground = AtlasImageElement(guiRenderer, trackTexture)
-        trackBackground.size = size
-        trackBackground.render(offset, consumer, renderOptions)
+        val track = AtlasImageElement(guiRenderer, atlas?.get(if (model.trackSprite(active, input) == SliderModel.TRACK) "track" else "track_highlighted") ?: guiRenderer.context.textures.whiteTexture)
+        track.size = size
+        track.render(offset, consumer, options)
 
-        val normalizedValue = (value - min) / (max - min)
-        val handleWidth = HANDLE_WIDTH
-        val trackWidth = size.x - handleWidth
-        val handleX = trackWidth * normalizedValue
-        
-        val handleTexture = if (disabled) {
-            buttonAtlas?.get("disabled")
-        } else if (isHandleHovered || isDragging) {
-            buttonAtlas?.get("hovered")
-        } else {
-            buttonAtlas?.get("normal")
-        } ?: guiRenderer.context.textures.whiteTexture
-        
-        val slider = AtlasImageElement(guiRenderer, handleTexture)
-        slider.size = Vec2f(handleWidth, SLIDER_HEIGHT)
-        slider.render(offset + Vec2f(handleX, 0.0f), consumer, renderOptions)
-        
+        val handle = AtlasImageElement(guiRenderer, atlas?.get(if (model.handleSprite(active, isHovered, input) == SliderModel.HANDLE_SPRITE) "handle" else "handle_highlighted") ?: guiRenderer.context.textures.whiteTexture)
+        handle.size = Vec2f(SliderModel.HANDLE.toFloat(), size.y)
+        handle.render(offset + Vec2f(model.handleX, 0), consumer, options)
+
         val textSize = textElement.size
-        val textX = (size.x - textSize.x) / 2
-        val textY = (size.y - textSize.y) / 2
-        textElement.render(offset + Vec2f(textX, textY), consumer, renderOptions)
+        val textX = if (textSize.x > size.x - 2 * ScrollingLabel.MARGIN) HorizontalAlignments.CENTER.getOffset(size.x, textSize.x) else ScrollingLabel.buttonTextLeft(0, size.x.toInt(), textSize.x.toInt(), 0L).toFloat()
+        val textOptions = if (disabled) options.copy(tint = INACTIVE_TINT) else options
+        textElement.render(offset + Vec2f(textX, ScrollingLabel.textTop(0, size.y.toInt()).toFloat()), consumer, textOptions)
+    }
+
+    private fun updateCursor() {
+        if (!isHovered && !model.dragging) return guiRenderer.requestCursor(CursorShapes.ARROW)
+        guiRenderer.requestCursor(when {
+            model.dragging -> CursorShapes.HORIZONTAL_RESIZE
+            !disabled -> CursorShapes.HAND
+            else -> CursorShapes.NOT_ALLOWED
+        })
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (disabled) {
-            return true
-        }
-        if (button != MouseButtons.LEFT) {
-            return true
-        }
-
+        if (disabled || button != MouseButtons.LEFT) return true
+        model.width = size.x.toInt()
         when (action) {
-            MouseActions.PRESS -> {
-                isDragging = true
-                updateValueFromPosition(position.x)
-                cacheUpToDate = false
-            }
-            MouseActions.RELEASE -> {
-                isDragging = false
-                context.window.resetCursor()
-                cacheUpToDate = false
-            }
+            MouseActions.PRESS -> model.press(position.x.toDouble())
+            MouseActions.RELEASE -> if (model.dragging) model.release()
         }
-
+        updateCursor()
+        cacheUpToDate = false
         return true
     }
 
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (disabled || type == KeyChangeTypes.RELEASE) return false
+        model.width = size.x.toInt()
+        val handled = model.onKey(WidgetKeys.fromKeyCode(key).physical)
+        if (handled) cacheUpToDate = false
+        return handled
+    }
+
+    override fun onFocusChange(focused: Boolean) {
+        model.setFocused(focused, guiRenderer.widgetInput.inputType)
+        cacheUpToDate = false
+    }
+
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        if (isDragging) {
-            updateValueFromPosition(position.x)
-        }
-        
-        if (!isDragging) {
-            val normalizedValue = (value - min) / (max - min)
-            val handleWidth = HANDLE_WIDTH
-            val trackWidth = size.x - handleWidth
-            val handleX = trackWidth * normalizedValue
-            
-            val wasHandleHovered = isHandleHovered
-            isHandleHovered = position.x >= handleX && position.x < handleX + handleWidth
-            
-            if (wasHandleHovered != isHandleHovered) {
-                cacheUpToDate = false
-            }
-        }
-        
+        if (model.dragging) model.drag(position.x.toDouble())
         return true
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         isHovered = true
-        context.window.cursorShape = CursorShapes.HAND
-        
-        val normalizedValue = (value - min) / (max - min)
-        val handleWidth = HANDLE_WIDTH
-        val trackWidth = size.x - handleWidth
-        val handleX = trackWidth * normalizedValue
-        
-        isHandleHovered = position.x >= handleX && position.x < handleX + handleWidth
+        updateCursor()
         cacheUpToDate = false
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         isHovered = false
-        isHandleHovered = false
-        if (!isDragging) {
-            context.window.resetCursor()
-        }
+        updateCursor()
         cacheUpToDate = false
         return super.onMouseLeave()
     }
-    
+
     override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
-        if (!isDragging) return false
-        
+        if (!model.dragging) return false
         if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) {
-            isDragging = false
-            context.window.resetCursor()
+            model.release()
+            updateCursor()
             cacheUpToDate = false
             return true
         }
         return false
     }
-    
+
     override fun onMouseMoveOutside(position: Vec2f): Boolean {
-        if (!isDragging) return false
-        updateValueFromPosition(position.x)
+        if (!model.dragging) return false
+        model.drag(position.x.toDouble())
         return true
     }
 
-    private fun updateValueFromPosition(x: Float) {
-        val handleWidth = HANDLE_WIDTH
-        val trackWidth = size.x - handleWidth
-
-        if (trackWidth <= 0) {
-            value = min
-            return
-        }
-
-        val normalizedX = (x - handleWidth / 2) / trackWidth
-        value = min + normalizedX * (max - min)
-    }
-
     companion object {
-        val BUTTON_ATLAS = minecraft("elements/button")
+        val ATLAS = minecraft("elements/slider")
+        private val INACTIVE_TINT = RGBColor(ScrollingLabel.INACTIVE_COLOR).rgba()
         private const val TEXT_PADDING = 4.0f
         private const val SLIDER_HEIGHT = 20.0f
-        private const val HANDLE_WIDTH = 8.0f
     }
 }
-

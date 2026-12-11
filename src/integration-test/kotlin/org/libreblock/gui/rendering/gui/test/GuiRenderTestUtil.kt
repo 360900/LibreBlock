@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
@@ -52,6 +53,7 @@ object GuiRenderTestUtil {
 
         renderer::context.forceSet(createContext())
         renderer::atlas.forceSet(AtlasManager(renderer.context))
+        renderer::widgetInput.forceSet(WidgetInputTracker())
 
         return renderer
     }

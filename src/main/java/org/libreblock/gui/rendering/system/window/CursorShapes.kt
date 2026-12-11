@@ -20,5 +20,7 @@ enum class CursorShapes {
     HAND,
     HORIZONTAL_RESIZE,
     VERTICAL_RESIZE,
+    RESIZE_ALL,
+    NOT_ALLOWED,
     ;
 }

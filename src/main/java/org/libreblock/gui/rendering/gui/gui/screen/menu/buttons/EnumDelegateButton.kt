@@ -13,12 +13,13 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.buttons
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.cast
-import de.bixilon.kutil.enums.ValuesEnum
 import de.bixilon.kutil.observer.ObserveUtil.observer
 import org.libreblock.config.profile.delegate.types.EnumDelegate
 import org.libreblock.data.language.translate.Translatable
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.util.KUtil.format
 import kotlin.reflect.KMutableProperty0
 
@@ -29,16 +30,17 @@ class EnumDelegateButton<T : Enum<T>>(guiRenderer: GUIRenderer, key: Translatabl
 
     override fun submit() {
         super.submit()
-        delegate.set(observer.values.nextPort(value))
+        delegate.set(cycle(if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1))
     }
 
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        if (disabled) return true
+        if (scrollOffset.y > 0) delegate.set(cycle(-1)) else if (scrollOffset.y < 0) delegate.set(cycle(1))
+        return true
+    }
 
-    @Deprecated("crash in kutil, fixed in kutil 1.31")
-    fun <X : Enum<X>> ValuesEnum<X>.nextPort(current: X): X {
-        val next = current.ordinal + 1
-        if (next >= VALUES.size) {
-            return VALUES[0]
-        }
-        return VALUES[next]
+    private fun cycle(delta: Int): T {
+        val values = observer.values.VALUES
+        return values[Math.floorMod(value.ordinal + delta, values.size)]
     }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.buttons
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.language.translate.Translatable
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -26,5 +27,10 @@ class BooleanDelegateButton(guiRenderer: GUIRenderer, key: Translatable, delegat
     override fun submit() {
         super.submit()
         delegate.set(!value)
+    }
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        if (!disabled && scrollOffset.y != 0.0f) delegate.set(!value)
+        return true
     }
 }

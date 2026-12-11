@@ -83,12 +83,16 @@ class GlfwWindow(
             field = value
             skipMouse = true
         }
+    private val standardCursors = mutableMapOf<CursorShapes, Long>()
     override var cursorShape: CursorShapes = CursorShapes.ARROW
         set(value) {
             if (field == value) {
                 return
             }
-            glfwSetCursor(window, glfwCreateStandardCursor(value.glfw))
+            val handle = standardCursors.getOrPut(value) {
+                if (value == CursorShapes.ARROW) MemoryUtil.NULL else glfwCreateStandardCursor(value.glfw)
+            }
+            glfwSetCursor(window, handle)
             field = value
         }
 
@@ -260,6 +264,10 @@ class GlfwWindow(
     override fun destroy() {
         if (initLatch.count > 0) return
         if (window != MemoryUtil.NULL) {
+            for (cursor in standardCursors.values) {
+                if (cursor != MemoryUtil.NULL) glfwDestroyCursor(cursor)
+            }
+            standardCursors.clear()
             glfwFreeCallbacks(window)
             glfwDestroyWindow(window)
         }

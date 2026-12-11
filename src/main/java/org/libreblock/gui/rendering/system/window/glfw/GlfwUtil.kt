@@ -184,6 +184,8 @@ object GlfwUtil {
             CursorShapes.HAND -> GLFW_HAND_CURSOR
             CursorShapes.HORIZONTAL_RESIZE -> GLFW_HRESIZE_CURSOR
             CursorShapes.VERTICAL_RESIZE -> GLFW_VRESIZE_CURSOR
+            CursorShapes.RESIZE_ALL -> GLFW_RESIZE_ALL_CURSOR
+            CursorShapes.NOT_ALLOWED -> GLFW_NOT_ALLOWED_CURSOR
         }
 
 

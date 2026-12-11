@@ -16,9 +16,11 @@ package org.libreblock.gui.rendering.gui.elements.layout
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
@@ -26,18 +28,20 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import kotlin.math.roundToInt
 
 /** Vertical list of [items] in rows of [rowHeight] with a scrollbar; menus give it the height left over via [fit] */
 class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Element(guiRenderer), AbstractLayout<Element>, MouseCapturing {
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
 
-    private val track = ColorElement(guiRenderer, Vec2f.EMPTY, TRACK_COLOR)
-    private val thumb = ColorElement(guiRenderer, Vec2f.EMPTY, THUMB_COLOR)
+    private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
+    private val bar = ScrollArea(0, 0, 0, 0)
     private var rows = 1
     private var grab: Float? = null
+    private var overBar = false
     private var mouse: Pair<Vec2f, Vec2f>? = null
 
     var items: List<Element> = emptyList()
@@ -57,7 +61,6 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
     val offset get() = scroll.toInt()
     private val maxOffset get() = maxOf(0, items.size - rows)
     private val itemWidth get() = maxOf(0.0f, size.x - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN)
-    private val thumbY get() = if (maxOffset == 0) 0.0f else (size.y - thumb.size.y) * offset / maxOffset
 
     override val isCapturingMouse get() = grab != null
 
@@ -82,8 +85,6 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
     override fun forceSilentApply() {
         _size = Vec2f(_size.x, rows * rowHeight)
         for (item in items) item.size = Vec2f(itemWidth, item.size.y)
-        track.size = Vec2f(SCROLLBAR_WIDTH, _size.y)
-        thumb.size = Vec2f(SCROLLBAR_WIDTH, if (items.isEmpty()) _size.y else maxOf(MIN_THUMB_HEIGHT, _size.y * rows / items.size).coerceAtMost(_size.y))
         cacheUpToDate = false
     }
 
@@ -92,10 +93,33 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
         for (index in first until minOf(first + rows, items.size)) {
             items[index].render(offset + Vec2f(0.0f, (index - first) * rowHeight), consumer, options)
         }
-        if (maxOffset == 0) return
+        val bar = syncBar()
+        if (!bar.canScroll) return
         val x = size.x - SCROLLBAR_WIDTH
-        track.render(offset + Vec2f(x, 0.0f), consumer, options)
-        thumb.render(offset + Vec2f(x, thumbY), consumer, options)
+        val atlas = atlas
+        val background = atlas?.get("background")
+        if (background != null) AtlasImageElement(guiRenderer, background, Vec2f(SCROLLBAR_WIDTH, size.y)).render(offset + Vec2f(x, 0.0f), consumer, options)
+        else ColorElement(guiRenderer, Vec2f(SCROLLBAR_WIDTH, size.y), TRACK_COLOR).render(offset + Vec2f(x, 0.0f), consumer, options)
+        val handle = Vec2f(SCROLLBAR_WIDTH, bar.handleHeight.toFloat())
+        val scroller = atlas?.get("scroller")
+        if (scroller != null) AtlasImageElement(guiRenderer, scroller, handle).render(offset + Vec2f(x, bar.handleTop.toFloat()), consumer, options)
+        else ColorElement(guiRenderer, handle, THUMB_COLOR).render(offset + Vec2f(x, bar.handleTop.toFloat()), consumer, options)
+    }
+
+    private fun syncBar(): ScrollArea {
+        bar.width = size.x.toInt()
+        bar.height = size.y.toInt()
+        bar.barX = (size.x - SCROLLBAR_WIDTH).toInt()
+        bar.contentHeight = (items.size * rowHeight).toInt()
+        bar.amount = (offset * rowHeight).toDouble()
+        return bar
+    }
+
+    private fun updateCursor(position: Vec2f?) {
+        val over = position != null && syncBar().isOverBar(position.x.toDouble(), position.y.toDouble())
+        if (over == overBar && grab == null) return
+        overBar = over
+        guiRenderer.requestCursor(bar.cursor(position?.x?.toDouble() ?: -1.0, position?.y?.toDouble() ?: -1.0) ?: CursorShapes.ARROW)
     }
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
@@ -108,9 +132,15 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
     }
 
     private fun drag(y: Float) {
-        val travel = size.y - thumb.size.y
-        if (travel > 0.0f) scroll = ((y - grab!!) / travel * maxOffset).roundToInt().toFloat()
+        val bar = syncBar()
+        bar.amount = exact.toDouble()
+        bar.drag(y.toDouble(), (y - grab!!).toDouble())
+        grab = y
+        exact = bar.amount.toFloat()
+        scroll = exact / rowHeight
     }
+
+    private var exact = 0.0f
 
     private fun scrollBy(rows: Float) {
         scroll -= rows
@@ -120,13 +150,10 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (button == MouseButtons.LEFT && action == MouseActions.PRESS && maxOffset > 0 && position.x >= size.x - SCROLLBAR_WIDTH) {
-            val thumbY = thumbY
-            if (position.y in thumbY..thumbY + thumb.size.y) {
-                grab = position.y - thumbY
-            } else {
-                grab = thumb.size.y / 2
-                drag(position.y)
-            }
+            grab = position.y
+            exact = scroll * rowHeight
+            syncBar().press(position.x.toDouble(), position.y.toDouble(), 1)
+            updateCursor(position)
             return true
         }
         return super<AbstractLayout>.onMouseAction(position, button, action, count)
@@ -134,7 +161,11 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
 
     override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
         if (grab == null) return false
-        if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) grab = null
+        if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) {
+            grab = null
+            bar.release()
+            updateCursor(mouse?.first)
+        }
         return true
     }
 
@@ -146,16 +177,19 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         mouse = Pair(position, absolute)
+        updateCursor(position)
         return super<AbstractLayout>.onMouseEnter(position, absolute)
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouse = Pair(position, absolute)
+        updateCursor(position)
         return super<AbstractLayout>.onMouseMove(position, absolute)
     }
 
     override fun onMouseLeave(): Boolean {
         mouse = null
+        if (grab == null) updateCursor(null)
         return super<AbstractLayout>.onMouseLeave()
     }
 
@@ -189,11 +223,11 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
         for (item in items) item.onClose()
     }
 
-    private companion object {
-        const val SCROLLBAR_WIDTH = 6.0f
-        const val SCROLLBAR_MARGIN = 4.0f
-        const val MIN_THUMB_HEIGHT = 20.0f
-        val TRACK_COLOR = RGBAColor(0, 0, 0, 180)
-        val THUMB_COLOR = RGBAColor(128, 128, 128, 255)
+    companion object {
+        val ATLAS = minecraft("elements/scroller")
+        private const val SCROLLBAR_WIDTH = ScrollArea.BAR_WIDTH.toFloat()
+        private const val SCROLLBAR_MARGIN = 4.0f
+        private val TRACK_COLOR = RGBAColor(0, 0, 0, 180)
+        private val THUMB_COLOR = RGBAColor(128, 128, 128, 255)
     }
 }

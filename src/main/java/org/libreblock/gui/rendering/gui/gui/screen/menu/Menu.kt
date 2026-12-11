@@ -23,11 +23,18 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.FocusDirection
+import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
+import org.libreblock.gui.rendering.gui.widgets.FocusPath
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.WidgetNode
+import org.libreblock.gui.rendering.gui.widgets.WidgetScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 abstract class Menu(
@@ -45,6 +52,12 @@ abstract class Menu(
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
     private var focused: Element? = null
+        set(value) {
+            if (field === value) return
+            field?.onFocusChange(false)
+            field = value
+            value?.onFocusChange(true)
+        }
     private var capturingElement: MouseCapturing? = null
     private var capturingElementOffset: Vec2f = Vec2f.EMPTY
 
@@ -193,45 +206,65 @@ abstract class Menu(
         element?.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
     }
 
-    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type != KeyChangeTypes.RELEASE && key == KeyCodes.KEY_TAB) {
-            var element: Element?
-            var initialIndex = elements.indexOf(activeElement)
-            if (initialIndex == -1) {
-                initialIndex = 0
-            }
-            var index = initialIndex
-            while (true) {
-                index++
-                if (index >= elements.size) {
-                    index = 0
-                }
-                if (index == initialIndex) {
-                    return true
-                }
-                element = elements.getOrNull(index) ?: return true
-                if (element.canFocus) {
-                    break
-                }
-            }
-            if (element == null) {
-                return true
-            }
+    private class MenuNode(val element: Element, override var rect: Rect) : WidgetNode {
+        override var visible = true
+        override var enabled = element.canFocus
+        override var tabOrderGroup = 0
+        private var focused = false
+        override fun isFocused() = focused
+        override fun setFocused(focused: Boolean) { this.focused = focused }
+    }
 
-            activeElement?.onMouseLeave()
-            element.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
-            activeElement = element
-            focused = element
-            return true // no passthrough the key to current active element
+    private fun layoutRects(): List<MenuNode> {
+        val nodes: MutableList<MenuNode> = mutableListOf()
+        val y0 = (size.y - totalHeight) / 2
+        var y = y0
+        for (row in rows) {
+            var x = (size.x - row.width) / 2
+            for (element in row) {
+                nodes += MenuNode(element, Rect(x.toInt(), y.toInt(), element.size.x.toInt(), element.size.y.toInt()))
+                x += element.size.x + columnMargin
+            }
+            y += row.height + buttonYMargin
         }
-        (focused ?: activeElement)?.onKey(key, type)
+        return nodes
+    }
+
+    private fun navigate(event: FocusNavigationEvent) {
+        val screen = WidgetScreen(Rect(0, 0, size.x.toInt(), size.y.toInt()))
+        val nodes = layoutRects()
+        screen.children += nodes
+        nodes.find { it.element === focused }?.let { screen.changeFocus(FocusPath.Path(screen, FocusPath.Leaf(it))) }
+        var path = screen.nextFocusPath(event)
+        if (path == null && event is FocusNavigationEvent.Tab) {
+            screen.changeFocus(null)
+            path = screen.nextFocusPath(event)
+        }
+        val leaf = path?.leaf() as? MenuNode ?: return
+        focus(leaf.element)
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (focused?.onKey(key, type) == true) return true
+        if (type == KeyChangeTypes.RELEASE) return true
+        val event = when (key) {
+            KeyCodes.KEY_TAB -> FocusNavigationEvent.Tab(!guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+            KeyCodes.KEY_RIGHT -> FocusNavigationEvent.Arrow(FocusDirection.RIGHT)
+            KeyCodes.KEY_LEFT -> FocusNavigationEvent.Arrow(FocusDirection.LEFT)
+            KeyCodes.KEY_DOWN -> FocusNavigationEvent.Arrow(FocusDirection.DOWN)
+            KeyCodes.KEY_UP -> FocusNavigationEvent.Arrow(FocusDirection.UP)
+            else -> return true
+        }
+        navigate(event)
         return true
     }
 
     override fun onCharPress(char: Int): Boolean {
-        (focused ?: activeElement)?.onCharPress(char)
+        focused?.onCharPress(char)
         return true
     }
+
+    override val capturesTextInput: Boolean get() = focused?.capturesTextInput == true
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         val (element, delta) = getAt(position) ?: return true
@@ -251,6 +284,7 @@ abstract class Menu(
     override fun onOpen() {
         super.onOpen()
         reset()
+        if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
     }
 
     override fun onHide() {

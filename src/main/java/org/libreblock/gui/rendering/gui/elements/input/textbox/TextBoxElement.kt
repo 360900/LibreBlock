@@ -14,77 +14,73 @@
 package org.libreblock.gui.rendering.gui.elements.input.textbox
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
+import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
+import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
+import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.util.system.SystemUtil
 
 open class TextBoxElement(
     guiRenderer: GUIRenderer,
     value: String = "",
-    placeholder: String = "",
+    private val placeholder: String = "",
     maxLength: Int = Int.MAX_VALUE,
-    onChangeCallback: () -> Unit = {},
+    private val onChangeCallback: () -> Unit = {},
     parent: Element? = null,
 ) : Element(guiRenderer) {
-    
-    private val inputElement = TextInputElement(
-        guiRenderer = guiRenderer,
-        value = value,
-        maxLength = maxLength,
-        onChangeCallback = onChangeCallback,
-        background = null,
-        properties = TextRenderProperties(HorizontalAlignments.LEFT),
-        parent = this
-    )
-    
-    private val placeholderElement = TextElement(
-        guiRenderer = guiRenderer,
-        text = TextComponent(placeholder).color(ChatColors.DARK_GRAY),
-        background = null,
-        parent = this,
-        properties = TextRenderProperties(HorizontalAlignments.LEFT)
-    )
-    
-    private val borderElement = ColorElement(guiRenderer, Vec2f.EMPTY, BORDER_COLOR)
-    private val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, BACKGROUND_COLOR)
-    
+    private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
+    private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths { guiRenderer.context.font.default[it]?.calculateWidth(1.0f, true)?.toInt() ?: 0 }, System::currentTimeMillis)
+    private var hovered = false
+    private var dragging = false
+    private var blink = false
+
     var value: String
-        get() = inputElement.value
+        get() = model.value
         set(value) {
-            inputElement.value = value
+            if (model.value == value) return
+            model.setValue(value)
+            cacheUpToDate = false
         }
-    
+
+    var editable by model::editable
+
     override val canFocus get() = true
+    override val capturesTextInput get() = model.capturesText
 
     init {
         this.parent = parent
-        forceSilentApply()
+        model.maxLength = maxLength
+        model.setValue(value)
+        model.listener = { cacheUpToDate = false; onChangeCallback() }
+        model.clipboard = { SystemUtil.api?.getClipboard() ?: "" }
+        model.setClipboard = { if (it.isNotEmpty()) SystemUtil.api?.setClipboard(it) }
     }
-    
+
     override var size: Vec2f
         get() = super.size
         set(value) {
             super.size = value
-            val innerWidth = value.x - PADDING * 2 - BORDER_WIDTH * 2
-            val innerHeight = value.y - PADDING * 2 - BORDER_WIDTH * 2
-            inputElement.size = Vec2f(innerWidth, innerHeight)
-            placeholderElement.prefMaxSize = Vec2f(innerWidth, innerHeight)
-            borderElement.size = value
-            backgroundElement.size = Vec2f(value.x - BORDER_WIDTH * 2, value.y - BORDER_WIDTH * 2)
+            model.width = value.x.toInt()
+            model.height = value.y.toInt()
             cacheUpToDate = false
         }
 
@@ -92,66 +88,115 @@ open class TextBoxElement(
         size = Vec2f(0.0f, HEIGHT)
     }
 
+    private fun text(text: String, color: Int, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        if (text.isEmpty()) return
+        TextElement(guiRenderer, TextComponent(text).color(RGBColor(color and 0xFFFFFF)), background = null, parent = null).render(offset, consumer, options)
+    }
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-
-        borderElement.render(offset, consumer, options)
-
-        backgroundElement.render(offset + Vec2f(BORDER_WIDTH, BORDER_WIDTH), consumer, options)
-        
-        val innerHeight = size.y - BORDER_WIDTH * 2
-        val textHeight = TextRenderProperties.DEFAULT.lineHeight
-        val verticalOffset = (innerHeight - textHeight) / 2
-        val inputOffset = offset + Vec2f(BORDER_WIDTH + PADDING, BORDER_WIDTH + verticalOffset)
-        
-        if (inputElement.value.isEmpty()) {
-            placeholderElement.render(inputOffset, consumer, options)
+        val highlighted = guiRenderer.widgetInput.isHighlighted(hovered, model.focused)
+        val sprite = atlas?.get(if (model.sprite(highlighted) == EditBoxModel.TEXT_FIELD) "normal" else "highlighted")
+        if (sprite != null) {
+            AtlasImageElement(guiRenderer, sprite, size).render(offset, consumer, options)
+        } else {
+            ColorElement(guiRenderer, size, if (highlighted || model.editing) RGBAColor(255, 255, 255, 255) else RGBAColor(160, 160, 160, 255)).render(offset, consumer, options)
+            ColorElement(guiRenderer, size - 2, RGBAColor(0, 0, 0, 255)).render(offset + 1, consumer, options)
         }
+        val layout = model.layout()
+        val top = model.textTop
+        for ((x, piece) in layout.pieces) text(piece, model.textColor, offset + Vec2f(x, top), consumer, options)
+        if (layout.hint) text(placeholder, EditBoxModel.HINT_COLOR, offset + Vec2f(layout.d, top), consumer, options)
+        if (layout.cursorShown) {
+            if (layout.insertMode) {
+                ColorElement(guiRenderer, Vec2f(1, 11), RGBColor(model.textColor and 0xFFFFFF).rgba()).render(offset + Vec2f(layout.cursorX, top - 1), consumer, options)
+            } else {
+                text("_", model.textColor, offset + Vec2f(layout.cursorX, top), consumer, options)
+            }
+        }
+        layout.selection?.let { ColorElement(guiRenderer, Vec2f(it.width, it.height), SELECTION).render(offset + Vec2f(it.x, it.y), consumer, options) }
+    }
 
-        inputElement.render(inputOffset, consumer, options)
-    }
-    
     override fun forceSilentApply() {
-        inputElement.silentApply()
-        placeholderElement.silentApply()
         cacheUpToDate = false
     }
-    
-    override fun onChildChange(child: Element) {
-        cacheUpToDate = false
-    }
-    
-    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        guiRenderer.context.window.cursorShape = CursorShapes.IBEAM
-        return true
-    }
-    
-    override fun onMouseLeave(): Boolean {
-        guiRenderer.context.window.resetCursor()
-        return true
-    }
-    
-    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        val innerOffset = Vec2f(BORDER_WIDTH + PADDING, BORDER_WIDTH + PADDING)
-        return inputElement.onMouseAction(position - innerOffset, button, action, count)
-    }
-    
-    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        return inputElement.onKey(key, type)
-    }
-    
-    override fun onCharPress(char: Int): Boolean {
-        return inputElement.onCharPress(char)
-    }
-    
+
     override fun tick() {
-        inputElement.tick()
+        val blink = model.focused && model.blink()
+        if (blink != this.blink) {
+            this.blink = blink
+            cacheUpToDate = false
+        }
     }
-    
+
+    override fun onFocusChange(focused: Boolean) {
+        model.setFocused(focused, guiRenderer.widgetInput.inputType)
+        cacheUpToDate = false
+    }
+
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        hovered = true
+        guiRenderer.requestCursor(CursorRequestTracker.editBoxCursor(true, model.editable)!!)
+        cacheUpToDate = false
+        return true
+    }
+
+    override fun onMouseLeave(): Boolean {
+        hovered = false
+        guiRenderer.requestCursor(CursorShapes.ARROW)
+        cacheUpToDate = false
+        return true
+    }
+
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        if (button != MouseButtons.LEFT) return true
+        when (action) {
+            MouseActions.PRESS -> {
+                if (!model.focused) model.setFocused(true)
+                model.onClick(position.x.toDouble(), guiRenderer.isKeyDown(ModifierKeys.SHIFT), count >= 2)
+                dragging = true
+            }
+            MouseActions.RELEASE -> dragging = false
+        }
+        cacheUpToDate = false
+        return true
+    }
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        if (dragging && guiRenderer.isKeyDown(KeyCodes.MOUSE_BUTTON_LEFT)) {
+            model.onDrag(position.x.toDouble())
+            cacheUpToDate = false
+        } else {
+            dragging = false
+        }
+        return true
+    }
+
+    private fun modifiers(): Int {
+        var mods = 0
+        if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) mods = mods or WidgetKeys.MOD_SHIFT
+        if (guiRenderer.isKeyDown(ModifierKeys.CONTROL)) mods = mods or WidgetKeys.MOD_CTRL
+        if (guiRenderer.isKeyDown(ModifierKeys.ALT)) mods = mods or WidgetKeys.MOD_ALT
+        if (guiRenderer.isKeyDown(ModifierKeys.SUPER)) mods = mods or WidgetKeys.MOD_CMD
+        return mods
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type == KeyChangeTypes.RELEASE) return false
+        if (!model.focused) model.setFocused(true)
+        val handled = model.onKey(WidgetKeys.fromKeyCode(key, modifiers(), type == KeyChangeTypes.REPEAT, PlatformInfo.OS == OSTypes.MAC))
+        if (handled) cacheUpToDate = false
+        return handled
+    }
+
+    override fun onCharPress(char: Int): Boolean {
+        val handled = model.onChar(char)
+        if (handled) cacheUpToDate = false
+        return handled
+    }
+
     companion object {
-        private val BORDER_COLOR = RGBAColor(160, 160, 160, 255)  // Light gray border
-        private val BACKGROUND_COLOR = RGBAColor(0, 0, 0, 255)    // Black background
-        private const val BORDER_WIDTH = 1.0f
-        private const val PADDING = 2.0f
+        val ATLAS = minecraft("elements/text_field")
+        private val SELECTION = RGBAColor(0, 0, 255, 128)
         const val HEIGHT = 20.0f
     }
 }

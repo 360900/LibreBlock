@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.gui.elements.input.checkbox
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.Atlas.Companion.get
@@ -28,6 +27,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
@@ -128,46 +128,33 @@ open class SwitchElement(
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (!hovered) {
-            return true
-        }
-        if (disabled) {
-            return true
-        }
-        if (key != KeyCodes.KEY_ENTER) {
-            return true
-        }
-        if (type != KeyChangeTypes.PRESS) {
-            return true
-        }
+        if (disabled || type == KeyChangeTypes.RELEASE) return false
+        if (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER) return false
         switchState()
         return true
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
-        context.window.cursorShape = CursorShapes.HAND
+        guiRenderer.requestCursor(if (disabled) CursorShapes.NOT_ALLOWED else CursorShapes.HAND)
 
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
-        context.window.resetCursor()
+        guiRenderer.requestCursor(CursorShapes.ARROW)
 
         return true
     }
 
     open fun switchState() {
+        WidgetSound.playClick(guiRenderer)
         state = !state
-        if (guiRenderer.environment.profiles.audio.gui.button) {
-            guiRenderer.context.session?.world?.audio?.play2D(CLICK_SOUND)
-        }
     }
 
     companion object {
         val ATLAS = libreblock("elements/switch")
-        val CLICK_SOUND = minecraft("ui.button.click")
         const val TEXT_MARGIN = 5
         val SIZE = Vec2f(30, 20)
         val SLIDER_SIZE = Vec2f(6, 20)

@@ -1,0 +1,14 @@
+{
+  "normal": {
+    "18": {
+      "texture": "gui/sprites/widget/text_field",
+      "resolution": [200, 20]
+    }
+  },
+  "highlighted": {
+    "18": {
+      "texture": "gui/sprites/widget/text_field_highlighted",
+      "resolution": [200, 20]
+    }
+  }
+}

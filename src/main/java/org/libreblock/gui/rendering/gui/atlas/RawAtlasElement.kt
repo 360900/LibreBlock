@@ -18,9 +18,12 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.atlas.textures.AtlasTextureManager
+import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2iUtil.toVec2i
+import org.libreblock.util.KUtil.toResourceLocation
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 
@@ -32,6 +35,7 @@ class RawAtlasElement(
     val slots: Int2ObjectMap<AtlasArea>?,
     val areas: Map<String, AtlasArea>?,
     val assets: AssetsManager, // used for caching
+    val scaling: GuiSpriteScaling = GuiSpriteScaling.Stretch,
 ) {
 
     fun load(textures: AtlasTextureManager): AtlasElement {
@@ -39,7 +43,7 @@ class RawAtlasElement(
         val size = end - start
 
 
-        return AtlasElement(texture, uvStart, uvEnd, size, slots, areas)
+        return AtlasElement(texture, uvStart, uvEnd, size, slots, areas, scaling)
     }
 
     companion object {
@@ -75,7 +79,18 @@ class RawAtlasElement(
             val slots = data["slots"]?.toSlots()
             val areas = data["areas"]?.toAreas()
 
-            return RawAtlasElement(texture, resolution, start, end, slots, areas, assets)
+            val scaling = if (start == START && end == resolution) readScaling(texture, assets) else GuiSpriteScaling.Stretch
+
+            return RawAtlasElement(texture, resolution, start, end, slots, areas, assets, scaling)
+        }
+
+        private fun readScaling(texture: ResourceLocation, assets: AssetsManager): GuiSpriteScaling {
+            try {
+                return GuiSpriteScaling.deserialize(assets.getOrNull("$texture.mcmeta".toResourceLocation())?.readJsonObject())
+            } catch (error: Throwable) {
+                error.printStackTrace()
+            }
+            return GuiSpriteScaling.Stretch
         }
     }
 }

@@ -63,6 +63,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
     private var tooltipPopper: TextPopper? = null
     var focused: Widget? = null
         private set
+    override val capturesTextInput: Boolean get() = focused?.takeIf { it.visible }?.element?.capturesTextInput == true
     protected var lastInputKeyboard = false
         private set
     private var built: Vec2f? = null

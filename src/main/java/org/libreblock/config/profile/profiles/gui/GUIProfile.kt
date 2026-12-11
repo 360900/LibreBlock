@@ -15,6 +15,7 @@ package org.libreblock.config.profile.profiles.gui
 
 import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
+import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
 import org.libreblock.config.profile.delegate.primitive.FloatDelegate
 import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.profiles.Profile
@@ -39,6 +40,7 @@ class GUIProfile(
      * The maximum gui scale, 0 picks the largest scale that fits
      */
     var scale by FloatDelegate(this, 0.0f, arrayOf(0.0f..10.0f))
+    var allowCursorChanges by BooleanDelegate(this, true)
 
     /**
      * Radius of the menu background blur, 0 disables it

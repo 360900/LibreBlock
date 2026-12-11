@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.atlas
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.system.base.texture.TexturePart
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap
@@ -26,4 +27,5 @@ class AtlasElement(
     override val size: Vec2i,
     val slots: Int2ObjectMap<AtlasArea>?,
     val areas: Map<String, AtlasArea>?,
+    val scaling: GuiSpriteScaling = GuiSpriteScaling.Stretch,
 ) : TexturePart

@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.gui.elements.input.button
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -29,9 +31,10 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 
 abstract class AbstractButtonElement(
     guiRenderer: GUIRenderer,
@@ -114,10 +117,14 @@ abstract class AbstractButtonElement(
         background.size = size
         val textSize = textElement.size
 
-        val renderOptions = if (disabled) options.copy(alpha = 0.4f) else options
-
-        background.render(offset, consumer, renderOptions)
-        textElement.render(offset + Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, textSize.x), VerticalAlignments.CENTER.getOffset(size.y, textSize.y)), consumer, renderOptions)
+        background.render(offset, consumer, options)
+        val textOffset = if (textSize.x > size.x - 2 * ScrollingLabel.MARGIN) {
+            Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, textSize.x), VerticalAlignments.CENTER.getOffset(size.y, textSize.y))
+        } else {
+            Vec2f(ScrollingLabel.buttonTextLeft(0, size.x.toInt(), textSize.x.toInt(), 0L), ScrollingLabel.textTop(0, size.y.toInt()))
+        }
+        val textOptions = if (disabled && (textElement.chatComponent as? TextComponent)?.color == null) options.copy(tint = INACTIVE_TINT) else options
+        textElement.render(offset + textOffset, consumer, textOptions)
     }
 
     override fun forceSilentApply() {
@@ -141,32 +148,22 @@ abstract class AbstractButtonElement(
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (!hovered) {
-            return true
-        }
-        if (disabled) {
-            return true
-        }
-        if (key != KeyCodes.KEY_ENTER) {
-            return true
-        }
-        if (type != KeyChangeTypes.PRESS) {
-            return true
-        }
+        if (disabled || type == KeyChangeTypes.RELEASE) return false
+        if (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER) return false
         _submit()
         return true
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
-        context.window.cursorShape = CursorShapes.HAND
+        guiRenderer.requestCursor(if (disabled) CursorShapes.NOT_ALLOWED else CursorShapes.HAND)
 
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
-        context.window.resetCursor()
+        guiRenderer.requestCursor(CursorShapes.ARROW)
 
         return true
     }
@@ -174,9 +171,7 @@ abstract class AbstractButtonElement(
     abstract fun submit()
 
     private fun _submit() {
-        if (guiRenderer.environment.profiles.audio.gui.button) {
-            guiRenderer.context.session?.world?.audio?.play2D(CLICK_SOUND)
-        }
+        WidgetSound.playClick(guiRenderer)
         submit()
     }
 
@@ -191,7 +186,7 @@ abstract class AbstractButtonElement(
     }
 
     private companion object {
-        val CLICK_SOUND = minecraft("ui.button.click") // This still doesnt play sound for some reason...
+        val INACTIVE_TINT = RGBColor(ScrollingLabel.INACTIVE_COLOR).rgba()
         const val TEXT_PADDING = 4
     }
 }
