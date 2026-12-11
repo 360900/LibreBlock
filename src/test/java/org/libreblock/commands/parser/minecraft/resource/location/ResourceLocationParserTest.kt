@@ -15,6 +15,7 @@ package org.libreblock.commands.parser.minecraft.resource.location
 
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import kotlin.test.assertEquals
@@ -31,6 +32,20 @@ internal class ResourceLocationParserTest {
     fun `read minecraft dirt`() {
         val reader = CommandReader("minecraft:dirt")
         assertEquals(ResourceLocationParser.parse(reader), minecraft("dirt"))
+    }
+
+    @Test
+    fun `read ids with dots`() {
+        assertEquals(ResourceLocationParser.parse(CommandReader("minecraft:entity.player.levelup")), minecraft("entity.player.levelup"))
+        assertEquals(ResourceLocationParser.parse(CommandReader("my.pack:a/b.c")), ResourceLocation("my.pack", "a/b.c"))
+        assertEquals(ResourceLocationParser.parse(CommandReader(":dirt")), minecraft("dirt"))
+    }
+
+    @Test
+    fun `read invalid ids`() {
+        for (input in listOf("a:b:c", "..:dirt", "a/b:c", "Dirt")) {
+            assertThrows<InvalidResourceLocationError>(input) { ResourceLocationParser.parse(CommandReader(input)) }
+        }
     }
 
     @Test

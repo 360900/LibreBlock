@@ -21,7 +21,9 @@ import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.primitive.FloatUtil.rad
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -31,6 +33,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraDefinition.FALLBACK_FAR_PLANE
 import org.libreblock.gui.rendering.camera.CameraDefinition.NEAR_PLANE
 import org.libreblock.gui.rendering.camera.CameraUtil
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SKIN
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SLIM
@@ -43,8 +46,10 @@ import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 
 class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     private var perspective = Mat4f()
+    private var itemPerspective = Mat4f()
     override val framebuffer get() = context.framebuffer.gui
     val shader = context.system.shader.create(libreblock("entities/player/arm")) { ArmShader(it) }
+    private val items = HeldItemRenderer(context)
 
     override fun init(latch: AbstractLatch) {
         registerModels()
@@ -52,8 +57,10 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
+        items.load()
         context.window::size.observe(this, true) {
             perspective = CameraUtil.perspective(60.0f.rad, it.x.toFloat() / it.y, NEAR_PLANE, FALLBACK_FAR_PLANE)
+            itemPerspective = CameraUtil.perspective(HAND_FOV.rad, it.x.toFloat() / it.y, HAND_NEAR_PLANE, FALLBACK_FAR_PLANE)
         }
     }
 
@@ -83,13 +90,28 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
 
     override fun draw() {
         if (!context.camera.view.view.renderArm) return
+        if (BlockEntityRenderSystem.of(context).scoping) return
         val entity = context.requireSession().camera.entity.nullCast<PlayerEntity>() ?: return
         val renderer = entity.renderer?.nullCast<PlayerRenderer<*>>() ?: return
         val arm = entity.mainArm
-        val skin = renderer.model?.type ?: return
-        val model = getModel(arm, skin) ?: return
+        val main = entity.equipment[EquipmentSlots.MAIN_HAND]
+        val off = entity.equipment[EquipmentSlots.OFF_HAND]
 
         context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
+
+        val swing = renderer.model?.arm
+        if (main == null) {
+            items.clear(arm)
+            drawArm(arm, renderer)
+        } else {
+            items.draw(arm, main, itemPerspective, swing?.progress(arm) ?: 0.0f, renderer.light.value)
+        }
+        if (off == null) items.clear(arm.opposite) else items.draw(arm.opposite, off, itemPerspective, swing?.progress(arm.opposite) ?: 0.0f, renderer.light.value)
+    }
+
+    private fun drawArm(arm: Arms, renderer: PlayerRenderer<*>) {
+        val skin = renderer.model?.type ?: return
+        val model = getModel(arm, skin) ?: return
 
         context.system.reset(faceCulling = true, depthTest = true, blending = true, depthMask = true)
 
@@ -122,6 +144,8 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         private val RIGHT_ARM_WIDE = libreblock("right_arm_wide")
         private val LEFT_ARM_SLIM = libreblock("left_arm_slim")
         private val RIGHT_ARM_SLIM = libreblock("right_arm_slim")
+        private const val HAND_FOV = 70.0f
+        private const val HAND_NEAR_PLANE = 0.05f
 
         override fun build(context: RenderContext) = ArmRenderer(context)
     }

@@ -21,11 +21,14 @@ import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
 class ItemModelPrototype(
     private var layers: Array<Texture>,
     override val particle: Texture?,
+    private val display: Map<DisplayPositions, ModelDisplay>? = null,
 ) : ItemRender {
     override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) = prototype()
     override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = prototype()
@@ -35,6 +38,6 @@ class ItemModelPrototype(
 
 
     fun bake(): ItemRender {
-        return FlatItemRender(this.layers, this.particle)
+        return FlatItemRender(this.layers, this.particle, this.display)
     }
 }

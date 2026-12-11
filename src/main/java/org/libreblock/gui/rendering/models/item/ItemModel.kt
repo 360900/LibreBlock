@@ -36,14 +36,14 @@ class ItemModel(
         for ((key, texture) in this.textures) {
             if (!key.startsWith("layer")) continue
             val index = key.removePrefix("layer").toInt()
-            layers += IndexedValue(index, textures.static.create(texture.toResourceLocation().texture()))
+            layers += IndexedValue(index, textures.static.create(texture.toResourceLocation().texture()).apply { keepPixels = true })
         }
         if (layers.isEmpty()) return null
 
         layers.sortBy { it.index }
         val array = layers.map { it.value }.toTypedArray()
 
-        return ItemModelPrototype(array, particle)
+        return ItemModelPrototype(array, particle, display)
     }
 
     companion object {

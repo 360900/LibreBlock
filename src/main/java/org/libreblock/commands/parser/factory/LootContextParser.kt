@@ -14,24 +14,62 @@
 
 package org.libreblock.commands.parser.factory
 
+import org.libreblock.commands.errors.parser.ParserError
 import org.libreblock.commands.parser.ArgumentParser
 import org.libreblock.commands.suggestion.Suggestion
 import org.libreblock.commands.util.CommandReader
-import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.commands.util.ReadResult
+import org.libreblock.commands.util.StringReader
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
-/** Argument types whose only wire property is a loot context set, which this client does not use yet. */
-object LootContextParser : ArgumentParser<String>, ArgumentParserFactory<LootContextParser> {
-    override val identifier = libreblock("loot_context")
+/**
+ * Inline-or-reference argument types with a loot context set property (command/arguments rule 50): an identifier, else an SNBT value.
+ * [slots] adds the slot range pre-check of slot_source.
+ */
+class LootContextParser(private val slots: Boolean = false) : ArgumentParser<Any> {
     override val examples: List<Any?> = emptyList()
 
-    override fun parse(reader: CommandReader): String = reader.readString() ?: ""
-    override fun getSuggestions(reader: CommandReader): Collection<Suggestion> = emptyList()
-
-    override fun read(buffer: PlayInByteBuffer): LootContextParser {
-        check(buffer.readVarInt() in 0..MAX_CONTEXT) { "Loot context set id outside 0..$MAX_CONTEXT" }
-        return this
+    override fun parse(reader: CommandReader): Any {
+        if (slots) {
+            val start = reader.pointer
+            reader.readUntil(' '.code)?.takeIf { it in SLOT_RANGES }?.let { return it }
+            reader.pointer = start
+        }
+        reader.readResourceLocation()?.let { return it }
+        val result = reader.readResult { readSnbt() }
+        return result.result ?: throw InvalidInlineValueError(reader, result)
     }
 
-    private const val MAX_CONTEXT = 31
+    override fun getSuggestions(reader: CommandReader): Collection<Suggestion> = emptyList()
+
+    class Factory(override val identifier: ResourceLocation, private val slots: Boolean = false) : ArgumentParserFactory<LootContextParser> {
+        override fun read(buffer: PlayInByteBuffer): LootContextParser {
+            check(buffer.readVarInt() in 0..MAX_CONTEXT) { "Loot context set id outside 0..$MAX_CONTEXT" }
+            return LootContextParser(slots)
+        }
+    }
+
+    class InvalidInlineValueError(reader: StringReader, result: ReadResult<*>) : ParserError(reader, result)
+
+    companion object {
+        private const val MAX_CONTEXT = 31
+
+        private fun range(name: String, count: Int) = (0 until count).map { "$name.$it" } + "$name.*"
+
+        /** Slot names of command/arguments, Data and identifiers, with the ".*" form of each range. */
+        val SLOT_RANGES: Set<String> = buildSet {
+            add("contents")
+            addAll(range("container", 54))
+            addAll(range("hotbar", 9))
+            addAll(range("inventory", 27))
+            addAll(range("enderchest", 27))
+            addAll(range("mob.inventory", 8))
+            addAll(range("horse", 15))
+            addAll(listOf("weapon", "weapon.mainhand", "weapon.offhand", "weapon.*"))
+            addAll(listOf("armor.feet", "armor.legs", "armor.chest", "armor.head", "armor.body", "armor.*"))
+            addAll(listOf("saddle", "horse.chest", "player.cursor"))
+            addAll(range("player.crafting", 4))
+        }
+    }
 }

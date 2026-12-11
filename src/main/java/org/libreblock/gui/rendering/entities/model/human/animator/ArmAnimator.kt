@@ -86,6 +86,9 @@ class ArmAnimator(
         swinging[arm.ordinal] = 0.0f
     }
 
+    /** The swing value of [arm], 0 to 1, or 0 while it does not swing. */
+    fun progress(arm: Arms) = swinging[arm.ordinal].takeUnless { it.isNaN() } ?: 0.0f
+
     private companion object {
         const val MAX_ANGLE = 40.0f
     }

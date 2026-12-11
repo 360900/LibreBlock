@@ -16,9 +16,10 @@ package org.libreblock.commands.util
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.commands.errors.reader.*
 import org.libreblock.commands.errors.reader.number.NegativeNumberError
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.json.Jackson
+import org.libreblock.util.nbt.Snbt
 
 open class StringReader(val string: String) {
     var pointer = 0
@@ -290,15 +291,28 @@ open class StringReader(val string: String) {
         return builder.toString()
     }
 
+    /** Identifier of command/arguments rule 34: the longest run of [0-9a-z_:/.-], split at the first ':'. Resets and returns null when empty or invalid. */
     fun readResourceLocation(): ResourceLocation? {
-        val namespace = readWord() ?: return null
-        if (peekNext() != ':'.code) {
-            return namespace.toResourceLocation()
+        skipWhitespaces()
+        val start = pointer
+        while (peekNext()?.isIdentifier() == true) pointer++
+        val text = string.substring(start, pointer)
+        val split = text.indexOf(':')
+        val namespace = if (split > 0) text.substring(0, split) else Namespaces.DEFAULT
+        val path = text.substring(split + 1)
+        if (text.isEmpty() || namespace == ".." || '/' in namespace || ':' in path) {
+            pointer = start
+            return null
         }
-        readNext()
-        val path = readWord(false) ?: return null
-
         return ResourceLocation(namespace, path)
+    }
+
+    /** An SNBT value starting at the pointer, which is moved past it; null and no move when it is not valid SNBT. */
+    fun readSnbt(): Any? {
+        skipWhitespaces()
+        val (value, end) = Snbt.readPrefix(string, pointer) ?: return null
+        pointer = end
+        return value
     }
 
     fun <T> readResult(reader: StringReader.() -> T): ReadResult<T> {
@@ -334,6 +348,10 @@ open class StringReader(val string: String) {
 
         fun Int.isWord(): Boolean {
             return this in '0'.code..'9'.code || this in 'a'.code..'z'.code || this in 'A'.code..'Z'.code || this == '_'.code || this == '-'.code || this == '/'.code
+        }
+
+        fun Int.isIdentifier(): Boolean {
+            return this in '0'.code..'9'.code || this in 'a'.code..'z'.code || this == '_'.code || this == ':'.code || this == '/'.code || this == '.'.code || this == '-'.code
         }
     }
 }

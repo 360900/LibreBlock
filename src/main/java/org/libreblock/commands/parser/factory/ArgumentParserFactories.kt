@@ -133,7 +133,7 @@ object ArgumentParserFactories : DefaultFactory<ArgumentParserFactory<*>>(
         add(minecraft("resource_selector"), ResourceParser)
         add(minecraft("team_color"), ColorParser)
         for (type in listOf("context_float_provider", "context_int_provider", "loot_modifier", "loot_predicate", "loot_table", "slot_source")) {
-            add(minecraft(type), LootContextParser)
+            add(minecraft(type), LootContextParser.Factory(minecraft(type), type == "slot_source"))
         }
 
         add(minecraft("block_predicate"), DummyParser)

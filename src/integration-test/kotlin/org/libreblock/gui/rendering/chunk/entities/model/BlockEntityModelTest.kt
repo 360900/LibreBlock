@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.entities.model
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.MVec3f
@@ -225,6 +226,46 @@ class BlockEntityModelTest {
         Directions.EAST -> 270.0f
         else -> 0.0f
     }.let { Math.toRadians(it.toDouble()).toFloat() }
+
+    fun `dragon head cubes, offsets and texture`() {
+        val head = BlockEntityModels.DRAGON_HEAD.parts["head"]!!
+        assertVector(Vec3f(0.0f, -7.986666f * 0.75f, 0.0f), head.pivot)
+        assertVector(Vec3f(0.75f), head.scale)
+        val cubes = head.cubes.map { Triple(it.textureOffset, it.from, it.size) to it.mirror }
+        assertEquals(cubes, listOf(
+            Triple(Vec2i(176, 44), Vec3f(-6.0f, -1.0f, -24.0f), Vec3f(12.0f, 5.0f, 16.0f)) to false,
+            Triple(Vec2i(112, 30), Vec3f(-8.0f, -8.0f, -10.0f), Vec3f(16.0f, 16.0f, 16.0f)) to false,
+            Triple(Vec2i(0, 0), Vec3f(-5.0f, -12.0f, -4.0f), Vec3f(2.0f, 4.0f, 6.0f)) to true,
+            Triple(Vec2i(112, 0), Vec3f(-5.0f, -3.0f, -22.0f), Vec3f(2.0f, 2.0f, 4.0f)) to true,
+            Triple(Vec2i(0, 0), Vec3f(3.0f, -12.0f, -4.0f), Vec3f(2.0f, 4.0f, 6.0f)) to false,
+            Triple(Vec2i(112, 0), Vec3f(3.0f, -3.0f, -22.0f), Vec3f(2.0f, 2.0f, 4.0f)) to false,
+        ))
+        val jaw = head.children["jaw"]!!
+        assertVector(Vec3f(0.0f, 4.0f, -8.0f), jaw.pivot)
+        assertEquals(jaw.cubes.map { Triple(it.textureOffset, it.from, it.size) }, listOf(Triple(Vec2i(176, 65), Vec3f(-6.0f, 0.0f, -16.0f), Vec3f(12.0f, 4.0f, 16.0f))))
+        for (cube in head.cubes + jaw.cubes) {
+            assertEquals(cube.textureSize, Vec2i(256, 256))
+            assertEquals(cube.texture, minecraft("entity/enderdragon/dragon"))
+        }
+    }
+
+    fun `dragon head draws every face of every cube`() {
+        val quads = CodeModelEmitter.quads(BlockEntityModels.DRAGON_HEAD, MMat4f().unsafe)
+        assertEquals(quads.size, 7 * 6)
+        assertTrue(quads.all { it.texture == minecraft("textures/entity/enderdragon/dragon.png") })
+        val north = quads.filter { it.part == "head" && it.direction == Directions.NORTH }
+        val jaw = quads.single { it.part == "head.jaw" && it.direction == Directions.NORTH }
+        for ((quad, position, uv) in listOf(
+            Triple(north[0], Vec3f(0.28125f, -0.42125f, -1.125f), Vec2f(204.0f, 60.0f)),
+            Triple(north[1], Vec3f(0.375f, -0.749375f, -0.46875f), Vec2f(144.0f, 46.0f)),
+            Triple(north[4], Vec3f(0.234375f, -0.936875f, -0.1875f), Vec2f(8.0f, 6.0f)),
+            Triple(jaw, Vec3f(0.28125f, -0.186875f, -1.125f), Vec2f(204.0f, 81.0f)),
+        )) {
+            assertVector(position, Vec3f(quad.positions[0], quad.positions[1], quad.positions[2]))
+            assertEquals(quad.uvs[0] * 256.0f, uv.x, 0.0001f)
+            assertEquals(quad.uvs[1] * 256.0f, uv.y, 0.0001f)
+        }
+    }
 
     fun `book right pages block display vertex`() {
         val face = BlockEntityModels.BOOK.face("right_pages", Directions.SOUTH)

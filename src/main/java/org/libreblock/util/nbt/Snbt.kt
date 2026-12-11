@@ -120,6 +120,14 @@ object Snbt {
         return value
     }
 
+    /** The value starting at [start] and the index after it, or null when no valid value starts there. */
+    fun readPrefix(text: String, start: Int): Pair<Any, Int>? = try {
+        val reader = Reader(text).apply { index = start }
+        reader.value() to reader.index
+    } catch (error: RuntimeException) {
+        null
+    }
+
     private class Reader(val text: String) {
         var index = 0
 
@@ -238,7 +246,7 @@ object Snbt {
 
         private fun bare(): CharSequence {
             val start = index
-            while (!end() && text[index] !in ",:]}") index++
+            while (!end() && text[index] !in ",:]}" && !text[index].isWhitespace()) index++
             return text.substring(start, index)
         }
 

@@ -51,6 +51,11 @@ class Texture(
 
     var data: TextureData = unsafeNull()
 
+    /** Keep the loaded image in [pixels] after upload, for models built from sprite pixels. */
+    var keepPixels = false
+    var pixels: TextureBuffer? = null
+        private set
+
     override val shaderId get() = renderData.shaderTextureId
 
 
@@ -60,6 +65,7 @@ class Texture(
 
         val (buffer, properties) = tryRead(context)
         this.properties = properties ?: ImageProperties.DEFAULT
+        if (keepPixels) this.pixels = buffer.copy()
 
 
         this.properties.animation?.let { loadSprites(context, it, buffer) } ?: load(buffer)
