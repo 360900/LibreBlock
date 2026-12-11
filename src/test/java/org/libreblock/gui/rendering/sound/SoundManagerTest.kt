@@ -13,161 +13,168 @@
 
 package org.libreblock.gui.rendering.sound
 
-import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Test
-import org.libreblock.assets.AssetsManager
+import org.junit.jupiter.api.assertThrows
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.sound.sounds.Sound
-import org.libreblock.gui.rendering.sound.sounds.SoundType
-import java.io.FileNotFoundException
-import java.io.InputStream
-import java.util.Random
+import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
+import java.util.*
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** sound/engine sections 1 and 2. */
 class SoundManagerTest {
-    private fun event(vararg sounds: String, subtitle: String? = null, replace: Boolean? = null): Map<String, Any> {
-        val data = mutableMapOf<String, Any>("sounds" to sounds.toList())
+    private val e = minecraft("e")
+
+    private fun manager(vararg files: Map<String, Any?>, namespace: String = "minecraft", exists: (ResourceLocation) -> Boolean = { true }) = SoundManager().apply {
+        for (file in files) try {
+            add(namespace, file, exists)
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    private fun event(vararg sounds: Any, subtitle: String? = null, replace: Boolean? = null): Map<String, Any?> {
+        val data = mutableMapOf<String, Any?>("sounds" to sounds.toList())
         subtitle?.let { data["subtitle"] = it }
         replace?.let { data["replace"] = it }
         return data
     }
 
-    @Test
-    fun `appends higher layer sounds`() {
-        val merged = SoundManager.merge(
-            listOf(
-                mapOf("block.stone.break" to event("high")),
-                mapOf("block.stone.break" to event("low")),
-            ),
-        )
+    private fun paths(manager: SoundManager, event: ResourceLocation = e) = manager[event]!!.sounds.map { it.name.path }
 
-        assertEquals(listOf("low", "high"), merged["block.stone.break"]?.get("sounds"))
+    private fun select(manager: SoundManager, seed: Long, event: ResourceLocation = e) = manager.select(event, Random(seed))
+
+    @Test
+    fun `string element uses minecraft namespace and defaults`() {
+        val manager = manager(mapOf("x" to event("mob/cow/say1")), namespace = "foo")
+        val sound = manager[ResourceLocation("foo", "x")]!!.sounds.single()
+        assertEquals(minecraft("sounds/mob/cow/say1.ogg"), sound.path)
+        assertEquals(1.0f, sound.volume)
+        assertEquals(1.0f, sound.pitch)
+        assertEquals(1, sound.weight)
+        assertEquals(16, sound.attenuationDistance)
     }
 
     @Test
-    fun `replace drops lower layer sounds`() {
-        val merged = SoundManager.merge(
-            listOf(
-                mapOf("block.stone.break" to event("high", replace = true)),
-                mapOf("block.stone.break" to event("low")),
-            ),
-        )
-
-        assertEquals(listOf("high"), merged["block.stone.break"]?.get("sounds"))
+    fun `lower pack variants come first and keep the lower subtitle`() {
+        val manager = manager(mapOf("e" to event("low", subtitle = "low.subtitle")), mapOf("e" to event("high", subtitle = "high.subtitle")))
+        assertEquals(listOf("low", "high"), paths(manager))
+        assertEquals(ResourceLocation.of("low.subtitle"), manager.subtitle(e))
     }
 
     @Test
-    fun `higher subtitle overrides lower subtitle`() {
-        val merged = SoundManager.merge(
-            listOf(
-                mapOf("block.stone.break" to event("high", subtitle = "high.subtitle")),
-                mapOf("block.stone.break" to event("low", subtitle = "low.subtitle")),
-            ),
-        )
-
-        assertEquals("high.subtitle", merged["block.stone.break"]?.get("subtitle"))
+    fun `replace drops lower variants and subtitle`() {
+        val manager = manager(mapOf("e" to event("low", subtitle = "low.subtitle")), mapOf("e" to event("high", replace = true)))
+        assertEquals(listOf("high"), paths(manager))
+        assertNull(manager.subtitle(e))
     }
 
     @Test
-    fun `replace without subtitle drops lower subtitle`() {
-        val merged = SoundManager.merge(
-            listOf(
-                mapOf("block.stone.break" to event("high", replace = true)),
-                mapOf("block.stone.break" to event("low", subtitle = "low.subtitle")),
-            ),
-        )
-
-        assertFalse(merged["block.stone.break"]?.containsKey("subtitle") ?: true)
-    }
-
-    @Test
-    fun `missing sound stays silent`() {
-        val sound = Sound(ResourceLocation("minecraft", "test"), ResourceLocation("minecraft", "sounds/missing.ogg"))
-        sound.load(EmptyAssets)
-        assertNull(sound.data)
-        assertNull(sound.buffer)
-
-        sound.load(EmptyAssets)
-        assertNull(sound.buffer)
-    }
-
-    @Test
-    fun `same seed picks the same variant`() {
-        val event = ResourceLocation("minecraft", "test")
-        val type = SoundType(event, listOf(sound(event, "a", weight = 1), sound(event, "b", weight = 3), sound(event, "c", weight = 6)), null)
-
-        for (seed in 0L..100L) {
-            val first = type.getSound(Random(seed))
-            val second = type.getSound(Random(seed))
-            assertEquals(first?.path, second?.path)
+    fun `invalid element rejects the whole file`() {
+        for (invalid in listOf(mapOf("name" to "a", "type" to "x"), mapOf("name" to "a", "volume" to 0), mapOf("name" to "a", "pitch" to -1), mapOf("name" to "a", "weight" to 0))) {
+            val manager = manager(mapOf("before" to event("ok"), "e" to event(invalid)))
+            assertNull(manager[minecraft("before")])
         }
     }
 
     @Test
-    fun `weights are respected`() {
-        val event = ResourceLocation("minecraft", "test")
-        val type = SoundType(event, listOf(sound(event, "rare", weight = 1), sound(event, "common", weight = 9)), null)
-        var rare = 0
-        val seeds = 10_000
-        for (seed in 0 until seeds) {
-            if (type.getSound(Random(seed.toLong()))?.path?.path == "sounds/rare.ogg") rare++
-        }
-
-        assertTrue(rare in 900..1100, "Selected the weight 1 variant $rare times")
+    fun `invalid key aborts the rest of the file`() {
+        val manager = manager(mapOf("first" to event("a"), "Bad Key" to event("b"), "third" to event("c")))
+        assertEquals(listOf("a"), paths(manager, minecraft("first")))
+        assertNull(manager[minecraft("third")])
     }
 
     @Test
-    fun `nested event references are resolved and combined`() {
-        val outer = ResourceLocation("minecraft", "outer")
-        val inner = ResourceLocation("minecraft", "inner")
-        val types = mapOf(
-            outer to SoundType(outer, listOf(Sound(outer, event = inner, volume = 0.5f, pitch = 2.0f)), null),
-            inner to SoundType(inner, listOf(sound(inner, "leaf", volume = 0.25f, pitch = 0.5f)), null),
+    fun `missing file elements are dropped`() {
+        val manager = manager(mapOf("e" to event("missing", "present")), exists = { it.path == "sounds/present.ogg" })
+        assertEquals(listOf("present"), paths(manager))
+    }
+
+    @Test
+    fun `full paths of the bundled pack are kept only when the spec path is missing`() {
+        val manager = manager(mapOf("e" to event("libreblock:sounds/abc.ogg")), exists = { it == ResourceLocation("libreblock", "sounds/abc.ogg") })
+        assertEquals(ResourceLocation("libreblock", "sounds/abc.ogg"), manager[e]!!.sounds.single().path)
+        val strict = manager(mapOf("e" to event("libreblock:sounds/abc.ogg")))
+        assertEquals(ResourceLocation("libreblock", "sounds/sounds/abc.ogg.ogg"), strict[e]!!.sounds.single().path)
+    }
+
+    @Test
+    fun `attenuation distance is not validated`() {
+        val manager = manager(mapOf("e" to event(mapOf("name" to "a", "attenuation_distance" to -8))))
+        assertEquals(-8, manager[e]!!.sounds.single().attenuationDistance)
+    }
+
+    @Test
+    fun `three equal weights`() {
+        val manager = manager(mapOf("e" to event("a", "b", "c")))
+        assertEquals(listOf("a", "a", "b"), (0L..2L).map { select(manager, it)!!.path.path.removePrefix("sounds/").removeSuffix(".ogg") })
+    }
+
+    @Test
+    fun `weights 3 1 1`() {
+        val manager = manager(mapOf("e" to event(mapOf("name" to "a", "weight" to 3), "b", "c")))
+        assertEquals(listOf("a", "a", "b"), (0L..2L).map { select(manager, it)!!.path.path.removePrefix("sounds/").removeSuffix(".ogg") })
+    }
+
+    @Test
+    fun `ten equal weights`() {
+        val manager = manager(mapOf("e" to event(*Array(10) { "s$it" })))
+        assertEquals(listOf("s0", "s5", "s8"), (0L..2L).map { select(manager, it)!!.path.path.removePrefix("sounds/").removeSuffix(".ogg") })
+    }
+
+    @Test
+    fun `power of two total uses the 31-bit draw`() {
+        val manager = manager(mapOf("e" to event("a", "b", "c", "d")))
+        assertEquals("sounds/c.ogg", select(manager, 0)!!.path.path)
+    }
+
+    @Test
+    fun `event element weighs the referenced total and combines volume and pitch`() {
+        val manager = manager(
+            mapOf(
+                "a" to event(mapOf("name" to "b", "type" to "event", "weight" to 5, "volume" to 0.5, "pitch" to 2.0, "attenuation_distance" to 99), "x"),
+                "b" to event(mapOf("name" to "p", "stream" to true), mapOf("name" to "q", "volume" to 0.5, "pitch" to 0.5, "attenuation_distance" to 32, "preload" to true)),
+            ),
         )
-
-        val resolved = assertNotNull(SoundType.resolve(outer, types::get, Random(0)))
-
-        assertEquals(outer, resolved.soundEvent)
-        assertEquals("sounds/leaf.ogg", resolved.path?.path)
-        assertEquals(0.125f, resolved.volume)
-        assertEquals(1.0f, resolved.pitch)
+        assertEquals(3, manager[minecraft("a")]!!.totalWeight(manager::get))
+        assertEquals(ResolvedSound(minecraft("a"), minecraft("sounds/q.ogg"), 0.25f, 1.0f, false, true, 32), select(manager, 0, minecraft("a")))
     }
 
     @Test
-    fun `missing nested event stays silent`() {
-        val outer = ResourceLocation("minecraft", "outer")
-        val inner = ResourceLocation("minecraft", "inner")
-        val types = mapOf(outer to SoundType(outer, listOf(Sound(outer, event = inner)), null))
-
-        assertNull(SoundType.resolve(outer, types::get, Random(0)))
+    fun `reference streams if either side streams and may point at later events`() {
+        val manager = manager(mapOf("a" to event(mapOf("name" to "b", "type" to "event", "stream" to true))), mapOf("b" to event("p")))
+        assertTrue(select(manager, 0, minecraft("a"))!!.stream)
     }
 
     @Test
-    fun `cyclic event references stay silent`() {
-        val first = ResourceLocation("minecraft", "first")
-        val second = ResourceLocation("minecraft", "second")
-        val types = mapOf(
-            first to SoundType(first, listOf(Sound(first, event = second)), null),
-            second to SoundType(second, listOf(Sound(second, event = first)), null),
-        )
-
-        assertNull(SoundType.resolve(first, types::get, Random(0)))
+    fun `undefined reference weighs zero and empty events fail`() {
+        val manager = manager(mapOf("a" to event(mapOf("name" to "missing", "type" to "event")), "empty" to event()))
+        assertNull(select(manager, 0, minecraft("a")))
+        assertNull(select(manager, 0, minecraft("empty")))
+        assertNull(select(manager, 0, minecraft("unknown")))
     }
 
-    private fun sound(event: ResourceLocation, path: String, weight: Int = 1, volume: Float = 1.0f, pitch: Float = 1.0f) =
-        Sound(event, ResourceLocation("minecraft", "sounds/$path.ogg"), volume = volume, pitch = pitch, weight = weight)
+    @Test
+    fun `selection draws only the bounded integers`() {
+        val manager = manager(mapOf("e" to event("a", "b", "c")))
+        val random = Random(42)
+        manager.select(e, random)
+        val expected = Random(42).apply { nextInt(3) }
+        assertEquals(expected.nextLong(), random.nextLong())
+    }
 
-    private object EmptyAssets : AssetsManager {
-        override val loaded = true
+    @Test
+    fun `preload collects preload files through references`() {
+        val manager = manager(mapOf("a" to event(mapOf("name" to "b", "type" to "event")), "b" to event(mapOf("name" to "p", "preload" to true), "q")))
+        assertEquals(setOf(minecraft("sounds/p.ogg")), manager.preload())
+    }
 
-        override fun get(path: ResourceLocation): InputStream = throw FileNotFoundException(path.toString())
-        override fun getOrNull(path: ResourceLocation): InputStream? = null
-        override fun load(latch: AbstractLatch?) = Unit
-        override fun unload() = Unit
-        override fun getAssetsManager(path: ResourceLocation): AssetsManager? = null
+    @Test
+    fun `reference cycles fail the reload`() {
+        val cycle = manager(mapOf("a" to event(mapOf("name" to "b", "type" to "event")), "b" to event(mapOf("name" to "a", "type" to "event"))))
+        assertThrows<IllegalStateException> { cycle.preload() }
+        val self = manager(mapOf("a" to event(mapOf("name" to "a", "type" to "event"))))
+        assertThrows<IllegalStateException> { self.preload() }
     }
 }

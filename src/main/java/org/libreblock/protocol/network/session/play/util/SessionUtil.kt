@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network.session.play.util
 
+import org.libreblock.data.world.audio.PlayerSounds
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.commands.nodes.SessionNode.Companion.COMMAND_PREFIX
@@ -145,6 +146,8 @@ class SessionUtil(
         session.player.items.reset()
         session.player.physics.reset()
         session.world.audio?.stopAll()
+        session.player.sounds.removed = true
+        session.player.sounds = PlayerSounds(session.player)
         session.world.particle?.removeAll()
 
         session.player.healthCondition = HealthCondition()

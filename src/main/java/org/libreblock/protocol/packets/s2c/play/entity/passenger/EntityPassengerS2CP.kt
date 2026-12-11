@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity.passenger
 
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -35,6 +36,7 @@ class EntityPassengerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
         for (passenger in passengers) {
             passenger.attachment.vehicle = vehicle
+            if (passenger is LocalPlayerEntity) passenger.sounds.startRiding(vehicle)
         }
     }
 

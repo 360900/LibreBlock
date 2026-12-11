@@ -13,12 +13,10 @@
 
 package org.libreblock.data.world.environment
 
+import org.libreblock.data.world.audio.EndFlashSound
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.time.TimeUtil.now
-import org.libreblock.data.SoundCategories
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.World
-import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 
@@ -107,8 +105,8 @@ class WorldEnvironment(private val world: World) {
     private fun tickEndFlash() {
         if (world.dimension.environment.skybox != SkyBox.END) return
         if (!endFlash.tick(world.time.clock)) return
-        val camera = position ?: return
-        world.audio?.playLevel(END_FLASH_SOUND, camera + endFlash.direction() * 10.0, SoundCategories.WEATHER, 1.0f, 1.0f, SoundAttenuation.NONE, delay = 30)
+        if (position == null) return
+        world.audio?.playDelayed(EndFlashSound(endFlash.direction(), world.random) { camera() }, 30)
     }
 
     private fun tickSplashes() {
@@ -129,9 +127,5 @@ class WorldEnvironment(private val world: World) {
         tickSplashes()
         sampler.tick()
         lastTick = now()
-    }
-
-    private companion object {
-        val END_FLASH_SOUND = minecraft("weather.end_flash")
     }
 }

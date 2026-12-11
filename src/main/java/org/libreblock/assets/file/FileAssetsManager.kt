@@ -28,6 +28,7 @@ abstract class FileAssetsManager(private val canUnload: Boolean = true) : Assets
     override var properties: AssetsManagerProperties? = null
         protected set
     protected val assets: MutableMap<ResourceLocation, ByteArray> = mutableMapOf()
+    override val namespaces: Set<String> get() = assets.keys.mapTo(HashSet()) { it.namespace }
 
 
     override fun get(path: ResourceLocation): InputStream {

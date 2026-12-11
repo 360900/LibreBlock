@@ -13,91 +13,95 @@
 
 package org.libreblock.gui.rendering.sound
 
-import de.bixilon.kutil.json.JsonUtil.asJsonList
-import de.bixilon.kutil.json.JsonUtil.asJsonObject
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
-import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
 import org.libreblock.gui.rendering.sound.sounds.Sound
 import org.libreblock.gui.rendering.sound.sounds.SoundType
-import org.libreblock.gui.rendering.RenderEnvironment
-import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.*
 
-class SoundManager(
-    private val environment: RenderEnvironment,
-) {
-    private val random = Random()
-    private val sounds: MutableMap<ResourceLocation, SoundType> = mutableMapOf()
+/** The merged sounds.json definitions (sound/engine section 1). */
+class SoundManager {
+    val sounds: MutableMap<ResourceLocation, SoundType> = mutableMapOf()
 
+    operator fun get(sound: ResourceLocation) = sounds[sound]
 
-    fun load() {
-        val indexes = environment.assets.getAllOrNull(SOUNDS_INDEX_FILE)?.map { it.readJsonObject() }
-        if (indexes == null) {
-            Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not find $SOUNDS_INDEX_FILE. Can not load audio files!" }
-            return
-        }
-
-        val merged = merge(indexes)
-
-        for ((name, data) in merged) {
-            val identifier = name.toResourceLocation()
-            sounds[identifier] = SoundType(identifier, data)
-        }
-    }
-
-    @Synchronized
-    fun unload() {
-        for (soundType in sounds.values) {
-            for (sound in soundType.sounds) {
-                sound.unload()
-            }
-        }
-    }
-
-    @Synchronized
-    fun preload() {
-        for (soundType in sounds.values) {
-            for (sound in soundType.sounds) {
-                if (!sound.preload || sound.stream) {
-                    continue
-                }
-                sound.load(environment.assets)
-            }
-        }
-    }
-
-    operator fun get(sound: ResourceLocation, seed: Long? = null): Sound? {
-        val random = if (seed != null) Random(seed) else this.random
-        return SoundType.resolve(sound, sounds::get, random)
-    }
+    fun select(sound: ResourceLocation, random: Random): ResolvedSound? = sounds[sound]?.select(random, sounds::get)
 
     fun subtitle(sound: ResourceLocation) = sounds[sound]?.subtitle
 
-    companion object {
-        private val SOUNDS_INDEX_FILE = minecraft("sounds.json")
-
-        internal fun merge(indexes: List<Map<String, Any>>): Map<String, Map<String, Any>> {
-            val merged = mutableMapOf<String, MutableMap<String, Any>>()
-            for (index in indexes.asReversed()) {
-                for ((name, data) in index) {
-                    val event = data.asJsonObject().toMutableMap()
-                    val previous = merged[name]
-                    when {
-                        previous == null -> merged[name] = event
-                        event["replace"] == true -> merged[name] = event
-                        else -> {
-                            val sounds = previous["sounds"]?.asJsonList().orEmpty() + event["sounds"]?.asJsonList().orEmpty()
-                            previous.putAll(event)
-                            previous["sounds"] = sounds
-                        }
-                    }
+    fun load(assets: AssetsManager) {
+        sounds.clear()
+        val namespaces = TreeSet(assets.namespaces).apply { add(Namespaces.DEFAULT) }
+        for (namespace in namespaces) {
+            val files = assets.getAllOrNull(ResourceLocation(namespace, "sounds.json")) ?: continue
+            for (file in files.asReversed()) {
+                try {
+                    add(namespace, file.readJsonObject(), assets::contains)
+                } catch (error: Exception) {
+                    Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Invalid $namespace:sounds.json: $error" }
                 }
             }
-            return merged
         }
     }
+
+    /** Merges one sounds.json file; throws without changing anything if the file does not validate (sound/engine 1.1 to 1.4). */
+    fun add(namespace: String, file: Map<String, Any?>, exists: (ResourceLocation) -> Boolean) {
+        val entries = file.map { (key, value) ->
+            require(value is Map<*, *>) { "Sound event $key must be an object" }
+            val replace = value["replace"] ?: false
+            require(replace is Boolean) { "replace must be a Boolean" }
+            val subtitle = value["subtitle"]
+            require(subtitle == null || subtitle is String) { "subtitle must be a string" }
+            val elements = value["sounds"] ?: emptyList<Any>()
+            require(elements is List<*>) { "sounds must be an array" }
+            Entry(key, replace, subtitle as String?, elements.map { Sound.parse(it) })
+        }
+        for (entry in entries) {
+            if (!Sound.validPath(entry.key)) {
+                Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Invalid sound event $namespace:${entry.key}" }
+                break
+            }
+            val identifier = ResourceLocation(namespace, entry.key)
+            var type = sounds[identifier]
+            if (type == null || entry.replace) {
+                type = SoundType(identifier, entry.subtitle?.let { ResourceLocation.of(it) })
+                sounds[identifier] = type
+            }
+            for (sound in entry.sounds) {
+                if (sound.event || exists(sound.path)) {
+                    type.sounds += sound
+                } else if (sound.legacyPath && exists(sound.name)) {
+                    type.sounds += sound.copy(path = sound.name)
+                } else {
+                    Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Missing sound ${sound.path} in $identifier" }
+                }
+            }
+        }
+    }
+
+    /** Files to decode ahead of use; walks every event reference and fails on reference cycles (sound/engine 1.6). */
+    fun preload(): Set<ResourceLocation> {
+        val paths: MutableSet<ResourceLocation> = mutableSetOf()
+        fun walk(type: SoundType, path: MutableSet<ResourceLocation>) {
+            check(path.add(type.identifier)) { "Sound event reference cycle: $path" }
+            for (sound in type.sounds) {
+                if (!sound.event) {
+                    if (sound.preload) paths += sound.path
+                    continue
+                }
+                walk(sounds[sound.name] ?: continue, path)
+            }
+            path.remove(type.identifier)
+        }
+        for (type in sounds.values) walk(type, LinkedHashSet())
+        return paths
+    }
+
+    private class Entry(val key: String, val replace: Boolean, val subtitle: String?, val sounds: List<Sound>)
 }

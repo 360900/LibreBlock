@@ -36,6 +36,23 @@ open class Guardian(session: PlaySession, entityType: EntityType, data: EntityDa
     val target: Entity?
         get() = session.world.entities[_target]
 
+    open val attackDuration: Int get() = 80
+
+    /** Client ticks since the synced attack target last changed, capped at [attackDuration], while it is set (sound/engine 6.7). */
+    var clientAttackTime = 0
+        private set
+    private var attackTarget = 0
+
+    override fun tick() {
+        super.tick()
+        val target = _target ?: 0
+        if (target != attackTarget) {
+            attackTarget = target
+            clientAttackTime = 0
+        }
+        if (target != 0 && clientAttackTime < attackDuration) clientAttackTime++
+    }
+
 
     companion object : EntityFactory<Guardian> {
         override val identifier = minecraft("guardian")

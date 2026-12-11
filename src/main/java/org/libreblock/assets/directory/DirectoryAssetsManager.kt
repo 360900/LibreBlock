@@ -43,6 +43,7 @@ class DirectoryAssetsManager(
 ) : AssetsManager {
     private val basePath = rootPath / prefix
     private var assets: MutableSet<ResourceLocation> = ObjectOpenHashSet()
+    override val namespaces: Set<String> get() = assets.mapTo(HashSet()) { it.namespace }
     override var loaded: Boolean = false
         private set
     override var image: ByteArray? = null

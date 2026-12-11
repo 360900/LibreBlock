@@ -40,9 +40,12 @@ class Bee(session: PlaySession, entityType: EntityType, data: EntityData, positi
     val hasNectar: Boolean
         get() = getBeeFlag(0x08)
 
+    /** Game time at which the anger ends, -1 when not angry. */
     @get:SynchronizedEntityData
-    val remainingAngerTimer: Int
-        get() = data.get(REMAINING_ANGER_DATA, -1)
+    val angerEnd: Long
+        get() = (data.get<Any?>(REMAINING_ANGER_DATA, -1L) as? Number)?.toLong() ?: -1L
+
+    fun isAngry(time: Long) = angerEnd > 0 && angerEnd - time > 0
 
 
     companion object : EntityFactory<Bee> {

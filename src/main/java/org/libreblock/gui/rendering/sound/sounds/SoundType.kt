@@ -13,73 +13,35 @@
 
 package org.libreblock.gui.rendering.sound.sounds
 
-import de.bixilon.kutil.json.JsonUtil.asJsonList
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.util.KUtil.toResourceLocation
 import java.util.*
 
-data class SoundType(
-    val soundEvent: ResourceLocation,
-    val sounds: List<Sound>,
+/** A sound event: its subtitle and weighted elements in definition order (sound/engine 1.2, 1.5 and 2.1). */
+class SoundType(
+    val identifier: ResourceLocation,
     val subtitle: ResourceLocation?,
+    val sounds: MutableList<Sound> = mutableListOf(),
 ) {
-    val totalWeight: Int
 
-    init {
-        var totalWeight = 0
-        for (sound in sounds) {
-            totalWeight += sound.weight
-        }
+    fun weight(element: Sound, lookup: (ResourceLocation) -> SoundType?): Int = if (element.event) lookup(element.name)?.totalWeight(lookup) ?: 0 else element.weight
 
-        this.totalWeight = totalWeight
+    fun totalWeight(lookup: (ResourceLocation) -> SoundType?): Int {
+        var total = 0
+        for (sound in sounds) total += weight(sound, lookup)
+        return total
     }
 
-    fun getSound(random: Random): Sound? {
-        if (sounds.isEmpty() || totalWeight <= 0) {
-            return null
-        }
-        var weightLeft = Math.floorMod(random.nextLong(), totalWeight.toLong()).toInt()
-
+    fun select(random: Random, lookup: (ResourceLocation) -> SoundType?): ResolvedSound? {
+        val total = totalWeight(lookup)
+        if (sounds.isEmpty() || total == 0) return null
+        var left = random.nextInt(total)
         for (sound in sounds) {
-            weightLeft -= sound.weight
-            if (weightLeft < 0) {
-                return sound
-            }
+            left -= weight(sound, lookup)
+            if (left >= 0) continue
+            if (!sound.event) return sound.resolve(identifier)
+            val resolved = lookup(sound.name)?.select(random, lookup) ?: return null
+            return resolved.copy(event = identifier, volume = resolved.volume * sound.volume, pitch = resolved.pitch * sound.pitch, stream = resolved.stream || sound.stream)
         }
-
-        throw IllegalStateException("Could not find sound: This should never happen!")
-    }
-
-    companion object {
-        private const val MAX_DEPTH = 16
-
-        operator fun invoke(soundEvent: ResourceLocation, data: Map<String, Any>): SoundType {
-            // ToDo: "replace" attribute
-            val subtitle = data["subtitle"]?.toResourceLocation()
-            val sounds: MutableList<Sound> = mutableListOf()
-
-            for (soundData in data["sounds"].asJsonList()) {
-                sounds += Sound(soundEvent, soundData ?: continue)
-            }
-            return SoundType(
-                soundEvent = soundEvent,
-                sounds = sounds,
-                subtitle = subtitle,
-            )
-        }
-
-        /** Follows event references, combining the volume and pitch multipliers along the way. */
-        fun resolve(event: ResourceLocation, lookup: (ResourceLocation) -> SoundType?, random: Random, depth: Int = 0): Sound? {
-            if (depth > MAX_DEPTH) return null
-            val sound = lookup(event)?.getSound(random) ?: return null
-            val nested = sound.event ?: return sound
-
-            val resolved = resolve(nested, lookup, random, depth + 1) ?: return null
-            return resolved.copy(
-                soundEvent = event,
-                volume = sound.volume * resolved.volume,
-                pitch = sound.pitch * resolved.pitch,
-            )
-        }
+        return null
     }
 }

@@ -35,6 +35,7 @@ object ElytraPhysics {
 
     private fun LocalPlayerPhysics.startElytraFalling() {
         entity.isFlyingWithElytra = true
+        entity.sounds.flagsChanged()
         entity.session.connection.send(EntityActionC2SP(entity.id, EntityActionC2SP.EntityActions.START_ELYTRA_FLYING))
     }
 

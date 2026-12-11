@@ -26,6 +26,7 @@ open class PriorityAssetsManager(
     vararg managers: AssetsManager,
 ) : MultiAssetsManager {
     private val managers: MutableSet<AssetsManager> = mutableSetOf()
+    override val namespaces: Set<String> get() = managers.flatMapTo(HashSet()) { it.namespaces }
     override val loaded: Boolean
         get() {
             if (managers.isEmpty()) return false

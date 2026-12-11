@@ -16,6 +16,7 @@ package org.libreblock.config.profile.profiles.audio
 import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.types.StringDelegate
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.audio.gui.GuiC
 import org.libreblock.config.profile.profiles.audio.types.TypesC
@@ -44,6 +45,12 @@ class AudioProfile(
      * Does not skip loading of audio
      */
     var enabled by BooleanDelegate(this, false)
+
+    /** Directional audio (HRTF); changing it restarts the sound engine (sound/engine 12.5). */
+    var directional by BooleanDelegate(this, false)
+
+    /** Preferred sound device, empty for the system default (sound/engine 12.5). */
+    var device by StringDelegate(this, "")
 
     val types = TypesC(this)
     val volume = VolumeC(this)

@@ -12,6 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play.sound
 
+import java.util.Random
+import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.SoundCategories
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -33,7 +35,7 @@ class EntitySoundS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             return
         }
         val entity = session.world.entities[entityId] ?: return
-        session.world.audio?.playLevel(soundEvent.sound, entity.physics.position, category, volume, pitch, seed = seed)
+        session.world.audio?.play(EntityFollowingSound(soundEvent.sound, category, volume, pitch, entity, Random(seed)))
     }
 
     override fun log(reducedLog: Boolean) {

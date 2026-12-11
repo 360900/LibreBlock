@@ -53,6 +53,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.data.world.positions.BlockPositionUtil.entityPosition
 import org.libreblock.data.world.particle.AbstractParticleRenderer
+import org.libreblock.gui.rendering.sound.SoundEngine
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
@@ -66,7 +67,6 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** Client handling of clientbound level events, see spec `world/level-events`. */
 object LevelEventHandler {
@@ -291,9 +291,7 @@ object LevelEventHandler {
 
     private fun distanceDelay(session: PlaySession, position: Vec3d): Int {
         val camera = camera(session) ?: return 0
-        val squared = Vec3dUtil.distance2(position, camera)
-        if (squared <= 100.0) return 0
-        return ((sqrt(squared) / 40.0) * 20.0).toInt()
+        return SoundEngine.distanceDelay(Vec3dUtil.distance2(position, camera))
     }
 
     private fun recordStart(session: PlaySession, position: BlockPosition, data: Int) {
@@ -301,9 +299,7 @@ object LevelEventHandler {
         stopTracked(session, position)
         session.world.levelEventSongs[position] = song
         session.world.nowPlaying = song.translatedDescription(session.language)
-        val center = position.center
-        val seed = session.world.random.nextLong()
-        session.world.audio?.playLevel(song.soundEvent, center, SoundCategories.RECORD, 4.0f, 1.0f, seed = seed)
+        session.world.audio?.playLevel(song.soundEvent, position.center, SoundCategories.RECORD, 4.0f, 1.0f)
         notifyEntities(session, position) { parrot ->
             parrot.jukeboxPosition = position
             parrot.jukeboxPlaying = true

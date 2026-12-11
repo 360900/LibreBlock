@@ -33,6 +33,10 @@ class CreditsScreen(
     private val headerElement = TextElement(guiRenderer, "Minecraft", background = null, properties = TextRenderProperties(scale = 3.0f), parent = this)
     private val textElement = TextElement(guiRenderer, "Ähm, yes. This is not yet implemented -/-\nI don't know how to make moving text in the current gui system.\nI am so sorry...", background = null, parent = this)
 
+    init {
+        guiRenderer.context.rendering.audioPlayer?.credits = true
+    }
+
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
@@ -49,6 +53,7 @@ class CreditsScreen(
 
     override fun onClose() {
         super.onClose()
+        guiRenderer.context.rendering.audioPlayer?.credits = false
         guiRenderer.context.requireSession().connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }
 

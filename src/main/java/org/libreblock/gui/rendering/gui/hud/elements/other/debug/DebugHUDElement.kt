@@ -120,13 +120,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                 if (context.environment.profiles.audio.skipLoading || !audioProfile.enabled) {
                     this += "§cdisabled"
                 } else {
-                    val audioPlayer = context.rendering.audioPlayer
-
-                    val sources = audioPlayer?.sourcesCount ?: 0
-
-                    this += sources - (audioPlayer?.availableSources ?: 0)
-                    this += " / "
-                    this += sources
+                    this += context.rendering.audioPlayer?.backend?.debug ?: "-"
                 }
             }
         }

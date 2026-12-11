@@ -350,7 +350,7 @@ class EntityMetadataTest {
         assertTrue(goat.hasRightHorn)
 
         val bee = EntityTestUtil.createEntity(session, Bee)!!
-        assertEquals(bee.remainingAngerTimer, -1)
+        assertEquals(bee.angerEnd, -1L)
 
         val wolf = EntityTestUtil.createEntity(session, Wolf)!!
         assertEquals(wolf.angerTime, -1)

@@ -82,7 +82,9 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
     override fun tick() {
         boostByFireworks()
+        val wasUnderwater = wasEyeInWater
         wasEyeInWater = eyeInWater
+        if (wasEyeInWater != wasUnderwater) entity.sounds.underwater(wasEyeInWater)
         super.tick()
         updatePose()
         sender.tick()
@@ -247,6 +249,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     override fun tickMovement() {
+        entity.sounds.wasFallFlying = entity.isFlyingWithElytra
         updateSwimming()
         if (sprintTriggerTime > 0) sprintTriggerTime--
 

@@ -13,92 +13,87 @@
 
 package org.libreblock.gui.rendering.sound.sounds
 
-import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
-import de.bixilon.kutil.primitive.FloatUtil.toFloat
-import de.bixilon.kutil.primitive.IntUtil.toInt
-import org.libreblock.assets.AssetsManager
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.sound.SoundUtil.sound
-import org.libreblock.util.KUtil.toResourceLocation
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
-import java.io.IOException
 
+/** One element of a sound event: a file or a reference to another event (sound/engine 1.3). */
 data class Sound(
-    val soundEvent: ResourceLocation,
-    val path: ResourceLocation? = null,
+    val name: ResourceLocation,
+    val event: Boolean = false,
     val volume: Float = 1.0f,
     val pitch: Float = 1.0f,
     val weight: Int = 1,
     val stream: Boolean = false,
-    val attenuationDistance: Int = 16,
     val preload: Boolean = false,
-    val event: ResourceLocation? = null,
+    val attenuationDistance: Int = 16,
+    /** The ogg resource of a file element: ns:p is ns:sounds/p.ogg (sound/engine 1.4). */
+    val path: ResourceLocation = ResourceLocation(name.namespace, "sounds/${name.path}.ogg"),
 ) {
-    var data: SoundData? = null
-        private set
-    var buffer: OpenALBuffer? = null
-        private set
-    private var missing = false
+    /** The bundled free sound pack names its files with their full path. */
+    val legacyPath: Boolean get() = !event && name.path.startsWith("sounds/") && name.path.endsWith(".ogg")
 
-    @Synchronized
-    fun load(assetsManager: AssetsManager) {
-        val path = this.path
-        if (path == null || data != null || missing) {
-            return
-        }
-        Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Loading audio file: $path" }
-        try {
-            val data = SoundData(assetsManager, this)
-            this.data = data
-            this.buffer = OpenALBuffer(data)
-        } catch (exception: IOException) {
-            missing = true
-            Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Missing sound: $path: $exception" }
-        }
-    }
-
-    @Synchronized
-    fun unload() {
-        data?.unload()
-        data = null
-
-        buffer?.unload()
-        buffer = null
-        missing = false
-    }
-
-    protected fun finalize() {
-        unload()
-    }
+    fun resolve(event: ResourceLocation) = ResolvedSound(event, path, volume, pitch, stream, preload, attenuationDistance)
 
     companion object {
+        private val PATH = Regex("[a-z0-9/._-]*")
+        private val NAMESPACE = Regex("[a-z0-9._-]+")
 
-        operator fun invoke(soundEvent: ResourceLocation, data: Any): Sound {
-            if (data is String) {
-                return Sound(
-                    soundEvent = soundEvent,
-                    path = data.toResourceLocation().sound(),
-                )
+        fun validPath(path: String) = PATH.matches(path)
+
+        fun id(value: Any?): ResourceLocation {
+            require(value is String) { "Sound name must be a string: $value" }
+            val split = value.split(':', limit = 2)
+            val namespace = if (split.size == 2) split[0] else Namespaces.DEFAULT
+            val path = split.last()
+            require(NAMESPACE.matches(namespace) && PATH.matches(path)) { "Invalid sound id: $value" }
+            return ResourceLocation(namespace, path)
+        }
+
+        /** Parses and validates an element; throws for anything that rejects the whole file. */
+        fun parse(data: Any?): Sound {
+            if (data is String) return Sound(id(data))
+            require(data is Map<*, *>) { "Sound element must be a string or an object: $data" }
+            val type = data["type"] ?: "file"
+            require(type == "file" || type == "event") { "Invalid sound type: $type" }
+            fun number(key: String, default: Number): Number {
+                val value = data[key] ?: return default
+                require(value is Number) { "$key must be a number: $value" }
+                return value
             }
 
-            check(data is Map<*, *>)
+            fun bool(key: String): Boolean {
+                val value = data[key] ?: return false
+                require(value is Boolean) { "$key must be a Boolean: $value" }
+                return value
+            }
 
-            val name = data["name"].toResourceLocation()
-            val event = data["type"]?.toString() == "event"
-
+            val volume = number("volume", 1.0f).toFloat()
+            val pitch = number("pitch", 1.0f).toFloat()
+            val weight = number("weight", 1).toInt()
+            require(volume > 0.0f) { "Invalid volume: $volume" }
+            require(pitch > 0.0f) { "Invalid pitch: $pitch" }
+            require(weight > 0) { "Invalid weight: $weight" }
             return Sound(
-                soundEvent = soundEvent,
-                path = if (event) null else name.sound(),
-                volume = data["volume"]?.toFloat() ?: 1.0f,
-                pitch = data["pitch"]?.toFloat() ?: 1.0f,
-                weight = (data["weight"]?.toInt() ?: 1).coerceAtLeast(1),
-                stream = data["stream"]?.toBoolean() ?: false,
-                attenuationDistance = data["attenuation_distance"]?.toInt() ?: 16,
-                preload = data["preload"]?.toBoolean() ?: false,
-                event = if (event) name else null,
+                name = id(data["name"]),
+                event = type == "event",
+                volume = volume,
+                pitch = pitch,
+                weight = weight,
+                stream = bool("stream"),
+                preload = bool("preload"),
+                attenuationDistance = number("attenuation_distance", 16).toInt(),
             )
         }
     }
 }
+
+/** The file variant chosen for one start attempt (sound/engine 1.5 and 2.1). */
+data class ResolvedSound(
+    val event: ResourceLocation,
+    val path: ResourceLocation,
+    val volume: Float = 1.0f,
+    val pitch: Float = 1.0f,
+    val stream: Boolean = false,
+    val preload: Boolean = false,
+    val attenuationDistance: Int = 16,
+)

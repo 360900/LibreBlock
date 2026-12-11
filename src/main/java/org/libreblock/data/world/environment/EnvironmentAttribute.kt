@@ -74,6 +74,10 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
         }
     }
 
+    object Ambient : AttributeKind<AmbientSounds>(false) {
+        override fun parse(value: Any?) = AmbientSounds.parse(value)
+    }
+
     object MoonPhase : AttributeKind<MoonPhases>(false) {
         override fun parse(value: Any?) = value?.toString()?.removePrefix("minecraft:")?.let { name ->
             MoonPhases.entries.firstOrNull { it.name.equals(name, true) } ?: if (name == "third_quarter") MoonPhases.LAST_QUARTER else null
@@ -123,6 +127,7 @@ object EnvironmentAttributes {
     val NIGHT_VISION_COLOR = register("visual/night_vision_color", RGB, EnvColor.rgb(0x999999))
     val AMBIENT_LIGHT_COLOR = register("visual/ambient_light_color", RGB, EnvColor.BLACK)
     val SKY_LIGHT_LEVEL = register("gameplay/sky_light_level", AttributeKind.FloatKind(0.0f, 15.0f), 15.0f, positional = false)
+    val AMBIENT_SOUNDS = register("audio/ambient_sounds", AttributeKind.Ambient, AmbientSounds.NONE)
     val BEES_STAY_IN_HIVE = register("gameplay/bees_stay_in_hive", AttributeKind.Bool, false, positional = false)
 
     val ATTRIBUTES: List<EnvironmentAttribute<*>> = all

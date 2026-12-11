@@ -78,7 +78,7 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
         override fun build(registries: Registries, settings: BlockSettings) = BubbleColumnBlock(settings = settings)
 
 
-        private fun BlockState.hasDrag(): Boolean {
+        fun BlockState.hasDrag(): Boolean {
             return this[BlockProperties.BUBBLE_COLUMN_DRAG]
         }
     }

@@ -47,6 +47,7 @@ class SessionTicker(private val session: PlaySession) {
     private fun addDefault() {
         tasks += RepeatedTask(INTERVAL) {
             session.world.entities.tick()
+            session.world.audio?.tick()
         }
         tasks += RepeatedTask(INTERVAL) {
             session.world.tick()

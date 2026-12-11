@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ElderGuardian(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Guardian(session, entityType, data, position, rotation) {
+    override val attackDuration get() = 60
 
     companion object : EntityFactory<ElderGuardian> {
         override val identifier = minecraft("elder_guardian")

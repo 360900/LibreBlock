@@ -4,13 +4,13 @@
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
+
 package org.libreblock.data.world.audio
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
@@ -19,7 +19,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 
-/** How a sound fades with distance; level events use [NONE] only for the 1032 ambience. */
 enum class SoundAttenuation {
     NONE,
     LINEAR,
@@ -29,9 +28,10 @@ interface AbstractAudioPlayer {
 
     fun play(sound: ResourceLocation, position: BlockPosition? = null, volume: Float = 1.0f, pitch: Float = 1.0f, category: SoundCategories = SoundCategories.BLOCK, seed: Long? = null) = play(sound, position?.center, volume, pitch, category, seed)
 
+    /** A positioned sound, or a listener-relative one without attenuation when [position] is null. */
     fun play(sound: ResourceLocation, position: Vec3d? = null, volume: Float = 1.0f, pitch: Float = 1.0f, category: SoundCategories = SoundCategories.BLOCK, seed: Long? = null)
 
-    /** A sound with the metadata a level event gives it. */
+    /** A local sound with the metadata a level event gives it; without attenuation it is local ambience at the listener (sound/engine 6.2). */
     fun playLevel(
         sound: ResourceLocation,
         position: Vec3d?,
@@ -47,8 +47,27 @@ interface AbstractAudioPlayer {
         play(sound, null as Vec3d?, volume, pitch, SoundCategories.UI)
     }
 
+    fun play(sound: SoundInstance) = Unit
+
+    fun playDelayed(sound: SoundInstance, delay: Int) = Unit
+
+    /** Queues a tickable sound to start on the next engine tick (sound/engine 5.2 step 2). */
+    fun queueTicking(sound: TickableSoundInstance) = Unit
+
+    fun isActive(sound: SoundInstance) = false
+
+    fun stop(sound: SoundInstance) = Unit
+
+    /** One engine tick, after the level's entities (sound/engine 5.1). */
+    fun tick() = Unit
+
     fun stopAll()
 
-    // ToDo: Stop category
     fun stop(sound: ResourceLocation)
+
+    /** Stop sound packet: by category, by id, by both, or everything (sound/engine 12.2). */
+    fun stop(sound: ResourceLocation?, category: SoundCategories?) {
+        if (sound == null && category == null) return stopAll()
+        if (category == null) stop(sound!!)
+    }
 }

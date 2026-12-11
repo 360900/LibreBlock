@@ -73,6 +73,9 @@ interface AssetsManager {
     fun unload()
 
     fun getAssetsManager(path: ResourceLocation): AssetsManager?
+
+    /** Namespaces with at least one asset, where the manager can list them. */
+    val namespaces: Set<String> get() = emptySet()
     operator fun contains(path: ResourceLocation) = getAssetsManager(path) != null
 
 

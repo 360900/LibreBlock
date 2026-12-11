@@ -60,5 +60,19 @@ class VolumeC(profile: AudioProfile) {
         }
     }
 
+    fun property(category: SoundCategories) = when (category) {
+        SoundCategories.MASTER -> this::master
+        SoundCategories.MUSIC -> this::music
+        SoundCategories.RECORD -> this::record
+        SoundCategories.WEATHER -> this::weather
+        SoundCategories.BLOCK -> this::block
+        SoundCategories.HOSTILE -> this::hostile
+        SoundCategories.NEUTRAL -> this::neutral
+        SoundCategories.PLAYER -> this::player
+        SoundCategories.AMBIENT -> this::ambient
+        SoundCategories.VOICE -> this::voice
+        SoundCategories.UI -> this::ui
+    }
+
     fun gain(category: SoundCategories): Float = master * get(category)
 }

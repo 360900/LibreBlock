@@ -12,6 +12,10 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity
 
+import org.libreblock.data.world.audio.SnifferDiggingSound
+import org.libreblock.data.world.audio.GuardianAttackSound
+import org.libreblock.data.entities.entities.animal.Sniffer
+import org.libreblock.data.entities.entities.monster.Guardian
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.event.EntityEvent
@@ -29,6 +33,10 @@ class EntityEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
+        when (eventId) {
+            21 -> return session.world.audio?.play(GuardianAttackSound(entity as? Guardian ?: throw IllegalArgumentException("Entity event 21 for $entity"))) ?: Unit
+            63 -> return session.world.audio?.play(SnifferDiggingSound(entity as? Sniffer ?: throw IllegalArgumentException("Entity event 63 for $entity"))) ?: Unit
+        }
         val event = EntityEvents.get(session.version, entity, eventId)
         if (event == null) {
             Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Unknown entity event (entity=${entity.type.identifier}, id=$eventId)" }

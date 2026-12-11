@@ -12,6 +12,10 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity.spawn
 
+import org.libreblock.data.world.audio.BeeSound
+import org.libreblock.data.world.audio.MinecartRollingSound
+import org.libreblock.data.entities.entities.animal.Bee
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
@@ -58,7 +62,13 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        entity?.let { session.world.entities.add(entityId, entityUUID, it) }
+        val entity = entity ?: return
+        session.world.entities.add(entityId, entityUUID, entity)
+        val audio = session.world.audio ?: return
+        when (entity) {
+            is AbstractMinecart -> audio.play(MinecartRollingSound(entity))
+            is Bee -> audio.queueTicking(BeeSound(entity, entity.isAngry(session.world.time.age)))
+        }
     }
 
     override fun log(reducedLog: Boolean) {

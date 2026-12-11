@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.player.local
 
+import org.libreblock.data.world.audio.PlayerSounds
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
@@ -57,6 +58,8 @@ class LocalPlayerEntity(
 
     val items = PlayerItemManager(this)
     override val equipment: EntityEquipment = EntityEquipment(this, items.inventory.equipment)
+
+    var sounds = PlayerSounds(this)
 
     var input = PlayerMovementInput()
     var inputActions = MovementInputActions()
@@ -105,6 +108,7 @@ class LocalPlayerEntity(
             return
         }
         super.tick()
+        sounds.tick()
     }
 
     override fun draw(time: ValueTimeMark) = Unit

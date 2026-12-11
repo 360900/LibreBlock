@@ -42,6 +42,7 @@ class LegacyOverrideAssets(private val override: AssetsManager, private val vani
     }
 
     override fun getAssetsManager(path: ResourceLocation) = if (enabled) override.getAssetsManager(path) else null
+    override val namespaces: Set<String> get() = if (enabled) override.namespaces else emptySet()
 
     private companion object {
         val LEGACY = minecraft("textures/entity/signs/oak.png")

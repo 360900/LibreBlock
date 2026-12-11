@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity
 
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -39,6 +40,7 @@ class EntityDataS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             }
             entity.data[entry.index] = entry.value
         }
+        if (entity is LocalPlayerEntity) entity.sounds.flagsChanged()
     }
 
 

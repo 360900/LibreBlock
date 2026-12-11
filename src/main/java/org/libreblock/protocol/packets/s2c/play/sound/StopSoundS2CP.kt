@@ -41,8 +41,7 @@ class StopSoundS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        sound?.let { session.world.audio?.stop(it) }
-        // ToDo: Category
+        session.world.audio?.stop(sound, category)
     }
 
     override fun log(reducedLog: Boolean) {
