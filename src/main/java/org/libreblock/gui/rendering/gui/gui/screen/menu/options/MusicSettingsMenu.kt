@@ -13,48 +13,36 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.SoundCategories
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.mods.RestartRequiredScreen
 
-class MusicSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
+/** Music and Sounds (spec ui/screens statement 42); LibreBlock adds its Vanilla Sounds toggle at the end. */
+class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.sounds.title")) {
     private val volume = guiRenderer.context.environment.profiles.audio.volume
+    private val resources = guiRenderer.context.environment.profiles.resources
 
     init {
-        this += TextElement(guiRenderer, "menu.options.music.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
-
-        this += slider(SoundCategories.MASTER)
-        add(slider(SoundCategories.MUSIC), slider(SoundCategories.RECORD))
-        add(slider(SoundCategories.WEATHER), slider(SoundCategories.BLOCK))
-        add(slider(SoundCategories.HOSTILE), slider(SoundCategories.NEUTRAL))
-        add(slider(SoundCategories.PLAYER), slider(SoundCategories.AMBIENT))
-        add(slider(SoundCategories.VOICE), slider(SoundCategories.UI))
-
-        this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
-        this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
+        big(slider(SoundCategories.MASTER))
+        small(*SoundCategories.entries.filter { it != SoundCategories.MASTER }.map { slider(it) }.toTypedArray())
+        small(toggle(tr("menu.options.vanilla_sounds").message, { resources.assets.vanillaSounds }) {
+            resources.assets.vanillaSounds = it
+            RestartRequiredScreen.open(guiRenderer)
+        })
     }
 
-    private fun slider(category: SoundCategories) = SliderElement(
-        guiRenderer,
-        translate(if (category == SoundCategories.MASTER) "menu.options.master_volume" else "menu.options.music.${category.name.lowercase()}"),
-        0.0f,
-        100.0f,
-        volume[category] * 100.0f,
-    ) { volume[category] = it / 100.0f }
+    private fun slider(category: SoundCategories): SliderElement {
+        val caption = tr("soundCategory.${category.name.lowercase()}").message
+        return slider(caption, 0.0f, 1.0f, volume[category], { OptionsSpec.percentOrOff(caption, it.toDouble()) }) { volume[category] = it }
+    }
 
     companion object : GUIBuilder<LayoutedGUIElement<MusicSettingsMenu>> {
-        private const val PREFERRED_WIDTH = 310.0f
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<MusicSettingsMenu> {
             return LayoutedGUIElement(MusicSettingsMenu(guiRenderer))

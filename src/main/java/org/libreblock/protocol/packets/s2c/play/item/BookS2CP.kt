@@ -13,6 +13,8 @@
 package org.libreblock.protocol.packets.s2c.play.item
 
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.modding.event.events.OpenBookEvent
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,6 +23,10 @@ import org.libreblock.util.logging.LogMessageType
 
 class BookS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val hand: Hands = Hands[buffer.readVarInt()]
+
+    override fun handle(session: PlaySession) {
+        session.events.fire(OpenBookEvent(session, hand))
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Book (hand=$hand)" }

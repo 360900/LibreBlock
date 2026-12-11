@@ -1,0 +1,119 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.spec
+
+import org.junit.jupiter.api.Test
+import org.libreblock.data.colors.DyeColors
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec.Visibility
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Test vectors of spec ui/screens: toasts and the now-playing panel. */
+class ToastSpecTest {
+
+    @Test
+    fun `slide in and out`() {
+        val animation = ToastSpec.Animation()
+        assertTrue(animation.update(1000) { Visibility.SHOW })
+        assertEquals(267.0f, ToastSpec.x(427, 160, 1.0f))
+        assertFalse(animation.update(1300) { Visibility.SHOW })
+        assertEquals(0.25f, animation.portion(1300), 1.0e-6f)
+        assertEquals(387.0f, ToastSpec.x(427, 160, animation.portion(1300)))
+        assertTrue(animation.update(1300) { Visibility.HIDE })
+        assertEquals(1300L - 450L, animation.start)
+        assertEquals(1.0f - 0.5625f, animation.portion(1300), 1.0e-6f)
+        assertFalse(animation.finished(1300 + 149))
+        assertTrue(animation.finished(1300 + 150))
+    }
+
+    @Test
+    fun `visible time counts from the end of the slide in`() {
+        val animation = ToastSpec.Animation()
+        animation.update(0) { Visibility.SHOW }
+        var seen = -1L
+        animation.update(600) { seen = it; Visibility.SHOW }
+        assertEquals(0L, seen)
+        animation.update(1600) { seen = it; Visibility.SHOW }
+        assertEquals(1000L, seen)
+        assertTrue(animation.update(5600) { if (it >= ToastSpec.duration(1.0)) Visibility.HIDE else Visibility.SHOW })
+    }
+
+    @Test
+    fun `slots and queue`() {
+        val occupied = BooleanArray(ToastSpec.SLOTS)
+        val queue = mutableListOf(32, 44, 32, 32, 32, 32)
+        val placed = ToastSpec.place(queue, occupied) { it }
+        assertEquals(listOf(0, 1, 3, 4), placed.map { it.second })
+        assertEquals(listOf(32, 32), queue)
+        assertEquals(44, ToastSpec.y(1, 44))
+        assertEquals(2, ToastSpec.slotsNeeded(44))
+
+        val partly = booleanArrayOf(true, false, true, false, false)
+        val overtake = mutableListOf(44, 32)
+        assertEquals(listOf(Pair(44, 3), Pair(32, 1)), ToastSpec.place(overtake, partly) { it })
+        assertNull(ToastSpec.findSlots(BooleanArray(5) { true }, 1))
+    }
+
+    @Test
+    fun `durations`() {
+        assertEquals(5000L, ToastSpec.duration(1.0))
+        assertEquals(10000L, ToastSpec.duration(1.0, long = true))
+        assertEquals(2500L, ToastSpec.duration(0.5))
+    }
+
+    @Test
+    fun `system toast geometry`() {
+        assertEquals(32, ToastSpec.System.height(1, 0))
+        assertEquals(12, ToastSpec.System.titleTop(false))
+        assertEquals(44, ToastSpec.System.height(1, 2))
+        assertEquals(2, ToastSpec.slotsNeeded(44))
+        assertEquals(7, ToastSpec.System.titleTop(true))
+        assertEquals(19, ToastSpec.System.messageTop(1))
+        assertEquals(31, ToastSpec.System.lineY(ToastSpec.System.messageTop(1), 1))
+        assertEquals(190, ToastSpec.System.width(100))
+        assertEquals(230, ToastSpec.System.width(200))
+    }
+
+    @Test
+    fun `recipe toast cycles`() {
+        assertEquals(1, ToastSpec.Recipe.index(2000, 1.0, 3))
+        assertEquals(0, ToastSpec.Recipe.index(5500, 1.0, 3))
+        assertEquals(0, ToastSpec.Recipe.index(4000, 1.0, 1))
+    }
+
+    @Test
+    fun `advancement toast with a two line title`() {
+        assertEquals(255, ToastSpec.Advancement.headingAlpha(1000))
+        assertEquals(127, ToastSpec.Advancement.headingAlpha(1350))
+        assertEquals(126, ToastSpec.Advancement.titleAlpha(1650))
+        assertEquals(252, ToastSpec.Advancement.titleAlpha(1800))
+        assertEquals(252, ToastSpec.Advancement.titleAlpha(4000))
+        val top = ToastSpec.Advancement.titleTop(2)
+        assertEquals(listOf(7, 16), listOf(top, top + 9))
+    }
+
+    @Test
+    fun `now playing panel and note tint`() {
+        assertEquals(0xFFE6E6E6.toInt(), ToastSpec.NowPlaying.tint(0))
+        assertEquals(ToastSpec.NowPlaying.dye(DyeColors.LIGHT_GRAY), ToastSpec.NowPlaying.tint(30))
+        assertEquals(0xFFC4C4BC.toInt(), ToastSpec.NowPlaying.dye(DyeColors.LIGHT_GRAY))
+        assertEquals(ToastSpec.NowPlaying.dye(DyeColors.WHITE), ToastSpec.NowPlaying.tint(360))
+        assertEquals(ScreenSpec.mix(0xFFE6E6E6.toInt(), 0xFFC4C4BC.toInt(), 0.5f), ToastSpec.NowPlaying.tint(15))
+        assertEquals(100, ToastSpec.NowPlaying.width(63))
+        assertEquals(-50.0f, ToastSpec.NowPlaying.x(100, 0.5f))
+    }
+}

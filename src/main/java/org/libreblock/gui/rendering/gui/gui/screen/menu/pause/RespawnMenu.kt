@@ -13,43 +13,78 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.util.delegate.RenderingDelegate.observeRendering
-import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.ElementStates
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Death
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.modding.event.events.PlayerDeathEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
-class RespawnMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
+/** The death screen (spec ui/screens statements 24 to 26). */
+class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Backgrounds.DEATH) {
+    private val hardcore = context.session?.world?.hardcore == true
+    var cause: ChatComponent? = null
+    val respawnButton = button(tr(if (hardcore) "deathScreen.spectate" else "deathScreen.respawn"), 200) { respawn() }
+    val titleButton = button(tr("deathScreen.titleScreen"), 200) { toTitle() }
+    private var ticks = 0
 
     init {
-        background.tint = RGBAColor(0xFF, 0x00, 0x00, 0x7F)
-        add(TextElement(guiRenderer, "You died!", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 3.0f)))
-        add(SpacerElement(guiRenderer, Vec2f(0, 20)))
-        if (guiRenderer.context.requireSession().world.hardcore) {
-            add(TextElement(guiRenderer, "This world is hardcore, you cannot respawn!"))
-        } else {
-            add(ButtonElement(guiRenderer, "Respawn") { respawn() })
-        }
+        canPop = false
+    }
+
+    override fun layout(width: Int, height: Int) {
+        Death.respawn(width, height).let { move(respawnButton, it.x, it.y) }
+        Death.titleScreen(width, height).let { move(titleButton, it.x, it.y) }
     }
 
     fun respawn() {
-        guiRenderer.context.requireSession().util.respawn()
-        canPop = true
-        guiRenderer.gui.pop()
+        context.session?.util?.respawn()
+        respawnButton.disabled = true
+    }
+
+    private fun toTitle() {
+        if (hardcore) return PauseMenu.leaveWorld(guiRenderer)
+        lateinit var confirm: ConfirmScreen
+        confirm = ConfirmScreen(guiRenderer, tr("deathScreen.quit.confirm"), ChatComponent.EMPTY, tr("deathScreen.titleScreen"), tr("deathScreen.respawn"), Backgrounds.DEATH, Death.BUTTON_DELAY, onEscape = { confirm.close() }) { quit ->
+            if (quit) return@ConfirmScreen PauseMenu.leaveWorld(guiRenderer)
+            context.session?.util?.respawn()
+            close(guiRenderer)
+        }
+        guiRenderer.gui.push(confirm)
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val title = tr(if (hardcore) "deathScreen.title.hardcore" else "deathScreen.title")
+        canvas.text(title, (2 * (Death.titleCenter(width) / 2 - canvas.width(title) / 2)).toFloat(), Death.TITLE_Y.toFloat(), scale = 2.0f)
+        cause?.let { canvas.text(it, ScreenSpec.centeredLeft(width / 2, canvas.width(it)), Death.CAUSE_Y) }
+        val score = tr("deathScreen.score.value", TextComponent(context.session?.player?.experienceCondition?.total ?: 0).color(ChatColors.YELLOW))
+        canvas.text(score, ScreenSpec.centeredLeft(width / 2, canvas.width(score)), Death.SCORE_Y)
     }
 
     override fun onOpen() {
         super.onOpen()
         canPop = false
+        ticks = 0
+        respawnButton.disabled = true
+        titleButton.disabled = true
+    }
+
+    override fun tick() {
+        super.tick()
+        if (++ticks == Death.BUTTON_DELAY) {
+            respawnButton.disabled = false
+            titleButton.disabled = false
+        }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<RespawnMenu>> {
@@ -61,18 +96,33 @@ class RespawnMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
         private fun close(guiRenderer: GUIRenderer) {
             val element = guiRenderer.gui.getOrNull(this) ?: return
             if (element.state == ElementStates.CLOSED) return
+            while (guiRenderer.gui.elementOrder.firstOrNull().let { it != null && it !== element }) {
+                val top = guiRenderer.gui.elementOrder.first()
+                if (top is LayoutedGUIElement<*>) top.element.canPop = true
+                guiRenderer.gui.pop(top)
+            }
             element.layout.canPop = true
             guiRenderer.gui.pop(element)
         }
 
+        private fun open(guiRenderer: GUIRenderer, cause: ChatComponent?) {
+            val element = guiRenderer.gui[this]
+            if (cause != null) element.layout.cause = cause
+            if (element.state != ElementStates.OPENED && guiRenderer.gui.elementOrder.none { it === element }) {
+                if (cause == null) element.layout.cause = null
+                guiRenderer.gui.open(this)
+            }
+        }
+
         fun register(guiRenderer: GUIRenderer) {
             val session = guiRenderer.context.requireSession()
+            session.events.listen<PlayerDeathEvent> {
+                guiRenderer.context.queue += { if (guiRenderer.context.session === session) open(guiRenderer, it.message) }
+            }
             session.player::healthCondition.observeRendering(this, context = guiRenderer.context) {
                 if (guiRenderer.context.session !== session) return@observeRendering
                 if (it.hp <= 0.0f) {
-                    if (guiRenderer.gui.getOrNull(this)?.state != ElementStates.OPENED) {
-                        guiRenderer.gui.open(this)
-                    }
+                    if (session.player.showDeathScreen) open(guiRenderer, null)
                 } else {
                     close(guiRenderer)
                 }

@@ -19,6 +19,8 @@ import org.libreblock.data.registries.misc.event.game.handler.gradients.RainGrad
 import org.libreblock.data.registries.misc.event.game.handler.gradients.ThunderGradientSetHandler
 import org.libreblock.data.registries.misc.event.game.handler.rain.RainStartHandler
 import org.libreblock.data.registries.misc.event.game.handler.rain.RainStopHandler
+import org.libreblock.data.registries.misc.event.game.handler.respawn.ImmediateRespawnHandler
+import org.libreblock.data.registries.misc.event.game.handler.respawn.LevelChunksLoadStartHandler
 import org.libreblock.data.registries.misc.event.world.handler.win.WinGameHandler
 
 object DefaultGameEventHandlers : DefaultFactory<GameEventHandler>(
@@ -28,4 +30,6 @@ object DefaultGameEventHandlers : DefaultFactory<GameEventHandler>(
     RainGradientSetHandler,
     ThunderGradientSetHandler,
     WinGameHandler,
+    ImmediateRespawnHandler,
+    LevelChunksLoadStartHandler,
 )

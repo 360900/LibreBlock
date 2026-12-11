@@ -20,83 +20,126 @@ import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Title
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.TransformedGuiConsumer
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
+import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.versions.Versions
+import java.time.LocalDate
+import kotlin.random.Random
 
+/** The title screen (spec ui/screens statements 13 to 20). LibreBlock keeps Mods & Packs in the Realms slot and its account and download labels. */
 class TitleScreen(
     guiRenderer: GUIRenderer,
     account: Any,
     versionName: String,
     private val progress: AssetsProgress? = null,
-) : Menu(guiRenderer, TitleButtonElement.WIDTH, columnMargin = 4.0f, buttonYMargin = 4.0f) {
-    val singleplayer = TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) { SelectWorldScreen.open(guiRenderer) }
-    val multiplayer = TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerScreen.open(guiRenderer) }
-    val modsPacks = TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) { ModsPacksScreen.open(guiRenderer) }
-    val options = TitleButtonElement(guiRenderer, "menu.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }
-    val quit = TitleButtonElement(guiRenderer, "menu.quit".i18n()) { ShutdownManager.shutdown() }
+) : SpecScreen(guiRenderer, Backgrounds.NONE) {
+    val singleplayer = add(TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) { SelectWorldScreen.open(guiRenderer) })
+    val multiplayer = add(TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerScreen.open(guiRenderer) })
+    val modsPacks = add(TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) { ModsPacksScreen.open(guiRenderer) })
+    val friends = add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true) {})
+    val language = add(IconButtonElement(guiRenderer, "icon/language", Title.SMALL_ICON, Title.SMALL_ICON) { guiRenderer.gui.push(LanguageSettingsMenu) })
+    val accessibility = add(IconButtonElement(guiRenderer, "icon/accessibility", Title.SMALL_ICON, Title.SMALL_ICON) { PlaceholderScreen.open(guiRenderer, tr("options.accessibility.title")) })
+    val options = add(TitleButtonElement(guiRenderer, "menu.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }.apply { size = Vec2f(98, 20) })
+    val quit = add(TitleButtonElement(guiRenderer, "menu.quit".i18n()) { ShutdownManager.shutdown() }.apply { size = Vec2f(98, 20) })
     val buttons = listOf(singleplayer, multiplayer, modsPacks, options, quit)
+    private val icons: List<Element> = listOf(friends, language, accessibility)
 
     val accountLabel = TextElement(guiRenderer, account, background = null)
-    val versionLabel = TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName), background = null)
+    val versionLabel = TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName), background = null, properties = TEXT)
     val progressLabel = TextElement(guiRenderer, "", background = null)
-    private val progressBar = ColorElement(guiRenderer, Vec2f(TitleButtonElement.WIDTH, 2.0f), ChatColors.WHITE)
-    private val progressBarBackground = ColorElement(guiRenderer, Vec2f(TitleButtonElement.WIDTH, 2.0f), RGBAColor(0.0f, 0.0f, 0.0f, 0.5f))
     private var accountHovered = false
+    private var creditsHovered = false
+
+    private val minceraft = Title.minceraft(Random.Default)
+    var splash: String? = null
+        private set
+    private var splashChosen = false
+    private var fadeStart = -1L
+    private var fading = true
 
     init {
         canPop = false
-        background.tint = RGBAColor(0, 0, 0, 0)
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 90.0f))
-        this += singleplayer
-        this += multiplayer
-        this += modsPacks
-        add(options, quit)
+        accountLabel.parent = this
+        versionLabel.parent = this
         progressLabel.parent = this
     }
+
+    override val animated get() = true
+
+    override fun drawBackground(canvas: HudCanvas) = ScreenBackground.panorama(canvas)
 
     private val booting get() = (context.bootProgress?.count ?: 0) > 0
     private val loading get() = (progress?.finished == false) || booting
 
-    private val fraction get(): Float {
-        val progress = progress
-        return when {
-            progress != null && !progress.finished -> progress.fraction
-            booting -> context.bootProgress?.let { if (it.total == 0) 0.0f else (it.total - it.count).toFloat() / it.total } ?: 0.0f
-            else -> 0.0f
+    private val fraction
+        get(): Float {
+            val progress = progress
+            return when {
+                progress != null && !progress.finished -> progress.fraction
+                booting -> context.bootProgress?.let { if (it.total == 0) 0.0f else (it.total - it.count).toFloat() / it.total } ?: 0.0f
+                else -> 0.0f
+            }
         }
-    }
 
     private var progressMessage: String? = null
 
-    private val accountOffset get() = Vec2f(2.0f, size.y - accountLabel.size.y - 2.0f)
+    val accountOffset get() = Vec2f(2.0f, 2.0f)
 
-    override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-        val offset = accountOffset
-        val labelSize = accountLabel.size
-        if (position.x >= offset.x && position.y >= offset.y && position.x < offset.x + labelSize.x && position.y < offset.y + labelSize.y) {
-            return Pair(accountLabel, position - offset)
+    override fun layout(width: Int, height: Int) {
+        val layout = Title.buttons(width, height)
+        move(singleplayer, layout.first.x, layout.first.y)
+        move(multiplayer, layout.second.x, layout.second.y)
+        move(modsPacks, layout.realms!!.x, layout.realms.y)
+        for ((index, icon) in icons.withIndex()) move(icon, layout.icons[index], layout.iconsY)
+        move(options, layout.options.x, layout.options.y)
+        move(quit, layout.quit.x, layout.quit.y)
+        if (!splashChosen) {
+            splashChosen = true
+            splash = Title.splash(LocalDate.now(), loadSplashes(), context.environmentOrNull?.profiles?.account?.selected?.username, SPLASH_RANDOM)
         }
-        return super.getAt(position)
+    }
+
+    private fun loadSplashes(): List<String> {
+        val stream = context.environmentOrNull?.assets?.getOrNull(minecraft("texts/splashes.txt")) ?: return emptyList()
+        return Title.splashLines(stream.bufferedReader().use { it.readText() })
+    }
+
+    /** Widget alpha of the boot fade-in (statement 18). */
+    private fun alpha(): Float {
+        if (!fading) return 1.0f
+        val now = System.currentTimeMillis()
+        if (fadeStart < 0) fadeStart = now
+        val elapsed = now - fadeStart
+        if (elapsed > Title.FADE_MS) fading = false
+        return Title.widgetAlpha(elapsed)
     }
 
     override fun tick() {
@@ -119,44 +162,91 @@ class TitleScreen(
         progressLabel.text = message
     }
 
+    override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
+        if (inside(position, accountOffset, accountLabel.size)) return Pair(accountLabel, position - accountOffset)
+        return super.getAt(position)
+    }
+
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        val hovered = overAccountLabel(position)
-        if (hovered != accountHovered) {
+        val hovered = inside(position, accountOffset, accountLabel.size) || overCredits(position)
+        if (hovered != accountHovered || overCredits(position) != creditsHovered) {
             accountHovered = hovered
+            creditsHovered = overCredits(position)
             if (hovered) context.window.cursorShape = CursorShapes.HAND else context.window.resetCursor()
         }
         return super.onMouseMove(position, absolute)
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button == MouseButtons.LEFT && action == MouseActions.PRESS && overAccountLabel(position)) {
-            AccountsScreen.open(guiRenderer)
-            return true
+        if (button == MouseButtons.LEFT && action == MouseActions.PRESS) {
+            if (inside(position, accountOffset, accountLabel.size)) {
+                AccountsScreen.open(guiRenderer)
+                return true
+            }
+            if (overCredits(position)) {
+                PlaceholderScreen.open(guiRenderer, credits)
+                return true
+            }
         }
         return super.onMouseAction(position, button, action, count)
     }
 
-    private fun overAccountLabel(position: Vec2f): Boolean {
-        val offset = accountOffset
-        return position.x >= offset.x && position.y >= offset.y && position.x <= offset.x + accountLabel.size.x && position.y <= offset.y + accountLabel.size.y
+    private val credits get() = tr("title.credits")
+
+    private fun overCredits(position: Vec2f): Boolean {
+        val width = HudCanvas.width(guiRenderer, credits)
+        val corner = Title.copyright(this.width, height, width)
+        return inside(position, Vec2f(corner.x, corner.y), Vec2f(width, 10))
     }
 
+    private fun inside(position: Vec2f, offset: Vec2f, size: Vec2f) = position.x >= offset.x && position.y >= offset.y && position.x <= offset.x + size.x && position.y <= offset.y + size.y
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val alpha = alpha()
+        for (entry in placed) entry.alpha = alpha
         super.forceRender(offset, consumer, options)
-        val size = size
+        val canvas = HudCanvas(guiRenderer, offset, consumer, if (alpha < 1.0f) options.copy(alpha = alpha) else options)
+        val width = width
+        val height = height
+        if (alpha > 0.0f) {
+            val logo = Title.logo(width)
+            canvas.sprite(ScreenSprites[guiRenderer, if (minceraft) ScreenSprites.MINCERAFT else ScreenSprites.LOGO], logo.x.toFloat(), logo.y.toFloat(), Title.LOGO_WIDTH.toFloat(), Title.LOGO_HEIGHT.toFloat())
+            val edition = Title.edition(width)
+            canvas.sprite(ScreenSprites[guiRenderer, ScreenSprites.EDITION], edition.x.toFloat(), edition.y.toFloat(), Title.EDITION_WIDTH.toFloat(), Title.EDITION_HEIGHT.toFloat())
+            drawSplash(offset, consumer, if (alpha < 1.0f) options.copy(alpha = alpha) else options)
+            val version = Title.version(height)
+            canvas.element(versionLabel, version.x.toFloat(), version.y.toFloat(), alpha)
+            val credits = credits
+            val corner = Title.copyright(width, height, canvas.width(credits))
+            canvas.text(credits, corner.x, corner.y)
+            if (creditsHovered) canvas.fill(corner.x, corner.y + 9, corner.x + canvas.width(credits), corner.y + 10, HudCanvas.WHITE)
+        }
         accountLabel.render(offset + accountOffset, consumer, options)
-        versionLabel.render(offset + Vec2f(size.x - versionLabel.size.x - 2.0f, size.y - versionLabel.size.y - 2.0f), consumer, options)
         if (!loading) return
 
-        progressLabel.render(offset + Vec2f((size.x - progressLabel.size.x) / 2.0f, size.y * 0.36f), consumer, options)
-        val left = (size.x - TitleButtonElement.WIDTH) / 2.0f
-        val top = size.y * 0.36f + progressLabel.size.y + 4.0f
-        progressBar.size = Vec2f(TitleButtonElement.WIDTH * fraction, 2.0f)
-        progressBarBackground.render(offset + Vec2f(left, top), consumer, options)
-        progressBar.render(offset + Vec2f(left, top), consumer, options)
+        progressLabel.render(offset + Vec2f((width - progressLabel.size.x) / 2.0f, height * 0.36f), consumer, options)
+        val left = (width - TitleButtonElement.WIDTH) / 2.0f
+        val top = height * 0.36f + progressLabel.size.y + 4.0f
+        canvas.fill(left, top, left + TitleButtonElement.WIDTH, top + 2.0f, 0x80000000.toInt())
+        canvas.fill(left, top, left + TitleButtonElement.WIDTH * fraction, top + 2.0f, HudCanvas.WHITE)
+    }
+
+    private fun drawSplash(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val splash = splash ?: return
+        if (consumer !is CachedGuiVertexConsumer) return
+        val text = TextElement(guiRenderer, ChatComponent.of(splash), background = null, properties = SPLASH)
+        text.cacheEnabled = false
+        val width = text.size.x.toInt()
+        val scale = Title.splashScale(System.currentTimeMillis(), width)
+        val transformed = TransformedGuiConsumer(consumer, offset.x + Title.splashAnchorX(this.width), offset.y + Title.SPLASH_Y, Title.SPLASH_ANGLE, scale)
+        text.render(Vec2f(-width / 2, -8), transformed, options)
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<TitleScreen>> {
+        private val SPLASH_RANDOM = Random.Default
+        private val TEXT = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)
+        private val SPLASH = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, fallbackColor = HudCanvas.argb(Title.SPLASH_COLOR))
+
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<TitleScreen> {
             val environment = guiRenderer.environment
             return LayoutedGUIElement(

@@ -64,6 +64,7 @@ class LocalPlayerEntity(
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
     var reducedDebugInfo by observed(false)
+    var showDeathScreen = true
 
 
     val items = PlayerItemManager(this)

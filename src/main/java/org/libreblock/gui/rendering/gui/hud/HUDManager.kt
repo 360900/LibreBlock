@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.SleepOverlayElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugChartsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.scoreboard.ScoreboardSideElement
@@ -177,6 +178,7 @@ class HUDManager(
             SoundCaptionsElement,
             DebugHUDElement,
             DebugChartsElement,
+            ToastsElement,
         )
     }
 }

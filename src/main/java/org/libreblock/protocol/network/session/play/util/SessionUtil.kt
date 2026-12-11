@@ -51,6 +51,7 @@ class SessionUtil(
 ) {
     val signer: MessageSigner = MessageSigner3(session.sessionId)
     val chunkReceiver = ChunkReceiver(session)
+    var chunksLoadStarted = false
     private val random = SecureRandom()
 
     fun sendDebugMessage(raw: Any) {
@@ -141,6 +142,7 @@ class SessionUtil(
     }
 
     fun prepareSpawn() {
+        chunksLoadStarted = false
         session.player.items.reset()
         session.player.physics.reset()
         session.world.audio?.stopAll()

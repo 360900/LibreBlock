@@ -27,12 +27,10 @@ import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.sky.weather.LightningRenderer
 import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
-import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 
 object DefaultRenderer {
     // draw order (from back to front)
     val base: List<RendererBuilder<*>> = listOf(
-        TitleBackgroundRenderer,
         GUIRenderer,
     )
 

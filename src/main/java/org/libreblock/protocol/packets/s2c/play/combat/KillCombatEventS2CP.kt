@@ -13,6 +13,8 @@
 
 package org.libreblock.protocol.packets.s2c.play.combat
 
+import org.libreblock.modding.event.events.PlayerDeathEvent
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -21,6 +23,11 @@ import org.libreblock.util.logging.LogMessageType
 class KillCombatEventS2CP(buffer: PlayInByteBuffer) : CombatEventS2CP {
     val deadEntityId = buffer.readVarInt()
     val message = buffer.readNbtChatComponent()
+
+    override fun handle(session: PlaySession) {
+        if (deadEntityId != session.player.id) return
+        if (session.player.showDeathScreen) session.events.fire(PlayerDeathEvent(session, message)) else session.util.respawn()
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Combat event kill (deadEntityId=$deadEntityId, message=$message)" }

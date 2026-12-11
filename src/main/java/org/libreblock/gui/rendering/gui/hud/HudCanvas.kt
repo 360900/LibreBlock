@@ -54,6 +54,12 @@ class HudCanvas(
         quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), u.toFloat() / spriteWidth, v.toFloat() / spriteHeight, (u + width).toFloat() / spriteWidth, (v + height).toFloat() / spriteHeight, color)
     }
 
+    /** Draws the uv fraction ([u0], [v0]) to ([u1], [v1]) of [sprite] into the w by h rectangle at (x, y). */
+    fun sprite(sprite: AtlasElement?, x: Float, y: Float, width: Float, height: Float, color: Int = WHITE, u0: Float = 0.0f, v0: Float = 0.0f, u1: Float = 1.0f, v1: Float = 1.0f) {
+        if (sprite == null || width <= 0.0f || height <= 0.0f) return
+        quad(sprite, x, y, x + width, y + height, u0, v0, u1, v1, color)
+    }
+
     /** Draws [texture] from uv (0, 0) to ([u], [v]) into the w by h rectangle at (x, y). */
     fun texture(texture: ShaderTexture, x: Int, y: Int, width: Int, height: Int, u: Float, v: Float, color: Int = WHITE) {
         consumer.addQuad(offset.x + x * scale, offset.y + y * scale, offset.x + (x + width) * scale, offset.y + (y + height) * scale, texture, 0.0f, 0.0f, u, v, argb(color), options)

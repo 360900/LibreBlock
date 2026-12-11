@@ -30,10 +30,12 @@ import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
@@ -381,11 +383,12 @@ class ConnectFlowTest {
         return (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
     }
 
-    private fun menuButtons(menu: Menu): List<String> {
+    private fun menuButtons(menu: Element): List<String> {
         return menuButtonElements(menu).map { it.textElement.chatComponent.message }
     }
 
-    private fun menuButtonElements(menu: Menu): List<AbstractButtonElement> {
+    private fun menuButtonElements(menu: Element): List<AbstractButtonElement> {
+        if (menu is SpecScreen) return menu.widgets.filterIsInstance<AbstractButtonElement>()
         val rows = Menu::class.java.getDeclaredField("rows").apply { isAccessible = true }.get(menu) as List<*>
         return rows.flatMap { it as List<*> }.filterIsInstance<AbstractButtonElement>()
     }

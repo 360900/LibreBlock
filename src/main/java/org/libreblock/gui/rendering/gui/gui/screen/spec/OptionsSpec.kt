@@ -1,0 +1,156 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.spec
+
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Point
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.floor
+
+/** Option labels, slider mapping and options screen layouts (spec ui/screens statements 34 to 51). */
+object OptionsSpec {
+    const val HEADER = 61
+    const val ROW_WIDTH = 310
+    const val ROW_HEIGHT = 25
+    const val WHEEL_STEP = 12
+    const val SLIDER_DELAY_MS = 600L
+    const val KEY_ROW_WIDTH = 340
+    const val KEY_ROW_HEIGHT = 20
+    const val KEY_BUTTON = 75
+    const val RESET_BUTTON = 50
+    private const val SLIDER_CAP = 0.99999f
+
+    fun generic(caption: String, value: Any) = "$caption: $value"
+    fun percent(caption: String, value: Double) = "$caption: ${(value * 100.0).toInt()}%"
+    fun pixels(caption: String, pixels: Int) = "$caption: ${pixels}px"
+    fun off(caption: String) = "$caption: OFF"
+    fun onOff(caption: String, on: Boolean) = generic(caption, if (on) "ON" else "OFF")
+
+    /** A 0..1 option that reads OFF at 0 and as a percentage otherwise. */
+    fun percentOrOff(caption: String, value: Double) = if (value == 0.0) off(caption) else percent(caption, value)
+
+    fun fov(value: Int) = when (value) {
+        70 -> generic("FOV", "Normal")
+        110 -> generic("FOV", "Quake Pro")
+        else -> generic("FOV", value)
+    }
+
+    fun chunks(caption: String, value: Int) = generic(caption, "$value Chunks")
+    fun maxFramerate(value: Int) = generic("Max Framerate", if (value >= 260) "Unlimited" else "$value FPS")
+    fun chatWidth(value: Double) = floor(280.0 * value + 40.0).toInt()
+    fun chatHeight(value: Double) = floor(160.0 * value + 20.0).toInt()
+    fun biomeBlendKey(value: Int) = "options.biomeBlendRadius.${2 * value + 1}"
+
+    fun brightness(value: Double): String {
+        val n = (value * 100.0).toInt()
+        return generic("Brightness", when (n) {
+            0 -> "Moody"
+            50 -> "Default"
+            100 -> "Bright"
+            else -> n
+        })
+    }
+
+    fun sensitivity(value: Double) = when (value) {
+        0.0 -> generic("Sensitivity", "*yawn*")
+        1.0 -> generic("Sensitivity", "HYPERSPEED!!!")
+        else -> percent("Sensitivity", 2.0 * value)
+    }
+
+    fun chatOpacity(value: Double) = percent("Chat Text Opacity", 0.9 * value + 0.1)
+    fun chatDelay(seconds: Double) = if (seconds == 0.0) "Chat Delay: None" else "Chat Delay: ${decimals(seconds, 1)} second(s)"
+    fun chunkFade(seconds: Double) = if (seconds == 0.0) "Chunk Fade: None" else "Chunk Fade: ${decimals(seconds, 2)} second(s)"
+    fun notificationTime(value: Double) = generic("Notification Time", "${decimals(value, 1)}x")
+    fun anisotropic(value: Int) = generic("Anisotropic Filtering", "${1 shl value}x")
+    fun guiScale(value: Int) = generic("GUI Scale", if (value == 0) "Auto" else value)
+    fun scrollSensitivity(value: Double) = generic("Scroll Sensitivity", decimals(value, 2))
+
+    fun decimals(value: Double, places: Int): String = BigDecimal(value.toString()).setScale(places, RoundingMode.HALF_UP).toPlainString()
+
+    /** Integer slider position of [value] in [min]..[max] (statement 36). */
+    fun toSlider(value: Int, min: Int, max: Int) = when {
+        value <= min -> 0.0f
+        value >= max -> 1.0f
+        else -> (value + 0.5f - min) / (max + 1 - min)
+    }
+
+    fun fromSlider(position: Float, min: Int, max: Int): Int {
+        val v = if (position >= 1.0f) SLIDER_CAP else position
+        return floor(min + v * (max + 1 - min)).toInt()
+    }
+
+    fun toEnumSlider(index: Int, count: Int) = when (index) {
+        0 -> 0.0f
+        count - 1 -> 1.0f
+        else -> index.toFloat() / (count - 1)
+    }
+
+    fun fromEnumSlider(position: Float, count: Int): Int {
+        val v = if (position >= 1.0f) SLIDER_CAP else position
+        return floor(v * count).toInt().coerceIn(0, count - 1)
+    }
+
+    /** Options screen corners (statement 37): FOV, Online, the ten grid buttons in order, Done. */
+    data class Options(val fov: Point, val online: Point, val grid: Point, val buttons: List<Point>, val done: Point)
+
+    fun options(width: Int, height: Int): Options {
+        val layout = ScreenSpec.HeaderFooter(width, height, header = HEADER)
+        val stack = ScreenSpec.FONT_HEIGHT + 8 + ScreenSpec.BUTTON_HEIGHT
+        val rowY = layout.headerY(stack) + ScreenSpec.FONT_HEIGHT + 8
+        val rowX = ScreenSpec.alignX(width, 2 * ScreenSpec.BUTTON_WIDTH + 8)
+        val gridWidth = 2 * (ScreenSpec.BUTTON_WIDTH + 8)
+        val gridHeight = 5 * (ScreenSpec.BUTTON_HEIGHT + 4)
+        val grid = Point(ScreenSpec.alignX(width, gridWidth), layout.contentTop(gridHeight))
+        val buttons = List(10) { Point(grid.x + 4 + (it % 2) * (ScreenSpec.BUTTON_WIDTH + 8), grid.y + (it / 2) * (ScreenSpec.BUTTON_HEIGHT + 4)) }
+        return Options(Point(rowX, rowY), Point(rowX + ScreenSpec.BUTTON_WIDTH + 8, rowY), grid, buttons, Point(layout.centerX(200), layout.footerButtonY))
+    }
+
+    fun optionsTitleY(height: Int) = ScreenSpec.HeaderFooter(0, height, header = HEADER).headerY(ScreenSpec.FONT_HEIGHT + 8 + ScreenSpec.BUTTON_HEIGHT)
+
+    /** Options list (statement 39). */
+    fun rowLeft(width: Int) = width / 2 - ROW_WIDTH / 2
+    fun rightColumn(width: Int) = width / 2 + 5
+    fun firstRowTop(listTop: Int) = listTop + 2
+    fun headerHeight(first: Boolean) = if (first) 18 else 36
+    fun listHeight(height: Int) = height - 2 * ScreenSpec.HEADER
+
+    /** Key binds list (statement 44). */
+    fun keyRowLeft(width: Int) = width / 2 - KEY_ROW_WIDTH / 2
+    fun keyButtonX(width: Int) = width / 2 + 38
+    fun resetButtonX(width: Int) = width / 2 + 118
+    fun keyNameX(width: Int) = keyRowLeft(width) + 2
+    fun keyNameY(rowTop: Int) = rowTop + 6
+    fun keyConflictStripeX(width: Int) = keyButtonX(width) - 6
+
+    /** Whether two mappings on the same key conflict (statement 44). */
+    fun conflicts(key: Any?, otherKey: Any?, unbound: Any?, defaultKey: Boolean, otherDefault: Boolean) = key != null && key != unbound && key == otherKey && !(defaultKey && otherDefault)
+
+    enum class Preset { FAST, FANCY, FABULOUS, CUSTOM }
+
+    data class PresetValues(
+        val biomeBlend: Int, val renderDistance: Int, val chunkBuilder: String, val simulationDistance: Int, val smoothLighting: Boolean,
+        val clouds: String, val particles: String, val mipmaps: Int, val entityShadows: Boolean, val entityDistance: Double, val blur: Int,
+        val cloudDistance: Int, val cutoutLeaves: Boolean, val improvedFog: Boolean, val improvedTransparency: Boolean, val weatherRadius: Int,
+        val anisotropic: Int, val textureFiltering: String,
+    )
+
+    /** Values the Fast, Fancy and Fabulous presets set (statement 41); Custom changes nothing. */
+    fun preset(preset: Preset, badAnisotropic: Boolean = false): PresetValues? = when (preset) {
+        Preset.FAST -> PresetValues(1, 8, "Threaded", 6, false, "Fast", "Decreased", 2, false, 0.75, 2, 32, false, false, false, 5, 1, "None")
+        Preset.FANCY -> PresetValues(2, 16, "Semi Blocking", 12, true, "Fancy", "All", 4, true, 1.0, 5, 64, true, true, false, 10, 1, "RGSS")
+        Preset.FABULOUS -> PresetValues(2, 32, "Semi Blocking", 12, true, "Fancy", "All", 4, true, 1.25, 5, 128, true, true, true, 10, 2, if (badAnisotropic) "RGSS" else "Anisotropic")
+        Preset.CUSTOM -> null
+    }
+}

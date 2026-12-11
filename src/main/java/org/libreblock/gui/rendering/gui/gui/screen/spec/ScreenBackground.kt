@@ -1,0 +1,95 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.spec
+
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen.Backgrounds
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.title.Panorama
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+
+/** Screen backgrounds (spec ui/screens statement 4); the panorama itself is drawn behind the GUI when no world is loaded. */
+object ScreenBackground {
+
+    fun draw(canvas: HudCanvas, type: Backgrounds) {
+        when (type) {
+            Backgrounds.MENU -> {
+                if (canvas.gui.context.session == null) panorama(canvas)
+                menu(canvas)
+            }
+            Backgrounds.IN_GAME -> gradient(canvas, ScreenSpec.IN_GAME_TOP, ScreenSpec.IN_GAME_BOTTOM)
+            Backgrounds.DEATH -> gradient(canvas, ScreenSpec.DEATH_TOP, ScreenSpec.DEATH_BOTTOM)
+            Backgrounds.NONE -> Unit
+        }
+    }
+
+    /** The title panorama (statement 17): six cube faces in perspective, then the overlay stretched over the screen. */
+    fun panorama(canvas: HudCanvas) {
+        Panorama.update(System.nanoTime())
+        val width = canvas.width
+        val height = canvas.height
+        for (face in 0 until 6) {
+            val sprite = ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + face] ?: continue
+            val texture = sprite.texture
+            val start = sprite.uvStart
+            val size = sprite.uvEnd - start
+            for (quad in Panorama.face(face, width.toFloat() / height)) {
+                val positions = FloatArray(8)
+                val uv = PackedUVArray()
+                for (corner in 0 until 4) {
+                    positions[corner * 2] = canvas.offset.x + (quad[corner * 4] + 1.0f) / 2.0f * width
+                    positions[corner * 2 + 1] = canvas.offset.y + (1.0f - quad[corner * 4 + 1]) / 2.0f * height
+                    uv[corner] = PackedUV(texture.transformU(start.x + size.x * quad[corner * 4 + 2]), texture.transformV(start.y + size.y * quad[corner * 4 + 3]))
+                }
+                canvas.consumer.addQuad(positions, uv, texture, ChatColors.WHITE, canvas.options)
+            }
+        }
+        canvas.sprite(ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + "overlay"], 0.0f, 0.0f, width.toFloat(), height.toFloat())
+    }
+
+    fun menu(canvas: HudCanvas, inWorld: Boolean = canvas.gui.context.session != null) {
+        tile(canvas, if (inWorld) ScreenSprites.IN_WORLD_MENU_BACKGROUND else ScreenSprites.MENU_BACKGROUND, 0, 0, canvas.width, canvas.height, ScreenSpec.MENU_TILE)
+    }
+
+    /** Tiles a whole texture at [tile] by [tile] over the rectangle, cutting the last row and column. */
+    fun tile(canvas: HudCanvas, path: String, x: Int, y: Int, width: Int, height: Int, tile: Int, offsetX: Int = 0, offsetY: Int = 0) {
+        val sprite = ScreenSprites[canvas.gui, path] ?: return
+        var top = y + offsetY
+        while (top < y + height) {
+            var left = x + offsetX
+            while (left < x + width) {
+                val x0 = maxOf(left, x)
+                val y0 = maxOf(top, y)
+                val x1 = minOf(left + tile, x + width)
+                val y1 = minOf(top + tile, y + height)
+                if (x1 > x0 && y1 > y0) {
+                    canvas.sprite(sprite, x0.toFloat(), y0.toFloat(), (x1 - x0).toFloat(), (y1 - y0).toFloat(), HudCanvas.WHITE, (x0 - left).toFloat() / tile, (y0 - top).toFloat() / tile, (x1 - left).toFloat() / tile, (y1 - top).toFloat() / tile)
+                }
+                left += tile
+            }
+            top += tile
+        }
+    }
+
+    /** A vertical gradient over the whole screen, one strip per GUI row. */
+    fun gradient(canvas: HudCanvas, top: Int, bottom: Int, x0: Int = 0, y0: Int = 0, x1: Int = canvas.width, y1: Int = canvas.height) {
+        val height = y1 - y0
+        if (height <= 0) return
+        for (row in 0 until height) {
+            canvas.fill(x0, y0 + row, x1, y0 + row + 1, ScreenSpec.mix(top, bottom, (row + 0.5f) / height))
+        }
+    }
+}

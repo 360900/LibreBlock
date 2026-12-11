@@ -20,6 +20,8 @@ import org.libreblock.advancements.Advancement
 import org.libreblock.advancements.AdvancementDisplay
 import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.modding.event.events.AdvancementsUpdateEvent
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readItemStackTemplate
@@ -36,6 +38,10 @@ class AdvancementsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         value = { buffer.readMap(key = { buffer.readString() }, value = { buffer.readOptional { buffer.readLong() } }) },
     )
     val showAdvancements: Boolean = buffer.readBoolean()
+
+    override fun handle(session: PlaySession) {
+        session.events.fire(AdvancementsUpdateEvent(session, reset, advancements.toMap(), remove, progress, showAdvancements))
+    }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
@@ -76,6 +82,8 @@ class AdvancementsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             frame = frame,
             background = background,
             position = Vec2f.EMPTY,
+            toast = flags.isBit(1),
+            hidden = flags.isBit(2),
         )
     }
 }

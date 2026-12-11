@@ -32,13 +32,18 @@ import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
+import org.libreblock.gui.rendering.gui.gui.screen.BookScreen
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.SignEditorScreen
+import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.input.DraggableHandler
 import org.libreblock.gui.rendering.input.InputHandler
@@ -71,6 +76,8 @@ class GUIManager(
         ContainerGUIManager.register(guiRenderer)
         SignEditorScreen.register(guiRenderer)
         RespawnMenu.register(guiRenderer)
+        TerrainScreen.register(guiRenderer)
+        BookScreen.register(guiRenderer)
         CreditsScreen.register(guiRenderer)
     }
 
@@ -90,7 +97,6 @@ class GUIManager(
         guiRenderer.atlas.load(ButtonElement.ATLAS)
         guiRenderer.atlas.load(TitleButtonElement.ATLAS)
         ContainerGUIManager.loadAtlases(guiRenderer)
-        SignEditorScreen.loadAtlas(guiRenderer)
     }
 
     override fun postInit() {
@@ -195,11 +201,14 @@ class GUIManager(
     }
 
     fun pause() {
-        if (context.session == null || elementOrder.isNotEmpty()) {
-            return
+        val session = context.session ?: return
+        if (elementOrder.isNotEmpty()) return
+        session.camera.interactions.use.long.cancelUsing()
+        if (ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))) {
+            open(PauseMenu)
+        } else {
+            push(PauseMenu(guiRenderer, false))
         }
-        context.session?.camera?.interactions?.use?.long?.cancelUsing()
-        open(PauseMenu)
     }
 
     private fun runForEach(run: (element: GUIElement) -> Boolean): Boolean {
@@ -334,12 +343,14 @@ class GUIManager(
         first?.onOpen()
 
         orderLock.acquire()
-        if (elementOrder.isEmpty()) {
+        val empty = elementOrder.isEmpty()
+        if (empty) {
             context.input.handler.handler = null
             guiRenderer.popper.clear()
             guiRenderer.dragged.element = null
         }
         orderLock.release()
+        if (empty) openTitleWithoutWorld()
     }
 
     fun pop() {
@@ -364,11 +375,17 @@ class GUIManager(
             guiRenderer.popper.clear()
             guiRenderer.dragged.element = null
             orderLock.release()
+            openTitleWithoutWorld()
         } else {
             val toOpen = elementOrder.firstOrNull()
             orderLock.release()
             toOpen?.onOpen()
         }
+    }
+
+    /** Opening "no screen" without a world opens the title screen (spec ui/screens statement 7). */
+    private fun openTitleWithoutWorld() {
+        if (context.session == null) push(TitleScreen)
     }
 
     fun clear() {

@@ -14,37 +14,55 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.connect
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Disconnected
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 
+/** The disconnected screen (spec ui/screens statement 29); LibreBlock adds Reconnect above the back button. */
 class DisconnectedScreen(
     guiRenderer: GUIRenderer,
     val titleText: ChatComponent,
     val reasonText: ChatComponent,
     retry: (() -> Unit)?,
+    serverList: Boolean,
     back: () -> Unit,
-) : Menu(guiRenderer) {
+) : SpecScreen(guiRenderer) {
+    private val title = add(TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
+    private val reason = add(TextElement(guiRenderer, reasonText, background = null, properties = ConfirmScreen.WRAPPED))
+    private val buttons: List<Element> = listOfNotNull(
+        retry?.let { button(tr("session.kick.reconnect_button"), Disconnected.BUTTON_WIDTH) { it() } },
+        button(tr(if (serverList) "gui.toMenu" else "gui.toTitle"), Disconnected.BUTTON_WIDTH) { back() },
+    )
+
     init {
-        this += TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += TextElement(guiRenderer, reasonText, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
-        if (retry != null) {
-            this += ButtonElement(guiRenderer, "session.kick.reconnect_button".i18n()) { retry() }
+        canPop = false
+    }
+
+    override fun layout(width: Int, height: Int) {
+        reason.prefMaxSize = Vec2f(width - 50, -1)
+        val heights = listOf(title.size.y.toInt() + 2 * Disconnected.TITLE_PADDING, reason.size.y.toInt() + 2 * Disconnected.TITLE_PADDING) + buttons.map { ScreenSpec.BUTTON_HEIGHT + 2 * Disconnected.BUTTON_PADDING }
+        var y = ScreenSpec.alignY(height, heights.sum())
+        move(title, ScreenSpec.alignX(width, title.size.x.toInt()), y + Disconnected.TITLE_PADDING)
+        y += heights[0]
+        move(reason, ScreenSpec.alignX(width, reason.size.x.toInt()), y + Disconnected.TITLE_PADDING)
+        y += heights[1]
+        for (button in buttons) {
+            move(button, ScreenSpec.alignX(width, Disconnected.BUTTON_WIDTH), y + Disconnected.BUTTON_PADDING)
+            y += ScreenSpec.BUTTON_HEIGHT + 2 * Disconnected.BUTTON_PADDING
         }
-        this += ButtonElement(guiRenderer, "disconnect.back".i18n()) { back() }
     }
 
     companion object {
-        fun open(guiRenderer: GUIRenderer, title: ChatComponent, reason: ChatComponent, retry: (() -> Unit)?, back: () -> Unit) {
+        fun open(guiRenderer: GUIRenderer, title: ChatComponent, reason: ChatComponent, retry: (() -> Unit)?, serverList: Boolean = false, back: () -> Unit) {
             guiRenderer.gui.clear()
-            guiRenderer.gui.push(DisconnectedScreen(guiRenderer, title, reason, retry, back))
+            guiRenderer.gui.push(DisconnectedScreen(guiRenderer, title, reason, retry, serverList, back))
         }
     }
 }

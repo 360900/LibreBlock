@@ -13,52 +13,29 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.buttons.BooleanDelegateButton
 import org.libreblock.gui.rendering.gui.gui.screen.menu.buttons.EnumDelegateButton
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
-class ChatSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val chatProfile = guiRenderer.context.environment.profiles.gui.chat
-
-    private val hiddenButton: ButtonElement
-    private val chatColorsButton: ButtonElement
+/** Chat Settings (spec ui/screens statement 45) with the options LibreBlock has. */
+class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.chat.title")) {
+    private val chat = guiRenderer.context.environment.profiles.gui.chat
 
     init {
-        this += TextElement(guiRenderer, "menu.options.chat.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-
-        hiddenButton = ButtonElement(guiRenderer, formatEnabled("menu.options.chat.hidden", chatProfile.hidden)) {
-            chatProfile.hidden = !chatProfile.hidden
-            hiddenButton.textElement.text = formatEnabled("menu.options.chat.hidden", chatProfile.hidden)
-        }
-        this += hiddenButton
-
-        this += BooleanDelegateButton(guiRenderer, "menu.options.chat.text_filtering".i18n(), delegate = chatProfile::textFiltering)
-
-        chatColorsButton = ButtonElement(guiRenderer, formatEnabled("menu.options.chat.colors", chatProfile.chatColors)) {
-            chatProfile.chatColors = !chatProfile.chatColors
-            chatColorsButton.textElement.text = formatEnabled("menu.options.chat.colors", chatProfile.chatColors)
-        }
-        this += chatColorsButton
-
-        this += EnumDelegateButton(guiRenderer, "menu.options.chat.mode".i18n(), delegate = chatProfile::chatMode)
-
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-        this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
+        small(
+            EnumDelegateButton(guiRenderer, "menu.options.chat.mode".i18n(), delegate = chat::chatMode),
+            toggle(tr("options.chat.color").message, { chat.chatColors }) { chat.chatColors = it },
+            BooleanDelegateButton(guiRenderer, "menu.options.chat.text_filtering".i18n(), delegate = chat::textFiltering),
+            toggle(tr("menu.options.chat.hidden").message, { chat.hidden }) { chat.hidden = it },
+        )
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<ChatSettingsMenu>> {
-        private const val PREFERRED_WIDTH = 200.0f
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<ChatSettingsMenu> {
             return LayoutedGUIElement(ChatSettingsMenu(guiRenderer))

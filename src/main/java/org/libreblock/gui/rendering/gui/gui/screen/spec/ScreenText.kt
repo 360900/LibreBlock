@@ -1,0 +1,38 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.spec
+
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.RenderContext
+
+/** Looks up a game translation key: the session's language when it has the key, else the client's own copy of the English string. */
+object ScreenText {
+
+    fun tr(context: RenderContext?, key: String, vararg data: Any?): ChatComponent {
+        return trOrNull(context, key, *data) ?: IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), null, false, key, *data)
+    }
+
+    fun trOrNull(context: RenderContext?, key: String, vararg data: Any?): ChatComponent? {
+        val language = try {
+            context?.session?.language
+        } catch (_: UninitializedPropertyAccessException) {
+            null
+        }
+        return language?.translate(minecraft(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), null, false, *data)
+    }
+}

@@ -13,6 +13,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.recipes
 
+import org.libreblock.modding.event.events.RecipeNotificationEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -47,7 +48,8 @@ class RecipeBookAddS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             val requirements = recipe.ingredients?.map { set -> resolver.items(set).filterNotNull().toSet() }
             Pair(RecipeBookEntry(recipe.id, recipe.display, recipe.groupId, RecipeBookCategories[recipe.categoryId], requirements), recipe.flags)
         }
-        session.player.recipeBook.add(entries, replace)
+        val notified = session.player.recipeBook.add(entries, replace)
+        if (notified.isNotEmpty()) session.events.fire(RecipeNotificationEvent(session, notified.map { it.display }))
     }
 
     override fun log(reducedLog: Boolean) {

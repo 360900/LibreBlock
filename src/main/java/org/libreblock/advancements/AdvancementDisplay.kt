@@ -26,4 +26,6 @@ data class AdvancementDisplay(
     val frame: AdvancementFrames,
     val background: ResourceLocation?,
     val position: Vec2f,
+    val toast: Boolean = false,
+    val hidden: Boolean = false,
 )

@@ -1,0 +1,145 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.spec
+
+import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Point
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Test vectors of spec ui/screens: options labels, sliders and layouts. */
+class OptionsSpecTest {
+
+    @Test
+    fun `option labels`() {
+        assertEquals("FOV: Normal", OptionsSpec.fov(70))
+        assertEquals("FOV: 90", OptionsSpec.fov(90))
+        assertEquals("FOV: Quake Pro", OptionsSpec.fov(110))
+        assertEquals("Render Distance: 12 Chunks", OptionsSpec.chunks("Render Distance", 12))
+        assertEquals("Max Framerate: Unlimited", OptionsSpec.maxFramerate(260))
+        assertEquals("Max Framerate: 120 FPS", OptionsSpec.maxFramerate(120))
+        assertEquals("Width: 320px", OptionsSpec.pixels("Width", OptionsSpec.chatWidth(1.0)))
+        assertEquals("Width: 40px", OptionsSpec.pixels("Width", OptionsSpec.chatWidth(0.0)))
+        assertEquals("Unfocused Height: 90px", OptionsSpec.pixels("Unfocused Height", OptionsSpec.chatHeight(0.4375)))
+        assertEquals("options.biomeBlendRadius.5", OptionsSpec.biomeBlendKey(2))
+        assertEquals("Biome Blend: 5x5 (Normal)", OptionsSpec.generic("Biome Blend", "5x5 (Normal)"))
+        assertEquals("Brightness: Default", OptionsSpec.brightness(0.5))
+        assertEquals("Brightness: 25", OptionsSpec.brightness(0.257))
+        assertEquals("Brightness: Moody", OptionsSpec.brightness(0.0))
+        assertEquals("Brightness: Bright", OptionsSpec.brightness(1.0))
+        assertEquals("Sensitivity: 100%", OptionsSpec.sensitivity(0.5))
+        assertEquals("Sensitivity: 66%", OptionsSpec.sensitivity(0.333))
+        assertEquals("Sensitivity: *yawn*", OptionsSpec.sensitivity(0.0))
+        assertEquals("Sensitivity: HYPERSPEED!!!", OptionsSpec.sensitivity(1.0))
+        assertEquals("Chat Text Opacity: 100%", OptionsSpec.chatOpacity(1.0))
+        assertEquals("Chat Text Opacity: 10%", OptionsSpec.chatOpacity(0.0))
+        assertEquals("Chat Delay: None", OptionsSpec.chatDelay(0.0))
+        assertEquals("Chat Delay: 1.5 second(s)", OptionsSpec.chatDelay(1.5))
+        assertEquals("Chunk Fade: 0.75 second(s)", OptionsSpec.chunkFade(0.75))
+        assertEquals("Chunk Fade: None", OptionsSpec.chunkFade(0.0))
+        assertEquals("Notification Time: 1.0x", OptionsSpec.notificationTime(1.0))
+        assertEquals("Anisotropic Filtering: 4x", OptionsSpec.anisotropic(2))
+        assertEquals("GUI Scale: Auto", OptionsSpec.guiScale(0))
+        assertEquals("GUI Scale: 3", OptionsSpec.guiScale(3))
+        assertEquals("Scroll Sensitivity: 1.00", OptionsSpec.scrollSensitivity(1.0))
+        assertEquals("Master Volume: OFF", OptionsSpec.percentOrOff("Master Volume", 0.0))
+        assertEquals("Master Volume: 50%", OptionsSpec.percentOrOff("Master Volume", 0.5))
+        assertEquals("Fullscreen: ON", OptionsSpec.onOff("Fullscreen", true))
+    }
+
+    @Test
+    fun `integer slider mapping`() {
+        assertEquals(0.5f, OptionsSpec.toSlider(70, 30, 110), 1.0e-6f)
+        assertEquals(70, OptionsSpec.fromSlider(0.5f, 30, 110))
+        assertEquals(110, OptionsSpec.fromSlider(1.0f, 30, 110))
+        assertEquals(30, OptionsSpec.fromSlider(0.0f, 30, 110))
+        assertEquals(0.0f, OptionsSpec.toSlider(30, 30, 110))
+        assertEquals(1.0f, OptionsSpec.toSlider(110, 30, 110))
+    }
+
+    @Test
+    fun `enum slider mapping`() {
+        assertEquals(0.0f, OptionsSpec.toEnumSlider(0, 4))
+        assertEquals(1.0f / 3.0f, OptionsSpec.toEnumSlider(1, 4), 1.0e-6f)
+        assertEquals(1.0f, OptionsSpec.toEnumSlider(3, 4))
+        assertEquals(0, OptionsSpec.fromEnumSlider(0.0f, 4))
+        assertEquals(1, OptionsSpec.fromEnumSlider(1.0f / 3.0f, 4))
+        assertEquals(3, OptionsSpec.fromEnumSlider(1.0f, 4))
+    }
+
+    @Test
+    fun `options screen corners`() {
+        val small = OptionsSpec.options(427, 240)
+        assertEquals(Point(59, 29), small.fov)
+        assertEquals(Point(217, 29), small.online)
+        assertEquals(Point(55, 87), small.grid)
+        assertEquals(listOf(59, 217), small.buttons.map { it.x }.distinct())
+        assertEquals(listOf(87, 111, 135, 159, 183), small.buttons.map { it.y }.distinct())
+        assertEquals(Point(113, 214), small.done)
+        assertEquals(12, OptionsSpec.optionsTitleY(240))
+
+        val large = OptionsSpec.options(480, 270)
+        assertEquals(Point(86, 29), large.fov)
+        assertEquals(Point(244, 29), large.online)
+        assertEquals(listOf(86, 244), large.buttons.map { it.x }.distinct())
+        assertEquals(listOf(91, 115, 139, 163, 187), large.buttons.map { it.y }.distinct())
+        assertEquals(Point(140, 244), large.done)
+    }
+
+    @Test
+    fun `options list rows`() {
+        assertEquals(174, OptionsSpec.listHeight(240))
+        val first = OptionsSpec.firstRowTop(33)
+        assertEquals(35, first)
+        assertEquals(18, OptionsSpec.headerHeight(true))
+        assertEquals(36, OptionsSpec.headerHeight(false))
+        val fullscreen = first + OptionsSpec.headerHeight(true)
+        assertEquals(Point(58, 55), Point(OptionsSpec.rowLeft(427), fullscreen + 2))
+        assertEquals(Point(58, 80), Point(OptionsSpec.rowLeft(427), fullscreen + OptionsSpec.ROW_HEIGHT + 2))
+        assertEquals(Point(218, 80), Point(OptionsSpec.rightColumn(427), fullscreen + OptionsSpec.ROW_HEIGHT + 2))
+        assertEquals(105, fullscreen + 2 * OptionsSpec.ROW_HEIGHT + 2)
+        assertEquals(Point(58, 37), Point(OptionsSpec.rowLeft(427), first + 2))
+        assertEquals(62, first + OptionsSpec.ROW_HEIGHT + 2)
+    }
+
+    @Test
+    fun `key binds rows`() {
+        assertEquals(251, OptionsSpec.keyButtonX(427))
+        assertEquals(331, OptionsSpec.resetButtonX(427))
+        assertEquals(45, OptionsSpec.keyNameX(427))
+        assertEquals(41, OptionsSpec.keyNameY(35))
+        assertEquals(245, OptionsSpec.keyConflictStripeX(427))
+        assertTrue(OptionsSpec.conflicts("key.w", "key.w", "unbound", false, true))
+        assertFalse(OptionsSpec.conflicts("key.w", "key.w", "unbound", true, true))
+        assertFalse(OptionsSpec.conflicts("unbound", "unbound", "unbound", false, false))
+        assertFalse(OptionsSpec.conflicts("key.w", "key.s", "unbound", false, false))
+    }
+
+    @Test
+    fun `graphics presets`() {
+        val fast = OptionsSpec.preset(OptionsSpec.Preset.FAST)!!
+        assertEquals(8, fast.renderDistance)
+        assertEquals(0.75, fast.entityDistance)
+        assertEquals("None", fast.textureFiltering)
+        val fabulous = OptionsSpec.preset(OptionsSpec.Preset.FABULOUS)!!
+        assertTrue(fabulous.improvedTransparency)
+        assertEquals("Anisotropic", fabulous.textureFiltering)
+        assertEquals("RGSS", OptionsSpec.preset(OptionsSpec.Preset.FABULOUS, badAnisotropic = true)!!.textureFiltering)
+        assertEquals("4x", OptionsSpec.anisotropic(fabulous.anisotropic).substringAfter(": "))
+        assertNull(OptionsSpec.preset(OptionsSpec.Preset.CUSTOM))
+    }
+}

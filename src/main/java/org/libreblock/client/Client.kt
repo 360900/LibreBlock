@@ -41,6 +41,7 @@ import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHan
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.DNSUtil
 
 class Client(
@@ -276,9 +277,10 @@ class Client(
         val title = lastTitle ?: ChatComponent.of("disconnect.title".i18n())
         val reason = lastReason ?: ChatComponent.of("disconnect.generic".i18n())
         val retry = retryAction
+        val serverList = SingleplayerSessions.manager(session) == null
         context.queue += {
             if (state == ClientStates.DISCONNECTED) {
-                gui()?.let { DisconnectedScreen.open(it, title, reason, retry, ::backToTitle) }
+                gui()?.let { DisconnectedScreen.open(it, title, reason, retry, serverList) { if (serverList) backToServerList() else backToTitle() } }
             }
         }
     }
@@ -288,7 +290,7 @@ class Client(
         state = ClientStates.DISCONNECTED
         val message = DisconnectMessages.of(error)
         context.queue += {
-            gui()?.let { DisconnectedScreen.open(it, message.title, message.reason, retry, ::backToTitle) }
+            gui()?.let { DisconnectedScreen.open(it, message.title, message.reason, retry, true, ::backToServerList) }
         }
     }
 
@@ -315,6 +317,13 @@ class Client(
     fun retry() {
         if (session != null) return
         retryAction?.invoke()
+    }
+
+    fun backToServerList() {
+        release(session)
+        state = ClientStates.TITLE
+        retryAction = null
+        rendering.runOnRenderThread { gui()?.gui?.open(MultiplayerScreen) }
     }
 
     fun backToTitle() {

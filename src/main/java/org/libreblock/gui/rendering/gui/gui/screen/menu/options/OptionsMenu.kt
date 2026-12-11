@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,62 +14,58 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
-import org.libreblock.gui.rendering.gui.gui.screen.title.mods.RestartRequiredScreen
-import org.libreblock.gui.rendering.gui.gui.screen.title.profile.ProfilesScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import kotlin.math.roundToInt
 
-class OptionsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val renderingProfile = guiRenderer.context.profile
-    private val resourcesProfile = guiRenderer.context.environment.profiles.resources
-    private val vanillaSoundsButton: ButtonElement
+/** The options screen (spec ui/screens statement 37). */
+class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+    private val camera = guiRenderer.context.profile.camera
+    private val fov = add(SliderElement(guiRenderer, "FOV", 30.0f, 110.0f, camera.fov.coerceIn(30.0f, 110.0f), { OptionsSpec.fov(it.roundToInt()) }) { camera.fov = it.roundToInt().toFloat() })
+    private val online = button(tr("options.online")) { PlaceholderScreen.open(guiRenderer, tr("options.online")) }
+    private val grid: List<Element> = listOf(
+        button(tr("options.skinCustomisation")) { PlaceholderScreen.open(guiRenderer, tr("options.skinCustomisation")) },
+        button(tr("options.sounds")) { guiRenderer.gui.push(MusicSettingsMenu) },
+        button(tr("options.video")) { guiRenderer.gui.push(VideoSettingsMenu) },
+        button(tr("options.controls")) { guiRenderer.gui.push(ControlsSettingsMenu) },
+        button(tr("options.language")) { guiRenderer.gui.push(LanguageSettingsMenu) },
+        button(tr("options.chat")) { guiRenderer.gui.push(ChatSettingsMenu) },
+        button(tr("options.resourcepack")) { ModsPacksScreen.open(guiRenderer, ModsPacksScreen.Section.PACKS) },
+        button(tr("options.accessibility")) { PlaceholderScreen.open(guiRenderer, tr("options.accessibility.title")) },
+        button(tr("options.telemetry")) {}.apply { disabled = true },
+        button(tr("options.credits_and_attribution")) { PlaceholderScreen.open(guiRenderer, tr("title.credits")) },
+    )
+    private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }
 
     init {
-        this += TextElement(guiRenderer, "menu.options.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
+        fov.size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT)
+    }
 
-        add(
-            SliderElement(guiRenderer, translate("menu.options.fov"), 30.0f, 110.0f, renderingProfile.camera.fov) { renderingProfile.camera.fov = Math.round(it).toFloat() },
-            ButtonElement(guiRenderer, "menu.options.music".i18n()) { guiRenderer.gui.push(MusicSettingsMenu) },
-        )
-        vanillaSoundsButton = ButtonElement(guiRenderer, formatEnabled("menu.options.vanilla_sounds", resourcesProfile.assets.vanillaSounds)) {
-            resourcesProfile.assets.vanillaSounds = !resourcesProfile.assets.vanillaSounds
-            vanillaSoundsButton.textElement.text = formatEnabled("menu.options.vanilla_sounds", resourcesProfile.assets.vanillaSounds)
-            RestartRequiredScreen.open(guiRenderer)
-        }
-        this += vanillaSoundsButton
-        this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
-        add(
-            ButtonElement(guiRenderer, "menu.options.video".i18n()) { guiRenderer.gui.push(VideoSettingsMenu) },
-            ButtonElement(guiRenderer, "menu.options.controls".i18n()) { guiRenderer.gui.push(ControlsSettingsMenu) },
-        )
-        add(
-            ButtonElement(guiRenderer, "menu.options.language".i18n()) { guiRenderer.gui.push(LanguageSettingsMenu) },
-            ButtonElement(guiRenderer, "menu.options.chat".i18n()) { guiRenderer.gui.push(ChatSettingsMenu) },
-        )
-        add(
-            ButtonElement(guiRenderer, "menu.options.resource_packs".i18n()) { ModsPacksScreen.open(guiRenderer, ModsPacksScreen.Section.PACKS) },
-            ButtonElement(guiRenderer, "menu.pause.options.debug".i18n()) { guiRenderer.gui.push(DebugMenu) },
-        )
+    val buttons get() = grid
 
-        this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
-        this += ButtonElement(guiRenderer, "profiles.title".i18n()) { ProfilesScreen.open(guiRenderer) }
-        this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
+    override fun layout(width: Int, height: Int) {
+        val layout = OptionsSpec.options(width, height)
+        move(fov, layout.fov.x, layout.fov.y)
+        move(online, layout.online.x, layout.online.y)
+        for ((index, button) in grid.withIndex()) move(button, layout.buttons[index].x, layout.buttons[index].y)
+        move(done, layout.done.x, layout.done.y)
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val title = tr("options.title")
+        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), OptionsSpec.optionsTitleY(height))
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<OptionsMenu>> {
-        private const val PREFERRED_WIDTH = 310.0f
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<OptionsMenu> {
             return LayoutedGUIElement(OptionsMenu(guiRenderer))

@@ -150,10 +150,13 @@ class ClientLifecycleTest {
             assertNotNull(menu)
 
             context.rendering.runOnRenderThread { menu!!.respawn() }
-            assertTrue(gui.elementOrder.isEmpty())
+            assertTrue(menu!!.respawnButton.disabled)
             val network = session.connection as TestNetwork
             val sent = generateSequence { network.take() }.filterIsInstance<ClientActionC2SP>().map { it.action }.toList()
             assertEquals(sent, listOf(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
+
+            context.rendering.runOnRenderThread { session.state = PlaySessionStates.SPAWNING }
+            assertTrue(gui.elementOrder.none { (it as? LayoutedGUIElement<*>)?.layout is RespawnMenu })
         } finally {
             client.stop()
         }

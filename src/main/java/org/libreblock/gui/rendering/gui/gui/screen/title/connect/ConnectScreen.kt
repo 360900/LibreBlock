@@ -13,42 +13,55 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.connect
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Connect
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 
+/** The connecting screen (spec ui/screens statement 28); LibreBlock's own loading states show their own text. */
 class ConnectScreen(
     guiRenderer: GUIRenderer,
     val session: PlaySession,
     private val onCancel: () -> Unit = { session.terminate() },
-) : Menu(guiRenderer) {
-    val status = TextElement(guiRenderer, session.state, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+) : SpecScreen(guiRenderer) {
+    val status = add(TextElement(guiRenderer, status(session.state), background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
+    private val cancel = button(tr("gui.cancel"), 200) { onCancel() }
 
     init {
-        this += TextElement(guiRenderer, "session.dialog.connecting.header".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
-        this += status
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
-        this += ButtonElement(guiRenderer, "general.cancel".i18n()) { onCancel() }
-
+        canPop = false
         session::state.observe(this) { state ->
             if (state == PlaySessionStates.PLAYING) return@observe
-            context.queue += { status.text = state }
+            context.queue += {
+                status.text = status(state)
+                forceSilentApply()
+            }
         }
+    }
+
+    private fun status(state: PlaySessionStates): Any = KEYS[state]?.let { ScreenText.trOrNull(context, it) } ?: state
+
+    override fun layout(width: Int, height: Int) {
+        move(status, ScreenSpec.centeredLeft(width / 2, status.size.x.toInt()), Connect.status(height))
+        Connect.cancel(width, height).let { move(cancel, it.x, it.y) }
     }
 
     fun cancel() = onCancel()
 
     companion object {
+        private val KEYS = mapOf(
+            PlaySessionStates.ESTABLISHING to "connect.connecting",
+            PlaySessionStates.HANDSHAKING to "connect.connecting",
+            PlaySessionStates.LOGGING_IN to "connect.authorizing",
+            PlaySessionStates.JOINING to "connect.joining",
+        )
+
         fun open(guiRenderer: GUIRenderer, session: PlaySession, onCancel: (() -> Unit)? = null) {
             guiRenderer.gui.clear()
             guiRenderer.gui.push(ConnectScreen(guiRenderer, session, onCancel ?: { session.terminate() }))

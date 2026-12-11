@@ -19,12 +19,15 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 
 abstract class Screen(
     guiRenderer: GUIRenderer,
-) : Element(guiRenderer), LayoutedElement {
+) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
     protected val background = AtlasImageElement(guiRenderer, context.textures.whiteTexture, size = guiRenderer.scaledSize, tint = RGBAColor(0.0f, 0.0f, 0.0f, 0.8f))
     override val layoutOffset: Vec2f = Vec2f(0, 0)
 
@@ -38,6 +41,11 @@ abstract class Screen(
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        if (context.session == null) ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, consumer, options))
         background.render(Vec2f.EMPTY, consumer, options)
+    }
+
+    override fun drawAsync() {
+        if (context.session == null) cacheUpToDate = false
     }
 }

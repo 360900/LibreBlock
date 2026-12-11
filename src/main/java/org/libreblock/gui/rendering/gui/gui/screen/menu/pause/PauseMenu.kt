@@ -13,38 +13,80 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.input.button.NeutralizedButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Pause
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.singleplayer.SingleplayerSessions
 
-class PauseMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
+/** The pause screen (spec ui/screens statements 21 to 23); without the menu it only shows "Game Paused". */
+class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecScreen(guiRenderer, if (showMenu) Backgrounds.MENU else Backgrounds.NONE) {
+    private val local = context.session?.let { SingleplayerSessions.manager(it) } != null
+    private val rows: MutableMap<Pause.Row, List<Element>> = LinkedHashMap()
 
     init {
-        this += TextElement(guiRenderer, "menu.game".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += SpacerElement(guiRenderer, Vec2f(0, 20))
+        if (showMenu) {
+            rows[Pause.Row.BACK] = listOf(button(tr("menu.returnToGame"), 204) { guiRenderer.gui.pop() })
+            rows[Pause.Row.ADVANCEMENTS] = listOf(
+                button(tr("gui.advancements"), 98) { PlaceholderScreen.open(guiRenderer, tr("gui.advancements")) },
+                button(tr("gui.stats"), 98) { PlaceholderScreen.open(guiRenderer, tr("gui.stats")) },
+            )
+            rows[Pause.Row.ICONS] = listOf(
+                add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true) {}),
+                add(IconButtonElement(guiRenderer, "pause_menu/other_players", 16, 16, disabled = !multiplayer) { PlaceholderScreen.open(guiRenderer, tr("gui.socialInteractions.title")) }),
+                add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13, disabled = true) {}),
+                add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20, disabled = true) {}),
+            )
+            rows[Pause.Row.OPTIONS] = listOf(
+                button(tr("menu.options"), 98) { guiRenderer.gui.push(OptionsMenu) },
+                button(tr("options.worldOptions.button"), 98) { PlaceholderScreen.open(guiRenderer, tr("options.worldOptions.button")) },
+            )
+            lateinit var disconnect: ButtonElement
+            disconnect = button(tr(if (local) "menu.returnToMenu" else "menu.disconnect"), 204) {
+                disconnect.disabled = true
+                leaveWorld(guiRenderer)
+            }
+            rows[Pause.Row.DISCONNECT] = listOf(disconnect)
+        }
+    }
 
-        this += ButtonElement(guiRenderer, "menu.pause.back_to_game".i18n()) { guiRenderer.gui.popOrPause() }
-        this += ButtonElement(guiRenderer, "menu.pause.advancements".i18n()) { PlaceholderScreen.open(guiRenderer, "menu.pause.advancements".i18n()) }
-        this += ButtonElement(guiRenderer, "menu.pause.statistics".i18n()) { PlaceholderScreen.open(guiRenderer, "menu.pause.statistics".i18n()) }
-        this += ButtonElement(guiRenderer, "menu.pause.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }
-        val session = guiRenderer.context.requireSession()
-        val manager = SingleplayerSessions.manager(session)
-        if (manager != null) {
-            this += ButtonElement(guiRenderer, "menu.pause.open_lan".i18n()) { PlaceholderScreen.open(guiRenderer, "menu.pause.open_lan".i18n()) }
-            this += NeutralizedButtonElement(guiRenderer, "menu.pause.save_quit".i18n(), "menu.pause.save_quit.confirm".i18n()) {
-                val client = guiRenderer.context.rendering.client
+    private val multiplayer get() = !local && context.session != null
+
+    val buttons get() = rows.values.flatten()
+
+    override fun layout(width: Int, height: Int) {
+        if (!showMenu) return
+        val layout = Pause.layout(width, height, false, true)
+        for ((row, elements) in rows) {
+            val positions = if (row == Pause.Row.ICONS) layout.icons else layout.widgets[row] ?: continue
+            for ((index, element) in elements.withIndex()) move(element, positions[index].x, positions[index].y)
+        }
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val title = tr(if (showMenu) "menu.game" else "menu.paused")
+        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), if (showMenu) Pause.TITLE_MENU_Y else Pause.TITLE_PLAIN_Y)
+    }
+
+    companion object : GUIBuilder<LayoutedGUIElement<PauseMenu>> {
+        override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<PauseMenu> {
+            return LayoutedGUIElement(PauseMenu(guiRenderer))
+        }
+
+        /** Leaves the world: saves and quits a local world, disconnects from a server otherwise. */
+        fun leaveWorld(guiRenderer: GUIRenderer) {
+            val session = guiRenderer.context.session ?: return
+            val client = guiRenderer.context.rendering.client
+            val manager = SingleplayerSessions.manager(session)
+            if (manager != null) {
                 guiRenderer.context.queue += {
                     client?.leavePlay()
                     Thread({ manager.stop() }, "singleplayer-save-quit").apply {
@@ -52,18 +94,9 @@ class PauseMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
                         start()
                     }
                 }
+                return
             }
-        } else {
-            this += ButtonElement(guiRenderer, "menu.pause.disconnect".i18n()) {
-                val client = guiRenderer.context.rendering.client
-                if (client != null) client.disconnectToMultiplayer() else session.terminate()
-            }
-        }
-    }
-
-    companion object : GUIBuilder<LayoutedGUIElement<PauseMenu>> {
-        override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<PauseMenu> {
-            return LayoutedGUIElement(PauseMenu(guiRenderer))
+            if (client != null) client.disconnectToMultiplayer() else session.terminate()
         }
     }
 }

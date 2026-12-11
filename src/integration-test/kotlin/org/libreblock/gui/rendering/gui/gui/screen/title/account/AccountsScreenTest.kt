@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.account
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.LibreBlockSIT
 import org.libreblock.client.Client
@@ -50,7 +49,7 @@ class AccountsScreenTest {
             runOnRenderThread(client.context) {
                 val title = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as TitleScreen
                 title.forceSilentApply()
-                val position = Vec2f(2.0f, title.size.y - title.accountLabel.size.y - 2.0f) + title.accountLabel.size / 2.0f
+                val position = title.accountOffset + title.accountLabel.size / 2.0f
                 gui.onMouseMove(position)
                 gui.onKey(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
                 gui.onKey(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)

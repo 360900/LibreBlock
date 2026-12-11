@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,92 +13,54 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.profile.ProfilesScreen
+import kotlin.math.roundToInt
 
-class VideoSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val renderingProfile = guiRenderer.context.profile
-    private val blockProfile = guiRenderer.environment.profiles.block
-    private val lightProfile = renderingProfile.light
-    private val cameraProfile = renderingProfile.camera
-    private val skyProfile = renderingProfile.sky
-    private val fogProfile = renderingProfile.fog
-
-    private val fullbrightButton: ButtonElement
-    private val viewBobbingButton: ButtonElement
-    private val fogButton: ButtonElement
-    private val dynamicFovButton: ButtonElement
-    private val fullscreenButton: ButtonElement
+/** Video Settings (spec ui/screens statement 40) with the options LibreBlock has; its debug and profile screens sit at the end. */
+class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.videoTitle")) {
+    private val rendering = guiRenderer.context.profile
+    private val block = guiRenderer.environment.profiles.block
+    private val window = guiRenderer.context.window
 
     init {
-        this += TextElement(guiRenderer, "menu.options.video.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
+        header(tr("options.video.display"))
+        small(
+            toggle(tr("options.fullscreen").message, { window.fullscreen }) { window.fullscreen = it },
+            ButtonElement(guiRenderer, tr("menu.options.video.gui")) { guiRenderer.gui.push(GUISettingsMenu) },
+            slider(tr("options.gamma").message, 0.0f, 1.0f, rendering.light.gamma, { OptionsSpec.brightness(it.toDouble()) }) { rendering.light.gamma = it },
+        )
+        header(tr("options.video.quality"))
+        small(
+            slider(tr("options.biomeBlendRadius").message, 0.0f, 5.0f, rendering.sky.biomeRadius.toFloat(), { biomeBlend(it.roundToInt()) }) { rendering.sky.biomeRadius = it.roundToInt() },
+            slider(tr("options.renderDistance").message, 2.0f, 32.0f, block.viewDistance.toFloat(), { OptionsSpec.chunks(tr("options.renderDistance").message, it.roundToInt()) }) { block.viewDistance = it.roundToInt() },
+            ButtonElement(guiRenderer, tr("menu.options.video.clouds")) { guiRenderer.gui.push(CloudSettingsMenu) },
+            toggle(tr("menu.options.video.fog").message, { rendering.fog.enabled }) { rendering.fog.enabled = it },
+            toggle(tr("menu.options.video.fullbright").message, { rendering.light.fullbright }) { rendering.light.fullbright = it },
+        )
+        header(tr("options.video.preferences"))
+        small(
+            toggle(tr("options.viewBobbing").message, { rendering.camera.shaking.walking }) { rendering.camera.shaking.walking = it },
+            toggle(tr("menu.options.video.dynamic_fov").message, { rendering.camera.fovEffects > 0.0f }) { rendering.camera.fovEffects = if (it) 1.0f else 0.0f },
+            ButtonElement(guiRenderer, tr("menu.pause.options.debug")) { guiRenderer.gui.push(DebugMenu) },
+            ButtonElement(guiRenderer, tr("profiles.title")) { ProfilesScreen.open(guiRenderer) },
+        )
+    }
 
-        this += ButtonElement(guiRenderer, "menu.options.video.gui".i18n()) {
-            guiRenderer.gui.push(GUISettingsMenu)
-        }
-        this += ButtonElement(guiRenderer, "menu.options.video.clouds".i18n()) {
-            guiRenderer.gui.push(CloudSettingsMenu)
-        }
-
-        fullscreenButton = ButtonElement(guiRenderer, formatEnabled("menu.options.video.fullscreen", guiRenderer.context.window.fullscreen)) {
-            guiRenderer.context.window.fullscreen = !guiRenderer.context.window.fullscreen
-            fullscreenButton.textElement.text = formatEnabled("menu.options.video.fullscreen", guiRenderer.context.window.fullscreen)
-        }
-        this += fullscreenButton
-
-        this += SliderElement(guiRenderer, translate("menu.options.video.render_distance"), 2.0f, 32.0f, blockProfile.viewDistance.toFloat()) {
-            blockProfile.viewDistance = it.toInt()
-        }
-
-        this += SliderElement(guiRenderer, translate("menu.options.video.biome_radius"), 0.0f, 5.0f, skyProfile.biomeRadius.toFloat()) {
-            skyProfile.biomeRadius = it.toInt()
-        }
-
-        this += SliderElement(guiRenderer, translate("menu.options.video.brightness"), 0.0f, 100.0f, lightProfile.gamma * 100.0f) {
-            lightProfile.gamma = it / 100.0f
-        }
-
-        viewBobbingButton = ButtonElement(guiRenderer, formatEnabled("menu.options.video.view_bobbing", cameraProfile.shaking.walking)) {
-            cameraProfile.shaking.walking = !cameraProfile.shaking.walking
-            viewBobbingButton.textElement.text = formatEnabled("menu.options.video.view_bobbing", cameraProfile.shaking.walking)
-        }
-        this += viewBobbingButton
-
-        fullbrightButton = ButtonElement(guiRenderer, formatEnabled("menu.options.video.fullbright", lightProfile.fullbright)) {
-            lightProfile.fullbright = !lightProfile.fullbright
-            fullbrightButton.textElement.text = formatEnabled("menu.options.video.fullbright", lightProfile.fullbright)
-        }
-        this += fullbrightButton
-
-        fogButton = ButtonElement(guiRenderer, formatEnabled("menu.options.video.fog", fogProfile.enabled)) {
-            fogProfile.enabled = !fogProfile.enabled
-            fogButton.textElement.text = formatEnabled("menu.options.video.fog", fogProfile.enabled)
-        }
-        this += fogButton
-
-        dynamicFovButton = ButtonElement(guiRenderer, formatEnabled("menu.options.video.dynamic_fov", cameraProfile.fovEffects > 0.0f)) {
-            cameraProfile.fovEffects = if (cameraProfile.fovEffects > 0.0f) 0.0f else 1.0f
-            dynamicFovButton.textElement.text = formatEnabled("menu.options.video.dynamic_fov", cameraProfile.fovEffects > 0.0f)
-        }
-        this += dynamicFovButton
-
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-        this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
+    private fun biomeBlend(value: Int): String {
+        val key = OptionsSpec.biomeBlendKey(value)
+        val label = ScreenText.trOrNull(context, key)?.message ?: "${2 * value + 1}x${2 * value + 1}"
+        return OptionsSpec.generic(tr("options.biomeBlendRadius").message, label)
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<VideoSettingsMenu>> {
-        private const val PREFERRED_WIDTH = 200.0f
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<VideoSettingsMenu> {
             return LayoutedGUIElement(VideoSettingsMenu(guiRenderer))
