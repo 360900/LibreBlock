@@ -48,7 +48,7 @@ class EntityTicker(val entities: WorldEntities) {
 
 
     fun tick() {
-        entities.entities.async(priority = ThreadPool.Priorities.HIGH) {
+        entities.snapshot().async(priority = ThreadPool.Priorities.HIGH) {
             if (it.attachment.vehicle != null) {
                 return@async
             }

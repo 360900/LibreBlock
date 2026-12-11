@@ -55,6 +55,8 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.connection.send(ConfirmTeleportC2SP(teleportId, physics.position, physics.rotation))
 
         if (session.state == PlaySessionStates.SPAWNING) {
+            @Suppress("SENSELESS_COMPARISON")
+            if (entity.renderInfo != null) entity.renderInfo.reset()
             session.state = PlaySessionStates.PLAYING
             session.connection.send(PlayerLoadedC2SP())
         }

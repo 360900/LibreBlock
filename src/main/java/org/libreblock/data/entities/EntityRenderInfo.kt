@@ -122,4 +122,20 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
         tickEyeHeight()
         tickRotation()
     }
+
+    fun reset() {
+        val position = entity.physics.position
+        val eyeHeight = entity.eyeHeight
+        val rotation = entity.physics.rotation
+        position0 = position
+        position1 = position
+        this.position = position
+        eyeHeight0 = eyeHeight
+        eyeHeight1 = eyeHeight
+        eyePosition = position.plus(y = eyeHeight.toDouble())
+        rotation0 = rotation
+        rotation1 = rotation
+        this.rotation = rotation
+        interpolateAABB(true)
+    }
 }

@@ -35,6 +35,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
 import org.libreblock.modding.event.events.chat.ChatDeleteEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -61,8 +62,74 @@ class SessionChat(private val session: PlaySession) {
     val receivesPlayer get() = profile.chatMode == ChatModes.EVERYTHING
     val receivesSystem get() = profile.chatMode != ChatModes.NOTHING
 
+    private class Listener(val onMessage: (ChatMessage) -> Unit, val onDelete: (ByteArray) -> Unit)
+
+    private val inboxLock = Any()
+    private val inbox = ArrayDeque<Any>()
+    private var listener: Listener? = null
+
     init {
-        session::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED || it == PlaySessionStates.ERROR) queue.flush() }
+        session::state.observe(this) {
+            if (it == PlaySessionStates.DISCONNECTED || it == PlaySessionStates.ERROR) {
+                queue.flush()
+                synchronized(inboxLock) {
+                    listener = null
+                    inbox.clear()
+                }
+            }
+        }
+        session.events.listen<ChatMessageEvent> { onMessage(it.message) }
+        session.events.listen<ChatDeleteEvent> { onDelete(it.signature) }
+        session.events.listen<ChatConfigurationEvent> {
+            if (it.phase == ChatConfigurationEvent.Phases.RESET) {
+                synchronized(inboxLock) {
+                    if (listener == null) inbox.clear()
+                }
+            }
+        }
+    }
+
+    private fun onMessage(message: ChatMessage) {
+        if (message.type.position == ChatTextPositions.HOTBAR) return
+        synchronized(inboxLock) {
+            val listener = this.listener
+            if (listener != null) {
+                listener.onMessage(message)
+            } else {
+                inbox.addLast(message)
+                while (inbox.size > MAX_INBOX) inbox.removeFirst()
+            }
+        }
+    }
+
+    private fun onDelete(signature: ByteArray) {
+        synchronized(inboxLock) {
+            val listener = this.listener
+            if (listener != null) {
+                listener.onDelete(signature)
+            } else {
+                inbox.addLast(signature)
+                while (inbox.size > MAX_INBOX) inbox.removeFirst()
+            }
+        }
+    }
+
+    fun attach(onMessage: (ChatMessage) -> Unit, onDelete: (ByteArray) -> Unit = {}) {
+        synchronized(inboxLock) {
+            this.listener = Listener(onMessage, onDelete)
+            while (inbox.isNotEmpty()) {
+                when (val entry = inbox.removeFirst()) {
+                    is ChatMessage -> onMessage(entry)
+                    is ByteArray -> onDelete(entry)
+                }
+            }
+        }
+    }
+
+    fun detach() {
+        synchronized(inboxLock) {
+            listener = null
+        }
     }
 
     fun blocked(uuid: UUID) = blocked(uuid, session.player.uuid, hidden)
@@ -173,6 +240,7 @@ class SessionChat(private val session: PlaySession) {
 
     companion object {
         val NIL = UUID(0L, 0L)
+        const val MAX_INBOX = 200
 
         /** Statement 7; there is no account block list. */
         fun blocked(uuid: UUID, local: UUID, hidden: Set<UUID>): Boolean {

@@ -15,6 +15,7 @@ package org.libreblock.data.world.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observedSet
 import org.libreblock.data.abilities.Gamemodes
@@ -39,90 +40,51 @@ class WorldEntities : Iterable<Entity> {
     val lock = RWLock.rwlock()
 
     val size: Int
-        get() = entities.size
+        get() = lock.acquired { entities.size }
 
+    fun snapshot(): List<Entity> = lock.acquired { entities.toList() }
 
-    fun add(entityId: Int?, entityUUID: UUID?, entity: Entity) {
-        try {
-            lock.lock()
-            if (entityId != null) {
-                idEntityMap[entityId] = entity
-                entityIdMap[entity] = entityId
-            }
-            if (entityUUID != null) {
-                uuidEntityMap[entityUUID] = entity
-                entityUUIDMap[entity] = entityUUID
-                entity._uuid = entityUUID
-            }
-            entities += entity
-        } finally {
-            lock.unlock()
+    fun add(entityId: Int?, entityUUID: UUID?, entity: Entity) = lock.locked {
+        if (entityId != null) {
+            idEntityMap[entityId] = entity
+            entityIdMap[entity] = entityId
         }
+        if (entityUUID != null) {
+            uuidEntityMap[entityUUID] = entity
+            entityUUIDMap[entity] = entityUUID
+            entity._uuid = entityUUID
+        }
+        entities += entity
     }
 
     operator fun get(id: Int?): Entity? {
         if (id == null) return null
-        try {
-            lock.acquire()
-            return idEntityMap[id]
-        } finally {
-            lock.release()
-        }
+        return lock.acquired { idEntityMap[id] }
     }
 
-    fun getId(entity: Entity): Int? {
-        try {
-            lock.acquire()
-            return entityIdMap[entity]
-        } finally {
-            lock.release()
-        }
-    }
+    fun getId(entity: Entity): Int? = lock.acquired { entityIdMap[entity] }
 
-    operator fun get(uuid: UUID): Entity? {
-        try {
-            lock.acquire()
-            return uuidEntityMap[uuid]
-        } finally {
-            lock.release()
-        }
-    }
+    operator fun get(uuid: UUID): Entity? = lock.acquired { uuidEntityMap[uuid] }
 
-    fun getUUID(entity: Entity): UUID? {
-        try {
-            lock.acquire()
-            return entityUUIDMap[entity]
-        } finally {
-            lock.release()
-        }
-    }
+    fun getUUID(entity: Entity): UUID? = lock.acquired { entityUUIDMap[entity] }
 
-    fun remove(entity: Entity) {
-        lock.lock()
+    fun remove(entity: Entity) = lock.locked {
         entity._id = null
         entity._uuid = null
         if (entity !is LocalPlayerEntity && !entities.remove(entity)) {
-            lock.unlock()
-            return
+            return@locked
         }
         entityIdMap.remove(entity)?.let { idEntityMap -= it }
         entityUUIDMap.remove(entity)?.let { uuidEntityMap -= it }
-        lock.unlock()
     }
 
-    fun remove(entityId: Int) {
-        lock.lock()
-        val entity = idEntityMap.remove(entityId)
-        if (entity == null) {
-            lock.unlock()
-            return
-        }
+    fun remove(entityId: Int) = lock.locked {
+        val entity = idEntityMap.remove(entityId) ?: return@locked
         entity._id = null
         entity._uuid = null
         if (entity is LocalPlayerEntity) {
             idEntityMap.put(entityId, entity)
-            lock.unlock()
-            return
+            return@locked
         }
         entities -= entity
         entityIdMap.removeInt(entity)
@@ -130,29 +92,24 @@ class WorldEntities : Iterable<Entity> {
         if (uuid != null) {
             uuidEntityMap.remove(uuid)
         }
-        lock.unlock()
     }
 
-    override fun iterator(): Iterator<Entity> {
-        return entities.iterator()
-    }
+    override fun iterator(): Iterator<Entity> = snapshot().iterator()
 
     fun getInRadius(position: Vec3d, distance: Double, check: (Entity) -> Boolean): List<Entity> {
-        // ToDo: Improve performance
-        val entities: MutableList<Entity> = mutableListOf()
-        lock.acquire()
-
+        val result: MutableList<Entity> = mutableListOf()
         val distance2 = distance * distance
-        for (entity in this) {
-            if (Vec3dUtil.distance2(entity.physics.position, position) > distance2) {
-                continue
-            }
-            if (check(entity)) {
-                entities += entity
+        lock.acquired {
+            for (entity in this.entities) {
+                if (Vec3dUtil.distance2(entity.physics.position, position) > distance2) {
+                    continue
+                }
+                if (check(entity)) {
+                    result += entity
+                }
             }
         }
-        lock.release()
-        return entities
+        return result
     }
 
     fun getClosestInRadius(position: Vec3d, distance: Double, check: (Entity) -> Boolean): Entity? {
@@ -172,7 +129,7 @@ class WorldEntities : Iterable<Entity> {
     }
 
     fun isEntityIn(shape: Shape, local: Boolean) = lock.acquired {
-        for (entity in this) {
+        for (entity in this.entities) {
             if (!entity.canRaycast && (entity !is LocalPlayerEntity || !local)) {
                 continue
             }
@@ -186,13 +143,10 @@ class WorldEntities : Iterable<Entity> {
     }
 
     fun tick() {
-        lock.acquire()
         ticker.tick()
-        lock.release()
     }
 
-    fun clear(session: PlaySession, local: Boolean = false) {
-        this.lock.lock()
+    fun clear(session: PlaySession, local: Boolean = false) = lock.locked {
         for (entity in this.entities) {
             entity._id = null
             entity._uuid = null
@@ -203,7 +157,6 @@ class WorldEntities : Iterable<Entity> {
         val remove = this.entities.toMutableSet()
         remove -= session.player
         this.entities.removeAll(remove)
-        this.lock.unlock()
     }
 
     companion object {

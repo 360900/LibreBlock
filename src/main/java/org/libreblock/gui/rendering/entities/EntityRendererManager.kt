@@ -49,7 +49,7 @@ class EntityRendererManager(val renderer: EntitiesRenderer) : Iterable<EntityRen
                 }
             }
         }
-        val entities = renderer.session.world.entities.lock.acquired { renderer.session.world.entities.entities.toList() }
+        val entities = renderer.session.world.entities.snapshot()
         for (entity in entities) {
             this += entity
         }

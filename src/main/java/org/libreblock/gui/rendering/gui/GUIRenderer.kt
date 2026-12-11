@@ -109,6 +109,7 @@ class GUIRenderer(
     }
 
     fun unloadPlay() {
+        context.session?.chat?.detach()
         gui.unloadPlay()
         hud?.unload()
         hud = null

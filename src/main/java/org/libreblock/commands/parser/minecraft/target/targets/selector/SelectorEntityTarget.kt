@@ -31,12 +31,7 @@ class SelectorEntityTarget(
 ) : CommandEntityTarget {
 
     override fun getEntities(executor: Entity?, entities: WorldEntities): List<Entity> {
-        val selected: MutableList<Entity> = mutableListOf()
-        entities.lock.acquire()
-        for (entity in entities) {
-            selected += entity
-        }
-        entities.lock.release()
+        val selected = entities.snapshot().toMutableList()
 
         val selectorProperties = EntitySelectorProperties(
             entities = selected,

@@ -51,7 +51,6 @@ class Camera(
 
     fun draw() {
         val entity = context.requireSession().camera.entity
-        context.profiler("tick") { (entity.attachment.getRootVehicle() ?: entity).tryTick() } // TODO
         val time = now()
         if (entity is LocalPlayerEntity) {
             context.profiler("draw") { entity._draw(time) }

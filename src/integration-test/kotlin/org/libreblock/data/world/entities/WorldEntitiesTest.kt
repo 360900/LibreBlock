@@ -13,17 +13,28 @@
 
 package org.libreblock.data.world.entities
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observeSet
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.time.TimeUtil
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.physics.parts.EntityPushPhysics.pushByEntities
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 
 @Test(groups = ["world"])
@@ -113,5 +124,84 @@ class WorldEntitiesTest {
         assertNull(entities.getUUID(entity))
         assertTrue(player in entities.entities)
         assertFalse(entity in entities.entities)
+    }
+
+    fun `concurrent iteration and mutation does not throw`() {
+        val entities = create()
+        val running = AtomicBoolean(true)
+        val failure = AtomicReference<Throwable?>()
+        val started = CountDownLatch(1)
+
+        val writer = thread {
+            started.countDown()
+            var id = 1
+            try {
+                while (running.get()) {
+                    val spawned = List(16) { entity() }
+                    for (entry in spawned) entities.add(id++, null, entry)
+                    for (entry in spawned) entities.remove(entry)
+                }
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            }
+        }
+
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        try {
+            repeat(500) {
+                var count = 0
+                for (entry in entities) count++
+                assertTrue(count >= 0)
+                assertTrue(entities.size >= 0)
+            }
+        } finally {
+            running.set(false)
+            writer.join(5000)
+        }
+        assertFalse(writer.isAlive)
+        assertNull(failure.get())
+    }
+
+    fun `entity tick and pushByEntities with concurrent spawns does not throw or deadlock`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        val entities = session.world.entities
+        val player = session.player
+        player.forceTeleport(Vec3d(0.5, 1.0, 0.5))
+        entities.add(1, player.uuid, player)
+        val pigType = session.registries.entityType[Pig]!!
+
+        val running = AtomicBoolean(true)
+        val failure = AtomicReference<Throwable?>()
+        val started = CountDownLatch(1)
+
+        val writer = thread {
+            started.countDown()
+            var id = 10
+            try {
+                while (running.get()) {
+                    val batch = List(8) {
+                        Pig(session, pigType, EntityData(session), Vec3d(0.8, 1.0, 0.5), EntityRotation.EMPTY).apply { init() }
+                    }
+                    for (mob in batch) entities.add(id++, null, mob)
+                    for (mob in batch) entities.remove(mob)
+                }
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            }
+        }
+
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        try {
+            repeat(200) {
+                player.lastTickTime = TimeUtil.NULL
+                entities.tick()
+                player.physics().pushByEntities()
+            }
+        } finally {
+            running.set(false)
+            writer.join(5000)
+        }
+        assertFalse(writer.isAlive)
+        assertNull(failure.get())
     }
 }

@@ -76,7 +76,6 @@ class TargetHandler(
 
         val world = camera.session.world
 
-        world.entities.lock.acquire()
         for (entity in world.entities) {
             if (!entity.canRaycast) continue
             if (Vec3dUtil.distance2(entity.renderInfo.position, origin) > MAX_ENTITY_DISTANCE) {
@@ -91,7 +90,6 @@ class TargetHandler(
 
             target = EntityTarget(origin + front * distance, distance, direction, entity)
         }
-        world.entities.lock.release()
 
         return target
     }

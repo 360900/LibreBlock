@@ -43,10 +43,18 @@ import org.libreblock.protocol.packets.s2c.play.chat.HideMessageS2CP
 import org.libreblock.protocol.packets.s2c.play.chat.SignedChatMessageS2CP
 import org.libreblock.protocol.packets.s2c.play.chat.UnsignedChatMessageS2CP
 import org.libreblock.data.chat.ChatTextPositions
+import org.libreblock.data.chat.message.internal.InternalChatMessage
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 /** Message intake, delay queue and narration of spec ui/chat through the session's packet handlers. */
 @Test(groups = ["protocol"])
@@ -180,5 +188,69 @@ class SessionChatTest {
         assertEquals(shown.map { it.text.message }, listOf("system", "<Steve> queued"))
         assertEquals(phases, listOf(ChatConfigurationEvent.Phases.START))
         assertEquals(session.chat.queue.size, 0)
+    }
+
+    fun `messages received before chat HUD attaches arrive in order`() = setup {
+        read(session, "${text("Steve joined the game")} 00", ::ChatMessageS2CP).handle(session)
+        read(session, "${text("overlay ignored")} 01", ::ChatMessageS2CP).handle(session)
+        read(session, "${text("Welcome!")} 00", ::ChatMessageS2CP).handle(session)
+        read(session, "${text("hello")} 02 ${text("Server")} 00", ::UnsignedChatMessageS2CP).handle(session)
+        session.events.fire(ChatMessageEvent(session, InternalChatMessage(TextComponent("internal"))))
+
+        val received = mutableListOf<String>()
+        session.chat.attach({ received += it.text.message })
+
+        read(session, "${text("after attach")} 00", ::ChatMessageS2CP).handle(session)
+        assertEquals(received, listOf("Steve joined the game", "Welcome!", "<Server> hello", "[INTERNAL] internal", "after attach"))
+    }
+
+    fun `deletions and reset before chat HUD attaches are respected`() = setup {
+        player(steve, "early", signed = true)
+        read(session, "00 $signature", ::HideMessageS2CP).handle(session)
+        val events = mutableListOf<String>()
+        session.chat.attach(
+            onMessage = { events += "msg:${it.text.message}" },
+            onDelete = { events += "del:${it.size}" },
+        )
+        assertEquals(events, listOf("msg:<Steve> early", "del:256"))
+    }
+
+    fun `reset chat and disconnect clear pending pre-HUD messages`() = setup {
+        session.chat.system(ChatComponent.of("before reset"))
+        session.events.fire(ChatConfigurationEvent(session, ChatConfigurationEvent.Phases.RESET))
+        session.chat.system(ChatComponent.of("after reset"))
+        val received = mutableListOf<String>()
+        session.chat.attach({ received += it.text.message })
+        assertEquals(received, listOf("after reset"))
+
+        session.chat.detach()
+        session.chat.system(ChatComponent.of("before disconnect"))
+        session.state = PlaySessionStates.DISCONNECTED
+        received.clear()
+        session.chat.attach({ received += it.text.message })
+        assertTrue(received.isEmpty())
+    }
+
+    fun `concurrent messages during attach preserve order without loss or duplication`() = setup {
+        val total = 150
+        val mid = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
+        val sender = thread {
+            try {
+                for (i in 0 until total) {
+                    session.chat.system(ChatComponent.of("m$i"))
+                    if (i == total / 2) mid.countDown()
+                }
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            }
+        }
+        assertTrue(mid.await(5, TimeUnit.SECONDS))
+        val received = Collections.synchronizedList(mutableListOf<String>())
+        session.chat.attach({ received += it.text.message })
+        sender.join(5000)
+        assertFalse(sender.isAlive)
+        assertNull(failure.get())
+        assertEquals(received, (0 until total).map { "m$it" })
     }
 }

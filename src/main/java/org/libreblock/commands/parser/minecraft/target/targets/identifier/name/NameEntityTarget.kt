@@ -23,14 +23,12 @@ class NameEntityTarget(
 
     override fun getEntities(executor: Entity?, entities: WorldEntities): List<Entity> {
         var entity: Entity? = null
-        entities.lock.acquire()
         for (entry in entities) {
             if (entry.customName?.message == name) {
                 entity = entry
                 break
             }
         }
-        entities.lock.release()
 
         if (entity == null) {
             return emptyList()

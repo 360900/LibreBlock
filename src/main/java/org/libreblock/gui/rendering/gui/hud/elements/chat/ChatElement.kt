@@ -161,16 +161,30 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         return ChatWrapper.wrap(text, ChatLayout.wrapWidth(chatProfile.width, scale, entry.tag), ::advance).map { Line(it.pieces, TextElement(guiRenderer, it.component(), background = null, properties = properties)) }
     }
 
-    override fun postInit() {
-        context.events.listen<ChatMessageEvent> {
-            val message = it.message
-            if (message.type.position == ChatTextPositions.HOTBAR) return@listen
-            if (message is InternalChatMessage && !chatProfile.internal.hidden) return@listen // message will be displayed in internal chat
-            log.perPage = linesPerPage
-            log.add(message.text, source(message), tag(message), tick, message.signature, (message as? SignedChatMessage)?.message)
-            cacheUpToDate = false
+    private fun receive(message: ChatMessage) {
+        if (message.type.position == ChatTextPositions.HOTBAR) return
+        if (message is InternalChatMessage && !chatProfile.internal.hidden) {
+            internal.receive(message)
+            return
         }
-        context.events.listen<ChatDeleteEvent> { log.delete(it.signature, tick, marker()); cacheUpToDate = false }
+        log.perPage = linesPerPage
+        log.add(message.text, source(message), tag(message), tick, message.signature, (message as? SignedChatMessage)?.message)
+        cacheUpToDate = false
+    }
+
+    private fun delete(signature: ByteArray) {
+        log.delete(signature, tick, marker())
+        cacheUpToDate = false
+    }
+
+    override fun postInit() {
+        val chat = session?.chat
+        if (chat != null) {
+            chat.attach(::receive, ::delete)
+        } else {
+            context.events.listen<ChatMessageEvent> { receive(it.message) }
+            context.events.listen<ChatDeleteEvent> { delete(it.signature) }
+        }
         context.events.listen<ChatConfigurationEvent> { configure(it.phase) }
 
         context.input.bindings.register(libreblock("open_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))) { open(false) }
