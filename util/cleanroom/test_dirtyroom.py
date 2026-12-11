@@ -9,7 +9,6 @@
 #
 #  This software is not affiliated with Mojang AB, the original developer of Minecraft.
 
-import datetime
 import io
 import json
 import os
@@ -63,50 +62,25 @@ class AgentTest(unittest.TestCase):
         for spec in self.drafts:
             self.assertEqual([path.read_text() for path in (self.dirty / "history" / spec).iterdir()], [f"{spec} before\n"])
 
-    def test_agy_model_detection_and_settings(self):
-        self.assertTrue(dirtyroom.is_agy("gemini-4-neon-high"))
-        self.assertTrue(dirtyroom.is_agy("agy:claude-opus-5-5-high"))
-        self.assertEqual(dirtyroom.agy_slug("agy:claude-opus-5-5-high"), "claude-opus-5-5-high")
-        self.assertFalse(dirtyroom.is_agy("claude-opus-5-5"))
-        self.assertFalse(dirtyroom.is_agy("provider/model"))
-
-        dirty_cfg = json.loads(dirtyroom.agy_dirty_settings())
-        self.assertTrue(dirty_cfg["enableTerminalSandbox"])
-        self.assertEqual(dirty_cfg["toolPermission"], "proceed-in-sandbox")
-        self.assertIn(f"write_file({self.dirty})", dirty_cfg["permissions"]["allow"])
-        self.assertIn(f"read_file({dirtyroom.REPO})", dirty_cfg["permissions"]["deny"])
-
-        (home := self.dirty / "agy").mkdir()
-        (home / "brain").mkdir()
-        (home / "history.jsonl").write_text("dirty")
-        (home / "login").write_text("token")
-        with mock.patch.object(dirtyroom, "AGY_HIDDEN", (self.dirty, home / "brain", home / "history.jsonl", home / "missing")):
-            (empty := self.dirty / "empty").mkdir()
-            args = dirtyroom.bwrap(dirtyroom.AGY_HIDDEN, empty)
+    def test_bwrap_hides_existing_directories(self):
+        (transcripts := self.dirty / "transcripts").mkdir()
+        args = dirtyroom.bwrap((self.dirty, transcripts, self.dirty / "missing"))
         self.assertEqual(args[:5] + args[-1:], ["bwrap", "--die-with-parent", "--dev-bind", "/", "/", "--"])
-        self.assertIn(["--tmpfs", str(self.dirty)], [args[i:i + 2] for i in range(len(args))])
-        self.assertIn(["--bind", str(empty / "history.jsonl"), str(home / "history.jsonl")], [args[i:i + 3] for i in range(len(args))])
-        self.assertEqual((empty / "history.jsonl").read_text(), "")
-        self.assertNotIn(str(home / "login"), args)
-        self.assertNotIn(str(home / "missing"), args)
+        pairs = [args[i:i + 2] for i in range(len(args))]
+        self.assertIn(["--tmpfs", str(self.dirty)], pairs)
+        self.assertIn(["--tmpfs", str(transcripts)], pairs)
+        self.assertNotIn(str(self.dirty / "missing"), args)
 
     def test_pick_rotates_and_sticks(self):
         self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
         self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
-        (claude_agent, neon), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
-        self.assertFalse(any(dirtyroom.is_agy(m) for m in dirtyroom.ROTATION + dirtyroom.LAST_RESORT))
+        (claude_agent,), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
         self.assertEqual(dirtyroom.pick(), (claude_agent, 0.0))
         dirtyroom.mark_limited(claude_agent, 1e10)
-        self.assertEqual(dirtyroom.pick()[0], neon)
-        dirtyroom.mark_limited(claude_agent, 1.0)  # reset: neon stays current
-        self.assertEqual(dirtyroom.pick()[0], neon)
-        dirtyroom.mark_limited(neon, 1e10)
-        self.assertEqual(dirtyroom.pick()[0], claude_agent)
-        dirtyroom.mark_limited(claude_agent, 1e10)
         self.assertEqual(dirtyroom.pick()[0], anthropic)
-        dirtyroom.mark_limited(neon, 1.0)
-        self.assertEqual(dirtyroom.pick()[0], neon)  # back off the paid model as soon as a flat-rate one resets
-        dirtyroom.mark_limited(neon, 1e10)
+        dirtyroom.mark_limited(claude_agent, 1.0)
+        self.assertEqual(dirtyroom.pick()[0], claude_agent)  # back off the paid model as soon as a flat-rate one resets
+        dirtyroom.mark_limited(claude_agent, 1e10)
         dirtyroom.mark_limited(anthropic, 3e10)
         self.assertEqual(dirtyroom.pick(), (None, 1e10))
 
@@ -119,7 +93,7 @@ class AgentTest(unittest.TestCase):
                 self.assertRaises(SystemExit) as end, redirect_stderr(io.StringIO()):
             dirtyroom.agent("clean", "impl-x", Path("brief.md"))
         self.assertEqual(end.exception.code, 0)
-        self.assertEqual([call.args[2] for call in runs.call_args_list], [dirtyroom.ROTATION[0], *dirtyroom.ROTATION[:2]])  # a rerun, then the next model
+        self.assertEqual([call.args[2] for call in runs.call_args_list], [dirtyroom.ROTATION[0], dirtyroom.ROTATION[0], dirtyroom.LAST_RESORT[0]])  # a rerun, then the next model
 
     def test_run_opencode_stops_a_hung_run(self):
         with mock.patch.object(dirtyroom, "IDLE", 1):
@@ -140,23 +114,8 @@ class AgentTest(unittest.TestCase):
         self.assertAlmostEqual(dirtyroom.limited("claude-agent/opus#high", code, diag), dirtyroom.time.time() + 7200, delta=5)
         self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 1, "Model unavailable: x"))
         self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 0, diag))
-        with mock.patch.object(dirtyroom, "agy_quota", return_value={}), mock.patch.object(dirtyroom, "agy_left", return_value=(1.0, None)):
-            agy = dirtyroom.limited("agy:claude-opus-5-5-high", 1, 'AGY_ERROR: {"short_error":"RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Resets in 152h54m58s."}')
-        self.assertAlmostEqual(agy, dirtyroom.time.time() + 152 * 3600 + 54 * 60 + 58, delta=5)
-        monthly = dirtyroom.limited("google-ai-plan/gemini-4-neon#high", 1, "You've reached your monthly Google AI Ultra allowance in third-party apps.")
-        self.assertEqual(datetime.datetime.fromtimestamp(monthly).timetuple()[2:6], (1, 0, 0, 0))
-        self.assertGreater(monthly, dirtyroom.time.time())
-
-    def test_run_agy_parses_stream_and_cleans_conversation(self):
-        stream = "\n".join([
-            json.dumps({"event": "init", "conversation_id": "conv-123"}),
-            json.dumps({"event": "result", "result": {"conversation_id": "conv-123", "status": "SUCCESS", "response": "done"}}),
-        ]) + "\n"
-        fake_proc = mock.MagicMock(stdin=io.StringIO(), stdout=io.StringIO(stream), stderr=io.StringIO(""), returncode=0)
-        with mock.patch("subprocess.Popen", return_value=fake_proc), mock.patch("subprocess.run") as clean_run:
-            code, resp, diag = dirtyroom.run_agy("gemini-4-neon-high", "hello", self.dirty, {}, [], clean_conv=True)
-        self.assertEqual((code, resp, diag), (0, "done", ""))
-        clean_run.assert_called_once_with(["agy", "conversations", "clean", "--yes", "conv-123"], capture_output=True)
+        weekly = dirtyroom.limited("claude-agent/opus#high", 1, "Weekly usage limit reached. Resets in 152h54m58s.")
+        self.assertAlmostEqual(weekly, dirtyroom.time.time() + 152 * 3600 + 54 * 60 + 58, delta=5)
 
 
 if __name__ == "__main__":
