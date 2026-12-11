@@ -130,6 +130,7 @@ class WorldPacketsTest {
         assertEquals(readVector(session, "3E $position 01", ::SignEditorS2CP).side, SignSides.FRONT)
         assertEquals(readVector(session, "3E $position 00", ::SignEditorS2CP).side, SignSides.BACK)
         assertEquals(readVector(session, "3E $position 02", ::SignEditorS2CP).side, SignSides.BACK)
+        assertEquals(readVector(session, "3E $position 81", ::SignEditorS2CP).side, SignSides.BACK)
     }
 
     fun `map item data`() {

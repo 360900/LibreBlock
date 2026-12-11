@@ -16,6 +16,7 @@ package org.libreblock.data.registries.containers
 import org.libreblock.data.container.types.CartographyContainer
 import org.libreblock.data.container.types.CraftingContainer
 import org.libreblock.data.container.types.EnchantingContainer
+import org.libreblock.data.container.types.LecternContainer
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.container.types.generic.*
 import org.libreblock.data.container.types.generic.legacy.ChestContainer
@@ -36,4 +37,6 @@ object DefaultContainerFactories : DefaultFactory<ContainerFactory<*>>(
     BlastFurnaceContainer, FurnaceContainer, SmokerContainer,
 
     EnchantingContainer,
+
+    LecternContainer,
 )

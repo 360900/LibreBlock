@@ -186,7 +186,7 @@ class BreakHandler(
         const val DELAY = 5
         private val DEBUG_STICK = minecraft("debug_stick")
         private val WATER = minecraft("water")
-        private val GAME_MASTER = setOf("command_block", "chain_command_block", "repeating_command_block", "structure_block", "jigsaw", "test_block", "test_instance_block").map { minecraft(it) }.toSet()
+        val GAME_MASTER = setOf("command_block", "chain_command_block", "repeating_command_block", "structure_block", "jigsaw", "test_block", "test_instance_block").map { minecraft(it) }.toSet()
 
         fun isAir(state: BlockState?) = state == null || state.block.base.air
     }

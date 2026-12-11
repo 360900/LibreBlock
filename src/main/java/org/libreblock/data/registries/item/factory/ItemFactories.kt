@@ -18,6 +18,7 @@ import org.libreblock.data.registries.factory.DefaultFactory
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.integrated.IntegratedRegistry
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.item.items.book.WritableBookItem
 import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
 import org.libreblock.data.registries.item.items.armor.extra.TurtleHelmet
 import org.libreblock.data.registries.item.items.armor.materials.*
@@ -121,6 +122,7 @@ object ItemFactories : DefaultFactory<ItemFactory<*>>(
     ClimbingItems.ScaffoldingItem,
 
     EmptyMapItem, *MapItem.FACTORIES,
+    WritableBookItem,
 ), IntegratedRegistry<Item> {
 
     override fun build(name: ResourceLocation, registries: Registries, data: JsonObject): Item? {

@@ -23,6 +23,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
 import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -36,11 +37,14 @@ import org.libreblock.data.registries.item.handler.item.LongUseResults
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.input.interaction.InteractionUtil.canInteract
+import org.libreblock.input.interaction.breaking.BreakHandler
+import org.libreblock.modding.event.events.OpenBlockEditorEvent
 import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityInteractPositionC2SP
@@ -136,7 +140,12 @@ class UseHandler(
         interactions.hotbar.sync()
         val id = target.entity.id ?: return Results.PASS
         session.connection.send(EntityInteractPositionC2SP(id, target.position - target.entity.physics.position, hand, player.isSneaking))
-        if (player.gamemode == Gamemodes.SPECTATOR || stack in player.items.cooldown) return Results.PASS
+        if (player.gamemode == Gamemodes.SPECTATOR) return Results.PASS
+        if (target.entity is CommandBlockMinecart && canUseGameMasterBlocks()) {
+            session.events.fire(OpenBlockEditorEvent(session, null, target.entity))
+            return Results.SUCCESS
+        }
+        if (stack in player.items.cooldown) return Results.PASS
         val item = stack?.item
         if (stack != null && target.entity is LivingEntity && item is ItemInteractEntityAtHandler) {
             return item.interactEntityAt(session, target, hand, stack).result
@@ -161,9 +170,16 @@ class UseHandler(
         if (player.gamemode == Gamemodes.SPECTATOR) return Results.SUCCESS_NO_SWING
         val stack = inventory[hand]
         val block = target.state.block
-        if (!(player.isSneaking && (inventory[Hands.MAIN] != null || inventory[Hands.OFF] != null)) && block is InteractBlockHandler) {
-            val result = block.interact(session, target, hand, stack).result
-            if (result.success) return result
+        if (!(player.isSneaking && (inventory[Hands.MAIN] != null || inventory[Hands.OFF] != null))) {
+            if (block.identifier in BreakHandler.GAME_MASTER) {
+                if (canUseGameMasterBlocks() && session.world.getBlockEntity(target.blockPosition) != null) {
+                    session.events.fire(OpenBlockEditorEvent(session, target.blockPosition))
+                    return Results.SUCCESS
+                }
+            } else if (block is InteractBlockHandler) {
+                val result = block.interact(session, target, hand, stack).result
+                if (result.success) return result
+            }
         }
         if (stack == null || stack in player.items.cooldown) return Results.PASS
         if (player.gamemode == Gamemodes.ADVENTURE && !InteractionComponents.predicate(session, stack, InteractionComponents.CAN_PLACE_ON, target.state)) return Results.PASS
@@ -341,6 +357,8 @@ class UseHandler(
         val name: ResourceLocation = if (id.id >= 0) session.registries.soundEvent[id.id] ?: return else ResourceLocation.of(((id.value as Map<*, *>)["sound_name"] ?: return).toString())
         session.world.audio?.play(name, position, volume, pitch)
     }
+
+    private fun canUseGameMasterBlocks() = EditScreenSpec.gameMasterAllowed(player.abilities.infiniteMaterials, player.permissionLevel)
 
     private fun distance2(point: Vec3d, aabb: org.libreblock.data.registries.shapes.aabb.AABB): Double {
         val x = point.x.coerceIn(aabb.min.x, aabb.max.x)

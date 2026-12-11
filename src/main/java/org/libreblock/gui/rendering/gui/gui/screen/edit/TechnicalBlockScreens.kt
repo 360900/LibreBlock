@@ -1,0 +1,447 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.edit
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.i.Vec3i
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.entities.block.JigsawBlockEntity
+import org.libreblock.data.entities.block.structure.StructureBlockEntity
+import org.libreblock.data.entities.block.test.TestBlockBlockEntity
+import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.StructureBlockModes
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.protocol.packets.c2s.play.block.GenerateStructureC2SP
+import org.libreblock.protocol.packets.c2s.play.block.JigsawBlockC2SP
+import org.libreblock.protocol.packets.c2s.play.block.SetTestBlockC2SP
+import org.libreblock.protocol.packets.c2s.play.block.StructureBlockC2SP
+import org.libreblock.protocol.packets.c2s.play.block.TestInstanceBlockActionC2SP
+
+private val FIELD = TextRenderProperties(allowNewLine = false, charSpacing = EditScreen.COMPACT_SPACING)
+private val STATUS_TEXT = TextRenderProperties(shadow = true, charSpacing = EditScreen.COMPACT_SPACING)
+
+private fun EditScreen.field(value: String, maxLength: Int, onChange: () -> Unit = {}) = EditTextInput(guiRenderer, value, maxLength, FIELD, onChange = onChange)
+
+private fun EditScreen.onOff(value: Boolean) = translate(if (value) "options.on" else "options.off")
+
+private fun EditScreen.label(key: String, x: Int, y: Int, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) =
+    drawText(translate(key), x, y, EditScreenSpec.LABEL_COLOR, consumer, options, offset, shadow = true)
+
+/** Jigsaw block editor (statements 30 and 31). */
+class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : EditScreen(guiRenderer) {
+    private val pool = field(entity.pool, 128) { update() }
+    private val name = field(entity.name, 128) { update() }
+    private val target = field(entity.target, 128) { update() }
+    private val finalState = field(entity.finalState, 256)
+    private val selection = field(entity.selectionPriority.toString(), 3)
+    private val placement = field(entity.placementPriority.toString(), 3)
+    private val vertical = entity.state.getOrNull(BlockProperties.ORIENTATION)?.let { JigsawBlockEntity.verticalFront(it) } ?: false
+    private var joint = entity.joint
+    private var levels = 0
+    private var keep = true
+    private lateinit var doneButton: ButtonElement
+    private lateinit var generate: ButtonElement
+    private lateinit var slider: SliderElement
+    private var jointButton: ButtonElement? = null
+    private lateinit var keepButton: ButtonElement
+
+    override fun layout(width: Int, height: Int, resize: Boolean) {
+        clearWidgets()
+        val poolBox = add(pool, EditScreenSpec.jigsawField(width, 20), bordered = true)
+        add(name, EditScreenSpec.jigsawField(width, 55), bordered = true)
+        add(target, EditScreenSpec.jigsawField(width, 90), bordered = true)
+        add(finalState, EditScreenSpec.jigsawField(width, 125), bordered = true)
+        add(selection, EditScreenSpec.jigsawSelectionPriority(width), bordered = true, tooltip = translate("jigsaw_block.selection_priority.tooltip"))
+        add(placement, EditScreenSpec.jigsawPlacementPriority(width), bordered = true, tooltip = translate("jigsaw_block.placement_priority.tooltip"))
+        jointButton = if (vertical) button("", EditScreenSpec.jigsawJoint(width)) { joint = if (joint == "rollable") "aligned" else "rollable"; update() }.element as ButtonElement else null
+        slider = SliderElement(guiRenderer, "", 0.0f, 1.0f, 0.0f) { levels = EditScreenSpec.jigsawLevels(it.toDouble()); update() }
+        add(slider, EditScreenSpec.jigsawLevelsSlider(width))
+        keepButton = button("", EditScreenSpec.jigsawKeep(width)) { keep = !keep; update() }.element as ButtonElement
+        generate = button(translate("jigsaw_block.generate"), EditScreenSpec.jigsawGenerate(width)) { generate() }.element as ButtonElement
+        doneButton = button(translate("gui.done"), EditScreenSpec.technicalDone(width)) { done() }.element as ButtonElement
+        button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
+        focus(poolBox)
+        update()
+    }
+
+    private fun update() {
+        if (!::doneButton.isInitialized) return
+        val valid = EditScreenSpec.validIdentifier(pool.value) && EditScreenSpec.validIdentifier(name.value) && EditScreenSpec.validIdentifier(target.value)
+        doneButton.disabled = !valid
+        generate.disabled = !valid
+        jointButton?.textElement?.text = translate("jigsaw_block.joint.$joint")
+        slider.textElement.text = translate("jigsaw_block.levels", levels)
+        keepButton.textElement.text = translate("options.generic_value", translate("jigsaw_block.keep_jigsaws"), onOff(keep))
+        cacheUpToDate = false
+    }
+
+    private fun done() {
+        val parsedPool = EditScreenSpec.parseIdentifier(pool.value)?.toString() ?: return
+        val parsedName = EditScreenSpec.parseIdentifier(name.value)?.toString() ?: return
+        val parsedTarget = EditScreenSpec.parseIdentifier(target.value)?.toString() ?: return
+        session.connection.send(JigsawBlockC2SP(
+            position = entity.position, targetPool = parsedPool, finalState = finalState.value, attachmentType = "", name = parsedName, target = parsedTarget,
+            jointType = joint, selectionPriority = EditScreenSpec.parseInt(selection.value), placementPriority = EditScreenSpec.parseInt(placement.value),
+        ))
+        close()
+    }
+
+    private fun generate() {
+        done()
+        session.connection.send(GenerateStructureC2SP(entity.position, levels, keep))
+    }
+
+    override fun keyAfter(key: KeyCodes): Boolean {
+        if ((key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_KP_ENTER) || doneButton.disabled) return false
+        done()
+        return true
+    }
+
+    override fun drawForeground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val x = width / 2 - 153
+        label("jigsaw_block.pool", x, 10, offset, consumer, options)
+        label("jigsaw_block.name", x, 45, offset, consumer, options)
+        label("jigsaw_block.target", x, 80, offset, consumer, options)
+        label("jigsaw_block.final_state", x, 115, offset, consumer, options)
+        label("jigsaw_block.selection_priority", x, 150, offset, consumer, options)
+        label("jigsaw_block.placement_priority", width / 2 - 50, 150, offset, consumer, options)
+        if (vertical) label("jigsaw_block.joint_label", width / 2 + 53, 150, offset, consumer, options)
+    }
+}
+
+/** Structure block editor (statements 32 and 33). */
+class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockEntity) : EditScreen(guiRenderer) {
+    private val name = EditTextInput(guiRenderer, entity.name, 128, FIELD, typed = EditScreenSpec::structureNameChar)
+    private val position = arrayOf(entity.posX, entity.posY, entity.posZ).map { field(it.toString(), 15) }
+    private val sizes = arrayOf(entity.sizeX, entity.sizeY, entity.sizeZ).map { field(it.toString(), 15) }
+    private val integrity = field(EditScreenSpec.formatIntegrity(entity.integrity), 15)
+    private val seed = field(entity.seed.toString(), 31)
+    private val data = field(entity.metadata, 128)
+    private var submitted = false
+    private val modeWidgets: MutableMap<Widget, Set<StructureBlockModes>> = mutableMapOf()
+    private lateinit var mode: ButtonElement
+    private lateinit var mirror: ButtonElement
+    private val rotations: MutableList<ButtonElement> = mutableListOf()
+    private val toggles: MutableList<Pair<ButtonElement, () -> Boolean>> = mutableListOf()
+    private lateinit var nameBox: Widget
+
+    override fun layout(width: Int, height: Int, resize: Boolean) {
+        clearWidgets()
+        modeWidgets.clear()
+        rotations.clear()
+        toggles.clear()
+        entity.capture()
+        val center = width / 2
+        nameBox = add(name, Rect(center - 152, 40, 300, 20), bordered = true).modes(SAVE, LOAD, CORNER)
+        for (index in 0 until 3) {
+            add(position[index], Rect(EditScreenSpec.structureColumnX(width, index), 80, 80, 20), bordered = true).modes(SAVE, LOAD)
+            add(sizes[index], Rect(EditScreenSpec.structureColumnX(width, index), 120, 80, 20), bordered = true).modes(SAVE)
+        }
+        add(integrity, Rect(center - 152, 120, 80, 20), bordered = true).modes(LOAD)
+        add(seed, Rect(center - 72, 120, 80, 20), bordered = true).modes(LOAD)
+        add(data, Rect(center - 152, 120, 240, 20), bordered = true).modes(DATA)
+        toggle(Rect(center + 104, 80, 50, 20), { entity.showAir }) { entity.showAir = !entity.showAir }.modes(SAVE)
+        toggle(Rect(center + 104, 80, 50, 20), { entity.showBoundingBox }) { entity.showBoundingBox = !entity.showBoundingBox }.modes(LOAD)
+        button(translate("structure_block.button.detect_size"), Rect(center + 104, 120, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.DETECT_SIZE) }.modes(SAVE)
+        toggle(Rect(center + 104, 120, 50, 20), { entity.strict }) { entity.strict = !entity.strict }.modes(LOAD)
+        toggle(Rect(center + 104, 160, 50, 20), { !entity.ignoreEntities }) { entity.ignoreEntities = !entity.ignoreEntities }.modes(SAVE, LOAD)
+        button(translate("structure_block.button.save"), Rect(center + 104, 185, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.SAVE) }.modes(SAVE)
+        button(translate("structure_block.button.load"), Rect(center + 104, 185, 50, 20)) { send(StructureBlockC2SP.StructureBlockActions.LOAD) }.modes(LOAD)
+        for ((index, label) in ROTATIONS.withIndex()) {
+            val widget = button(label, Rect(EditScreenSpec.structureRotationX(width, index), 185, 40, 20)) { entity.rotation = StructureBlockEntity.Rotation.entries[index]; update() }.modes(LOAD)
+            rotations += widget.element as ButtonElement
+        }
+        mirror = button("", Rect(center - 20, 185, 40, 20)) { entity.mirror = StructureBlockEntity.Mirror.entries[(entity.mirror.ordinal + 1) % 3]; update() }.modes(LOAD).element as ButtonElement
+        mode = button("", EditScreenSpec.technicalModeButton(width)) { cycleMode() }.element as ButtonElement
+        button(translate("gui.done"), EditScreenSpec.technicalDone(width)) { send(StructureBlockC2SP.StructureBlockActions.UPDATE) }
+        button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
+        update()
+        if (nameBox.visible) focus(nameBox)
+    }
+
+    private fun Widget.modes(vararg modes: StructureBlockModes): Widget {
+        modeWidgets[this] = modes.toSet()
+        return this
+    }
+
+    private fun toggle(rect: Rect, value: () -> Boolean, action: () -> Unit): Widget {
+        val widget = button("", rect) { action(); update() }
+        toggles += Pair(widget.element as ButtonElement, value)
+        return widget
+    }
+
+    private fun cycleMode() {
+        val modes = if (guiRenderer.isKeyDown(ModifierKeys.ALT)) listOf(SAVE, LOAD, CORNER, DATA) else listOf(SAVE, LOAD, CORNER)
+        entity.changeMode(modes[(modes.indexOf(entity.mode) + 1) % modes.size])
+        update()
+    }
+
+    private fun update() {
+        for ((widget, modes) in modeWidgets) widget.visible = entity.mode in modes
+        if (focused?.visible == false) focus(null)
+        mode.textElement.text = translate("structure_block.mode.${entity.mode.name.lowercase()}")
+        mirror.textElement.text = translate("mirror.${entity.mirror.name.lowercase()}")
+        for ((index, button) in rotations.withIndex()) button.disabled = entity.rotation.ordinal == index
+        for ((button, value) in toggles) button.textElement.text = onOff(value())
+        cacheUpToDate = false
+    }
+
+    private fun send(action: StructureBlockC2SP.StructureBlockActions) {
+        submitted = true
+        session.connection.send(StructureBlockC2SP(
+            entity.position, action, StructureBlockC2SP.StructureBlockModes.entries[entity.mode.ordinal], name.value,
+            EditScreenSpec.wireByte(position[0].value), EditScreenSpec.wireByte(position[1].value), EditScreenSpec.wireByte(position[2].value),
+            EditScreenSpec.wireByte(sizes[0].value), EditScreenSpec.wireByte(sizes[1].value), EditScreenSpec.wireByte(sizes[2].value),
+            StructureBlockC2SP.StructureBlockMirrors.entries[entity.mirror.ordinal], StructureBlockC2SP.StructureBlockRotations.entries[entity.rotation.ordinal],
+            data.value, EditScreenSpec.parseIntegrity(integrity.value), EditScreenSpec.parseSeed(seed.value),
+            EditScreenSpec.structureFlags(entity.ignoreEntities, entity.showAir, entity.showBoundingBox, entity.strict).toByte(),
+        ))
+        close()
+    }
+
+    override fun keyAfter(key: KeyCodes): Boolean {
+        if (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_KP_ENTER) return false
+        send(StructureBlockC2SP.StructureBlockActions.UPDATE)
+        return true
+    }
+
+    override fun onClose() {
+        super.onClose()
+        if (!submitted) entity.restore()
+    }
+
+    override fun drawForeground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val center = width / 2
+        drawCentered(translate("block.minecraft.structure_block"), center, 10, EditScreenSpec.TITLE_COLOR, consumer, options, offset)
+        val mode = entity.mode
+        if (mode != DATA) label("structure_block.structure_name", center - 153, 30, offset, consumer, options)
+        if (mode == SAVE || mode == LOAD) {
+            label("structure_block.position", center - 153, 70, offset, consumer, options)
+            right(if (mode == SAVE) "structure_block.show_air" else "structure_block.show_boundingbox", 70, offset, consumer, options)
+            right("structure_block.include_entities", 150, offset, consumer, options)
+        }
+        when (mode) {
+            SAVE -> {
+                label("structure_block.size", center - 153, 110, offset, consumer, options)
+                right("structure_block.detect_size", 110, offset, consumer, options)
+            }
+
+            LOAD -> {
+                label("structure_block.integrity", center - 153, 110, offset, consumer, options)
+                right("structure_block.strict", 110, offset, consumer, options)
+            }
+
+            DATA -> label("structure_block.custom_data", center - 153, 110, offset, consumer, options)
+            else -> Unit
+        }
+        drawText(translate("structure_block.mode_info.${mode.name.lowercase()}"), center - 153, 174, EditScreenSpec.LABEL_COLOR, consumer, options, offset, shadow = true)
+    }
+
+    private fun right(key: String, y: Int, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val text = translate(key)
+        drawText(text, width / 2 + 154 - textWidth(text), y, EditScreenSpec.LABEL_COLOR, consumer, options, offset, shadow = true)
+    }
+
+    private companion object {
+        val SAVE = StructureBlockModes.SAVE
+        val LOAD = StructureBlockModes.LOAD
+        val CORNER = StructureBlockModes.CORNER
+        val DATA = StructureBlockModes.DATA
+        val ROTATIONS = listOf("0", "90", "180", "270")
+    }
+}
+
+/** Test block editor (statement 34). */
+class TestBlockScreen(guiRenderer: GUIRenderer, val entity: TestBlockBlockEntity) : EditScreen(guiRenderer) {
+    private val initialMessage = entity.message
+    private var mode = entity.mode
+    private val message = field(initialMessage, 128)
+    private lateinit var messageBox: Widget
+    private lateinit var modeButton: ButtonElement
+
+    override fun layout(width: Int, height: Int, resize: Boolean) {
+        clearWidgets()
+        message.replace(initialMessage)
+        messageBox = add(message, Rect(width / 2 - 152, 80, 240, 20), bordered = true)
+        modeButton = button("", EditScreenSpec.technicalModeButton(width)) { mode = TestBlockBlockEntity.Mode.entries[(mode.ordinal + 1) % 4]; update() }.element as ButtonElement
+        button(translate("gui.done"), EditScreenSpec.technicalDone(width)) {
+            session.connection.send(SetTestBlockC2SP(entity.position, mode.ordinal, message.value))
+            close()
+        }
+        button(translate("gui.cancel"), EditScreenSpec.technicalCancel(width)) { close() }
+        update()
+        if (messageBox.visible) focus(messageBox)
+    }
+
+    private fun update() {
+        messageBox.visible = mode != TestBlockBlockEntity.Mode.START
+        if (focused?.visible == false) focus(null)
+        modeButton.textElement.text = translate("test_block.mode.${mode.name.lowercase()}")
+        cacheUpToDate = false
+    }
+
+    override fun drawForeground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        drawCentered(translate("block.minecraft.test_block"), width / 2, 10, EditScreenSpec.TITLE_COLOR, consumer, options, offset)
+        if (messageBox.visible) label("test_block.message", width / 2 - 153, 70, offset, consumer, options)
+        drawText(translate("test_block.mode_info.${mode.name.lowercase()}"), width / 2 - 153, 174, EditScreenSpec.LABEL_COLOR, consumer, options, offset, shadow = true)
+    }
+}
+
+/** Test instance block editor (statements 35 and 36). */
+class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlockBlockEntity) : EditScreen(guiRenderer) {
+    private lateinit var id: EditTextInput
+    private lateinit var sizes: List<EditTextInput>
+    private lateinit var rotation: ButtonElement
+    private lateinit var entities: ButtonElement
+    private lateinit var save: ButtonElement
+    private var export: ButtonElement? = null
+    private var rotationValue = 0
+    private var include = true
+    private var status: ChatComponent = ChatComponent.EMPTY
+    private var statusScroll = 0
+    private var pendingSize: Vec3i? = null
+
+    override fun layout(width: Int, height: Int, resize: Boolean) {
+        clearWidgets()
+        val left = EditScreenSpec.testLeft(width)
+        id = field(entity.test ?: "", 128) { query() }
+        sizes = entity.size.map { field(it.toString(), 15) }
+        pendingSize?.let {
+            pendingSize = null
+            for ((index, value) in intArrayOf(it.x, it.y, it.z).withIndex()) sizes[index].replace(value.toString())
+        }
+        rotationValue = entity.effectiveRotation.ordinal
+        include = !entity.ignoreEntities
+        val idBox = add(id, Rect(left, 40, EditScreenSpec.TEST_WIDTH, 20), bordered = true)
+        fun row(count: Int, index: Int, y: Int) = Rect(EditScreenSpec.testRowX(width, count, index), y, EditScreenSpec.testRowWidth(count), 20)
+        for ((index, size) in sizes.withIndex()) add(size, row(5, index, 160), bordered = true)
+        rotation = button("", row(5, 3, 160)) { rotationValue = (rotationValue + 1) % 4; update() }.element as ButtonElement
+        entities = button("", row(5, 4, 160)) { include = !include; update() }.element as ButtonElement
+        val count = if (DEVELOPMENT) 3 else 2
+        button(translate("test_instance.action.reset"), row(count, 0, 185)) { action(RESET, true) }
+        save = button(translate("test_instance.action.save"), row(count, 1, 185)) { action(SAVE, true) }.element as ButtonElement
+        export = if (DEVELOPMENT) button("Export Structure", row(count, 2, 185)) { action(EXPORT, true) }.element as ButtonElement else null
+        button(translate("test_instance.action.run"), row(3, 0, 210)) { action(RUN, true) }
+        button(translate("gui.done"), row(3, 1, 210)) { action(SET, true) }
+        button(translate("gui.cancel"), row(3, 2, 210)) { close() }
+        if (lastInputKeyboard) focus(idBox)
+        update()
+        action(INIT, false)
+    }
+
+    private fun test(): ResourceLocation? = EditScreenSpec.parseIdentifier(id.value)
+
+    private fun update() {
+        val valid = test() != null
+        save.disabled = rotationValue != 0 || !valid
+        export?.disabled = save.disabled
+        rotation.textElement.text = ROTATIONS[rotationValue]
+        entities.textElement.text = onOff(include)
+        if (!valid) {
+            status = TextComponent(translate("test_instance.description.invalid_id").message).color(ChatColors.RED)
+            statusScroll = 0
+        }
+        cacheUpToDate = false
+    }
+
+    private fun query() {
+        if (!::save.isInitialized) return
+        update()
+        action(QUERY, false)
+    }
+
+    private fun action(action: Int, close: Boolean) {
+        val size = sizes.map { EditScreenSpec.parseTestSize(it.value) }
+        session.connection.send(TestInstanceBlockActionC2SP(entity.position, action, test(), size[0], size[1], size[2], rotationValue, !include, 0, null))
+        if (close) close()
+    }
+
+    fun status(status: ChatComponent, size: Vec3i?) {
+        val error = entity.errorMessage
+        this.status = if (error == null) status else BaseComponent(mutableListOf<ChatComponent>(translate("test_instance.description.failed", TextComponent(error.message).color(ChatColors.RED)), TextComponent("\n\n"), status))
+        statusScroll = 0
+        if (size != null) {
+            if (::sizes.isInitialized) {
+                for ((index, value) in intArrayOf(size.x, size.y, size.z).withIndex()) sizes[index].replace(value.toString())
+            } else {
+                pendingSize = size
+            }
+        }
+        cacheUpToDate = false
+    }
+
+    private fun statusLines(): List<ChatComponent> {
+        val element = TextElement(guiRenderer, status, background = null, properties = STATUS_TEXT)
+        element.ignoreDisplaySize = true
+        element.prefMaxSize = Vec2f((EditScreenSpec.TEST_WIDTH - 8).toFloat(), 100000.0f)
+        return element.info.lines.map { it.text }
+    }
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        val left = EditScreenSpec.testLeft(width)
+        val x = position.x.toInt()
+        val y = position.y.toInt()
+        if (x in left until left + EditScreenSpec.TEST_WIDTH && y in 70 until 142) {
+            val total = statusLines().size
+            statusScroll = EditScreenSpec.scrollOffset(statusScroll - scrollOffset.y.toInt(), total, STATUS_VISIBLE_LINES)
+            cacheUpToDate = false
+            return true
+        }
+        return super.onScroll(position, scrollOffset)
+    }
+
+    override fun drawForeground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val left = EditScreenSpec.testLeft(width)
+        drawCentered(translate("block.minecraft.test_instance_block"), width / 2, 10, EditScreenSpec.TITLE_COLOR, consumer, options, offset)
+        label("test_instance_block.test_id", left, 30, offset, consumer, options)
+        fill(left - 1, 69, EditScreenSpec.TEST_WIDTH + 2, 74, EditScreenSpec.LABEL_COLOR, consumer, options, offset)
+        fill(left, 70, EditScreenSpec.TEST_WIDTH, 72, 0xFF000000.toInt(), consumer, options, offset)
+        val lines = statusLines()
+        statusScroll = EditScreenSpec.scrollOffset(statusScroll, lines.size, STATUS_VISIBLE_LINES)
+        val end = minOf(statusScroll + STATUS_VISIBLE_LINES, lines.size)
+        for (i in statusScroll until end) {
+            drawText(lines[i], left + 4, 74 + (i - statusScroll) * EditScreenSpec.LINE_HEIGHT, -1, consumer, options, offset, shadow = true)
+        }
+        label("test_instance_block.size", left, 150, offset, consumer, options)
+        label("test_instance_block.rotation", EditScreenSpec.testRowX(width, 5, 3), 150, offset, consumer, options)
+        label("test_instance_block.entities", EditScreenSpec.testRowX(width, 5, 4), 150, offset, consumer, options)
+    }
+
+    private companion object {
+        const val INIT = 0
+        const val QUERY = 1
+        const val SET = 2
+        const val RESET = 3
+        const val SAVE = 4
+        const val EXPORT = 5
+        const val RUN = 6
+        const val STATUS_VISIBLE_LINES = 7
+        const val DEVELOPMENT = false
+        val ROTATIONS = listOf("0", "90", "180", "270")
+    }
+}

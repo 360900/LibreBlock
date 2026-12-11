@@ -91,6 +91,8 @@ class CommandBlockEditor(val session: PlaySession, val entity: CommandBlockEntit
     var conditional = false
     var automatic = false
     var enabled = false
+    @Volatile
+    var refreshes = 0
 
     init {
         OPEN[session] = this
@@ -110,6 +112,7 @@ class CommandBlockEditor(val session: PlaySession, val entity: CommandBlockEntit
         conditional = source.conditional
         automatic = source.auto
         enabled = true
+        refreshes++
     }
 
     fun close() {

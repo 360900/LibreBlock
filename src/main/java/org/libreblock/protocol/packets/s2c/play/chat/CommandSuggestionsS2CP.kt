@@ -12,6 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play.chat
 
+import org.libreblock.modding.event.events.CommandSuggestionsEvent
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.data.text.ChatComponent
@@ -24,6 +26,10 @@ class CommandSuggestionsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val start = buffer.readVarInt()
     val length = buffer.readVarInt()
     val matches = buffer.readArray { Match(buffer.readString(), buffer.readOptional { buffer.readNbtChatComponent() }) }
+
+    override fun handle(session: PlaySession) {
+        session.events.fire(CommandSuggestionsEvent(session, id, start, length, matches))
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Command suggestions (id=$id, start=$start, length=$length, matches=$matches)" }

@@ -1,0 +1,331 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.edit
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+
+/** Edit box whose insertions pass [filter] and whose edits [accept] may reject; [multiline] boxes wrap, scroll and insert a line feed on Enter. */
+open class EditTextInput(
+    guiRenderer: GUIRenderer,
+    value: String,
+    maxLength: Int,
+    properties: TextRenderProperties,
+    val multiline: Boolean = false,
+    val visibleLines: Int = EditScreenSpec.MAX_LINES,
+    var filter: (String) -> String = EditScreenSpec::filterLine,
+    var accept: (old: String, new: String) -> Boolean = { _, _ -> true },
+    var insertion: ((text: String, start: Int, end: Int, insert: String) -> String?)? = null,
+    var typed: ((text: String, cursor: Int, char: Char) -> Boolean)? = null,
+    var onCursorMove: () -> Unit = {},
+    onChange: () -> Unit = {},
+) : TextInputElement(guiRenderer, value, maxLength, editable = true, onChangeCallback = onChange, background = null, properties = properties) {
+    private var selectionAnchor = -1
+    var scrollLine = 0
+        private set
+
+    init {
+        cursor.color = properties.fallbackColor
+    }
+
+    val selectionStart get() = if (textElement.marked) textElement.markStartPosition else _pointer
+    val selectionEnd get() = if (textElement.marked) textElement.markEndPosition else _pointer
+
+    private fun wrappedText(content: String): TextElement {
+        val element = TextElement(guiRenderer, TextComponent(content), background = null, properties = textElement.properties, parent = this)
+        if (multiline && prefMaxSize.x > 0.0f) {
+            element.ignoreDisplaySize = true
+            element.prefMaxSize = Vec2f(prefMaxSize.x, -1.0f)
+        }
+        return element
+    }
+
+    private fun visualRanges(text: String): List<IntRange> {
+        if (text.isEmpty()) return listOf(0..0)
+        val lines = textElement.info.lines
+        if (lines.isEmpty()) return listOf(0..text.length)
+        val result = ArrayList<IntRange>(lines.size + 1)
+        var pos = 0
+        for (line in lines) {
+            val len = line.text.message.length
+            val start = pos
+            val end = (pos + len).coerceAtMost(text.length)
+            result += start..end
+            pos = end
+            if (pos < text.length && text[pos] == '\n') pos++
+        }
+        if (text.endsWith('\n')) result += text.length..text.length
+        return result
+    }
+
+    private fun lineOf(ranges: List<IntRange>, pointer: Int): Int {
+        for (i in ranges.indices) {
+            if (pointer in ranges[i]) return i
+        }
+        return (ranges.size - 1).coerceAtLeast(0)
+    }
+
+    override fun forceSilentApply() {
+        if (multiline && prefMaxSize.x > 0.0f) {
+            textElement.ignoreDisplaySize = true
+            textElement.prefMaxSize = Vec2f(prefMaxSize.x, -1.0f)
+        }
+        super.forceSilentApply()
+        if (multiline) {
+            val text = value
+            val ptr = _pointer.coerceIn(0, text.length)
+            val pre = text.substring(0, ptr)
+            cursorOffset = if (pre.isEmpty()) {
+                Vec2f.EMPTY
+            } else if (pre.endsWith('\n')) {
+                val preEl = wrappedText(pre)
+                Vec2f(0.0f, preEl.info.lines.size * textElement.properties.lineHeight)
+            } else {
+                val preEl = wrappedText(pre)
+                val lastWidth = preEl.info.lines.lastOrNull()?.width ?: 0.0f
+                val lineIdx = (preEl.info.lines.size - 1).coerceAtLeast(0)
+                Vec2f(lastWidth, lineIdx * textElement.properties.lineHeight)
+            }
+            val totalLines = visualRanges(text).size
+            scrollLine = EditScreenSpec.scrollOffset(scrollLine, totalLines, visibleLines)
+        }
+    }
+
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        if (!multiline) return super.forceRender(offset, consumer, options)
+        val ranges = visualRanges(value)
+        val total = ranges.size
+        scrollLine = EditScreenSpec.scrollOffset(scrollLine, total, visibleLines)
+        if (total <= visibleLines) {
+            super.forceRender(offset, consumer, options)
+            return
+        }
+        val lineHeight = textElement.properties.lineHeight
+        val text = value
+        val endLine = minOf(scrollLine + visibleLines, total)
+        for (i in scrollLine until endLine) {
+            val range = ranges[i]
+            val slice = text.substring(range.first, range.last)
+            if (slice.isNotEmpty()) {
+                val lineEl = TextElement(guiRenderer, TextComponent(slice), background = null, properties = textElement.properties)
+                lineEl.render(offset + Vec2f(0.0f, (i - scrollLine) * lineHeight), consumer, options)
+            }
+        }
+        val cursorLine = (cursorOffset.y / lineHeight).toInt()
+        if (cursorLine in scrollLine until endLine) {
+            val adjusted = Vec2f(cursorOffset.x, cursorOffset.y - scrollLine * lineHeight)
+            cursor.render(offset + adjusted, consumer, options)
+        }
+        val trackHeight = visibleLines * lineHeight
+        val barX = offset.x + prefMaxSize.x + 4.0f
+        ColorElement(guiRenderer, Vec2f(6.0f, trackHeight), EditScreen.argb(0xFF000000.toInt())).render(Vec2f(barX, offset.y), consumer, options)
+        val thumbHeight = maxOf((visibleLines.toFloat() / total) * trackHeight, 12.0f)
+        val maxScroll = (total - visibleLines).coerceAtLeast(1)
+        val thumbY = (scrollLine.toFloat() / maxScroll) * (trackHeight - thumbHeight)
+        ColorElement(guiRenderer, Vec2f(6.0f, thumbHeight), EditScreen.argb(0xFFC0C0C0.toInt())).render(Vec2f(barX, offset.y + thumbY), consumer, options)
+    }
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        if (!multiline) return super.onScroll(position, scrollOffset)
+        val total = visualRanges(value).size
+        if (total <= visibleLines) return true
+        scrollLine = EditScreenSpec.scrollOffset(scrollLine - scrollOffset.y.toInt(), total, visibleLines)
+        cacheUpToDate = false
+        parent?.onChildChange(this)
+        return true
+    }
+
+    override fun insert(string: String) {
+        if (!editable) return
+        val old = value
+        val start = selectionStart.coerceIn(0, old.length)
+        val end = selectionEnd.coerceIn(start, old.length)
+        val custom = insertion
+        val new: String
+        val pointer: Int
+        if (custom != null) {
+            new = custom(old, start, end, string) ?: return
+            pointer = start + (new.length - (old.length - (end - start)))
+        } else {
+            val filtered = filter(string)
+            val inserted = filtered.take(maxOf(maxLength - old.length + end - start, 0))
+            new = old.substring(0, start) + inserted + old.substring(end)
+            pointer = start + inserted.length
+        }
+        if (!accept(old, new)) return
+        replace(new, pointer)
+    }
+
+    fun replace(value: String, pointer: Int = value.length) {
+        selectionAnchor = -1
+        textElement.unmark()
+        _set(value)
+        _pointer = pointer.coerceIn(0, value.length)
+        forceApply()
+        onCursorMove()
+    }
+
+    fun moveToEnd() {
+        selectionAnchor = -1
+        textElement.unmark()
+        _pointer = value.length
+        forceApply()
+        onCursorMove()
+    }
+
+    private fun moveCursor(target: Int, select: Boolean) {
+        val clamped = target.coerceIn(0, value.length)
+        if (select) {
+            if (selectionAnchor < 0) selectionAnchor = _pointer
+            _pointer = clamped
+            if (selectionAnchor == _pointer) textElement.unmark() else textElement.mark(selectionAnchor, _pointer)
+        } else {
+            selectionAnchor = -1
+            textElement.unmark()
+            _pointer = clamped
+        }
+        if (multiline) {
+            val line = lineOf(visualRanges(value), _pointer)
+            if (line < scrollLine) scrollLine = line
+            else if (line >= scrollLine + visibleLines) scrollLine = line - visibleLines + 1
+        }
+        forceApply()
+        onCursorMove()
+    }
+
+    private fun moveVertical(delta: Int, select: Boolean) {
+        val text = value
+        val ranges = visualRanges(text)
+        val currentLine = lineOf(ranges, _pointer)
+        val targetLine = (currentLine + delta).coerceIn(0, ranges.size - 1)
+        if (targetLine == currentLine) {
+            moveCursor(if (delta < 0) 0 else text.length, select)
+            return
+        }
+        val targetX = cursorOffset.x + 2.0f
+        val range = ranges[targetLine]
+        var best = range.first
+        for (i in range.first..range.last) {
+            val width = TextElement(guiRenderer, TextComponent(text.substring(range.first, i)), background = null, properties = textElement.properties).size.x
+            if (width <= targetX) best = i else break
+        }
+        moveCursor(best, select)
+    }
+
+    override fun onCharPress(char: Int): Boolean {
+        if (!editable) return true
+        val guard = typed
+        if (guard != null && (char > 0xFFFF || !guard(value, _pointer, char.toChar()))) return true
+        insert(String(Character.toChars(char)))
+        forceApply()
+        return true
+    }
+
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        val prev = _pointer
+        val handled = super.onMouseAction(position, button, action, count)
+        if (_pointer != prev) {
+            selectionAnchor = -1
+            onCursorMove()
+        }
+        return handled
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type == KeyChangeTypes.RELEASE) return super.onKey(key, type)
+        val ctrl = guiRenderer.isKeyDown(ModifierKeys.CONTROL)
+        val shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
+        val prev = _pointer
+        when (key) {
+            KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER -> if (multiline) {
+                insert("\n")
+                forceApply()
+                return true
+            }
+
+            KeyCodes.KEY_UP -> if (multiline) {
+                moveVertical(-1, shift)
+                return true
+            }
+
+            KeyCodes.KEY_DOWN -> if (multiline) {
+                moveVertical(1, shift)
+                return true
+            }
+
+            KeyCodes.KEY_LEFT -> {
+                val target = if (ctrl) EditScreenSpec.wordBoundaryLeft(value, _pointer) else if (!shift && textElement.marked) selectionStart else _pointer - 1
+                moveCursor(target, shift)
+                return true
+            }
+
+            KeyCodes.KEY_RIGHT -> {
+                val target = if (ctrl) EditScreenSpec.wordBoundaryRight(value, _pointer) else if (!shift && textElement.marked) selectionEnd else _pointer + 1
+                moveCursor(target, shift)
+                return true
+            }
+
+            KeyCodes.KEY_HOME -> {
+                val target = if (!multiline || ctrl) 0 else visualRanges(value)[lineOf(visualRanges(value), _pointer)].first
+                moveCursor(target, shift)
+                return true
+            }
+
+            KeyCodes.KEY_END -> {
+                val target = if (!multiline || ctrl) value.length else visualRanges(value)[lineOf(visualRanges(value), _pointer)].last
+                moveCursor(target, shift)
+                return true
+            }
+
+            KeyCodes.KEY_BACKSPACE -> {
+                if (!editable) return true
+                if (textElement.marked) {
+                    insert("")
+                } else if (_pointer > 0) {
+                    val start = if (ctrl) EditScreenSpec.wordBoundaryLeft(value, _pointer) else _pointer - 1
+                    replace(value.substring(0, start) + value.substring(_pointer), start)
+                }
+                return true
+            }
+
+            KeyCodes.KEY_DELETE -> {
+                if (!editable) return true
+                if (textElement.marked) {
+                    insert("")
+                } else if (_pointer < value.length) {
+                    val end = if (ctrl) EditScreenSpec.wordBoundaryRight(value, _pointer) else _pointer + 1
+                    replace(value.substring(0, _pointer) + value.substring(end), _pointer)
+                }
+                return true
+            }
+
+            else -> Unit
+        }
+        val handled = super.onKey(key, type)
+        if (_pointer != prev) onCursorMove()
+        return handled
+    }
+}

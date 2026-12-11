@@ -23,7 +23,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class SignEditorS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readBlockPosition()
-    val side = if (buffer.readVarInt() == 1) SignSides.FRONT else SignSides.BACK
+    val side = if (buffer.readUnsignedByte() == 1) SignSides.FRONT else SignSides.BACK
 
     override fun handle(session: PlaySession) {
         val entity = session.world.getBlockEntity(position)

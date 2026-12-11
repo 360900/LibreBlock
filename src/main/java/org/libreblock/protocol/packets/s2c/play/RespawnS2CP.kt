@@ -60,6 +60,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.player.additional.gamemode = gamemode
         session.player.abilities = gamemode.abilities
         session.player.previousGamemode = previousGamemode
+        session.player.permissionLevel = 0
 
         val changed = this.dimension != session.world.dimension || this.world != session.world.name
         if (changed) {

@@ -248,7 +248,7 @@ open class TextElement(
         return null
     }
 
-    private fun getTextComponentAt(position: Vec2f): Pair<TextComponent, Vec2f>? {
+    fun getTextComponentAt(position: Vec2f): Pair<TextComponent, Vec2f>? {
         val offset = position.mutable()
         val info = this.info
         val properties = this.properties

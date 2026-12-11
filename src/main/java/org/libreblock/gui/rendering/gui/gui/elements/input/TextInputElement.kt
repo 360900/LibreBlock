@@ -158,7 +158,7 @@ open class TextInputElement(
         }
     }
 
-    fun insert(string: String) {
+    open fun insert(string: String) {
         if (!editable) {
             return
         }

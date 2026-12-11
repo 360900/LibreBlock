@@ -25,7 +25,7 @@ class BookS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val hand: Hands = Hands[buffer.readVarInt()]
 
     override fun handle(session: PlaySession) {
-        session.events.fire(OpenBookEvent(session, hand))
+        session.events.fire(OpenBookEvent(session, hand, false))
     }
 
     override fun log(reducedLog: Boolean) {

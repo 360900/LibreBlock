@@ -32,13 +32,13 @@ import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
-import org.libreblock.gui.rendering.gui.gui.screen.BookScreen
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
-import org.libreblock.gui.rendering.gui.gui.screen.SignEditorScreen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
+import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
@@ -84,10 +84,9 @@ class GUIManager(
 
     fun initPlay() {
         ContainerGUIManager.register(guiRenderer)
-        SignEditorScreen.register(guiRenderer)
+        EditScreens.register(guiRenderer)
         RespawnMenu.register(guiRenderer)
         TerrainScreen.register(guiRenderer)
-        BookScreen.register(guiRenderer)
         CreditsScreen.register(guiRenderer)
         DialogShortcuts.register(guiRenderer)
     }
@@ -108,6 +107,7 @@ class GUIManager(
         guiRenderer.atlas.load(ButtonElement.ATLAS)
         guiRenderer.atlas.load(TitleButtonElement.ATLAS)
         ContainerGUIManager.loadAtlases(guiRenderer)
+        EditScreenSprites.register(guiRenderer)
     }
 
     override fun postInit() {

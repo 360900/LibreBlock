@@ -18,6 +18,7 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.types.LecternContainer
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
 import org.libreblock.data.entities.entities.vehicle.boat.ChestBoat
@@ -28,6 +29,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.creative.CreativeIn
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.InventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookSprites
+import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 
 object ContainerGUIManager {
@@ -53,14 +55,19 @@ object ContainerGUIManager {
     fun setContainer(renderer: GUIRenderer, container: Container? = renderer.context.requireSession().player.items.opened) {
         for (element in renderer.gui.elementOrder.toList()) {
             if (element !is LayoutedGUIElement<*>) continue
-            if (element.element !is ContainerScreen<*>) continue
+            val opened = when (val screen = element.element) {
+                is ContainerScreen<*> -> screen.container
+                is LecternScreen -> screen.container
+                else -> continue
+            }
 
-            if (element.element.container === container) return
+            if (opened === container) return
 
             renderer.gui.pop(element)
         }
         if (container == null) return
 
+        if (container is LecternContainer) return renderer.gui.push(LecternScreen(renderer, container))
         val screen = ContainerGUIFactories.build(renderer, container) ?: throw Exception("Can not open $container: No factory! (Probably not yet implemented)")
 
         renderer.gui.push(screen)

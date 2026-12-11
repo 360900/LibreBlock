@@ -36,6 +36,10 @@ class CommandBlockMinecart(session: PlaySession, entityType: EntityType, data: E
     val lastOutput: ChatComponent
         get() = data.getChatComponent(LAST_OUTPUT_DATA, "")
 
+    fun clearLastOutput() {
+        data[LAST_OUTPUT_DATA] = ChatComponent.EMPTY
+    }
+
 
     companion object : EntityFactory<CommandBlockMinecart> {
         override val identifier = minecraft("command_block_minecart")
