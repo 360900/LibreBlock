@@ -13,6 +13,10 @@
 package org.libreblock.protocol.packets.s2c.configuration
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.dialog.DialogRegistry
+import org.libreblock.data.registries.registries.synced.BuiltInRegistries
+import org.libreblock.data.registries.registries.synced.KnownPackRepository
+import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
 import org.libreblock.protocol.network.NetworkConnection
@@ -20,6 +24,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.configuration.ReadyC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,6 +34,15 @@ import org.libreblock.util.logging.LogMessageType
 class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
+        val configuration = session.configuration
+        session.configuration = SyncedRegistryCollector()
+        val strict = session.version >= ProtocolVersions.V_26_4
+        val tags = configuration.finish(session.registries, session.tags, KnownPackRepository.of(session.version.name), BuiltInRegistries.of(session.version.name), strict)
+        if (strict) SyncedRegistryCollector.checkRequired(session.registries, tags)
+        session.tags = tags
+        if (configuration.received) session.registries.syncedData[DialogRegistry.REGISTRY]?.let { session.dialogs.entries = it.toList() }
+        tags.ids[DialogRegistry.REGISTRY]?.let { session.dialogs.tags = it }
+        session.player.items.creative.onTags()
         session.registries.jukeboxSong.validate(session.registries)
         session.util.prepareSpawn()
         session.clocks = ClockManager()

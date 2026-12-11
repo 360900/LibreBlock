@@ -197,7 +197,7 @@ object ComponentDataForm {
 
     private fun registryName(registries: Registries, registry: String, id: Int): String {
         val name = ResourceLocation.of(if (':' in registry) registry else "minecraft:$registry")
-        val found = registries.registries[name]?.getOrNull(id)
+        val found = registries.syncedRegistry(name)?.getOrNull(id)
         return when (found) {
             is ResourceLocation -> found.toString()
             is Identified -> found.identifier.toString()

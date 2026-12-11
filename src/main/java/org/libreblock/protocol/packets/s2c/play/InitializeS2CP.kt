@@ -17,10 +17,13 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readSpawnInfo
 import org.libreblock.recipes.book.ClientRecipeBook
@@ -70,6 +73,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
+        if (session.connection is NetworkConnection && session.version >= ProtocolVersions.V_26_4) SyncedRegistryCollector.checkLogin(session.registries)
         session.load.start(WorldLoadReasons.OTHER)
         session.util.resetWorld()
         session.world.maps.clearRecords()

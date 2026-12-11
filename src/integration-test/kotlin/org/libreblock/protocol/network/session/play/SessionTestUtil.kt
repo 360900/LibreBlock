@@ -38,6 +38,7 @@ import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.world.WorldTestUtil.createWorld
 import org.libreblock.data.world.WorldTestUtil.initialize
@@ -77,6 +78,7 @@ object SessionTestUtil {
     private val ASSETS_MANAGER = PlaySession::assets.field
     private val STATE = PlaySession::state.field
     private val TAGS = PlaySession::tags.field
+    private val CONFIGURATION = PlaySession::configuration.field
     private val LEGACY_TAGS = PlaySession::legacyTags.field
     private val CAMERA = PlaySession::camera.field
     private val SCOREBOARD = PlaySession::scoreboard.field
@@ -122,6 +124,7 @@ object SessionTestUtil {
         ASSETS_MANAGER.set(session, SessionAssetsManager(AssetsManagerProperties(PackProperties(version.packFormat))))
         STATE.set(session, DataObserver(PlaySessionStates.PLAYING))
         TAGS.set(session, TagManager())
+        CONFIGURATION.set(session, SyncedRegistryCollector())
         LEGACY_TAGS.set(session, FALLBACK_TAGS)
         CAMERA.set(session, SessionCamera(session))
         SCOREBOARD.set(session, ScoreboardManager(session))

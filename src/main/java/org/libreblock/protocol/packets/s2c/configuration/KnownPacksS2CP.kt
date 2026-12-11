@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.packets.s2c.configuration
 
+import org.libreblock.data.registries.registries.synced.KnownPackRepository
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -29,7 +30,9 @@ class KnownPacksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        session.connection.send(KnownPacksC2SP(emptyList())) // the server then sends every registry entry in full
+        val selected = KnownPackRepository.of(session.version.name).select(packs)
+        session.configuration.packs = selected
+        session.connection.send(KnownPacksC2SP(selected.take(64)))
     }
 
     override fun log(reducedLog: Boolean) {

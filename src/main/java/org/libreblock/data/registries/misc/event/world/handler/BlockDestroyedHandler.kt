@@ -42,7 +42,7 @@ object BlockDestroyedHandler : WorldEventHandler {
 
     fun handleDestroy(session: PlaySession, position: BlockPosition, state: BlockState) {
         state.block.soundGroup?.let { group ->
-            group.destroy?.let { session.world.audio?.play(it, position, group.volume, group.pitch) }
+            group.destroy?.let { session.world.audio?.play(it, position, (group.volume + 1.0f) / 2.0f, group.pitch * 0.8f) }
         }
 
         addBlockBreakParticles(session, position, state)

@@ -17,10 +17,13 @@ import org.libreblock.data.Rarities
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.enchantment.EnchantmentValues
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.synced.SyncedData
+import org.libreblock.data.registries.registries.synced.SyncedTooltips
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -422,12 +425,7 @@ object ItemTooltipGenerator {
     private fun appendItemHoverText(stack: ItemStack, ctx: TooltipContext, display: TooltipDisplay, lines: MutableList<ChatComponent>) {
         val path = stack.item.identifier.path
         if (path == "painting" && display.shows("minecraft:painting/variant") && display.shows("minecraft:painting_variant")) {
-            val raw = ItemData[stack, "minecraft:painting/variant"] ?: ItemData[stack, "minecraft:painting_variant"]
-            val variant = when (raw) {
-                is Codecs.IdOr<*> -> raw.value as? Map<*, *>
-                is Map<*, *> -> raw
-                else -> null
-            }
+            val variant = ctx.synced("painting_variant", ItemData[stack, "minecraft:painting/variant"] ?: ItemData[stack, "minecraft:painting_variant"])
             if (variant != null) {
                 variant["title"]?.let { lines.add(ctx.textOf(it)) }
                 variant["author"]?.let { lines.add(ctx.textOf(it)) }
@@ -485,12 +483,7 @@ object ItemTooltipGenerator {
     }
 
     private fun appendInstrument(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
-        val raw = ItemData[stack, "minecraft:instrument"] ?: return
-        val map = when (raw) {
-            is Codecs.IdOr<*> -> raw.value as? Map<*, *>
-            is Map<*, *> -> raw
-            else -> null
-        } ?: return
+        val map = ctx.synced("instrument", ItemData[stack, "minecraft:instrument"]) ?: return
         val desc = map["description"] ?: return
         lines += styled(ctx.textOf(desc), ChatColors.GRAY)
     }
@@ -807,16 +800,9 @@ object ItemTooltipGenerator {
 
     private fun appendTrim(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
         val trim = ItemData[stack, "minecraft:trim"] as? Map<*, *> ?: return
-        val patternMap = (trim["pattern"] as? Codecs.IdOr<*>)?.value as? Map<*, *> ?: trim["pattern"] as? Map<*, *> ?: return
-        val materialMap = (trim["material"] as? Codecs.IdOr<*>)?.value as? Map<*, *> ?: trim["material"] as? Map<*, *> ?: return
-        val patternDesc = patternMap["description"]?.let { ctx.textOf(it) } ?: return
-        val materialDesc = materialMap["description"]?.let { ctx.textOf(it) } ?: return
-        val materialColor = (materialDesc as? TextComponent)?.color
-
-        lines += styled(ctx.translate("item.minecraft.smithing_template.upgrade"), ChatColors.GRAY)
-        val styledPattern = patternDesc.copy().apply { if (materialColor != null) setFallbackColor(materialColor) }
-        lines.add(BaseComponent(TextComponent(" "), styledPattern))
-        lines.add(BaseComponent(TextComponent(" "), materialDesc.copy()))
+        val pattern = ctx.synced("trim_pattern", trim["pattern"])?.takeIf { it["description"] != null } ?: return
+        val material = ctx.synced("trim_material", trim["material"])?.takeIf { it["description"] != null } ?: return
+        lines += SyncedTooltips.trim(material, pattern, ctx.translator)
     }
 
     private fun appendEnchantments(stack: ItemStack, componentId: String, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
@@ -832,16 +818,8 @@ object ItemTooltipGenerator {
         }
         if (resolved.isEmpty()) return
 
-        val emitted = HashSet<ResourceLocation>()
-        for (orderedId in ctx.tooltipOrder) {
-            val entry = resolved[orderedId] ?: continue
-            emitEnchantmentLine(entry.first, entry.second, ctx, lines)
-            emitted += orderedId
-        }
-        for ((id, entry) in resolved) {
-            if (id in emitted) continue
-            emitEnchantmentLine(entry.first, entry.second, ctx, lines)
-        }
+        val order = ctx.tooltipOrder.ifEmpty { ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("tooltip_order"))?.map { it.identifier }.orEmpty() }
+        for ((_, entry) in EnchantmentValues.tooltipOrder(resolved, order)) emitEnchantmentLine(entry.first, entry.second, ctx, lines)
     }
 
     private fun resolveEnchantment(key: Any?, ctx: TooltipContext): EnchantmentMeta? {
@@ -853,21 +831,18 @@ object ItemTooltipGenerator {
             is ResourceLocation -> key
             else -> null
         } ?: return null
-        val isCurse = id.path.endsWith("_curse") ||
-            ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("curse"))?.any { it.identifier == id } == true
+        val tag = ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("curse"))
+        ctx.registries?.let { SyncedData.entry(it, minecraft("enchantment"), id) }?.let { entry ->
+            return EnchantmentMeta(id, maxLevel = (entry["max_level"] as Number).toInt(), isCurse = tag?.any { it.identifier == id } == true, description = ctx.textOf(entry["description"]))
+        }
+        val isCurse = id.path.endsWith("_curse") || tag?.any { it.identifier == id } == true
         val maxLevel = if (id.path in SINGLE_LEVEL_ENCHANTMENTS) 1 else 5
         return EnchantmentMeta(id, maxLevel = maxLevel, isCurse = isCurse)
     }
 
     private fun emitEnchantmentLine(meta: EnchantmentMeta, level: Int, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
-        val color = if (meta.isCurse) ChatColors.RED else ChatColors.GRAY
         val base = (meta.description ?: ctx.translate("enchantment.${meta.id.namespace}.${meta.id.path}")).copy()
-        val line = if (level == 1 && meta.maxLevel == 1) {
-            styled(base, color)
-        } else {
-            styled(BaseComponent(base, TextComponent(" "), ctx.translate("enchantment.level.$level")), color)
-        }
-        lines += line
+        lines.add(EnchantmentValues.name(base, level, meta.maxLevel, meta.isCurse, ctx.translator))
     }
 
     private fun appendDyedColor(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
@@ -1254,6 +1229,11 @@ object ItemTooltipGenerator {
     }
 
     private fun formatNumber(value: Double): String = NUMBER_FORMAT.get().format(value)
+
+    /** The entry of synchronized [registry] an item component holder refers to (data/synced-registries, 5.9, 5.10 and 5.15). */
+    private fun TooltipContext.synced(registry: String, holder: Any?): Map<*, *>? {
+        return registries?.let { SyncedData.entry(it, minecraft(registry), holder) } ?: ((holder as? Codecs.IdOr<*>)?.value ?: holder) as? Map<*, *>
+    }
 
     private fun styled(component: ChatComponent, color: RGBAColor?, italic: Boolean = false, bold: Boolean = false): ChatComponent {
         val copy = component.copy()

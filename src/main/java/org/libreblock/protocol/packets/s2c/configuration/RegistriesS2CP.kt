@@ -38,14 +38,11 @@ class RegistriesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        if (registry == DialogRegistry.REGISTRY) {
-            session.dialogs.entries = entries
-            return
-        }
-        session.registries.updateNbt(session.version, mapOf(registry.toString() to entries.mapIndexed { id, (name, data) -> mapOf("name" to name.toString(), "id" to id, "element" to data) }))
+        session.configuration.addEntries(registry, entries)
+        if (registry == DialogRegistry.REGISTRY) session.dialogs.entries = session.configuration.entries[registry]!!.toList()
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Registry data (registry=$registry, entries=${entries.size})" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Registry data (registry=$registry, entries=${entries.size}, inline=${entries.count { it.second != null }})" }
     }
 }

@@ -16,14 +16,15 @@ package org.libreblock.tags
 import org.libreblock.data.registries.registries.registry.RegistryItem
 
 class Tag<T : RegistryItem>(
-    private val entries: Set<T> = emptySet(),
+    val values: Collection<T> = emptyList(),
 ) : Iterable<T> {
+    private val entries = values as? Set<T> ?: values.toSet()
 
     operator fun contains(value: T): Boolean {
         return value in entries
     }
 
     override fun iterator(): Iterator<T> {
-        return entries.iterator()
+        return values.iterator()
     }
 }

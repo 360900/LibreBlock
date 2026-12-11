@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.client.Client
+import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -34,6 +35,7 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.maps.clearAll()
         session.world.loaded = false
         session.codeOfConduct = false
+        session.configuration = SyncedRegistryCollector()
         session.connection.send(ReconfigureC2SP())
         (session.connection as? NetworkConnection)?.state = ProtocolStates.CONFIGURATION
         Client.active?.openScreen { ReconfigureScreen.open(it, session) }

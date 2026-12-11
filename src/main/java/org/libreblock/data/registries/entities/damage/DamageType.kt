@@ -14,6 +14,7 @@
 package org.libreblock.data.registries.entities.damage
 
 import de.bixilon.kutil.primitive.DoubleUtil.toDouble
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
@@ -26,16 +27,21 @@ class DamageType(
     val scaling: String?,
     val effects: String? = null,
 ) : RegistryItem() {
-
+    /** The hurt sound players play for this type's effects (data/synced-registries, 5.6). */
+    val hurtSound: ResourceLocation get() = HURT_SOUNDS[effects] ?: HURT_SOUNDS["hurt"]!!
 
     companion object : IdentifierCodec<DamageType> {
+        private val HURT_SOUNDS = mapOf(
+            "hurt" to "hurt", "thorns" to "hurt", "drowning" to "hurt_drown", "burning" to "hurt_on_fire", "poking" to "hurt_sweet_berry_bush", "freezing" to "hurt_freeze",
+        ).mapValues { minecraft("entity.player.${it.value}") }
+
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): DamageType {
             return DamageType(
                 identifier = identifier,
                 exhaustion = data["exhaustion"]?.toDouble() ?: 0.0,
                 messageId = data["message_id"]?.toString(),
                 scaling = data["scaling"]?.toString(),
-                effects = data["effects"]?.toString(),
+                effects = data["effects"]?.toString()?.removePrefix("minecraft:"),
             )
         }
     }

@@ -1,0 +1,145 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.registries.registries.synced
+
+import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.registry.AbstractRegistry
+import org.libreblock.data.registries.registries.registry.Registry
+import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.registries.registries.registry.ResourceLocationRegistry
+import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.tagIds
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
+
+/** Registry entries and tags received during one configuration session, assembled on finish configuration. */
+class SyncedRegistryCollector {
+    var packs: List<KnownPack> = emptyList()
+    val entries = LinkedHashMap<ResourceLocation, MutableList<Pair<ResourceLocation, Any?>>>()
+    val tags = LinkedHashMap<ResourceLocation, Map<ResourceLocation, IntArray>>()
+    var received = false
+        private set
+
+    fun addEntries(registry: ResourceLocation, entries: List<Pair<ResourceLocation, Any?>>) {
+        received = true
+        this.entries.getOrPut(registry) { ArrayList() } += entries
+    }
+
+    fun addTags(tags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>) {
+        this.tags += tags
+    }
+
+    /** Builds the synchronized registries (if any registry data arrived), binds the tags and returns the new tag bindings. */
+    fun finish(registries: Registries, tags: TagManager, repository: KnownPackRepository, builtIn: Set<ResourceLocation>, strict: Boolean = true): TagManager {
+        if (!received) return tags.with(bind(registries, this.tags, builtIn, strict), ids(registries, this.tags))
+
+        val references = SyncedReferences()
+        for (id in SyncedRegistries.IDS) build(id, registries, repository, references, strict)
+        val cleared = SyncedRegistries.IDS.associateWith { TagList<RegistryItem>() }
+        val bound = this.tags.filterValues { it.isNotEmpty() }
+        val result = tags.with(cleared, SyncedRegistries.IDS.associateWith { emptyMap() }).with(bind(registries, bound, builtIn, strict), ids(registries, bound))
+        if (!strict) return result
+        references.check(registries, result)
+        for (id in SyncedRegistries.NON_EMPTY) {
+            check(registries.syncedRegistry(id)!!.size > 0) { "Synchronized registry $id is empty" }
+        }
+        return result
+    }
+
+    private fun build(id: ResourceLocation, registries: Registries, repository: KnownPackRepository, references: SyncedReferences, strict: Boolean) {
+        val registry = registries.syncedRegistry(id) ?: throw IllegalStateException("Missing synchronized registry $id")
+        val entries = this.entries[id].orEmpty()
+        val names = HashSet<ResourceLocation>()
+        for ((name, _) in entries) check(names.add(name)) { "Duplicate entry $name in $id" }
+
+        registry.clear()
+        if (registry !== registries.messageType) registry.parent = null // the client's own system and game message types stay reachable
+        val decoded = entries.mapIndexed { index, (name, nbt) ->
+            val data = nbt ?: repository.read(packs, id, name)
+            if (strict) SyncedSchemas.validate(id, data, references)
+            Triple(index, name, data)
+        }
+        registries.putSynced(id, decoded.map { (_, name, data) -> name to data })
+        if (registry is Registry<*> && registry.codec == SyncedEntry) {
+            @Suppress("UNCHECKED_CAST")
+            for ((index, name, data) in decoded) (registry as Registry<SyncedEntry>).add(index, SyncedEntry(name, data))
+            return
+        }
+        registry.updateNbt(decoded.map { (index, name, data) -> mapOf("name" to name.toString(), "id" to index, "element" to data) }, registries.version, registries)
+    }
+
+    companion object {
+
+        /**
+         * Binds tag payloads to the registries they name. An unknown registry fails when [strict];
+         * built-in registries this client does not model are accepted and not bound.
+         */
+        fun bind(registries: Registries, tags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>, builtIn: Set<ResourceLocation>, strict: Boolean): Map<ResourceLocation, TagList<*>> {
+            val result = LinkedHashMap<ResourceLocation, TagList<*>>()
+            for ((id, entries) in tags) {
+                val registry = registries.syncedRegistry(id) ?: registries[id]
+                if (registry == null || registry is ResourceLocationRegistry) {
+                    if (strict && id !in builtIn && id !in SyncedRegistries) throw IllegalArgumentException("Unknown tag registry $id")
+                    continue
+                }
+                @Suppress("UNCHECKED_CAST")
+                result[id] = build(entries, registry as AbstractRegistry<RegistryItem>)
+            }
+            return result
+        }
+
+        /** The tag ids of [tags], those of built-in registries without the ids out of range. */
+        fun ids(registries: Registries, tags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>) = tags.mapValues { (id, entries) ->
+            val registry = if (id.namespace == Namespaces.MINECRAFT && id.path in BuiltinRegistries.names) registries[id] else null
+            if (registry == null) entries else entries.mapValues { registry.tagIds(it.value) }
+        }
+
+        /** Resolves numeric ids against [registry], dropping negative and unknown ids and keeping duplicates in order. */
+        fun <T : RegistryItem> build(entries: Map<ResourceLocation, IntArray>, registry: AbstractRegistry<T>): TagList<T> {
+            return TagList(entries.mapValues { (_, ids) ->
+                val items = ArrayList<T>(ids.size)
+                for (id in ids) items += (if (id < 0) null else registry.getOrNull(id)) ?: continue
+                Tag(items)
+            })
+        }
+
+        /** The entries and tags required on finish configuration (section 4). */
+        fun checkRequired(registries: Registries, tags: TagManager) {
+            for ((registry, entries) in SyncedRegistries.REQUIRED_ENTRIES) {
+                val target = registries.syncedRegistry(registry)!!
+                for (entry in entries) check(target.has(entry)) { "Missing required entry $entry in $registry" }
+            }
+            for ((registry, names) in SyncedRegistries.REQUIRED_TAGS) {
+                for (name in names) check(tags.bound(registry, name)) { "Missing required tag #$name in $registry" }
+            }
+        }
+
+        /** The registries the login packet needs (section 4). */
+        fun checkLogin(registries: Registries) {
+            check(registries.dimension.size > 0) { "No dimension types" }
+            check(registries.biome.has(SyncedRegistries.PLAINS)) { "Missing biome ${SyncedRegistries.PLAINS}" }
+            for (type in SyncedRegistries.LOGIN_DAMAGE_TYPES) check(registries.damageType.has(type)) { "Missing damage type $type" }
+        }
+
+        fun AbstractRegistry<*>.has(entry: ResourceLocation) = when (this) {
+            is ResourceLocationRegistry -> getId(entry) >= 0
+            is Registry<*> -> this[entry] != null
+            else -> false
+        }
+    }
+}

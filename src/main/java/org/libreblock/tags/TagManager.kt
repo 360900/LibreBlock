@@ -32,4 +32,11 @@ class TagManager(
     fun isIn(type: ResourceLocation, name: ResourceLocation?, value: RegistryItem?): Boolean {
         return this[type]?.isIn(name, value) ?: false
     }
+
+    /** This manager with the tags and tag ids of each registry in [tags] and [ids] replaced. */
+    fun with(tags: Map<ResourceLocation, TagList<*>>, ids: Map<ResourceLocation, Map<ResourceLocation, IntArray>> = emptyMap()): TagManager {
+        if (tags.isEmpty() && ids.isEmpty()) return this
+        @Suppress("UNCHECKED_CAST")
+        return TagManager(this.tags + (tags as Map<ResourceLocation, TagList<RegistryItem>>), this.ids + ids)
+    }
 }

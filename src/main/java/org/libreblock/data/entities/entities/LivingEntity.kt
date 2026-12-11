@@ -418,7 +418,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         }
         val sound = hurtSound ?: return
         val pitch = (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f
-        entitySound(if (this is PlayerEntity) HURT_SOUNDS[source?.type?.effects] ?: sound else sound, 1.0f, pitch)
+        entitySound(if (this is PlayerEntity) source?.type?.hurtSound ?: sound else sound, 1.0f, pitch)
     }
 
     open val hurtSound: ResourceLocation? get() = minecraft("entity.${type.identifier.path}.hurt")
@@ -518,12 +518,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private val SHIELD = minecraft("shield")
         private val DAMAGE_TYPE = minecraft("damage_type")
         private val NO_HURT_SOUND = minecraft("no_hurt_sound")
-        private val HURT_SOUNDS = mapOf(
-            "drowning" to minecraft("entity.player.hurt_drown"),
-            "burning" to minecraft("entity.player.hurt_on_fire"),
-            "poking" to minecraft("entity.player.hurt_sweet_berry_bush"),
-            "freezing" to minecraft("entity.player.hurt_freeze"),
-        )
         private val BREAK_SLOTS = mapOf(47 to EquipmentSlots.MAIN_HAND, 48 to EquipmentSlots.OFF_HAND, 49 to EquipmentSlots.HEAD, 50 to EquipmentSlots.CHEST, 51 to EquipmentSlots.LEGS, 52 to EquipmentSlots.FEET, 65 to EquipmentSlots.BODY, 68 to EquipmentSlots.SADDLE)
         const val MAX_POSITION = 3.0E7
         const val SWING_DURATION = 6

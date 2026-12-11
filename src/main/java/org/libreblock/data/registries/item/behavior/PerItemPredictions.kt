@@ -23,9 +23,12 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.enchantment.EnchantmentValues
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.instrument.InstrumentUse
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.VanillaMath
@@ -125,8 +128,19 @@ object PerItemPredictions {
     }
 
     fun crossbowChargeDuration(stack: ItemStack, registries: Registries? = null): Int {
+        enchantmentEffects(stack, "crossbow_charge_time", registries)?.let { return EnchantmentValues.crossbowChargeTicks(it) }
         val qc = ItemData.enchantment(stack, "minecraft:quick_charge", registries)
         return crossbowChargeDuration(qc)
+    }
+
+    /** The [effect] value effects of the stack's enchantments with their levels; null without synchronized enchantments (data/synced-registries, 5.13). */
+    fun enchantmentEffects(stack: ItemStack, effect: String, registries: Registries?): List<Pair<Any?, Int>>? {
+        val data = registries?.syncedData?.get(minecraft("enchantment")) ?: return null
+        val enchantments = ItemData[stack, "minecraft:enchantments"] as? Map<*, *> ?: return emptyList()
+        return enchantments.mapNotNull { (key, level) ->
+            val id = if (key is Int) registries.enchantment.getOrNull(key)?.identifier else ResourceLocation.of(key.toString())
+            ((data[id] as? Map<*, *>)?.get("effects") as? Map<*, *>)?.get("minecraft:$effect")?.let { it to (level as Number).toInt() }
+        }
     }
 
     /** Statement 17: crossbow release check. */
@@ -152,8 +166,10 @@ object PerItemPredictions {
     fun riptideSpinStrength(riptideLevel: Int): Float =
         if (riptideLevel <= 0) 0.0f else 1.5f + 0.75f * (riptideLevel - 1)
 
-    fun riptideSpinStrength(stack: ItemStack, registries: Registries? = null): Float =
-        riptideSpinStrength(ItemData.enchantment(stack, "minecraft:riptide", registries))
+    fun riptideSpinStrength(stack: ItemStack, registries: Registries? = null): Float {
+        val effects = enchantmentEffects(stack, "trident_spin_attack_strength", registries) ?: return riptideSpinStrength(ItemData.enchantment(stack, "minecraft:riptide", registries))
+        return effects.fold(0.0f) { strength, (effect, level) -> EnchantmentValues.apply(effect, level, strength) }
+    }
 
     data class RiptideLaunch(
         val velocityDelta: Vec3d,
@@ -258,7 +274,7 @@ object PerItemPredictions {
 
     fun instrumentInfo(stack: ItemStack, registries: Registries? = null): InstrumentInfo? {
         val raw = ItemData[stack, "minecraft:instrument"] ?: return null
-        val map = when (raw) {
+        val map = registries?.let { SyncedData.entry(it, minecraft("instrument"), raw) } ?: when (raw) {
             is Codecs.IdOr<*> -> raw.value as? Map<*, *>
             is Map<*, *> -> raw
             else -> null
@@ -271,18 +287,18 @@ object PerItemPredictions {
 
     fun goatHornDuration(stack: ItemStack, registries: Registries? = null): Int {
         val info = instrumentInfo(stack, registries) ?: return 0
-        return floor(info.useDurationSeconds * 20.0f).toInt()
+        return InstrumentUse.of(info.useDurationSeconds, info.range).ticks
     }
 
     fun useGoatHorn(callbacks: ItemUseCallbacks, hand: Hands, stack: ItemStack): ItemUseOutcome {
         val info = instrumentInfo(stack, callbacks.registries) ?: return ItemUseOutcome.FAIL
-        val ticks = floor(info.useDurationSeconds * 20.0f).toInt()
-        callbacks.state.start(hand, stack, ticks)
+        val use = InstrumentUse.of(info.useDurationSeconds, info.range)
+        callbacks.state.start(hand, stack, use.ticks)
         info.sound?.let { sound ->
-            callbacks.playPlayerSound(sound, info.range / 16.0f, 1.0f, SoundCategories.RECORD)
+            callbacks.playPlayerSound(sound, use.volume, use.pitch, SoundCategories.RECORD)
         }
         if (info.useDurationSeconds > 0.0f) {
-            callbacks.addCooldown(stack.item.identifier, ticks)
+            callbacks.addCooldown(stack.item.identifier, use.cooldown)
         }
         return ItemUseOutcome.consume(stack)
     }

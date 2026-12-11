@@ -58,6 +58,8 @@ import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.registries.registry.*
 import org.libreblock.data.registries.registries.registry.enums.EnumRegistry
 import org.libreblock.data.registries.registries.registry.enums.FakeEnumRegistry
+import org.libreblock.data.registries.registries.synced.SyncedEntry
+import org.libreblock.data.registries.registries.synced.SyncedRegistries
 import org.libreblock.data.registries.shapes.ShapeRegistry
 import org.libreblock.data.registries.sound.SoundGroup
 import org.libreblock.data.registries.statistics.Statistic
@@ -163,6 +165,15 @@ class Registries(
 
     val misc = MiscData()
 
+    /** Decoded data of each synchronized registry entry, by registry and entry. */
+    val syncedData: MutableMap<ResourceLocation, Map<ResourceLocation, Any?>> = HashMap()
+
+    init {
+        for (id in SyncedRegistries.IDS) {
+            if (syncedRegistry(id) == null) registries[id] = Registry(codec = SyncedEntry)
+        }
+    }
+
     var state = RegistriesStates.UNLOADED
         private set
 
@@ -262,6 +273,16 @@ class Registries(
     }
 
     operator fun get(name: ResourceLocation) = registries[name]
+
+    /** The registry of synchronized registry [id], under the name this client keeps it. */
+    fun syncedRegistry(id: ResourceLocation) = registries[id.fixRegistry()]
+
+    /** Records the decoded entries of the rebuilt synchronized registry [id]. */
+    fun putSynced(id: ResourceLocation, entries: List<Pair<ResourceLocation, Any?>>) {
+        revision++
+        synced[id] = entries.map { (name, data) -> name to data?.toJsonObject() }
+        syncedData[id] = entries.toMap()
+    }
 
     fun updateNbt(version: Version, data: JsonObject) {
         // TODO: Clear them first?
