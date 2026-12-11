@@ -33,11 +33,14 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.tint.TintedBlock
+import org.libreblock.gui.rendering.tint.tints.fluid.WaterParticleTintProvider
 import org.libreblock.physics.entities.EntityPhysics
 import java.util.*
 
-class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, FluidFilled, LightedBlock {
+class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, FluidFilled, LightedBlock, TintedBlock {
     override val hardness: Float get() = Broken("Fluid!")
+    override val tintProvider get() = WaterParticleTintProvider
     override val fluid: WaterFluid = this::fluid.inject(WaterFluid)
 
     override val lightProperties get() = FluidBlock.LIGHT_PROPERTIES

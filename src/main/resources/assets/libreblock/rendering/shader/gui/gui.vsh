@@ -23,10 +23,12 @@ layout (location = 3) in float vinTintColor;
 #include "libreblock:tint"
 #include "libreblock:color"
 #include "libreblock:animation"
+#include "libreblock:glint"
 
 void main() {
     gl_Position = vec4(vinPosition.xy, 0.0f, 1.0f);
     finTintColor = getRGBAColor(floatBitsToUint(vinTintColor));
 
     setTexture(vinUV, vinTexture);
+    glint_set(floatBitsToUint(vinTexture), vinUV, vec3(vinUV.x, 1.0f - vinUV.y, 0.0f));
 }

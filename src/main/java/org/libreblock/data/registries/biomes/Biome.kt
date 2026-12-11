@@ -28,6 +28,7 @@ import org.libreblock.data.world.environment.EnvironmentAttribute
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.ShippedBiomes
 import org.libreblock.gui.rendering.tint.TintManager.Companion.jsonTint
+import org.libreblock.gui.rendering.tint.item.ItemTintSource
 import org.libreblock.gui.rendering.tint.tints.ColorMapTint
 
 data class Biome(
@@ -38,6 +39,10 @@ data class Biome(
     val fogColor: RGBColor? = null,
     val waterColor: RGBColor? = null,
     val waterFogColor: RGBColor? = null,
+    val grassColor: RGBColor? = null,
+    val foliageColor: RGBColor? = null,
+    val dryFoliageColor: RGBColor? = null,
+    val grassModifier: GrassColorModifiers = GrassColorModifiers.BIOME_MAP[identifier] ?: GrassColorModifiers.NONE,
     val precipitation: BiomePrecipitation? = null,
     val waterEvaporates: Boolean? = null,
     val defaultDripstoneParticle: ResourceLocation? = null,
@@ -45,24 +50,30 @@ data class Biome(
     val hasPrecipitation: Boolean = precipitation != null,
     val frozen: Boolean = false,
 ) : RegistryItem() {
-    val grassModifier = GrassColorModifiers.BIOME_MAP[identifier]
-
-
     val temperatureIndex = ColorMapTint.getIndex(temperature)
     val downfallIndex = ColorMapTint.getIndex(downfall * temperature)
 
     override fun toString() = identifier.toString()
 
     companion object : IdentifierCodec<Biome> {
+        private val HEX = Regex("#[0-9a-fA-F]{6}")
+
+        /** A biome effect color: `#RRGGBB`, a packed integer or 3 floats (rendering/item-glint-dye, rule 15). */
+        fun parseColor(value: Any): RGBColor = when (value) {
+            is String -> RGBColor(value.also { require(HEX.matches(it)) { "Invalid biome color: $it" } }.substring(1).toInt(16))
+            else -> RGBColor(ItemTintSource.parseRgb(value) and 0xFFFFFF)
+        }
 
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): Biome {
             val effects = data["effects"].toJsonObject() // nbt data
             val attributes = data["attributes"].toJsonObject()
             fun attribute(name: String) = attributes?.get("minecraft:$name") ?: attributes?.get("minecraft:visual/$name")
+            fun effect(name: String) = effects?.get(name)?.let { parseColor(it) } ?: data[name]?.jsonTint()
             val skyColor = (data["sky_color"] ?: effects?.get("sky_color") ?: attribute("sky_color"))?.jsonTint()
             val fogColor = (data["fog_color"] ?: effects?.get("fog_color") ?: attribute("fog_color"))?.jsonTint()
-            val waterColor = (data["water_color"] ?: effects?.get("water_color") ?: attribute("water_color"))?.jsonTint()
+            val waterColor = effect("water_color") ?: attribute("water_color")?.jsonTint()
             val waterFogColor = (data["water_fog_color"] ?: effects?.get("water_fog_color") ?: attribute("water_fog_color"))?.jsonTint()
+            val grassModifier = (effects?.get("grass_color_modifier") ?: data["grass_color_modifier"])?.let { GrassColorModifiers.parse(it) }
 
             return Biome(
                 identifier = identifier,
@@ -72,6 +83,10 @@ data class Biome(
                 fogColor = fogColor,
                 waterColor = waterColor,
                 waterFogColor = waterFogColor,
+                grassColor = effect("grass_color"),
+                foliageColor = effect("foliage_color"),
+                dryFoliageColor = effect("dry_foliage_color"),
+                grassModifier = grassModifier ?: if (effects != null) GrassColorModifiers.NONE else GrassColorModifiers.BIOME_MAP[identifier] ?: GrassColorModifiers.NONE,
                 precipitation = data["precipitation"]?.let { if (it is Int) BiomePrecipitation.getOrNull(it - 1) else if (it.toString().lowercase() == "none") null else BiomePrecipitation[it] }
                     ?: data["has_precipitation"]?.toBoolean()?.takeIf { it }?.let { if ((data["temperature"]?.toFloat() ?: 0.0f) >= 0.15f) BiomePrecipitation.RAIN else BiomePrecipitation.SNOW },
                 waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),

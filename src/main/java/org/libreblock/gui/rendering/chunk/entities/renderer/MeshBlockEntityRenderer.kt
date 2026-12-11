@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
@@ -89,7 +90,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
             val model = stack.item.getModel(context.requireSession()) ?: return@mesh null
             val builder = BlockMeshBuilder(context)
             val bounds = BoundsConsumer(builder)
-            model.render(Vec3f.EMPTY, bounds, stack, context.tints.getItemTint(stack))
+            model.render(Vec3f.EMPTY, bounds.glint(model.glint(stack)), stack, context.tints.getItemTint(stack))
             if (bounds.empty) return@mesh builder.drop().let { null }
             val placement = itemPlacement(model.getDisplay(display)?.let { Triple(it.translation, it.rotation, it.scale) })
             item = ItemMesh(builder.bake(), placement, bounds.transformed(placement))
@@ -114,7 +115,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         val model = state.block.model ?: state.model ?: return@mesh null
         val builder = BlockMeshBuilder(context)
         val bounds = BoundsConsumer(builder)
-        model.render(bounds, state, context.tints.getBlockTint(state, tintPosition, context.session?.world?.biomes?.get(tintPosition), null), null, null)
+        model.render(bounds, state, context.tints.getMovingBlockTint(state, tintPosition, context.session?.world?.biomes?.get(tintPosition)), null, null)
         if (bounds.empty) return@mesh builder.drop().let { null }
         builder.bake()
     }

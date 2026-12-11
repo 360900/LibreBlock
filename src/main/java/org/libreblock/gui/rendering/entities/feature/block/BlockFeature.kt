@@ -15,8 +15,8 @@ package org.libreblock.gui.rendering.entities.feature.block
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import kotlin.time.Duration
 
 open class BlockFeature(
@@ -61,7 +62,12 @@ open class BlockFeature(
         val form = BlockStateForms.form(state)
         if (model == null && form == null && BlockStateForms.endCube(state) == null) return mesh.drop()
 
-        val tint = context.tints.getBlockTint(state, BlockPosition(), null, null) // TODO
+        val tint = if (renderer.entity is FallingBlockEntity) {
+            val position = renderer.entity.physics.position.blockPosition
+            context.tints.getMovingBlockTint(state, position, context.session?.world?.biomes?.get(position))
+        } else {
+            context.tints.getStandaloneBlockTint(state)
+        }
 
         model?.render(mesh, state, tint, null, null)
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh) }

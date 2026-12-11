@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.camera.fog.FogManager
+import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -27,7 +28,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 open class BlockShader(
     native: NativeShader,
-) : Shader(native), TextureShader, ViewProjectionShader, FogShader, TintedShader {
+) : Shader(native), TextureShader, ViewProjectionShader, FogShader, TintedShader, GlintShader {
     override var textures: TextureManager by textureManager()
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var cameraPosition: Vec3f by cameraPosition()

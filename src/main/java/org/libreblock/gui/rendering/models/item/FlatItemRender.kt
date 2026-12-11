@@ -42,14 +42,14 @@ class FlatItemRender(
 
     override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) {
         for ((index, layer) in layers.withIndex()) {
-            val tint = tints?.get(index)?.rgba() ?: ChatColors.WHITE
+            val tint = tints?.getOrNull(index)?.rgba() ?: ChatColors.WHITE
             ImageElement(gui, layer, size = size, tint = tint).render(offset, consumer, options)
         }
     }
 
     override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) {
         for ((index, layer) in layers.withIndex()) {
-            val tint = tints?.get(index) ?: Colors.WHITE_RGB
+            val tint = tints?.getOrNull(index) ?: Colors.WHITE_RGB
             for (face in faces[index]) {
                 val positions = FloatArray(face.positions.size) { face.positions[it] / BLOCK_SIZE }
                 val uv = PackedUVArray()

@@ -23,6 +23,7 @@ import org.libreblock.config.profile.profiles.rendering.camera.CameraC
 import org.libreblock.config.profile.profiles.rendering.chunkborder.ChunkBorderC
 import org.libreblock.config.profile.profiles.rendering.experimental.ExperimentalC
 import org.libreblock.config.profile.profiles.rendering.fog.FogC
+import org.libreblock.config.profile.profiles.rendering.glint.GlintC
 import org.libreblock.config.profile.profiles.rendering.light.LightC
 import org.libreblock.config.profile.profiles.rendering.movement.MovementC
 import org.libreblock.config.profile.profiles.rendering.overlay.OverlayC
@@ -57,6 +58,7 @@ class RenderingProfile(
     val textures = TexturesC(this)
     val quality = QualityC(this)
     val biome = BiomeC(this)
+    val glint = GlintC(this)
 
 
     override fun toString(): String {

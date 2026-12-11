@@ -26,10 +26,10 @@ class BlendingC(profile: RenderingProfile) {
     var enabled by BooleanDelegate(profile, true)
 
     /**
-     * Maximum radius for sampling biomes. More means smoother, but slower.
+     * Maximum radius for sampling biomes (0..7, displayed as (2r + 1) x (2r + 1)).
      */
-    var radius by IntDelegate(profile, 5, ranges = arrayOf(0..15))
+    var radius by IntDelegate(profile, 2, ranges = arrayOf(0..7))
 
 
-    var algorithm by EnumDelegate(profile, SamplingAlgorithms.GAUSSIAN, SamplingAlgorithms)
+    var algorithm by EnumDelegate(profile, SamplingAlgorithms.BOX, SamplingAlgorithms)
 }

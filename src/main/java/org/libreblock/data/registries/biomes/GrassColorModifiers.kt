@@ -15,11 +15,19 @@ package org.libreblock.data.registries.biomes
 
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import org.libreblock.gui.rendering.tint.BiomeInfoNoise
 
 enum class GrassColorModifiers {
+    NONE,
     DARK_FOREST,
     SWAMP,
     ;
+
+    fun modifyColor(baseRgb: Int, x: Int, z: Int): Int = when (this) {
+        NONE -> (0xFF shl 24) or (baseRgb and 0xFFFFFF)
+        DARK_FOREST -> (0xFF shl 24) or (((baseRgb and 0xFEFEFE) + 0x28340A) ushr 1)
+        SWAMP -> BiomeInfoNoise.swampGrassColor(x, z)
+    }
 
     companion object : ValuesEnum<GrassColorModifiers> {
         override val VALUES = values()
@@ -32,5 +40,7 @@ enum class GrassColorModifiers {
             DefaultBiomes.DARK_FOREST to DARK_FOREST,
             DefaultBiomes.DARK_FOREST_HILLS to DARK_FOREST,
         )
+
+        fun parse(value: Any) = VALUES.firstOrNull { it.name.lowercase() == value } ?: throw IllegalArgumentException("Unknown grass color modifier: $value")
     }
 }

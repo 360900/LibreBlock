@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
 import org.libreblock.gui.rendering.models.loader.ModelFixer.fixPrefix
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
+import org.libreblock.gui.rendering.tint.item.ItemTintSource
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -69,9 +70,10 @@ class ItemLoader(private val loader: ModelLoader) {
     fun load(latch: AbstractLatch?) {
         val session = loader.context.requireSession()
         for (texture in SpecialModel.TEXTURES) loader.context.textures.static.create(texture)
+        loader.context.glint.register()
         for (item in session.registries.item) {
             loadNeedle(item)?.let { item.model = it; continue }
-            loadSpecial(item, session.registries)?.let { item.model = it; continue }
+            loadItemDefinition(item, session.registries)?.let { item.model = it; continue }
             if (item is BlockItem<*> || item is PixLyzerBlockItem) continue // block models are loaded in a different step
             if (item.model != null) continue // already has a model set
             val model = loadItem(item) ?: continue
@@ -98,10 +100,12 @@ class ItemLoader(private val loader: ModelLoader) {
         return NeedleItemRender(loader.context, kind, frames.toTypedArray())
     }
 
-    private fun loadSpecial(item: Item, registries: Registries): SpecialItemRender? {
+    private fun loadItemDefinition(item: Item, registries: Registries): SpecialItemRender? {
         val file = ResourceLocation(item.identifier.namespace, "items/${item.identifier.path}.json")
         val data = assets.getOrNull(file)?.readJsonObject() ?: return null
-        val node = ItemDefinitionNode.parse(data["model"])
+        val modelData = data["model"]
+        runCatching { ItemTintSource.ofDefinition(modelData) }.onSuccess { loader.context.tints.registerItemTints(item.identifier, it) }
+        val node = ItemDefinitionNode.parse(modelData)
         val specials = node.all()
         if (specials.isEmpty()) return null
         for (special in specials) {

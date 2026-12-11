@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -30,6 +31,9 @@ interface ItemRender {
 
     fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?)
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?)
+
+    /** The glint mode bits of [stack] drawn by this model. */
+    fun glint(stack: ItemStack): Int = ItemGlint.mode(stack)
 
     // TODO: is that really a property of ItemRender? not BlockRender
     fun getDisplay(position: DisplayPositions): ModelDisplay? = null

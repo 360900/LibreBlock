@@ -26,6 +26,10 @@ interface TintProvider {
 
     fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor = Colors.WHITE_RGB
 
+    fun getStandaloneBlockTint(state: BlockState, tintIndex: Int): RGBColor = getBlockTint(state, null, BlockPosition.EMPTY, tintIndex)
+
+    fun samplePosition(state: BlockState, position: BlockPosition): BlockPosition = position
+
     fun getParticleTint(state: BlockState, biome: Biome?, position: BlockPosition): RGBColor {
         return getBlockTint(state, biome, position, 0)
     }

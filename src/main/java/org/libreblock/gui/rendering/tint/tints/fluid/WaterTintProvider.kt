@@ -26,12 +26,14 @@ import org.libreblock.gui.rendering.tint.TintProviderFlags
 object WaterTintProvider : TintProvider {
     override val flags get() = IntInlineEnumSet<TintProviderFlags>() + TintProviderFlags.BIOME
 
-    // cauldron
+    // water cauldron
     override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor {
-        return biome?.waterColor ?: Colors.WHITE_RGB // ToDo: Fallback color
+        return biome?.waterColor ?: Colors.WHITE_RGB
     }
 
+    override fun getStandaloneBlockTint(state: BlockState, tintIndex: Int): RGBColor = Colors.WHITE_RGB
+
     override fun getFluidTint(biome: Biome?, position: BlockPosition): RGBColor {
-        return biome?.waterColor ?: Colors.WHITE_RGB // ToDo: Fallback color
+        return biome?.waterColor ?: Colors.WHITE_RGB
     }
 }

@@ -18,9 +18,15 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 data class GUIVertexOptions(
     val tint: RGBAColor? = null,
     val alpha: Float = 1.0f,
+    val glint: Int = 0,
 ) {
 
     companion object {
+
+        fun GUIVertexOptions?.glint(mode: Int): GUIVertexOptions? {
+            if (mode == 0) return this
+            return this?.copy(glint = mode) ?: GUIVertexOptions(glint = mode)
+        }
 
         fun GUIVertexOptions?.copy(tint: RGBAColor? = null, alpha: Float = 1.0f): GUIVertexOptions? {
             if (this == null) return GUIVertexOptions(tint, alpha)
@@ -29,10 +35,10 @@ data class GUIVertexOptions(
                 outColor = outColor?.mix(tint) ?: tint
             }
             val outAlpha = this.alpha * alpha
-            if (outColor == null && outAlpha == 1.0f) return null
+            if (outColor == null && outAlpha == 1.0f && glint == 0) return null
 
 
-            return GUIVertexOptions(outColor, alpha = outAlpha)
+            return GUIVertexOptions(outColor, alpha = outAlpha, glint = glint)
         }
     }
 }

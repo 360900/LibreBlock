@@ -14,6 +14,7 @@
 #version 330 core
 
 #define DISABLE_MIPMAPS
+#define GLINT_GUI
 
 out lowp vec4 foutColor;
 
@@ -21,9 +22,13 @@ out lowp vec4 foutColor;
 #include "libreblock:texture"
 #include "libreblock:alpha"
 #include "libreblock:animation"
+#include "libreblock:glint"
 
 void main() {
     applyDefaults();
     applyTint();
     applyTexel();
+    glint_alpha();
+    glint_apply();
+    glint_overlay();
 }

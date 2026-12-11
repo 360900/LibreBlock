@@ -29,9 +29,14 @@ object SingleTintSampler : TintSampler {
     }
 
     override fun getBlockTint(chunk: Chunk, state: BlockState, position: BlockPosition, result: RGBArray, provider: TintProvider) {
-        val biome = chunk.world.biomes.accessor[chunk, position.inChunkPosition]
+        val samplePos = provider.samplePosition(state, position)
+        val biome = if (samplePos == position) {
+            chunk.world.biomes.accessor[chunk, position.inChunkPosition]
+        } else {
+            chunk.world.biomes[samplePos]
+        }
         for (tintIndex in 0 until provider.count) {
-            result[tintIndex] = provider.getBlockTint(state, biome, position, tintIndex)
+            result[tintIndex] = provider.getBlockTint(state, biome, samplePos, tintIndex)
         }
     }
 

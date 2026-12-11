@@ -15,8 +15,11 @@ package org.libreblock.gui.rendering.tint.tints.grass
 
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet.Companion.plus
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.properties.size.DoubleSizeBlock
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.tint.TintProvider
@@ -25,10 +28,19 @@ import org.libreblock.gui.rendering.tint.TintProviderFlags
 class TallGrassTintCalculator(val grassTintCalculator: GrassTintCalculator) : TintProvider {
     override val flags get() = IntInlineEnumSet<TintProviderFlags>() + TintProviderFlags.BIOME
 
-    fun getColor(state: BlockState, biome: Biome?): RGBColor {
-        return grassTintCalculator.getBlockColor(biome) // TODO: check for top/bottom
+    override fun samplePosition(state: BlockState, position: BlockPosition): BlockPosition {
+        return if (state.properties[DoubleSizeBlock.HALF] == Halves.UPPER) position + BlockPosition(0, -1, 0) else position
     }
 
-    override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int) = getColor(state, biome)
-    override fun getParticleTint(state: BlockState, biome: Biome?, position: BlockPosition) = getColor(state, biome)
+    override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor {
+        return grassTintCalculator.getBlockColor(biome, position.x, position.z)
+    }
+
+    override fun getParticleTint(state: BlockState, biome: Biome?, position: BlockPosition): RGBColor {
+        return grassTintCalculator.getBlockColor(biome, position.x, position.z)
+    }
+
+    override fun getItemTint(stack: ItemStack, tintIndex: Int): RGBColor = grassTintCalculator.standaloneColor()
+
+    override fun getStandaloneBlockTint(state: BlockState, tintIndex: Int): RGBColor = grassTintCalculator.standaloneColor()
 }

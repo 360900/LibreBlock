@@ -29,6 +29,7 @@ out vec3 finFragmentPosition;
 #include "libreblock:tint"
 #include "libreblock:animation"
 #include "libreblock:color"
+#include "libreblock:glint"
 
 void main() {
     vec4 position = uMatrix * vec4(vinPosition, 1.0f);
@@ -38,4 +39,5 @@ void main() {
 
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));
     setTexture(uv, vinTexture);
+    glint_set(floatBitsToUint(vinTexture), uv, vinPosition);
 }

@@ -30,10 +30,10 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.
 import org.libreblock.gui.rendering.gui.elements.VerticalAlignments
 import org.libreblock.gui.rendering.gui.elements.VerticalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
-import org.libreblock.gui.rendering.gui.elements.primitive.ImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 
@@ -78,13 +78,9 @@ class RawItemElement(
         val item = stack.item
         val model = item.getModel(guiRenderer.context.requireSession())
 
-        if (stack.enchanting.enchantments.isNotEmpty()) {
-            ImageElement(guiRenderer, context.textures.whiteTexture.texture, size = this.size, tint = ENCHANTED_COLOR).forceRender(offset, consumer, options)
-        }
-
         if (model != null) {
-            val tints = context.tints.getItemTint(stack)
-            model.render(guiRenderer, offset, consumer, options, textureSize, stack, tints)
+            val tints = context.tints.getItemTint(stack, guiRenderer.context.session?.player)
+            model.render(guiRenderer, offset, consumer, options.glint(model.glint(stack)), textureSize, stack, tints)
         } else {
             ColorElement(guiRenderer, textureSize, ChatColors.WHITE).render(offset, consumer, options)
         }
@@ -124,7 +120,6 @@ class RawItemElement(
 
     companion object {
         private val INFINITE_TEXT = TextComponent("∞").color(ChatColors.RED)
-        private val ENCHANTED_COLOR = ChatColors.AQUA.with(alpha = 0.3f)
 
         val DEFAULT_SIZE = Vec2f(17, 17) // 16x16 for the item and 1px for the count offset
     }

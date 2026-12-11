@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.map.MapGeometry
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
@@ -124,7 +125,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                         itemDisplayMatrix = model.getDisplay(DisplayPositions.FIXED)?.matrix ?: Mat4f.EMPTY
                         val builder = BlockMeshBuilder(frameRenderer.renderer.context)
                         val tint = frameRenderer.renderer.context.tints.getItemTint(itemStack)
-                        model.render(Vec3f.EMPTY, builder, itemStack, tint)
+                        model.render(Vec3f.EMPTY, builder.glint(model.glint(itemStack)), itemStack, tint)
                         itemMesh = builder.bake()
                     }
                 }

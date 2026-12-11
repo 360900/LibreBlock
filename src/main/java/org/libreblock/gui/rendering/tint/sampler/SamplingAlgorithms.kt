@@ -17,6 +17,7 @@ import de.bixilon.kutil.enums.ValuesEnum
 import de.bixilon.kutil.enums.ValuesEnum.Companion.names
 
 enum class SamplingAlgorithms {
+    BOX,
     SIMPLE,
     GAUSSIAN,
     ;

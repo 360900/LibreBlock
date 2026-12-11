@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -64,6 +65,9 @@ class SpecialItemRender(
     }
 
     override fun getDisplay(position: DisplayPositions) = display?.get(position)
+
+    /** Only shields and tridents draw glint, at the entity scale; patterned shields add it like their separate glint pass. */
+    override fun glint(stack: ItemStack): Int = ItemGlint.specialMode(node.resolve(stack).map { it.type }, stack)
 
     private fun skin(stack: ItemStack) = stack.components[PROFILE]?.let { ProfileSkins.resolve(context, it) }?.takeIf { it.state == DynamicTextureState.LOADED }
 

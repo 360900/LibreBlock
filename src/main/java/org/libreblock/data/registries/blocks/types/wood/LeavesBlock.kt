@@ -44,7 +44,9 @@ abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings
     override val tintProvider: TintProvider? = null
 
     override fun initTint(manager: TintManager) {
-        TINT_PROVIDER.set(this, manager.foliage)
+        if (identifier in FOLIAGE_TINTED) {
+            TINT_PROVIDER.set(this, manager.foliage)
+        }
     }
 
     override val lightProperties get() = LIGHT_PROPERTIES
@@ -69,6 +71,13 @@ abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings
 
     companion object {
         private val TINT_PROVIDER = LeavesBlock::tintProvider.field
+        private val FOLIAGE_TINTED = setOf(
+            ResourceLocation.of("minecraft:oak_leaves"),
+            ResourceLocation.of("minecraft:jungle_leaves"),
+            ResourceLocation.of("minecraft:acacia_leaves"),
+            ResourceLocation.of("minecraft:dark_oak_leaves"),
+            ResourceLocation.of("minecraft:mangrove_leaves"),
+        )
         val LIGHT_PROPERTIES = CustomLightProperties(true, false, true)
     }
 }

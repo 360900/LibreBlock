@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
@@ -25,6 +26,7 @@ import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemCluster
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
@@ -93,7 +95,8 @@ open class ItemFeature(
         val display = this.display?.let { model.getDisplay(it) }?.matrix ?: Mat4f.EMPTY
         val base = MMat4f(display).apply { translateXAssign(-0.5f); translateZAssign(-0.5f) }
         val mesh = BlockMeshBuilder(renderer.renderer.context)
-        val tint = renderer.renderer.context.tints.getItemTint(stack)
+        val consumer = mesh.glint(model.glint(stack))
+        val tint = renderer.renderer.context.tints.getItemTint(stack, renderer.entity as? LivingEntity)
 
         val bounds = Bounds(null, base.unsafe)
         model.render(Vec3f.EMPTY, bounds, stack, tint)
@@ -103,9 +106,8 @@ open class ItemFeature(
         val seed = if (amount > 1) ItemCluster.seed(session.registries.item.getId(stack.item), ItemCluster.damage(stack)) else 0L
         for (offset in ItemCluster.offsets(amount, bounds.depth, seed)) {
             val matrix = MMat4f().apply { translateAssign(offset) } * base
-            model.render(Vec3f.EMPTY, Bounds(mesh, matrix.unsafe), stack, tint)
+            model.render(Vec3f.EMPTY, Bounds(consumer, matrix.unsafe), stack, tint)
         }
-        // TODO: enchantment glint, ...
 
         this.mesh = mesh.bake()
     }

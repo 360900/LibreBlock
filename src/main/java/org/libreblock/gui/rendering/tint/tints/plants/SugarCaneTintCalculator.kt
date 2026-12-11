@@ -31,6 +31,8 @@ class SugarCaneTintCalculator(val grass: GrassTintCalculator) : TintProvider {
         return grass.getBlockTint(state, biome, position, tintIndex)
     }
 
+    override fun getStandaloneBlockTint(state: BlockState, tintIndex: Int): RGBColor = Colors.WHITE_RGB
+
     override fun getItemTint(stack: ItemStack, tintIndex: Int): RGBColor {
         return Colors.WHITE_RGB
     }

@@ -16,34 +16,30 @@ package org.libreblock.gui.rendering.tint.tints
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.gui.rendering.tint.TintProvider
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 
 abstract class ColorMapTint(
     private val file: ResourceLocation,
+    val fallbackArgb: Int,
 ) : TintProvider {
-    protected var map: RGBArray? = null
+    var pixels: IntArray? = null
 
     fun init(assets: AssetsManager) {
-        val map = ignoreAll { assets[file].readTexture() } ?: return
-        if (map.size.x != SIZE || map.size.y != SIZE) {
-            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Color map ($file) has invalid size: ${map.size}" }
-            return
-        }
-        this.map = map.toColorMap()
+        this.pixels = ignoreAll { assets[file].readTexture() }?.toColorMap()
     }
 
-    private fun TextureBuffer.toColorMap(): RGBArray {
-        val array = RGBArray(size.x * size.y)
+    fun lookup(temperature: Double, downfall: Double): Int = lookup(pixels, temperature, downfall, fallbackArgb)
+
+    fun lookupClamped(temperature: Float, downfall: Float) = lookup(temperature.coerceIn(0.0f, 1.0f).toDouble(), downfall.coerceIn(0.0f, 1.0f).toDouble())
+
+    private fun TextureBuffer.toColorMap(): IntArray {
+        val array = IntArray(size.x * size.y)
         var index = 0
         for (y in 0 until size.y) {
             for (x in 0 until size.x) {
-                array[index++] = getRGB(x, y)
+                array[index++] = (0xFF shl 24) or (getRGB(x, y).rgb and 0xFFFFFF)
             }
         }
         return array
@@ -51,6 +47,16 @@ abstract class ColorMapTint(
 
     companion object {
         const val SIZE = 256
+
+        fun index(temperature: Double, downfall: Double): Int {
+            val x = ((1.0 - temperature) * 255.0).toInt()
+            val y = ((1.0 - downfall * temperature) * 255.0).toInt()
+            return (y shl 8) or x
+        }
+
+        fun lookup(pixels: IntArray?, temperature: Double, downfall: Double, fallback: Int): Int {
+            return pixels?.getOrNull(index(temperature, downfall)) ?: fallback
+        }
 
         fun getIndex(value: Float): Int {
             if (value <= 0.0f) return SIZE - 1

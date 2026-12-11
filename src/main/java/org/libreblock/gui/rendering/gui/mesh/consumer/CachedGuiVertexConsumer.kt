@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.collections.primitive.floats.FloatList
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
+import org.libreblock.gui.rendering.glint.GlintTexture.Companion.glint
 import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
@@ -30,6 +31,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
 
     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
         val color = options.finalTint(tint)
+        val texture = texture.glint(options?.glint ?: 0)
 
         addVertex(positions[0 * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[0 * Vec2f.LENGTH + 1] / halfSize.y, uv[0].u, uv[0].v, texture, color)
         addVertex(positions[1 * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[1 * Vec2f.LENGTH + 1] / halfSize.y, uv[1].u, uv[1].v, texture, color)
@@ -52,6 +54,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
 
 
         val color = options.finalTint(tint)
+        val texture = texture.glint(options?.glint ?: 0)
 
         // y is swapped, opengl y starts in the middle, while out logic starts up left
         addVertex(startX, startY, uvStartX, uvStartY, texture, color)

@@ -50,7 +50,7 @@ interface TintSampler {
         val provider = state.block.unsafeCast<TintedBlock>().tintProvider ?: return null
 
         val size = provider.count
-        val tints = if (cache != null && cache.size >= size) cache else RGBArray(size)
+        val tints = if (cache != null && cache.size == size) cache else RGBArray(size)
 
         if (TintProviderFlags.BIOME in provider.flags) {
             getBlockTint(chunk, state, position, tints, provider)
@@ -66,8 +66,9 @@ interface TintSampler {
 
     companion object {
 
-        fun of(enabled: Boolean, algorithm: SamplingAlgorithms, radius: Int) = when {
+        fun of(enabled: Boolean, algorithm: SamplingAlgorithms, radius: Int, cache: BiomeTintCache? = null) = when {
             !enabled || radius <= 0 -> SingleTintSampler
+            algorithm == SamplingAlgorithms.BOX -> BoxTintSampler(radius, cache)
             algorithm == SamplingAlgorithms.SIMPLE -> SimpleTintSampler(radius)
             algorithm == SamplingAlgorithms.GAUSSIAN -> GaussianTintSampler(radius)
             else -> Unreachable()

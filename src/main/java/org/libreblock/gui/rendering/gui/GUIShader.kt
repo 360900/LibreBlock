@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui
 
+import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
@@ -20,6 +21,6 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 class GUIShader(
     native: NativeShader,
-) : Shader(native), TextureShader {
+) : Shader(native), TextureShader, GlintShader {
     override var textures: TextureManager by textureManager()
 }

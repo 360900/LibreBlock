@@ -22,6 +22,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.BlockShader
+import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -57,7 +58,7 @@ class HeldItemRenderer(private val context: RenderContext) {
         }
         val model = stack.item.getModel(context.requireSession()) ?: return null
         val builder = BlockMeshBuilder(context)
-        model.render(Vec3f.EMPTY, builder, stack, context.tints.getItemTint(stack))
+        model.render(Vec3f.EMPTY, builder.glint(model.glint(stack)), stack, context.tints.getItemTint(stack, context.session?.player))
         if (builder.data.isEmpty) return builder.drop().let { null }
         val mesh = builder.bake().apply { load() }
         meshes[arm] = Pair(key, mesh)

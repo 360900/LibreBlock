@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SKIN
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SLIM
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.WIDE
+import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.map.FirstPersonMapLayout
 import org.libreblock.gui.rendering.map.MapGeometry
@@ -322,7 +323,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             meshes[hand.ordinal] = null
             meshStacks[hand.ordinal] = null
             val builder = BlockMeshBuilder(context)
-            model.render(Vec3f.EMPTY, builder, stack, context.tints.getItemTint(stack))
+            model.render(Vec3f.EMPTY, builder.glint(model.glint(stack)), stack, context.tints.getItemTint(stack, session.player))
             if (builder.data.isEmpty) return builder.drop()
             mesh = builder.bake()
             mesh.load()

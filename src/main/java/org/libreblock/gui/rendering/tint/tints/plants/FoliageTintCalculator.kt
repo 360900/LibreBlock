@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.tint.tints.plants
 
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet.Companion.plus
-import de.bixilon.kutil.math.simple.FloatMath.clamp
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -27,44 +26,32 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.tint.TintProviderFlags
 import org.libreblock.gui.rendering.tint.tints.ColorMapTint
 
-class FoliageTintCalculator : ColorMapTint(FILE) {
+class FoliageTintCalculator : ColorMapTint(FILE, FALLBACK_ARGB) {
     override val flags get() = IntInlineEnumSet<TintProviderFlags>() + TintProviderFlags.BIOME
 
-    fun getBlockColor(biome: Biome?, y: Int): RGBColor {
-        if (biome == null) return FALLBACK_COLOR
-        val map = this.map ?: return FALLBACK_COLOR
-
-        // ToDo: Override
-        val temperature = modifyTemperature(biome.temperature, y)
-        return map[biome.downfallIndex shl 8 or temperature]
+    fun getBlockColorArgb(biome: Biome?): Int {
+        if (biome == null) return FALLBACK_ARGB
+        biome.foliageColor?.let { return (0xFF shl 24) or (it.rgb and 0xFFFFFF) }
+        return lookupClamped(biome.temperature, biome.downfall)
     }
 
+    fun getBlockColor(biome: Biome?): RGBColor = (getBlockColorArgb(biome) and 0xFFFFFF).rgb()
+
     override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor {
-        return getBlockColor(biome, position.y)
+        return getBlockColor(biome)
     }
 
     override fun getParticleTint(state: BlockState, biome: Biome?, position: BlockPosition): RGBColor {
-        return getBlockColor(biome, position.y)
+        return getBlockColor(biome)
     }
 
-    override fun getItemTint(stack: ItemStack, tintIndex: Int): RGBColor {
-        return FALLBACK_COLOR
-    }
+    override fun getItemTint(stack: ItemStack, tintIndex: Int): RGBColor = FALLBACK_COLOR
+
+    override fun getStandaloneBlockTint(state: BlockState, tintIndex: Int): RGBColor = FALLBACK_COLOR
 
     companion object {
-        private val FILE = minecraft("colormap/foliage").texture()
-        private val FALLBACK_COLOR = 0x48B518.rgb()
-
-        // not sure if that is accurate or relevant
-        private const val SEA_LEVEL = 62
-        private const val SEA_LEVEL_MODIFIER = 0.00166667f
-
-
-        fun modifyTemperature(temperature: Float, height: Int): Int {
-            val modifier = maxOf(1, height - SEA_LEVEL) * SEA_LEVEL_MODIFIER
-            val modified = (temperature + modifier).clamp(0.0f, 1.0f)
-
-            return getIndex(modified)
-        }
+        val FILE = minecraft("colormap/foliage").texture()
+        const val FALLBACK_ARGB = 0xFF48B518.toInt() // -12012264
+        val FALLBACK_COLOR = 0x48B518.rgb()
     }
 }

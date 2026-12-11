@@ -26,6 +26,7 @@ import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
+import org.libreblock.gui.rendering.glint.GlintManager
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
@@ -72,6 +73,7 @@ class RenderContext(
     val input = InputManager(this)
     val screenshotTaker = ScreenshotTaker(this)
     val tints = TintManager(this)
+    val glint = GlintManager(this)
     val textures = system.createTextureManager()
 
     val queue = Queue() // TODO: kutil 1.32: catch=false

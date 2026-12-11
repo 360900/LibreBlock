@@ -17,7 +17,7 @@ import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet.Companion.plus
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.biomes.Biome
-import org.libreblock.data.registries.biomes.GrassColorModifiers
+import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.building.dirt.GrassBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -29,47 +29,46 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.tint.TintProviderFlags
 import org.libreblock.gui.rendering.tint.tints.ColorMapTint
 
-class GrassTintCalculator : ColorMapTint(FILE) {
+class GrassTintCalculator : ColorMapTint(FILE, FALLBACK_ARGB) {
     override val flags get() = IntInlineEnumSet<TintProviderFlags>() + TintProviderFlags.BIOME
 
+    fun standaloneColor(): RGBColor = (lookup(0.5, 1.0) and 0xFFFFFF).rgb()
+
     fun getColor(downfallIndex: Int, temperatureIndex: Int): RGBColor {
-        val map = map ?: return FALLBACK
-
-        val color = map[downfallIndex shl 8 or temperatureIndex]
-        if (color == Colors.WHITE_RGB) return 0x48B518.rgb()
-
-        return color
+        val pixels = pixels ?: return (FALLBACK_ARGB and 0xFFFFFF).rgb()
+        val index = (downfallIndex shl 8) or temperatureIndex
+        if (index !in pixels.indices) return (FALLBACK_ARGB and 0xFFFFFF).rgb()
+        return (pixels[index] and 0xFFFFFF).rgb()
     }
 
-    fun getBlockColor(biome: Biome?): RGBColor {
-        if (biome == null) return getColor(127, 255)
+    fun getBlockColorArgb(biome: Biome?, x: Int, z: Int): Int {
+        if (biome == null) return lookup(0.5, 1.0)
 
-        val color = getColor(biome.downfallIndex, biome.temperatureIndex)
+        val base = biome.grassColor?.rgb ?: lookupClamped(biome.temperature, biome.downfall)
+        return biome.grassModifier.modifyColor(base, x, z)
+    }
 
-        return when (biome.grassModifier) {
-            null -> color
-            GrassColorModifiers.SWAMP -> 0x6A7039.rgb() // ToDo: Biome noise is applied here
-            GrassColorModifiers.DARK_FOREST -> ((color.rgb and 0xFEFEFE) + 0x28340A shr 1).rgb()
-        }
+    fun getBlockColor(biome: Biome?, x: Int = 0, z: Int = 0): RGBColor {
+        return (getBlockColorArgb(biome, x, z) and 0xFFFFFF).rgb()
     }
 
     override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor {
-        return getBlockColor(biome)
+        return getBlockColor(biome, position.x, position.z)
     }
 
     override fun getParticleTint(state: BlockState, biome: Biome?, position: BlockPosition): RGBColor {
-        if (state.block is GrassBlock) { // dirt particles
+        if (state.block is GrassBlock || state.block.identifier == MinecraftBlocks.GRASS_BLOCK) { // dirt particles
             return Colors.WHITE_RGB
         }
-        return getBlockColor(biome)
+        return getBlockColor(biome, position.x, position.z)
     }
 
-    override fun getItemTint(stack: ItemStack, tintIndex: Int): RGBColor {
-        return getColor(173, 50) // TODO: plains, verify
-    }
+    override fun getItemTint(stack: ItemStack, tintIndex: Int): RGBColor = standaloneColor()
+
+    override fun getStandaloneBlockTint(state: BlockState, tintIndex: Int): RGBColor = standaloneColor()
 
     companion object {
         val FILE = minecraft("colormap/grass").texture()
-        private val FALLBACK = 0xFF00FF.rgb() // ToDo: Is this correct? Was used in my old implementation
+        const val FALLBACK_ARGB = 0xFFFF00FF.toInt() // -65281
     }
 }

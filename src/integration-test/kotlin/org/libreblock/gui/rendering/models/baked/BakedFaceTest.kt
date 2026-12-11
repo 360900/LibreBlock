@@ -17,6 +17,8 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
+import org.libreblock.data.text.formatting.color.RGBArray
+import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
@@ -110,6 +112,15 @@ class BakedFaceTest {
         assertEquals(data, expected)
     }
 
+    fun tintIndex() {
+        val tints = RGBArray(2) { if (it == 0) 0x112233.rgb() else 0x445566.rgb() }
+        for ((index, expected) in mapOf(-1 to 0xFFFFFF, 0 to 0x112233, 1 to 0x445566, 2 to 0xFFFFFF)) {
+            val face = BakedFace(floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), Shades.UP, index, null, texture())
+            val mesh = mesh()
+            face.render(Vec3f(0.0f, 0.0f, 0.0f), mesh, tints, byteArrayOf(0, 0, 0, 0, 0, 0, 0), AmbientOcclusionUtil.EMPTY)
+            assertEquals(mesh.opaque.data.toArray()[5], expected.buffer())
+        }
+    }
 
     // TODO: triangle order
 }

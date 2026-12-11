@@ -25,11 +25,18 @@ in vec4 finFlashColor;
 #include "libreblock:alpha"
 #include "libreblock:fog"
 #include "libreblock:animation"
+#include "libreblock:glint"
 
 void main() {
     applyDefaults();
     applyTint();
-    applyTexel();
+    vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+    discard_if_0(texel.a);
+    foutColor *= texel;
+    glint_alpha();
+    glint_apply();
+    fog_set();
+    glint_overlay();
 
     foutColor = mix(foutColor, finFlashColor, uFlashProgress);
 }

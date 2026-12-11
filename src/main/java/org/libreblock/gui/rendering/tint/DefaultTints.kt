@@ -15,23 +15,31 @@ package org.libreblock.gui.rendering.tint
 
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.pixlyzer.PixLyzerItem
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.gui.rendering.tint.tints.StaticTintProvider
 import org.libreblock.gui.rendering.tint.tints.fluid.WaterTintProvider
+import org.libreblock.gui.rendering.tint.tints.plants.PinkPetalsTintProvider
 import org.libreblock.gui.rendering.tint.tints.plants.StemTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.SugarCaneTintCalculator
 import org.libreblock.gui.rendering.tint.tints.redstone.RedstoneWireTintCalculator
 
 @Deprecated("directly in integrated registries")
 object DefaultTints {
+    private val BUSH = minecraft("bush")
+    private val PINK_PETALS = minecraft("pink_petals")
+    private val WILDFLOWERS = minecraft("wildflowers")
+    private val LEAF_LITTER = minecraft("leaf_litter")
 
     fun init(manager: TintManager) {
-        manager.applyTo(setOf(MinecraftBlocks.POTTED_FERN), manager.grass)
-        manager.applyTo(setOf(MinecraftBlocks.VINE), manager.foliage) // TODO: inventory color #48b518
+        manager.applyTo(setOf(MinecraftBlocks.POTTED_FERN, BUSH), manager.grass)
+        manager.applyTo(setOf(PINK_PETALS, WILDFLOWERS), PinkPetalsTintProvider(manager.grass))
+        manager.applyTo(setOf(MinecraftBlocks.VINE), manager.foliage)
+        manager.applyTo(setOf(LEAF_LITTER), manager.dryFoliage)
         manager.applyTo(setOf(MinecraftBlocks.REDSTONE_WIRE), RedstoneWireTintCalculator)
-        manager.applyTo(setOf(MinecraftBlocks.WATER_CAULDRON, MinecraftBlocks.CAULDRON), WaterTintProvider)
+        manager.applyTo(setOf(MinecraftBlocks.WATER_CAULDRON), WaterTintProvider)
         manager.applyTo(setOf(MinecraftBlocks.SUGAR_CANE), SugarCaneTintCalculator(manager.grass))
         manager.applyTo(setOf(MinecraftBlocks.ATTACHED_MELON_STEM, MinecraftBlocks.ATTACHED_PUMPKIN_STEM), StaticTintProvider(0xE0C71C.rgb()))
         manager.applyTo(setOf(MinecraftBlocks.MELON_STEM, MinecraftBlocks.PUMPKIN_STEM), StemTintCalculator)

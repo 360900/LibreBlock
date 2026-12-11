@@ -57,10 +57,12 @@ abstract class RadiusColorSampler(val radius: Int) : TintSampler {
 
 
     protected fun sampleBlock(chunk: Chunk, state: BlockState, position: BlockPosition, offset: BlockPosition, weight: Int, provider: TintProvider) {
-        val biome = chunk.neighbours.traceBiome(position.inChunkPosition, offset) ?: return
+        val samplePos = provider.samplePosition(state, position)
+        val adjustedOffset = if (samplePos == position) offset else offset + (samplePos - position)
+        val biome = chunk.neighbours.traceBiome(position.inChunkPosition, adjustedOffset) ?: return
 
         for (index in 0 until provider.count) {
-            val color = provider.getBlockTint(state, biome, position + offset, index)
+            val color = provider.getBlockTint(state, biome, samplePos + offset, index)
             if (color == Colors.TRUE_BLACK) continue
 
             multiple[index].add(color, weight)

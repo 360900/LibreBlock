@@ -27,7 +27,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.models.fluid.fluids.WaterFluidModel
 import org.libreblock.gui.rendering.tint.TintedBlock
-import org.libreblock.gui.rendering.tint.tints.fluid.WaterTintProvider
+import org.libreblock.gui.rendering.tint.tints.fluid.WaterParticleTintProvider
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
@@ -38,7 +38,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class WaterFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(identifier), FluidEnterHandler, FluidCollisionHandler, TintedBlock {
     override val priority: Int get() = 0
-    override val tintProvider get() = WaterTintProvider
+    override val tintProvider get() = WaterParticleTintProvider
 
     override fun getVelocityMultiplier(session: PlaySession) = 0.014
 

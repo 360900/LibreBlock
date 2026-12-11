@@ -31,6 +31,8 @@ class StaticTintProvider(
 
     override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int) = this.block
 
+    override fun getStandaloneBlockTint(state: BlockState, tintIndex: Int) = this.item
+
     override fun getItemTint(stack: ItemStack, tintIndex: Int) = this.item
 
     override fun getParticleTint(state: BlockState, biome: Biome?, position: BlockPosition) = this.particle

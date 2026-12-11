@@ -77,6 +77,7 @@ class RenderLoop(
 
         context.profiler("input") { if (context.session != null) context.input.draw() }
         context.profiler("camera") { if (context.session != null) context.camera.draw() }
+        context.profiler("glint") { context.glint.draw() }
 
         val drawStart = System.nanoTime()
         context.profiler("draw") { context.renderer.draw() }

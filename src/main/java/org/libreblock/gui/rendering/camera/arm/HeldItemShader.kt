@@ -16,13 +16,14 @@ package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.TintedShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
-class HeldItemShader(native: NativeShader) : Shader(native), TextureShader, TintedShader {
+class HeldItemShader(native: NativeShader) : Shader(native), TextureShader, TintedShader, GlintShader {
     override var textures: TextureManager by textureManager()
     var projection: Mat4f by uniform("uViewProjectionMatrix", Mat4f())
     var matrix: Mat4f by uniform("uMatrix", Mat4f())

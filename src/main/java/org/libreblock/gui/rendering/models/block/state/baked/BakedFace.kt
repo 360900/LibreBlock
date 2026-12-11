@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.models.block.state.baked
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.text.formatting.color.RGBArray
-import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.SolidSectionMesher.Companion.SELF_LIGHT_INDEX
@@ -43,21 +42,10 @@ class BakedFace(
 
     constructor(positions: FaceVertexData, uv: UnpackedUVArray, shade: Boolean, tintIndex: Int, texture: Texture, direction: Directions, properties: FaceProperties?) : this(positions, uv, if (shade) direction.shade else Shades.NONE, tintIndex, if (properties == null) null else direction, texture, properties)
 
-    private fun color(tint: RGBColor): RGBColor {
-        if (tint.rgb <= 0) return shade.color
-        return TintUtil.calculateTint(tint, shade)
-    }
-
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, light: ByteArray?, ao: IntArray?) {
-        val tint = color(tints.getOr0(tintIndex))
+        val tint = if (tints != null && tintIndex in 0 until tints.size) TintUtil.calculateTint(tints[tintIndex], shade) else shade.color
         val light = light?.get(lightIndex)?.toInt() ?: LightLevel.MAX_LEVEL
 
         consumer.addQuad(offset, this.positions, packedUV, texture, light, tint, ao ?: AmbientOcclusionUtil.EMPTY)
-    }
-
-
-    fun RGBArray?.getOr0(index: Int): RGBColor {
-        if (this == null) return RGBColor(0)
-        return if (index >= 0 && index < size) get(index) else RGBColor(0)
     }
 }

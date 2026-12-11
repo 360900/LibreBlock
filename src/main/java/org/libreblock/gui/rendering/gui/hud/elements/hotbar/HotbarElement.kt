@@ -44,6 +44,7 @@ import org.libreblock.gui.rendering.gui.hud.WaypointStyles
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -376,7 +377,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val y = HudSpec.itemY(canvas.height)
         val position = canvas.offset + Vec2f(x, y)
         val model = stack.item.getModel(session)
-        if (model != null) model.render(guiRenderer, position, canvas.consumer, canvas.options, ITEM_SIZE, stack, context.tints.getItemTint(stack))
+        if (model != null) model.render(guiRenderer, position, canvas.consumer, canvas.options.glint(model.glint(stack)), ITEM_SIZE, stack, context.tints.getItemTint(stack, player))
 
         val bar = ItemBarCalculator.evaluate(stack, session.registries)
         if (bar != null) {
