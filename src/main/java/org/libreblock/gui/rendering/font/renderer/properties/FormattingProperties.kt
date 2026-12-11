@@ -14,9 +14,15 @@
 package org.libreblock.gui.rendering.font.renderer.properties
 
 object FormattingProperties {
-    const val ITALIC_OFFSET = 2.5f
+    const val ITALIC_OFFSET = 1.0f
+    const val ITALIC_SHEAR = 0.25f
     const val SHADOW_OFFSET = 1.0f
-    const val BOLD_OFFSET = 0.5f
+    const val BOLD_OFFSET = 1.0f
+    const val BOLD_GROW = 0.1f
 
+    const val LAYER_BACKGROUND = -0.01f
+    const val LAYER_MAIN = 0.03f
+    const val LAYER_BOLD = 0.001f
+    const val LAYER_EFFECT = 0.01f
 
 }

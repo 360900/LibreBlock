@@ -16,8 +16,6 @@ package org.libreblock.gui.rendering.entities.feature.text
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
-import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
@@ -35,15 +33,13 @@ class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE)
         tint.rgba.buffer(),
     )
 
-    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
-        val topOffset = if (italic) (end.y - start.y) / FontProperties.CHAR_BASE_HEIGHT * FormattingProperties.ITALIC_OFFSET else 0.0f
-
+    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
         // uv is already pretransformed
 
-        addVertex(start.x + topOffset, start.y, uvStart.x, uvStart.y, texture, tint)
-        addVertex(start.x, end.y, uvStart.x, uvEnd.y, texture, tint)
-        addVertex(end.x, end.y, uvEnd.x, uvEnd.y, texture, tint)
-        addVertex(end.x + topOffset, start.y, uvEnd.x, uvStart.y, texture, tint)
+        addVertex(start.x + topShift, start.y, uvStart.x, uvStart.y, texture, tint)
+        addVertex(start.x + bottomShift, end.y, uvStart.x, uvEnd.y, texture, tint)
+        addVertex(end.x + bottomShift, end.y, uvEnd.x, uvEnd.y, texture, tint)
+        addVertex(end.x + topShift, start.y, uvEnd.x, uvStart.y, texture, tint)
 
         addIndexQuad()
     }

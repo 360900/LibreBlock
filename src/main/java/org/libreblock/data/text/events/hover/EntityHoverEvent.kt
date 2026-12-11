@@ -13,12 +13,21 @@
 
 package org.libreblock.data.text.events.hover
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.uuid.UUIDUtil.toUUID
+import org.libreblock.data.language.LanguageUtil.translation
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.util.KUtil.toResourceLocation
@@ -30,9 +39,39 @@ data class EntityHoverEvent(
     val type: ResourceLocation?,
     val name: ChatComponent,
 ) : HoverEvent {
+    private var popper: TextPopper? = null
+
+    /** Advanced tooltip lines: name, entity type and UUID (spec rendering/text statement 50). */
+    fun tooltip(translator: Translator?): ChatComponent {
+        val lines = BaseComponent()
+        if (name.message.isNotEmpty()) lines += name
+        type?.let {
+            if (lines.parts.isNotEmpty()) lines += TextComponent("\n")
+            val type = translator?.forceTranslate(it.translation("entity")) ?: TextComponent(it.translation("entity").toString())
+            lines += translator?.forceTranslate(TYPE, type) ?: TextComponent(type.message)
+        }
+        if (lines.parts.isNotEmpty()) lines += TextComponent("\n")
+        lines += TextComponent(uuid.toString())
+        return lines
+    }
+
+    override fun onMouseEnter(guiRenderer: GUIRenderer, position: Vec2f, absolute: Vec2f): Boolean {
+        if (!ContainerGUIManager.advancedTooltips) return false
+        val popper = TextPopper(guiRenderer, absolute, tooltip(guiRenderer.context.session?.language))
+        popper.show()
+        this.popper = popper
+        return true
+    }
+
+    override fun onMouseLeave(guiRenderer: GUIRenderer): Boolean {
+        this.popper?.let { guiRenderer.popper -= it }
+        this.popper = null
+        return true
+    }
 
     companion object : HoverEventFactory<EntityHoverEvent> {
         override val name: String = "show_entity"
+        private val TYPE = minecraft("gui.entity_tooltip.type")
 
         override fun build(json: JsonObject, restricted: Boolean): EntityHoverEvent {
             val data = json.data

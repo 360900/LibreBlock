@@ -21,6 +21,8 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
 abstract class FontTextureArray(
@@ -43,5 +45,21 @@ abstract class FontTextureArray(
         lock.lock()
         textures += texture
         lock.unlock()
+    }
+
+    companion object {
+
+        /** Glyph textures as RGBA: colored glyphs keep their colors, grayscale coverage goes into all four channels */
+        fun rgba(buffer: TextureBuffer): RGBA8Buffer {
+            if (buffer is RGBA8Buffer) return buffer
+            val output = RGBA8Buffer(buffer.size)
+            for (x in 0 until buffer.size.x) {
+                for (y in 0 until buffer.size.y) {
+                    val coverage = buffer.getA(x, y)
+                    output.setRGBA(x, y, coverage, coverage, coverage, coverage)
+                }
+            }
+            return output
+        }
     }
 }

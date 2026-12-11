@@ -25,10 +25,12 @@ open class TextPopper(
     guiRenderer: GUIRenderer,
     position: Vec2f,
     text: Any,
+    maxWidth: Int = -1,
 ) : MouseTrackedPopper(guiRenderer, position) {
     protected val textElement = TextElement(guiRenderer, text, background = null, parent = this)
 
     init {
+        if (maxWidth > 0) textElement.prefMaxSize = Vec2f(maxWidth.toFloat(), -1.0f)
         forceSilentApply()
     }
 

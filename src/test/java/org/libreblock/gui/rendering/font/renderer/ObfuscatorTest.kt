@@ -33,8 +33,7 @@ import kotlin.test.assertTrue
 
 /** Obfuscation test vectors of data/nbt-text-components with font F. */
 class ObfuscatorTest {
-    private class Glyph(val width: Float) : CodePointRenderer {
-        override fun calculateWidth(scale: Float, shadow: Boolean) = width * scale
+    private class Glyph(override val advance: Float) : CodePointRenderer {
         override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) = Unit
     }
 

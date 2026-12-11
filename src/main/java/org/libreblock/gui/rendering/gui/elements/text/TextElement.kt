@@ -18,19 +18,23 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.component.TextRenderResults
 import org.libreblock.gui.rendering.font.renderer.element.LineRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.text.background.TextBackground
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -92,6 +96,9 @@ open class TextElement(
     ) : this(guiRenderer, ChatComponent.of(text), background, parent, properties)
 
     private var empty: Boolean = true
+    private var layoutText: ChatComponent = EmptyComponent
+    private var obfuscated = false
+    var onInsert: ((String) -> Unit)? = null
 
     var _chatComponent: ChatComponent = unsafeNull()
         set(value) {
@@ -125,12 +132,33 @@ open class TextElement(
         _prefSize = prefSize.withBackgroundSize().unsafe
     }
 
+    private fun layout(text: ChatComponent, maxSize: MVec2f): ChatComponent {
+        val wrap = properties.wordWrap && properties.allowNewLine && maxSize.x < Float.MAX_VALUE
+        val language = context.font.language()
+        val rightToLeft = language?.rightToLeft ?: false
+        val reorder = language != null && !language.preReload && (rightToLeft || TextLayout.requiresReordering(text.message))
+        if (!wrap && !reorder) return text
+        val width = if (wrap) maxSize.x / properties.scale else Float.MAX_VALUE
+        if (wrap) maxSize.x = Float.MAX_VALUE
+        val result = BaseComponent()
+        for ((index, line) in TextLayout.split(text, width, context.font).withIndex()) {
+            if (index > 0) result += TextComponent("\n")
+            val pieces = line.text.parts.filterIsInstance<TextComponent>()
+            for (piece in if (reorder) TextLayout.visualOrder(pieces, rightToLeft) else pieces) result += piece
+        }
+        return result
+    }
+
     private fun updateText(text: ChatComponent) {
-        val info = TextRenderInfo(MVec2f(maxSize).withBackgroundSize(-1.0f).unsafe)
+        val maxSize = MVec2f(maxSize).withBackgroundSize(-1.0f)
+        val layout = if (empty) text else layout(text, maxSize)
+        val info = TextRenderInfo(maxSize.unsafe)
         if (!empty) {
-            ChatComponentRenderer.render(TextOffset(), context.font, properties, info, null, null, text)
+            ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, null, null, layout)
             info.rewind()
         }
+        layoutText = layout
+        obfuscated = !empty && TextLayout.pieces(layout).any { FormattingCodes.OBFUSCATED in it.formatting }
         _size = MVec2f(info.size).withBackgroundSize().unsafe
         this.info = info
     }
@@ -141,6 +169,11 @@ open class TextElement(
     }
 
     override fun onChildChange(child: Element) = Broken("A TextElement can not have a child!")
+
+    override fun tick() {
+        super.tick()
+        if (obfuscated) cacheUpToDate = false
+    }
 
     private fun GuiVertexConsumer.renderBackground(background: TextBackground, properties: TextRenderProperties, info: TextRenderInfo, offset: Vec2f, options: GUIVertexOptions?) {
         val start = MVec2f()
@@ -172,13 +205,9 @@ open class TextElement(
             textOffset += it.size.offset
         }
 
-        var primitives = ChatComponentRenderer.calculatePrimitiveCount(chatComponent)
-        if (properties.shadow) {
-            primitives *= 2
-        }
-        consumer.ensureSize(primitives)
+        consumer.ensureSize(ChatComponentRenderer.calculatePrimitiveCount(layoutText))
 
-        ChatComponentRenderer.render(TextOffset(textOffset.unsafe), context.font, properties, info, consumer, options, chatComponent)
+        ChatComponentRenderer.renderVisual(TextOffset(textOffset.unsafe), context.font, properties, info, consumer, options, layoutText)
         info.rewind()
     }
 
@@ -187,6 +216,11 @@ open class TextElement(
             return true
         }
         val pair = getTextComponentAt(position) ?: return false
+        val insert = onInsert
+        if (insert != null && guiRenderer.isKeyDown(ModifierKeys.SHIFT)) {
+            pair.first.insertion?.let(insert)
+            return true
+        }
         pair.first.clickEvent?.onClick(guiRenderer, pair.second, button, action)
         return true
     }

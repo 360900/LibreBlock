@@ -19,8 +19,6 @@ import de.bixilon.kmath.vec.vec3.f.MVec3f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
-import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
-import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
@@ -35,6 +33,11 @@ class WorldCharConsumer(
 ) : CharVertexConsumer {
     private val whiteTexture = mesh.context.textures.whiteTexture
     private val transformed = MVec3f() // temporary
+    private var z = 1.0f
+
+    override fun layer(z: Float) {
+        this.z = 1.0f + z
+    }
 
 
     private inline fun addVertex(x: Float, y: Float, u: Float, v: Float, texture: ShaderTexture?, tint: RGBAColor) {
@@ -43,15 +46,13 @@ class WorldCharConsumer(
         mesh.addVertex(transformed.x, transformed.y, transformed.z, AmbientOcclusionUtil.LEVEL_NONE, PackedUV(u, v), texture ?: whiteTexture.texture, light, tint.rgb())
     }
 
-    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
-        val topOffset = if (italic) (end.y - start.y) / FontProperties.CHAR_BASE_HEIGHT * FormattingProperties.ITALIC_OFFSET else 0.0f
-
+    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
         // uv is already pretransformed
 
-        addVertex(start.x + topOffset, start.y, uvStart.x, uvStart.y, texture, tint)
-        addVertex(end.x + topOffset, start.y, uvEnd.x, uvStart.y, texture, tint)
-        addVertex(end.x, end.y, uvEnd.x, uvEnd.y, texture, tint)
-        addVertex(start.x, end.y, uvStart.x, uvEnd.y, texture, tint)
+        addVertex(start.x + topShift, start.y, uvStart.x, uvStart.y, texture, tint)
+        addVertex(end.x + topShift, start.y, uvEnd.x, uvStart.y, texture, tint)
+        addVertex(end.x + bottomShift, end.y, uvEnd.x, uvEnd.y, texture, tint)
+        addVertex(start.x + bottomShift, end.y, uvStart.x, uvEnd.y, texture, tint)
 
         mesh.addIndexQuad()
     }
@@ -67,8 +68,8 @@ class WorldCharConsumer(
     }
 
     private fun times(mat: Mat4f, x: Float, y: Float, result: MVec3f) {
-        result.x = mat[0, 0] * x + mat[0, 1] * y + mat[0, 2] + mat[0, 3]
-        result.y = mat[1, 0] * x + mat[1, 1] * y + mat[1, 2] + mat[1, 3]
-        result.z = mat[2, 0] * x + mat[2, 1] * y + mat[2, 2] + mat[2, 3]
+        result.x = mat[0, 0] * x + mat[0, 1] * y + mat[0, 2] * z + mat[0, 3]
+        result.y = mat[1, 0] * x + mat[1, 1] * y + mat[1, 2] * z + mat[1, 3]
+        result.z = mat[2, 0] * x + mat[2, 1] * y + mat[2, 2] * z + mat[2, 3]
     }
 }

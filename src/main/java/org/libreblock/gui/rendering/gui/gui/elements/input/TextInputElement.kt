@@ -48,7 +48,7 @@ open class TextInputElement(
     parent: Element? = null,
 ) : Element(guiRenderer) {
     protected val cursor = ColorElement(guiRenderer, size = Vec2f(minOf(1.0f, properties.scale), properties.lineHeight))
-    protected val textElement = MarkTextElement(guiRenderer, "", background = null, parent = this, properties = properties)
+    protected val textElement = MarkTextElement(guiRenderer, "", background = null, parent = this, properties = properties.copy(wordWrap = false))
     protected val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, RenderConstants.TEXT_BACKGROUND_COLOR)
     protected var cursorOffset: Vec2f = Vec2f.EMPTY
     val _value = StringBuffer(256)
@@ -333,7 +333,7 @@ open class TextInputElement(
         if (action != MouseActions.PRESS) {
             return true
         }
-        val leftText = TextElement(guiRenderer, value, background = null)
+        val leftText = TextElement(guiRenderer, value, background = null, properties = TextRenderProperties.DEFAULT.copy(wordWrap = false))
         leftText.prefMaxSize = Vec2f(position.x, size.y)
         var pointer = 0
         var heightLeft = position.y
@@ -345,7 +345,7 @@ open class TextInputElement(
                 continue
             }
             val charDelta = position.x - line.width
-            val width = guiRenderer.context.font.default[value.codePointAtOrNull(pointer) ?: break]?.calculateWidth(1.0f, true) ?: break
+            val width = guiRenderer.context.font.default[value.codePointAtOrNull(pointer) ?: break]?.advance ?: break
             if (charDelta != 0.0f && charDelta >= width / 2) {
                 pointer++
             }

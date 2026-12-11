@@ -130,7 +130,7 @@ class TitleScreenTest {
             override fun addQuad(start: Vec2f, end: Vec2f, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) {
                 tints += tint
             }
-            override fun addChar(start: Vec2f, end: Vec2f, texture: org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) = Unit
+            override fun addChar(start: Vec2f, end: Vec2f, texture: org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) = Unit
         }
         ScreenBackground.panorama(HudCanvas(gui, Vec2f.EMPTY, consumer, null))
         assertTrue(tints.isNotEmpty())

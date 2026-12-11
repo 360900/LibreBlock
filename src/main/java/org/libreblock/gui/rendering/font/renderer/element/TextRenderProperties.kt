@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.font.renderer.element
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
@@ -29,7 +30,9 @@ data class TextRenderProperties(
     val forcedColor: RGBAColor? = null,
     val fallbackColor: RGBAColor = ChatColors.WHITE,
     val allowNewLine: Boolean = true,
+    val wordWrap: Boolean = true,
     val font: FontType? = null,
+    val outline: Vec2f? = null,
 ) {
 
     val lineHeight: Float

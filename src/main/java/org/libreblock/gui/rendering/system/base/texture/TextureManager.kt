@@ -45,6 +45,7 @@ abstract class TextureManager {
         private set
     lateinit var skins: SkinManager
         private set
+    val skinsOrNull get() = if (this::skins.isInitialized) skins else null
 
     fun loadDefaultTextures() {
         if (this::debugTexture.isInitialized) {

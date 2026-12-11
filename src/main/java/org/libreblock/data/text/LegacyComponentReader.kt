@@ -19,6 +19,8 @@ import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.data.text.events.click.OpenURLClickEvent
+import org.libreblock.data.text.events.hover.HoverEvent
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -111,6 +113,7 @@ object LegacyComponentReader {
                 parts.push(sequence, parent, restricted)
                 sequence.color = ChatColors[color]
                 sequence.formatting.clear()
+                sequence.wrap?.clear()
                 sequence.raw.append(rawCode)
                 continue
             }
@@ -120,8 +123,10 @@ object LegacyComponentReader {
                 if (formatting == FormattingCodes.RESET) {
                     sequence.color = parent?.color
                     sequence.formatting = parent?.formatting?.copy() ?: FormattingCodes.set()
+                    sequence.wrap = FormattingCodes.set()
                 } else {
                     sequence.formatting += formatting
+                    sequence.wrap?.plusAssign(formatting)
                 }
                 sequence.raw.append(rawCode)
                 continue
@@ -147,9 +152,18 @@ object LegacyComponentReader {
         val raw: StringBuilder = StringBuilder(),
         var color: RGBAColor? = null,
         var formatting: BitEnumSet<FormattingCodes> = FormattingCodes.set(),
+        var wrap: BitEnumSet<FormattingCodes>? = null,
     ) {
 
-        fun component(text: Any, parent: TextComponent?, click: ClickEvent?) = TextComponent(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion)
+        fun component(text: Any, parent: TextComponent?, click: ClickEvent?): TextComponent {
+            val wrap = wrap ?: return TextComponent(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion)
+            return ResetPiece(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion, FormattingCodes.BOLD in wrap)
+        }
+    }
+
+    /** Text after a reset code: drawn in the piece's style, but measured for wrapping from the empty style (spec rendering/text statements 36, 42). */
+    class ResetPiece(text: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, font: ResourceLocation?, click: ClickEvent?, hover: HoverEvent?, shadowColor: Int?, insertion: String?, val wrapBold: Boolean) : TextComponent(text, color, formatting, font, click, hover, shadowColor, insertion) {
+        override fun copy(message: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, clickEvent: ClickEvent?, hoverEvent: HoverEvent?, font: ResourceLocation?) = ResetPiece(message, color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion, wrapBold)
     }
 
     private const val COLORS = "0123456789abcdef"

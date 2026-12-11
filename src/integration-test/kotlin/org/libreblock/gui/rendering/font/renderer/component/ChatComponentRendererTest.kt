@@ -18,6 +18,7 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer.RenderedCodePoint
 import org.libreblock.gui.rendering.font.renderer.element.LineRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
@@ -63,13 +64,13 @@ class ChatComponentRendererTest {
     }
 
     fun emptyChar() {
-        val info = render(TextComponent("a")) // a has a length of 0px
-        info.assert(lineIndex = 0, lines = listOf(LineRenderInfo(BaseComponent())), size = Vec2f())
+        val info = render(TextComponent("a")) // a has an advance of 0
+        info.assert(lineIndex = 0, lines = listOf(LineRenderInfo(BaseComponent("a"))), size = Vec2f(0.0f, 11.0f))
     }
 
     fun `empty char and then char`() {
-        val info = render(TextComponent("ab")) // a has a length of 0px
-        info.assert(lineIndex = 0, lines = listOf(LineRenderInfo(BaseComponent("b"), width = 0.5f)), size = Vec2f(0.5f, 11f))
+        val info = render(TextComponent("ab")) // a has an advance of 0
+        info.assert(lineIndex = 0, lines = listOf(LineRenderInfo(BaseComponent("ab"), width = 0.5f)), size = Vec2f(0.5f, 11f))
     }
 
     fun singleChar() {
@@ -85,8 +86,8 @@ class ChatComponentRendererTest {
         val info = render(TextComponent("bc"))
         info.assert(
             lineIndex = 0,
-            lines = listOf(LineRenderInfo(BaseComponent(TextComponent("bc")), 2.5f)),
-            size = Vec2f(2.5f, 11.0f), // b + spacing + c
+            lines = listOf(LineRenderInfo(BaseComponent(TextComponent("bc")), 1.5f)),
+            size = Vec2f(1.5f, 11.0f), // advances only
         )
     }
 
@@ -94,8 +95,8 @@ class ChatComponentRendererTest {
         val info = render(TextComponent("bcd"))
         info.assert(
             lineIndex = 0,
-            lines = listOf(LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f)),
-            size = Vec2f(5.0f, 11.0f),
+            lines = listOf(LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f)),
+            size = Vec2f(3.0f, 11.0f), // advances only
         )
     }
 
@@ -104,23 +105,22 @@ class ChatComponentRendererTest {
         info.assert(
             lineIndex = 1,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
-                LineRenderInfo(BaseComponent(TextComponent("ef")), 5.5f),
+                LineRenderInfo(BaseComponent(TextComponent("bcde")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("f")), 2.5f),
             ),
-            size = Vec2f(5.5f, 22.0f),
+            size = Vec2f(5.0f, 22.0f),
         )
     }
 
     fun `max line size 2`() {
         val info = render(TextComponent("bcdefg"), maxSize = Vec2f(5.5f, Float.MAX_VALUE))
         info.assert(
-            lineIndex = 2,
+            lineIndex = 1,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
-                LineRenderInfo(BaseComponent(TextComponent("ef")), 5.5f),
-                LineRenderInfo(BaseComponent(TextComponent("g")), 3.0f),
+                LineRenderInfo(BaseComponent(TextComponent("bcde")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("fg")), 5.5f),
             ),
-            size = Vec2f(5.5f, 33.0f),
+            size = Vec2f(5.5f, 22.0f),
         )
     }
 
@@ -129,9 +129,9 @@ class ChatComponentRendererTest {
         info.assert(
             lineIndex = 0,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f),
             ),
-            size = Vec2f(5.0f, 11.0f),
+            size = Vec2f(3.0f, 11.0f),
         )
     }
 
@@ -140,36 +140,34 @@ class ChatComponentRendererTest {
         info.assert(
             lineIndex = 1,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
-                LineRenderInfo(BaseComponent(TextComponent("ef")), 5.5f),
+                LineRenderInfo(BaseComponent(TextComponent("bcde")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("f")), 2.5f),
             ),
-            size = Vec2f(5.5f, 23.0f),
+            size = Vec2f(5.0f, 23.0f),
         )
     }
 
     fun `line spacing 2`() {
         val info = render(TextComponent("bcdefg"), maxSize = Vec2f(5.5f, Float.MAX_VALUE), properties = TextRenderProperties(lineSpacing = 1.0f, shadow = false))
         info.assert(
-            lineIndex = 2,
+            lineIndex = 1,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
-                LineRenderInfo(BaseComponent(TextComponent("ef")), 5.5f),
-                LineRenderInfo(BaseComponent(TextComponent("g")), 3.0f),
+                LineRenderInfo(BaseComponent(TextComponent("bcde")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("fg")), 5.5f),
             ),
-            size = Vec2f(5.5f, 35.0f),
+            size = Vec2f(5.5f, 23.0f),
         )
     }
 
     fun `line spacing 3`() {
         val info = render(TextComponent("bcdefg"), maxSize = Vec2f(5.5f, Float.MAX_VALUE), properties = TextRenderProperties(lineSpacing = 20.0f, shadow = false))
         info.assert(
-            lineIndex = 2,
+            lineIndex = 1,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
-                LineRenderInfo(BaseComponent(TextComponent("ef")), 5.5f),
-                LineRenderInfo(BaseComponent(TextComponent("g")), 3.0f),
+                LineRenderInfo(BaseComponent(TextComponent("bcde")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("fg")), 5.5f),
             ),
-            size = Vec2f(5.5f, 73.0f),
+            size = Vec2f(5.5f, 42.0f),
         )
     }
 
@@ -201,11 +199,11 @@ class ChatComponentRendererTest {
         info.assert(
             lineIndex = 2,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f),
                 LineRenderInfo(BaseComponent(), 0.0f),
-                LineRenderInfo(BaseComponent(TextComponent("efgh")), 14.0f),
+                LineRenderInfo(BaseComponent(TextComponent("efgh")), 11.0f),
             ),
-            size = Vec2f(14f, 33.0f),
+            size = Vec2f(11f, 33.0f),
         )
     }
 
@@ -254,9 +252,9 @@ class ChatComponentRendererTest {
         info.assert(
             lineIndex = 0,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f),
             ),
-            size = Vec2f(5.0f, 11.0f),
+            size = Vec2f(3.0f, 11.0f),
             cutOff = true,
         )
     }
@@ -266,9 +264,9 @@ class ChatComponentRendererTest {
         info.assert(
             lineIndex = 0,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
+                LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f),
             ),
-            size = Vec2f(5.0f, 11.0f),
+            size = Vec2f(3.0f, 11.0f),
             cutOff = true,
         )
     }
@@ -278,10 +276,10 @@ class ChatComponentRendererTest {
         info.assert(
             lineIndex = 1,
             lines = listOf(
-                LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
-                LineRenderInfo(BaseComponent(TextComponent("efgh")), 14.0f),
+                LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f),
+                LineRenderInfo(BaseComponent(TextComponent("efgh")), 11.0f),
             ),
-            size = Vec2f(14.0f, 22.0f),
+            size = Vec2f(11.0f, 22.0f),
             cutOff = true,
         )
     }
@@ -300,10 +298,10 @@ class ChatComponentRendererTest {
         val info = TextRenderInfo(Vec2f(Float.MAX_VALUE))
         ChatComponentRenderer.render(TextOffset(Vec2f(10, 10)), FontManager(EmptyFont), TextRenderProperties(), info, null, null, TextComponent("abc"))
 
-        info.assert(
+        info.assert( // missing glyph, advance 6
             lineIndex = 0,
-            lines = listOf(LineRenderInfo()),
-            size = Vec2f(0.0f, 0.0f),
+            lines = listOf(LineRenderInfo(BaseComponent(TextComponent("abc")), 18.0f)),
+            size = Vec2f(18.0f, 11.0f),
         )
     }
 
@@ -314,10 +312,10 @@ class ChatComponentRendererTest {
         info.assert(
             lineIndex = 1,
             lines = listOf(
-                LineRenderInfo(),
-                LineRenderInfo(),
+                LineRenderInfo(BaseComponent(TextComponent("abc")), 18.0f),
+                LineRenderInfo(BaseComponent(TextComponent("def")), 18.0f),
             ),
-            size = Vec2f(0.0f, 11.0f),
+            size = Vec2f(18.0f, 22.0f),
         )
     }
 
@@ -348,7 +346,7 @@ class ChatComponentRendererTest {
 
         consumer.assert(
             DummyComponentConsumer.RenderedCodePoint(Vec2f(10, 10)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 10f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(10.5f, 10f)),
         )
     }
 
@@ -358,10 +356,10 @@ class ChatComponentRendererTest {
 
         consumer.assert(
             DummyComponentConsumer.RenderedCodePoint(Vec2f(10, 10)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 10f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(10.5f, 10f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(10.0f, 21f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(12.5f, 21f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 21f)),
         )
     }
 
@@ -371,13 +369,13 @@ class ChatComponentRendererTest {
 
         consumer.assert(
             DummyComponentConsumer.RenderedCodePoint(Vec2f(10, 10)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 10f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(10.5f, 10f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(10.0f, 21f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(12.5f, 21f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 21f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(10, 32)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 32f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(10.5f, 32f)),
         )
     }
 
@@ -387,13 +385,13 @@ class ChatComponentRendererTest {
 
         consumer.assert(
             DummyComponentConsumer.RenderedCodePoint(Vec2f(11, 10)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(12.5f, 10f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 10f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(10.0f, 21f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(12.5f, 21f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 21f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(11, 32)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(12.5f, 32f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 32f)),
         )
     }
 
@@ -403,13 +401,13 @@ class ChatComponentRendererTest {
 
         consumer.assert(
             DummyComponentConsumer.RenderedCodePoint(Vec2f(12, 10)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(13.5f, 10f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(12.5f, 10f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(10.0f, 21f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(12.5f, 21f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(11.5f, 21f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(12, 32)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(13.5f, 32f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(12.5f, 32f)),
         )
     }
 
@@ -419,7 +417,9 @@ class ChatComponentRendererTest {
         render(TextComponent("bcd").strikethrough(), fontManager = FontManager(consumer.Font()), consumer = consumer)
 
         consumer.assert(
-            DummyComponentConsumer.RenderedQuad(Vec2f(10.0f, 14.0f), Vec2f(15.0f, 15.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(9.0f, 14.5f), Vec2f(10.5f, 15.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(10.5f, 14.5f), Vec2f(11.5f, 15.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(11.5f, 14.5f), Vec2f(13.0f, 15.5f)),
         )
     }
 
@@ -428,8 +428,12 @@ class ChatComponentRendererTest {
         render(TextComponent("bcd\ncde").strikethrough(), fontManager = FontManager(consumer.Font()), consumer = consumer)
 
         consumer.assert(
-            DummyComponentConsumer.RenderedQuad(Vec2f(10.0f, 14.0f), Vec2f(15.0f, 15.0f)),
-            DummyComponentConsumer.RenderedQuad(Vec2f(10.0f, 25.0f), Vec2f(16.5f, 26.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(9.0f, 14.5f), Vec2f(10.5f, 15.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(10.5f, 14.5f), Vec2f(11.5f, 15.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(11.5f, 14.5f), Vec2f(13.0f, 15.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(9.0f, 25.5f), Vec2f(11.0f, 26.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(11.0f, 25.5f), Vec2f(12.5f, 26.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(12.5f, 25.5f), Vec2f(14.5f, 26.5f)),
         )
     }
 
@@ -438,7 +442,9 @@ class ChatComponentRendererTest {
         render(TextComponent("bcd").underline(), fontManager = FontManager(consumer.Font()), consumer = consumer)
 
         consumer.assert(
-            DummyComponentConsumer.RenderedQuad(Vec2f(10.0f, 19.0f), Vec2f(15.0f, 20.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(9.0f, 19.0f), Vec2f(10.5f, 20.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(10.5f, 19.0f), Vec2f(11.5f, 20.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(11.5f, 19.0f), Vec2f(13.0f, 20.0f)),
         )
     }
 
@@ -447,8 +453,12 @@ class ChatComponentRendererTest {
         render(TextComponent("bcd\ncde").underline(), fontManager = FontManager(consumer.Font()), consumer = consumer)
 
         consumer.assert(
-            DummyComponentConsumer.RenderedQuad(Vec2f(10.0f, 19.0f), Vec2f(15.0f, 20.0f)),
-            DummyComponentConsumer.RenderedQuad(Vec2f(10.0f, 30.0f), Vec2f(16.5f, 31.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(9.0f, 19.0f), Vec2f(10.5f, 20.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(10.5f, 19.0f), Vec2f(11.5f, 20.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(11.5f, 19.0f), Vec2f(13.0f, 20.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(9.0f, 30.0f), Vec2f(11.0f, 31.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(11.0f, 30.0f), Vec2f(12.5f, 31.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(12.5f, 30.0f), Vec2f(14.5f, 31.0f)),
         )
     }
 
@@ -458,7 +468,9 @@ class ChatComponentRendererTest {
         render(BaseComponent(TextComponent("bcd").strikethrough(), TextComponent("bcd")), fontManager = FontManager(consumer.Font()), consumer = consumer)
 
         consumer.assert(
-            DummyComponentConsumer.RenderedQuad(Vec2f(10.0f, 14.0f), Vec2f(15.0f, 15.0f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(9.0f, 14.5f), Vec2f(10.5f, 15.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(10.5f, 14.5f), Vec2f(11.5f, 15.5f)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(11.5f, 14.5f), Vec2f(13.0f, 15.5f)),
         )
     }
 
@@ -466,9 +478,9 @@ class ChatComponentRendererTest {
         val text = TextComponent("\nbcd")
 
         val info = render(text)
-        info.assert(lineIndex = 1, size = Vec2f(5.0f, 22.0f), lines = listOf(
+        info.assert(lineIndex = 1, size = Vec2f(3.0f, 22.0f), lines = listOf(
             LineRenderInfo(BaseComponent(), 0.0f),
-            LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
+            LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f),
         ))
     }
 
@@ -476,9 +488,9 @@ class ChatComponentRendererTest {
         val text = BaseComponent(TextComponent("\n"), TextComponent("bcd"))
 
         val info = render(text)
-        info.assert(lineIndex = 1, size = Vec2f(5.0f, 22.0f), lines = listOf(
+        info.assert(lineIndex = 1, size = Vec2f(3.0f, 22.0f), lines = listOf(
             LineRenderInfo(BaseComponent(), 0.0f),
-            LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
+            LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f),
         ))
     }
 
@@ -486,10 +498,10 @@ class ChatComponentRendererTest {
         val text = TextComponent("\n\nbcd")
 
         val info = render(text)
-        info.assert(lineIndex = 2, size = Vec2f(5.0f, 33.0f), lines = listOf(
+        info.assert(lineIndex = 2, size = Vec2f(3.0f, 33.0f), lines = listOf(
             LineRenderInfo(BaseComponent(), 0.0f),
             LineRenderInfo(BaseComponent(), 0.0f),
-            LineRenderInfo(BaseComponent(TextComponent("bcd")), 5.0f),
+            LineRenderInfo(BaseComponent(TextComponent("bcd")), 3.0f),
         ))
     }
 
@@ -498,11 +510,11 @@ class ChatComponentRendererTest {
         val text = TextComponent("aaaa\naaaa")
 
         val info = render(text, fontManager = FontManager(consumer.Font()), consumer = consumer)
-        info.assert(lineIndex = 1, size = Vec2f(0.0f, 11.0f), lines = listOf(
-            LineRenderInfo(BaseComponent(), 0.0f),
-            LineRenderInfo(BaseComponent(), 0.0f),
+        info.assert(lineIndex = 1, size = Vec2f(0.0f, 22.0f), lines = listOf(
+            LineRenderInfo(BaseComponent("aaaa"), 0.0f),
+            LineRenderInfo(BaseComponent("aaaa"), 0.0f),
         ))
-        consumer.assert(*arrayOf<DummyComponentConsumer.RenderedCodePoint>())
+        consumer.assert(*Array(4) { RenderedCodePoint(Vec2f(10, 10)) }, *Array(4) { RenderedCodePoint(Vec2f(10, 21)) })
     }
 
     fun `render empty chars mixed and newline`() {
@@ -511,12 +523,12 @@ class ChatComponentRendererTest {
 
         val info = render(text, fontManager = FontManager(consumer.Font()), consumer = consumer)
         info.assert(lineIndex = 1, size = Vec2f(0.5f, 22.0f), lines = listOf(
-            LineRenderInfo(BaseComponent("b"), 0.5f),
-            LineRenderInfo(BaseComponent("b"), 0.5f),
+            LineRenderInfo(BaseComponent("abaaa"), 0.5f),
+            LineRenderInfo(BaseComponent("aaaba"), 0.5f),
         ))
         consumer.assert(
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(10, 10)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(10, 21)),
+            RenderedCodePoint(Vec2f(10, 10)), RenderedCodePoint(Vec2f(10, 10)), *Array(3) { RenderedCodePoint(Vec2f(10.5f, 10f)) },
+            *Array(3) { RenderedCodePoint(Vec2f(10, 21)) }, RenderedCodePoint(Vec2f(10, 21)), RenderedCodePoint(Vec2f(10.5f, 21f)),
         )
     }
 
@@ -525,11 +537,12 @@ class ChatComponentRendererTest {
         val consumer = DummyComponentConsumer()
 
         val info = render(text, fontManager = FontManager(consumer.Font()), consumer = consumer)
-        info.assert(lineIndex = 1, size = Vec2f(0.0f, 11.0f), lines = listOf(
-            LineRenderInfo(BaseComponent(), 0.0f),
-            LineRenderInfo(BaseComponent(), 0.0f),
+        info.assert(lineIndex = 1, size = Vec2f(24.0f, 22.0f), lines = listOf( // missing glyph, advance 6
+            LineRenderInfo(BaseComponent("0123"), 24.0f),
+            LineRenderInfo(BaseComponent("4567"), 24.0f),
         ))
         consumer.assert(*arrayOf<DummyComponentConsumer.RenderedCodePoint>())
+        assertEquals(consumer.quads.size, 8)
     }
 
     // TODO: shadow, formatting (italic; strikethrough; underlined)

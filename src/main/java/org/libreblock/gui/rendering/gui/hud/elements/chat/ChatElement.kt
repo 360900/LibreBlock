@@ -47,6 +47,7 @@ import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.font.types.font.FilteredFont
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -149,11 +150,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     private fun properties() = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = true, scale = scale)
 
-    private fun advance(codePoint: Int, style: TextComponent): Float {
-        val font = context.font
-        val renderer = font[style.font]?.get(codePoint) ?: font.default[codePoint]
-        return ChatWrapper.boldAdvance(renderer?.calculateWidth(1.0f, true) ?: 0.0f, style)
-    }
+    private fun advance(codePoint: Int, style: TextComponent) = TextLayout.wrapAdvance(context.font, style, codePoint)
 
     private fun split(entry: ChatLog.Entry<ChatComponent>): List<Line> {
         val text = if (chatProfile.chatColors) entry.message else ChatText.withoutColors(entry.message)

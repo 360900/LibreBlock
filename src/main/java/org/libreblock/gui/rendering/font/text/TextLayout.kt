@@ -1,0 +1,254 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.font.text
+
+import com.ibm.icu.text.Bidi
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.LegacyComponentReader
+import org.libreblock.data.text.ObjectComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.bidi.BidiUtil
+import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.component.TextComponentRenderer
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+
+object TextLayout {
+    const val LINE_HEIGHT = 9
+    const val VISIT_LIMIT = 65536
+    const val ELLIPSIS = "..."
+
+    data class Line(val text: BaseComponent, val wrapped: Boolean)
+
+    fun pieces(text: ChatComponent): List<TextComponent> {
+        val pieces = ArrayList<TextComponent>()
+        fun visit(text: ChatComponent) {
+            if (pieces.size >= VISIT_LIMIT) return
+            when (text) {
+                is BaseComponent -> for (part in text.parts) visit(part)
+                is TextComponent -> if (glyphs(text).isNotEmpty()) pieces += text
+            }
+        }
+        visit(text)
+        return pieces
+    }
+
+    inline fun forEachCodePoint(text: String, action: (start: Int, end: Int, codePoint: Int) -> Boolean) {
+        var index = 0
+        while (index < text.length) {
+            val char = text[index]
+            val start = index
+            val codePoint = when {
+                char.isHighSurrogate() && index + 1 < text.length && text[index + 1].isLowSurrogate() -> Character.toCodePoint(char, text[index + 1])
+                char.isSurrogate() -> TextComponentRenderer.REPLACEMENT
+                else -> char.code
+            }
+            index += if (codePoint > 0xFFFF) 2 else 1
+            if (!action(start, index, codePoint)) return
+        }
+    }
+
+    /** The code points a piece draws: an object draws only its placeholder (spec statement 47). */
+    fun glyphs(text: TextComponent): String = if (text is ObjectComponent) ObjectComponent.PLACEHOLDER.toString() else text.message
+
+    fun advance(fonts: FontManager, text: TextComponent, codePoint: Int): Float {
+        return fonts.glyph(text, codePoint).getAdvance(FormattingCodes.BOLD in text.formatting)
+    }
+
+    fun wrapAdvance(fonts: FontManager, text: TextComponent, codePoint: Int): Float {
+        if (text !is LegacyComponentReader.ResetPiece) return advance(fonts, text, codePoint)
+        return fonts.glyph(fonts.default, codePoint).getAdvance(text.wrapBold)
+    }
+
+    fun widthF(text: ChatComponent, fonts: FontManager): Float {
+        var width = 0.0f
+        for (piece in pieces(text)) {
+            forEachCodePoint(glyphs(piece)) { _, _, codePoint -> width += advance(fonts, piece, codePoint); true }
+        }
+        return width
+    }
+
+    fun width(text: ChatComponent, fonts: FontManager): Int = ceil(widthF(text, fonts)).toInt()
+
+    fun width(text: String, fonts: FontManager): Int = width(ChatComponent.of(text, ignoreJson = true), fonts)
+
+    fun prefix(text: String, width: Float, fonts: FontManager): String {
+        var remaining = width
+        var end = 0
+        forEachCodePoint(text) { _, next, codePoint ->
+            remaining -= fonts.glyph(fonts.default, codePoint).advance
+            if (remaining < 0.0f) return@forEachCodePoint false
+            end = next
+            true
+        }
+        return text.substring(0, end)
+    }
+
+    fun suffix(text: String, width: Float, fonts: FontManager): String {
+        val starts = ArrayList<Pair<Int, Int>>()
+        forEachCodePoint(text) { start, _, codePoint -> starts += start to codePoint; true }
+        var total = 0.0f
+        var start = text.length
+        for ((index, codePoint) in starts.asReversed()) {
+            total += fonts.glyph(fonts.default, codePoint).advance
+            if (total > width) break
+            start = index
+        }
+        return text.substring(start)
+    }
+
+    fun prefix(text: ChatComponent, width: Float, fonts: FontManager): BaseComponent {
+        val result = BaseComponent()
+        var remaining = width
+        for (piece in pieces(text)) {
+            var end = 0
+            var stopped = false
+            forEachCodePoint(glyphs(piece)) { _, next, codePoint ->
+                remaining -= advance(fonts, piece, codePoint)
+                if (remaining < 0.0f) {
+                    stopped = true
+                    return@forEachCodePoint false
+                }
+                end = next
+                true
+            }
+            if (end > 0) result += if (stopped) piece.copy(message = glyphs(piece).substring(0, end)) else piece
+            if (stopped) break
+        }
+        return result
+    }
+
+    fun ellipsis(text: ChatComponent, width: Float, fonts: FontManager): BaseComponent {
+        val ellipsis = TextComponent(ELLIPSIS)
+        val prefix = prefix(text, width - width(ellipsis, fonts), fonts)
+        prefix += ellipsis
+        return prefix
+    }
+
+    fun split(text: ChatComponent, width: Float, fonts: FontManager): List<Line> {
+        val limit = max(width, 1.0f)
+        val pieces = pieces(text)
+        val lines = ArrayList<Line>()
+        var current = BaseComponent()
+        var lineWidth = 0.0f
+        var accepted = false
+        var space: Pair<Int, Int>? = null
+        var wrapped = false
+        var pending = false
+
+        fun end(next: Boolean) {
+            lines += Line(current, wrapped)
+            current = BaseComponent()
+            lineWidth = 0.0f
+            accepted = false
+            space = null
+            wrapped = next
+        }
+
+        var pieceIndex = 0
+        var charIndex = 0
+        var lineStart = 0 to 0
+        while (pieceIndex < pieces.size) {
+            val piece = pieces[pieceIndex]
+            val text = glyphs(piece)
+            if (charIndex >= text.length) {
+                pieceIndex++
+                charIndex = 0
+                continue
+            }
+            val raw = text.codePointAt(charIndex)
+            val next = charIndex + Character.charCount(raw)
+            val codePoint = if (Character.isSurrogate(text[charIndex]) && next == charIndex + 1) TextComponentRenderer.REPLACEMENT else raw
+
+            if (codePoint == '\n'.code) {
+                current = slice(pieces, lineStart, pieceIndex to charIndex)
+                end(false)
+                pending = true
+                lineStart = pieceIndex to next
+                charIndex = next
+                continue
+            }
+            pending = false
+            if (codePoint == ' '.code) space = pieceIndex to charIndex
+            val advance = wrapAdvance(fonts, piece, codePoint)
+            lineWidth += advance
+            if (!accepted) {
+                if (advance != 0.0f) accepted = true
+            } else if (lineWidth > limit) {
+                val breakAt = space
+                if (breakAt != null) {
+                    current = slice(pieces, lineStart, breakAt)
+                    val after = breakAt.second + 1
+                    lineStart = breakAt.first to after
+                } else {
+                    current = slice(pieces, lineStart, pieceIndex to charIndex)
+                    lineStart = pieceIndex to charIndex
+                }
+                end(true)
+                pieceIndex = lineStart.first
+                charIndex = lineStart.second
+                continue
+            }
+            charIndex = next
+        }
+        val rest = slice(pieces, lineStart, pieces.size to 0)
+        if (rest.parts.isNotEmpty()) {
+            current = rest
+            end(false)
+        } else if (pending) {
+            end(false)
+        }
+        return lines
+    }
+
+    private fun slice(pieces: List<TextComponent>, start: Pair<Int, Int>, end: Pair<Int, Int>): BaseComponent {
+        val result = BaseComponent()
+        for (index in start.first until minOf(end.first + 1, pieces.size)) {
+            val piece = pieces[index]
+            val from = if (index == start.first) start.second else 0
+            val text = glyphs(piece)
+            val to = if (index == end.first) end.second else text.length
+            if (from >= to) continue
+            result += if (from == 0 && to == text.length) piece else piece.copy(message = text.substring(from, to))
+        }
+        return result
+    }
+
+    fun hoverWidth(guiWidth: Int): Int = max(guiWidth / 2, 200)
+
+    fun labelTop(top: Int, bottom: Int): Int = (top + bottom - LINE_HEIGHT) / 2 + 1
+
+    /** Left x of a label of [width] in the box from [left] to [right]: scrolled when it overflows, otherwise centered on [center]. */
+    fun labelX(width: Int, left: Int, right: Int, center: Int, millis: Long): Int {
+        val overflow = width - (right - left)
+        if (overflow <= 0) return centered(center.coerceIn(left + width / 2, right - width / 2), width)
+        val period = max(0.5 * overflow, 3.0)
+        val time = millis / 1000.0
+        val position = sin(PI / 2 * cos(2 * PI * time / period)) / 2 + 0.5
+        return left - (position * overflow).toInt()
+    }
+
+    fun centered(x: Int, width: Int): Int = x - width / 2
+
+    fun rightAligned(x: Int, width: Int): Int = x - width
+
+    fun requiresReordering(text: String): Boolean = Bidi.requiresBidi(text.toCharArray(), 0, text.length)
+
+    fun visualOrder(line: List<TextComponent>, rightToLeft: Boolean = false): List<TextComponent> = BidiUtil.visualPieces(line, rightToLeft)
+}

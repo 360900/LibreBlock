@@ -16,6 +16,7 @@ package org.libreblock.data.text.events.hover
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import javafx.scene.text.Text
@@ -31,7 +32,7 @@ class TextHoverEvent(
     }
 
     override fun onMouseEnter(guiRenderer: GUIRenderer, position: Vec2f, absolute: Vec2f): Boolean {
-        val popper = TextPopper(guiRenderer, absolute, text)
+        val popper = TextPopper(guiRenderer, absolute, text, TextLayout.hoverWidth(guiRenderer.scaledSize.x.toInt()))
         popper.show()
         this.popper = popper
         return true

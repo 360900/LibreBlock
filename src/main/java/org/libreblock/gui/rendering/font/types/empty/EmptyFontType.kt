@@ -56,5 +56,7 @@ class EmptyFontType(
 
             return spaces
         }
+
+        fun of(vararg advances: Pair<Int, Float>) = EmptyFontType(Int2ObjectOpenHashMap<EmptyCodeRenderer>().apply { for ((codePoint, advance) in advances) this[codePoint] = EmptyCodeRenderer(advance) })
     }
 }

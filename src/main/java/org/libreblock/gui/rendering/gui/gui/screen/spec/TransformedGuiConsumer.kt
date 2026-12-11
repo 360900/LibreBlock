@@ -63,11 +63,11 @@ class TransformedGuiConsumer(
         addQuad(start.x, start.y, end.x, end.y, white, 0.0f, 0.0f, 0.0f, 0.0f, tint, options)
     }
 
-    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
+    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
         val color = tint(tint, options)
-        vertex(start.x, start.y, uvStart.x, uvStart.y, texture, color)
-        vertex(end.x, start.y, uvEnd.x, uvStart.y, texture, color)
-        vertex(end.x, end.y, uvEnd.x, uvEnd.y, texture, color)
-        vertex(start.x, end.y, uvStart.x, uvEnd.y, texture, color)
+        vertex(start.x + topShift, start.y, uvStart.x, uvStart.y, texture, color)
+        vertex(end.x + topShift, start.y, uvEnd.x, uvStart.y, texture, color)
+        vertex(end.x + bottomShift, end.y, uvEnd.x, uvEnd.y, texture, color)
+        vertex(start.x + bottomShift, end.y, uvStart.x, uvEnd.y, texture, color)
     }
 }

@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 
@@ -70,20 +71,24 @@ interface ChatComponentRenderer<T : ChatComponent> {
             return render3d(context, properties, maxSize, consumer, text, null)
         }
 
-        fun render3d(context: RenderContext, properties: TextRenderProperties, maxSize: Vec2f, mesh: CharVertexConsumer, text: ChatComponent, background: RGBAColor? = RenderConstants.TEXT_BACKGROUND_COLOR): TextRenderInfo {
+        fun render3d(context: RenderContext, properties: TextRenderProperties, maxSize: Vec2f, mesh: CharVertexConsumer, text: ChatComponent, background: RGBAColor? = RenderConstants.TEXT_BACKGROUND_COLOR) = render3d(context.font, properties, maxSize, mesh, text, background)
+
+        fun render3d(fontManager: FontManager, properties: TextRenderProperties, maxSize: Vec2f, mesh: CharVertexConsumer, text: ChatComponent, background: RGBAColor? = RenderConstants.TEXT_BACKGROUND_COLOR): TextRenderInfo {
             val primitives = calculatePrimitiveCount(text)
             mesh.ensureSize(primitives)
 
             val info = TextRenderInfo(maxSize)
-            render(TextOffset(), context.font, properties, info, null, null, text)
+            render(TextOffset(), fontManager, properties, info, null, null, text)
             info.rewind()
             if (background != null) {
-                mesh.addQuad(Vec2f(-1, 0), info.size.unsafe + Vec2f(1f, 0f), background, null)
+                val spacing = properties.charSpacing
+                mesh.layer(FormattingProperties.LAYER_BACKGROUND)
+                mesh.addQuad(Vec2f(-properties.scale, (spacing.top - 1.0f) * properties.scale), Vec2f(info.size.x, info.size.y - (spacing.bottom - 1.0f) * properties.scale), background, null)
             }
             val size = info.size.x
             info.size.x = maxSize.x // this allows font aligning
 
-            render(TextOffset(), context.font, properties, info, mesh, null, text)
+            render(TextOffset(), fontManager, properties, info, mesh, null, text)
             info.size.x = size
 
             return info

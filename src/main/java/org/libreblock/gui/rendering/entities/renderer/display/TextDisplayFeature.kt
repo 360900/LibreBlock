@@ -119,8 +119,10 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
 
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = target.addQuad(start, end, tint.with(alpha = alpha), options)
 
-        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) =
-            target.addChar(start, end, texture, uvStart, uvEnd, italic, tint.with(alpha = alpha), options)
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) =
+            target.addChar(start, end, texture, uvStart, uvEnd, topShift, bottomShift, tint.with(alpha = alpha), options)
+
+        override fun layer(z: Float) = target.layer(z)
     }
 
     companion object {

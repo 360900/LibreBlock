@@ -16,9 +16,7 @@ package org.libreblock.gui.rendering.gui.mesh.consumer
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.collections.primitive.floats.FloatList
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
 import org.libreblock.gui.rendering.glint.GlintTexture.Companion.glint
-import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -67,11 +65,10 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
         addQuad(start.x, start.y, end.x, end.y, white, 0.0f, 0.0f, 0.0f, 0.0f, tint, options)
     }
 
-    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
+    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
         val tint = options.alpha(tint)
-        var topOffset = if (italic) (end.y - start.y) / FontProperties.CHAR_BASE_HEIGHT * FormattingProperties.ITALIC_OFFSET else 0.0f
-
-        topOffset /= halfSize.x
+        val topShift = topShift / halfSize.x
+        val bottomShift = bottomShift / halfSize.x
 
         val startX = start.x / halfSize.x - 1.0f
         val startY = 1.0f - start.y / halfSize.y
@@ -81,10 +78,10 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
 
 
         // y is swapped, opengl y starts in the middle, while out logic starts up left
-        addVertex(startX + topOffset, startY, uvStart.x, uvStart.y, texture, tint)
-        addVertex(endX + topOffset, startY, uvEnd.x, uvStart.y, texture, tint)
-        addVertex(endX, endY, uvEnd.x, uvEnd.y, texture, tint)
-        addVertex(startX, endY, uvStart.x, uvEnd.y, texture, tint)
+        addVertex(startX + topShift, startY, uvStart.x, uvStart.y, texture, tint)
+        addVertex(endX + topShift, startY, uvEnd.x, uvStart.y, texture, tint)
+        addVertex(endX + bottomShift, endY, uvEnd.x, uvEnd.y, texture, tint)
+        addVertex(startX + bottomShift, endY, uvStart.x, uvEnd.y, texture, tint)
     }
 
     fun add(cache: CachedGuiVertexConsumer) {

@@ -30,7 +30,7 @@ class RasterizedCodePointRendererTest {
 
     fun verifySimpleSetup() {
         val consumer = object : DummyGuiVertexConsumer() {
-            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
+            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
                 this.char++
                 assertEquals(tint, ChatColors.BLUE)
                 assertEquals(uvStart, Vec2f(0.1f, 0.2f))
@@ -74,8 +74,8 @@ class RasterizedCodePointRendererTest {
     fun `12px height`() {
         val consumer = object : DummyGuiVertexConsumer() {
             override fun addChar(start: Vec2f, end: Vec2f, index: Int) {
-                assertEquals(start, Vec2f(10.0f, 9.2f)) // whatever
-                assertEquals(end, Vec2f(15.0f, 21.2f))
+                assertEquals(start, Vec2f(10.0f, 10.0f)) // top spacing + 7 - ascent
+                assertEquals(end, Vec2f(15.0f, 22.0f))
             }
         }
         val char = DummyCodePointRenderer(ascent = 10.0f, height = 12.0f)
@@ -85,7 +85,7 @@ class RasterizedCodePointRendererTest {
 
     fun scaled() {
         val consumer = object : DummyGuiVertexConsumer() {
-            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
+            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
                 assertEquals(start, Vec2f(10.0f, 13.5f)) // top spacing
                 assertEquals(end, Vec2f(17.5f, 25.5f)) // start + width | start + height
 
@@ -118,8 +118,8 @@ class RasterizedCodePointRendererTest {
         val consumer = object : DummyGuiVertexConsumer() {
             override fun addChar(start: Vec2f, end: Vec2f, index: Int) {
                 if (index == 0) return
-                assertEquals(start, Vec2f(10.5f, 13.0f))
-                assertEquals(end, Vec2f(15.5f, 21.0f))
+                assertEquals(start, Vec2f(10.9f, 12.9f)) // bold offset, grown by 0.1
+                assertEquals(end, Vec2f(16.1f, 21.1f))
             }
         }
         val char = DummyCodePointRenderer()
@@ -129,5 +129,16 @@ class RasterizedCodePointRendererTest {
         assertEquals(consumer.char, 2)
     }
 
-    // TODO: ascent
+    fun italic() {
+        val consumer = object : DummyGuiVertexConsumer() {
+            override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+                assertEquals(topShift, 1.0f)
+                assertEquals(bottomShift, -1.0f)
+                this.char++
+            }
+        }
+        DummyCodePointRenderer().render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, null, false, true, 1.0f, consumer, null)
+
+        assertEquals(consumer.char, 1)
+    }
 }

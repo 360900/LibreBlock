@@ -23,9 +23,10 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 class DummyCodePointRenderer(
     override val uvStart: Vec2f = Vec2f(0.1f, 0.2f),
     override val uvEnd: Vec2f = Vec2f(0.6f, 0.7f),
-    override val width: Float = 5.0f,
+    override val advance: Float = 5.0f,
     override val ascent: Float = DEFAULT_ASCENT,
     override val height: Float = 8.0f,
 ) : AscentedCodePointRenderer {
+    override val quadWidth: Float get() = advance
     override val texture = DummyTexture()
 }

@@ -31,9 +31,9 @@ class FontTest {
     }
 
     fun `falls back to the next font in the stack`() {
-        val primary = DummyCodePointRenderer(width = 1.0f)
-        val fallback = DummyCodePointRenderer(width = 2.0f)
-        val missing = DummyCodePointRenderer(width = 3.0f)
+        val primary = DummyCodePointRenderer(advance = 1.0f)
+        val fallback = DummyCodePointRenderer(advance = 2.0f)
+        val missing = DummyCodePointRenderer(advance = 3.0f)
 
         val font = Font(listOf(FontProvider(type('a', primary)), FontProvider(type('b', fallback))), missing)
         assertSame(font['a'.code], primary)

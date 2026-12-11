@@ -27,7 +27,7 @@ object DummyFontType : FontType {
 
     fun build() {
         for (i in 0 until chars.size) {
-            chars[i] = DummyCodePointRenderer(width = i / 2.0f)
+            chars[i] = DummyCodePointRenderer(advance = i / 2.0f)
         }
     }
 

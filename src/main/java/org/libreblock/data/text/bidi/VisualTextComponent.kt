@@ -32,7 +32,10 @@ class VisualTextComponent(
     font: ResourceLocation?,
     clickEvent: ClickEvent?,
     hoverEvent: HoverEvent?,
-) : TextComponent(message, color, formatting, font, clickEvent, hoverEvent) {
+    shadowColor: Int? = null,
+    insertion: String? = null,
+    val rightToLeft: Boolean = false,
+) : TextComponent(message, color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion) {
 
-    override fun copy(message: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, clickEvent: ClickEvent?, hoverEvent: HoverEvent?, font: ResourceLocation?) = VisualTextComponent(message, color, formatting, font, clickEvent, hoverEvent)
+    override fun copy(message: Any?, color: RGBAColor?, formatting: BitEnumSet<FormattingCodes>, clickEvent: ClickEvent?, hoverEvent: HoverEvent?, font: ResourceLocation?) = VisualTextComponent(message, color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion, rightToLeft)
 }

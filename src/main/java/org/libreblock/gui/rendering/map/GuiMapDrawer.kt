@@ -115,11 +115,11 @@ object GuiMapDrawer {
         private val scale: Float,
         private val defaultOptions: GUIVertexOptions?,
     ) : CharVertexConsumer {
-        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             delegate.addChar(
                 Vec2f(originX + start.x * scale, originY + start.y * scale),
                 Vec2f(originX + end.x * scale, originY + end.y * scale),
-                texture, uvStart, uvEnd, italic, tint, options ?: defaultOptions,
+                texture, uvStart, uvEnd, topShift * scale, bottomShift * scale, tint, options ?: defaultOptions,
             )
         }
 

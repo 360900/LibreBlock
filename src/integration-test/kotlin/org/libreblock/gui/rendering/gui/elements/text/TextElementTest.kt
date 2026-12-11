@@ -41,58 +41,58 @@ class TextElementTest {
 
     fun `size of multiple chars`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bc", background = null, properties = TextRenderProperties(shadow = false))
-        element.assetSize(Vec2f(2.5f, 11.0f))
+        element.assetSize(Vec2f(1.5f, 11.0f))
     }
 
     fun `size with new line`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bc\nbc", background = null, properties = TextRenderProperties(shadow = false))
-        element.assetSize(Vec2f(2.5f, 22.0f))
+        element.assetSize(Vec2f(1.5f, 22.0f))
     }
 
     fun `size with background`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bc", background = TextBackground(size = Vec4f(1)), properties = TextRenderProperties(shadow = false))
-        element.assetSize(Vec2f(4.5f, 13.0f))
+        element.assetSize(Vec2f(3.5f, 13.0f))
     }
 
     fun `size with background and newline`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bc\nbc", background = TextBackground(size = Vec4f(1)), properties = TextRenderProperties(shadow = false))
-        element.assetSize(Vec2f(4.5f, 24.0f))
+        element.assetSize(Vec2f(3.5f, 24.0f))
     }
 
     fun `size with background and newlines`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bcd\nbcd\nbcd", background = TextBackground(size = Vec4f(1)), properties = TextRenderProperties(shadow = false))
-        element.assetSize(Vec2f(7.0f, 35.0f))
+        element.assetSize(Vec2f(5.0f, 35.0f))
     }
 
     fun `size if text changed`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bc\nbc", background = TextBackground(size = Vec4f(1)), properties = TextRenderProperties(shadow = false))
         element.text = "bcd\nbcd\nbcd"
-        element.assetSize(Vec2f(7.0f, 35.0f))
+        element.assetSize(Vec2f(5.0f, 35.0f))
     }
 
     fun `size if background cleared`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bcd\nbcd\nbcd", background = TextBackground(size = Vec4f(1)), properties = TextRenderProperties(shadow = false))
         element.background = null
-        element.assetSize(Vec2f(5.0f, 33.0f))
+        element.assetSize(Vec2f(3.0f, 33.0f))
     }
 
     fun `size if background set`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bcd\nbcd\nbcd", properties = TextRenderProperties(shadow = false))
         element.background = TextBackground(size = Vec4f(2.0f))
-        element.assetSize(Vec2f(9.0f, 37.0f))
+        element.assetSize(Vec2f(7.0f, 37.0f))
     }
 
     fun `limited size but not actually limited`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bcd\nbcd\nbcd", background = null, properties = TextRenderProperties(shadow = false))
         element.prefMaxSize = Vec2f(10.0f, 11.0f)
-        element.assetSize(Vec2f(5.0f, 11.0f))
+        element.assetSize(Vec2f(3.0f, 11.0f))
     }
 
     fun `limited size`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bcd\nbcd\nbcd", background = null, properties = TextRenderProperties(shadow = false))
         element.prefMaxSize = Vec2f(3.0f, 11.0f)
-        element.assetSize(Vec2f(2.5f, 11.0f))
-        assertEquals(element.info.size, MVec2f(2.5f, 11.0f))
+        element.assetSize(Vec2f(3.0f, 11.0f))
+        assertEquals(element.info.size, MVec2f(3.0f, 11.0f))
     }
 
     fun `limited size with background`() {
@@ -105,8 +105,8 @@ class TextElementTest {
     fun `limited size with background 2`() {
         val element = TextElement(GuiRenderTestUtil.create(), "bcd\nbcd\nbcd", background = TextBackground(size = Vec4f(1.0f)), properties = TextRenderProperties(shadow = false))
         element.prefMaxSize = Vec2f(5.0f, 13.0f)
-        element.assetSize(Vec2f(4.5f, 13.0f))
-        assertEquals(element.info.size, MVec2f(2.5f, 11.0f))
+        element.assetSize(Vec2f(5.0f, 13.0f))
+        assertEquals(element.info.size, MVec2f(3.0f, 11.0f))
     }
 
     fun `single line background and text`() {
@@ -118,12 +118,12 @@ class TextElementTest {
 
         consumer.assert(
             DummyComponentConsumer.RenderedCodePoint(Vec2f(1, 1)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(1.5f, 1f)),
             DummyComponentConsumer.RenderedCodePoint(Vec2f(2.5f, 1f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(4.5f, 1f)),
         )
 
         consumer.assert(
-            DummyComponentConsumer.RenderedQuad(Vec2f(0, 0), Vec2f(7, 13)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(0, 0), Vec2f(5, 13)),
         )
     }
 
@@ -132,18 +132,18 @@ class TextElementTest {
         val element = TextElement(GuiRenderTestUtil.create(), "bcd", background = TextBackground(size = marginOf(1.0f, 2.0f, 3.0f, 4.0f)), properties = TextRenderProperties(font = consumer.Font(), shadow = false))
 
         element.forceRender(Vec2f(), consumer, null)
-        element.assetSize(Vec2f(11, 15))
-        element.assetPrefSize(Vec2f(11, 15))
+        element.assetSize(Vec2f(9, 15))
+        element.assetPrefSize(Vec2f(9, 15))
 
 
         consumer.assert(
             DummyComponentConsumer.RenderedCodePoint(Vec2f(4.0f, 1f)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(4.5f, 1f)),
             DummyComponentConsumer.RenderedCodePoint(Vec2f(5.5f, 1f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(7.5f, 1f)),
         )
 
         consumer.assert(
-            DummyComponentConsumer.RenderedQuad(Vec2f(0, 0), Vec2f(11, 15)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(0, 0), Vec2f(9, 15)),
         )
     }
 
@@ -156,22 +156,22 @@ class TextElementTest {
 
         consumer.assert(
             DummyComponentConsumer.RenderedCodePoint(Vec2f(1, 1)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(1.5f, 1f)),
             DummyComponentConsumer.RenderedCodePoint(Vec2f(2.5f, 1f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(4.5f, 1f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(1, 12)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(1.5f, 12f)),
             DummyComponentConsumer.RenderedCodePoint(Vec2f(2.5f, 12f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(4.5f, 12f)),
 
             DummyComponentConsumer.RenderedCodePoint(Vec2f(1, 23)),
+            DummyComponentConsumer.RenderedCodePoint(Vec2f(1.5f, 23f)),
             DummyComponentConsumer.RenderedCodePoint(Vec2f(2.5f, 23f)),
-            DummyComponentConsumer.RenderedCodePoint(Vec2f(4.5f, 23f)),
         )
 
         consumer.assert(
-            DummyComponentConsumer.RenderedQuad(Vec2f(0, 0), Vec2f(7, 13)),
-            DummyComponentConsumer.RenderedQuad(Vec2f(0, 11), Vec2f(7, 24)),
-            DummyComponentConsumer.RenderedQuad(Vec2f(0, 22), Vec2f(7, 35)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(0, 0), Vec2f(5, 13)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(0, 11), Vec2f(5, 24)),
+            DummyComponentConsumer.RenderedQuad(Vec2f(0, 22), Vec2f(5, 35)),
         )
     }
 

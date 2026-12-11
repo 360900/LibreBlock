@@ -16,8 +16,6 @@ package org.libreblock.gui.rendering.font.types
 
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
-import org.libreblock.gui.rendering.RenderUtil.fixUVEnd
-import org.libreblock.gui.rendering.RenderUtil.fixUVStart
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
@@ -62,7 +60,7 @@ class GlyphAtlas(
                 if (alpha != 0) buffer.setA(x + pixelX, y + pixelY, alpha)
             }
         }
-        val glyph = TextureGlyph(texture!!, uv(x, y, size).apply { fixUVStart() }.unsafe, uv(x + width, y + height, size).apply { fixUVEnd() }.unsafe, advance, width, height, oversample, bearingLeft, bearingTop, boldOffset, shadowOffset)
+        val glyph = TextureGlyph(texture!!, uv(x + UV_INSET, y + UV_INSET, size).unsafe, uv(x + width - UV_INSET, y + height - UV_INSET, size).unsafe, advance, width, height, oversample, bearingLeft, bearingTop, boldOffset, shadowOffset)
         x += width + SPACING
         row = maxOf(row, height)
         return glyph
@@ -71,8 +69,9 @@ class GlyphAtlas(
     companion object {
         const val SPACING = 1
         const val MAX_GLYPH_SIZE = 256
+        const val UV_INSET = 0.01f
 
-        fun uv(x: Int, y: Int, size: Int) = MVec2f(x.toFloat() / size, y.toFloat() / size)
+        fun uv(x: Float, y: Float, size: Int) = MVec2f(x / size, y / size)
 
         fun fits(width: Int, height: Int) = width <= MAX_GLYPH_SIZE && height <= MAX_GLYPH_SIZE
 

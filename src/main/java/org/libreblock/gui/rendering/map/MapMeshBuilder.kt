@@ -24,8 +24,6 @@ import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
-import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
-import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
@@ -117,17 +115,16 @@ class MapMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, MapMeshS
         private val builder: MapMeshBuilder,
         private val layout: MapGeometry.LabelLayout,
     ) : CharVertexConsumer {
-        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
-            val topOffset = if (italic) (end.y - start.y) / FontProperties.CHAR_BASE_HEIGHT * FormattingProperties.ITALIC_OFFSET else 0.0f
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             val ox = layout.originX
             val oy = layout.originY
             val s = layout.scale
             val z = layout.textZ
 
-            builder.addVertex(ox + start.x * s, oy + end.y * s, z, uvStart.x, uvEnd.y, texture, tint)
-            builder.addVertex(ox + end.x * s, oy + end.y * s, z, uvEnd.x, uvEnd.y, texture, tint)
-            builder.addVertex(ox + (end.x + topOffset) * s, oy + start.y * s, z, uvEnd.x, uvStart.y, texture, tint)
-            builder.addVertex(ox + (start.x + topOffset) * s, oy + start.y * s, z, uvStart.x, uvStart.y, texture, tint)
+            builder.addVertex(ox + (start.x + bottomShift) * s, oy + end.y * s, z, uvStart.x, uvEnd.y, texture, tint)
+            builder.addVertex(ox + (end.x + bottomShift) * s, oy + end.y * s, z, uvEnd.x, uvEnd.y, texture, tint)
+            builder.addVertex(ox + (end.x + topShift) * s, oy + start.y * s, z, uvEnd.x, uvStart.y, texture, tint)
+            builder.addVertex(ox + (start.x + topShift) * s, oy + start.y * s, z, uvStart.x, uvStart.y, texture, tint)
             builder.addIndexQuad(front = false, reverse = true)
         }
 

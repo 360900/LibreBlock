@@ -21,9 +21,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGB8Buffer
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray.Companion.rgba
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
@@ -33,7 +31,6 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL30.*
-import org.lwjgl.opengl.GL33.GL_TEXTURE_SWIZZLE_RGBA
 import java.nio.ByteBuffer
 
 class OpenGlFontTextureArray(
@@ -47,17 +44,10 @@ class OpenGlFontTextureArray(
     override fun upload(latch: AbstractLatch?) {
         this.handle = OpenGlTextureUtil.createTextureArray(index, 0)
 
-        // Texture alpha format is also available in OpenGL compatibility profile and WebGL but was removed in OpenGL core profile. An alternative is to rely on texture red format and texture swizzle as shown with the following code samples. (see https://www.g-truc.net/post-0734.html)
-        val format = when (compression) {
-            FontCompressions.NONE -> GL_RGBA8
-            FontCompressions.ALPHA -> GL_R8
-            FontCompressions.COMPRESSED_ALPHA -> GL_COMPRESSED_RED
-        }
-        if (compression != FontCompressions.NONE) {
-            gl { glTexParameteriv(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_SWIZZLE_RGBA, intArrayOf(GL_ONE, GL_ONE, GL_ONE, GL_RED)) }
-        }
+        // layers only need to be as large as the largest font texture
+        val resolution = Integer.highestOneBit(maxOf(1, textures.maxOfOrNull { maxOf(it.size.x, it.size.y) } ?: 1) * 2 - 1).coerceAtMost(RESOLUTION)
 
-        gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, format, RESOLUTION, RESOLUTION, textures.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
+        gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, resolution, resolution, textures.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
 
         var index = 0
         for (texture in textures) {
@@ -68,24 +58,13 @@ class OpenGlFontTextureArray(
             texture.renderData = OpenGlTextureData(this.index, index++, uvEnd)
 
             val buffer = texture.data.buffer
-            val next = when {
-                compression == FontCompressions.NONE -> RGBA8Buffer(texture.size)
-                else -> buffer
-            }
+            val next = rgba(buffer)
 
             next.data.position(0)
             next.data.limit(next.data.capacity())
 
-            if (next is RGBA8Buffer) {
-                buffer.copyAlphaToRGB(next)
-            }
-
-            if (compression != FontCompressions.NONE && next is RGBA8Buffer) {
-                next.copyAlphaToRGB()
-            }
-            // sub-images shorter than the layer or not aligned to compression blocks are rejected by some drivers
-            val width = (next.size.x + BLOCK - 1) / BLOCK * BLOCK
-            val upload = if (next.size.y >= RESOLUTION && width == next.size.x) next else next.create(Vec2i(width, RESOLUTION)).also { it.put(next, Vec2i.EMPTY, Vec2i.EMPTY, next.size) }
+            // sub-images shorter than the layer are rejected by some drivers
+            val upload = if (next.size.y >= resolution) next else next.create(Vec2i(next.size.x, resolution)).also { it.put(next, Vec2i.EMPTY, Vec2i.EMPTY, next.size) }
 
             gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, index - 1, upload.size.x, upload.size.y, 1, upload.glFormat, upload.glType, upload.data) }
         }
@@ -117,28 +96,5 @@ class OpenGlFontTextureArray(
 
     private companion object {
         const val RESOLUTION = 1024
-        const val BLOCK = 4
-
-        private fun RGBA8Buffer.copyAlphaToRGB() {
-            val pixels = data.limit() / bytes
-            for (index in 0 until pixels) {
-                val offset = index * bytes
-                val alpha = data[offset + 3]
-                data.put(offset + 0, alpha)
-                // this.put(offset + 1, alpha)
-                // this.put(offset + 2, alpha)
-            }
-        }
-
-        private fun TextureBuffer.copyAlphaToRGB(next: RGBA8Buffer) {
-            assert(size == next.size)
-
-            for (x in 0 until size.x) {
-                for (y in 0 until size.y) {
-                    val alpha = this.getA(x, y)
-                    next.setRGBA(x, y, 0xFF, 0xFF, 0xFF, alpha)
-                }
-            }
-        }
     }
 }

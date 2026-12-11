@@ -12,14 +12,13 @@
  */
 package org.libreblock.gui.rendering.font.renderer.code
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
-import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.SHADOW_OFFSET
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.LAYER_MAIN
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
@@ -34,20 +33,28 @@ import java.util.concurrent.ConcurrentHashMap
 class ObjectCodePointRenderer(
     private val layers: List<Layer>,
 ) : CodePointRenderer {
-
-    override fun calculateWidth(scale: Float, shadow: Boolean) = SIZE * scale
+    override val advance get() = SIZE
+    override val isSprite get() = true
+    override val topOffset get() = -1.0f
+    override val quadWidth get() = SIZE
+    override val quadHeight get() = SIZE
 
     override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
-        if (shadow != null) render(position + (SHADOW_OFFSET * scale), properties, shadow, scale, consumer, options)
-        render(position, properties, color, scale, consumer, options)
+        val y = position.y + properties.charSpacing.top * scale
+        if (shadow != null) {
+            consumer.layer(0.0f)
+            render(position.x + shadowOffset * scale, y + shadowOffset * scale, shadow, scale, consumer, options)
+        }
+        consumer.layer(if (shadow != null) LAYER_MAIN else 0.0f)
+        render(position.x, y, color, scale, consumer, options)
     }
 
-    private fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
-        val start = MVec2f(position.x, position.y + (properties.charSpacing.top - 1.0f) * scale)
-        val end = Vec2f(start.x + SIZE * scale, start.y + SIZE * scale)
+    private fun render(x: Float, y: Float, color: RGBAColor, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
+        val start = Vec2f(x, y + topOffset * scale)
+        val end = Vec2f(x + SIZE * scale, y + (topOffset + SIZE) * scale)
         for (layer in layers) {
             if (layer.texture.state != DynamicTextureState.LOADED) continue
-            consumer.addChar(start.unsafe, end, layer.texture, layer.uvStart, layer.uvEnd, false, color, options)
+            consumer.addChar(start, end, layer.texture, layer.uvStart, layer.uvEnd, 0.0f, 0.0f, color, options)
         }
     }
 

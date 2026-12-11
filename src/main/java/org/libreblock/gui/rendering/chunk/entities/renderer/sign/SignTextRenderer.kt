@@ -105,8 +105,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
             val x = BlockEntityRenderLogic.signLineX(lineWidth).toFloat()
             val y = BlockEntityRenderLogic.signLineY(index, hanging)
             colors.outline?.let { outline ->
-                val forced = PROPERTIES.copy(forcedColor = argb(outline))
-                for ((ox, oy) in OUTLINE) line(builder, transform, x + ox, y + oy, light, forced, width, height, line)
+                for (offset in OUTLINE) line(builder, transform, x, y, light, PROPERTIES.copy(forcedColor = argb(outline), outline = offset), width, height, line)
             }
             line(builder, transform, x, y, light, PROPERTIES.copy(fallbackColor = argb(colors.color)), width, height, line)
             drawn = true
@@ -125,13 +124,13 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
 
     private object Measure : CharVertexConsumer {
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
-        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
     }
 
     companion object {
         /** No vertical char spacing: the glyphs start at the line's Y (behavior 31) and fit the 9 and 10 pixel line heights. */
         val PROPERTIES = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, allowNewLine = false)
-        private val OUTLINE = listOf(-1.0f to -1.0f, 0.0f to -1.0f, 1.0f to -1.0f, -1.0f to 0.0f, 1.0f to 0.0f, -1.0f to 1.0f, 0.0f to 1.0f, 1.0f to 1.0f)
+        val OUTLINE = listOf(Vec2f(-1, -1), Vec2f(-1, 0), Vec2f(-1, 1), Vec2f(0, -1), Vec2f(0, 1), Vec2f(1, -1), Vec2f(1, 0), Vec2f(1, 1))
 
         private fun rad(degrees: Float) = Math.toRadians(degrees.toDouble()).toFloat()
         private fun argb(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)

@@ -13,11 +13,14 @@
 
 package org.libreblock.gui.rendering.font.renderer.code
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
-import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.SHADOW_OFFSET
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.BOLD_GROW
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.ITALIC_OFFSET
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.ITALIC_SHEAR
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.LAYER_BOLD
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.LAYER_MAIN
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -28,55 +31,30 @@ interface RasterizedCodePointRenderer : CodePointRenderer {
     val uvStart: Vec2f
     val uvEnd: Vec2f
 
-    val width: Float
-
-
-    override fun calculateWidth(scale: Float, shadow: Boolean): Float {
-        var width = width
-        if (shadow) {
-            width += SHADOW_OFFSET
-        }
-
-        return width * scale
-    }
-
     override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
+        val y = position.y + properties.charSpacing.top * scale
         if (shadow != null) {
-            render(position + (shadowOffset * scale), properties, shadow, bold, italic, scale, consumer, options)
+            val offset = shadowOffset * scale
+            renderCopies(position.x + offset, y + offset, shadow, bold, italic, scale, 0.0f, consumer, options)
         }
-        render(position, properties, color, bold, italic, scale, consumer, options)
+        renderCopies(position.x, y, color, bold, italic, scale, if (shadow != null) LAYER_MAIN else 0.0f, consumer, options)
     }
 
-    fun calculateStart(properties: TextRenderProperties, base: Vec2f, scale: Float): MVec2f {
-        val position = MVec2f(base)
-        position.y += properties.charSpacing.top * scale
+    private fun renderCopies(x: Float, y: Float, color: RGBAColor, bold: Boolean, italic: Boolean, scale: Float, layer: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
+        val bold = bold && !isSprite
+        val grow = if (bold) BOLD_GROW else 0.0f
+        val top = topOffset - grow
+        val bottom = topOffset + quadHeight + grow
+        val left = x + (leftBearing - grow) * scale
+        val right = x + (leftBearing + quadWidth + grow) * scale
+        val topShift = if (italic && !isSprite) (ITALIC_OFFSET - ITALIC_SHEAR * top) * scale else 0.0f
+        val bottomShift = if (italic && !isSprite) (ITALIC_OFFSET - ITALIC_SHEAR * bottom) * scale else 0.0f
 
-        return position
-    }
-
-    fun calculateEnd(properties: TextRenderProperties, start: Vec2f, scale: Float): MVec2f {
-        val position = MVec2f(start)
-        position.y += (properties.charBaseHeight * scale)
-        position.x += width * scale
-
-        return position
-    }
-
-    private fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
-        val startPosition = calculateStart(properties, position, scale)
-        val endPosition = calculateEnd(properties, startPosition.unsafe, scale)
-
-        consumer.addChar(startPosition.unsafe, endPosition.unsafe, texture, uvStart, uvEnd, italic, color, options)
-
-        if (bold) {
-            // render char another time but offset in x direction
-            val boldOffset = this.boldOffset * scale
-            startPosition.x += boldOffset
-            endPosition.x += boldOffset
-            consumer.addChar(
-                start = startPosition.unsafe,
-                end = endPosition.unsafe,
-                texture, uvStart, uvEnd, italic, color, options)
-        }
+        consumer.layer(layer)
+        consumer.addChar(Vec2f(left, y + top * scale), Vec2f(right, y + bottom * scale), texture, uvStart, uvEnd, topShift, bottomShift, color, options)
+        if (!bold) return
+        val offset = boldOffset * scale
+        consumer.layer(layer + LAYER_BOLD)
+        consumer.addChar(Vec2f(left + offset, y + top * scale), Vec2f(right + offset, y + bottom * scale), texture, uvStart, uvEnd, topShift, bottomShift, color, options)
     }
 }

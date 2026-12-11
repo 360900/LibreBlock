@@ -48,7 +48,7 @@ open class TextBoxElement(
     parent: Element? = null,
 ) : Element(guiRenderer) {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
-    private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths { guiRenderer.context.font.default[it]?.calculateWidth(1.0f, true)?.toInt() ?: 0 }, System::currentTimeMillis)
+    private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 }, System::currentTimeMillis)
     private var hovered = false
     private var dragging = false
     private var blink = false

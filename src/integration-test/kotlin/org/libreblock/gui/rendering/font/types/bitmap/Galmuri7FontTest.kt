@@ -103,6 +103,6 @@ class Galmuri7FontTest {
 
     fun `shadow width`() {
         val renderer = load().default['A'.code] as TextureGlyph
-        assertEquals(renderer.calculateWidth(1.0f, true), 5.0f)
+        assertEquals(renderer.advance, 5.0f)
     }
 }

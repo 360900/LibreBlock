@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.loader.FontLoader
 import org.libreblock.data.text.ObjectComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.Obfuscator
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
@@ -43,9 +44,30 @@ class FontManager(default: FontType? = null) {
     var missingGlyph: CodePointRenderer = MissingGlyph.create(null)
         private set
     val obfuscator = Obfuscator()
-    var objects: ObjectCodePointRenderer.Provider? = null
+    var objects: ((ObjectComponent.ObjectSprite) -> CodePointRenderer)? = null
 
-    fun getObject(sprite: ObjectComponent.ObjectSprite) = objects?.get(sprite) ?: ObjectCodePointRenderer(emptyList())
+    fun getObject(sprite: ObjectComponent.ObjectSprite): CodePointRenderer = when (val glyph = objects?.invoke(sprite)) {
+        null -> ObjectCodePointRenderer(emptyList())
+        ObjectCodePointRenderer.MISSING -> missingGlyph
+        else -> glyph
+    }
+
+    /** The font of [name]: the default font without a name, the missing font for unknown and failed fonts */
+    fun resolve(name: ResourceLocation?): FontType = this[name] ?: default
+
+    /** The glyph drawn for [codePoint] of [text]; object contents use their sprite font */
+    fun glyph(text: TextComponent, codePoint: Int, font: FontType = resolve(text.font)): CodePointRenderer {
+        if (text is ObjectComponent) return getObject(text.sprite)
+        return glyph(font, codePoint)
+    }
+
+    fun glyph(font: FontType, codePoint: Int): CodePointRenderer = font[codePoint] ?: missingGlyph
+
+    /** A random glyph of the same width for obfuscated text, or [glyph] itself for sprites and spaces */
+    fun obfuscate(font: FontType, codePoint: Int, glyph: CodePointRenderer): CodePointRenderer {
+        if (glyph.isSprite) return glyph
+        return obfuscator.replace(font, codePoint, glyph) ?: missingGlyph
+    }
 
     /** Every code point maps to the missing glyph */
     var missing: FontType = EmptyFont
@@ -82,7 +104,7 @@ class FontManager(default: FontType? = null) {
 
         fun create(context: RenderContext, latch: AbstractLatch): FontManager {
             val manager = FontManager()
-            manager.objects = ObjectCodePointRenderer.Provider(context)
+            manager.objects = ObjectCodePointRenderer.Provider(context)::get
             manager.language = { context.session?.languageOrNull }
             val profile = context.environment.profiles.gui
             manager.options = options(profile.forceUnicodeFont, profile.japaneseGlyphVariants)

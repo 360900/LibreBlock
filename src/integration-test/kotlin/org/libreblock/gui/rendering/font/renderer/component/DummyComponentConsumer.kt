@@ -41,7 +41,7 @@ class DummyComponentConsumer : GuiVertexConsumer {
         quads += RenderedQuad(Vec2f(start.unsafe), Vec2f(end.unsafe))
     }
 
-    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
+    override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
         quads += RenderedQuad(Vec2f(start.unsafe), Vec2f(end.unsafe))
     }
 
@@ -49,10 +49,7 @@ class DummyComponentConsumer : GuiVertexConsumer {
     data class RenderedQuad(val start: Vec2f, val end: Vec2f)
 
 
-    inner class ConsumerCodePointRenderer(val width: Float) : CodePointRenderer {
-        override fun calculateWidth(scale: Float, shadow: Boolean): Float {
-            return width * scale
-        }
+    inner class ConsumerCodePointRenderer(override val advance: Float) : CodePointRenderer {
 
         override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
             chars += RenderedCodePoint(Vec2f(position.x, position.y)) // copy because unsafe
@@ -71,7 +68,7 @@ class DummyComponentConsumer : GuiVertexConsumer {
 
         fun build() {
             for (i in 0 until chars.size) {
-                chars[i] = ConsumerCodePointRenderer(width = i / 2.0f)
+                chars[i] = ConsumerCodePointRenderer(advance = i / 2.0f)
             }
         }
 

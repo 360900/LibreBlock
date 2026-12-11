@@ -48,7 +48,7 @@ enum class FormattingCodes(
         }
 
         operator fun get(name: Char): FormattingCodes? {
-            return CHARS[name.code]
+            return CHARS[name.lowercaseChar().code]
         }
     }
 }
