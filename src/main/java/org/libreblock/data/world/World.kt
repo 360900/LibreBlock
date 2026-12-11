@@ -56,6 +56,7 @@ import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
+import kotlin.math.abs
 import kotlin.math.floor
 
 /**
@@ -177,11 +178,10 @@ class World(
         return isValidPosition(blockPosition)
     }
 
-    fun isValidPosition(position: BlockPosition): Boolean {
-        val dimension = session.world.dimension
-        if (position.y < dimension.minY || position.y > dimension.maxY) return false
-        return true
-    }
+    fun isValidPosition(position: BlockPosition) = isValidPosition(position.x, position.y, position.z)
+
+    /** In the build height and the valid chunk range (block/client-prediction 26). */
+    fun isValidPosition(x: Int, y: Int, z: Int) = y in dimension.minY..dimension.maxY && abs(x shr 4) <= MAX_CHUNK && abs(z shr 4) <= MAX_CHUNK
 
     fun getBlockEntity(position: BlockPosition): BlockEntity? {
         if (!isBlockEntityLookupAllowed(position.x shr 4, position.z shr 4, position.y)) return null
@@ -344,5 +344,6 @@ class World(
         const val MAX_CHUNKS_SIZE = MAX_VIEW_DISTANCE * 2 + 1
         private const val SPAWN_LIMIT = 30000000
         private const val MOTION_BLOCKING = 4
+        private const val MAX_CHUNK = 2097061
     }
 }

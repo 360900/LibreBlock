@@ -20,16 +20,17 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.protocol.network.session.play.PlaySession
 
-/** Predicted block changes and their acknowledgement (combat/interaction, Prediction and acknowledgement). */
+/** Predicted block changes and their acknowledgement (combat/interaction, Prediction and acknowledgement; block/client-prediction 24 to 28). */
 class BlockPredictions(private val session: PlaySession) {
     private val pending: MutableMap<BlockPosition, Entry> = HashMap()
     var sequence = 0
         private set
-    var lastTeleport = 0
+    var lastTeleport = -1
         private set
     private var predicting = false
 
-    class Entry(var state: BlockState?, val position: Vec3d, var sequence: Int)
+    /** [unknown]: the server sent an unknown state id (block/client-prediction 26). */
+    class Entry(var state: BlockState?, val position: Vec3d, var sequence: Int, var unknown: Boolean = false)
 
     /** Statement 46: increments the sequence and runs [action] (the local change, then the packet) with it. */
     fun predict(action: (Int) -> Unit) = synchronized(this) {
@@ -58,23 +59,25 @@ class BlockPredictions(private val session: PlaySession) {
     operator fun get(position: BlockPosition) = synchronized(this) { pending[position] }
 
     /** Statement 48: stores a server state for a pending position instead of applying it. */
-    fun intercept(position: BlockPosition, state: BlockState?): Boolean = synchronized(this) {
+    fun intercept(position: BlockPosition, state: BlockState?, unknown: Boolean = false): Boolean = synchronized(this) {
         val entry = pending[position] ?: return false
         entry.state = state
+        entry.unknown = unknown
         return true
     }
 
-    /** Statement 49. */
+    /** Statement 49; a flushed unknown state fails the packet. */
     fun acknowledge(sequence: Int) = synchronized(this) {
         val iterator = pending.iterator()
         while (iterator.hasNext()) {
             val (position, entry) = iterator.next()
             if (entry.sequence > sequence) continue
             iterator.remove()
+            if (entry.unknown) throw NullPointerException("Unknown block state at $position")
             if (session.world[position] == entry.state) continue
             session.world[position] = entry.state
             if (sequence > lastTeleport && collides(position, entry.state)) {
-                session.player.forceTeleport(entry.position)
+                session.player.physics.snap(Vec3d(entry.position.x.coerceIn(-LIMIT, LIMIT), entry.position.y, entry.position.z.coerceIn(-LIMIT, LIMIT)))
             }
         }
     }
@@ -90,5 +93,17 @@ class BlockPredictions(private val session: PlaySession) {
     /** Statement 50 (the break stop is done by the caller). */
     fun teleport() = synchronized(this) {
         lastTeleport = sequence
+    }
+
+    /** A new client level (block/client-prediction 24). */
+    fun reset() = synchronized(this) {
+        pending.clear()
+        sequence = 0
+        lastTeleport = -1
+        predicting = false
+    }
+
+    private companion object {
+        const val LIMIT = 30000000.0
     }
 }

@@ -133,6 +133,10 @@ class TargetHandler(
         if (!border) return ray
         val world = session.world.border
         if (!world.isInside(start.x, start.z) || world.isInside(ray.point.x, ray.point.z)) return ray
+        if (world.maxX() - BORDER_INSET < world.minX() || world.maxZ() - BORDER_INSET < world.minZ()) {
+            session.world.failBorder(IllegalArgumentException("Can not clamp into the world border")) // block/client-prediction 8.8
+            return ray
+        }
         val point = Vec3d(ray.point.x.coerceIn(world.minX(), world.maxX() - BORDER_INSET), ray.point.y, ray.point.z.coerceIn(world.minZ(), world.maxZ() - BORDER_INSET))
         val position = block(point)
         val state = session.world[position] ?: session.registries.block[AIR]?.states?.default ?: return ray

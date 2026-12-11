@@ -23,6 +23,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.handler.entity.BlockPlaceHandler
+import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.shapes.collision.context.PlacementCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
@@ -32,6 +33,7 @@ import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -52,10 +54,14 @@ interface PlaceableItem : ItemInteractBlockHandler {
         if (obstructed(player, state, position, stack)) return InteractionResults.FAILED
         if (!session.predictions.set(position, state)) return InteractionResults.FAILED
 
-        if (world[position]?.block == state.block && state.block is BlockPlaceHandler) {
-            state.block.onPlace(session, position, state, world.getBlockEntity(position))
+        var placed = world[position]
+        if (placed != null && placed.block == state.block) {
+            val properties = blockState(placed, stack)
+            if (properties != placed && session.predictions.set(position, properties)) placed = properties
+            val block = placed.block
+            if (block is BlockPlaceHandler) block.onPlace(session, position, placed, world.getBlockEntity(position))
         }
-        state.block.soundGroup?.let { group ->
+        placed?.block?.soundGroup?.let { group ->
             group.place?.let { world.audio?.play(it, position, (group.volume + 1.0f) / 2.0f, group.pitch * 0.8f) }
         }
         if (!player.abilities.instantBreak) {
@@ -85,6 +91,17 @@ interface PlaceableItem : ItemInteractBlockHandler {
             entities.lock.release()
         }
         return false
+    }
+
+    /** The stack's `minecraft:block_state` properties applied to [state] (block/client-prediction 22.3). */
+    @Suppress("UNCHECKED_CAST")
+    private fun blockState(state: BlockState, stack: ItemStack): BlockState {
+        val entries = InteractionComponents[stack, InteractionComponents.BLOCK_STATE] as List<Map<String, Any?>>? ?: return state
+        val properties: Map<BlockProperty<*>, Any> = entries.mapNotNull { entry ->
+            val property = state.properties.keys.firstOrNull { it.name == entry["name"] } ?: return@mapNotNull null
+            runCatching { property to property.parse(entry["value"]!!)!! }.getOrNull()
+        }.toMap()
+        return runCatching { state.withProperties(properties) }.getOrDefault(state)
     }
 
     override fun interactBlock(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {

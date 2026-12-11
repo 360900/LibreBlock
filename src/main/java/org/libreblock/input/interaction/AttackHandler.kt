@@ -65,7 +65,7 @@ class AttackHandler(
             target is EntityTarget -> if (inRange(target)) attack(target.entity)
             target is BlockTarget && !BreakHandler.isAir(target.state) -> {
                 interactions.breaking.start(target.blockPosition, target.direction)
-                instant = session.world[target.blockPosition] == null
+                instant = BreakHandler.isAir(session.world[target.blockPosition])
             }
 
             else -> {

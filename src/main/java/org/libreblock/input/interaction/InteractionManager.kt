@@ -87,14 +87,15 @@ class InteractionManager(val camera: SessionCamera) {
         var instant = false
         if (!using) {
             for (key in keys) if (key == Keys.ATTACK) instant = attack.start() or instant
+            for (key in keys) if (key == Keys.USE) use.start()
+            for (key in keys) if (key == Keys.PICK) pick.pick(control())
+            if (useDown && use.delay == 0 && session.player.using == null) use.start()
         }
         attack.continueAttack(!screen() && !instant && attackDown && mouseGrabbed())
-        if (!using) {
-            for (key in keys) if (key == Keys.USE) use.start()
-            if (useDown && use.delay == 0 && session.player.using == null) use.start()
-            for (key in keys) if (key == Keys.PICK) pick.pick(control())
-        }
     }
+
+    /** A screen opened while none was: stops breaking (block/client-prediction 17). */
+    fun screenOpened() = synchronized(this) { breaking.stop() }
 
     fun swing(hand: Hands, animation: ResourceLocation, stack: ItemStack?) {
         val (type, duration) = InteractionComponents.animation(stack, animation)

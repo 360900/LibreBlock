@@ -119,6 +119,12 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         oldRotation = rotation
     }
 
+    /** Teleports and sets the previous-tick position too. */
+    fun snap(position: Vec3d) {
+        forceTeleport(position)
+        oldPosition = position
+    }
+
     fun rebaseOld() {
         oldRotation = EntityRotation(EntityAngles.rebase(rotation.yaw, oldRotation.yaw), EntityAngles.rebase(rotation.pitch, oldRotation.pitch))
     }

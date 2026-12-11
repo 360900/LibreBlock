@@ -101,7 +101,7 @@ class BreakHandler(
         if (destroying) send(PlayerActionC2SP.Actions.CANCELLED_DIGGING, this.position, face, 0)
         session.predictions.predict {
             val state = session.world[position]
-            if (state != null && progress(state) >= 1.0f) {
+            if (state != null && !isAir(state) && progress(state) >= 1.0f) {
                 destroy(position)
             } else {
                 destroying = true
@@ -110,7 +110,7 @@ class BreakHandler(
                 this.item = mainHand
                 this.progress = 0.0f
                 display(null)
-                if (state != null) LevelEventHandler.handle(session, 2020, position, face.ordinal, false)
+                if (!isAir(state)) LevelEventHandler.handle(session, 2020, position, face.ordinal, false)
             }
             send(PlayerActionC2SP.Actions.START_DIGGING, position, face, it)
         }
@@ -131,7 +131,7 @@ class BreakHandler(
         }
         if (!same(position)) return start(position, face)
         val state = session.world[position]
-        if (state == null) {
+        if (state == null || isAir(state)) {
             destroying = false
             return false
         }
@@ -160,11 +160,21 @@ class BreakHandler(
         player.resetAttackStrength()
     }
 
-    /** Statement 45. */
+    /** Statement 45, kept per entity by block/client-prediction 13. */
     private fun display(position: BlockPosition?) {
         val stage = if (position != null) BlockBreakingProgress.stage(progress) else -1
         session.world.breaking.update(player.id, position ?: this.position, stage, session.world.time.age)
         session.events.fire(BlockBreakAnimationEvent(session, player.id, position ?: this.position, if (stage < 0) null else stage / 9.0f))
+    }
+
+    /** The breaking record is created on login (block/client-prediction, Block breaking). */
+    fun reset() {
+        destroying = false
+        position = BlockPosition(-1, -1, -1)
+        face = null
+        item = null
+        progress = 0.0f
+        delay = 0
     }
 
     /** Statement 43. */

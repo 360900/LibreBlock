@@ -26,7 +26,7 @@ class PlayerActionC2SP(
     val action: Actions,
     val position: BlockPosition = BlockPosition(),
     val direction: Directions = Directions.DOWN,
-    val sequence: Int = 1,
+    val sequence: Int = 0,
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {

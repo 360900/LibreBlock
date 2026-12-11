@@ -109,6 +109,7 @@ class SessionUtil(
         chunkReceiver.reset()
         session.world.entities.clear(session)
         session.world.clear()
+        session.predictions.reset()
         session.player.compass = CompassPosition()
         session.debugSubscriber.clear()
     }

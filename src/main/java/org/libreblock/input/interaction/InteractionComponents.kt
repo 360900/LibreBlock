@@ -34,6 +34,8 @@ object InteractionComponents {
     val INTERACT_ANIMATION = minecraft("interact_animation")
     val CONSUMABLE = minecraft("consumable")
     val USE_COOLDOWN = minecraft("use_cooldown")
+    val USE_REMAINDER = minecraft("use_remainder")
+    val BLOCK_STATE = minecraft("block_state")
     val BLOCKS_ATTACKS = minecraft("blocks_attacks")
     val CAN_BREAK = minecraft("can_break")
     val CAN_PLACE_ON = minecraft("can_place_on")

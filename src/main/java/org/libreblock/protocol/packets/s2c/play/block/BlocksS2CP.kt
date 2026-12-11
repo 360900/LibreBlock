@@ -50,10 +50,22 @@ class BlocksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
     }
 
+    /** Entries in order; an unknown state fails at its entry unless pending or out of bounds (block/client-prediction 26). */
     override fun handle(session: PlaySession) {
-        val chunk = session.world.chunks[chunkPosition] ?: return
-        val updates = this.updates.filterNot { !it.unknown && session.predictions.intercept(BlockPosition.of(chunkPosition, it.position), it.state) }
-        chunk.apply(*updates.toTypedArray())
+        val chunk = session.world.chunks[chunkPosition]
+        val apply = ArrayList<ProposedBlockChange>(updates.size)
+        for (update in updates) {
+            val position = BlockPosition.of(chunkPosition, update.position)
+            if (session.predictions.intercept(position, update.state, update.unknown)) continue
+            if (!update.unknown) {
+                apply += update
+                continue
+            }
+            if (!session.world.isValidPosition(position.x, position.y, position.z)) continue
+            chunk?.apply(*apply.toTypedArray())
+            throw NullPointerException("Unknown block state at $position")
+        }
+        chunk?.apply(*apply.toTypedArray())
     }
 
     override fun log(reducedLog: Boolean) {

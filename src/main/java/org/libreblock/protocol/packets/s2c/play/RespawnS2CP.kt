@@ -59,6 +59,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.load.start(WorldLoadReasons.respawn(session.state == PlaySessionStates.DEAD || session.player.health <= 0.0, session.world.name, world))
         session.util.prepareSpawn()
         session.player.healthReceived = false
+        session.player.permissionLevel = 0
         session.player.additional.gamemode = gamemode
         session.player.abilities = gamemode.abilities
         session.player.previousGamemode = previousGamemode

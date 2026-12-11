@@ -18,8 +18,10 @@ import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.npc.villager.Villager
@@ -46,6 +48,7 @@ import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityInteractPositionC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import java.util.Random
 
 /** The use key, item use over time and cooldowns (combat/interaction, Use key and Using an item over time). */
@@ -97,7 +100,7 @@ class UseHandler(
                     if (!session.world.border.isInside(TargetHandler.block(position))) return
                     val range = player.attributes[MinecraftAttributes.ENTITY_INTERACTION_RANGE]
                     val aabb = target.entity.physics.aabb
-                    if (aabb != null && distance2(interactions.camera.target.eye(player), aabb) < range * range) {
+                    if (aabb != null && !target.entity.removed && distance2(interactions.camera.target.eye(player), aabb) < range * range) {
                         val result = interact(target, hand, stack)
                         if (result.success) {
                             if (result == Results.SUCCESS) interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
@@ -181,7 +184,10 @@ class UseHandler(
         if (stack == null || stack in player.items.cooldown) return Results.PASS
         if (player.gamemode == Gamemodes.ADVENTURE && !InteractionComponents.predicate(session, stack, InteractionComponents.CAN_PLACE_ON, target.state)) return Results.PASS
         var result = predictions.useOn(target, hand, stack)
-        if (result.success) player.items.cooldown.apply(stack)
+        if (result.success) {
+            remainder(hand, stack)
+            player.items.cooldown.apply(stack)
+        }
         if (!result.success && stack.item is PlaceableItem && InteractionComponents.has(stack, InteractionComponents.CONSUMABLE)) result = useLocal(hand, stack)
         if (player.abilities.instantBreak) {
             val current = inventory[hand]
@@ -208,13 +214,32 @@ class UseHandler(
     private fun useLocal(hand: Hands, stack: ItemStack): Results {
         val outcome = predictions.useItem(hand, stack)
         if (outcome.kind == UseResultKind.PASS) (stack.item as? ItemUseHandler)?.let { return it.useItem(player, hand, stack).result }
-        if (outcome.kind.consumesAction && player.using == null && duration(stack) <= 0) player.items.cooldown.apply(stack)
+        if (outcome.kind.consumesAction && player.using == null && duration(stack) <= 0) {
+            remainder(hand, stack)
+            player.items.cooldown.apply(stack)
+        }
         return when (outcome.kind) {
             UseResultKind.PASS -> Results.PASS
             UseResultKind.FAIL -> Results.FAIL
             UseResultKind.SUCCESS -> Results.SUCCESS
             UseResultKind.CONSUME, UseResultKind.SERVER_SUCCESS -> Results.SUCCESS_NO_SWING
         }
+    }
+
+    /** `minecraft:use_remainder` of the pre-use [stack] once its count shrank (block/client-prediction 20.4 and 21.4). */
+    private fun remainder(hand: Hands, stack: ItemStack) {
+        if (player.abilities.infiniteMaterials) return
+        val template = InteractionComponents[stack, InteractionComponents.USE_REMAINDER] as ItemStackTemplate? ?: return
+        val current = inventory[hand]
+        if ((current?.count ?: 0) >= stack.count) return
+        val remainder = ItemStackUtil.of(session.registries.item[template.item] ?: return, template.count, session, template.components) ?: return
+        if (current == null) {
+            inventory[hand] = remainder
+            return
+        }
+        val slot = (PlayerInventory.HOTBAR_OFFSET until PlayerInventory.HOTBAR_OFFSET + PlayerInventory.HOTBAR_SLOTS).firstOrNull { inventory.items[it] == null }
+            ?: (PlayerInventory.MAIN_SLOTS_START until PlayerInventory.HOTBAR_OFFSET).firstOrNull { inventory.items[it] == null } ?: return
+        inventory.items[slot] = remainder
     }
 
     /** Statement 64; item/client-behavior statement 13. */

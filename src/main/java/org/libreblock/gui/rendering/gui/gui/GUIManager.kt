@@ -63,6 +63,7 @@ import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.util.Initializable
 import org.libreblock.util.collections.floats.FloatListUtil
@@ -332,8 +333,9 @@ class GUIManager(
     }
 
     fun open(builder: GUIBuilder<*>) {
+        val replacing = elementOrder.isNotEmpty()
         clear()
-        push(builder)
+        _push(this[builder], replacing)
     }
 
     fun popOrPause() {
@@ -349,10 +351,11 @@ class GUIManager(
         _push(this[builder])
     }
 
-    private fun _push(element: GUIElement) {
+    private fun _push(element: GUIElement, replacing: Boolean = false) {
         if (elementOrder.isEmpty()) {
             context.input.handler.handler = guiRenderer
             guiRenderer.widgetInput.onScreenOpened(false)
+            if (!replacing) (context.session?.camera?.interactions as InteractionManager?)?.screenOpened()
         }
         orderLock.acquire()
         val copy = elementOrder.toList()
