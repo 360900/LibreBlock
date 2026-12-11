@@ -348,7 +348,8 @@ def limited(model: str, code: int, diag: str) -> float | None:
         return None
     if is_agy(model):
         left, reset = agy_left(model, agy_quota(fresh=True))
-        return (reset or time.time() + 600) if left <= FLOOR else None
+        if left <= FLOOR:
+            return reset or time.time() + 600
     limit = LIMIT.search(diag)
     return limit and reset_time(limit.group(0))
 

@@ -137,6 +137,9 @@ class AgentTest(unittest.TestCase):
         self.assertAlmostEqual(dirtyroom.limited("claude-agent/opus#high", code, diag), dirtyroom.time.time() + 7200, delta=5)
         self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 1, "Model unavailable: x"))
         self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 0, diag))
+        with mock.patch.object(dirtyroom, "agy_quota", return_value={}), mock.patch.object(dirtyroom, "agy_left", return_value=(1.0, None)):
+            agy = dirtyroom.limited("agy:claude-opus-5-5-high", 1, 'AGY_ERROR: {"short_error":"RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Resets in 152h54m58s."}')
+        self.assertAlmostEqual(agy, dirtyroom.time.time() + 152 * 3600 + 54 * 60 + 58, delta=5)
         monthly = dirtyroom.limited("google-ai-plan/gemini-4-neon#high", 1, "You've reached your monthly Google AI Ultra allowance in third-party apps.")
         self.assertEqual(datetime.datetime.fromtimestamp(monthly).timetuple()[2:6], (1, 0, 0, 0))
         self.assertGreater(monthly, dirtyroom.time.time())
