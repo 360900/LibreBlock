@@ -90,6 +90,7 @@ Answers to questions asked during the session:
 - Models and agy (2026-12-11, after Gemini's monthly and agy Opus's weekly quotas ran out; asked what agents do when Claude Agent Opus hits its limit, and whether agy clean agents should run in bwrap so in-game checks work): "Add agy Gemini Neon"; "Yes, use bwrap".
 - agy (2026-12-11, after agy agents were moved into bwrap): "Stop using agy agents completely."
 - Paid fallback (2026-12-11, asked whether agents use the paid Anthropic API or pause when Claude Agent Opus hits its limit): "Agents should use paid Anthropic API (opencode), I'll probably buy another Claude subscription soon since a project this big obviously needs it."
+- Cloud agent (2026-12-11): "I have access to another claude agent on the claude with $500 weekly credits for a while. Give me instructions to hand over to it so it can accelerate our work. It has a separate cloud machine that it works in." Asked how the specs reach it: "Private GitHub repo". Asked whether to push port/26.4 after each tested merge: "Yes, push after merges".
 
 ## Order of work
 
