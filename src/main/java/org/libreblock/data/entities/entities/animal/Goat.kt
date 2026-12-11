@@ -22,6 +22,7 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Goat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
@@ -59,6 +60,17 @@ class Goat(session: PlaySession, entityType: EntityType, data: EntityData, posit
             val base = if (isBabyForSize) type.babySize?.eyeHeight ?: type.eyeHeight * 0.5f else type.eyeHeight
             return base * (if (pose == Poses.LONG_JUMPING) 0.7f else 1.0f) * sizeScale
         }
+
+    var lowerTick = 0
+        private set
+
+    val rammingHeadPitch: Float get() = lowerTick / 20.0f * (if (isBaby) 52.5f else 30.0f) * VanillaMath.DEGREES_TO_RADIANS
+
+    /** Goat movement step (entity/mob-client-ticks 42). */
+    override fun movementStep() {
+        lowerTick = (lowerTick + if (loweringHead) 1 else -2).coerceIn(0, 20)
+        super.movementStep()
+    }
 
     companion object : EntityFactory<Goat> {
         override val identifier = minecraft("goat")

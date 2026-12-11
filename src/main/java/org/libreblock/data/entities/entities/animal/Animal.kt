@@ -22,6 +22,7 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class Animal(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AgeableMob(session, entityType, data, position, rotation) {
+    override val ambientSoundInterval: Int get() = 120
     override fun handleEvent(id: Int): Boolean {
         when (id) {
             18 -> spread(EntityEffects.HEART, 7, 0.5)

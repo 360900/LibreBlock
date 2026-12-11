@@ -13,6 +13,10 @@
 package org.libreblock.data.entities.entities.animal.water
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
+import org.libreblock.data.entities.EntityEffects.randomX
+import org.libreblock.data.entities.EntityEffects.randomY
+import org.libreblock.data.entities.EntityEffects.randomZ
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -29,7 +33,16 @@ class GlowSquid(session: PlaySession, entityType: EntityType, data: EntityData, 
         get() = data.get(DARK_TICKS_REMAINING_DATA, 0)
 
 
+    /** Glow squid client movement step (entity/mob-client-ticks 22). */
+    override fun movementStep() {
+        super.movementStep()
+        val dark = darkTicksRemaining
+        if (dark > 0) data[DARK_TICKS_REMAINING_DATA] = dark - 1
+        particle(GLOW, Vec3d(randomX(0.6), randomY(), randomZ(0.6)))
+    }
+
     companion object : EntityFactory<GlowSquid> {
+        private val GLOW = minecraft("glow")
         override val identifier = minecraft("glow_squid")
         private val DARK_TICKS_REMAINING_DATA = EntityDataField("GLOW_SQUID_DARK_TICKS_REMAINING")
 

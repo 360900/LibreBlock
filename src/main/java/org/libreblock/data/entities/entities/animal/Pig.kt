@@ -54,6 +54,17 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
 
     override fun createPhysics() = PigPhysics(this)
 
+    var boosting = false
+        private set
+    var boostTicks = 0
+
+    init {
+        data.observe<Any>(BOOST_TIME_DATA) {
+            boosting = boostTime > 0
+            boostTicks = 0
+        }
+    }
+
     companion object : EntityFactory<Pig> {
         override val identifier = minecraft("pig")
         val SADDLED = EntityDataField("PIG_HAS_SADDLE")

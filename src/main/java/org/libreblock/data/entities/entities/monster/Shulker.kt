@@ -14,6 +14,9 @@ package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.math.simple.DoubleMath.floor
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
@@ -21,6 +24,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.AbstractGolem
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -28,6 +32,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.physics.VanillaMath
+import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractGolem(session, entityType, data, position, rotation) {
@@ -65,6 +71,68 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     var peekAmount = 0.0f
         private set
+    var oldPeekAmount = 0.0f
+        private set
+    var oldAttachBlock: BlockPosition? = null
+        private set
+    var teleportInterp = 0
+        private set
+
+    init {
+        data.observe<Any>(ATTACH_FACE_DATA) { if (physics != null) physics.forceTeleport(physics.position) }
+        attachment::vehicle.observe(this) {
+            if (it != null) {
+                oldAttachBlock = null
+                teleportInterp = 0
+                data[ATTACH_FACE_DATA] = Directions.DOWN
+            } else if (physics != null) {
+                oldAttachBlock = physics.positionInfo.position
+                bodyYaw = 0.0f
+                oldBodyYaw = 0.0f
+            }
+        }
+    }
+
+    /** Position setter (entity/mob-client-ticks 36). */
+    override fun createPhysics() = object : LivingEntityPhysics<Shulker>(this@Shulker) {
+        override fun forceTeleport(position: Vec3d) {
+            val previous = positionInfo.position
+            super.forceTeleport(if (entity.attachment.vehicle == null) Vec3d(position.x.floor + 0.5, (position.y + 0.5).floor.toDouble(), position.z.floor + 0.5) else position)
+            moved(previous, positionInfo.position)
+        }
+    }
+
+    private fun moved(previous: BlockPosition, current: BlockPosition) {
+        if (age == 0 || previous == current) return
+        data[PEEK_DATA] = 0.toByte()
+        if (attachment.vehicle != null || current == oldAttachBlock) return
+        oldAttachBlock = previous
+        teleportInterp = 6
+        physics.resetOld()
+        if (renderInfo != null) renderInfo.reset()
+    }
+
+    /** Render offset of the teleport interpolation. */
+    fun renderOffset(partial: Float): Vec3d? {
+        val old = oldAttachBlock ?: return null
+        if (teleportInterp <= 0) return null
+        val current = physics.positionInfo.position
+        val s = (teleportInterp - partial) / 6.0f
+        val scale = (s * s * sizeScale).toDouble()
+        return Vec3d(-(current.x - old.x) * scale, -(current.y - old.y) * scale, -(current.z - old.z) * scale)
+    }
+
+    private fun push(amount: Float) {
+        val area = physics.aabb ?: return
+        val movement = attachmentFace.inverted.vectord * amount.toDouble()
+        val root = attachment.getRootVehicle()
+        for (entity in session.world.entities) {
+            if (entity is Shulker || entity.physics.aabb?.intersects(area) != true) continue
+            if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) continue
+            if (root != null && entity.attachment.getRootVehicle() === root) continue
+            entity.physics.move(movement, true)
+        }
+    }
 
     private var reportedFace = attachmentFace
     private var reportedPeek = peekAmount
@@ -118,16 +186,23 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
             }
         }
 
+    /** Shulker client tick (entity/mob-client-ticks 36). */
     override fun tick() {
         super.tick()
+        oldPeekAmount = peekAmount
         val target = peek * 0.01f
         peekAmount = when {
             peekAmount < target -> minOf(peekAmount + 0.05f, target)
             peekAmount > target -> maxOf(peekAmount - 0.05f, target)
             else -> target
         }
+        if (peekAmount != oldPeekAmount) {
+            physics.forceTeleport(physics.position)
+            val push = (lid(peekAmount) - lid(oldPeekAmount)) * sizeScale
+            if (push > 0.0f) push(push)
+        }
+        if (teleportInterp > 0) teleportInterp-- else oldAttachBlock = null
     }
-
 
     companion object : EntityFactory<Shulker> {
         override val identifier = minecraft("shulker")
@@ -135,6 +210,8 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         private val ATTACH_POSITION_DATA = EntityDataField("SHULKER_ATTACHMENT_POSITION")
         private val PEEK_DATA = EntityDataField("SHULKER_PEEK")
         private val COLOR_DATA = EntityDataField("SHULKER_COLOR")
+
+        private fun lid(peek: Float) = 0.5f - VanillaMath.sin((0.5f + peek) * VanillaMath.PI) * 0.5f
 
         fun tableSine(x: Double): Float {
             val index = ((kotlin.math.abs(x) * 10430.378350470453) + 0.5).toLong().toInt() and 0xFFFF

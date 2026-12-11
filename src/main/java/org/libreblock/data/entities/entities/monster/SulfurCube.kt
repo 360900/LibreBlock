@@ -21,6 +21,7 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Slime(session, entityType, data, position, rotation) {
@@ -36,7 +37,22 @@ class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData,
     val isFromBucket: Boolean
         get() = data.getBoolean(FROM_BUCKET_DATA, false)
 
+    override val landParticle: ResourceLocation get() = GOO
+    var fuse = 0
+        private set
+
+    init {
+        data.observe<Any>(MAX_FUSE_DATA) { fuse = maxFuse }
+    }
+
+    /** Sulfur cube fuse (entity/mob-client-ticks 38). */
+    override fun tick() {
+        if (fuse > 0) fuse--
+        super.tick()
+    }
+
     companion object : EntityFactory<SulfurCube> {
+        private val GOO = minecraft("sulfur_cube_goo")
         override val identifier = minecraft("sulfur_cube")
         private val MAX_FUSE_DATA = EntityDataField("SULFUR_CUBE_MAX_FUSE")
         private val FROM_BUCKET_DATA = EntityDataField("SULFUR_CUBE_FROM_BUCKET")

@@ -20,6 +20,9 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.AnimationState
+import org.libreblock.data.entities.entities.animation.BinaryAnimator
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -56,6 +59,46 @@ class Axolotl(session: PlaySession, entityType: EntityType, data: EntityData, po
             override val VALUES: Array<AxolotlVariants> = values()
             override val NAME_MAP: Map<String, AxolotlVariants> = EnumUtil.getEnumValues(VALUES)
         }
+    }
+
+    val playingDeadAnimator = BinaryAnimator(10)
+    val inWaterAnimator = BinaryAnimator(10)
+    val onGroundAnimator = BinaryAnimator(10)
+    val movingAnimator = BinaryAnimator(10)
+
+    val playDeadAnimation = AnimationState()
+    val swimAnimation = AnimationState()
+    val walkAnimation = AnimationState()
+    val walkUnderwaterAnimation = AnimationState()
+    val idleUnderwaterAnimation = AnimationState()
+    val idleUnderwaterOnGroundAnimation = AnimationState()
+    val idleOnGroundAnimation = AnimationState()
+
+    /** Axolotl client base tick (entity/mob-client-ticks 24). */
+    override fun baseTick() {
+        super.baseTick()
+        val moving = super.walk.isMoving || physics.rotation != physics.oldRotation
+        val water = inWater
+        val ground = physics.onGround
+        if (isBaby) {
+            movingAnimator.tick(moving)
+            val active = when {
+                isPlayingDead -> playDeadAnimation
+                moving -> if (water && !ground) swimAnimation else if (!water && ground) walkAnimation else walkUnderwaterAnimation
+                water && !ground -> idleUnderwaterAnimation
+                water -> idleUnderwaterOnGroundAnimation
+                else -> idleOnGroundAnimation
+            }
+            for (state in arrayOf(playDeadAnimation, swimAnimation, walkAnimation, walkUnderwaterAnimation, idleUnderwaterAnimation, idleUnderwaterOnGroundAnimation, idleOnGroundAnimation)) {
+                if (state === active) state.startIfStopped(age) else state.stop()
+            }
+            return
+        }
+        val dead = isPlayingDead
+        playingDeadAnimator.tick(dead)
+        inWaterAnimator.tick(!dead && water)
+        onGroundAnimator.tick(!dead && !water && ground)
+        movingAnimator.tick(moving)
     }
 
     companion object : EntityFactory<Axolotl> {

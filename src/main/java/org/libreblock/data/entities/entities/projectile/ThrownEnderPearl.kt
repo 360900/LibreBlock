@@ -13,8 +13,11 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -25,7 +28,20 @@ class ThrownEnderPearl(session: PlaySession, entityType: EntityType, data: Entit
     override val defaultItemType: ResourceLocation
         get() = DEFAULT_ITEM
 
+    /** Hit burst (entity/mob-client-ticks 12). */
+    private fun burst() = repeat(32) {
+        particle(PORTAL, physics.position.plus(y = random.nextDouble() * 2.0), Vec3d(random.nextGaussian(), 0.0, random.nextGaussian()))
+    }
+
+    override fun onHitEntity(entity: Entity) = burst()
+
+    override fun onHitBlock(hit: BlockHit) {
+        super.onHitBlock(hit)
+        burst()
+    }
+
     companion object : EntityFactory<ThrownEnderPearl> {
+        private val PORTAL = minecraft("portal")
         private val DEFAULT_ITEM = minecraft("ender_pearl")
         override val identifier = minecraft("ender_pearl")
 

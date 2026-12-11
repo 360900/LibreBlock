@@ -16,6 +16,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -35,7 +36,7 @@ class ThrownTrident(session: PlaySession, entityType: EntityType, data: EntityDa
     override fun tick() {
         val owner = owner
         val loyalty = loyaltyLevel.toInt()
-        if (loyalty > 0 && owner != null && (inGroundTime > 4 || noPhysics)) {
+        if (loyalty > 0 && owner != null && (inGroundTime > 4 || dealtDamage || noPhysics)) {
             if (owner.removed || (owner is LivingEntity && !owner.isAlive)) return discard()
             val eye = owner.physics.position.plus(y = owner.eyeHeight.toDouble())
             if (owner !is PlayerEntity && Vec3dUtil.distance2(eye, physics.position) < (owner.dimensions.x + 1.0).let { it * it }) return discard()
@@ -59,6 +60,18 @@ class ThrownTrident(session: PlaySession, entityType: EntityType, data: EntityDa
     @get:SynchronizedEntityData
     val isEnchanted: Boolean
         get() = data.getBoolean(ENCHANTED_DATA, false)
+
+    var dealtDamage = false
+        private set
+
+    /** Trident hits (entity/mob-client-ticks 6). */
+    override fun arrowHits(start: Vec3d, delta: Vec3d) = if (dealtDamage) emptyList() else super.arrowHits(start, delta).take(1)
+
+    override fun onHitEntity(entity: Entity) {
+        dealtDamage = true
+    }
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = true
 
     companion object : EntityFactory<ThrownTrident> {
         override val identifier = minecraft("trident")

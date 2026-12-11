@@ -23,7 +23,9 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
@@ -32,9 +34,11 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
 import kotlin.math.sign
+import kotlin.math.sqrt
 
 class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
     override fun handleEvent(id: Int): Boolean {
@@ -121,6 +125,7 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
                     state = States.BOBBING
                     return
                 }
+                handleHit(hitTest(Vec3d(velocity.x, velocity.y, velocity.z)))
             }
 
             States.HOOKED_IN_ENTITY -> {
@@ -159,6 +164,20 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
         physics.forceTeleport(physics.position)
     }
 
+
+    override val bouncesOnBorder: Boolean get() = true
+
+    override fun canHit(entity: Entity) = super.canHit(entity) || entity is ItemEntity && !entity.removed
+
+    /** Block hit (entity/mob-client-ticks 9). */
+    override fun onHitBlock(hit: BlockHit) {
+        super.onHitBlock(hit)
+        val velocity = physics.velocity
+        val length = velocity.length()
+        if (length > 0.0) velocity *= sqrt(Vec3dUtil.distance2(physics.position, hit.position)) / length
+    }
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = distance2 < 4096.0
 
     companion object : EntityFactory<FishingBobber> {
         override val identifier = minecraft("fishing_bobber")

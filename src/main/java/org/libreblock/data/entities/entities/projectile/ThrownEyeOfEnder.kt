@@ -50,6 +50,9 @@ class ThrownEyeOfEnder(session: PlaySession, entityType: EntityType, data: Entit
 
     override fun onAttack(attacker: Entity): Boolean = false
 
+    /** Render distance rule (entity/mob-client-ticks 13). */
+    override fun rendersAt(distance2: Double, viewScale: Double) = !ProjectileMotion.near(age, distance2) && ProjectileMotion.within(distance2, boxSize * 4.0 * 64.0)
+
     companion object : EntityFactory<ThrownEyeOfEnder> {
         private val DEFAULT_ITEM = minecraft("ender_eye")
         private val PORTAL = minecraft("portal")

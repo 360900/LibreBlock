@@ -40,6 +40,10 @@ class PufferFish(session: PlaySession, entityType: EntityType, data: EntityData,
         }
 
 
+    init {
+        data.observe<Any>(PUFF_STATE_DATA) { refreshDimensions() }
+    }
+
     companion object : EntityFactory<PufferFish> {
         override val identifier = minecraft("pufferfish")
         private val PUFF_STATE_DATA = EntityDataField("PUFFERFISH_PUFF_STATE")

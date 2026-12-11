@@ -19,4 +19,6 @@ import org.libreblock.data.entities.entities.PathfinderMob
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class AbstractGolem(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : PathfinderMob(session, entityType, data, position, rotation)
+abstract class AbstractGolem(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : PathfinderMob(session, entityType, data, position, rotation) {
+    override val ambientSoundInterval: Int get() = 120
+}

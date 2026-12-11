@@ -31,6 +31,8 @@ abstract class Fireball(session: PlaySession, entityType: EntityType, data: Enti
     val defaultItem get() = session.registries.item[defaultItemType]?.let { ItemStackUtil.of(it) }
 
 
+    override fun rendersAt(distance2: Double, viewScale: Double) = !ProjectileMotion.near(age, distance2) && super.rendersAt(distance2, viewScale)
+
     companion object {
         private val ITEM_DATA = EntityDataField("FIREBALL_ITEM")
     }

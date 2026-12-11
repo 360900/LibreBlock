@@ -22,7 +22,9 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
 import org.libreblock.data.entities.event.events.FireworkExplosionEvent
+import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -49,6 +51,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
         val physics = physics
         val velocity = physics.velocity
         val id = _attachedEntity
+        var hit: Hit? = null
         if (id != null) {
             if (!resolved) {
                 attached = session.world.entities[id] as? LivingEntity
@@ -63,15 +66,18 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
                 physics.forceTeleport(it.physics.position)
                 velocity.put(Vec3d(it.physics.velocity.x, it.physics.velocity.y, it.physics.velocity.z))
             }
+            hit = hitTest(Vec3d(velocity.x, velocity.y, velocity.z))
         } else {
             if (!isShotAtAngle) {
                 val horizontal = if (physics.horizontalCollision) 1.0 else 1.15
                 velocity.put(Vec3d(velocity.x * horizontal, velocity.y + 0.04, velocity.z * horizontal))
             }
             val motion = Vec3d(velocity.x, velocity.y, velocity.z)
+            hit = hitTest(motion)
             physics.move(motion)
             velocity.put(motion)
         }
+        handleHit(hit)
         val motion = Vec3d(velocity.x, velocity.y, velocity.z)
         physics.forceSetRotation(ProjectileMotion.ruleA(motion, physics.oldRotation))
         life++
@@ -101,6 +107,14 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
         get() = data.getBoolean(SHOT_AT_ANGLE_DATA, false)
 
     override fun onAttack(attacker: Entity): Boolean = false
+
+    /** Block hit: entity inside, then the block hook (entity/mob-client-ticks 8). */
+    override fun onHitBlock(hit: BlockHit) {
+        hit.block?.let { position -> session.world[position]?.let { (it.block as? EntityCollisionHandler)?.onEntityCollision(this, physics, position, it) } }
+        super.onHitBlock(hit)
+    }
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = _attachedEntity == null && distance2 < 4096.0
 
     companion object : EntityFactory<FireworkRocketEntity> {
         private val FIREWORK = minecraft("firework")

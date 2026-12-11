@@ -18,11 +18,17 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class MagmaCube(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Slime(session, entityType, data, position, rotation) {
 
+    override val squishDecay: Float get() = 0.9f
+    override val landParticle: ResourceLocation get() = FLAME
+    override val isOnFire: Boolean get() = false
+
     companion object : EntityFactory<MagmaCube> {
+        private val FLAME = minecraft("flame")
         override val identifier = minecraft("magma_cube")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): MagmaCube {

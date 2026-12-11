@@ -17,6 +17,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.FlapAnimation
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.MobVariant
@@ -29,6 +30,14 @@ class Chicken(session: PlaySession, entityType: EntityType, data: EntityData, po
     @get:SynchronizedEntityData
     val variant: MobVariant?
         get() = session.registries.chickenVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("temperate")] }
+
+    val flap = FlapAnimation()
+
+    /** Chicken movement step (entity/mob-client-ticks 43). */
+    override fun movementStep() {
+        super.movementStep()
+        flap.tick(this, !physics.onGround)
+    }
 
     companion object : EntityFactory<Chicken> {
         override val identifier = minecraft("chicken")

@@ -49,6 +49,19 @@ class IronGolem(session: PlaySession, entityType: EntityType, data: EntityData, 
     val isPlayerCreated: Boolean
         get() = getIronGolemFlag(0x01)
 
+    /** Iron golem movement step (entity/mob-client-ticks 40). */
+    override fun movementStep() {
+        if (attackTicks > 0) attackTicks--
+        if (offerFlower > 0) offerFlower--
+        super.movementStep()
+    }
+
+    /** Whether a sprint particle may spawn this tick. */
+    fun canSprintParticle(): Boolean {
+        val velocity = physics.velocity
+        return velocity.x * velocity.x + velocity.z * velocity.z > MOVING_THRESHOLD && random.nextInt(5) == 0
+    }
+
     companion object : EntityFactory<IronGolem> {
         override val identifier = minecraft("iron_golem")
         private val FLAGS_DATA = EntityDataField("IRON_GOLEM_FLAGS")

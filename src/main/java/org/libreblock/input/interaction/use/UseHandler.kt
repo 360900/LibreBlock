@@ -22,6 +22,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
 import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
@@ -135,6 +136,7 @@ class UseHandler(
         val id = target.entity.id ?: return Results.PASS
         session.connection.send(EntityInteractPositionC2SP(id, target.position - target.entity.physics.position, hand, player.isSneaking))
         if (player.gamemode == Gamemodes.SPECTATOR) return Results.PASS
+        (target.entity as? Villager)?.let { if (it.isBaby) it.unhappyCounter = 40 }
         if (target.entity is CommandBlockMinecart && canUseGameMasterBlocks()) {
             session.events.fire(OpenBlockEditorEvent(session, null, target.entity))
             return Results.SUCCESS

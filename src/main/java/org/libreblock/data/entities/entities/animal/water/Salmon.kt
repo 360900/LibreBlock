@@ -42,6 +42,10 @@ class Salmon(session: PlaySession, entityType: EntityType, data: EntityData, pos
     override val eyeHeight: Float
         get() = type.eyeHeight * sizeFactor * sizeScale
 
+    init {
+        data.observe<Any>(SIZE_DATA) { refreshDimensions() }
+    }
+
     companion object : EntityFactory<Salmon> {
         override val identifier = minecraft("salmon")
         private val SIZE_DATA = EntityDataField("SALMON_SIZE")

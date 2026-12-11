@@ -33,6 +33,12 @@ class Vex(session: PlaySession, entityType: EntityType, data: EntityData, positi
         get() = getVexFlag(0x01)
 
 
+    /** Vex client tick (entity/mob-client-ticks 39). */
+    override fun tick() {
+        super.tick()
+        data[NO_GRAVITY_DATA] = true
+    }
+
     companion object : EntityFactory<Vex> {
         override val identifier = minecraft("vex")
         private val FLAGS_DATA = EntityDataField("VEX_FLAGS")

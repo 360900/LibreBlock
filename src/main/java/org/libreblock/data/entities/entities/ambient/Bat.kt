@@ -13,10 +13,12 @@
 package org.libreblock.data.entities.entities.ambient
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.math.simple.DoubleMath.floor
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -32,6 +34,25 @@ class Bat(session: PlaySession, entityType: EntityType, data: EntityData, positi
     val isHanging: Boolean
         get() = getBatFlag(0x01)
 
+
+    val flying = AnimationState()
+    val resting = AnimationState()
+
+    /** Bat client tick (entity/mob-client-ticks 20). */
+    override fun tick() {
+        super.tick()
+        if (isHanging) {
+            physics.velocity.clear()
+            val position = physics.position
+            physics.forceTeleport(Vec3d(position.x, position.y.floor + 1.0 - dimensions.y, position.z))
+            flying.stop()
+            resting.startIfStopped(age)
+        } else {
+            physics.velocity.y *= 0.6
+            resting.stop()
+            flying.startIfStopped(age)
+        }
+    }
 
     companion object : EntityFactory<Bat> {
         override val identifier = minecraft("bat")

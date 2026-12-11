@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
@@ -20,6 +21,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.PathfinderMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -44,6 +46,37 @@ class Allay(session: PlaySession, entityType: EntityType, data: EntityData, posi
     @get:SynchronizedEntityData
     val canDuplicate: Boolean
         get() = data.getBoolean(CAN_DUPLICATE_DATA, true)
+
+    var holdTicks = 0.0f
+        private set
+    var oldHoldTicks = 0.0f
+        private set
+    var danceTicks = 0
+        private set
+    var spinTicks = 0.0f
+        private set
+    var oldSpinTicks = 0.0f
+        private set
+    val isSpinning: Boolean get() = danceTicks % 55 < 15
+
+    fun holding(partial: Float) = EntityAngles.lerp(partial, oldHoldTicks, holdTicks) / 5.0f
+    fun spinning(partial: Float) = EntityAngles.lerp(partial, oldSpinTicks, spinTicks) / 15.0f
+
+    /** Allay client tick (entity/mob-client-ticks 27). */
+    override fun tick() {
+        super.tick()
+        oldHoldTicks = holdTicks
+        holdTicks = (holdTicks + if (equipment[EquipmentSlots.MAIN_HAND] != null) 1.0f else -1.0f).coerceIn(0.0f, 5.0f)
+        if (!isDancing) {
+            danceTicks = 0
+            spinTicks = 0.0f
+            oldSpinTicks = 0.0f
+            return
+        }
+        danceTicks++
+        oldSpinTicks = spinTicks
+        spinTicks = (spinTicks + if (isSpinning) 1.0f else -1.0f).coerceIn(0.0f, 15.0f)
+    }
 
     companion object : EntityFactory<Allay> {
         override val identifier = minecraft("allay")

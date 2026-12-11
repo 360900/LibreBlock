@@ -30,6 +30,8 @@ class WitherSkull(session: PlaySession, entityType: EntityType, data: EntityData
         get() = data.getBoolean(IS_DANGEROUS_DATA, false)
 
 
+    override val isOnFire: Boolean get() = false
+
     companion object : EntityFactory<WitherSkull> {
         override val identifier = minecraft("wither_skull")
         private val IS_DANGEROUS_DATA = EntityDataField("WITHER_SKULL_DANGEROUS")

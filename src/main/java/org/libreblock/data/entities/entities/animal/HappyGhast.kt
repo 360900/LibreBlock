@@ -24,6 +24,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class HappyGhast(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override val ambientSoundInterval: Int get() = if (attachment.passengers.isEmpty()) super.ambientSoundInterval else 720
     override val leashOffset: Vec3d get() = Vec3d.EMPTY
     override val quadHolder: QuadLeash get() = QuadLeash.HAPPY_GHAST
 

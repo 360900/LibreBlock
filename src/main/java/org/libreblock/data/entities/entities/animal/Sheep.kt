@@ -18,11 +18,14 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.max
 
 class Sheep(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
     var eatAnimation = 0
@@ -51,6 +54,31 @@ class Sheep(session: PlaySession, entityType: EntityType, data: EntityData, posi
     val isSheared: Boolean
         get() = data.getBitMask(FLAGS_DATA, 0x10, 0x00)
 
+
+    /** Sheep movement step (entity/mob-client-ticks 42). */
+    override fun movementStep() {
+        eatAnimation = max(0, eatAnimation - 1)
+        super.movementStep()
+    }
+
+    fun headEatPosition(partial: Float): Float {
+        val ticks = eatAnimation
+        return when {
+            ticks <= 0 -> 0.0f
+            ticks in 4..36 -> 1.0f
+            ticks < 4 -> (ticks - partial) / 4.0f
+            else -> -(ticks - 40 - partial) / 4.0f
+        }
+    }
+
+    fun headEatAngle(partial: Float): Float {
+        val ticks = eatAnimation
+        return when {
+            ticks in 5..36 -> VanillaMath.PI / 5.0f + 0.21991149f * VanillaMath.sin((ticks - 4 - partial) / 32.0f * 28.7f)
+            ticks > 0 -> VanillaMath.PI / 5.0f
+            else -> EntityAngles.lerp(partial, physics.oldRotation.pitch, physics.rotation.pitch) * VanillaMath.DEGREES_TO_RADIANS
+        }
+    }
 
     companion object : EntityFactory<Sheep> {
         override val identifier = minecraft("sheep")

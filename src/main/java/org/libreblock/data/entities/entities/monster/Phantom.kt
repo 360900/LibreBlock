@@ -14,14 +14,19 @@ package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.entities.EntityEffects.followingSound
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.FlyingMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : FlyingMob(session, entityType, data, position, rotation) {
@@ -39,7 +44,37 @@ class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, po
         get() = Vec2f(type.width, type.height) * (1.0f + 0.15f * size) * sizeScale
 
 
+    init {
+        data.observe<Any>(SIZE_DATA) {
+            refreshDimensions()
+            attributes.getOrCreate(MinecraftAttributes.ATTACK_DAMAGE).base = 6.0 + size
+        }
+    }
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = true
+
+    /** Wing animation at tick [age]. */
+    fun flap(age: Int) = VanillaMath.cos(((id ?: 0) * 3 + age) * 7.448451f * VanillaMath.DEGREES_TO_RADIANS + VanillaMath.PI)
+
+    /** Phantom client tick (entity/mob-client-ticks 21). */
+    override fun tick() {
+        super.tick()
+        val animation = flap(age)
+        if (animation > 0.0f && flap(age + 1) <= 0.0f) followingSound(FLAP, 0.95f + random.nextFloat() * 0.05f, 0.95f + random.nextFloat() * 0.05f, SoundCategories.HOSTILE)
+        val size = dimensions
+        val width = size.x * 1.48f
+        val yaw = physics.rotation.yaw * VanillaMath.DEGREES_TO_RADIANS
+        val cos = VanillaMath.cos(yaw) * width
+        val sin = VanillaMath.sin(yaw) * width
+        val height = (0.3f + animation * 0.45f) * size.y * 2.5f
+        val position = physics.position
+        particle(MYCELIUM, Vec3d(position.x + cos, position.y + height, position.z + sin))
+        particle(MYCELIUM, Vec3d(position.x - cos, position.y + height, position.z - sin))
+    }
+
     companion object : EntityFactory<Phantom> {
+        private val FLAP = minecraft("entity.phantom.flap")
+        private val MYCELIUM = minecraft("mycelium")
         override val identifier = minecraft("phantom")
         private val SIZE_DATA = EntityDataField("PHANTOM_SIZE")
 

@@ -31,6 +31,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
 abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation), Saddleable {
+    override val ambientSoundInterval: Int get() = 400
     override val quadLeash: QuadLeash? get() = QuadLeash.DONKEY
 
     override fun handleEvent(id: Int): Boolean {
@@ -77,6 +78,57 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
         get() = data.get(OWNER_DATA, null)
 
     override fun physics(): AbstractHorsePhysics<*> = super.physics().unsafeCast()
+
+    var mouthCounter = 0
+    var standCounter = 0
+    var tailCounter = 0
+        private set
+    var eat = 0.0f
+        private set
+    var oldEat = 0.0f
+        private set
+    var stand = 0.0f
+        private set
+    var oldStand = 0.0f
+        private set
+    var mouth = 0.0f
+        private set
+    var oldMouth = 0.0f
+        private set
+
+    private fun clearFlag(mask: Int) {
+        data[FLAGS_DATA] = (data.get(FLAGS_DATA, 0x00.toByte()).toInt() and mask.inv()).toByte()
+    }
+
+    /** Horse movement step (entity/mob-client-ticks 44). */
+    override fun movementStep() {
+        if (random.nextInt(200) == 0) tailCounter = 1
+        super.movementStep()
+    }
+
+    /** Horse client tick (entity/mob-client-ticks 44). */
+    override fun tick() {
+        super.tick()
+        if (mouthCounter > 0 && ++mouthCounter > 30) {
+            mouthCounter = 0
+            clearFlag(0x40)
+        }
+        if (standCounter > 0 && --standCounter <= 0) clearFlag(0x20)
+        if (tailCounter > 0 && ++tailCounter > 8) tailCounter = 0
+        oldEat = eat
+        eat = (eat + if (isEating) (1.0f - eat) * 0.4f + 0.05f else -eat * 0.4f - 0.05f).coerceIn(0.0f, 1.0f)
+        oldStand = stand
+        if (isRearing) {
+            eat = 0.0f
+            oldEat = 0.0f
+            stand += (1.0f - stand) * 0.4f + 0.05f
+        } else {
+            stand += (0.8f * stand * stand * stand - stand) * 0.6f - 0.05f
+        }
+        stand = stand.coerceIn(0.0f, 1.0f)
+        oldMouth = mouth
+        mouth = (mouth + if (isMouthOpen) (1.0f - mouth) * 0.7f + 0.05f else -mouth * 0.7f - 0.05f).coerceIn(0.0f, 1.0f)
+    }
 
     companion object {
         val FLAGS_DATA = EntityDataField("ABSTRACT_HORSE_FLAGS")

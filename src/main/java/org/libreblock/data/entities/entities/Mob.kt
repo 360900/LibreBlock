@@ -49,6 +49,20 @@ abstract class Mob(session: PlaySession, entityType: EntityType, data: EntityDat
         return true
     }
 
+    var ambientSoundTime = 0
+    protected open val ambientSoundInterval: Int get() = 80
+
+    /** Ambient sound hook; ordinary mob sounds are silent on the client. */
+    protected open fun playAmbientSound() = Unit
+
+    /** Ambient-sound timer (entity/mob-client-ticks, Notation). */
+    override fun baseTick() {
+        super.baseTick()
+        if (!isAlive || random.nextInt(1000) >= ambientSoundTime++) return
+        ambientSoundTime = -ambientSoundInterval
+        playAmbientSound()
+    }
+
     /** Max head turn of the body control (entity/client-entities 29). */
     open val maxHeadTurn: Float get() = 75.0f
 

@@ -14,14 +14,18 @@ package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class Slime(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Mob(session, entityType, data, position, rotation) {
@@ -34,7 +38,52 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
         get() = Vec2f(type.width, type.height) * size * sizeScale
 
 
+    var squish = 0.0f
+        private set
+    var oldSquish = 0.0f
+        private set
+    var targetSquish = 0.0f
+    private var wasOnGround = false
+    protected open val squishDecay: Float get() = 0.6f
+    protected open val landParticle: ResourceLocation get() = ITEM_SLIME
+
+    init {
+        data.observe<Any>(SIZE_DATA) {
+            if (physics == null) return@observe
+            refreshDimensions()
+            physics.setRotation(physics.headYaw, physics.rotation.pitch)
+            bodyYaw = physics.headYaw
+            if (inWater) random.nextInt(20)
+        }
+    }
+
+    /** Cube mob client tick (entity/mob-client-ticks 38). */
+    override fun tick() {
+        oldSquish = squish
+        squish += (targetSquish - squish) * 0.5f
+        super.tick()
+        val ground = physics.onGround
+        if (ground && !wasOnGround) {
+            val width = dimensions.x
+            val position = physics.position
+            var i = 0
+            while (i < width * 2.0f * 16.0f) {
+                val direction = random.nextFloat() * (VanillaMath.PI * 2.0f)
+                val distance = random.nextFloat() * 0.5f + 0.5f
+                particle(landParticle, Vec3d(position.x + VanillaMath.sin(direction) * width * distance, position.y, position.z + VanillaMath.cos(direction) * width * distance))
+                i++
+            }
+            repeat(2) { random.nextFloat() }
+            targetSquish = -0.5f
+        } else if (!ground && wasOnGround) {
+            targetSquish = 1.0f
+        }
+        wasOnGround = ground
+        targetSquish *= squishDecay
+    }
+
     companion object : EntityFactory<Slime> {
+        private val ITEM_SLIME = minecraft("item_slime")
         override val identifier = minecraft("slime")
         private val SIZE_DATA = EntityDataField("SLIME_SIZE")
 

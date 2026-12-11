@@ -46,6 +46,8 @@ class EndCrystal(session: PlaySession, entityType: EntityType, data: EntityData,
         get() = data.getBoolean(SHOW_BOTTOM_DATA, true)
 
 
+    override fun rendersAt(distance2: Double, viewScale: Double) = beamTarget != null || super.rendersAt(distance2, viewScale)
+
     companion object : EntityFactory<EndCrystal> {
         override val identifier = minecraft("end_crystal")
         private val BEAM_TARGET_DATA = EntityDataField("END_CRYSTAL_BEAM_TARGET")

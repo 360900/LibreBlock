@@ -17,6 +17,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -25,6 +26,15 @@ abstract class AbstractFish(session: PlaySession, entityType: EntityType, data: 
     @get:SynchronizedEntityData
     val isFromBucket: Boolean
         get() = data.getBoolean(IS_FROM_BUCKED_DATA, false)
+
+    /** Out-of-water hop (entity/mob-client-ticks 43). */
+    override fun movementStep() {
+        if (!inWater && physics.onGround && physics.verticalCollision) {
+            physics.velocity += Vec3d(((random.nextFloat() * 2.0f - 1.0f) * 0.05f).toDouble(), 0.4, ((random.nextFloat() * 2.0f - 1.0f) * 0.05f).toDouble())
+            physics.onGround = false
+        }
+        super.movementStep()
+    }
 
     companion object {
         private val IS_FROM_BUCKED_DATA = EntityDataField("ABSTRACT_FISH_FROM_BUCKET")

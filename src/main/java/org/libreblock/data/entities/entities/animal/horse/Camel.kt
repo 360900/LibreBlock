@@ -18,7 +18,10 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.AnimationState
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
@@ -26,6 +29,7 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 
 open class Camel(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHorse(session, entityType, data, position, rotation) {
@@ -101,6 +105,49 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
             else -> super.eyeHeight
         }
 
+
+    private var dashCooldown = 0
+    private var idleTimeout = 0
+    val idle = AnimationState()
+    val sit = AnimationState()
+    val sitPose = AnimationState()
+    val sitUp = AnimationState()
+    val dash = AnimationState()
+
+    init {
+        data.observe<Any>(DASHING_DATA) { if (age > 0 && dashCooldown == 0) dashCooldown = 55 }
+    }
+
+    private val inLiquid: Boolean get() = physics.submersion.heights.values.any { it > 0.0 }
+
+    /** Camel client tick (entity/mob-client-ticks 44). */
+    override fun tick() {
+        super.tick()
+        if (dashing && dashCooldown < 50 && (physics.onGround || inLiquid || attachment.vehicle != null)) data[DASHING_DATA] = false
+        if (dashCooldown > 0) dashCooldown--
+        if (idleTimeout <= 0) {
+            idleTimeout = random.nextInt(40) + 80
+            idle.start(age)
+        } else {
+            idleTimeout--
+        }
+        val sitting = isCamelSitting
+        val time = poseTime
+        if ((time < 0) != sitting) {
+            sitUp.stop()
+            dash.stop()
+            if (sitting && time in 0 until SIT_TRANSITION) sit.startIfStopped(age) else sitPose.startIfStopped(age)
+        } else {
+            sit.stop()
+            sitPose.stop()
+            dash.animateWhen(dashing, age)
+            sitUp.animateWhen(inPoseTransition && time >= 0, age)
+        }
+        if (sitting && inWater) {
+            data[Entity.POSE_DATA] = Poses.STANDING
+            data[LAST_POSE_TICK_DATA] = max(0L, session.world.time.age - STAND_TRANSITION - 1)
+        }
+    }
 
     companion object : EntityFactory<Camel> {
         override val identifier = minecraft("camel")

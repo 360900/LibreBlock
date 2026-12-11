@@ -15,14 +15,23 @@ package org.libreblock.data.entities.entities.animal
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.itemData
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.max
+import kotlin.math.min
 
 class Panda(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
 
@@ -66,6 +75,100 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
     val isOnBack: Boolean
         get() = getPandaFlag(0x10)
 
+    private fun setPandaFlag(mask: Int, value: Boolean) {
+        val flags = data.get(FLAGS_DATA, 0x00.toByte()).toInt()
+        data[FLAGS_DATA] = (if (value) flags or mask else flags and mask.inv()).toByte()
+    }
+
+    val isEating: Boolean get() = eatTimer > 0
+    val isWorried: Boolean get() = mainGene == Genes.WORRIED
+    private val isScared: Boolean get() = isWorried && session.world.thundering
+
+    private fun eat(value: Boolean) {
+        data[EATING_TICKS_DATA] = if (value) 1 else 0
+    }
+
+    var sitAmount = 0.0f
+        private set
+    var oldSitAmount = 0.0f
+        private set
+    var onBackAmount = 0.0f
+        private set
+    var oldOnBackAmount = 0.0f
+        private set
+    var rollAmount = 0.0f
+        private set
+    var oldRollAmount = 0.0f
+        private set
+    var rollCounter = 0
+        private set
+
+    private fun step(value: Float, active: Boolean) = if (active) min(1.0f, value + 0.15f) else max(0.0f, value - 0.19f)
+
+    private fun sneeze() {
+        setPandaFlag(0x02, false)
+        data[SNEEZE_TIMER_DATA] = 0
+        val position = physics.position
+        val offset = (dimensions.x + 1.0f) * 0.5f
+        val yaw = bodyYaw * VanillaMath.DEGREES_TO_RADIANS
+        val velocity = physics.velocity
+        particle(SNEEZE, Vec3d(position.x - offset * VanillaMath.sin(yaw), position.y + eyeHeight - 0.1f, position.z + offset * VanillaMath.cos(yaw)), Vec3d(velocity.x, 0.0, velocity.z))
+    }
+
+    private fun eatParticles() {
+        random.nextInt(2)
+        repeat(2) { random.nextFloat() }
+        val stack = equipment[EquipmentSlots.MAIN_HAND] ?: return
+        val data = itemData(stack)
+        val position = physics.position
+        val rotation = physics.rotation
+        repeat(6) {
+            var velocity = Vec3d((random.nextFloat() - 0.5) * 0.1, random.nextFloat() * 0.1 + 0.1, (random.nextFloat() - 0.5) * 0.1)
+            velocity = EntityAngles.rotateY(EntityAngles.rotateX(velocity, -rotation.pitch), -rotation.yaw)
+            val offset = EntityAngles.rotateY(Vec3d((random.nextFloat() - 0.5) * 0.8, -random.nextFloat() * 0.6 - 0.3, 1.0 + (random.nextFloat() - 0.5) * 0.4), -bodyYaw)
+            particle(EntityEffects.ITEM, Vec3d(position.x, position.y + eyeHeight + 1.0, position.z) + offset, velocity.plus(y = 0.05), data)
+        }
+    }
+
+    /** Panda client tick (entity/mob-client-ticks 41). */
+    override fun tick() {
+        super.tick()
+        if (isWorried) {
+            if (session.world.thundering && !inWater) {
+                setPandaFlag(0x08, true)
+                eat(false)
+            } else if (!isEating) {
+                setPandaFlag(0x08, false)
+            }
+        }
+        askForBambooTimer.let { if (it > 0) data[BAMBOO_ASK_TIMER_DATA] = it - 1 }
+        if (isSneezing) {
+            val counter = sneezeTimer + 1
+            data[SNEEZE_TIMER_DATA] = counter
+            if (counter > 20) sneeze()
+        }
+        if (isRolling) {
+            if (++rollCounter > 32) setPandaFlag(0x04, false)
+        } else {
+            rollCounter = 0
+        }
+        val sitting = isSitting
+        if (sitting) physics.setRotation(physics.rotation.yaw, 0.0f)
+        oldSitAmount = sitAmount
+        sitAmount = step(sitAmount, sitting)
+        val holding = equipment[EquipmentSlots.MAIN_HAND] != null
+        if (!isEating && sitting && !isScared && holding && random.nextInt(80) == 1) eat(true) else if (!holding || !sitting) eat(false)
+        val eating = eatTimer
+        if (eating > 0) {
+            if (eating % 5 == 0) eatParticles()
+            data[EATING_TICKS_DATA] = eating + 1
+        }
+        oldOnBackAmount = onBackAmount
+        onBackAmount = step(onBackAmount, isOnBack)
+        oldRollAmount = rollAmount
+        rollAmount = step(rollAmount, isRolling)
+    }
+
     enum class Genes {
         NORMAL,
         LAZY,
@@ -83,6 +186,7 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
     }
 
     companion object : EntityFactory<Panda> {
+        private val SNEEZE = minecraft("sneeze")
         override val identifier = minecraft("panda")
         private val BAMBOO_ASK_TIMER_DATA = EntityDataField("PANDA_UNHAPPY_TIMER")
         private val SNEEZE_TIMER_DATA = EntityDataField("PANDA_SNEEZE_TIMER")

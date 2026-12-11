@@ -15,7 +15,15 @@ package org.libreblock.data.entities.entities.monster
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.PathfinderMob
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class AbstractSkeleton(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Monster(session, entityType, data, position, rotation)
+abstract class AbstractSkeleton(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Monster(session, entityType, data, position, rotation) {
+
+    /** Mount body yaw sync (entity/mob-client-ticks 44). */
+    override fun tickRiding() {
+        super.tickRiding()
+        (attachment.vehicle as? PathfinderMob)?.let { bodyYaw = it.bodyYaw }
+    }
+}

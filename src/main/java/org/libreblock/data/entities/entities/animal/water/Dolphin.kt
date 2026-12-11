@@ -14,6 +14,8 @@ package org.libreblock.data.entities.entities.animal.water
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.inRain
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -21,10 +23,12 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation) {
@@ -61,7 +65,43 @@ class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, po
     override val isBabyForSize: Boolean get() = isBaby
 
 
+    init {
+        data.observe<Any>(AgeableMob.BABY) { refreshDimensions() }
+    }
+
+    /** Dolphin client tick (entity/mob-client-ticks 43). */
+    override fun tick() {
+        super.tick()
+        if (!hasAi) {
+            data[Entity.AIR_SUPPLY_DATA] = 4800
+            return
+        }
+        val velocity = physics.velocity
+        if (inWater || inRain) {
+            data[MOISTNESS_LEVEL_DATA] = 2400
+        } else {
+            data[MOISTNESS_LEVEL_DATA] = moistnessLevel - 1
+            if (physics.onGround) {
+                velocity += Vec3d(((random.nextFloat() * 2.0f - 1.0f) * 0.2f).toDouble(), 0.5, ((random.nextFloat() * 2.0f - 1.0f) * 0.2f).toDouble())
+                physics.setRotation(random.nextFloat() * 360.0f, physics.rotation.pitch)
+                physics.onGround = false
+            }
+        }
+        if (!inWater || velocity.length2() <= 0.03) return
+        val view = EntityEffects.viewVector(physics.oldRotation.pitch, oldHeadYaw)
+        val yaw = physics.rotation.yaw * VanillaMath.DEGREES_TO_RADIANS
+        val cos = VanillaMath.cos(yaw) * 0.3f
+        val sin = VanillaMath.sin(yaw) * 0.3f
+        val position = physics.position
+        repeat(2) {
+            val scale = 1.2f - random.nextFloat() * 0.7f
+            particle(DOLPHIN, Vec3d(position.x - view.x * scale + cos, position.y - view.y, position.z - view.z * scale + sin))
+            particle(DOLPHIN, Vec3d(position.x - view.x * scale - cos, position.y - view.y, position.z - view.z * scale - sin))
+        }
+    }
+
     companion object : EntityFactory<Dolphin> {
+        private val DOLPHIN = minecraft("dolphin")
         override val identifier = minecraft("dolphin")
         private val TREASURE_POSITION_DATA = EntityDataField("DOLPHIN_TREASURE_POSITION")
         private val HAS_FISH_DATA = EntityDataField("DOLPHIN_HAS_FISH")

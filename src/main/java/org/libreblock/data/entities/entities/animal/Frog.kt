@@ -18,6 +18,8 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.AnimationState
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.FrogVariant
@@ -36,6 +38,25 @@ class Frog(session: PlaySession, entityType: EntityType, data: EntityData, posit
 
     val target: Int?
         get() = data.get(TARGET_DATA, null)
+
+    val jump = AnimationState()
+    val croak = AnimationState()
+    val tongue = AnimationState()
+    val swimIdle = AnimationState()
+
+    init {
+        data.observe<Poses>(POSE_DATA) {
+            if (it == Poses.LONG_JUMPING) jump.start(age) else jump.stop()
+            if (it == Poses.CROAKING) croak.start(age) else croak.stop()
+            if (it == Poses.USING_TONGUE) tongue.start(age) else tongue.stop()
+        }
+    }
+
+    /** Frog client tick (entity/mob-client-ticks 25). */
+    override fun tick() {
+        swimIdle.animateWhen(inWater && !walk.isMoving, age)
+        super.tick()
+    }
 
     companion object : EntityFactory<Frog> {
         override val identifier = minecraft("frog")

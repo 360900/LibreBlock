@@ -37,6 +37,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.properties.EntityAttachment
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.InterpolationPath
@@ -53,6 +54,7 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.util.Initializable
 import java.util.*
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
@@ -113,6 +115,13 @@ abstract class Entity(
     }
 
     open fun getDimensions(pose: Poses): Vec2f? = dimensions
+
+    /** Rebuilds the bounding box from the current dimensions. */
+    fun refreshDimensions() {
+        if (!initialied) return
+        DEFAULT_AABB[this] = createDefaultAABB()
+        physics.forceTeleport(physics.position)
+    }
 
     open val eyeHeight: Float get() = if (type.height == 0.0f) 0.0f else dimensions.y * (type.eyeHeight / type.height)
 
@@ -219,7 +228,7 @@ abstract class Entity(
     }
 
     @get:SynchronizedEntityData
-    val isOnFire: Boolean
+    open val isOnFire: Boolean
         get() = getEntityFlag(0x01)
 
     @get:SynchronizedEntityData
@@ -368,9 +377,20 @@ abstract class Entity(
         initialied = true
     }
 
+    open fun onLeashData() = Unit
+
+    /** Projectile deflection rule (entity/mob-client-ticks 2). */
+    open fun deflects(projectile: Projectile) = session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, DEFLECTS_PROJECTILES, type)
+
     open fun tickRiding() {
         physics.tickRiding()
     }
+
+    /** Average edge length of the bounding box, 1 when not a number. */
+    protected val boxSize: Double get() = ((dimensions.x * 2.0f + dimensions.y) / 3.0f).toDouble().let { if (it.isNaN()) 1.0 else it }
+
+    /** Render distance check at the squared camera distance [distance2]; the default leaves it to the renderer. */
+    open fun rendersAt(distance2: Double, viewScale: Double) = true
 
     open fun isVisibleTo(camera: Entity) = when {
         camera is PlayerEntity && camera.gamemode == Gamemodes.SPECTATOR -> true
@@ -379,6 +399,7 @@ abstract class Entity(
 
 
     companion object {
+        private val DEFLECTS_PROJECTILES = minecraft("deflects_projectiles")
         private val RENDER_INFO = Entity::renderInfo.field
         private val DEFAULT_AABB = Entity::defaultAABB.field
         private val PHYSICS = Entity::class.java.getFieldOrNull("physics")!!.field

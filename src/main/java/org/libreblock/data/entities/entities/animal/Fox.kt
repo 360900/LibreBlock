@@ -27,8 +27,10 @@ import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
+import kotlin.math.min
 
 class Fox(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
     override val leashOffset: Vec3d get() = leashOffset(0.55f * eyeHeight, 0.4f * dimensions.x)
@@ -109,6 +111,37 @@ class Fox(session: PlaySession, entityType: EntityType, data: EntityData, positi
             override val VALUES: Array<FoxVariants> = values()
             override val NAME_MAP: Map<String, FoxVariants> = EnumUtil.getEnumValues(VALUES)
         }
+    }
+
+    var interested = 0.0f
+        private set
+    var oldInterested = 0.0f
+        private set
+    var crouch = 0.0f
+        private set
+    var oldCrouch = 0.0f
+        private set
+
+    fun headRoll(partial: Float) = EntityAngles.lerp(partial, oldInterested, interested) * 0.11f * VanillaMath.PI
+
+    /** Fox movement step (entity/mob-client-ticks 41). */
+    override fun movementStep() {
+        if (isSleeping || isDeadOrDying) physics().input.let {
+            it.jumping = false
+            it.sideways = 0.0f
+            it.forwards = 0.0f
+        }
+        super.movementStep()
+        if (isDefending && random.nextFloat() < 0.05f) repeat(2) { random.nextFloat() }
+    }
+
+    /** Fox client tick (entity/mob-client-ticks 41). */
+    override fun tick() {
+        super.tick()
+        oldInterested = interested
+        interested += ((if (isInterested) 1.0f else 0.0f) - interested) * 0.4f
+        oldCrouch = crouch
+        crouch = if (isSneaking) min(5.0f, crouch + 0.2f) else 0.0f
     }
 
     companion object : EntityFactory<Fox> {
