@@ -72,7 +72,10 @@ object VanillaRegistries {
             "data_component_types" to ids("data_component_type"),
             "potions" to ids("potion"),
             "entity_data_data_types" to ENTITY_DATA_TYPES,
-            "misc" to mapOf("fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap()),
+            "misc" to mapOf(
+                "fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap(),
+                "item_components" to items.mapValues { (_, components) -> Jackson.MAPPER.convertValue(components, Map::class.java) },
+            ),
         )
     }
 

@@ -21,6 +21,7 @@ import org.libreblock.data.abilities.ItemCooldowns
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.creative.CreativeInventory
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.recipe.ClientRecipes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 
@@ -43,6 +44,8 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
 
     var opened: Container? by observed(null)
 
+    val recipes = ClientRecipes()
+
     val cooldown = ItemCooldowns()
 
 
@@ -51,8 +54,6 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
         inventory.items.clear()
         inventory.floating = null
         opened = null
-
-        inventory.transactions.clear()
 
         containers.clear()
         containers[PlayerInventory.CONTAINER_ID] = inventory

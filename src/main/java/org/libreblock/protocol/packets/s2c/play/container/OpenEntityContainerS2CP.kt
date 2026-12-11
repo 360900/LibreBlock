@@ -12,6 +12,10 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
+import org.libreblock.data.container.types.HorseMenu
+import org.libreblock.data.container.types.NautilusMenu
+import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
+import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -25,10 +29,13 @@ class OpenEntityContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readInt()
 
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId] ?: return
-
-        // TODO
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Can not open entity container: $entity" }
+        val container = when (val entity = session.world.entities[entityId]) {
+            is AbstractHorse -> HorseMenu(session, containerId, columns, entity)
+            is AbstractNautilus -> NautilusMenu(session, containerId, columns, entity)
+            else -> return
+        }
+        session.player.items.containers[containerId] = container
+        session.player.items.opened = container
     }
 
     override fun log(reducedLog: Boolean) {

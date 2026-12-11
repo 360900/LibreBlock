@@ -25,7 +25,7 @@ import org.libreblock.data.container.creative.SavedHotbars
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
-import org.libreblock.gui.rendering.gui.gui.screen.container.creative.CreativeInventoryScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.input.key.manager.InputManager
@@ -78,8 +78,8 @@ class InteractionManagerKeys(
 
     private fun registerHotbar() {
         input.bindings.registerCheck(
-            CreativeInventoryScreen.SAVE_ACTIVATOR to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_C)),
-            CreativeInventoryScreen.LOAD_ACTIVATOR to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_X)),
+            CreativeScreen.SAVE_ACTIVATOR to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_C)),
+            CreativeScreen.LOAD_ACTIVATOR to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_X)),
         )
         for (i in 1..PlayerInventory.HOTBAR_SLOTS) {
             input.bindings.register(libreblock("hotbar_slot_$i"), KeyBinding(
@@ -111,8 +111,8 @@ class InteractionManagerKeys(
 
     /** ui/creative-inventory rules 44 to 46; load wins over save. */
     private fun saveOrLoadHotbar(index: Int): Boolean {
-        val load = CreativeInventoryScreen.LOAD_ACTIVATOR in input.bindings
-        val save = CreativeInventoryScreen.SAVE_ACTIVATOR in input.bindings
+        val load = CreativeScreen.LOAD_ACTIVATOR in input.bindings
+        val save = CreativeScreen.SAVE_ACTIVATOR in input.bindings
         val session = interactions.session
         val player = session.player
         if ((!load && !save) || !player.abilities.infiniteMaterials || player.gamemode == Gamemodes.SPECTATOR || input.handler.handler != null) return false
@@ -121,7 +121,7 @@ class InteractionManagerKeys(
             return true
         }
         player.items.creative.saveHotbar(index, SavedHotbars.DEFAULT)
-        val text = CreativeTooltip.translate(session, CreativeInventory.HOTBAR_SAVED, CreativeInventoryScreen.keyName(session, CreativeInventoryScreen.LOAD_ACTIVATOR), CreativeInventoryScreen.keyName(session, CreativeInventoryScreen.hotbarKey(index)))
+        val text = CreativeTooltip.translate(session, CreativeInventory.HOTBAR_SAVED, CreativeScreen.keyName(session, CreativeScreen.LOAD_ACTIVATOR), CreativeScreen.keyName(session, CreativeScreen.hotbarKey(index)))
         session.events.fire(ChatMessageEvent(session, SimpleChatMessage(text, session.registries.messageType[DefaultMessageTypes.GAME]!!)))
         return true
     }

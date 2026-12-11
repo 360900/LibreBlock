@@ -26,7 +26,7 @@ class ContainerPropertiesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val container = session.player.items.containers[containerId] ?: return
-        container.readProperty(property, value)
+        container.setData(property, value)
     }
 
     override fun log(reducedLog: Boolean) {

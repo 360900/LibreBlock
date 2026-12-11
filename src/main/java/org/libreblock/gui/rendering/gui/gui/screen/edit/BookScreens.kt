@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.container.types.LecternContainer
+import org.libreblock.data.container.types.LecternMenu
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.item.items.book.WritableBookItem
 import org.libreblock.data.text.ChatComponent
@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.LecternState
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -309,8 +310,9 @@ open class BookViewScreen(guiRenderer: GUIRenderer, pages: List<ChatComponent>, 
 }
 
 /** Lectern book view (statements 16 to 19; inventory/containers, Lectern). */
-class LecternScreen(guiRenderer: GUIRenderer, val container: LecternContainer) : BookViewScreen(guiRenderer, emptyList(), false) {
+class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : BookViewScreen(guiRenderer, emptyList(), false) {
     override val pausesGame: Boolean get() = false
+    private val state = LecternState(container)
     private var book: ItemStack? = null
     private var changes = -1
 
@@ -322,7 +324,7 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternContainer) :
     override fun controls(width: Int) {
         if (!session.player.gamemode.canBuild) return super.controls(width)
         button(translate("gui.done"), EditScreenSpec.leftButton(width)) { close() }
-        button(translate("lectern.take_book"), EditScreenSpec.rightButton(width)) { container.button(LecternContainer.TAKE) }
+        button(translate("lectern.take_book"), EditScreenSpec.rightButton(width)) { state.pressTakeBook() }
     }
 
     private fun refresh() {
@@ -345,12 +347,12 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternContainer) :
         super.tick()
     }
 
-    override fun previous() = container.button(LecternContainer.PREVIOUS)
-    override fun next() = container.button(LecternContainer.NEXT)
+    override fun previous() = state.pressBack()
+    override fun next() = state.pressForward()
 
     override fun click(event: ClickEvent) {
         when (event) {
-            is ChangePageClickEvent -> BookViewModel.lecternChangePage(event.page, container.page)?.let { container.button(it) }
+            is ChangePageClickEvent -> state.handleChangePage(event.page)
             is SendMessageClickEvent -> {
                 container.close()
                 runCommand(event.message)

@@ -13,7 +13,6 @@
 package org.libreblock.data.registries.containers
 
 import org.libreblock.data.container.Container
-import org.libreblock.data.container.types.UnknownContainer
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
@@ -21,7 +20,7 @@ import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
 
 data class ContainerType(
     override val identifier: ResourceLocation,
-    val factory: ContainerFactory<out Container>,
+    val factory: ContainerFactory<out Container>?,
 ) : RegistryItem() {
 
     override fun toString() = identifier.toString()
@@ -30,7 +29,7 @@ data class ContainerType(
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): ContainerType {
             return ContainerType(
                 identifier = identifier,
-                factory = DefaultContainerFactories[identifier] ?: UnknownContainer,
+                factory = DefaultContainerFactories[identifier],
             )
         }
     }

@@ -15,14 +15,30 @@ package org.libreblock.recipes.book
 
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.container.types.CraftingContainer
+import org.libreblock.data.container.types.CraftingMenu
+import org.libreblock.data.container.types.FurnaceMenu
 import org.libreblock.data.container.types.PlayerInventory
-import org.libreblock.data.container.types.processing.smelting.BlastFurnaceContainer
-import org.libreblock.data.container.types.processing.smelting.SmeltingContainer
-import org.libreblock.data.container.types.processing.smelting.SmokerContainer
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.buffers.play.RecipeDisplay
 
 /** Ghost slots of one place-ghost-recipe reply (rules 38 to 40): menu slot to resolved stacks. */
-class GhostRecipe(val windowId: Int, val result: Int, val slots: Map<Int, List<ItemStack?>>)
+class GhostRecipe(val windowId: Int, val result: Int, val slots: Map<Int, List<ItemStack?>>) {
+
+    companion object {
+
+        /** The ghost recipe of [display] in [container]'s recipe book menu; a display resolving to no stack makes no ghost slot. */
+        fun of(session: PlaySession, container: Container, display: RecipeDisplay): GhostRecipe? {
+            val menu = RecipeBookMenu.of(container) ?: return null
+            val resolver = SlotDisplayResolver(session)
+            val slots = LinkedHashMap<Int, List<ItemStack?>>()
+            for ((slot, cell) in GhostRecipePlacement.cells(display, menu.type, menu.width, menu.height, container[1] == null)) {
+                val stacks = resolver.resolve(cell)
+                if (stacks.isNotEmpty()) slots[slot] = stacks
+            }
+            return GhostRecipe(container.id, if (menu.type.furnace) 2 else 0, slots)
+        }
+    }
+}
 
 /** The book type and crafting grid of a recipe-book screen's menu (rule 11). */
 data class RecipeBookMenu(val type: RecipeBookTypes, val width: Int, val height: Int) {
@@ -34,10 +50,8 @@ data class RecipeBookMenu(val type: RecipeBookTypes, val width: Int, val height:
 
         fun of(container: Container?): RecipeBookMenu? = when (container) {
             is PlayerInventory -> RecipeBookMenu(RecipeBookTypes.CRAFTING, 2, 2)
-            is CraftingContainer -> RecipeBookMenu(RecipeBookTypes.CRAFTING, 3, 3)
-            is BlastFurnaceContainer -> RecipeBookMenu(RecipeBookTypes.BLAST_FURNACE, 1, 1)
-            is SmokerContainer -> RecipeBookMenu(RecipeBookTypes.SMOKER, 1, 1)
-            is SmeltingContainer -> RecipeBookMenu(RecipeBookTypes.FURNACE, 1, 1)
+            is CraftingMenu -> RecipeBookMenu(RecipeBookTypes.CRAFTING, 3, 3)
+            is FurnaceMenu -> RecipeBookMenu(RecipeBookTypes.entries[container.kind.book], 1, 1)
             else -> null
         }
     }

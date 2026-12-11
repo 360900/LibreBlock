@@ -146,6 +146,7 @@ class Registries(
     val dataComponentType: ResourceLocationRegistry = register("data_component_type", ResourceLocationRegistry())
     val attribute: ResourceLocationRegistry = ResourceLocationRegistry()
     val worldClock: ResourceLocationRegistry = register("world_clock", ResourceLocationRegistry())
+    val bannerPattern: ResourceLocationRegistry = register("banner_pattern", ResourceLocationRegistry())
     val messageType: Registry<ChatMessageType> = register("chat_type", Registry(codec = ChatMessageType))
     val potion: ResourceLocationRegistry = register("potion", ResourceLocationRegistry())
 

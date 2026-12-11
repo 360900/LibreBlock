@@ -1,10 +1,11 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
@@ -19,19 +20,12 @@ import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.libreblock.data.container.ClientContainer
 import org.libreblock.data.container.Container
-import org.libreblock.data.container.actions.types.SlotSwapContainerAction
+import org.libreblock.data.container.ContainerItems
+import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.equipment.EquipmentSlots
-import org.libreblock.data.container.sections.ContainerSection
-import org.libreblock.data.container.sections.HotbarSection
-import org.libreblock.data.container.sections.PassiveInventorySection
-import org.libreblock.data.container.sections.RangeSection
-import org.libreblock.data.container.slots.DefaultSlotType
-import org.libreblock.data.container.slots.RemoveOnlySlotType
-import org.libreblock.data.container.slots.SlotType
-import org.libreblock.data.container.slots.equipment.ChestSlotType
-import org.libreblock.data.container.slots.equipment.FeetSlotType
-import org.libreblock.data.container.slots.equipment.HeadSlotType
-import org.libreblock.data.container.slots.equipment.LegsSlotType
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.PlayerItemManager
@@ -41,15 +35,20 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 
-// https://c4k3.github.io/wiki.vg/images/1/13/Inventory-slots.png
+/** The player inventory menu, window 0 (spec inventory/containers, Menu layouts); it also stores the player's items by menu index. */
 class PlayerInventory(
     val manager: PlayerItemManager,
     session: PlaySession,
 ) : Container(session = session, type = TYPE, id = CONTAINER_ID), ClientContainer {
-    override val sections: Array<ContainerSection> get() = SECTIONS
     val equipment: LockMap<EquipmentSlots, ItemStack> = lockMapOf()
 
     init {
+        result(0, 154, 28, holderless = true)
+        for (index in 0 until 4) own(1 + index, 98 + (index % 2) * 18, 18 + (index / 2) * 18, SlotSection.INPUT)
+        for ((index, armor) in ARMOR.withIndex()) add(EquipmentSlot(this, items, ARMOR_OFFSET + index, 8, 8 + index * 18, armor, "container/slot/${ARMOR_ICONS[index]}"))
+        playerBlock(8, 84)
+        own(OFFHAND_SLOT, 77, 62, SlotSection.EQUIPMENT, "container/slot/shield")
+
         this.items::slots.observeMap(this) {
             for ((slotId, _) in it.removes) {
                 if (slotId - HOTBAR_OFFSET == manager.hotbar) {
@@ -68,6 +67,25 @@ class PlayerInventory(
         }
     }
 
+    override val inventory get() = this
+    override val playerStart get() = MAIN_SLOTS_START
+
+    override fun quickMove(index: Int): ItemStack? {
+        val stack = slots[index].stack ?: return null
+        val equipment = ItemRules.equipmentSlot(session, stack)
+        val armor = ARMOR.indexOf(equipment)
+        return when {
+            index == 0 -> move(index, 9, 45, true)
+            index in 1 until 9 -> move(index, 9, 45, false)
+            armor >= 0 && slots[ARMOR_OFFSET + armor].stack == null -> move(index, ARMOR_OFFSET + armor, ARMOR_OFFSET + armor + 1, false)
+            equipment == "offhand" && slots[OFFHAND_SLOT].stack == null -> move(index, OFFHAND_SLOT, OFFHAND_SLOT + 1, false)
+            index in 9 until 36 -> move(index, 36, 45, false)
+            index in 36 until 45 -> move(index, 9, 36, false)
+            else -> move(index, 9, 45, false)
+        }
+    }
+
+    override fun canTakeForPickAll(slot: MenuSlot) = slot.index != 0
 
     fun getHotbarSlot(slot: Int = manager.hotbar): ItemStack? {
         assert(slot in 0..HOTBAR_SLOTS) { "Hotbar slot out of bounds!" }
@@ -79,9 +97,7 @@ class PlayerInventory(
         items[slot + HOTBAR_OFFSET] = value
     }
 
-    operator fun get(slot: EquipmentSlots): ItemStack? {
-        return items[slot.slot]
-    }
+    operator fun get(slot: EquipmentSlots): ItemStack? = items[slot.slot]
 
     operator fun set(slot: EquipmentSlots, stack: ItemStack?) {
         items[slot.slot] = stack
@@ -100,24 +116,35 @@ class PlayerInventory(
         }
     }
 
-    override fun getSlotType(slotId: Int): SlotType? {
-        return when (slotId) {
-            0 -> RemoveOnlySlotType // crafting result
-            in 1..4 -> DefaultSlotType // crafting
-            ARMOR_OFFSET + 0 -> HeadSlotType
-            ARMOR_OFFSET + 1 -> ChestSlotType
-            ARMOR_OFFSET + 2 -> LegsSlotType
-            ARMOR_OFFSET + 3 -> FeetSlotType
-            in MAIN_SLOTS_START..HOTBAR_OFFSET + HOTBAR_SLOTS + 1 -> DefaultSlotType // all slots, including offhand
-            else -> null
+    /** The item at a player inventory index (0 to 8 hotbar, 9 to 35 main, 36 to 39 feet to head, 40 offhand). */
+    fun getInventoryItem(index: Int) = items[menuIndex(index)]
+
+    fun setInventoryItem(index: Int, stack: ItemStack?) {
+        items[menuIndex(index)] = stack
+    }
+
+    /** Adds [stack] as the player inventory does: the selected slot, the offhand, then matching and free slots; returns what is left. */
+    fun add(stack: ItemStack): ItemStack? {
+        var stack: ItemStack = stack
+        while (true) {
+            val before = stack.count
+            val index = spaceFor(stack).takeIf { it >= 0 } ?: (0 until 36).firstOrNull { getInventoryItem(it) == null } ?: return stack
+            val existing = getInventoryItem(index)
+            val count = minOf(stack.count, minOf(MenuSlot.MAX_STACK, ItemRules.maxStackSize(stack)) - (existing?.count ?: 0))
+            setInventoryItem(index, stack.with(count = (existing?.count ?: 0) + count))
+            stack = stack.with(count = stack.count - count) ?: return null
+            if (stack.count >= before) return stack
         }
     }
 
-    override fun getSlotSwap(slot: SlotSwapContainerAction.SwapTargets): Int {
-        if (slot == SlotSwapContainerAction.SwapTargets.OFFHAND) {
-            return OFFHAND_SLOT
+    private fun spaceFor(stack: ItemStack): Int {
+        fun fits(index: Int): Boolean {
+            val existing = getInventoryItem(index) ?: return false
+            return ItemRules.same(existing, stack) && ItemRules.maxStackSize(existing) > 1 && existing.count < minOf(MenuSlot.MAX_STACK, ItemRules.maxStackSize(existing))
         }
-        return HOTBAR_OFFSET + slot.ordinal
+        if (fits(manager.hotbar)) return manager.hotbar
+        if (fits(40)) return 40
+        return (0 until 36).firstOrNull { fits(it) } ?: -1
     }
 
     val EquipmentSlots.slot: Int
@@ -141,9 +168,26 @@ class PlayerInventory(
             ARMOR_OFFSET + 2 -> EquipmentSlots.LEGS
             ARMOR_OFFSET + 3 -> EquipmentSlots.FEET
             OFFHAND_SLOT -> EquipmentSlots.OFF_HAND
-            // ToDo: Main hand
             else -> null
         }
+
+    /** An armour or mount equipment slot (Slot restrictions): one item equippable there, kept while binding prevents armour change. */
+    open class EquipmentSlot(
+        private val container: Container,
+        items: ContainerItems,
+        storage: Int,
+        x: Int,
+        y: Int,
+        val equipment: String,
+        icon: String?,
+        private val player: Boolean = true,
+    ) : MenuSlot(items, storage, x, y, SlotSection.EQUIPMENT, icon, 1) {
+        override fun mayPlace(stack: ItemStack) = ItemRules.equipmentSlot(container.session, stack) == equipment
+        override fun mayPickup(): Boolean {
+            val stack = stack ?: return true
+            return container.infiniteMaterials || !ItemRules.preventsArmorChange(stack)
+        }
+    }
 
     companion object : ContainerFactory<PlayerInventory> {
         const val CONTAINER_ID = 0
@@ -164,11 +208,18 @@ class PlayerInventory(
         const val HOTBAR_SLOTS = MAIN_SLOTS_PER_ROW
         const val OFFHAND_SLOT = 45
 
-        private val SECTIONS = arrayOf<ContainerSection>(
-            RangeSection(ARMOR_OFFSET, 4),
-            PassiveInventorySection(MAIN_SLOTS_START, false),
-            HotbarSection(HOTBAR_OFFSET, false),
-        )
+        /** Head, chest, legs, feet: menu slots 5 to 8. */
+        val ARMOR = listOf("head", "chest", "legs", "feet")
+        private val ARMOR_ICONS = listOf("helmet", "chestplate", "leggings", "boots")
+
+        /** The menu index of a player inventory index. */
+        fun menuIndex(index: Int) = when (index) {
+            in 0 until 9 -> HOTBAR_OFFSET + index
+            in 9 until 36 -> index
+            in 36 until 40 -> 8 - (index - 36)
+            40 -> OFFHAND_SLOT
+            else -> -1
+        }
 
         override fun build(session: PlaySession, type: ContainerType, title: ChatComponent?, slots: Int, id: Int): PlayerInventory {
             Broken("Can not create player inventory!")

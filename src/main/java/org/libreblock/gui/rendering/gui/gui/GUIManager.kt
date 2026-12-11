@@ -39,7 +39,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
-import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
@@ -531,6 +530,6 @@ class GUIManager(
     }
 
     companion object {
-        private val PLAY_ELEMENTS: List<GUIBuilder<*>> = listOf(RespawnMenu, LocalInventoryScreen)
+        private val PLAY_ELEMENTS: List<GUIBuilder<*>> = listOf(RespawnMenu)
     }
 }

@@ -26,7 +26,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.InventoryScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -56,7 +56,7 @@ class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val top = guiRenderer.gui.elementOrder.firstOrNull()
-        if (top is LayoutedGUIElement<*> && top.layout is InventoryScreen) return
+        if (top is LayoutedGUIElement<*> && (top.layout as? ContainerScreen<*>)?.hidesHudEffects() == true) return
         val effects = player.effects.values().sortedWith(compareBy(HudSpec.EFFECT_ORDER) { key(it) }).reversed().filter { it.showIcon }
         if (effects.isEmpty()) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)

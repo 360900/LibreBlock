@@ -75,44 +75,44 @@ class CartographyScreenMapTest {
         val glassStack = ItemStack(glassPane)
 
         // Missing record: paper still selects SCALING background sprite, no map image, no error
-        val missingWithPaper = CartographyContainerScreen.computePreview(map1, paperStack, maps, isExtendable = true)
-        assertEquals(missingWithPaper.mode, CartographyContainerScreen.PreviewMode.SCALING)
+        val missingWithPaper = CartographyScreen.computePreview(map1, paperStack, maps, isExtendable = true)
+        assertEquals(missingWithPaper.mode, CartographyScreen.PreviewMode.SCALING)
         assertFalse(missingWithPaper.showError)
         assertNull(missingWithPaper.record)
 
         // Loaded unlocked map scale 1 + paper -> SCALING, no error
         maps.getOrCreate(1, 1, false)
-        val scaling = CartographyContainerScreen.computePreview(map1, paperStack, maps, isExtendable = true)
-        assertEquals(scaling.mode, CartographyContainerScreen.PreviewMode.SCALING)
+        val scaling = CartographyScreen.computePreview(map1, paperStack, maps, isExtendable = true)
+        assertEquals(scaling.mode, CartographyScreen.PreviewMode.SCALING)
         assertFalse(scaling.showError)
         assertNotNull(scaling.record)
 
         // Non-extendable explorer map + paper -> PLAIN + error
         val explorerStack = ItemStack(explorerMap, components = ItemComponents(mapOf(minecraft("map_id") to 1)))
-        val notExt = CartographyContainerScreen.computePreview(explorerStack, paperStack, maps, isExtendable = false)
-        assertEquals(notExt.mode, CartographyContainerScreen.PreviewMode.PLAIN)
+        val notExt = CartographyScreen.computePreview(explorerStack, paperStack, maps, isExtendable = false)
+        assertEquals(notExt.mode, CartographyScreen.PreviewMode.PLAIN)
         assertTrue(notExt.showError)
 
         // Scale 4 + paper -> PLAIN + error
         maps.getOrCreate(2, 4, false)
         val map2 = ItemStack(filledMap, components = ItemComponents(mapOf(minecraft("map_id") to 2)))
-        val maxScale = CartographyContainerScreen.computePreview(map2, paperStack, maps, isExtendable = true)
-        assertEquals(maxScale.mode, CartographyContainerScreen.PreviewMode.PLAIN)
+        val maxScale = CartographyScreen.computePreview(map2, paperStack, maps, isExtendable = true)
+        assertEquals(maxScale.mode, CartographyScreen.PreviewMode.PLAIN)
         assertTrue(maxScale.showError)
 
         // Locked map + paper -> PLAIN + error; locked + glass -> LOCKING + error; locked + empty map -> DUPLICATING, no error
         maps.getOrCreate(3, 1, true)
         val map3 = ItemStack(filledMap, components = ItemComponents(mapOf(minecraft("map_id") to 3)))
-        val lockedPaper = CartographyContainerScreen.computePreview(map3, paperStack, maps, isExtendable = true)
-        assertEquals(lockedPaper.mode, CartographyContainerScreen.PreviewMode.PLAIN)
+        val lockedPaper = CartographyScreen.computePreview(map3, paperStack, maps, isExtendable = true)
+        assertEquals(lockedPaper.mode, CartographyScreen.PreviewMode.PLAIN)
         assertTrue(lockedPaper.showError)
 
-        val lockedGlass = CartographyContainerScreen.computePreview(map3, glassStack, maps, isExtendable = true)
-        assertEquals(lockedGlass.mode, CartographyContainerScreen.PreviewMode.LOCKING)
+        val lockedGlass = CartographyScreen.computePreview(map3, glassStack, maps, isExtendable = true)
+        assertEquals(lockedGlass.mode, CartographyScreen.PreviewMode.LOCKING)
         assertTrue(lockedGlass.showError)
 
-        val lockedDup = CartographyContainerScreen.computePreview(map3, emptyMapStack, maps, isExtendable = true)
-        assertEquals(lockedDup.mode, CartographyContainerScreen.PreviewMode.DUPLICATING)
+        val lockedDup = CartographyScreen.computePreview(map3, emptyMapStack, maps, isExtendable = true)
+        assertEquals(lockedDup.mode, CartographyScreen.PreviewMode.DUPLICATING)
         assertFalse(lockedDup.showError)
     }
 }

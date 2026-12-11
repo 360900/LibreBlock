@@ -1,0 +1,167 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+
+package org.libreblock.gui.rendering.gui.gui.screen.container
+
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.recipes.book.RecipeBookLayout
+import org.libreblock.recipes.book.RecipeBookMenu
+import org.libreblock.recipes.book.RecipeBookWidget
+
+/** Hosts a screen's recipe book (spec ui/recipe-book) in a container screen: layout, Tab stops, toggle, ghost slots and input (spec inventory/containers, Recipe book). */
+class RecipeBookPanel(
+    private val screen: ContainerScreen<*>,
+    anchor: RecipeBookWidget.ToggleAnchor,
+    private val playerInventory: Boolean,
+) {
+    private val session get() = screen.session
+    val widget = RecipeBookWidget(session, screen.container, RecipeBookMenu.of(screen.container)!!, anchor, screen.imageWidth) { click() }
+    val element = RecipeBookElement(screen.guiRenderer, widget, !playerInventory)
+
+    val visible get() = widget.visible
+    val overlayOpen get() = widget.overlay != null
+    val toggleX get() = widget.toggleX
+    val toggleY get() = widget.toggleY
+
+    fun updateLayout(width: Int, height: Int) {
+        if (width != widget.width || height != widget.height) widget.layout(width, height)
+    }
+
+    fun addTabStops(tabOrder: TabOrder, isPlayerInventory: Boolean) {
+        tabOrder.add(STOP_TABS, 0) { if (visible) STOP_TABS else null }
+        tabOrder.add(STOP_SEARCH, 0) { if (visible) STOP_SEARCH else null }
+        tabOrder.add(STOP_FILTER, 0) { if (visible) STOP_FILTER else null }
+        tabOrder.add(STOP_OVERLAY, 0) { if (visible && overlayOpen) STOP_OVERLAY else null }
+        tabOrder.add(STOP_GRID, 0) { if (visible && !overlayOpen && widget.buttons.isNotEmpty()) STOP_GRID else null }
+        tabOrder.add(STOP_PREV, 0) { if (visible && widget.page > 0) STOP_PREV else null }
+        tabOrder.add(STOP_NEXT, 0) { if (visible && widget.page < widget.pages - 1) STOP_NEXT else null }
+        tabOrder.add(STOP_TOGGLE, if (isPlayerInventory) 9 else 0) { STOP_TOGGLE }
+    }
+
+    fun onFocusChanged(prev: Any?, next: Any?) {
+        if (prev === STOP_OVERLAY && next !== STOP_OVERLAY) widget.closeOverlay()
+        widget.searchFocused = next === STOP_SEARCH
+    }
+
+    /** The toggle button (rule 2); on the player inventory the press still reaches the slots, so its release is swallowed (click rule 4). */
+    fun toggle() {
+        widget.pressToggle()
+        if (!visible) widget.searchFocused = false
+        if (playerInventory) screen.input.swallowRelease = true
+    }
+
+    fun closeOverlay() = widget.closeOverlay()
+
+    /** Escape on this screen (click rule 17): true when the book took it (overlay closed or narrow book hidden). */
+    fun escape(): Boolean {
+        val consumed = widget.escape()
+        if (!visible) widget.searchFocused = false
+        return consumed
+    }
+
+    /** A click on menu slot [slot]: a crafting slot forgets the last placed recipe and the ghost (rules 8 and 10). */
+    fun slotClicked(slot: Int) = widget.slotClicked(slot)
+
+    fun tick() = widget.tick()
+
+    fun overTabs(x: Double, y: Double): Boolean {
+        val left = RecipeBookLayout.tabX(widget.panelX)
+        val top = RecipeBookLayout.tabY(widget.panelY, 0)
+        return x >= left && x < left + 35 && y >= top && y < top + widget.tabs.size * RecipeBookLayout.TAB_PITCH
+    }
+
+    private fun toggleHovered(x: Int, y: Int) = element.toggleHovered(x, y)
+
+    fun drawToggle(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, focused: Any?) {
+        val sprite = if (toggleHovered(mouseX, mouseY) || focused === STOP_TOGGLE) "recipe_book/button_highlighted" else "recipe_book/button"
+        canvas.sprite(sprite, toggleX, toggleY, 20, 18)
+    }
+
+    fun draw(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        element.frame()
+        element.draw(canvas.hud.offset, canvas.hud.consumer, canvas.hud.options, mouseX, mouseY)
+    }
+
+    fun drawGhost(canvas: ContainerSprites.Canvas, left: Int, top: Int) {
+        val slots = screen.container.slots
+        element.drawGhost(RecipeBookCanvas(screen.guiRenderer, canvas.hud.offset, canvas.hud.consumer, canvas.hud.options)) { slot -> slots.getOrNull(slot)?.let { Pair(left + it.x, top + it.y) } }
+    }
+
+    fun ghostStackFor(slot: MenuSlot): ItemStack? = element.ghostStack(slot.index)
+
+    fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, drawItem: (ContainerSprites.Canvas, ItemStack, Int, Int) -> Unit): Boolean {
+        if (toggleHovered(mouseX, mouseY)) {
+            ContainerTooltips.drawLines(canvas, listOf(session.language.tr(TOGGLE_TOOLTIP)), mouseX, mouseY, titleLines = 0)
+            return true
+        }
+        if (!visible) return false
+        element.card(mouseX, mouseY)?.let { (stack, more) ->
+            ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips, trailingLines = more) { s, x, y -> drawItem(canvas, s, x, y) }
+            return true
+        }
+        val lines = element.tooltip(mouseX, mouseY) ?: return false
+        ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
+        return true
+    }
+
+    fun onMousePress(x: Double, y: Double, button: Int): Boolean {
+        if (screen.container.spectator) return false
+        val mouseX = x.toInt()
+        val mouseY = y.toInt()
+        if (button == 0 && toggleHovered(mouseX, mouseY) && !(visible && !widget.wide)) {
+            toggle()
+            return !playerInventory
+        }
+        return element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: return false)
+    }
+
+    fun onScroll(x: Double, y: Double, dy: Double): Boolean {
+        if (!visible || overlayOpen || widget.pages <= 1) return false
+        if (x < widget.panelX || x >= widget.panelX + RecipeBookLayout.WIDTH || y < widget.panelY || y >= widget.panelY + RecipeBookLayout.HEIGHT) return false
+        widget.changePage(if (dy < 0) 1 else -1)
+        return true
+    }
+
+    val searchFocused get() = visible && widget.searchFocused
+
+    fun onKey(key: KeyCodes, repeat: Boolean): Boolean = element.key(key, if (repeat) KeyChangeTypes.REPEAT else KeyChangeTypes.PRESS)
+
+    fun onChar(char: Int): Boolean = element.char(char)
+
+    private fun click() {
+        if (screen.guiRenderer.environment.profiles.audio.gui.button) session.world.audio?.play2D(BUTTON_CLICK)
+    }
+
+    companion object {
+        private val STOP_TABS = Any()
+        private val STOP_SEARCH = Any()
+        private val STOP_FILTER = Any()
+        private val STOP_OVERLAY = Any()
+        private val STOP_GRID = Any()
+        private val STOP_PREV = Any()
+        private val STOP_NEXT = Any()
+        private val STOP_TOGGLE = Any()
+        private val BUTTONS = listOf(MouseButtons.LEFT, MouseButtons.RIGHT, MouseButtons.MIDDLE)
+        const val TOGGLE_TOOLTIP = "gui.recipebook.tooltip"
+        val BUTTON_CLICK = minecraft("ui.button.click")
+    }
+}

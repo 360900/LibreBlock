@@ -35,7 +35,7 @@ class ContainerItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 if (slot < 0) {
                     container.floating = stack
                 } else {
-                    container.items[slot] = stack
+                    container.setItem(slot, stack)
                 }
                 container.serverRevision = revision
             }

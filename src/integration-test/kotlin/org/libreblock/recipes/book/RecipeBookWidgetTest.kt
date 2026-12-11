@@ -15,8 +15,7 @@ package org.libreblock.recipes.book
 
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ContainerTestUtil
-import org.libreblock.data.container.types.CraftingContainer
-import org.libreblock.data.registries.containers.ContainerType
+import org.libreblock.data.container.types.CraftingMenu
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.recipes.book.RecipeBookCategories.CRAFTING_BUILDING_BLOCKS
@@ -34,7 +33,7 @@ import org.testng.annotations.Test
 class RecipeBookWidgetTest {
     private var clicks = 0
 
-    private fun crafting(session: PlaySession) = CraftingContainer(session, ContainerType(CraftingContainer.identifier, CraftingContainer), null, 1)
+    private fun crafting(session: PlaySession) = CraftingMenu(session, ContainerTestUtil.menuType("crafting"), null, 1)
 
     private fun widget(session: PlaySession, width: Int = 427, container: Container = crafting(session), anchor: RecipeBookWidget.ToggleAnchor = RecipeBookWidget.ToggleAnchor.CRAFTING): RecipeBookWidget {
         clicks = 0

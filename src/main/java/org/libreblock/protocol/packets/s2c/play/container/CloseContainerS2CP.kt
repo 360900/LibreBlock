@@ -24,12 +24,7 @@ class CloseContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val containerId: Int = buffer.readVarInt()
 
     override fun handle(session: PlaySession) {
-        val container = session.player.items.containers[containerId] ?: return
-
-        if (container is PlayerInventory || containerId == PlayerInventory.CONTAINER_ID) {
-            // server can not close inventory
-            return
-        }
+        val container = session.player.items.containers[containerId] ?: session.player.items.opened ?: return
         container.close(force = true)
     }
 

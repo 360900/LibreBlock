@@ -13,30 +13,7 @@
 
 package org.libreblock.data.registries.containers
 
-import org.libreblock.data.container.types.CartographyContainer
-import org.libreblock.data.container.types.CraftingContainer
-import org.libreblock.data.container.types.EnchantingContainer
-import org.libreblock.data.container.types.LecternContainer
-import org.libreblock.data.container.types.PlayerInventory
-import org.libreblock.data.container.types.generic.*
-import org.libreblock.data.container.types.generic.legacy.ChestContainer
-import org.libreblock.data.container.types.processing.smelting.BlastFurnaceContainer
-import org.libreblock.data.container.types.processing.smelting.FurnaceContainer
-import org.libreblock.data.container.types.processing.smelting.SmokerContainer
+import org.libreblock.data.container.types.MenuFactory
 import org.libreblock.data.registries.factory.DefaultFactory
 
-object DefaultContainerFactories : DefaultFactory<ContainerFactory<*>>(
-    PlayerInventory,
-
-    ChestContainer, ShulkerBoxContainer,
-    Generic9x1Container, Generic9x2Container, Generic9x3Container, Generic9x4Container, Generic9x5Container, Generic9x6Container,
-
-    CraftingContainer,
-    CartographyContainer,
-
-    BlastFurnaceContainer, FurnaceContainer, SmokerContainer,
-
-    EnchantingContainer,
-
-    LecternContainer,
-)
+object DefaultContainerFactories : DefaultFactory<ContainerFactory<*>>(*MenuFactory.ALL.toTypedArray())

@@ -1,0 +1,650 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.container
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.Trade
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.*
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.animal.horse.Llama
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.gui.rendering.gui.gui.screen.container.BeaconState
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
+import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
+import org.libreblock.protocol.network.session.play.PacketTestUtil.test
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
+import org.libreblock.protocol.packets.registry.DefaultPackets
+import org.libreblock.protocol.packets.s2c.play.recipes.RecipesS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.versions.Versions
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
+import org.testng.Assert.*
+import org.testng.annotations.Test
+
+/** Integration tests encoding the input, click handler and menu logic vectors of spec inventory/containers. */
+@Test(groups = ["container"])
+class ContainerInputAndMenuVectorsTest {
+    private val none = ContainerInput.Modifiers()
+
+    private fun PlaySession.item(name: String, count: Int = 1, components: ItemComponents = ItemComponents.EMPTY): ItemStack {
+        val item = registries.item[minecraft(name)]!!
+        return ItemStack(item, count = count, components = components)
+    }
+
+    private fun PlaySession.stone(count: Int = 1) = item("stone", count)
+
+    private fun PlaySession.wireHex(packet: PlayC2SPacket): String {
+        val type = DefaultPackets.C2S[ProtocolStates.PLAY]!![packet::class]
+        val id = Versions["26.4"]!!.c2s[ProtocolStates.PLAY, type]
+        val buf = PlayOutByteBuffer(this)
+        buf.writeVarInt(id)
+        packet.write(buf)
+        return buf.toArray().joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+    }
+
+    private fun PlaySession.takeHex(): String {
+        val packet = test().take() as? PlayC2SPacket ?: throw AssertionError("Expected a PlayC2SPacket, got null")
+        return wireHex(packet)
+    }
+
+    private fun PlaySession.takeClick() = test().take() as? ContainerClickC2SP ?: throw AssertionError("Expected a container click")
+
+    private fun varInt(value: Int): String {
+        val bytes = ArrayList<String>()
+        var rest = value
+        while (rest and 0x7F.inv() != 0) {
+            bytes += "%02X".format((rest and 0x7F) or 0x80)
+            rest = rest ushr 7
+        }
+        bytes += "%02X".format(rest)
+        return bytes.joinToString(" ")
+    }
+
+    /** The hashed slot of a stack without added components, counts 1 to 127. */
+    private fun PlaySession.hashed(name: String, count: Int) = "01 ${varInt(registries.item.getId(registries.item[minecraft(name)]!!))} ${"%02X".format(count)} 00 00"
+
+    /** The screen's hit test: inactive slots are never hovered (common rule 8). */
+    private fun Container.slotAt(x: Int, y: Int) = slots.firstOrNull { it.active && x >= it.x - 1 && x < it.x + 17 && y >= it.y - 1 && y < it.y + 17 }
+
+    private fun PlaySession.bundleTag() {
+        tags = TagManager(mapOf(MinecraftTagTypes.ITEM to TagList(mapOf(ContainerClicks.BUNDLES to Tag<RegistryItem>(setOf(registries.item[minecraft("bundle")]!!))))))
+    }
+
+    fun `vector 618 outside press with an empty carried stack sends the drop mode and changes nothing`() {
+        val s = createSession()
+        val inv = s.player.items.inventory
+        inv.setItem(36, s.stone(1))
+        val input = ContainerInput(inv)
+        input.press(0, null, outside = true, none, 100L)
+        assertEquals(s.takeHex(), "12 00 00 FC 19 00 04 00 00")
+        input.release(0, null, outside = true, none)
+        s.assertNoPacket()
+        assertEquals(inv[36]?.item, s.stone().item)
+        assertEquals(inv[36]?.count, 1)
+        assertNull(inv.floating)
+    }
+
+    fun `vectors 622 to 624 crafter spectator and swap toggles`() {
+        val crafterType = ContainerTestUtil.menuType("crafter_3x3")
+        run {
+            val s = createSession()
+            s.player.additional.gamemode = Gamemodes.SPECTATOR
+            val menu = CrafterMenu(s, crafterType, null, 8)
+            ContainerClicks.click(menu, 0, 0, Container.PICKUP)
+            assertEquals(menu.data[0], 0)
+            assertFalse(menu.disabled(0))
+            assertEquals(s.takeHex(), "12 08 00 00 00 00 00 00 00")
+            s.assertNoPacket()
+        }
+        run {
+            val s = createSession()
+            val menu = CrafterMenu(s, crafterType, null, 8)
+            menu.setData(0, 1)
+            s.player.items.inventory.setItem(PlayerInventory.OFFHAND_SLOT, s.stone(1))
+            ContainerClicks.click(menu, 0, Container.OFFHAND_BUTTON, Container.SWAP)
+            assertFalse(menu.disabled(0))
+            assertEquals(menu[0]?.count, 1)
+            assertNull(s.player.items.inventory[PlayerInventory.OFFHAND_SLOT])
+            assertEquals(s.takeHex(), "14 00 08 01")
+            assertEquals(s.takeHex(), "12 08 00 00 00 28 02 01 00 00 01 01 01 00 00 00")
+            s.assertNoPacket()
+        }
+        run {
+            val s = createSession()
+            val menu = CrafterMenu(s, crafterType, null, 8)
+            menu.setData(0, 1)
+            ContainerClicks.click(menu, 0, 2, Container.SWAP)
+            assertTrue(menu.disabled(0))
+            assertEquals(s.takeHex(), "12 08 00 00 00 02 02 00 00")
+            s.assertNoPacket()
+        }
+    }
+
+    fun `vectors 628 and 629 recipe book strip is not outside`() {
+        val left = ContainerFormulas.imageLeft(400, 176, book = true)
+        val top = ContainerFormulas.imageTop(300, 166)
+        assertEquals(left, 189)
+        assertEquals(top, 67)
+        run {
+            val s = createSession()
+            val craft = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
+            craft.floating = s.stone(3)
+            val input = ContainerInput(craft)
+            val outside = ContainerFormulas.outside(187.5, 77.0, left, top, 176, 166, book = true)
+            assertFalse(outside)
+            input.press(0, null, outside, none, 100L)
+            assertFalse(input.dragging)
+            s.assertNoPacket()
+            input.release(0, null, outside, none)
+            assertEquals(s.takeHex(), "12 01 00 FF FF 00 00 00 01 01 03 00 00")
+            s.assertNoPacket()
+            assertEquals(craft.floating?.count, 3)
+        }
+        run {
+            val s = createSession()
+            val craft = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
+            craft.floating = s.stone(3)
+            val input = ContainerInput(craft)
+            val outside = ContainerFormulas.outside(187.5, 67.0, left, top, 176, 166, book = true)
+            assertTrue(outside)
+            input.press(0, null, outside, none, 100L)
+            s.assertNoPacket()
+            input.release(0, null, outside, none)
+            assertEquals(s.takeHex(), "12 01 00 FC 19 00 00 00 00")
+            s.assertNoPacket()
+            assertNull(craft.floating)
+        }
+    }
+
+    fun `vectors 630 to 632 enchanting option buttons`() {
+        val s = createSession()
+        val menu = EnchantmentMenu(s, ContainerTestUtil.menuType("enchantment"), null, 3)
+        s.player.experienceCondition = s.player.experienceCondition.copy(level = 5)
+        menu.setData(0, 5)
+        menu.setItem(0, s.item("diamond_sword"))
+        menu.setItem(1, s.item("lapis_lazuli"))
+        assertTrue(menu.active(0))
+        assertTrue(ContainerClicks.button(menu, 0))
+        assertEquals(s.takeHex(), "11 03 00")
+        s.assertNoPacket()
+
+        menu.setItem(1, null)
+        assertFalse(menu.active(0))
+        assertFalse(ContainerClicks.button(menu, 0))
+        s.assertNoPacket()
+
+        menu.setItem(0, null)
+        menu.setItem(1, s.item("lapis_lazuli"))
+        assertTrue(menu.active(0))
+        assertFalse(ContainerClicks.button(menu, 0))
+        s.assertNoPacket()
+    }
+
+    fun `vectors 633 and 634 loom pattern buttons`() {
+        val s = createSession()
+        val menu = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4)
+        menu.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1, 2))))))
+        menu.setItem(0, s.item("white_banner"))
+        menu.setItem(1, s.item("white_dye"))
+        assertEquals(menu.selectable.size, 3)
+        assertEquals(menu.selected, -1)
+        assertTrue(ContainerClicks.button(menu, 2))
+        assertEquals(menu.selected, 2)
+        assertEquals(s.takeHex(), "11 04 02")
+        s.assertNoPacket()
+        assertTrue(ContainerClicks.button(menu, 2))
+        assertEquals(menu.selected, 2)
+        assertEquals(s.takeHex(), "11 04 02")
+        s.assertNoPacket()
+        assertFalse(ContainerClicks.button(menu, 3))
+        s.assertNoPacket()
+    }
+
+    fun `vectors 635 and 636 stonecutter recipe buttons`() {
+        val s = createSession()
+        val stoneId = s.registries.item.getId(s.stone().item)
+        val graniteId = s.registries.item.getId(s.item("granite").item)
+        s.player.items.recipes.stonecutter = listOf(
+            RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(stoneId)), ItemSlotDisplay(stoneId)),
+            RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(stoneId)), ItemSlotDisplay(graniteId)),
+        )
+        val menu = StonecutterMenu(s, ContainerTestUtil.menuType("stonecutter"), null, 5)
+        menu.setItem(0, s.stone(1))
+        assertEquals(menu.selected, -1)
+        assertTrue(ContainerClicks.button(menu, 1))
+        assertEquals(menu.selected, 1)
+        assertEquals(menu[1]?.item, s.item("granite").item)
+        assertEquals(s.takeHex(), "11 05 01")
+        s.assertNoPacket()
+        assertFalse(ContainerClicks.button(menu, 1))
+        assertEquals(menu.selected, 1)
+        s.assertNoPacket()
+    }
+
+    fun `vector 639 press on an inactive mount slot is a press on no slot`() {
+        val s = createSession()
+        val llama = Llama(s, s.registries.entityType[minecraft("llama")]!!, EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY)
+        val menu = HorseMenu(s, 2, 0, llama)
+        menu.floating = s.stone(3)
+        assertFalse(menu.slots[0].active)
+        val slot = menu.slotAt(8, 18)
+        assertNull(slot)
+        val input = ContainerInput(menu)
+        input.press(0, slot, outside = false, none, 100L)
+        assertFalse(input.dragging)
+        s.assertNoPacket()
+        input.release(0, slot, outside = false, none)
+        assertEquals(s.takeHex(), "12 02 00 FF FF 00 00 00 01 01 03 00 00")
+        s.assertNoPacket()
+        assertNull(menu[0])
+        assertEquals(menu.floating?.count, 3)
+    }
+
+    fun `vector 650 greedy drag wins over the pick-item clone on the right button`() {
+        val s = createSession()
+        s.player.additional.gamemode = Gamemodes.CREATIVE
+        val chest = ContainerTestUtil.createChest(s, id = 1)
+        chest.floating = s.stone(3)
+        val input = ContainerInput(chest)
+        input.press(1, chest.slots[0], outside = false, none, 100L, pickItem = true)
+        assertEquals(input.dragType, ContainerInput.GREEDY)
+        input.drag(chest.slots[0])
+        input.drag(chest.slots[1])
+        input.release(1, chest.slots[1], outside = false, none, pickItem = true)
+        assertEquals(s.takeHex(), "12 01 00 FC 19 04 05 00 01 01 03 00 00")
+        assertEquals(s.takeHex(), "12 01 00 00 00 05 05 00 01 01 03 00 00")
+        assertEquals(s.takeHex(), "12 01 00 00 01 05 05 00 01 01 03 00 00")
+        assertEquals(s.takeHex(), "12 01 00 FC 19 06 05 02 00 00 01 01 01 00 00 00 01 01 01 01 00 00 01 01 01 00 00")
+        s.assertNoPacket()
+        assertEquals(chest[0]?.count, 1)
+        assertEquals(chest[1]?.count, 1)
+        assertEquals(chest.floating?.count, 1)
+    }
+
+    fun `vectors 657 and 658 double click on the crafting result never collects`() {
+        for (shift in listOf(false, true)) {
+            val s = createSession()
+            val craft = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
+            craft.floating = s.stone(3)
+            val input = ContainerInput(craft)
+            val mods = ContainerInput.Modifiers(shift = shift)
+            val expected = if (shift) "12 01 00 00 00 00 01 00 01 01 03 00 00" else "12 01 00 00 00 00 00 00 01 01 03 00 00"
+            input.press(0, craft.slots[0], false, mods, 100L)
+            input.release(0, craft.slots[0], false, mods)
+            assertEquals(s.takeHex(), expected)
+            input.press(0, craft.slots[0], false, mods, 200L)
+            input.release(0, craft.slots[0], false, mods)
+            assertEquals(s.takeHex(), expected)
+            s.assertNoPacket()
+            assertNull(craft[0])
+            assertEquals(craft.floating?.count, 3)
+        }
+    }
+
+    fun `vector 668 Control wins over Alt for a keyboard drag`() {
+        val s = createSession()
+        s.player.additional.gamemode = Gamemodes.CREATIVE
+        val chest = ContainerTestUtil.createChest(s, id = 1)
+        chest.floating = s.stone(3)
+        val input = ContainerInput(chest)
+        val altCtrl = ContainerInput.Modifiers(control = true, alt = true)
+        input.keyPress("ENTER", false, chest.slots[0], null, altCtrl, 100L, selection = true)
+        assertEquals(input.dragType, ContainerInput.GREEDY)
+        input.keyRelease(chest.slots[0], altCtrl)
+        assertEquals(s.takeHex(), "12 01 00 FC 19 04 05 00 01 01 03 00 00")
+        assertEquals(s.takeHex(), "12 01 00 00 00 05 05 00 01 01 03 00 00")
+        assertEquals(s.takeHex(), "12 01 00 FC 19 06 05 01 00 00 01 01 01 00 00 01 01 02 00 00")
+        s.assertNoPacket()
+        assertEquals(chest[0]?.count, 1)
+        assertEquals(chest.floating?.count, 2)
+    }
+
+    fun `vectors 669 and 670 keyboard double press collects only with the same key`() {
+        for (secondKey in listOf("ENTER", "SPACE")) {
+            val s = createSession()
+            val inv = s.player.items.inventory
+            inv.floating = s.stone(1)
+            inv.setItem(37, s.stone(1))
+            val input = ContainerInput(inv)
+            input.keyPress("ENTER", false, inv.slots[36], null, none, 100L, selection = true)
+            input.keyRelease(inv.slots[36], none)
+            assertEquals(s.takeHex(), "12 00 00 FC 19 00 05 00 01 01 01 00 00")
+            assertEquals(s.takeHex(), "12 00 00 00 24 01 05 00 01 01 01 00 00")
+            assertEquals(s.takeHex(), "12 00 00 FC 19 02 05 01 00 24 01 01 01 00 00 00")
+            s.assertNoPacket()
+            assertEquals(inv[36]?.count, 1)
+            assertNull(inv.floating)
+
+            input.keyPress(secondKey, false, inv.slots[36], null, none, 200L, selection = true)
+            assertEquals(s.takeHex(), "12 00 00 00 24 00 00 01 00 24 00 01 01 01 00 00")
+            s.assertNoPacket()
+            input.keyRelease(inv.slots[36], none)
+            if (secondKey == "ENTER") {
+                assertEquals(s.takeHex(), "12 00 00 00 24 00 06 01 00 25 00 01 01 02 00 00")
+                assertEquals(inv.floating?.count, 2)
+                assertNull(inv[37])
+            } else {
+                assertEquals(inv.floating?.count, 1)
+                assertEquals(inv[37]?.count, 1)
+            }
+            s.assertNoPacket()
+            assertNull(inv[36])
+        }
+    }
+
+    fun `vectors 681 and 682 player inventory result remainder client prediction`() {
+        run {
+            val s = createSession()
+            val inv = s.player.items.inventory
+            inv.setItem(1, s.item("oak_log"))
+            inv.setItem(0, s.item("oak_planks", 4))
+            for (slot in 9..43) inv.setItem(slot, s.stone(64))
+            inv.setItem(44, s.item("oak_planks", 63))
+            ContainerClicks.click(inv, 0, 0, Container.QUICK_MOVE)
+            assertEquals(inv[44]?.count, 64)
+            assertEquals(inv[0]?.item, s.item("oak_planks").item)
+            assertEquals(inv[0]?.count, 3)
+            assertEquals(s.takeHex(), "12 00 00 00 00 00 01 02 00 00 ${s.hashed("oak_planks", 3)} 00 2C ${s.hashed("oak_planks", 64)} 00")
+            s.assertNoPacket()
+        }
+        run {
+            val s = createSession()
+            val inv = s.player.items.inventory
+            inv.setItem(1, s.item("oak_log"))
+            inv.setItem(0, s.item("oak_planks", 4))
+            for (slot in 9..44) inv.setItem(slot, s.stone(64))
+            ContainerClicks.click(inv, 0, 0, Container.QUICK_MOVE)
+            assertEquals(inv[0]?.count, 4)
+            assertEquals(inv[1]?.count, 1)
+            assertEquals(s.takeHex(), "12 00 00 00 00 00 01 00 00")
+            s.assertNoPacket()
+        }
+    }
+
+    fun `vector 683 stonecutter result remainder client prediction`() {
+        val s = createSession()
+        val menu = StonecutterMenu(s, ContainerTestUtil.menuType("stonecutter"), null, 5)
+        menu.setItem(0, s.stone(1))
+        menu.setData(0, 0)
+        menu.setItem(1, s.item("stone_slab", 2))
+        for (slot in 2..36) menu.setItem(slot, s.stone(64))
+        menu.setItem(37, s.item("stone_slab", 63))
+        ContainerClicks.click(menu, 1, 0, Container.QUICK_MOVE)
+        assertEquals(menu[37]?.count, 64)
+        assertEquals(menu[1]?.count, 1)
+        assertEquals(menu.selected, 0)
+        assertEquals(s.takeHex(), "12 05 00 00 01 00 01 02 00 01 ${s.hashed("stone_slab", 1)} 00 25 ${s.hashed("stone_slab", 64)} 00")
+        s.assertNoPacket()
+    }
+
+    fun `vectors 691 and 784 anvil rename packets`() {
+        run {
+            val s = createSession()
+            val anvil = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 2)
+            anvil.setItem(0, s.stone(1))
+            assertTrue(anvil.rename("Hi"))
+            assertEquals(s.takeHex(), "31 02 48 69")
+            assertTrue(anvil.rename(""))
+            assertTrue(anvil.rename("Hi"))
+            assertEquals(s.takeHex(), "31 00")
+            assertEquals(s.takeHex(), "31 02 48 69")
+            s.assertNoPacket()
+            assertEquals(anvil.name, "Hi")
+        }
+        run {
+            val s = createSession()
+            val anvil = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 2)
+            anvil.setItem(0, s.stone(1).copy(components = ItemComponents(added = mapOf(minecraft("custom_name") to "Dirt"))))
+            assertTrue(anvil.rename("Dirt"))
+            assertEquals(s.takeHex(), "31 04 44 69 72 74")
+            assertTrue(anvil.rename(""))
+            assertEquals(s.takeHex(), "31 00")
+            s.assertNoPacket()
+            assertEquals(anvil.name, "")
+        }
+    }
+
+    fun `vector 718 beacon confirm with primary and secondary speed`() {
+        val s = createSession()
+        val menu = BeaconMenu(s, ContainerTestUtil.menuType("beacon"), null, 4)
+        menu.setData(0, 4)
+        val state = BeaconState(menu)
+        menu.setItem(0, s.item("iron_ingot"))
+        state.selectPrimary(minecraft("speed"))
+        state.selectSecondary(minecraft("speed"))
+        assertEquals(state.secondary, minecraft("speed"))
+        s.player.items.opened = menu
+        assertTrue(state.confirmActive)
+        assertTrue(state.confirm())
+        assertEquals(s.takeHex(), "35 01 00 01 00")
+        assertEquals(s.takeHex(), "13 04")
+        s.assertNoPacket()
+        assertNull(s.player.items.opened)
+    }
+
+    fun `vectors 754 and 755 bundle deselection packets`() {
+        run {
+            val s = createSession()
+            s.bundleTag()
+            val inv = s.player.items.inventory
+            inv.setItem(36, s.item("bundle"))
+            assertNull(inv.bundleSelection[36])
+            ContainerClicks.deselectBundle(inv, 36)
+            assertEquals(s.takeHex(), "03 24 FF FF FF FF 0F")
+            s.assertNoPacket()
+            ContainerClicks.deselectBundle(inv, 37)
+            s.assertNoPacket()
+        }
+        run {
+            val s = createSession()
+            s.bundleTag()
+            val inv = s.player.items.inventory
+            inv.setItem(9, s.item("bundle"))
+            inv.bundleSelection[9] = 1
+            ContainerClicks.click(inv, 9, 0, Container.QUICK_MOVE)
+            assertEquals(s.takeHex(), "03 09 FF FF FF FF 0F")
+            assertEquals(s.takeHex(), "12 00 00 00 09 00 01 02 00 09 00 00 24 ${s.hashed("bundle", 1)} 00")
+            s.assertNoPacket()
+            assertNull(inv.bundleSelection[9])
+            assertNull(inv[9])
+            assertEquals(inv[36]?.item, s.item("bundle").item)
+        }
+    }
+
+    fun `vectors 765 and 767 loom layer limit and smithing error flag`() {
+        run {
+            val s = createSession()
+            val loom = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4)
+            loom.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1, 2))))))
+            loom.setItem(0, s.item("white_banner"))
+            loom.setItem(1, s.item("white_dye"))
+            assertTrue(ContainerClicks.button(loom, 1))
+            assertEquals(s.takeHex(), "11 04 01")
+            loom.setItem(3, s.item("white_banner"))
+            val layers = List(LoomMenu.MAX_LAYERS) { mapOf("pattern" to 0, "color" to 0) }
+            loom.setItem(0, s.item("white_banner", 1, ItemComponents(added = mapOf(LoomMenu.BANNER_PATTERNS to layers))))
+            assertEquals(loom.layers(), 6)
+            assertEquals(loom.selected, -1)
+            assertNull(loom[3])
+            s.assertNoPacket()
+        }
+        run {
+            val s = createSession()
+            val smithing = SmithingMenu(s, ContainerTestUtil.menuType("smithing"), null, 7)
+            smithing.setItem(0, s.item("netherite_upgrade_smithing_template"))
+            smithing.setItem(1, s.item("diamond_chestplate"))
+            smithing.setItem(2, s.item("netherite_ingot"))
+            assertNull(smithing[3])
+            assertEquals(smithing.data[0], 0)
+            assertFalse(smithing.error)
+            smithing.setData(0, 1)
+            assertTrue(smithing.error)
+        }
+    }
+
+    fun `vector 780 client close sends only the close packet and keeps the carried stack`() {
+        val s = createSession()
+        val anvil = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 3)
+        s.player.items.opened = anvil
+        anvil.floating = s.stone(1)
+        anvil.close()
+        assertEquals(s.takeHex(), "13 03")
+        s.assertNoPacket()
+        assertNull(s.player.items.opened)
+        assertEquals(anvil.floating?.count, 1)
+    }
+
+    fun `vectors 815 and 820 merchant offers replacement and trade selection`() {
+        run {
+            val s = createSession()
+            val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6)
+            val trade = Trade(s.item("emerald"), s.item("bread"), null, true, 0, 12, 1, 0, 0f, 0)
+            menu.update(List(10) { trade }, 1, 0, true, true)
+            assertEquals(ContainerFormulas.MERCHANT.max(10 * 20), 61)
+            menu.selected = 9
+            menu.update(List(4) { trade }, 1, 0, true, true)
+            assertEquals(menu.selected, 0)
+            assertEquals(ContainerFormulas.MERCHANT.max(4 * 20), 0)
+            menu.selected = 3
+            menu.update(List(4) { trade }, 1, 0, true, true)
+            assertEquals(menu.selected, 3)
+            s.assertNoPacket()
+        }
+        run {
+            val s = createSession()
+            val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 6)
+            val trade = Trade(s.item("emerald", 5), s.item("bread"), null, true, 0, 12, 1, 0, 0f, 0)
+            menu.update(List(2) { trade }, 1, 0, true, true)
+            menu.setItem(0, s.item("emerald", 5))
+            for (slot in 3 until 39) menu.setItem(slot, s.item("granite", 64))
+            menu.selectTrade(1)
+            assertEquals(s.takeHex(), "34 01")
+            s.assertNoPacket()
+            assertEquals(menu.selected, 1)
+            assertEquals(menu[0]?.item, s.item("emerald").item)
+            assertEquals(menu[0]?.count, 5)
+            assertNull(menu[1])
+            for (slot in 3 until 39) {
+                assertEquals(menu[slot]?.item, s.item("granite").item)
+                assertEquals(menu[slot]?.count, 64)
+            }
+        }
+    }
+
+    fun `vector 827 brewing fuel quick move ends after one move`() {
+        val s = createSession()
+        val blazeId = s.registries.item.getId(s.item("blaze_powder").item)
+        s.player.items.recipes.propertySets = mapOf(BrewingStandMenu.REAGENT to setOf(blazeId))
+        s.registries.misc.rawUpdate(mapOf("item_components" to mapOf("minecraft:blaze_powder" to mapOf("minecraft:brewing_fuel" to mapOf("uses" to 1)))), s.registries)
+        val menu = BrewingStandMenu(s, ContainerTestUtil.menuType("brewing_stand"), null, 1)
+        menu.setItem(4, s.item("blaze_powder", 63))
+        menu.setItem(5, s.item("blaze_powder", 64))
+        ContainerClicks.click(menu, 5, 0, Container.QUICK_MOVE)
+        assertEquals(menu[4]?.count, 64)
+        assertEquals(menu[5]?.count, 63)
+        assertNull(menu[3])
+        val click = s.takeClick()
+        assertEquals(click.changes.keys.toSet(), setOf(4, 5))
+        assertEquals(s.wireHex(click), "12 01 00 00 05 00 01 02 00 04 ${s.hashed("blaze_powder", 64)} 00 05 ${s.hashed("blaze_powder", 63)} 00")
+        s.assertNoPacket()
+    }
+
+    fun `vector 843 crafting table toggle press lands in the strip`() {
+        assertEquals(ContainerFormulas.imageLeft(427, 176, book = false), 125)
+        assertEquals(ContainerFormulas.imageTop(240, 166), 37)
+        val left = ContainerFormulas.imageLeft(427, 176, book = true)
+        assertEquals(left, 202)
+        val s = createSession()
+        val craft = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
+        craft.floating = s.stone(3)
+        val outside = ContainerFormulas.outside(135.0, 75.0, left, 37, 176, 166, book = true)
+        assertFalse(outside)
+        assertNull(craft.slotAt(135 - left, 75 - 37))
+        val input = ContainerInput(craft)
+        assertFalse(input.swallowRelease)
+        input.press(0, null, outside, none, 100L)
+        assertFalse(input.dragging)
+        s.assertNoPacket()
+        input.release(0, null, outside, none)
+        assertEquals(s.takeHex(), "12 01 00 FF FF 00 00 00 01 01 03 00 00")
+        s.assertNoPacket()
+        assertEquals(craft.floating?.count, 3)
+    }
+
+    fun `vector 844 swallowed release keeps the drag and the next release commits it`() {
+        val s = createSession()
+        val inv = s.player.items.inventory
+        inv.floating = s.stone(2)
+        val input = ContainerInput(inv)
+        input.keyPress("ENTER", false, null, null, none, 50L, selection = true)
+        input.swallowRelease = true
+        input.keyRelease(null, none)
+        s.assertNoPacket()
+        input.press(0, inv.slots[36], false, none, 100L)
+        input.drag(inv.slots[36])
+        input.drag(inv.slots[37])
+        input.release(0, inv.slots[37], false, none)
+        s.assertNoPacket()
+        assertFalse(input.swallowRelease)
+        assertTrue(input.dragging)
+        assertEquals(input.dragSlots.map { it.index }, listOf(36, 37))
+        input.press(0, inv.slots[37], false, none, 400L)
+        s.assertNoPacket()
+        input.release(0, inv.slots[37], false, none)
+        assertEquals(s.takeHex(), "12 00 00 FC 19 00 05 00 01 01 02 00 00")
+        assertEquals(s.takeHex(), "12 00 00 00 24 01 05 00 01 01 02 00 00")
+        assertEquals(s.takeHex(), "12 00 00 00 25 01 05 00 01 01 02 00 00")
+        assertEquals(s.takeHex(), "12 00 00 FC 19 02 05 02 00 24 01 01 01 00 00 00 25 01 01 01 00 00 00")
+        s.assertNoPacket()
+        assertEquals(inv[36]?.count, 1)
+        assertEquals(inv[37]?.count, 1)
+        assertNull(inv.floating)
+    }
+
+    fun `vector 845 swallowed right release changes nothing and the next release is normal`() {
+        val s = createSession()
+        val inv = s.player.items.inventory
+        inv.floating = s.stone(3)
+        val input = ContainerInput(inv)
+        input.press(0, inv.slots[36], false, none, 100L)
+        input.swallowRelease = true
+        input.release(1, null, outside = true, none)
+        s.assertNoPacket()
+        assertFalse(input.swallowRelease)
+        assertTrue(input.dragging)
+        assertEquals(input.dragButton, 0)
+        assertEquals(inv.floating?.count, 3)
+        input.release(0, inv.slots[36], false, none)
+        assertEquals(s.takeHex(), "12 00 00 00 24 00 00 01 00 24 01 01 03 00 00 00")
+        s.assertNoPacket()
+        assertEquals(inv[36]?.count, 3)
+        assertNull(inv.floating)
+    }
+}

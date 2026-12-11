@@ -14,7 +14,6 @@
 
 package org.libreblock.protocol.packets.s2c.play
 
-import org.libreblock.data.container.types.EnchantingContainer
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -55,10 +54,10 @@ class ExperienceDisplayTest {
     }
 
     fun `enchanting and anvil container ticks set the timer`() {
-        for (type in listOf(IT.REGISTRIES.containerType[EnchantingContainer]!!, IT.REGISTRIES.containerType[minecraft("anvil")]!!)) {
+        for (type in listOf(IT.REGISTRIES.containerType[minecraft("enchantment")]!!, IT.REGISTRIES.containerType[minecraft("anvil")]!!)) {
             val session = createSession()
             val player = session.player
-            player.items.opened = type.factory.build(session, type, null, 0, 1)
+            player.items.opened = type.factory!!.build(session, type, null, 0, 1)
             player.tickTo(50)
             assertEquals(player.experienceDisplayStart, 49)
             player.items.opened = null

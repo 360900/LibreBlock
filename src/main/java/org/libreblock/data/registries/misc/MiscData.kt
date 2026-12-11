@@ -23,6 +23,7 @@ import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
 
 class MiscData(override var parent: MiscData? = null) : Parentable<MiscData> {
     private val fuelTime = Object2IntOpenHashMap<Item>()
+    private val components: MutableMap<Item, Map<String, Any?>> = HashMap()
 
     init {
         fuelTime.defaultReturnValue(-1)
@@ -36,11 +37,15 @@ class MiscData(override var parent: MiscData? = null) : Parentable<MiscData> {
         return time
     }
 
+    /** The item's default data components from the data generator report, by component id. */
+    fun getComponents(item: Item): Map<String, Any?> = components[item] ?: parent?.getComponents(item) ?: emptyMap()
+
     fun rawUpdate(data: JsonObject?, registries: Registries) {
         if (data == null) {
             return
         }
         data["fuel_time"]?.let { rawUpdateFuelTime(it.unsafeCast(), registries) }
+        data["item_components"]?.let { rawUpdateComponents(it.unsafeCast(), registries) }
 
     }
 
@@ -48,6 +53,12 @@ class MiscData(override var parent: MiscData? = null) : Parentable<MiscData> {
         for ((itemId, time) in data) {
             val item = registries.item[itemId] ?: continue
             fuelTime[item] = time.toInt()
+        }
+    }
+
+    private fun rawUpdateComponents(data: Map<Any, Map<String, Any?>>, registries: Registries) {
+        for ((itemId, map) in data) {
+            this.components[registries.item[itemId] ?: continue] = map
         }
     }
 }

@@ -14,8 +14,7 @@
 package org.libreblock.recipes.book
 
 import org.libreblock.data.container.ContainerTestUtil
-import org.libreblock.data.container.types.CraftingContainer
-import org.libreblock.data.registries.containers.ContainerType
+import org.libreblock.data.container.types.CraftingMenu
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.repeat
@@ -113,7 +112,7 @@ class GhostRecipeTest {
 
     fun `reply crashing the grid is a handling error`() {
         val session = PlayPacketTestUtil.session()
-        val crafting = CraftingContainer(session, ContainerType(CraftingContainer.identifier, CraftingContainer), null, 1)
+        val crafting = CraftingMenu(session, ContainerTestUtil.menuType("crafting"), null, 1)
         session.player.items.containers[1] = crafting
         session.player.items.opened = crafting
         val packet = readVector(session, "41 01 01 03 ${varInt(-1431655764)} 04 ${repeat("04 01", 4)} 04 02 00", ::CraftingRecipeS2CP)

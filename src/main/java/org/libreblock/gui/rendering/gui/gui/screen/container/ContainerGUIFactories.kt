@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2022 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,29 +13,37 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.container.Container
-import org.libreblock.data.registries.factory.clazz.mapping.DefaultClassMappingFactory
+import org.libreblock.data.container.types.*
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.screen.container.enchanting.EnchantingContainerScreen
-import org.libreblock.gui.rendering.gui.gui.screen.container.generic.GenericContainerScreen
-import org.libreblock.gui.rendering.gui.gui.screen.container.processing.smelting.BlastFurnaceContainerScreen
-import org.libreblock.gui.rendering.gui.gui.screen.container.processing.smelting.FurnaceContainerScreen
-import org.libreblock.gui.rendering.gui.gui.screen.container.processing.smelting.SmokerContainerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
+import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 
-object ContainerGUIFactories : DefaultClassMappingFactory<ContainerGUIFactory<*, *>>(
-    GenericContainerScreen,
-    CraftingContainerScreen,
-    CartographyContainerScreen,
-
-    BlastFurnaceContainerScreen,
-    FurnaceContainerScreen,
-    SmokerContainerScreen,
-    EnchantingContainerScreen,
-) {
-
-    fun build(guiRenderer: GUIRenderer, container: Container): ContainerScreen<*>? {
-        val factory = this.forObject(container)?.unsafeCast<ContainerGUIFactory<ContainerScreen<Container>, Container>>() ?: return null
-        return factory.build(guiRenderer, container)
+/** Maps every menu (player inventory, creative picker, the 26 registry menus and the 2 mount menus) to its screen. */
+object ContainerGUIFactories {
+    fun build(gui: GUIRenderer, container: Container): Screen? = when (container) {
+        is PlayerInventory -> if (ContainerGUIManager.creative(gui.context.requireSession())) CreativeScreen(gui, container) else PlayerInventoryScreen(gui, container)
+        is ShulkerBoxMenu -> ShulkerBoxScreen(gui, container)
+        is JukeboxMenu -> JukeboxScreen(gui, container)
+        is ChestMenu -> ChestScreen(gui, container)
+        is DispenserMenu -> DispenserScreen(gui, container)
+        is CrafterMenu -> CrafterScreen(gui, container)
+        is HopperMenu -> HopperScreen(gui, container)
+        is LecternMenu -> LecternScreen(gui, container)
+        is FurnaceMenu -> FurnaceScreen(gui, container)
+        is BrewingStandMenu -> BrewingStandScreen(gui, container)
+        is CraftingMenu -> CraftingScreen(gui, container)
+        is AnvilMenu -> AnvilScreen(gui, container)
+        is BeaconMenu -> BeaconScreen(gui, container)
+        is EnchantmentMenu -> EnchantmentScreen(gui, container)
+        is GrindstoneMenu -> GrindstoneScreen(gui, container)
+        is SmithingMenu -> SmithingScreen(gui, container)
+        is LoomMenu -> LoomScreen(gui, container)
+        is StonecutterMenu -> StonecutterScreen(gui, container)
+        is CartographyMenu -> CartographyScreen(gui, container)
+        is MerchantMenu -> MerchantScreen(gui, container)
+        is HorseMenu -> HorseScreen(gui, container)
+        is NautilusMenu -> NautilusScreen(gui, container)
+        else -> null
     }
 }

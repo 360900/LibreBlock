@@ -14,6 +14,8 @@ package org.libreblock.protocol.packets.s2c.play.world
 
 import org.libreblock.data.Trade
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.MerchantMenu
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -41,6 +43,11 @@ class VillagerTradesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val regularVillager = buffer.readBoolean()
     var canRestock = buffer.readBoolean()
         private set
+
+    override fun handle(session: PlaySession) {
+        val menu = session.player.items.containers[containerId] as? MerchantMenu ?: return
+        menu.update(trades, level, experience, regularVillager, canRestock)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Villager trades (containerId=$containerId, trades=$trades, level=$level, experience=$experience, regularVillager=$regularVillager, canRestock=$canRestock)" }

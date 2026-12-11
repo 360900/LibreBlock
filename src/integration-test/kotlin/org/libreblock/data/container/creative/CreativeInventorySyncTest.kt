@@ -13,10 +13,9 @@
 
 package org.libreblock.data.container.creative
 
-import org.libreblock.data.container.actions.types.DropFloatingContainerAction
-import org.libreblock.data.container.actions.types.DropSlotContainerAction
-import org.libreblock.data.container.actions.types.SlotCounts
+import org.libreblock.data.container.Container
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
@@ -92,25 +91,26 @@ class CreativeInventorySyncTest {
 
     fun `drop throttle`() {
         val session = session()
+        val menu = CreativeMenu(session, session.inventory)
         session.sync.attach()
-        session.inventory.floating = session.registries.stack("stone")
-        session.inventory.execute(DropFloatingContainerAction(SlotCounts.ALL))
+        menu.floating = session.registries.stack("stone")
+        menu.creativeClick(null, 0, Container.PICKUP, outside = true)
         assertEquals(session.sent(), listOf("39 FF FF 01 01 00 00"))
         assertEquals(session.sync.throttle, 20)
-        assertNull(session.inventory.floating)
+        assertNull(menu.floating)
 
         session.sync.throttle = 1270
-        session.inventory.floating = session.registries.stack("stone")
-        session.inventory.execute(DropFloatingContainerAction(SlotCounts.ALL))
+        menu.floating = session.registries.stack("stone")
+        menu.creativeClick(null, 0, Container.PICKUP, outside = true)
         assertEquals(session.sync.throttle, 1290)
         assertEquals(session.sent().size, 1)
 
         session.sync.throttle = 1280
         val carried = session.registries.stack("stone")
-        session.inventory.floating = carried
-        session.inventory.execute(DropFloatingContainerAction(SlotCounts.ALL))
+        menu.floating = carried
+        menu.creativeClick(null, 0, Container.PICKUP, outside = true)
         assertEquals(session.sent(), emptyList<String>())
-        assertEquals(session.inventory.floating, carried)
+        assertEquals(menu.floating, carried)
 
         session.sync.throttle = 1
         session.sync.tick()
@@ -171,15 +171,16 @@ class CreativeInventorySyncTest {
     fun `drop key on an inventory tab slot sends the remainder without updating the copy`() {
         val session = session()
         session.inventory.items[36] = session.registries.stack("stone").copy(count = 5)
+        val menu = CreativeMenu(session, session.inventory)
         session.sync.attach()
         session.sent()
-        CreativeInventory.selected = CreativeTabs.INVENTORY
-        session.inventory.execute(DropSlotContainerAction(36, false))
+        menu.selectTab(CreativeTabs.INVENTORY)
+        menu.creativeClick(menu.slots.single { (it as? CreativeMenu.WrappedSlot)?.wrapped?.index == 36 }, 0, Container.THROW, outside = false)
         assertEquals(session.sent(), listOf("39 FF FF 01 01 00 00", "39 00 24 04 01 00 00"))
         session.sync.broadcast()
         assertEquals(session.sent(), listOf("39 00 24 04 01 00 00"))
-        CreativeInventory.selected = CreativeTabs.BUILDING_BLOCKS
-        session.inventory.execute(DropSlotContainerAction(36, true))
+        menu.selectTab(CreativeTabs.BUILDING_BLOCKS)
+        menu.creativeClick(menu.slots.single { (it as? CreativeMenu.WrappedSlot)?.wrapped?.index == 36 }, 1, Container.THROW, outside = false)
         assertEquals(session.sent(), listOf("39 FF FF 04 01 00 00", "39 00 24 00"))
         session.sync.broadcast()
         assertEquals(session.sent(), emptyList<String>())

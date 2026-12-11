@@ -34,6 +34,7 @@ import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.world.WorldTestUtil.createWorld
@@ -136,6 +137,7 @@ object SessionTestUtil {
         REPORT_DETAILS.set(session, emptyMap<String, String>())
         TOTEM_ACTIVATION.set(session, TotemActivation())
         LOAD.set(session, ClientLoad(session))
+        session.features = setOf(minecraft("vanilla"))
 
         session.camera.init()
         if (worldSize > 0) {

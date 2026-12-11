@@ -32,10 +32,10 @@ class ContainerItemsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
         container.lock.locked {
             for ((slotId, stack) in this@ContainerItemsS2CP.items.withIndex()) {
-                container.items[slotId] = stack
+                container.setItem(slotId, stack)
             }
             container.serverRevision = revision
-            floatingItem?.let { container.floating = it }
+            container.floating = floatingItem
         }
     }
 

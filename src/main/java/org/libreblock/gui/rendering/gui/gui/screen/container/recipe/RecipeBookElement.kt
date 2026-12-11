@@ -33,7 +33,6 @@ import org.libreblock.protocol.protocol.buffers.play.SlotDisplay
 import org.libreblock.recipes.book.GhostRecipePlacement
 import org.libreblock.recipes.book.RecipeBookEntry
 import org.libreblock.recipes.book.RecipeBookLayout
-import org.libreblock.recipes.book.RecipeBookTypes
 import org.libreblock.recipes.book.RecipeBookWidget
 import org.libreblock.recipes.book.RecipeCollection
 import org.libreblock.recipes.book.RecipeSearchIndex
@@ -90,23 +89,9 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         return -1
     }
 
-    private fun buttonAt(x: Int, y: Int): Int {
-        for (position in widget.buttons.indices) {
-            if (inside(x, y, buttonX(position), buttonY(position), RecipeBookLayout.BUTTON, RecipeBookLayout.BUTTON)) return position
-        }
-        return -1
-    }
-
-    private fun buttonX(position: Int) = gridX + RecipeBookLayout.BUTTON * (position % 5)
-    private fun buttonY(position: Int) = gridY + RecipeBookLayout.BUTTON * (position / 5)
-
-    private fun overlayAt(x: Int, y: Int): Int {
-        val overlay = widget.overlay ?: return -1
-        for (index in overlay.entries.indices) {
-            if (inside(x, y, overlay.buttonX(index), overlay.buttonY(index), 24, 24)) return index
-        }
-        return -1
-    }
+    private fun buttonAt(x: Int, y: Int) = widget.buttonAt(x, y)
+    private fun buttonX(position: Int) = widget.buttonX(position)
+    private fun buttonY(position: Int) = widget.buttonY(position)
 
     private val previousShown get() = widget.page > 0
     private val nextShown get() = widget.page < widget.pages - 1
@@ -218,13 +203,12 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     private fun drawOverlay(canvas: RecipeBookCanvas, overlay: RecipeBookWidget.Overlay, mouseX: Int, mouseY: Int) {
         canvas.nineSlice("recipe_book/overlay_recipe", 24, 6, overlay.x, overlay.y, overlay.width, overlay.height)
-        val base = if (type.furnace) "furnace_overlay" else "crafting_overlay"
         for ((index, entry) in overlay.entries.withIndex()) {
             val x = overlay.buttonX(index)
             val y = overlay.buttonY(index)
             val craftable = overlay.collection.isCraftable(entry)
             val hovered = inside(mouseX, mouseY, x, y, 24, 24)
-            canvas.sprite("recipe_book/$base${if (craftable) "" else "_disabled"}${if (hovered) "_highlighted" else ""}", x, y, 24, 24)
+            canvas.sprite(RecipeBookWidget.overlaySprite(type, craftable, hovered), x, y, 24, 24)
             for ((cell, display) in miniature(entry)) {
                 val stacks = resolve(display)
                 if (stacks.isEmpty()) continue
@@ -249,21 +233,15 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     /** Ghost slots (inventory/containers Recipe book rule 10); [position] gives a menu slot's item position. */
     fun drawGhost(canvas: RecipeBookCanvas, position: (Int) -> Pair<Int, Int>?) {
-        val ghost = widget.ghost ?: return
-        for ((slot, stacks) in ghost.slots) {
-            val (x, y) = position(slot) ?: continue
-            val result = slot == ghost.result
-            if (result && largeResult) canvas.fill(x - 4, y - 4, x + 20, y + 20, 0x30FF0000) else canvas.fill(x, y, x + 16, y + 16, 0x30FF0000)
-            canvas.item(stacks[widget.cycle % stacks.size], x, y, result)
-            canvas.fill(x, y, x + 16, y + 16, 0x30FFFFFF)
+        for (ghost in widget.ghostDraws(largeResult, position)) {
+            canvas.fill(ghost.under[0], ghost.under[1], ghost.under[2], ghost.under[3], RecipeBookWidget.GHOST_UNDER)
+            canvas.item(ghost.stack, ghost.x, ghost.y, ghost.result)
+            canvas.fill(ghost.over[0], ghost.over[1], ghost.over[2], ghost.over[3], RecipeBookWidget.GHOST_OVER)
         }
     }
 
     /** The ghost stack shown in an empty [slot], for its tooltip. */
-    fun ghostStack(slot: Int): ItemStack? {
-        val stacks = widget.ghost?.slots?.get(slot) ?: return null
-        return stacks[widget.cycle % stacks.size]
-    }
+    fun ghostStack(slot: Int): ItemStack? = widget.ghostStack(slot)
 
     /** Tooltip lines for the pointer over the book, or null. */
     fun tooltip(mouseX: Int, mouseY: Int): List<ChatComponent>? {
@@ -271,25 +249,25 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         if (widget.overlay != null) return null
         val tab = tabAt(mouseX, mouseY)
         if (tab >= 0) return listOf(language.forceTranslate(type.tabs[tab]?.let { minecraft(it.translationKey) } ?: TAB_ALL))
-        if (filterHovered(mouseX, mouseY)) {
-            val key = when {
-                !widget.filterButton -> "gui.recipebook.toggleRecipes.all"
-                type == RecipeBookTypes.CRAFTING -> "gui.recipebook.toggleRecipes.craftable"
-                type == RecipeBookTypes.FURNACE -> "gui.recipebook.toggleRecipes.smeltable"
-                type == RecipeBookTypes.BLAST_FURNACE -> "gui.recipebook.toggleRecipes.blastable"
-                else -> "gui.recipebook.toggleRecipes.smokable"
-            }
-            return listOf(language.forceTranslate(minecraft(key)))
-        }
+        if (filterHovered(mouseX, mouseY)) return listOf(language.forceTranslate(minecraft(RecipeBookWidget.filterTooltip(type, widget.filterButton))))
         if (previousShown && inside(mouseX, mouseY, panelX + 38, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.previous_page")))
         if (nextShown && inside(mouseX, mouseY, panelX + 93, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.next_page")))
-        val position = buttonAt(mouseX, mouseY)
+        val (stack, more) = card(mouseX, mouseY) ?: return null
+        return RecipeBookCanvas.lines(stack, language) + more
+    }
+
+    /** The displayed stack of the button under (x, y) and its trailing lines, or null (inventory/containers Recipe book rule 7). */
+    fun card(x: Int, y: Int, hovered: Boolean = true): Pair<ItemStack, List<ChatComponent>>? {
+        if (widget.overlay != null) return null
+        val position = buttonAt(x, y)
         if (position < 0) return null
-        val collection = widget.buttons[position]
-        val stack = displayed(collection) ?: return null
-        val lines = ArrayList(RecipeBookCanvas.lines(stack, language))
-        if (widget.shown(collection).size > 1) lines += language.forceTranslate(minecraft("gui.recipebook.moreRecipes")).apply { setFallbackColor(ChatColors.WHITE) }
-        return lines
+        return card(widget.buttons[position], hovered)
+    }
+
+    /** A button's tooltip: no tooltip while the displayed stack is empty; moreRecipes, or its keyboard form while only focused, with several entries. */
+    fun card(collection: RecipeCollection, hovered: Boolean): Pair<ItemStack, List<ChatComponent>>? {
+        val (stack, more) = widget.card(collection, hovered) { results(it) } ?: return null
+        return Pair(stack, listOfNotNull(more?.let { session.language.forceTranslate(minecraft(it)).apply { setFallbackColor(ChatColors.WHITE) } }))
     }
 
     fun toggleTooltip() = listOf(session.language.forceTranslate(minecraft("gui.recipebook.tooltip")))
@@ -297,9 +275,8 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     /** A mouse press (rules 13, 16, 18 and 25 and inventory/containers Recipe book rule 8); true when taken. */
     fun press(x: Int, y: Int, button: MouseButtons): Boolean {
         if (!widget.visible || widget.spectator) return false
-        if (widget.overlay != null) {
-            val index = overlayAt(x, y)
-            if (button == MouseButtons.LEFT && index >= 0) widget.pressOverlay(index, shift) else widget.closeOverlay()
+        widget.overlay?.let {
+            widget.pressOverlayAt(it.at(x, y), button == MouseButtons.LEFT, shift)
             return true
         }
         val search = inside(x, y, panelX + 25, panelY + 13, 81, 14)

@@ -1,0 +1,219 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.container.types
+
+import org.libreblock.data.Trade
+import org.libreblock.data.container.Container
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.menu.SlotSection
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.containers.ContainerType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.play.TradeC2SP
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import kotlin.math.floor
+
+/** loom: banner, dye, pattern, result and the selected pattern data slot (Animated widgets, Loom). */
+class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id, 1) {
+    /** Banner pattern registry ids of the selectable patterns. */
+    var selectable: List<Int> = emptyList()
+        private set
+
+    init {
+        own(0, 13, 26, SlotSection.INPUT) { ItemRules.banner(it) }
+        own(1, 33, 26, SlotSection.INPUT) { dye(it) }
+        own(2, 23, 45, SlotSection.INPUT) { pattern(it) }
+        result(3, 143, 57)
+        playerBlock(8, 84)
+        data[0] = -1
+    }
+
+    val selected get() = data[0]
+
+    private fun dye(stack: ItemStack) = ItemRules.inTag(session, LOOM_DYES, stack) && ItemRules.has(session, stack, ItemRules.DYE)
+    private fun pattern(stack: ItemStack) = ItemRules.inTag(session, LOOM_PATTERNS, stack) && ItemRules.has(session, stack, ItemRules.PROVIDES_BANNER_PATTERNS)
+
+    /** The patterns the pattern item provides, or the minecraft:no_item_required tag without one. */
+    fun patterns(pattern: ItemStack? = slots[2].stack): List<Int> {
+        val set = pattern?.let { ItemRules.component(session, it, ItemRules.PROVIDES_BANNER_PATTERNS) }
+        return when {
+            pattern == null -> tag(NO_ITEM_REQUIRED.toString())
+            set is Codecs.IdSet -> set.tag?.let { tag(it) } ?: set.ids!!.toList()
+            set is String -> if (set.startsWith("#")) tag(set.removePrefix("#")) else listOfNotNull(registry()?.getId(ResourceLocation.of(set)))
+            else -> emptyList()
+        }
+    }
+
+    private fun registry() = session.registries[BANNER_PATTERN] as? org.libreblock.data.registries.registries.registry.AbstractRegistry<Any?>
+
+    private fun tag(name: String): List<Int> = session.tags.ids[BANNER_PATTERN]?.get(ResourceLocation.of(name))?.toList() ?: emptyList()
+
+    /** The number of pattern layers of the banner in slot 0. */
+    fun layers(stack: ItemStack? = slots[0].stack) = (stack?.let { ItemRules.component(session, it, BANNER_PATTERNS) } as? List<*>)?.size ?: 0
+
+    override fun onSlotChanged(slot: Int) {
+        if (slot in 0..2) update()
+    }
+
+    override fun click(slotIndex: Int, button: Int, mode: Int) {
+        super.click(slotIndex, button, mode)
+        update()
+    }
+
+    /** Recomputes the selectable list and the selection when the inputs change (spec Loom). */
+    fun update() {
+        val banner = slots[0].stack
+        val dye = slots[1].stack
+        if (banner == null || dye == null) {
+            selectable = emptyList()
+            data[0] = -1
+            return
+        }
+        val old = selectable
+        val index = data[0]
+        selectable = patterns()
+        data[0] = when {
+            selectable.size == 1 -> 0
+            index !in old.indices -> -1
+            else -> selectable.indexOf(old[index])
+        }
+        if (layers(banner) >= MAX_LAYERS) {
+            data[0] = -1
+            slots[3].stack = null
+        }
+    }
+
+    override fun clickButton(button: Int): Boolean {
+        if (button !in selectable.indices) return false
+        data[0] = button
+        changed()
+        return true
+    }
+
+    override fun quickMove(index: Int): ItemStack? {
+        val stack = slots[index].stack ?: return null
+        return when {
+            index == 3 -> move(index, 4, 40, true)
+            index < 3 -> move(index, 4, 40, false)
+            ItemRules.banner(stack) -> move(index, 0, 1, false)
+            ItemRules.has(session, stack, ItemRules.DYE) -> move(index, 1, 2, false)
+            ItemRules.has(session, stack, ItemRules.PROVIDES_BANNER_PATTERNS) -> move(index, 2, 3, false)
+            index in 4 until 31 -> move(index, 31, 40, false)
+            else -> move(index, 4, 31, false)
+        }
+    }
+
+    companion object {
+        const val MAX_LAYERS = 6
+        val LOOM_DYES = minecraft("loom_dyes")
+        val LOOM_PATTERNS = minecraft("loom_patterns")
+        val NO_ITEM_REQUIRED = minecraft("no_item_required")
+        val BANNER_PATTERN = minecraft("banner_pattern")
+        val BANNER_PATTERNS = minecraft("banner_patterns")
+    }
+}
+
+/** merchant: two payments, the result and the offers from the merchant-offers packet (Animated widgets, Merchant). */
+class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id) {
+    var offers: List<Trade> = emptyList()
+    var level = 0
+    var experience = 0
+    var showProgress = false
+    var canRestock = false
+    var selected = 0
+
+    /** The selection hint the menu keeps for the server's result computation. */
+    var hint = 0
+
+    init {
+        own(0, 136, 37, SlotSection.INPUT)
+        own(1, 162, 37, SlotSection.INPUT)
+        result(2, 220, 37)
+        playerBlock(108, 84)
+    }
+
+    override fun quickMove(index: Int): ItemStack? = when (index) {
+        2 -> move(index, 3, 39, true)
+        0, 1 -> move(index, 3, 39, false)
+        in 3 until 30 -> move(index, 30, 39, false)
+        else -> move(index, 3, 30, false)
+    }
+
+    override fun canTakeForPickAll(slot: MenuSlot) = false
+
+    /** Replaces the offers (merchant-offers packet): the selection becomes 0 when it is past the new list. */
+    fun update(offers: List<Trade>, level: Int, experience: Int, showProgress: Boolean, canRestock: Boolean) {
+        this.offers = offers
+        this.level = level
+        this.experience = experience
+        this.showProgress = showProgress
+        this.canRestock = canRestock
+        if (selected >= offers.size) selected = 0
+        changed()
+    }
+
+    /** Selects a trade (spec Merchant): clears payments backward to 3..38, refills from 3..38 when empty, sends select-trade. */
+    fun selectTrade(index: Int) {
+        selected = index
+        hint = index
+        var cleared = true
+        for (slot in 0..1) {
+            if (slots[slot].stack != null && move(slot, 3, 39, true) == null) {
+                cleared = false
+                break
+            }
+        }
+        val offer = offers.getOrNull(index)
+        if (cleared && offer != null && slots[0].stack == null && slots[1].stack == null) {
+            fillPayment(0, discountedStack(offer))
+            fillPayment(1, offer.input2)
+        }
+        session.connection.send(TradeC2SP(index))
+        changed()
+    }
+
+    private fun fillPayment(target: Int, cost: ItemStack?) {
+        if (cost == null) return
+        val max = ItemRules.maxStackSize(cost)
+        for (index in 3 until 39) {
+            val stack = slots[index].stack ?: continue
+            if (!ItemRules.same(stack, cost)) continue
+            val existing = slots[target].stack
+            if (existing != null && !ItemRules.same(existing, stack)) continue
+            val current = existing?.count ?: 0
+            if (current >= max) break
+            val take = minOf(stack.count, max - current)
+            slots[target].stack = stack.with(count = current + take)
+            slots[index].stack = stack.with(count = stack.count - take)
+        }
+    }
+
+    companion object {
+        fun outOfStock(trade: Trade) = !trade.isEnabled || trade.usages >= trade.maxUsages
+
+        fun discountedCount(trade: Trade): Int {
+            val input = trade.input1 ?: return 0
+            val base = input.count
+            val demand = floor(base * trade.demand * trade.priceMultiplier).toInt()
+            return (base + demand + trade.specialPrice).coerceIn(1, ItemRules.maxStackSize(input))
+        }
+
+        fun discountedStack(trade: Trade): ItemStack? = trade.input1?.with(count = discountedCount(trade))
+    }
+}

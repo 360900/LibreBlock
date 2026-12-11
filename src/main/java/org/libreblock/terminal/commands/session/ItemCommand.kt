@@ -37,9 +37,11 @@ object ItemCommand : SessionCommand {
 
         val stack = ItemStack(type, count = if (type is StackableItem) type.maxStackSize else 1)
 
-        val changes = session.player.items.inventory.add(stack).unsafeCommit()
-        for ((slotId, stack) in changes) {
-            session.connection.send(ItemStackCreateC2SP(slotId, stack))
+        val inventory = session.player.items.inventory
+        val before = inventory.slots.map { it.stack }
+        inventory.add(stack)
+        for ((slotId, slot) in inventory.slots.withIndex()) {
+            if (slot.stack != before[slotId]) session.connection.send(ItemStackCreateC2SP(slotId, slot.stack))
         }
     }
 }

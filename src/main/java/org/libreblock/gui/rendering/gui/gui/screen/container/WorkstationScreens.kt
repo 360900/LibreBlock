@@ -1,0 +1,1120 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.container
+
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.Trade
+import org.libreblock.data.container.ContainerClicks
+import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.*
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.map.MapRecord
+import org.libreblock.data.world.map.WorldMaps
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.colored
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.map.GuiMapDrawer
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.play.block.BeaconEffectC2SP
+import org.libreblock.recipes.book.RecipeBookWidget
+import org.libreblock.recipes.book.SlotDisplayResolver
+import org.libreblock.tags.MinecraftTagTypes
+import java.util.Random
+import kotlin.math.abs
+import kotlin.math.floor
+
+/** crafting: 3x3 grid and recipe book (Screen chrome, Recipe book). */
+class CraftingScreen(gui: GUIRenderer, container: CraftingMenu) : ContainerScreen<CraftingMenu>(gui, container) {
+    override val titleX get() = 29
+    override val recipeBook = RecipeBookPanel(this, RecipeBookWidget.ToggleAnchor.CRAFTING, playerInventory = false)
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        canvas.background("crafting_table", left, top, 0, 0, imageWidth, imageHeight)
+    }
+
+}
+
+/** The anvil rename field, separated from rendering for direct testing (Animated widgets, Anvil). */
+class AnvilField(val menu: AnvilMenu) {
+    var text: String = ""
+        private set
+    var focused = false
+    private var last: ItemStack? = null
+
+    val editable get() = menu.slots[0].stack != null
+
+    /** Follows a change of slot 0: the field becomes the hover name or empty through the change handler, and takes focus when slot 0 changes to a stack while the last input was the mouse. */
+    fun poll(keyboard: Boolean) {
+        val current = menu.slots[0].stack
+        if (current == last) return
+        last = current
+        if (current == null) {
+            set("")
+            focused = false
+            return
+        }
+        set(current.getDisplayName(menu.session.language).message)
+        if (!keyboard) focused = true
+    }
+
+    fun set(value: String) {
+        text = value.take(AnvilMenu.MAX_NAME)
+        menu.rename(text)
+    }
+}
+
+/** anvil: rename text field, repair cost line and error icon (Animated widgets, Anvil). */
+class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<AnvilMenu>(gui, container) {
+    override val titleX get() = 60
+    val field = AnvilField(container)
+
+    val fieldText get() = field.text
+
+    override fun addExtraTabStops() {
+        tabOrder.add(RENAME_STOP, 0) { if (field.editable) RENAME_STOP else null }
+    }
+
+    override fun onResize() {
+        val held = field.text
+        super.onResize()
+        if (field.editable) {
+            field.set("")
+            field.set(held)
+        }
+    }
+
+    private fun checkSlot0() {
+        val was = field.focused
+        field.poll(keyboardInput)
+        if (field.focused && !was) tabOrder.focus(RENAME_STOP)
+    }
+
+    fun setField(text: String) = field.set(text)
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        checkSlot0()
+        canvas.background("anvil", left, top, 0, 0, imageWidth, imageHeight)
+        val sprite = if (field.editable) "container/anvil/text_field" else "container/anvil/text_field_disabled"
+        canvas.sprite(sprite, left + 59, top + 20, 110, 16)
+        if ((container.slots[0].stack != null || container.slots[1].stack != null) && container.slots[2].stack == null) {
+            canvas.sprite("container/anvil/error", left + 99, top + 45, 28, 21)
+        }
+    }
+
+    override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        val text = field.text
+        if (text.isNotEmpty() || field.focused) {
+            val shown = if (field.focused) "${text}_" else text
+            canvas.hud.text(TextComponent(shown), left + 62, top + 24, if (field.editable) HudCanvas.WHITE else 0xFFA0A0A0.toInt(), shadow = true)
+        }
+        drawPlan(canvas, costPlan(container, left, top, imageWidth) { canvas.hud.width(it) })
+    }
+
+    override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
+        val inField = x >= left + 59 && x < left + 169 && y >= top + 20 && y < top + 36
+        if (inField && field.editable) {
+            field.focused = true
+            tabOrder.focus(RENAME_STOP)
+            return true
+        }
+        field.focused = false
+        return false
+    }
+
+    override fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
+        if (!field.focused || !field.editable) return false
+        if (key == KeyCodes.KEY_BACKSPACE) {
+            if (field.text.isNotEmpty()) field.set(field.text.dropLast(1))
+            return true
+        }
+        if (key == KeyCodes.KEY_TAB) {
+            field.focused = false
+            return false
+        }
+        return true
+    }
+
+    override fun onScreenChar(char: Int): Boolean {
+        if (!field.focused || !field.editable) return false
+        val c = char.toChar()
+        if (c >= ' ' && c != '\u007f' && c != '§' && field.text.length < AnvilMenu.MAX_NAME) {
+            field.set(field.text + c)
+        }
+        return true
+    }
+
+    companion object {
+        private val RENAME_STOP = Any()
+
+        /** The cost line: right edge at image width − 10, top at y 69, over a 0x4F000000 fill from 2 pixels left of it to image width − 8, y 67 to 79 (Animated widgets, Anvil). */
+        fun costPlan(menu: AnvilMenu, left: Int, top: Int, imageWidth: Int, measure: (ChatComponent) -> Int): List<Draw> {
+            val cost = menu.cost
+            if (cost <= 0) return emptyList()
+            val tooExpensive = cost >= AnvilMenu.TOO_EXPENSIVE && !menu.infiniteMaterials
+            if (!tooExpensive && menu.slots[2].stack == null) return emptyList()
+            val lang = menu.session.language
+            val line = if (tooExpensive) lang.tr("container.repair.expensive") else lang.tr("container.repair.cost", cost)
+            val color = if (tooExpensive || !menu.takeable) 0xFFFF6060.toInt() else 0xFF80FF20.toInt()
+            val x = left + imageWidth - 10 - measure(line)
+            return listOf(Draw.Fill(x - 2, top + 67, left + imageWidth - 8, top + 79, 0x4F000000), Draw.Text(line, x, top + 69, color, true))
+        }
+    }
+}
+
+/** Beacon selection state machine, separated from rendering for direct testing (Animated widgets, Beacon). */
+class BeaconState(val menu: BeaconMenu) {
+    var primary: ResourceLocation? = null
+        private set
+    var secondary: ResourceLocation? = null
+        private set
+
+    private var lastLevels = menu.data[0]
+    private var lastPrimary = menu.data[1]
+    private var lastSecondary = menu.data[2]
+
+    init {
+        syncFromData()
+    }
+
+    fun pollData() {
+        val l = menu.data[0]
+        val p = menu.data[1]
+        val s = menu.data[2]
+        if (l != lastLevels || p != lastPrimary || s != lastSecondary) {
+            lastLevels = l
+            lastPrimary = p
+            lastSecondary = s
+            syncFromData()
+        }
+    }
+
+    private fun syncFromData() {
+        primary = decode(menu.data[1])
+        secondary = decode(menu.data[2])
+    }
+
+    private fun decode(code: Int): ResourceLocation? {
+        if (code <= 0) return null
+        return (menu.session.registries.statusEffect.getOrNull(code - 1) as? org.libreblock.data.registries.identified.Identified)?.identifier
+    }
+
+    private fun encode(id: ResourceLocation?): Int? {
+        if (id == null) return null
+        val effect = menu.session.registries.statusEffect[id] ?: return null
+        return menu.session.registries.statusEffect.getId(effect)
+    }
+
+    fun isActive(tier: Int) = tier < menu.levels
+    val upgradeVisible get() = primary != null
+    val confirmActive get() = menu.slots[0].stack != null && primary != null
+
+    fun selectPrimary(effect: ResourceLocation) {
+        if (primary == effect) return
+        primary = effect
+        if (secondary != effect) secondary = null
+    }
+
+    fun selectSecondary(effect: ResourceLocation) {
+        if (secondary == effect) return
+        secondary = effect
+    }
+
+    fun confirm(): Boolean {
+        if (!confirmActive) return false
+        menu.session.connection.send(BeaconEffectC2SP(encode(primary), encode(secondary)))
+        menu.close()
+        return true
+    }
+
+    /** Every beacon button in Tab order: speed, haste, resistance, jump boost, strength, regeneration, upgrade, confirm, cancel (Animated widgets, Beacon). */
+    fun buttons(): List<BeaconButton> = buildList {
+        for ((tier, list) in TIERS.withIndex()) for ((column, effect) in list.withIndex()) {
+            add(BeaconButton(effect.path, ContainerFormulas.beaconX(tier, list.size, column), ContainerFormulas.beaconY(tier), effect, true, true, isActive(tier), primary == effect))
+        }
+        add(BeaconButton(REGENERATION.path, ContainerFormulas.beaconX(3, 2, 0), ContainerFormulas.beaconY(3), REGENERATION, false, true, isActive(3), secondary == REGENERATION))
+        add(BeaconButton(UPGRADE, 168, 47, primary, false, upgradeVisible, isActive(3), primary != null && secondary == primary))
+        add(BeaconButton(CONFIRM, 164, 107, null, false, true, confirmActive, false))
+        add(BeaconButton(CANCEL, 190, 107, null, false, true, true, false))
+    }
+
+    /** The visible button whose 22 × 22 area holds the image-relative point. */
+    fun buttonAt(x: Int, y: Int): BeaconButton? = buttons().firstOrNull { it.visible && x in it.x until it.x + 22 && y in it.y until it.y + 22 }
+
+    /** The effect name (with " II" for the upgrade), gui.done or gui.cancel. */
+    fun tooltip(button: BeaconButton): ChatComponent? {
+        val lang = menu.session.language
+        return when (button.id) {
+            CONFIRM -> lang.tr("gui.done")
+            CANCEL -> lang.tr("gui.cancel")
+            else -> {
+                val effect = button.effect ?: return null
+                val name = lang.tr("effect.${effect.namespace}.${effect.path}")
+                if (button.id == UPGRADE) BaseComponent(name, TextComponent(" II")) else name
+            }
+        }
+    }
+
+    /** One beacon button; [x] and [y] relative to the image. */
+    data class BeaconButton(val id: String, val x: Int, val y: Int, val effect: ResourceLocation?, val primary: Boolean, val visible: Boolean, val active: Boolean, val selected: Boolean) {
+        fun background(highlight: Boolean) = when {
+            !active -> "container/beacon/button_disabled"
+            selected -> "container/beacon/button_selected"
+            highlight -> "container/beacon/button_highlighted"
+            else -> "container/beacon/button"
+        }
+
+        /** The 22 × 22 background and the 18 × 18 icon at plus (2, 2); nothing while hidden. */
+        fun plan(left: Int, top: Int, highlight: Boolean): List<Draw> {
+            if (!visible) return emptyList()
+            val x = left + this.x
+            val y = top + this.y
+            val icon = when {
+                id == CONFIRM -> Draw.Sprite("container/beacon/confirm", x + 2, y + 2, 18, 18)
+                id == CANCEL -> Draw.Sprite("container/beacon/cancel", x + 2, y + 2, 18, 18)
+                effect != null -> Draw.Effect(effect, x + 2, y + 2, 18, 18)
+                else -> null
+            }
+            return listOfNotNull(Draw.Sprite(background(highlight), x, y, 22, 22), icon)
+        }
+    }
+
+    companion object {
+        const val UPGRADE = "upgrade"
+        const val CONFIRM = "confirm"
+        const val CANCEL = "cancel"
+
+        val TIERS = listOf(
+            listOf(minecraft("speed"), minecraft("haste")),
+            listOf(minecraft("resistance"), minecraft("jump_boost")),
+            listOf(minecraft("strength")),
+        )
+        val REGENERATION = minecraft("regeneration")
+        val PAYMENT_ITEMS = listOf(
+            minecraft("netherite_ingot") to 20,
+            minecraft("emerald") to 41,
+            minecraft("diamond") to 63,
+            minecraft("gold_ingot") to 86,
+            minecraft("iron_ingot") to 108,
+        )
+    }
+}
+
+/** beacon: effect/upgrade/confirm/cancel buttons, headings and payment item icons (Animated widgets, Beacon). */
+class BeaconScreen(gui: GUIRenderer, container: BeaconMenu) : ContainerScreen<BeaconMenu>(gui, container, 230, 219) {
+    override val drawTitle get() = false
+    override val drawInventoryLabel get() = false
+    val state = BeaconState(container)
+
+    override fun rebuildTabOrder() {
+        tabOrder.clear()
+        tabStops(tabOrder, state)
+    }
+
+    override fun onTick() {
+        state.pollData()
+    }
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        state.pollData()
+        canvas.background("beacon", left, top, 0, 0, imageWidth, imageHeight)
+        drawPlan(canvas, paymentPlan(session, left, top))
+    }
+
+    override fun drawLabels(canvas: ContainerSprites.Canvas) {
+        drawPlan(canvas, headings(session.language.tr("block.minecraft.beacon.primary"), session.language.tr("block.minecraft.beacon.secondary"), left, top) { canvas.hud.width(it) })
+    }
+
+    override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        val hovered = state.buttonAt(mouseX - left, mouseY - top)?.id
+        for (button in state.buttons()) {
+            drawPlan(canvas, button.plan(left, top, button.id == hovered || tabOrder.focused == button.id))
+        }
+    }
+
+    override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
+        val button = state.buttonAt(mouseX - left, mouseY - top) ?: return false
+        val text = state.tooltip(button) ?: return false
+        ContainerTooltips.drawLines(canvas, listOf(text), mouseX, mouseY, titleLines = 0)
+        return true
+    }
+
+    override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
+        if (button != 0) return false
+        val pressed = state.buttonAt(floor(x).toInt() - left, floor(y).toInt() - top) ?: return false
+        when {
+            pressed.id == BeaconState.CANCEL -> closeFromClient()
+            !pressed.active -> Unit
+            pressed.id == BeaconState.CONFIRM -> if (state.confirm()) closeFromClient()
+            pressed.primary -> pressed.effect?.let { state.selectPrimary(it) }
+            else -> pressed.effect?.let { state.selectSecondary(it) }
+        }
+        return true
+    }
+
+    companion object {
+        /** The Tab stops (Keyboard Tab order): each beacon button while visible and active (effect and upgrade rank 3, confirm and cancel 7), then the slot groups. */
+        fun tabStops(order: TabOrder, state: BeaconState) {
+            for (button in state.buttons()) {
+                val id = button.id
+                order.add(id, if (id == BeaconState.CONFIRM || id == BeaconState.CANCEL) 7 else 3) {
+                    state.buttons().first { it.id == id }.takeIf { it.visible && it.active }?.id
+                }
+            }
+            order.addSlots(state.menu)
+        }
+
+        /** The primary and secondary headings centred at x 62 and 169, y 10, in 0xFFE0E0E0 with shadow (common rule 6). */
+        fun headings(primary: ChatComponent, secondary: ChatComponent, left: Int, top: Int, measure: (ChatComponent) -> Int) = listOf(
+            Draw.Text(primary, left + 62 - measure(primary) / 2, top + 10, HEADING_COLOR, true),
+            Draw.Text(secondary, left + 169 - measure(secondary) / 2, top + 10, HEADING_COLOR, true),
+        )
+
+        /** The payment item icons: default stacks of one, no decorations. */
+        fun paymentPlan(session: PlaySession, left: Int, top: Int): List<Draw.Item> = BeaconState.PAYMENT_ITEMS.mapNotNull { (id, x) ->
+            val stack = session.registries.item[id]?.let { ItemStackUtil.of(it) } ?: return@mapNotNull null
+            Draw.Item(stack, left + x, top + 109, decorations = false)
+        }
+
+        const val HEADING_COLOR = 0xFFE0E0E0.toInt()
+    }
+}
+
+/** enchantment: three option buttons, seeded random names, clue tooltips and book animation (Animated widgets, Enchantment). */
+class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : ContainerScreen<EnchantmentMenu>(gui, container) {
+    private val random = Random()
+    private val bookRandom = Random()
+    var bookOpen = 0.0f
+        private set
+    var bookFlip = 0.0f
+        private set
+    private var flipTarget = 0.0f
+    private var flipVelocity = 0.0f
+    private var lastSlot0: ItemStack? = null
+
+    override fun rebuildTabOrder() {
+        tabOrder.clear()
+        tabStops(tabOrder, container)
+    }
+
+    override fun onTick() {
+        val current = container.slots[0].stack
+        if (!ItemRules.same(current, lastSlot0)) {
+            lastSlot0 = current
+            do {
+                flipTarget += bookRandom.nextInt(4) - bookRandom.nextInt(4)
+            } while (abs(flipTarget - bookFlip) <= 1.0f)
+        }
+        val anyCost = (0 until 3).any { container.cost(it) != 0 }
+        bookOpen = (bookOpen + if (anyCost) 0.2f else -0.2f).coerceIn(0.0f, 1.0f)
+        val delta = ((flipTarget - bookFlip) * 0.4f).coerceIn(-0.2f, 0.2f)
+        flipVelocity += (delta - flipVelocity) * 0.9f
+        bookFlip += flipVelocity
+    }
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        canvas.background("enchanting_table", left, top, 0, 0, imageWidth, imageHeight)
+        random.setSeed(container.seed.toLong())
+        for (i in 0 until 3) {
+            val bx = left + 60
+            val by = top + 14 + 19 * i
+            val hovered = mouseX in bx until (bx + 108) && mouseY in by until (by + 19)
+            drawPlan(canvas, optionPlan(container, i, left, top, hovered || tabOrder.focused == OptionFocus(i), random) { canvas.hud.width(it) })
+        }
+    }
+
+    override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
+        for (i in 0 until 3) {
+            val bx = left + 60
+            val by = top + 14 + 19 * i
+            if (mouseX in bx until (bx + 108) && mouseY in by until (by + 19)) {
+                val lines = optionTooltip(container, i)
+                if (lines.isNotEmpty()) {
+                    ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
+        if (button != 0) return false
+        for (i in 0 until 3) {
+            val bx = left + 60
+            val by = top + 14 + 19 * i
+            if (x >= bx && x < bx + 108 && y >= by && y < by + 19) {
+                if (container.active(i)) ContainerClicks.button(container, i)
+                return true
+            }
+        }
+        return false
+    }
+
+    data class OptionFocus(val index: Int)
+
+    companion object {
+        private val OPTIONS_STOP = Any()
+        private val ALT_FONT = minecraft("alt")
+
+        /** The Tab stops (Keyboard Tab order): the option list (rank 7, its first active option), then the slot groups. */
+        fun tabStops(order: TabOrder, menu: EnchantmentMenu) {
+            order.add(OPTIONS_STOP, 7) { (0 until 3).firstOrNull { menu.active(it) }?.let { OptionFocus(it) } }
+            order.addSlots(menu)
+        }
+
+        /**
+         * The draw plan of option [i] (spec Enchantment table): background, then while the cost is not 0 the level sprite, the random name
+         * drawn from [random] (seeded by the caller from data slot 3 before the first option) and the cost text.
+         */
+        fun optionPlan(menu: EnchantmentMenu, i: Int, left: Int, top: Int, highlight: Boolean, random: Random, measure: (ChatComponent) -> Int): List<Draw> {
+            val bx = left + 60
+            val by = top + 14 + 19 * i
+            val cost = menu.cost(i)
+            val active = menu.active(i)
+            val background = when {
+                !active -> "container/enchanting_table/enchantment_slot_disabled"
+                highlight -> "container/enchanting_table/enchantment_slot_highlighted"
+                else -> "container/enchanting_table/enchantment_slot"
+            }
+            val plan = arrayListOf<Draw>(Draw.Sprite(background, bx, by, 108, 19))
+            if (cost == 0) return plan
+            plan += Draw.Sprite("container/enchanting_table/level_${i + 1}${if (active) "" else "_disabled"}", bx + 1, by, 16, 16)
+            val costText = TextComponent(cost)
+            val costWidth = measure(costText)
+            val name = TextComponent(ContainerFormulas.enchantmentWords(random), font = ALT_FONT)
+            val nameColor = when {
+                !active -> 0xFF342F25.toInt()
+                highlight -> 0xFFFFFF80.toInt()
+                else -> 0xFF685E4A.toInt()
+            }
+            for ((line, text) in ContainerTooltips.wrapText(name, (86 - costWidth).coerceAtLeast(10), measure).take(2).withIndex()) {
+                plan += Draw.Text(text, bx + 20, by + 2 + line * 8, nameColor, false)
+            }
+            plan += Draw.Text(costText, bx + 108 - 2 - costWidth, by + 9, if (active) 0xFF80FF20.toInt() else 0xFF407F10.toInt(), true)
+            return plan
+        }
+
+        /** Builds the clue tooltip lines for enchantment option [i] (spec Enchantment table). */
+        fun optionTooltip(menu: EnchantmentMenu, i: Int): List<ChatComponent> {
+            val cost = menu.cost(i)
+            val clueId = menu.clue(i)
+            val levelClue = menu.levelClue(i)
+            if (cost <= 0 || clueId < 0 || levelClue < 0) return emptyList()
+            val ench = menu.session.registries.enchantment.getOrNull(clueId) ?: return emptyList()
+            val lang = menu.session.language
+            val lines = ArrayList<ChatComponent>()
+            val enchFull = ContainerTooltips.enchantmentLine(lang, ench.identifier, levelClue).colored(ChatColors.WHITE)
+            lines += lang.tr("container.enchant.clue", enchFull).colored(ChatColors.WHITE)
+            if (!menu.infiniteMaterials) {
+                lines += ChatComponent.EMPTY
+                val playerLevel = menu.session.player.experienceCondition.level
+                if (playerLevel < cost) {
+                    lines += lang.tr("container.enchant.level.requirement", cost).colored(ChatColors.RED)
+                } else {
+                    val req = i + 1
+                    val lapisKey = if (req == 1) "container.enchant.lapis.one" else "container.enchant.lapis.many"
+                    val levelKey = if (req == 1) "container.enchant.level.one" else "container.enchant.level.many"
+                    lines += lang.tr(lapisKey, req).colored(if (menu.lapis >= req) ChatColors.GRAY else ChatColors.RED)
+                    lines += lang.tr(levelKey, req).colored(ChatColors.GRAY)
+                }
+            }
+            return lines
+        }
+    }
+}
+
+/** grindstone: error icon at (92, 31) (Animated widgets, Grindstone). */
+class GrindstoneScreen(gui: GUIRenderer, container: GrindstoneMenu) : ContainerScreen<GrindstoneMenu>(gui, container) {
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        canvas.background("grindstone", left, top, 0, 0, imageWidth, imageHeight)
+        if ((container.slots[0].stack != null || container.slots[1].stack != null) && container.slots[2].stack == null) {
+            canvas.sprite("container/grindstone/error", left + 92, top + 31, 28, 21)
+        }
+    }
+}
+
+/** smithing: cycling template icons, server error flag and error tooltip (Animated widgets, Smithing). */
+class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScreen<SmithingMenu>(gui, container) {
+    override val titleX get() = 44
+    override val titleY get() = 15
+    private var ticks = 0
+
+    override fun onTick() {
+        ticks++
+    }
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        canvas.background("smithing", left, top, 0, 0, imageWidth, imageHeight)
+        if (container.slots[0].stack == null) {
+            val sprite = TEMPLATE_ICONS[(ticks / 30) % TEMPLATE_ICONS.size]
+            canvas.sprite(sprite, left + 8, top + 48, 16, 16)
+        }
+        if (container.error) canvas.sprite("container/smithing/error", left + 65, top + 46, 28, 21)
+    }
+
+    override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
+        if (errorTooltip(container.error, mouseX - left, mouseY - top)) {
+            val lines = ContainerTooltips.wrapText(session.language.tr("container.upgrade.error_tooltip"), 115) { canvas.hud.width(it) }
+            ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
+            return true
+        }
+        return false
+    }
+
+    override fun emptySlotTooltip(slot: MenuSlot): List<ChatComponent>? {
+        if (slot.index == 0) return listOf(session.language.tr("container.upgrade.missing_template_tooltip"))
+        return null
+    }
+
+    companion object {
+        private val TEMPLATE_ICONS = listOf("container/slot/smithing_template_armor_trim", "container/slot/smithing_template_netherite_upgrade")
+
+        /** Whether the error tooltip shows: the flag is set and the image-relative mouse is in the box one pixel larger than the icon, 64 ≤ x < 94 and 45 ≤ y < 68. */
+        fun errorTooltip(error: Boolean, x: Int, y: Int) = error && x in 64 until 94 && y in 45 until 68
+    }
+}
+
+/**
+ * The scroll amount of a rebuilt scroll list (Animated widgets, Loom and Stonecutter). The list is rebuilt when an input stack changes item or
+ * components (count changes alone do not rebuild); a remembering list (the loom) starts at the amount it had the last time it showed buttons,
+ * any other list at the top.
+ */
+class ListScroll(val list: ContainerFormulas.ScrollList, private val remember: Boolean) {
+    var amount = 0.0
+    private var remembered = 0.0
+    private var shown = false
+    private var inputs: List<ItemStack?>? = null
+
+    /** Rebuilds when [current] differs from the last inputs; [content] rebuilds the list and returns its content height. Returns whether it rebuilt. */
+    fun sync(current: List<ItemStack?>, content: () -> Int): Boolean {
+        val last = inputs
+        if (last != null && last.size == current.size && current.indices.all { ItemRules.same(current[it], last[it]) }) return false
+        inputs = current
+        if (remember && shown) remembered = amount
+        val height = content()
+        shown = height > 0
+        amount = if (remember) remembered.coerceIn(0.0, list.max(height).toDouble()) else 0.0
+        return true
+    }
+}
+
+/** loom: 4x4 pattern scroll list with remembered scroll, empty icons and 6-layer error (Animated widgets, Loom). */
+class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMenu>(gui, container) {
+    override val titleY get() = 4
+    val scroll = ListScroll(ContainerFormulas.LOOM, remember = true)
+    val scrollAmount get() = scroll.amount
+    private var draggingBar = false
+    private var lastDragY = 0.0
+
+    private val showButtons get() = container.slots[0].stack != null && container.slots[1].stack != null && container.layers() < LoomMenu.MAX_LAYERS && container.selectable.isNotEmpty()
+    private val contentHeight get() = if (showButtons) ((container.selectable.size + 3) / 4) * 14 else 0
+
+    override fun addExtraTabStops() {
+        tabOrder.add(LIST_STOP, 7) { if (showButtons) 0 else null }
+    }
+
+    private fun syncInputs() {
+        scroll.sync(listOf(container.slots[0].stack, container.slots[1].stack, container.slots[2].stack)) {
+            container.update()
+            contentHeight
+        }
+    }
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        syncInputs()
+        canvas.background("loom", left, top, 0, 0, imageWidth, imageHeight)
+        if (container.slots[0].stack == null) canvas.sprite("container/slot/banner", left + 13, top + 26, 16, 16)
+        if (container.slots[1].stack == null) canvas.sprite("container/slot/dye", left + 33, top + 26, 16, 16)
+        if (container.slots[2].stack == null) canvas.sprite("container/slot/banner_pattern", left + 23, top + 45, 16, 16)
+
+        val max = ContainerFormulas.LOOM.max(contentHeight)
+        val thumbY = top + 13 + ContainerFormulas.LOOM.thumbY(scrollAmount, contentHeight)
+        canvas.sprite(if (max > 0) "container/loom/scroller" else "container/loom/scroller_disabled", left + 119, if (max > 0) thumbY else top + 13, 12, 15)
+
+        if (showButtons) {
+            val shift = scrollAmount.toInt()
+            for (i in container.selectable.indices) {
+                val bx = left + 60 + (i % 4) * 14
+                val by = top + 13 + (i / 4) * 14 - shift
+                if (by + 14 <= top + 13 || by >= top + 69) continue
+                val hovered = mouseX in bx until (bx + 14) && mouseY in by until (by + 14) && mouseY in (top + 13) until (top + 69)
+                val sprite = when {
+                    i == container.selected -> "container/loom/pattern_selected"
+                    hovered -> "container/loom/pattern_highlighted"
+                    else -> "container/loom/pattern"
+                }
+                canvas.sprite(sprite, bx, by, 14, 14)
+                canvas.hud.fill(bx + 4, by + 2, bx + 9, by + 12, 0xFF999999.toInt())
+            }
+        }
+        if (container.slots[0].stack != null && container.layers() >= LoomMenu.MAX_LAYERS) {
+            canvas.sprite("container/loom/error", left + 138, top + 52, 26, 26)
+        }
+    }
+
+    override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
+        if (button != 0) return false
+        val max = ContainerFormulas.LOOM.max(contentHeight)
+        if (max > 0 && x >= left + 119 && x <= left + 131 && y >= top + 13 && y < top + 69) {
+            draggingBar = true
+            lastDragY = y
+            return true
+        }
+        if (showButtons && x >= left + 60 && x < left + 116 && y >= top + 13 && y < top + 69) {
+            val col = ((x - (left + 60)).toInt()) / 14
+            val row = ((y - (top + 13) + scrollAmount.toInt()).toInt()) / 14
+            val idx = row * 4 + col
+            if (idx in container.selectable.indices) {
+                val wasSelected = container.selected == idx
+                if (ContainerClicks.button(container, idx) && !wasSelected) session.world.audio?.play2D(SELECT_PATTERN)
+                return true
+            }
+        }
+        return false
+    }
+
+    override fun onScreenMouseMove(x: Double, y: Double) {
+        if (!draggingBar) return
+        scroll.amount = ContainerFormulas.LOOM.drag(scrollAmount, y - lastDragY, y, top + 13, contentHeight)
+        lastDragY = y
+    }
+
+    override fun onScreenMouseRelease(x: Double, y: Double, button: Int) {
+        if (button == 0) draggingBar = false
+    }
+
+    override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean {
+        if (x !in (left + 60).toDouble()..(left + 131).toDouble() || y !in (top + 13).toDouble()..(top + 69).toDouble()) return false
+        scroll.amount = ContainerFormulas.LOOM.wheel(scrollAmount, dy, contentHeight) ?: return false
+        return true
+    }
+
+    companion object {
+        private val LIST_STOP = Any()
+        val SELECT_PATTERN = minecraft("ui.loom.select_pattern")
+    }
+}
+
+/** stonecutter: 4x3 recipe scroll list rebuilt at top on item/component change (Animated widgets, Stonecutter). */
+class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : ContainerScreen<StonecutterMenu>(gui, container) {
+    override val titleY get() = 5
+    val scroll = ListScroll(ContainerFormulas.STONECUTTER, remember = false)
+    val scrollAmount get() = scroll.amount
+    private var draggingBar = false
+    private var lastDragY = 0.0
+
+    private val recipes get() = container.recipes()
+    private val contentHeight get() = ((recipes.size + 3) / 4) * 18
+
+    override fun addExtraTabStops() {
+        tabOrder.add(LIST_STOP, 7) { if (recipes.isNotEmpty()) 0 else null }
+    }
+
+    private fun syncInput() {
+        scroll.sync(listOf(container.slots[0].stack)) { contentHeight }
+    }
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        syncInput()
+        canvas.background("stonecutter", left, top, 0, 0, imageWidth, imageHeight)
+        val max = ContainerFormulas.STONECUTTER.max(contentHeight)
+        val thumbY = top + 15 + ContainerFormulas.STONECUTTER.thumbY(scrollAmount, contentHeight)
+        canvas.sprite(if (max > 0) "container/stonecutter/scroller" else "container/stonecutter/scroller_disabled", left + 119, if (max > 0) thumbY else top + 15, 12, 15)
+
+        val list = recipes
+        val shift = scrollAmount.toInt()
+        for ((i, recipe) in list.withIndex()) {
+            val bx = left + 52 + (i % 4) * 16
+            val by = top + 15 + (i / 4) * 18 - shift
+            if (by + 18 <= top + 15 || by >= top + 69) continue
+            val hovered = mouseX in bx until (bx + 16) && mouseY in by until (by + 18) && mouseY in (top + 15) until (top + 69)
+            val sprite = when {
+                i == container.selected -> "container/stonecutter/recipe_selected"
+                hovered -> "container/stonecutter/recipe_highlighted"
+                else -> "container/stonecutter/recipe"
+            }
+            canvas.sprite(sprite, bx, by, 16, 18)
+            val stack = SlotDisplayResolver(session).first(recipe.result)
+            if (stack != null) drawItem(canvas, stack, bx, by + 1)
+        }
+    }
+
+    override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
+        if (mouseX !in (left + 52) until (left + 116) || mouseY !in (top + 15) until (top + 69)) return false
+        val col = (mouseX - (left + 52)) / 16
+        val row = (mouseY - (top + 15) + scrollAmount.toInt()) / 18
+        val recipe = recipes.getOrNull(row * 4 + col) ?: return false
+        val stack = SlotDisplayResolver(session).first(recipe.result) ?: return false
+        ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+        return true
+    }
+
+    override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
+        if (button != 0) return false
+        val max = ContainerFormulas.STONECUTTER.max(contentHeight)
+        if (max > 0 && x >= left + 119 && x <= left + 131 && y >= top + 15 && y < top + 69) {
+            draggingBar = true
+            lastDragY = y
+            return true
+        }
+        if (x >= left + 52 && x < left + 116 && y >= top + 15 && y < top + 69) {
+            val col = ((x - (left + 52)).toInt()) / 16
+            val row = ((y - (top + 15) + scrollAmount.toInt()).toInt()) / 18
+            val idx = row * 4 + col
+            if (idx in recipes.indices && ContainerClicks.button(container, idx)) {
+                session.world.audio?.play2D(SELECT_RECIPE)
+                return true
+            }
+        }
+        return false
+    }
+
+    override fun onScreenMouseMove(x: Double, y: Double) {
+        if (!draggingBar) return
+        scroll.amount = ContainerFormulas.STONECUTTER.drag(scrollAmount, y - lastDragY, y, top + 15, contentHeight)
+        lastDragY = y
+    }
+
+    override fun onScreenMouseRelease(x: Double, y: Double, button: Int) {
+        if (button == 0) draggingBar = false
+    }
+
+    override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean {
+        if (x !in (left + 52).toDouble()..(left + 131).toDouble() || y !in (top + 15).toDouble()..(top + 69).toDouble()) return false
+        scroll.amount = ContainerFormulas.STONECUTTER.wheel(scrollAmount, dy, contentHeight) ?: return false
+        return true
+    }
+
+    companion object {
+        private val LIST_STOP = Any()
+        val SELECT_RECIPE = minecraft("ui.stonecutter.select_recipe")
+    }
+}
+
+/** cartography_table: scaled/duplicated/locked map preview and error icon (Animated widgets, Cartography table). */
+class CartographyScreen(gui: GUIRenderer, container: CartographyMenu) : ContainerScreen<CartographyMenu>(gui, container) {
+    override val titleY get() = 4
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        canvas.background("cartography_table", left, top, 0, 0, imageWidth, imageHeight)
+        val map = container.slots[0].stack
+        val preview = computePreview(map, container.slots[1].stack, session.world.maps, map != null && isExtendableMap(session, map))
+        val hud = canvas.hud
+        for (op in previewPlan(preview, left, top)) {
+            if (op !is Draw.MapImage) {
+                canvas.draw(op)
+                continue
+            }
+            GuiMapDrawer.draw(context, hud.consumer, hud.options, hud.offset.x + op.x, hud.offset.y + op.y, op.scale, preview.mapId ?: continue, preview.record ?: continue)
+        }
+    }
+
+    /** The saved map data of the map slot item, when loaded: its lock, scale and whether the item is in minecraft:extendable_maps. */
+    data class MapState(val locked: Boolean, val scale: Int, val extendable: Boolean)
+
+    enum class PreviewMode {
+        PLAIN,
+        SCALING,
+        DUPLICATING,
+        LOCKING,
+    }
+
+    /** The preview background, the error icon and the loaded map drawn in it. */
+    data class PreviewState(val mode: PreviewMode, val showError: Boolean, val mapId: Int?, val record: MapRecord?)
+
+    companion object {
+        private val EXTENDABLE_MAPS = minecraft("extendable_maps")
+
+        fun isExtendableMap(session: PlaySession, stack: ItemStack): Boolean {
+            val tag = session.tags[MinecraftTagTypes.ITEM]?.get(EXTENDABLE_MAPS) ?: return ItemRules.isItem(stack, ItemRules.FILLED_MAP)
+            return stack.item in tag
+        }
+
+        /** The preview of the addition (Animated widgets, Cartography table); [map] is the loaded saved map data of the map slot item, null when there is no map-id item or its data is not loaded. */
+        fun preview(addition: ItemStack?, map: MapState?): Pair<PreviewMode, Boolean> {
+            val paper = addition != null && ItemRules.isItem(addition, ItemRules.PAPER)
+            val copy = addition != null && ItemRules.isItem(addition, ItemRules.MAP)
+            val glass = addition != null && ItemRules.isItem(addition, ItemRules.GLASS_PANE)
+            val unscalable = map != null && (!map.extendable || map.scale >= 4)
+            val failed = paper && map != null && (map.locked || unscalable)
+            val mode = when {
+                paper && !failed -> PreviewMode.SCALING
+                copy -> PreviewMode.DUPLICATING
+                glass -> PreviewMode.LOCKING
+                else -> PreviewMode.PLAIN
+            }
+            return Pair(mode, map != null && ((map.locked && (paper || glass)) || (paper && unscalable)))
+        }
+
+        fun computePreview(mapStack: ItemStack?, addition: ItemStack?, maps: WorldMaps, isExtendable: Boolean): PreviewState {
+            val mapId = mapStack?.components?.mapId
+            val record = mapId?.let { maps[it] }
+            val (mode, error) = preview(addition, record?.let { MapState(it.locked, it.scale.toInt(), isExtendable) })
+            return PreviewState(mode, error, if (record != null) mapId else null, record)
+        }
+
+        fun previewPlan(addition: ItemStack?, map: MapState?, left: Int, top: Int): List<Draw> {
+            val (mode, error) = preview(addition, map)
+            return previewPlan(mode, error, map != null, left, top)
+        }
+
+        fun previewPlan(preview: PreviewState, left: Int, top: Int) = previewPlan(preview.mode, preview.showError, preview.record != null, left, top)
+
+        private fun previewPlan(mode: PreviewMode, error: Boolean, loaded: Boolean, left: Int, top: Int): List<Draw> {
+            val plan = ArrayList<Draw>()
+            fun image(x: Int, y: Int, scale: Float) {
+                if (loaded) plan += Draw.MapImage(left + x, top + y, scale)
+            }
+            when (mode) {
+                PreviewMode.SCALING -> {
+                    plan += Draw.Sprite("container/cartography_table/scaled_map", left + 67, top + 13, 66, 66)
+                    image(85, 31, 0.226f)
+                }
+                PreviewMode.DUPLICATING -> {
+                    plan += Draw.Sprite("container/cartography_table/duplicated_map", left + 83, top + 13, 50, 66)
+                    image(86, 16, 0.34f)
+                    plan += Draw.Sprite("container/cartography_table/duplicated_map", left + 67, top + 29, 50, 66)
+                    image(70, 32, 0.34f)
+                }
+                else -> {
+                    plan += Draw.Sprite("container/cartography_table/map", left + 67, top + 13, 66, 66)
+                    image(71, 17, 0.45f)
+                    if (mode == PreviewMode.LOCKING) plan += Draw.Sprite("container/cartography_table/locked", left + 118, top + 60, 10, 14)
+                }
+            }
+            if (error) plan += Draw.Sprite("container/cartography_table/error", left + 35, top + 31, 28, 21)
+            return plan
+        }
+    }
+}
+
+/** merchant: trade scroll list, discounts, out-of-stock, xp bar and repeat key (Animated widgets, Merchant). */
+class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScreen<MerchantMenu>(gui, container, 276, 166) {
+    override val drawTitle get() = false
+    override val inventoryLabelX get() = 107
+    override val inventoryLabelY get() = 72
+
+    var scrollAmount = 0.0
+        private set
+    private var draggingBar = false
+    private var lastDragY = 0.0
+    private var lastOfferCount = -1
+
+    private val contentHeight get() = container.offers.size * 20
+
+    override fun rebuildTabOrder() {
+        tabOrder.clear()
+        tabStops(tabOrder, container)
+    }
+
+    private fun syncScroll() {
+        val count = container.offers.size
+        if (count != lastOfferCount) {
+            lastOfferCount = count
+            scrollAmount = scrollAmount.coerceIn(0.0, ContainerFormulas.MERCHANT.max(contentHeight).toDouble())
+        }
+    }
+
+    override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        syncScroll()
+        canvas.background("villager", left, top, 0, 0, imageWidth, imageHeight, sheetWidth = 512, sheetHeight = 256)
+        drawPlan(canvas, barPlan(container, left, top))
+        val selected = container.offers.getOrNull(container.selected)
+        if (selected != null && MerchantMenu.outOfStock(selected)) {
+            canvas.sprite("container/villager/out_of_stock", left + 182, top + 35, 28, 21)
+        }
+        canvas.draw(scrollerPlan(container, scrollAmount, left, top))
+    }
+
+    override fun drawLabels(canvas: ContainerSprites.Canvas) {
+        super.drawLabels(canvas)
+        val hud = canvas.hud
+        val baseTitle = container.title ?: session.language.tr("entity.minecraft.villager")
+        val title = if (container.level in 1..5 && container.showProgress) {
+            BaseComponent(baseTitle, TextComponent(" - "), session.language.tr("merchant.level.${container.level}"))
+        } else baseTitle
+        hud.text(title, left + 187 - hud.width(title) / 2, top + 6, LABEL_COLOR, shadow = false)
+        val trades = session.language.tr("merchant.trades")
+        hud.text(trades, left + 53 - hud.width(trades) / 2, top + 6, LABEL_COLOR, shadow = false)
+    }
+
+    override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        for ((i, offer) in container.offers.withIndex()) {
+            val bx = left + 5
+            val by = top + buttonY(i, scrollAmount)
+            if (by + 20 <= top + 18 || by >= top + 157) continue
+            val hovered = mouseX in bx until (bx + 88) && mouseY in by until (by + 20) && mouseY in (top + 18) until (top + 157)
+            drawPlan(canvas, buttonPlan(offer, bx, by, hovered || tabOrder.focused == TradeFocus(i)))
+        }
+    }
+
+    override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
+        val selected = container.offers.getOrNull(container.selected)
+        val rx = mouseX - left
+        val ry = mouseY - top
+        if (selected != null && MerchantMenu.outOfStock(selected) && container.canRestock && rx in 185..208 && ry in 34..56) {
+            ContainerTooltips.drawLines(canvas, listOf(session.language.tr("merchant.deprecated")), mouseX, mouseY, titleLines = 0)
+            return true
+        }
+        if (mouseX in (left + 5) until (left + 93) && mouseY in (top + 18) until (top + 157)) {
+            val stack = tradeTooltip(container, scrollAmount, mouseX - left, mouseY - top) ?: return false
+            ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+            return true
+        }
+        val focused = (tabOrder.focused as? TradeFocus)?.takeIf { keyboardInput }
+        if (focused != null) {
+            val offer = container.offers.getOrNull(focused.index) ?: return false
+            val bx = left + 5
+            val by = top + buttonY(focused.index, scrollAmount)
+            val line = focusedTradeNarration(session, offer)
+            ContainerTooltips.drawLines(canvas, listOf(line), mouseX, mouseY, focusedCell = intArrayOf(bx, by, bx + 88, by + 20), titleLines = 0)
+            return true
+        }
+        return false
+    }
+
+    override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
+        if (button != 0) return false
+        val max = ContainerFormulas.MERCHANT.max(contentHeight)
+        if (max > 0 && x >= left + 94 && x <= left + 100 && y >= top + 18 && y < top + 157) {
+            draggingBar = true
+            lastDragY = y
+            return true
+        }
+        if (x >= left + 5 && x < left + 93 && y >= top + 18 && y < top + 157) {
+            val idx = ((y - (top + 18) + scrollAmount.toInt()).toInt()) / 20
+            if (idx in container.offers.indices) {
+                container.selectTrade(idx)
+                return true
+            }
+        }
+        return false
+    }
+
+    override fun onScreenMouseMove(x: Double, y: Double) {
+        if (!draggingBar) return
+        scrollAmount = ContainerFormulas.MERCHANT.drag(scrollAmount, y - lastDragY, y, top + 18, contentHeight)
+        lastDragY = y
+    }
+
+    override fun onScreenMouseRelease(x: Double, y: Double, button: Int) {
+        if (button == 0) draggingBar = false
+    }
+
+    override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean {
+        if (x !in (left + 5).toDouble()..(left + 100).toDouble() || y !in (top + 18).toDouble()..(top + 157).toDouble()) return false
+        scrollAmount = ContainerFormulas.MERCHANT.wheel(scrollAmount, dy, contentHeight) ?: return false
+        return true
+    }
+
+    override fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
+        if (key == KeyCodes.KEY_R && !repeat && container.selected in container.offers.indices) {
+            container.selectTrade(container.selected)
+            return true
+        }
+        return false
+    }
+
+    data class TradeFocus(val index: Int)
+
+    companion object {
+        private val TRADES_STOP = Any()
+        private const val BAR_X = 136
+        private const val BAR_Y = 16
+
+        /** The Tab stops (Keyboard Tab order): the trade list (rank 3, its first button), then the slot groups. */
+        fun tabStops(order: TabOrder, menu: MerchantMenu) {
+            order.add(TRADES_STOP, 3) { if (menu.offers.isNotEmpty()) TradeFocus(0) else null }
+            order.addSlots(menu)
+        }
+
+        /** The image-relative top of trade button [index] at the scroll [amount]. */
+        fun buttonY(index: Int, amount: Double) = 18 + index * 20 - amount.toInt()
+
+        /** The experience bar (spec Merchant): background, filled part and future segment, only with offers, the bar shown and level below 5. */
+        fun barPlan(menu: MerchantMenu, left: Int, top: Int): List<Draw> {
+            if (menu.offers.isEmpty() || !menu.showProgress || menu.level >= 5) return emptyList()
+            val plan = arrayListOf<Draw>(Draw.Sprite("container/villager/experience_bar_background", left + BAR_X, top + BAR_Y, 102, 5))
+            val future = menu.offers.getOrNull(menu.selected)?.xp ?: 0
+            val (filled, next) = ContainerFormulas.merchantBar(menu.level, menu.experience, future) ?: return plan
+            if (filled > 0) plan += Draw.Region("container/villager/experience_bar_current", 102, 5, 0, 0, left + BAR_X, top + BAR_Y, filled, 5)
+            if (next > 0) plan += Draw.Region("container/villager/experience_bar_result", 102, 5, filled, 0, left + BAR_X + filled, top + BAR_Y, next, 5)
+            return plan
+        }
+
+        /** The 6 × 27 scroller at x 94: disabled at the list top when the list cannot scroll. */
+        fun scrollerPlan(menu: MerchantMenu, amount: Double, left: Int, top: Int): Draw.Sprite {
+            val content = menu.offers.size * 20
+            if (ContainerFormulas.MERCHANT.max(content) <= 0) return Draw.Sprite("container/villager/scroller_disabled", left + 94, top + 18, 6, 27)
+            return Draw.Sprite("container/villager/scroller", left + 94, top + 18 + ContainerFormulas.MERCHANT.thumbY(amount, content), 6, 27)
+        }
+
+        /** One 88 × 20 trade button at (x, y): background, cost A (struck-through base count and discounted count when discounted), cost B, arrow, result. */
+        fun buttonPlan(offer: Trade, x: Int, y: Int, highlight: Boolean): List<Draw> {
+            val plan = arrayListOf<Draw>(Draw.Sprite(if (highlight) "widget/button_highlighted" else "widget/button", x, y, 88, 20))
+            val input1 = offer.input1
+            if (input1 != null) {
+                val discounted = MerchantMenu.discountedCount(offer)
+                if (discounted != input1.count) {
+                    plan += Draw.Item(input1, x + 5, y + 1, count = input1.count)
+                    plan += Draw.Sprite("container/villager/discount_strikethrough", x + 12, y + 13, 9, 2)
+                    plan += Draw.Count(discounted, x + 19, y + 1)
+                } else {
+                    plan += Draw.Item(input1, x + 5, y + 1)
+                }
+            }
+            offer.input2?.let { plan += Draw.Item(it, x + 35, y + 1) }
+            plan += Draw.Sprite(if (MerchantMenu.outOfStock(offer)) "container/villager/trade_arrow_out_of_stock" else "container/villager/trade_arrow", x + 55, y + 4, 10, 9)
+            offer.output?.let { plan += Draw.Item(it, x + 68, y + 1) }
+            return plan
+        }
+
+        /** The item tooltip of the trade button under the image-relative mouse: cost A below x + 20, cost B strictly between x + 30 and x + 50, the result above x + 65. */
+        fun tradeTooltip(menu: MerchantMenu, amount: Double, x: Int, y: Int): ItemStack? {
+            if (x !in 5 until 93 || y !in 18 until 157) return null
+            val offer = menu.offers.getOrNull((y - 18 + amount.toInt()) / 20) ?: return null
+            val relative = x - 5
+            return when {
+                relative < 20 -> MerchantMenu.discountedStack(offer)
+                relative > 30 && relative < 50 -> offer.input2
+                relative > 65 -> offer.output
+                else -> null
+            }
+        }
+
+        /** Focused trade button tooltip (spec Merchant). */
+        fun focusedTradeNarration(session: PlaySession, offer: Trade): ChatComponent {
+            val lang = session.language
+            fun describe(stack: ItemStack?): ChatComponent {
+                if (stack == null) return ChatComponent.EMPTY
+                val joined = ContainerTooltips.buildLines(session, stack).joinToString(" ") { it.message }
+                return lang.tr("narration.count_and_item", stack.count, joined)
+            }
+            val costA = describe(MerchantMenu.discountedStack(offer))
+            val result = describe(offer.output)
+            val base = if (offer.input2 == null) lang.tr("narration.trade_offer.one_cost", costA, result)
+            else lang.tr("narration.trade_offer.two_costs", costA, describe(offer.input2), result)
+            return if (MerchantMenu.outOfStock(offer)) lang.tr("narration.trade_offer.out_of_stock", base) else base
+        }
+    }
+}

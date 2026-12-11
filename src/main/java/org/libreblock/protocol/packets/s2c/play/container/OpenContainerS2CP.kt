@@ -12,7 +12,6 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
-import org.libreblock.data.container.DefaultInventoryTypes
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.text.ChatComponent
@@ -31,7 +30,12 @@ class OpenContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         if (id == PlayerInventory.CONTAINER_ID) return
-        val container = containerType.factory.build(session, containerType, title, slotCount, id)
+        val factory = containerType.factory
+        if (factory == null) {
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "No screen for menu $containerType" }
+            return
+        }
+        val container = factory.build(session, containerType, title, slotCount, id)
 
         session.player.items.containers[id] = container
         session.player.items.opened = container

@@ -23,6 +23,7 @@ class SetCursorItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val item = buffer.readItemStack()
 
     override fun handle(session: PlaySession) {
+        if (session.player.items.creative.sync.attached) return
         (session.player.items.opened ?: session.player.items.inventory).floating = item
     }
 

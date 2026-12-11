@@ -189,9 +189,9 @@ class RecipeBookWidget(
         inventory = snapshot()
         for (stack in inventory) items.add(stack, true)
         if (type.furnace) {
-            for (slot in 0..2) items.add(container.items[slot], false)
+            for (slot in 0..2) items.add(container[slot], false)
         } else {
-            for (slot in 1..menu.width * menu.height) items.add(container.items[slot], true)
+            for (slot in 1..menu.width * menu.height) items.add(container[slot], true)
         }
     }
 
@@ -306,6 +306,31 @@ class RecipeBookWidget(
         return stacks[(cycle / shown.size) % stacks.size]
     }
 
+    /** A button's tooltip stack and its trailing line key; null while the displayed stack is empty (inventory/containers Recipe book rule 7). */
+    fun <T : Any> card(collection: RecipeCollection, hovered: Boolean, results: (RecipeBookEntry) -> List<T?>): Pair<T, String?>? {
+        val stack = displayed(collection, results) ?: return null
+        if (shown(collection).size <= 1) return Pair(stack, null)
+        return Pair(stack, if (hovered) MORE_RECIPES else MORE_RECIPES_KEYBOARD)
+    }
+
+    /** The ghost stack shown in menu slot [slot] at the current cycle, or null (inventory/containers Recipe book rule 10). */
+    fun ghostStack(slot: Int): ItemStack? {
+        val stacks = ghost?.slots?.get(slot)?.takeIf { it.isNotEmpty() } ?: return null
+        return stacks[cycle % stacks.size]
+    }
+
+    /** The ghost slots in draw order, from each slot's item position (inventory/containers Recipe book rule 10). */
+    fun ghostDraws(largeResult: Boolean, position: (Int) -> Pair<Int, Int>?): List<GhostDraw> {
+        val ghost = ghost ?: return emptyList()
+        return ghost.slots.mapNotNull { (slot, stacks) ->
+            if (stacks.isEmpty()) return@mapNotNull null
+            val (x, y) = position(slot) ?: return@mapNotNull null
+            val result = slot == ghost.result
+            val under = if (result && largeResult) listOf(x - 4, y - 4, x + 20, y + 20) else listOf(x, y, x + 16, y + 16)
+            GhostDraw(slot, x, y, under, stacks[cycle % stacks.size], result)
+        }
+    }
+
     /** A place request (rule 35); [collection] judges craftability. */
     fun place(entry: RecipeBookEntry, collection: RecipeCollection, shift: Boolean) {
         if (!collection.isCraftable(entry) && lastPlaced == entry.id) return
@@ -337,6 +362,25 @@ class RecipeBookWidget(
         overlay = null
     }
 
+    /** A press while the overlay is open: a left press on overlay button [index] places it, any other press closes the overlay (inventory/containers Recipe book rule 8). */
+    fun pressOverlayAt(index: Int, left: Boolean, shift: Boolean) {
+        val overlay = overlay ?: return
+        if (left && index in overlay.entries.indices) pressOverlay(index, shift) else closeOverlay()
+    }
+
+    /** The page position of the recipe button under (x, y), or −1. */
+    fun buttonAt(x: Int, y: Int): Int {
+        for (position in buttons.indices) {
+            val left = buttonX(position)
+            val top = buttonY(position)
+            if (x >= left && y >= top && x < left + RecipeBookLayout.BUTTON && y < top + RecipeBookLayout.BUTTON) return position
+        }
+        return -1
+    }
+
+    fun buttonX(position: Int) = RecipeBookLayout.gridX(panelX) + RecipeBookLayout.BUTTON * (position % 5)
+    fun buttonY(position: Int) = RecipeBookLayout.gridY(panelY) + RecipeBookLayout.BUTTON * (position / 5)
+
     fun pressOverlay(index: Int, shift: Boolean) {
         val overlay = overlay ?: return
         val entry = overlay.entries.getOrNull(index) ?: return
@@ -352,13 +396,14 @@ class RecipeBookWidget(
         return true
     }
 
-    /** Escape: closes the overlay, or hides a narrow book (rule 18); true when consumed. */
+    /** Escape (inventory/containers click rule 17): closes the overlay at any width, else hides a narrow book (rule 18); true when consumed. */
     fun escape(): Boolean {
-        if (!visible || wide) return false
+        if (!visible || spectator) return false
         if (overlay != null) {
             overlay = null
             return true
         }
+        if (wide) return false
         hide()
         return true
     }
@@ -387,6 +432,14 @@ class RecipeBookWidget(
 
         fun buttonX(index: Int) = x + 4 + RecipeBookLayout.BUTTON * (index % columns)
         fun buttonY(index: Int) = y + 5 + RecipeBookLayout.BUTTON * (index / columns)
+
+        /** The 24 × 24 overlay button under (x, y), or −1. */
+        fun at(x: Int, y: Int) = entries.indices.firstOrNull { x >= buttonX(it) && y >= buttonY(it) && x < buttonX(it) + 24 && y < buttonY(it) + 24 } ?: -1
+    }
+
+    /** One ghost slot: the 0x30FF0000 fill [under] (x0, y0, x1, y1), [stack] at (x, y), the 0x30FFFFFF fill [over], then the count when [result]. */
+    data class GhostDraw(val slot: Int, val x: Int, val y: Int, val under: List<Int>, val stack: ItemStack?, val result: Boolean) {
+        val over: List<Int> get() = listOf(x, y, x + 16, y + 16)
     }
 
     /** Toggle button offsets: x from the image's left edge, y from the screen's vertical centre. */
@@ -399,5 +452,21 @@ class RecipeBookWidget(
 
     companion object {
         const val MAX_SEARCH = 50
+        const val MORE_RECIPES = "gui.recipebook.moreRecipes"
+        const val MORE_RECIPES_KEYBOARD = "gui.recipebook.moreRecipes.keyboard"
+        const val GHOST_UNDER = 0x30FF0000
+        const val GHOST_OVER = 0x30FFFFFF
+
+        /** The filter button tooltip (inventory/containers Recipe book rule 3). */
+        fun filterTooltip(type: RecipeBookTypes, filtering: Boolean) = when {
+            !filtering -> "gui.recipebook.toggleRecipes.all"
+            type == RecipeBookTypes.CRAFTING -> "gui.recipebook.toggleRecipes.craftable"
+            type == RecipeBookTypes.FURNACE -> "gui.recipebook.toggleRecipes.smeltable"
+            type == RecipeBookTypes.BLAST_FURNACE -> "gui.recipebook.toggleRecipes.blastable"
+            else -> "gui.recipebook.toggleRecipes.smokable"
+        }
+
+        /** The overlay button sprite (inventory/containers Recipe book rule 8). */
+        fun overlaySprite(type: RecipeBookTypes, craftable: Boolean, highlighted: Boolean) = "recipe_book/${if (type.furnace) "furnace_overlay" else "crafting_overlay"}${if (craftable) "" else "_disabled"}${if (highlighted) "_highlighted" else ""}"
     }
 }

@@ -1,10 +1,11 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
  *
@@ -13,123 +14,378 @@
 
 package org.libreblock.data.container
 
-import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
-import org.libreblock.data.container.actions.ContainerAction
-import org.libreblock.data.container.actions.types.SlotSwapContainerAction
-import org.libreblock.data.container.sections.ContainerSection
-import org.libreblock.data.container.slots.DefaultSlotType
-import org.libreblock.data.container.slots.SlotType
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.container.transaction.ContainerTransaction
-import org.libreblock.data.container.transaction.ContainerTransactionManager
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.containers.ContainerType
-import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 
+/** A menu (spec inventory/containers): its slots, data slots, carried stack and the click handler shared with the server. */
 abstract class Container(
     val session: PlaySession,
     val type: ContainerType,
     val title: ChatComponent? = null,
     val id: Int,
+    dataSlots: Int = 0,
 ) {
     val lock = ReentrantRWLock()
     val items = ContainerItems(lock)
-    val transactions = ContainerTransactionManager(this)
+    val slots: MutableList<MenuSlot> = ArrayList()
+    val data = IntArray(dataSlots)
     var serverRevision = 0
     var floating: ItemStack? by observed(null)
+    var revision by observed(0L)
+        private set
 
-    open val sections: Array<ContainerSection> get() = emptyArray()
+    private var quickCraftStatus = 0
+    private var quickCraftType = -1
+    val quickCraftSlots: MutableSet<MenuSlot> = LinkedHashSet()
 
-    open fun getSlotType(slotId: Int): SlotType? = DefaultSlotType
-    open fun getSlotSwap(slot: SlotSwapContainerAction.SwapTargets): Int? = null
-    open fun readProperty(property: Int, value: Int) = Unit
+    /** The selected item of a bundle by slot index (bundle rules), cleared when the slot changes. */
+    val bundleSelection: MutableMap<Int, Int> = HashMap()
+    var carriedBundleSelection = -1
 
+    open val inventory: PlayerInventory get() = session.player.items.inventory
+    val infiniteMaterials get() = session.player.gamemode == Gamemodes.CREATIVE
+    val spectator get() = session.player.gamemode == Gamemodes.SPECTATOR
 
-    open fun getSection(slotId: Int): ContainerSection? {
-        for (section in sections) {
-            if (slotId !in section) continue
+    val size get() = slots.size
 
-            return section
-        }
-        return null
+    operator fun get(slot: Int): ItemStack? = slots.getOrNull(slot)?.stack
+
+    protected fun <T : MenuSlot> add(slot: T): T {
+        slot.index = slots.size
+        slots += slot
+        return slot
+    }
+
+    protected fun own(index: Int, x: Int, y: Int, section: SlotSection, icon: String? = null, limit: Int = MenuSlot.MAX_STACK, place: (ItemStack) -> Boolean = { true }) = add(MenuSlot(items, index, x, y, section, icon, limit, place))
+
+    protected fun result(index: Int, x: Int, y: Int, holderless: Boolean = false) = add(ResultSlot(items, index, x, y, holderless))
+
+    /** The 27 main slots and the 9 hotbar slots of the player, sharing the player inventory's storage. */
+    protected fun playerBlock(x: Int, y: Int, hotbarY: Int = y + 58) {
+        val inventory = inventory.items
+        for (row in 0 until 3) for (column in 0 until 9) add(MenuSlot(inventory, PlayerInventory.MAIN_SLOTS_START + column + row * 9, x + column * 18, y + row * 18, SlotSection.INVENTORY))
+        for (column in 0 until 9) add(MenuSlot(inventory, PlayerInventory.HOTBAR_OFFSET + column, x + column * 18, hotbarY, SlotSection.HOTBAR))
+    }
+
+    /** The first menu index of the player block. */
+    open val playerStart: Int get() = slots.size - 36
+
+    open fun setItem(slot: Int, stack: ItemStack?) {
+        val target = slots.getOrNull(slot) ?: return
+        if (target.stack != stack) bundleSelection -= slot
+        target.stack = stack
+        onSlotChanged(slot)
+        changed()
+    }
+
+    protected open fun onSlotChanged(slot: Int) = Unit
+
+    open fun setData(index: Int, value: Int) {
+        if (index !in data.indices) return
+        data[index] = value
+        changed()
+    }
+
+    fun changed() {
+        revision++
     }
 
     internal open fun onOpen() = Unit
-    protected open fun onClose() {
-        floating = null // ToDo: They are dropped, but not in all versions
-    }
+    protected open fun onClose() = Unit
 
-    protected open fun onAdd(slotId: Int, stack: ItemStack) = true
-    protected open fun onSet(slotId: Int, previous: ItemStack, next: ItemStack) = true
-    protected open fun onRemove(slotId: Int, stack: ItemStack) = true
-
+    /** Closes from the client: the close packet, then the player inventory menu (closing rule 1); [force] closes without a packet. */
     fun close(force: Boolean = false) {
         onClose()
-
         if (id != PlayerInventory.CONTAINER_ID && this !is ClientContainer) {
-            session.player.items.containers -= id
+            session.player.items.containers.remove(id, this)
         }
-
-
-        if (!force && session.player.items.opened === this) {
+        if (session.player.items.opened === this) {
             session.player.items.opened = null
-            session.connection.send(CloseContainerC2SP(id))
+            if (!force) session.connection.send(CloseContainerC2SP(id))
         }
     }
 
+    /** The menu's quick-move rule (Quick move destinations): returns the original stack when anything moved, else null. */
+    open fun quickMove(index: Int): ItemStack? = null
 
-    fun add(stack: ItemStack): ContainerTransaction = lock.locked {
-        val existing = ArrayList<Int>()
-        var next: Int? = null
-        val max = if (stack.item is StackableItem) stack.item.maxStackSize else 1
+    open fun canTakeForPickAll(slot: MenuSlot) = true
+    open fun canDragTo(slot: MenuSlot) = true
+    open fun clickButton(button: Int): Boolean = false
 
-        for (section in sections) {
-            for (slot in section) {
-                val item = items[slot]
-                val type = getSlotType(slot) ?: continue
-                if (!type.canPut(this, slot, stack)) continue
-                if (item == null) {
-                    if (next == null) {
-                        next = slot
-                    }
-                    if (max == 1) break
-                    continue
-                }
+    /** Runs before a click is applied and sent, such as the crafter slot toggle. */
+    open fun beforeClick(slotIndex: Int, button: Int, mode: Int) = Unit
 
-                if (item.matches(stack) && max > 1) {
-                    existing += slot
+    /** Moves [stack] into slots [start] until [end] (exclusive), merging first; returns what is left. */
+    fun moveTo(stack: ItemStack, start: Int, end: Int, backward: Boolean): ItemStack? {
+        var stack: ItemStack? = stack
+        val range = if (backward) (end - 1 downTo start) else (start until end)
+        if (ItemRules.maxStackSize(stack!!) > 1) {
+            for (index in range) {
+                val current = stack ?: break
+                val slot = slots[index]
+                val existing = slot.stack ?: continue
+                if (!ItemRules.same(current, existing)) continue
+                val total = existing.count + current.count
+                val max = slot.maxStackSize(existing)
+                if (total <= max) {
+                    slot.stack = existing.with(count = total)
+                    stack = null
+                } else if (existing.count < max) {
+                    stack = current.with(count = current.count - (max - existing.count))
+                    slot.stack = existing.with(count = max)
                 }
             }
         }
-
-        val transaction = ContainerTransaction(this)
-        var left = stack.count
-
-        for (slot in existing) {
-            val existing = items[slot]!!
-            val merge = minOf(left, max - existing.count)
-            if (merge <= 0) break
-
-            transaction[slot] = existing.copy(count = merge)
-            left -= merge
-
-            if (left <= 0) break
+        val current = stack ?: return null
+        for (index in range) {
+            val slot = slots[index]
+            if (slot.stack != null || !slot.mayPlace(current)) continue
+            val count = minOf(current.count, slot.maxStackSize(current))
+            slot.stack = current.with(count = count)
+            return current.with(count = current.count - count)
         }
-
-        if (left > 0 && next != null) {
-            transaction[next] = stack.copy(count = left)
-        }
-
-        return transaction
+        return current
     }
 
-    fun execute(action: ContainerAction) {
-        val transaction = ContainerTransaction(this)
-        lock.locked { action.execute(session, this, transaction) }
+    /** One quick-move step from [index] to [start] until [end]: the usual pattern that returns the original stack when anything moved. */
+    protected fun move(index: Int, start: Int, end: Int, backward: Boolean): ItemStack? {
+        val slot = slots[index]
+        val stack = slot.stack ?: return null
+        val left = moveTo(stack, start, end, backward)
+        if (left?.count == stack.count) return null
+        slot.stack = left
+        return stack
+    }
+
+    /** The click handler (Client click model, rules 7 to 14) applied to this menu. */
+    open fun click(slotIndex: Int, button: Int, mode: Int) {
+        when {
+            mode == QUICK_CRAFT -> quickCraft(slotIndex, button)
+            quickCraftStatus != 0 -> resetQuickCraft()
+            (mode == PICKUP || mode == QUICK_MOVE) && (button == 0 || button == 1) -> pickup(slotIndex, button, mode)
+            mode == SWAP && (button in 0 until 9 || button == OFFHAND_BUTTON) -> swap(slotIndex, button)
+            mode == CLONE -> clone(slotIndex)
+            mode == THROW -> throwItems(slotIndex, button)
+            mode == PICKUP_ALL -> pickupAll(slotIndex, button)
+        }
+        changed()
+    }
+
+    private fun pickup(slotIndex: Int, button: Int, mode: Int) {
+        if (slotIndex == OUTSIDE) {
+            val carried = floating ?: return
+            if (button == 0) {
+                drop(carried)
+                floating = null
+            } else {
+                drop(carried.with(count = 1)!!)
+                floating = carried.with(count = carried.count - 1)
+            }
+            return
+        }
+        if (slotIndex < 0) return
+        val slot = slots.getOrNull(slotIndex) ?: return
+        if (mode == QUICK_MOVE) {
+            if (!slot.mayPickup()) return
+            var moved = quickMove(slotIndex)
+            if (moved != null) lastQuickMoved = moved
+            while (moved != null && ItemRules.sameItem(slot.stack, moved)) moved = quickMove(slotIndex)
+            return
+        }
+        if (bundleOverride(slot, button)) return
+        val stack = slot.stack
+        val carried = floating
+        if (stack == null) {
+            if (carried != null) floating = slot.safeInsert(carried, if (button == 0) carried.count else 1)
+            return
+        }
+        if (!slot.mayPickup()) return
+        if (carried == null) {
+            floating = slot.tryRemove(if (button == 0) stack.count else (stack.count + 1) / 2, Int.MAX_VALUE)
+        } else if (slot.mayPlace(carried)) {
+            if (ItemRules.same(stack, carried)) {
+                floating = slot.safeInsert(carried, if (button == 0) carried.count else 1)
+            } else if (carried.count <= slot.maxStackSize(carried)) {
+                floating = stack
+                slot.stack = carried
+            }
+        } else if (ItemRules.same(stack, carried)) {
+            val taken = slot.tryRemove(stack.count, ItemRules.maxStackSize(carried) - carried.count) ?: return
+            floating = carried.with(count = carried.count + taken.count)
+        }
+    }
+
+    /** The last stack a shift click moved, for the Shift double-click collect (click rule 14). */
+    var lastQuickMoved: ItemStack? = null
+
+    private fun swap(slotIndex: Int, button: Int) {
+        val slot = slots.getOrNull(slotIndex) ?: return
+        val inventory = inventory
+        val source = inventory.getInventoryItem(button)
+        val stack = slot.stack
+        if (source == null && stack == null) return
+        if (source == null) {
+            if (!slot.mayPickup()) return
+            inventory.setInventoryItem(button, stack)
+            slot.stack = null
+        } else if (stack == null) {
+            if (!slot.mayPlace(source)) return
+            val max = slot.maxStackSize(source)
+            if (source.count > max) {
+                slot.stack = source.with(count = max)
+                inventory.setInventoryItem(button, source.with(count = source.count - max))
+            } else {
+                inventory.setInventoryItem(button, null)
+                slot.stack = source
+            }
+        } else if (slot.mayPickup() && slot.mayPlace(source)) {
+            val max = slot.maxStackSize(source)
+            if (source.count > max) {
+                slot.stack = source.with(count = max)
+                inventory.setInventoryItem(button, source.with(count = source.count - max))
+                inventory.add(stack)?.let { drop(it) }
+            } else {
+                inventory.setInventoryItem(button, stack)
+                slot.stack = source
+            }
+        }
+    }
+
+    private fun clone(slotIndex: Int) {
+        if (!infiniteMaterials || floating != null || slotIndex < 0) return
+        val stack = slots.getOrNull(slotIndex)?.stack ?: return
+        floating = stack.with(count = ItemRules.maxStackSize(stack))
+    }
+
+    private fun throwItems(slotIndex: Int, button: Int) {
+        if (floating != null || slotIndex < 0 || (button != 0 && button != 1)) return
+        val slot = slots.getOrNull(slotIndex) ?: return
+        val count = if (button == 0) 1 else slot.stack?.count ?: return
+        var taken = slot.tryRemove(count, Int.MAX_VALUE) ?: return
+        drop(taken)
+        if (button != 1) return
+        while (ItemRules.sameItem(slot.stack, taken)) {
+            val next = slot.stack?.count ?: return
+            taken = slot.tryRemove(next, Int.MAX_VALUE) ?: return
+            drop(taken)
+        }
+    }
+
+    private fun pickupAll(slotIndex: Int, button: Int) {
+        if (slotIndex < 0) return
+        val clicked = slots.getOrNull(slotIndex) ?: return
+        var carried = floating ?: return
+        if (clicked.stack != null && clicked.mayPickup()) return
+        val indices = if (button == 0) slots.indices else slots.indices.reversed()
+        val max = ItemRules.maxStackSize(carried)
+        for (pass in 0..1) {
+            for (index in indices) {
+                if (carried.count >= max) break
+                val slot = slots[index]
+                val stack = slot.stack ?: continue
+                if (!canQuickReplace(slot, carried, true) || !slot.mayPickup() || !canTakeForPickAll(slot)) continue
+                if (pass == 0 && stack.count == ItemRules.maxStackSize(stack)) continue
+                val taken = slot.tryRemove(stack.count, max - carried.count) ?: continue
+                carried = carried.with(count = carried.count + taken.count)!!
+            }
+        }
+        floating = carried
+    }
+
+    private fun quickCraft(slotIndex: Int, button: Int) {
+        val previous = quickCraftStatus
+        quickCraftStatus = button and 3
+        val carried = floating
+        if ((previous != 1 || quickCraftStatus != 2) && previous != quickCraftStatus) return resetQuickCraft()
+        if (carried == null) return resetQuickCraft()
+        when (quickCraftStatus) {
+            0 -> {
+                quickCraftType = (button shr 2) and 3
+                if (quickCraftType == 0 || quickCraftType == 1 || (quickCraftType == 2 && infiniteMaterials)) {
+                    quickCraftStatus = 1
+                    quickCraftSlots.clear()
+                } else {
+                    resetQuickCraft()
+                }
+            }
+
+            1 -> {
+                val slot = slots.getOrNull(slotIndex) ?: return
+                if (canQuickCraft(slot, carried)) quickCraftSlots += slot
+            }
+
+            2 -> {
+                if (quickCraftSlots.size == 1) {
+                    val index = quickCraftSlots.first().index
+                    val type = quickCraftType
+                    resetQuickCraft()
+                    click(index, type, PICKUP)
+                    return
+                }
+                var remaining = carried.count
+                for (slot in quickCraftSlots) {
+                    if (!canQuickReplace(slot, carried, true) || !slot.mayPlace(carried) || !(quickCraftType == 2 || carried.count >= quickCraftSlots.size) || !canDragTo(slot)) continue
+                    val existing = slot.stack?.count ?: 0
+                    val max = minOf(ItemRules.maxStackSize(carried), slot.maxStackSize(carried))
+                    val count = minOf(placeCount(quickCraftType, carried, quickCraftSlots.size) + existing, max)
+                    remaining -= count - existing
+                    slot.stack = carried.with(count = count)
+                }
+                if (quickCraftSlots.isNotEmpty()) floating = carried.with(count = remaining)
+                resetQuickCraft()
+            }
+
+            else -> resetQuickCraft()
+        }
+    }
+
+    fun canQuickCraft(slot: MenuSlot, carried: ItemStack) = canQuickReplace(slot, carried, true) && slot.mayPlace(carried) && (quickCraftType == 2 || carried.count > quickCraftSlots.size) && canDragTo(slot)
+
+    val quickCrafting get() = quickCraftStatus != 0
+    val quickCraftKind get() = quickCraftType
+
+    fun resetQuickCraft() {
+        quickCraftStatus = 0
+        quickCraftSlots.clear()
+    }
+
+    /** Bundle item override (Bundle item override, rules 1 to 8); true when it consumed the click. */
+    protected open fun bundleOverride(slot: MenuSlot, button: Int): Boolean = BundleClicks.click(this, slot, button)
+
+    open fun drop(stack: ItemStack) = Unit
+
+    companion object {
+        const val PICKUP = 0
+        const val QUICK_MOVE = 1
+        const val SWAP = 2
+        const val CLONE = 3
+        const val THROW = 4
+        const val QUICK_CRAFT = 5
+        const val PICKUP_ALL = 6
+        const val OUTSIDE = -999
+        const val OFFHAND_BUTTON = 40
+
+        fun canQuickReplace(slot: MenuSlot?, stack: ItemStack?, sizeMatters: Boolean): Boolean {
+            val existing = slot?.stack ?: return true
+            if (stack == null || !ItemRules.same(stack, existing)) return false
+            return existing.count + (if (sizeMatters) 0 else stack.count) <= ItemRules.maxStackSize(stack)
+        }
+
+        fun placeCount(type: Int, carried: ItemStack, slots: Int) = when (type) {
+            0 -> carried.count / slots
+            1 -> 1
+            2 -> ItemRules.maxStackSize(carried)
+            else -> carried.count
+        }
     }
 }

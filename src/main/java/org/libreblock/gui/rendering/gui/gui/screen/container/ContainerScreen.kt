@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,59 +14,799 @@
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.ContainerClicks
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.menu.SlotSection
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.items.DurableItem
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.atlas.AtlasArea
-import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.items.ContainerItemsElement
-import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isGreater
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap
+import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.play.item.BundleItemSelectedC2SP
+import kotlin.math.roundToInt
 
+/** Base container screen (spec inventory/containers, Common screen geometry and Client click model). */
 abstract class ContainerScreen<C : Container>(
     guiRenderer: GUIRenderer,
     val container: C,
-    items: Int2ObjectMap<AtlasArea>,
-) : Screen(guiRenderer), AbstractLayout<Element> {
-    protected open val containerElement = ContainerItemsElement(guiRenderer, container, items).apply { parent = this@ContainerScreen }
+    var imageWidth: Int = 176,
+    var imageHeight: Int = 166,
+) : Screen(guiRenderer), AsyncDrawable {
+    val session = guiRenderer.context.requireSession()
     override val menuBlur get() = false
-    override var activeElement: Element? = null
-    override var activeDragElement: Element? = null
-    protected open val customRenderer: Boolean = false
+    val input = ContainerInput(container)
+    val tabOrder = TabOrder()
 
-    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        super.forceRender(offset, consumer, options)
-        if (customRenderer) {
-            return
-        }
-        forceRenderContainerScreen(offset, consumer, options)
+    var left = 0
+        protected set
+    var top = 0
+        protected set
+
+    var mouseX = 0.0
+        protected set
+    var mouseY = 0.0
+        protected set
+    var hoveredSlot: MenuSlot? = null
+        protected set
+    var keyboardInput = false
+        protected set
+
+    protected open val titleX get() = 8
+    protected open val titleY get() = 6
+    protected open val centerTitle get() = false
+    protected open val drawTitle get() = true
+    protected open val inventoryLabelX get() = 8
+    protected open val inventoryLabelY get() = imageHeight - 94
+    protected open val drawInventoryLabel get() = true
+    protected open val showEffects get() = false
+    protected open val recipeBook: RecipeBookPanel? get() = null
+
+    private val bundleScrolls = HashMap<Int, ContainerFormulas.BundleScroll>()
+    private var lastHoveredBundle = -1
+    private val effectIcons = HashMap<ResourceLocation, DynamicTexture>()
+    private var carriedX = Double.NaN
+    private var carriedY = Double.NaN
+    private var lastFrameMs = 0L
+    private var closeOnEscape = false
+    private var closed = false
+    private var initialized = false
+    private var overlays: MutableList<() -> Unit>? = null
+
+    override var canPop = false
+
+    val focusedSlot: MenuSlot? get() = if (keyboardInput) tabOrder.focused as? MenuSlot else null
+
+    /** Whether active effects are shown beside the screen, hiding HUD effects (Active effects rule 1). */
+    open fun hidesHudEffects(): Boolean {
+        if (!showEffects) return false
+        return guiRenderer.scaledSize.x.toInt() - (left + imageWidth + 2) >= 32
     }
 
-    protected open fun forceRenderContainerScreen(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        containerElement.render(offset, consumer, options)
+    protected fun screenWidth() = guiRenderer.scaledSize.x.toInt()
+    protected fun screenHeight() = guiRenderer.scaledSize.y.toInt()
+
+    protected open fun updateLayout() {
+        recipeBook?.updateLayout(screenWidth(), screenHeight())
+        val bookVisible = recipeBook?.visible == true
+        left = ContainerFormulas.imageLeft(screenWidth(), imageWidth, bookVisible)
+        top = ContainerFormulas.imageTop(screenHeight(), imageHeight)
     }
 
-    override fun forceSilentApply() {
-        super.forceSilentApply()
-        containerElement.apply()
+    protected open fun rebuildTabOrder() {
+        tabOrder.clear()
+        recipeBook?.addTabStops(tabOrder, isPlayerInventory = false)
+        addExtraTabStops()
+        tabOrder.addSlots(container)
     }
 
-    override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-        if (position isGreater containerElement.size) {
-            return null
-        }
-        return Pair(containerElement, position)
+    protected open fun addExtraTabStops() = Unit
+
+    protected open fun onResize() {
+        bundleScrolls.clear()
+        updateLayout()
+        rebuildTabOrder()
     }
 
     override fun onOpen() {
-        guiRenderer.context.requireSession().player.items.opened = container
+        session.player.items.opened = container
+        container.onOpen()
+        if (!initialized) {
+            initialized = true
+            updateLayout()
+            rebuildTabOrder()
+            if (ContainerGUIManager.lastInputKeyboard) {
+                keyboardInput = true
+                openFocus(tabOrder, true)
+            }
+        }
+        cacheUpToDate = false
     }
 
     override fun onClose() {
         super.onClose()
+        if (closed) return
+        closed = true
+        context.window.resetCursor()
+        if (lastHoveredBundle >= 0) {
+            ContainerClicks.deselectBundle(container, lastHoveredBundle)
+            lastHoveredBundle = -1
+        }
         container.close()
+    }
+
+    /** Closes from the client (closing rule 1, tooltip rule 8.7). */
+    fun closeFromClient() {
+        if (closed) return
+        if (lastHoveredBundle >= 0) {
+            ContainerClicks.deselectBundle(container, lastHoveredBundle)
+            lastHoveredBundle = -1
+        }
+        canPop = true
+        val element = guiRenderer.gui.elementOrder.firstOrNull { (it as? org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement<*>)?.element === this }
+        if (element != null) guiRenderer.gui.pop(element) else container.close()
+    }
+
+    override fun drawAsync() {
+        cacheUpToDate = false
+    }
+
+    override fun forceSilentApply() {
+        super.forceSilentApply()
+        if (initialized) onResize()
+        cacheUpToDate = false
+    }
+
+    override fun tick() {
+        super.tick()
+        // Closing rule 5: close on next tick if player dies or is removed
+        val player = session.player
+        if (player.healthCondition.hp <= 0.0) {
+            closeFromClient()
+            return
+        }
+        recipeBook?.tick()
+        onTick()
+        cacheUpToDate = false
+    }
+
+    protected open fun onTick() = Unit
+
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        super.forceRender(offset, consumer, options)
+        updateLayout()
+        val hud = HudCanvas(guiRenderer, offset, consumer, options)
+        val canvas = ContainerSprites.Canvas(hud)
+        val mx = mouseX.toInt()
+        val my = mouseY.toInt()
+        val narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
+        hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
+        updateBundleHover()
+        updateCursor()
+
+        // 1. Active effects beside player/creative inventory (drawn before everything else, rule 7)
+        val effectTooltip = if (showEffects) {
+            val (plan, tooltip) = effectsPlan(effectRows(session), left, top, imageWidth, screenWidth(), mx, my) { canvas.hud.width(it) }
+            drawPlan(canvas, plan)
+            tooltip
+        } else null
+
+        // 2. Wide recipe book panel behind/beside image
+        val book = recipeBook
+        if (book != null && book.visible && !narrowBook) book.draw(canvas, mx, my)
+
+        // 3. Container background and screen widgets
+        drawBackground(canvas, mx, my)
+        book?.drawToggle(canvas, mx, my, tabOrder.focused)
+
+        // 4. Slots in section order, each section in menu index order; decorations after all items
+        val bySection = container.slots.groupBy { it.section }
+        val overlays = ArrayList<() -> Unit>()
+        this.overlays = overlays
+        for (section in SlotSection.entries) {
+            for (slot in bySection[section] ?: continue) {
+                if (!slot.active) continue
+                drawSlot(canvas, slot, slotHighlight(slot, slot === hoveredSlot, slot === focusedSlot))
+            }
+        }
+        this.overlays = null
+        for (overlay in overlays) overlay()
+
+        // 5. Ghost recipe slots (after all real slots, Recipe book rule 10)
+        book?.drawGhost(canvas, left, top)
+
+        // 6. Labels (0xFF404040, no shadow)
+        drawLabels(canvas)
+
+        // 7. Foreground overlays (buttons, scrollbars, animations, narrow recipe book)
+        drawForeground(canvas, mx, my)
+        if (book != null && book.visible && narrowBook) book.draw(canvas, mx, my)
+
+        // 8. Carried item (above screen contents, below tooltip)
+        drawCarried(canvas, mx, my)
+
+        // 9. Tooltip (above everything including carried item)
+        drawTooltip(canvas, mx, my, effectTooltip)
+    }
+
+    protected abstract fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int)
+
+    protected open fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) = Unit
+
+    protected open val labels: Labels get() = Labels(titleX, titleY, centerTitle, drawTitle, inventoryLabelX, inventoryLabelY, drawInventoryLabel)
+
+    protected open fun drawLabels(canvas: ContainerSprites.Canvas) {
+        drawPlan(canvas, labels.plan(screenTitle(), session.language.tr("container.inventory"), left, top, imageWidth, imageHeight) { canvas.hud.width(it) })
+    }
+
+    protected open fun screenTitle(): ChatComponent? = container.title
+
+    protected open fun drawSlot(canvas: ContainerSprites.Canvas, slot: MenuSlot, highlight: Boolean) {
+        drawPlan(canvas, slotPlan(slot, left, top, highlight, input.preview(slot), container.floating))
+    }
+
+    /** Draws a plan in order; steps after an item wait until every slot item is drawn (see [overlay]). */
+    protected fun drawPlan(canvas: ContainerSprites.Canvas, plan: List<Draw>) {
+        var afterItem = false
+        for (op in plan) when {
+            op is Draw.Item -> {
+                drawItem(canvas, op.stack, op.x, op.y, op.count, op.countColor, op.decorations, op.holderless)
+                afterItem = true
+            }
+            op is Draw.Effect -> {
+                val icon = ContainerTooltips.loadEffectIcon(guiRenderer, effectIcons, op.effect)
+                if (icon.state == DynamicTextureState.LOADED) canvas.hud.texture(icon, op.x, op.y, op.width, op.height, 18.0f / 64.0f, 18.0f / 64.0f)
+            }
+            afterItem || op is Draw.Count -> overlay { canvas.draw(op) }
+            else -> canvas.draw(op)
+        }
+    }
+
+    /** Runs [draw] after every slot item while slots are drawn, else at once: item quads would otherwise cover earlier text. */
+    protected fun overlay(draw: () -> Unit) {
+        overlays?.add(draw) ?: draw()
+    }
+
+    protected fun drawItem(
+        canvas: ContainerSprites.Canvas,
+        stack: ItemStack,
+        x: Int,
+        y: Int,
+        countOverride: Int? = null,
+        countColor: Int = HudCanvas.WHITE,
+        decorations: Boolean = true,
+        holderless: Boolean = false,
+        scale: Float = 1.0f,
+    ) {
+        val hud = canvas.hud
+        val size = Vec2f(16.0f * scale, 16.0f * scale)
+        val pos = hud.offset + Vec2f(x.toFloat(), y.toFloat())
+        val model = stack.item.getModel(session)
+        if (model != null) {
+            model.render(guiRenderer, pos, hud.consumer, hud.options, size, stack, context.tints.getItemTint(stack))
+        }
+        if (!decorations) return
+        overlay {
+            drawDurabilityBar(hud, stack, x, y)
+            val count = countOverride ?: stack.count
+            if (count != 1 || countOverride != null) {
+                val label = TextComponent(count)
+                hud.text(label, x + 17 - hud.width(label), y + 9, countColor, shadow = true)
+            }
+        }
+    }
+
+    private fun drawDurabilityBar(hud: HudCanvas, stack: ItemStack, x: Int, y: Int) {
+        val maxDamage = (ItemRules.component(session, stack, ItemRules.MAX_DAMAGE) as? Number)?.toInt() ?: (stack.item as? DurableItem)?.maxDurability ?: return
+        val damage = (ItemRules.component(session, stack, ContainerTooltips.DAMAGE) as? Number)?.toInt() ?: stack.durability?.let { maxDamage - it.durability } ?: 0
+        if (maxDamage <= 0 || damage <= 0) return
+        val fraction = ((maxDamage - damage).toFloat() / maxDamage).coerceIn(0.0f, 1.0f)
+        val width = (fraction * 13.0f).roundToInt().coerceIn(0, 13)
+        hud.fill(x + 2, y + 13, x + 15, y + 15, 0xFF000000.toInt())
+        if (width > 0) {
+            val rgb = java.awt.Color.HSBtoRGB(fraction / 3.0f, 1.0f, 1.0f) or 0xFF000000.toInt()
+            hud.fill(x + 2, y + 13, x + 2 + width, y + 14, rgb)
+        }
+    }
+
+    private fun drawCarried(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        val carried = container.floating
+        val now = System.currentTimeMillis()
+        val elapsed = if (lastFrameMs > 0) (now - lastFrameMs).toDouble() else 0.0
+        lastFrameMs = now
+        if (carried == null) {
+            carriedX = Double.NaN
+            carriedY = Double.NaN
+            return
+        }
+        val target = if (keyboardInput) focusedTarget() else null
+        val (dx, dy) = if (target != null) {
+            if (carriedX.isNaN()) {
+                carriedX = target.first.toDouble()
+                carriedY = target.second.toDouble()
+            } else {
+                carriedX = ContainerFormulas.carriedStep(carriedX, target.first.toDouble(), elapsed)
+                carriedY = ContainerFormulas.carriedStep(carriedY, target.second.toDouble(), elapsed)
+            }
+            Pair(carriedX.roundToInt(), carriedY.roundToInt())
+        } else {
+            carriedX = Double.NaN
+            carriedY = Double.NaN
+            Pair(mouseX - 8, mouseY - 8)
+        }
+        val count = input.carriedCount()
+        val override = if (input.dragging && input.dragSlots.size >= 2) count else null
+        val color = if (override != null && count <= 0) 0xFFFFFF55.toInt() else HudCanvas.WHITE
+        drawItem(canvas, carried, dx, dy, countOverride = override, countColor = color)
+    }
+
+    protected open fun focusedTarget(): Pair<Int, Int>? {
+        val slot = focusedSlot ?: return null
+        return Pair(left + slot.x + 1, top + slot.y - 3)
+    }
+
+    protected open fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, effectTooltip: List<ChatComponent>?) {
+        val book = recipeBook
+        if (book != null && book.drawTooltip(canvas, mouseX, mouseY, ::drawItem)) return
+
+        val slot = tooltipSlot(hoveredSlot, focusedSlot)
+        val focusedCell = if (hoveredSlot == null && focusedSlot != null) {
+            intArrayOf(left + focusedSlot!!.x - 1, top + focusedSlot!!.y - 1, left + focusedSlot!!.x + 17, top + focusedSlot!!.y + 17)
+        } else null
+
+        if (effectTooltip != null && focusedCell == null) {
+            ContainerTooltips.drawLines(canvas, effectTooltip, mouseX, mouseY, titleLines = 0)
+            return
+        }
+
+        if (drawExtraTooltip(canvas, mouseX, mouseY)) return
+
+        if (slot != null) {
+            val stack = slot.stack
+            if (stack != null) {
+                val showWithCarried = ContainerTooltips.bundlePreview(session, stack) != null
+                if (container.floating == null || showWithCarried) {
+                    val extra = extraSlotTooltipLines(slot, stack)
+                    val selected = container.bundleSelection[slot.index] ?: -1
+                    ContainerTooltips.drawItemTooltip(
+                        canvas, session, stack, mouseX, mouseY, focusedCell, selected,
+                        advanced = ContainerGUIManager.advancedTooltips,
+                        creative = this is CreativeScreen,
+                        extraLines = extra,
+                    ) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+                    return
+                }
+            } else {
+                val ghost = book?.ghostStackFor(slot)
+                if (ghost != null) {
+                    ContainerTooltips.drawItemTooltip(canvas, session, ghost, mouseX, mouseY, focusedCell, advanced = ContainerGUIManager.advancedTooltips) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
+                    return
+                }
+                val emptyTip = emptySlotTooltip(slot)
+                if (emptyTip != null) {
+                    ContainerTooltips.drawLines(canvas, emptyTip, mouseX, mouseY, focusedCell)
+                    return
+                }
+            }
+        }
+
+        if (effectTooltip != null) {
+            ContainerTooltips.drawLines(canvas, effectTooltip, mouseX, mouseY, titleLines = 0)
+        }
+    }
+
+    protected open fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean = false
+    protected open fun extraSlotTooltipLines(slot: MenuSlot, stack: ItemStack): List<ChatComponent> = emptyList()
+    protected open fun emptySlotTooltip(slot: MenuSlot): List<ChatComponent>? = null
+
+    protected open fun requestedCursor(): CursorShapes? = null
+
+    private fun updateCursor() {
+        val shape = requestedCursor()
+        if (shape != null) context.window.cursorShape = shape else context.window.resetCursor()
+    }
+
+    protected fun slotAt(x: Double, y: Double): MenuSlot? = slotUnder(container.slots, left, top, x, y)
+
+    protected open fun isOutside(x: Double, y: Double): Boolean {
+        val book = recipeBook
+        val visible = book?.visible == true
+        if (visible && book!!.overTabs(x, y)) return false
+        return ContainerFormulas.outside(x, y, left, top, imageWidth, imageHeight, visible)
+    }
+
+    private fun updateBundleHover() {
+        val current = hoveredSlot?.takeIf { s -> s.stack?.let { ItemRules.inTag(session, ContainerClicks.BUNDLES, it) } == true }?.index ?: -1
+        if (lastHoveredBundle >= 0 && lastHoveredBundle != current) {
+            ContainerClicks.deselectBundle(container, lastHoveredBundle)
+        }
+        lastHoveredBundle = current
+    }
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        mouseX = absolute.x.toDouble()
+        mouseY = absolute.y.toDouble()
+        keyboardInput = false
+        ContainerGUIManager.lastInputKeyboard = false
+        val narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
+        hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
+        updateBundleHover()
+        if (!narrowBook) input.drag(hoveredSlot)
+        onScreenMouseMove(mouseX, mouseY)
+        cacheUpToDate = false
+        return true
+    }
+
+    protected open fun onScreenMouseMove(x: Double, y: Double) = Unit
+
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        mouseX = position.x.toDouble()
+        mouseY = position.y.toDouble()
+        keyboardInput = false
+        ContainerGUIManager.lastInputKeyboard = false
+        val btn = mapMouseButton(button)
+        val mods = modifiers()
+        val pick = btn == 2
+        val narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
+        hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
+
+        if (action == MouseActions.PRESS) {
+            val book = recipeBook
+            if (book != null && book.onMousePress(mouseX, mouseY, btn)) {
+                updateLayout()
+                cacheUpToDate = false
+                return true
+            }
+            if (onScreenMousePress(mouseX, mouseY, btn, mods)) {
+                cacheUpToDate = false
+                return true
+            }
+            if (narrowBook) return true
+            val slot = hoveredSlot
+            if (slot != null) recipeBook?.slotClicked(slot.index)
+            onSlotPress(btn, slot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick)
+            cacheUpToDate = false
+            return true
+        }
+        if (action == MouseActions.RELEASE) {
+            onScreenMouseRelease(mouseX, mouseY, btn)
+            onSlotRelease(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, pick)
+            cacheUpToDate = false
+            return true
+        }
+        return true
+    }
+
+    protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean) {
+        input.press(button, slot, outside, mods, time, pickItem)
+    }
+
+    protected open fun onSlotRelease(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, pickItem: Boolean) {
+        input.release(button, slot, outside, mods, pickItem)
+    }
+
+    protected open fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean = false
+    protected open fun onScreenMouseRelease(x: Double, y: Double, button: Int) = Unit
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        mouseX = position.x.toDouble()
+        mouseY = position.y.toDouble()
+        // Bundle scroll first (tooltip rule 8)
+        val slot = hoveredSlot
+        if (slot != null && handleBundleScroll(slot, scrollOffset.x.toDouble(), scrollOffset.y.toDouble())) {
+            cacheUpToDate = false
+            return true
+        }
+        if (recipeBook?.onScroll(mouseX, mouseY, scrollOffset.y.toDouble()) == true) {
+            cacheUpToDate = false
+            return true
+        }
+        if (onScreenScroll(mouseX, mouseY, scrollOffset.x.toDouble(), scrollOffset.y.toDouble())) {
+            cacheUpToDate = false
+            return true
+        }
+        return true
+    }
+
+    protected open fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean = false
+
+    private fun handleBundleScroll(slot: MenuSlot, dx: Double, dy: Double) = BundleSlotScroll.scroll(container, slot, bundleScrolls.getOrPut(slot.index) { ContainerFormulas.BundleScroll() }, dx, dy)
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        val mods = modifiers()
+        // F3 + H toggles advanced item tooltips (tooltip rule 3)
+        if (key == KeyCodes.KEY_H && type == KeyChangeTypes.PRESS && context.input.isKeyDown(KeyCodes.KEY_F3)) {
+            ContainerGUIManager.advancedTooltips = !ContainerGUIManager.advancedTooltips
+            cacheUpToDate = false
+            return true
+        }
+
+        // Escape handling (click rule 17)
+        if (key == KeyCodes.KEY_ESCAPE) {
+            if (type == KeyChangeTypes.PRESS) {
+                if (recipeBook?.escape() == true) {
+                    updateLayout()
+                    cacheUpToDate = false
+                    return true
+                }
+                closeOnEscape = true
+                return true
+            }
+            if (type == KeyChangeTypes.RELEASE && closeOnEscape) {
+                closeOnEscape = false
+                if (lastHoveredBundle >= 0) {
+                    ContainerClicks.deselectBundle(container, lastHoveredBundle)
+                    lastHoveredBundle = -1
+                }
+                canPop = true
+                return true
+            }
+            return true
+        }
+
+        if (type == KeyChangeTypes.PRESS || type == KeyChangeTypes.REPEAT) {
+            if (onTextFieldKey(key, type == KeyChangeTypes.REPEAT, mods)) {
+                cacheUpToDate = false
+                return true
+            }
+            // Recipe book keys (search box typing, T focus search, R repeat)
+            if (recipeBook?.onKey(key, type == KeyChangeTypes.REPEAT) == true) {
+                cacheUpToDate = false
+                return true
+            }
+            // Inventory key E closes the screen (unless a text field captured it above)
+            if (key == KeyCodes.KEY_E && type == KeyChangeTypes.PRESS) {
+                closeFromClient()
+                return true
+            }
+            if (onScreenKey(key, type == KeyChangeTypes.REPEAT, mods)) {
+                cacheUpToDate = false
+                return true
+            }
+            // Tab navigation
+            if (key == KeyCodes.KEY_TAB) {
+                keyboardInput = true
+                ContainerGUIManager.lastInputKeyboard = true
+                val prev = tabOrder.focused
+                val next = tabOrder.step(backward = mods.shift)
+                if (prev != next) recipeBook?.onFocusChanged(prev, next)
+                cacheUpToDate = false
+                return true
+            }
+            // Arrow navigation inside slot group
+            if (key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN || key == KeyCodes.KEY_LEFT || key == KeyCodes.KEY_RIGHT) {
+                keyboardInput = true
+                ContainerGUIManager.lastInputKeyboard = true
+                moveSlotFocus(key)
+                if (focusedSlot != null) input.drag(focusedSlot, input.doublePress)
+                cacheUpToDate = false
+                return true
+            }
+
+            val selection = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE || key == KeyCodes.KEY_KP_ENTER
+            if (selection && type == KeyChangeTypes.PRESS && tabOrder.focused != null && tabOrder.focused !is MenuSlot) {
+                if (activateFocusedWidget(mods)) {
+                    cacheUpToDate = false
+                    return true
+                }
+            }
+            val swap = mapSwapKey(key)
+            val drop = key == KeyCodes.KEY_Q
+            val pick = false
+            onSlotKeyPress(key, type == KeyChangeTypes.REPEAT, focusedSlot, hoveredSlot, mods, System.currentTimeMillis(), selection, swap, drop, pick)
+            cacheUpToDate = false
+            return true
+        }
+        if (type == KeyChangeTypes.RELEASE) {
+            val selection = key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE || key == KeyCodes.KEY_KP_ENTER
+            if (selection) {
+                onSlotKeyRelease(focusedSlot, mods)
+                cacheUpToDate = false
+            }
+            return true
+        }
+        return true
+    }
+
+    protected open fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean = false
+    protected open fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean = false
+    protected open fun activateFocusedWidget(mods: ContainerInput.Modifiers): Boolean = false
+
+    protected open fun onSlotKeyPress(key: KeyCodes, repeat: Boolean, focused: MenuSlot?, hovered: MenuSlot?, mods: ContainerInput.Modifiers, time: Long, selection: Boolean, swap: Int?, drop: Boolean, pickItem: Boolean) {
+        input.keyPress(key, repeat, focused, hovered, mods, time, selection, swap, drop, pickItem)
+    }
+
+    protected open fun onSlotKeyRelease(focused: MenuSlot?, mods: ContainerInput.Modifiers) {
+        input.keyRelease(focused, mods)
+    }
+
+    private fun moveSlotFocus(key: KeyCodes) {
+        val current = focusedSlot ?: run { tabOrder.focusFirst(); return }
+        val candidates = container.slots.filter { it.active && it !== current }
+        val best = candidates.filter { s ->
+            when (key) {
+                KeyCodes.KEY_LEFT -> s.x < current.x
+                KeyCodes.KEY_RIGHT -> s.x > current.x
+                KeyCodes.KEY_UP -> s.y < current.y
+                KeyCodes.KEY_DOWN -> s.y > current.y
+                else -> false
+            }
+        }.minByOrNull { s ->
+            val dx = kotlin.math.abs(s.x - current.x)
+            val dy = kotlin.math.abs(s.y - current.y)
+            when (key) {
+                KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> dx + dy * 4
+                else -> dy + dx * 4
+            }
+        }
+        if (best != null) tabOrder.focus(best)
+    }
+
+    override fun onCharPress(char: Int): Boolean {
+        if (recipeBook?.onChar(char) == true) {
+            cacheUpToDate = false
+            return true
+        }
+        if (onScreenChar(char)) {
+            cacheUpToDate = false
+            return true
+        }
+        return true
+    }
+
+    protected open fun onScreenChar(char: Int): Boolean = false
+
+    protected fun modifiers() = ContainerInput.Modifiers(
+        shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT),
+        control = guiRenderer.isKeyDown(ModifierKeys.CONTROL),
+        alt = guiRenderer.isKeyDown(ModifierKeys.ALT),
+    )
+
+    /** Title and player inventory label positions (common rule 6); [inventoryY] null is image height − 94. */
+    data class Labels(
+        val titleX: Int = 8,
+        val titleY: Int = 6,
+        val centerTitle: Boolean = false,
+        val drawTitle: Boolean = true,
+        val inventoryX: Int = 8,
+        val inventoryY: Int? = null,
+        val drawInventory: Boolean = true,
+    ) {
+        fun plan(title: ChatComponent?, inventory: ChatComponent, left: Int, top: Int, imageWidth: Int, imageHeight: Int, measure: (ChatComponent) -> Int): List<Draw.Text> = buildList {
+            if (drawTitle && title != null) add(Draw.Text(title, if (centerTitle) left + (imageWidth - measure(title)) / 2 else left + titleX, top + titleY, LABEL_COLOR, false))
+            if (drawInventory) add(Draw.Text(inventory, left + inventoryX, top + (inventoryY ?: (imageHeight - 94)), LABEL_COLOR, false))
+        }
+    }
+
+    /** One active effect row: display name, duration text, ambient flag and effect id (Active effects rule 4). */
+    data class EffectRow(val name: ChatComponent, val duration: ChatComponent, val ambient: Boolean, val effect: ResourceLocation?)
+
+    companion object {
+        const val LABEL_COLOR = 0xFF404040.toInt()
+        const val PREVIEW_FILL = 0x80FFFFFF.toInt()
+        const val CAPPED_COUNT = 0xFFFFFF55.toInt()
+
+        /** Whether a slot draws its highlight sprites: keyboard focus, or mouse hover when the slot allows it (common rule 5). */
+        fun slotHighlight(slot: MenuSlot, hovered: Boolean, focused: Boolean) = focused || (hovered && slot.hoverHighlight)
+
+        /** The draw plan of one slot (common rules 4, 5 and 8); [preview] is the quick-drag preview count or −1. */
+        fun slotPlan(slot: MenuSlot, left: Int, top: Int, highlight: Boolean, preview: Int, carried: ItemStack?): List<Draw> {
+            if (!slot.active) return emptyList()
+            val sx = left + slot.x
+            val sy = top + slot.y
+            val plan = ArrayList<Draw>()
+            if (highlight) plan += Draw.Sprite("container/slot_highlight_back", sx - 4, sy - 4, 24, 24)
+            val stack = slot.stack
+            val icon = slot.icon
+            if (stack == null && preview < 0 && icon != null) {
+                plan += Draw.Sprite(icon, sx, sy, 16, 16)
+            } else if (preview >= 0 && carried != null) {
+                plan += Draw.Fill(sx, sy, sx + 16, sy + 16, PREVIEW_FILL)
+                val cap = minOf(ItemRules.maxStackSize(carried), slot.maxStackSize(carried))
+                plan += Draw.Item(carried, sx, sy, count = preview, countColor = if (preview >= cap) CAPPED_COUNT else HudCanvas.WHITE)
+            } else if (stack != null) {
+                plan += Draw.Item(stack, sx, sy, holderless = slot.holderless)
+            }
+            if (highlight) plan += Draw.Sprite("container/slot_highlight_front", sx - 4, sy - 4, 24, 24)
+            return plan
+        }
+
+        /** The active slot whose 18 × 18 cell holds (x, y) (common rules 4 and 8). */
+        fun slotUnder(slots: List<MenuSlot>, left: Int, top: Int, x: Double, y: Double): MenuSlot? = slots.firstOrNull { slot ->
+            val sx = left + slot.x - 1
+            val sy = top + slot.y - 1
+            slot.active && x >= sx && x < sx + 18 && y >= sy && y < sy + 18
+        }
+
+        /** The slot whose tooltip is shown: the hovered one, else the focused one; an inactive slot has none (common rule 8). */
+        fun tooltipSlot(hovered: MenuSlot?, focused: MenuSlot?): MenuSlot? = (hovered ?: focused)?.takeIf { it.active }
+
+        /** The focus on opening (Tab order rule 7): the first stop when the last input was the keyboard. */
+        fun openFocus(order: TabOrder, keyboard: Boolean): Any? = if (keyboard) order.focusFirst() else null
+
+        /** Whether a stack takes a scroll as a bundle (tooltip rule 8.2): in the bundles tag with at least one shown item. */
+        fun bundleTakesScroll(session: PlaySession, stack: ItemStack) = ItemRules.inTag(session, ContainerClicks.BUNDLES, stack) && ContainerFormulas.bundleShown(ItemRules.bundleContents(session, stack).size) > 0
+
+        /** Active effects in their natural order, not reversed (Active effects rule 3). */
+        fun sortedEffects(effects: Collection<StatusEffectInstance>): List<StatusEffectInstance> = effects.sortedWith(compareBy(HudSpec.EFFECT_ORDER) {
+            HudSpec.EffectKey(it.ambient, it.infinite, if (it.infinite) -1 else it.remaining.ticks, (it.type as? Colored)?.color?.rgb ?: 0)
+        })
+
+        fun effectRows(session: PlaySession, effects: Collection<StatusEffectInstance> = session.player.effects.values()): List<EffectRow> = sortedEffects(effects).map {
+            EffectRow(ContainerTooltips.effectDisplayName(session.language, it), TextComponent(ContainerFormulas.formatDuration(it.remaining.ticks, it.infinite)), it.ambient, (it.type as? Identified)?.identifier)
+        }
+
+        /** Active effects beside the image (Active effects rules 1 to 7): the draw plan and the compact-row tooltip under the mouse, if any. */
+        fun effectsPlan(rows: List<EffectRow>, left: Int, top: Int, imageWidth: Int, screenWidth: Int, mouseX: Int, mouseY: Int, measure: (ChatComponent) -> Int): Pair<List<Draw>, List<ChatComponent>?> {
+            val (x0, max, step) = ContainerFormulas.effects(left, imageWidth, screenWidth, rows.size) ?: return Pair(emptyList(), null)
+            val plan = ArrayList<Draw>()
+            var tooltip: List<ChatComponent>? = null
+            for ((i, row) in rows.withIndex()) {
+                val y = top + i * step
+                val w = ContainerFormulas.effectRowWidth(max, measure(row.name), measure(row.duration))
+                val inner = w - 39
+                plan += Draw.Sprite(if (row.ambient) "container/inventory/effect_background_ambient" else "container/inventory/effect_background", x0, y, w, 32)
+                var clipped = false
+                if (inner > 0) {
+                    val (shown, wasClipped) = ContainerTooltips.clipText(row.name.message, inner) { measure(TextComponent(it)) }
+                    clipped = wasClipped
+                    plan += Draw.Text(if (clipped) TextComponent(shown) else row.name, x0 + 32, y + 7, HudCanvas.WHITE, true)
+                    plan += Draw.Text(row.duration, x0 + 32, y + 16, EFFECT_DURATION_COLOR, true)
+                }
+                row.effect?.let { plan += Draw.Effect(it, x0 + 7, y + 7, 18, 18) }
+                if ((inner <= 0 || clipped) && tooltip == null && mouseX in x0..(x0 + w) && mouseY in y..(y + step)) tooltip = listOf(row.name, row.duration)
+            }
+            return Pair(plan, tooltip)
+        }
+
+        const val EFFECT_DURATION_COLOR = 0xFF808080.toInt()
+
+        fun mapMouseButton(button: MouseButtons) = when (button) {
+            MouseButtons.LEFT, MouseButtons.BUTTON_1 -> 0
+            MouseButtons.RIGHT, MouseButtons.BUTTON_2 -> 1
+            MouseButtons.MIDDLE, MouseButtons.BUTTON_3 -> 2
+            MouseButtons.BUTTON_4 -> 3
+            MouseButtons.BUTTON_5 -> 4
+            MouseButtons.BUTTON_6 -> 5
+            MouseButtons.BUTTON_7 -> 6
+            MouseButtons.BUTTON_8 -> 7
+            MouseButtons.LAST -> 7
+        }
+
+        fun mapSwapKey(key: KeyCodes): Int? = when (key) {
+            KeyCodes.KEY_1 -> 0
+            KeyCodes.KEY_2 -> 1
+            KeyCodes.KEY_3 -> 2
+            KeyCodes.KEY_4 -> 3
+            KeyCodes.KEY_5 -> 4
+            KeyCodes.KEY_6 -> 5
+            KeyCodes.KEY_7 -> 6
+            KeyCodes.KEY_8 -> 7
+            KeyCodes.KEY_9 -> 8
+            KeyCodes.KEY_F -> Container.OFFHAND_BUTTON
+            else -> null
+        }
     }
 }
