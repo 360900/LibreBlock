@@ -34,6 +34,7 @@ class SliderElement(
     private val min: Float,
     private val max: Float,
     initialValue: Float,
+    private val format: ((Float) -> String)? = null,
     private val onChange: (Float) -> Unit
 ) : Element(guiRenderer), MouseCapturing {
     private val buttonAtlas get() = guiRenderer.atlas.getOrNull(BUTTON_ATLAS)
@@ -70,7 +71,7 @@ class SliderElement(
     }
 
     private fun getDisplayText(): String {
-        return "$label: ${value.roundToInt()}"
+        return format?.invoke(value) ?: "$label: ${value.roundToInt()}"
     }
 
     private fun updateText() {

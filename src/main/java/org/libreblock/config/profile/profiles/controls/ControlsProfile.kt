@@ -16,10 +16,12 @@ package org.libreblock.config.profile.profiles.controls
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
+import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
 import org.libreblock.config.profile.delegate.types.map.MapDelegate
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.controls.interaction.InteractionC
 import org.libreblock.config.profile.profiles.controls.mouse.MouseC
+import org.libreblock.config.profile.profiles.controls.toggle.ToggleC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -39,6 +41,12 @@ class ControlsProfile(
 
     val mouse = MouseC(this)
     val interaction = InteractionC(this)
+    val toggle = ToggleC(this)
+
+    /**
+     * Pause the game when the window has been unfocused for more than 500 ms
+     */
+    var pauseOnLostFocus by BooleanDelegate(this, true)
 
 
     override fun toString(): String {

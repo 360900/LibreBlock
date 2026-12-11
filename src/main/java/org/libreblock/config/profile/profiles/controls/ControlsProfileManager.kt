@@ -18,10 +18,11 @@ import org.libreblock.config.profile.storage.StorageProfileManager
 
 object ControlsProfileManager : StorageProfileManager<ControlsProfile>() {
     override val type get() = ControlsProfile
-    override val latestVersion get() = 2
+    override val latestVersion get() = 3
 
     override fun migrate(version: Int, data: ObjectNode) = when (version) {
         1 -> ControlsProfileMigration.migrate1(data)
+        2 -> ControlsProfileMigration.migrate2(data)
         else -> Unit
     }
 }

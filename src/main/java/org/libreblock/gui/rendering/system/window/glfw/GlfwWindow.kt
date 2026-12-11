@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MAXIMUM_WINDOW_SIZE
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MINIMUM_WINDOW_SIZE
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_WINDOW_SIZE
+import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.KEY_CODES
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.KEY_CODE_MAPPING
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.glfw
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.scalePosition
@@ -77,6 +78,8 @@ class GlfwWindow(
                 return
             }
             glfwSetInputMode(window, GLFW_CURSOR, value.glfw)
+            if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, (value == CursorModes.DISABLED).glfw)
+            if (field == CursorModes.DISABLED) glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0)
             field = value
             skipMouse = true
         }
@@ -417,6 +420,11 @@ class GlfwWindow(
         log { "Scroll (window=$window, x=$xOffset, y=$yOffset)" }
         if (window != this.window) return
         fire(MouseScrollEvent(context, offset = Vec2f(xOffset.toFloat(), yOffset.toFloat())))
+    }
+
+    override fun keyName(code: KeyCodes): String? {
+        val key = KEY_CODES[code]?.takeIf { it >= GLFW_KEY_SPACE } ?: return null
+        return glfwGetKeyName(key, 0)
     }
 
     override fun setIcon(vararg buffers: TextureBuffer) {

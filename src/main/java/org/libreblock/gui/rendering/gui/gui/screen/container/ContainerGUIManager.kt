@@ -18,18 +18,27 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.Container
+import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
+import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
+import org.libreblock.data.entities.entities.vehicle.boat.ChestBoat
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.InventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
+import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 
 object ContainerGUIManager {
 
     private fun registerLocalContainerEvent(guiRenderer: GUIRenderer) {
         guiRenderer.context.input.bindings.register(libreblock("local_inventory"), KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_E),
-        )) { guiRenderer.gui.open(LocalInventoryScreen) }
+        )) {
+            val player = guiRenderer.context.requireSession().player
+            val vehicle = player.attachment.vehicle
+            if (vehicle !is AbstractHorse && vehicle !is AbstractNautilus && vehicle !is ChestBoat) return@register guiRenderer.gui.open(LocalInventoryScreen)
+            guiRenderer.context.requireSession().connection.send(EntityActionC2SP(player.id ?: return@register, EntityActionC2SP.EntityActions.OPEN_HORSE_INVENTORY))
+        }
     }
 
     fun setContainer(renderer: GUIRenderer, container: Container? = renderer.context.requireSession().player.items.opened) {

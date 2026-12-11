@@ -421,6 +421,7 @@ libreblock:key.hotbar_slot_9=Hotbar Slot 9
 # Camera
 libreblock:key.zoom=Zoom
 libreblock:key.camera_third_person=Toggle Third Person
+libreblock:key.smooth_camera=Toggle Cinematic Camera
 
 # Misc
 libreblock:key.take_screenshot=Take Screenshot
@@ -438,6 +439,10 @@ libreblock:key.camera_debug_view=Toggle Debug Camera
 libreblock:key.toggle_hitboxes=Toggle Hitboxes
 libreblock:key.chunk_border=Toggle Chunk Borders
 libreblock:key.clear_chunk_cache=Clear Chunk Cache
+libreblock:key.debug_clear_chat=Clear Chat
+libreblock:key.debug_copy_location=Copy Location
+libreblock:key.debug_spectate=Switch to Spectator
+libreblock:key.debug_focus_pause=Toggle Pause on Lost Focus
 libreblock:key.recalculate_light=Recalculate Light
 libreblock:key.fullbright=Toggle Fullbright
 libreblock:key.switch_fun_effects=Switch Fun Effects

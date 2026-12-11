@@ -50,6 +50,14 @@ class ChatLog<M, L>(private val split: (Entry<M>) -> List<L>) {
     }
 
     @Synchronized
+    fun clear() {
+        messages.clear()
+        lines.clear()
+        scroll = 0
+        newMessages = false
+    }
+
+    @Synchronized
     fun rebuild(visibility: Visibility = this.visibility) {
         this.visibility = visibility
         lines.clear()

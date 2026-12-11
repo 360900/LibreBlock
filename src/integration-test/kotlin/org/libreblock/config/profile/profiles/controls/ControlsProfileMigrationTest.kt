@@ -46,4 +46,10 @@ class ControlsProfileMigrationTest {
 
         assertEquals(migrate(data), data)
     }
+
+    fun `m2 drops old mouse sensitivity`() {
+        val tree = Jackson.MAPPER.valueToTree<ObjectNode>(mapOf("mouse" to mapOf("sensitivity" to 1.0, "scrollSensitivity" to 2.0)))
+        ControlsProfileMigration.migrate2(tree)
+        assertEquals(Jackson.MAPPER.convertValue(tree, Jackson.JSON_MAP_TYPE), mapOf("mouse" to mapOf("scrollSensitivity" to 2.0)))
+    }
 }

@@ -27,4 +27,11 @@ object ControlsProfileMigration {
         if (bindings["libreblock:toggle_debug_hud"] != STICKY_DEBUG_TOGGLE) return
         bindings.remove("libreblock:toggle_debug_hud")
     }
+
+    /**
+     * Mouse sensitivity changed from a multiplier (default 1) to the 0 to 1 option (default 0.5); drop the stored old value
+     */
+    fun migrate2(data: ObjectNode) {
+        data["mouse"]?.nullCast<ObjectNode>()?.remove("sensitivity")
+    }
 }

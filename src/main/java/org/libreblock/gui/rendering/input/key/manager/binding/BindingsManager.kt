@@ -17,9 +17,11 @@ import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
 import de.bixilon.kutil.collections.map.SynchronizedMap
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
+import org.libreblock.config.key.InputKey
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.manager.InputManager
@@ -34,6 +36,7 @@ class BindingsManager(
 
     private val bindings: SynchronizedMap<ResourceLocation, KeyBindingState> = synchronizedMapOf()
     private val pressed: MutableSet<ResourceLocation> = mutableSetOf()
+    private var releasedByScreen: MutableSet<ResourceLocation>? = null
 
 
     init {
@@ -49,8 +52,34 @@ class BindingsManager(
         }
     }
 
+    fun isToggle(name: ResourceLocation) = when (name) {
+        ATTACK -> profile.toggle.attack
+        USE -> profile.toggle.use
+        SNEAK -> profile.toggle.sneak
+        SPRINT -> profile.toggle.sprint
+        else -> false
+    }
+
+    private fun set(name: ResourceLocation, state: KeyBindingState, down: Boolean) {
+        if ((name in pressed) == down) return
+        if (down) pressed += name else pressed -= name
+        for (callback in state.callback) {
+            callback(down)
+        }
+    }
+
+    /**
+     * Releases the bindings when a screen opens; toggled toggle-capable bindings are marked to be restored when it closes
+     */
     fun clear() {
+        val released = releasedByScreen ?: mutableSetOf<ResourceLocation>().also { releasedByScreen = it }
+        for (name in TOGGLE_CAPABLE) {
+            val state = bindings[name] ?: continue
+            if (isToggle(name) && name in pressed) released += name
+            set(name, state, false)
+        }
         for ((name, pair) in bindings) {
+            if (name in TOGGLE_CAPABLE) continue
             val down = name in pressed
             if (!down || pair.pressed) {
                 continue
@@ -72,12 +101,45 @@ class BindingsManager(
         }
     }
 
+    private fun KeyBinding.keyboardKeys(): Set<KeyCodes>? {
+        if (action.size != 1) return null
+        val keys = action[KeyActions.CHANGE] ?: return null
+        if (keys.isEmpty() || keys.any { InputKey.of(it).type != InputKey.Types.KEYBOARD || InputKey.of(it).isUnbound }) return null
+        return keys
+    }
+
+    /**
+     * Back to the game: restores marked toggles, then (not on macOS) re-reads held keyboard bindings that are not toggled
+     */
+    fun capture(resync: Boolean) {
+        val released = releasedByScreen
+        if (released != null) {
+            for (name in TOGGLE_CAPABLE) {
+                if (!released.remove(name) || name == USE || !isToggle(name)) continue
+                val state = bindings[name] ?: continue
+                if (state.binding.keyboardKeys() == null) continue
+                set(name, state, true)
+            }
+        }
+        if (!resync) return
+        for ((name, state) in bindings.toMap()) {
+            if (isToggle(name)) continue
+            val keys = state.binding.keyboardKeys() ?: continue
+            set(name, state, input.isKeyDown(*keys.toTypedArray()))
+        }
+    }
+
     private fun onKey(name: ResourceLocation, state: KeyBindingState, pressed: Boolean, code: KeyCodes, time: ValueTimeMark) {
         val filterState = KeyBindingFilterState(pressed)
 
         val binding = state.binding
 
         if (binding.action.isEmpty()) return
+
+        if (isToggle(name) && binding.action[KeyActions.CHANGE]?.contains(code) == true) {
+            if (pressed) set(name, state, name !in this.pressed)
+            return
+        }
 
         for ((action, keys) in binding.action) {
             val filter = action.filter()
@@ -91,6 +153,7 @@ class BindingsManager(
         for (callback in state.callback) {
             callback(filterState.result)
         }
+        if (pressed && binding.action[KeyActions.MODIFIER]?.contains(KeyCodes.KEY_F3) == true) input.debugModifierUsed = true
 
         state.lastChange = time
 
@@ -103,7 +166,7 @@ class BindingsManager(
         }
     }
 
-    fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark) {
+    fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark, repeat: Boolean = false) {
         // Find all satisfied bindings that use this key and track their key counts
         // This part of the code is to make sure that combination keys take priority over single keys AND combination keys that include other combination keys.
         // It can have problems in a schenario if a third combination that has more keys but includes another combination exists. But who in their right name bother with that... 
@@ -117,7 +180,7 @@ class BindingsManager(
         if (pressed) {
             // Check which bindings are satisfied
             for ((name, state) in bindings) {
-                if (handler != null && !state.binding.ignoreConsumer) continue
+                if (if (repeat) state.binding.ignoreConsumer else handler != null && !state.binding.ignoreConsumer) continue
                 
                 val binding = state.binding
                 val modifierKeys = binding.action[KeyActions.MODIFIER] ?: emptySet()
@@ -156,7 +219,7 @@ class BindingsManager(
         }
         
         for ((name, state) in bindings) {
-            if (handler != null && !state.binding.ignoreConsumer) {
+            if (if (repeat) state.binding.ignoreConsumer else handler != null && !state.binding.ignoreConsumer) {
                 continue
             }
             
@@ -255,4 +318,13 @@ class BindingsManager(
     }
 
     operator fun minusAssign(name: ResourceLocation) = unregister(name)
+
+    companion object {
+        val ATTACK = libreblock("attack")
+        val USE = libreblock("use_item")
+        val SNEAK = libreblock("move_sneak")
+        val SPRINT = libreblock("move_sprint")
+        private val TOGGLE_CAPABLE = arrayOf(ATTACK, USE, SNEAK, SPRINT)
+        val DEBUG_OVERLAY = libreblock("toggle_debug_hud")
+    }
 }

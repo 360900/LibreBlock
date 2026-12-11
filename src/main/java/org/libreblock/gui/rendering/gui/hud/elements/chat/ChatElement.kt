@@ -136,6 +136,11 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             this.input.value = "/"
         }
 
+        context.input.bindings.register(libreblock("debug_clear_chat"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_D))) {
+            log.clear()
+            cacheUpToDate = false
+        }
+
         internal.postInit()
     }
 

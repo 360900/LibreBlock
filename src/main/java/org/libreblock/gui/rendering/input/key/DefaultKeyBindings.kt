@@ -31,13 +31,17 @@ object DefaultKeyBindings {
         bindings.register(SCREENSHOT, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_F2),
             ignoreConsumer = true,
-        )) { context.queue += { context.screenshotTaker.takeScreenshot() } }
+        )) {
+            if (context.input.isKeyDown(KeyCodes.KEY_F3)) return@register
+            context.queue += { context.screenshotTaker.takeScreenshot() }
+        }
 
 
         bindings.register(FULLSCREEN, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_F11),
             ignoreConsumer = true,
         )) {
+            if (context.input.isKeyDown(KeyCodes.KEY_F3)) return@register
             val next = !window.fullscreen
             window.fullscreen = next
             context.session?.util?.sendDebugMessage("Fullscreen: ${next.format()}")

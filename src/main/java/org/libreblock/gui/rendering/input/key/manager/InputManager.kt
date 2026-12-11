@@ -22,14 +22,18 @@ import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.CameraInput
 import org.libreblock.gui.rendering.input.interaction.InteractionManagerKeys
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.input.controls.ScrollInput
 import org.libreblock.modding.EventPriorities
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import java.util.*
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.DurationUnit
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class InputManager(
@@ -49,6 +53,11 @@ class InputManager(
 
     var mousePosition: Vec2f = Vec2f.EMPTY
         private set
+
+    private var unfocused: ValueTimeMark? = null
+
+    /** A debug action ran while the debug modifier (F3) was held since it was pressed */
+    var debugModifierUsed = false
 
 
     fun init() {
@@ -72,7 +81,6 @@ class InputManager(
     }
 
     fun clear() {
-        pressed.clear()
         times.clear()
         pressOrder?.clear()
         bindings.clear()
@@ -82,7 +90,7 @@ class InputManager(
         this.mousePosition = position
         if (handler.onMouse(position)) return
         if (context.session == null) return
-        cameraInput.updateMouse(delta)
+        cameraInput.move(delta)
     }
 
     private fun onKey(code: KeyCodes, change: KeyChangeTypes) {
@@ -92,10 +100,14 @@ class InputManager(
         val pressed = when (change) {
             KeyChangeTypes.PRESS -> true
             KeyChangeTypes.RELEASE -> false
-            KeyChangeTypes.REPEAT -> return
+            KeyChangeTypes.REPEAT -> {
+                if (handler == null) bindings.onKey(code, true, null, now(), repeat = true)
+                return
+            }
         }
 
         val time = now()
+        if (pressed && code == KeyCodes.KEY_F3) debugModifierUsed = false
 
 
         if (pressed) {
@@ -119,7 +131,8 @@ class InputManager(
     }
 
     private fun scroll(scrollOffset: Vec2f) {
-        if (!handler.onScroll(scrollOffset)) return
+        val mouse = context.environment.profiles.controls.mouse
+        handler.onScroll(Vec2f(ScrollInput.scale(scrollOffset.x.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat(), ScrollInput.scale(scrollOffset.y.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat()))
     }
 
     fun areKeysDown(vararg keys: KeyCodes): Boolean {
@@ -157,8 +170,20 @@ class InputManager(
         val now = now()
         val delta = now - this.time
         this.time = now
+        pauseOnLostFocus(now)
         cameraInput.updateInput(delta)
+        cameraInput.updateMouse(delta.toDouble(DurationUnit.SECONDS), handler.handler == null)
         interaction.draw()
+    }
+
+    private fun pauseOnLostFocus(now: ValueTimeMark) {
+        if (context.window.focused) {
+            unfocused = null
+            return
+        }
+        val since = unfocused ?: now.also { unfocused = it }
+        if (now - since <= LOST_FOCUS_PAUSE || !context.environment.profiles.controls.pauseOnLostFocus || handler.handler != null) return
+        context.renderer[GUIRenderer]?.gui?.pause()
     }
 
     fun getLastPressed(key: KeyCodes) = times[key]
@@ -170,5 +195,9 @@ class InputManager(
         }
         val since = times[code] ?: return false
         return times.any { (key, value) -> key !in codes && value > since }
+    }
+
+    private companion object {
+        val LOST_FOCUS_PAUSE = 500.milliseconds
     }
 }

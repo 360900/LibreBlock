@@ -14,6 +14,8 @@
 package org.libreblock.gui.rendering.input.key.manager
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.key.KeyCodes.Companion.isPrintable
 import org.libreblock.gui.rendering.RenderingOptions
@@ -83,6 +85,7 @@ class InputHandlerManager(
     }
 
     private fun disable() {
+        if (context.session != null) input.bindings.capture(PlatformInfo.OS != OSTypes.MAC)
         if (RenderingOptions.cursorCatch) {
             context.window.cursorMode = CursorModes.DISABLED
         }

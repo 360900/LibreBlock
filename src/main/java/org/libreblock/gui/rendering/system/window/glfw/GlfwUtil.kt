@@ -162,6 +162,8 @@ object GlfwUtil {
         GLFW_MOUSE_BUTTON_MIDDLE to KeyCodes.MOUSE_BUTTON_MIDDLE,
     )
 
+    val KEY_CODES: Map<KeyCodes, Int> = KEY_CODE_MAPPING.entries.associate { (key, code) -> code to key }
+
     val CursorModes.glfw: Int
         get() = when (this) {
                 CursorModes.NORMAL -> GLFW_CURSOR_NORMAL

@@ -17,10 +17,14 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
+import org.libreblock.config.key.InputKey
+import org.libreblock.config.key.InputKey.Companion.displayName
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -41,6 +45,11 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.input.controls.KeyConflicts
+import org.libreblock.input.controls.MouseTurn
+import org.libreblock.input.controls.ScrollInput
+import kotlin.math.roundToInt
+import kotlin.reflect.KMutableProperty0
 
 class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val controlsProfile = guiRenderer.context.environment.profiles.controls
@@ -60,10 +69,40 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
         list.items = listItems
         updateDuplicateStatus()
         this += TextElement(guiRenderer, "libreblock:key.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += SliderElement(guiRenderer, translate("libreblock:key.mouse_sensitivity"), 1.0f, 200.0f, controlsProfile.mouse.sensitivity * 100f) { controlsProfile.mouse.sensitivity = it / 100.0f }
+        val mouse = controlsProfile.mouse
+        add(
+            SliderElement(guiRenderer, vanilla("options.sensitivity"), 0.0f, 1.0f, mouse.sensitivity.toFloat(), format = { sensitivityLabel(it.toDouble()) }) { mouse.sensitivity = it.toDouble() },
+            SliderElement(guiRenderer, vanilla("options.mouseWheelSensitivity"), -200.0f, 100.0f, ScrollInput.wheelSlider(mouse.scrollSensitivity).toFloat(), format = { "${vanilla("options.mouseWheelSensitivity")}: ${ScrollInput.wheelLabel(ScrollInput.wheelSensitivity(it.roundToInt()))}" }) { mouse.scrollSensitivity = ScrollInput.wheelSensitivity(it.roundToInt()) },
+        )
+        val toggle = controlsProfile.toggle
+        add(option("key.sneak", toggle::sneak, ::toggleLabel), option("key.sprint", toggle::sprint, ::toggleLabel))
+        add(option("key.attack", toggle::attack, ::toggleLabel), option("key.use", toggle::use, ::toggleLabel))
+        add(option("options.invertMouseX", mouse::invertX, ::onOff), option("options.invertMouseY", mouse::invertY, ::onOff))
+        this += option("options.discrete_mouse_scroll", mouse::discreteScroll, ::onOff)
         this += searchBar
         this += list
         add(ButtonElement(guiRenderer, "libreblock:key.reset_all".i18n()) { resetAllBindings() }, ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() })
+    }
+
+    private fun vanilla(key: String) = vanillaLanguage(guiRenderer).forceTranslate(minecraft(key)).message
+
+    private fun sensitivityLabel(value: Double): String {
+        val percent = MouseTurn.sensitivityPercent(value)
+        val label = vanilla("options.sensitivity")
+        if (percent == null) return "$label: ${vanilla(if (value == 0.0) "options.sensitivity.min" else "options.sensitivity.max")}"
+        return "$label: $percent%"
+    }
+
+    private fun toggleLabel(value: Boolean) = vanilla(if (value) "options.key.toggle" else "options.key.hold")
+    private fun onOff(value: Boolean) = vanilla(if (value) "options.on" else "options.off")
+
+    private fun option(caption: String, property: KMutableProperty0<Boolean>, label: (Boolean) -> String): ButtonElement {
+        lateinit var button: ButtonElement
+        button = ButtonElement(guiRenderer, "${vanilla(caption)}: ${label(property.get())}") {
+            property.set(!property.get())
+            button.textElement.text = "${vanilla(caption)}: ${label(property.get())}"
+        }
+        return button
     }
 
     private fun onSearchChanged() {
@@ -88,7 +127,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
             
             if (keyQuery != null) {
                 // Search only key bindings when in quotes
-                val keyDisplayText = KeyBindingEntry.getKeyDisplayText(entry.getCurrentBinding()).lowercase()
+                val keyDisplayText = KeyBindingEntry.getKeyDisplayText(entry.getCurrentBinding(), guiRenderer).lowercase()
                 keyDisplayText.contains(keyQuery)
             } else {
                 // Normal search by name and path only
@@ -158,28 +197,13 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
         cacheUpToDate = false
     }
 
-    /**
-     * Builds a map of binding signature to list of binding names that use it.
-     * Used to detect duplicate key bindings.
-     */
-    private fun buildBindingMap(): Map<String, List<ResourceLocation>> {
-        val bindingMap = mutableMapOf<String, MutableList<ResourceLocation>>()
-        for (entry in keyBindingEntries) {
-            val signature = KeyBindingEntry.getBindingSignature(entry.getCurrentBinding())
-            if (signature.isNotEmpty()) {
-                bindingMap.getOrPut(signature) { mutableListOf() }.add(entry.bindingName)
-            }
-        }
-        return bindingMap
-    }
-
-    // Updates the duplicate status for all key binding entries then changes their color to red.
     fun updateDuplicateStatus() {
-        val bindingMap = buildBindingMap()
+        val conflicts = KeyConflicts.find(keyBindingEntries.map {
+            val signature = KeyBindingEntry.getBindingSignature(it.getCurrentBinding())
+            KeyConflicts.Entry(it, signature, signature.isNotEmpty(), signature == KeyBindingEntry.getBindingSignature(it.defaultBinding))
+        })
         for (entry in keyBindingEntries) {
-            val signature = KeyBindingEntry.getBindingSignature(entry.getCurrentBinding())
-            val isDuplicate = signature.isNotEmpty() && (bindingMap[signature]?.size ?: 0) > 1
-            entry.setDuplicateStatus(isDuplicate)
+            entry.setDuplicateStatus(entry in conflicts)
         }
     }
 
@@ -308,7 +332,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
     ) : ListItem(guiRenderer) {
         
         private val nameElement = TextElement(guiRenderer, getDisplayName(bindingName), background = null, parent = this)
-        private val keyButton = ButtonElement(guiRenderer, getKeyDisplayText(binding)) { 
+        private val keyButton = ButtonElement(guiRenderer, getKeyDisplayText(binding, guiRenderer)) { 
             menu.startEditing(this) 
         }.apply { parent = this@KeyBindingEntry }
         
@@ -360,7 +384,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
                 }
             } else {
                 currentPressedKeys = emptySet()
-                getKeyDisplayText(binding)
+                getKeyDisplayText(binding, guiRenderer)
             }
             
             // Apply red color if this binding has duplicate keys
@@ -440,12 +464,14 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
                 }
             }
             
-            fun getKeyDisplayText(binding: KeyBinding): String {
+            fun getKeyDisplayText(binding: KeyBinding, guiRenderer: GUIRenderer): String {
+                val language = vanillaLanguage(guiRenderer)
                 val keys = mutableListOf<String>()
                 
                 for ((action, codes) in binding.action) {
                     for (code in codes) {
-                        keys += code.keyName
+                        val key = InputKey.of(code)
+                        keys += if (key.isUnbound) code.keyName else key.displayName(guiRenderer.context.window.keyName(code)) { language.translate(minecraft(it))?.message }
                     }
                 }
                 
@@ -468,6 +494,8 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
 
     companion object : GUIBuilder<LayoutedGUIElement<ControlsSettingsMenu>> {
         private const val PREFERRED_WIDTH = 310.0f
+
+        private fun vanillaLanguage(guiRenderer: GUIRenderer): Translator = guiRenderer.context.session?.language ?: IntegratedLanguage.LANGUAGE
         private const val ENTRY_Y_MARGIN = 3.0f
         private const val ENTRY_HEIGHT = 22.0f
         private val MOUSE_KEYS = mapOf(
@@ -525,6 +553,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
             "camera" to linkedMapOf(
                 libreblock("zoom") to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_C)),
                 libreblock("camera_third_person") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_F5)),
+                libreblock("smooth_camera") to KeyBinding(),
             ),
             
             // Miscellaneous category
@@ -546,6 +575,10 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
                 libreblock("toggle_hitboxes") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_B)),
                 libreblock("chunk_border") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_G)),
                 libreblock("clear_chunk_cache") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_A)),
+                libreblock("debug_clear_chat") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_D)),
+                libreblock("debug_copy_location") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_C)),
+                libreblock("debug_spectate") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_N)),
+                libreblock("debug_focus_pause") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_P)),
                 libreblock("recalculate_light") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4), KeyActions.PRESS to setOf(KeyCodes.KEY_A)),
                 libreblock("fullbright") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4), KeyActions.PRESS to setOf(KeyCodes.KEY_C)),
                 libreblock("switch_fun_effects") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4), KeyActions.PRESS to setOf(KeyCodes.KEY_J)),

@@ -14,6 +14,8 @@
 package org.libreblock.input.interaction
 
 import de.bixilon.kutil.rate.RateLimiter
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 
 class DropHandler(
@@ -24,6 +26,7 @@ class DropHandler(
     private val rateLimiter = RateLimiter()
 
     fun dropItem(stack: Boolean) {
+        if (session.player.gamemode == Gamemodes.SPECTATOR) return
         val type = if (stack) PlayerActionC2SP.Actions.DROP_ITEM_STACK else PlayerActionC2SP.Actions.DROP_ITEM
 
         val slot = inventory.manager.hotbar
@@ -34,6 +37,7 @@ class DropHandler(
             inventory.setHotbarSlot(slot, item.with(count = if (stack) 0 else item.count - 1))
         }
         rateLimiter += { session.connection.send(PlayerActionC2SP(type)) }
+        if (item != null) interactions.swingHand(Hands.MAIN)
     }
 
     fun draw() {

@@ -46,6 +46,11 @@ class LongUseHandler(
         clearUsing()
     }
 
+    /** Cancels the use without its release effects (pausing) */
+    fun cancelUsing() {
+        abortUsing(using ?: return, item ?: return)
+    }
+
     fun stopUsingItem(stack: ItemStack? = this.item) {
         val using = session.player.using ?: return
         if (stack != null && stack.item is LongItemUseHandler) {

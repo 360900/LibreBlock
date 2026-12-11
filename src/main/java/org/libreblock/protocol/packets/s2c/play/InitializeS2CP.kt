@@ -80,6 +80,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             playerEntity.additional.gamemode = gamemode
             playerEntity.abilities = gamemode.abilities
         }
+        playerEntity.previousGamemode = this.previousGamemode
 
         session.world.hardcore = isHardcore
 

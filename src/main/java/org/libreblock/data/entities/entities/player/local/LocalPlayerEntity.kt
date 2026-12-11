@@ -51,6 +51,7 @@ class LocalPlayerEntity(
     var compass by observed(CompassPosition())
 
     var abilities by observed(Abilities())
+    var previousGamemode: Gamemodes? = null
     var using: ItemUsing? by observed(null)
 
 

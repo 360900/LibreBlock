@@ -13,21 +13,28 @@
 
 package org.libreblock.config.profile.profiles.controls.mouse
 
-import org.libreblock.config.profile.delegate.primitive.FloatDelegate
+import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.primitive.DoubleDelegate
 import org.libreblock.config.profile.profiles.controls.ControlsProfile
 
 class MouseC(profile: ControlsProfile) {
 
     /**
-     * Mouse sensitivity in percent
+     * Mouse sensitivity from 0 to 1
      * Controls how fast the mouse rotates the player around
-     * Must be non-negative
      */
-    var sensitivity by FloatDelegate(profile, 1.0f, arrayOf(0.01f..10.0f))
+    var sensitivity by DoubleDelegate(profile, 0.5, arrayOf(0.0..1.0))
 
     /**
      * Controls how fast you scroll (e.g. in the hotbar)
-     * Must be non-negative
      */
-    var scrollSensitivity by FloatDelegate(profile, 1.0f, arrayOf(0.01f..10.0f))
+    var scrollSensitivity by DoubleDelegate(profile, 1.0, arrayOf(0.01..10.0))
+
+    /**
+     * Every wheel event counts as one notch, whatever its offset
+     */
+    var discreteScroll by BooleanDelegate(profile, false)
+
+    var invertX by BooleanDelegate(profile, false)
+    var invertY by BooleanDelegate(profile, false)
 }

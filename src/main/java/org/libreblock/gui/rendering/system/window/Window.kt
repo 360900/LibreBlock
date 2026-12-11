@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsManager
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
@@ -76,6 +77,9 @@ interface Window : ObserverOwner {
     fun setDefaultIcon(assetsManager: AssetsManager) {
         setIcon(*SystemUtil.ICONS.map { assetsManager[it].readTexture() }.toTypedArray())
     }
+
+    /** The name the keyboard layout gives the key, if any */
+    fun keyName(code: KeyCodes): String? = null
 
     fun resetCursor() {
         cursorShape = CursorShapes.ARROW

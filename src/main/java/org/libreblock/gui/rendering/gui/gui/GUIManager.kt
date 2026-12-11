@@ -100,7 +100,10 @@ class GUIManager(
                 KeyActions.RELEASE to setOf(KeyCodes.KEY_ESCAPE),
                 ignoreConsumer = true,
             )
-        ) { popOrPause() }
+        ) {
+            if (context.input.isKeyDown(KeyCodes.KEY_F3)) context.input.debugModifierUsed = true
+            popOrPause()
+        }
 
 
         for (element in elementCache.values) {
@@ -195,6 +198,7 @@ class GUIManager(
         if (context.session == null || elementOrder.isNotEmpty()) {
             return
         }
+        context.session?.camera?.interactions?.use?.long?.cancelUsing()
         open(PauseMenu)
     }
 

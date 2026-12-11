@@ -49,6 +49,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.properties.LibreBlockProperties
@@ -392,7 +393,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     companion object : HUDBuilder<LayoutedGUIElement<DebugHUDElement>> {
         override val identifier = libreblock("debug_hud")
-        private val TOGGLE = libreblock("toggle_debug_hud")
+        private val TOGGLE = BindingsManager.DEBUG_OVERLAY
         private val RIGHT = TextRenderProperties(HorizontalAlignments.RIGHT)
         private val HELP = TextComponent("Help")
 

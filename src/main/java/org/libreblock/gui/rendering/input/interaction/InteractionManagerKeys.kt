@@ -16,10 +16,12 @@ package org.libreblock.gui.rendering.input.interaction
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.input.controls.ScrollInput
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 
@@ -48,16 +50,9 @@ class InteractionManagerKeys(
     }
 
     private fun registerDrop() {
-        // ToDo: This creates a weird condition, because we first drop the stack and then the single item
-        // ToDo: Does this swing the arm?
-        input.bindings.register(DROP_ITEM_STACK, KeyBinding(
-            KeyActions.PRESS to setOf(KeyCodes.KEY_Q),
-            KeyActions.MODIFIER to setOf(KeyCodes.KEY_LEFT_CONTROL)
-        )) { interactions.drop.dropItem(true) }
-
         input.bindings.register(DROP_ITEM, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_Q),
-        )) { interactions.drop.dropItem(false) }
+        )) { interactions.drop.dropItem(input.isKeyDown(KeyCodes.KEY_LEFT_CONTROL, KeyCodes.KEY_RIGHT_CONTROL)) }
     }
 
     private fun registerSpectate() {
@@ -74,28 +69,18 @@ class InteractionManagerKeys(
         }
 
         val session = interactions.session
-        var currentScrollOffset = 0.0
+        val scroll = ScrollInput()
         input.context.events.listen<MouseScrollEvent> {
             if (input.handler.handler != null) return@listen // a screen consumes it
-            currentScrollOffset += it.offset.y
-
-            val limit = input.context.environment.profiles.controls.mouse.scrollSensitivity
-            var nextSlot = session.player.items.hotbar
-            if (currentScrollOffset >= limit && currentScrollOffset > 0) {
-                nextSlot--
-            } else if (currentScrollOffset <= -limit && currentScrollOffset < 0) {
-                nextSlot++
-            } else {
+            val mouse = input.context.environment.profiles.controls.mouse
+            val steps = scroll.accumulate(ScrollInput.scale(it.offset.x.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll), ScrollInput.scale(it.offset.y.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll))
+            if (steps[0] == 0 && steps[1] == 0) return@listen
+            val player = session.player
+            if (player.gamemode == Gamemodes.SPECTATOR) {
+                if (steps[1] != 0) player.abilities = player.abilities.copy(flyingSpeed = ScrollInput.flightSpeed(player.abilities.flyingSpeed, steps[1]))
                 return@listen
             }
-            currentScrollOffset = 0.0
-            if (nextSlot < 0) {
-                nextSlot = PlayerInventory.HOTBAR_SLOTS - 1
-            } else if (nextSlot > PlayerInventory.HOTBAR_SLOTS - 1) {
-                nextSlot = 0
-            }
-
-            interactions.hotbar.selectSlot(nextSlot)
+            interactions.hotbar.selectSlot(ScrollInput.hotbar(player.items.hotbar, ScrollInput.wheel(steps)))
         }
 
 
@@ -125,7 +110,6 @@ class InteractionManagerKeys(
         private val PICK = libreblock("pick_item")
 
         private val DROP_ITEM = libreblock("drop_item")
-        private val DROP_ITEM_STACK = libreblock("drop_item_stack")
 
         private val STOP_SPECTATING = libreblock("stop_spectating")
     }

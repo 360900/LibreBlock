@@ -27,6 +27,7 @@ object GamemodeChangeHandler : GameEventHandler {
         if (previous == next) {
             return
         }
+        session.player.previousGamemode = previous
         session.player.additional.gamemode = next
         session.player.abilities = next.abilities
     }

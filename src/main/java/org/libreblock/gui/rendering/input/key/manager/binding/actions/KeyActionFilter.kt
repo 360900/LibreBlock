@@ -17,6 +17,7 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.input.key.manager.binding.KeyBindingFilterState
 import org.libreblock.gui.rendering.input.key.manager.binding.KeyBindingState
 import kotlin.time.Duration.Companion.milliseconds
@@ -46,7 +47,7 @@ interface KeyActionFilter {
                 filter.satisfied = false
                 return
             }
-            if (input.pressedOtherSince(codes, code)) {
+            if (if (name == BindingsManager.DEBUG_OVERLAY) input.debugModifierUsed else input.pressedOtherSince(codes, code)) {
                 filter.satisfied = false
                 return
             }
