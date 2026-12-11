@@ -19,6 +19,8 @@ import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.interpolation.EntityAngles
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -63,6 +65,7 @@ class Ravager(session: PlaySession, entityType: EntityType, data: EntityData, po
     override fun tick() {
         super.tick()
         if (isDeadOrDying) return
+        attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).let { it.base = if (attackTicks > 0 || stunned > 0 || roarTicks > 0) 0.0 else EntityAngles.lerp(0.1, it.base, 0.3) }
         if (roarTicks > 0) roarTicks--
         if (attackTicks > 0) attackTicks--
         if (stunned <= 0) return

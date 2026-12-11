@@ -33,6 +33,7 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.animation.ElytraAnimation
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.StatusEffectProperty
@@ -303,7 +304,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         return maxOf(abs(player.x - chunk.x), abs(player.z - chunk.z)) <= session.world.view.serverSimulationDistance
     }
 
-    private fun baseTick() {
+    protected open fun baseTick() {
         tickSwing()
         if (hurtTime > 0) hurtTime--
         if (damageCooldown > 0) damageCooldown--
@@ -350,10 +351,15 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     var lastKineticHit = Int.MIN_VALUE.toLong()
 
+    val elytra = ElytraAnimation()
+
+    /** Movement step (entity/client-entities 24). */
+    protected open fun movementStep() = super.tick()
+
     override fun tick() {
         baseTick()
         if (usingHand != null) remoteUsingTicks++ else remoteUsingTicks = 0
-        super.tick()
+        movementStep()
         effects.tick()
         swing.tick()
         turnBody(bodyTarget())
@@ -362,6 +368,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         oldHeadYaw = EntityAngles.rebase(physics.headYaw, oldHeadYaw)
         fallFlyTicks = if (isFlyingWithElytra) fallFlyTicks + 1 else 0
         if (pose == Poses.SLEEPING) physics.setRotation(physics.rotation.yaw, 0.0f)
+        elytra.tick(this)
         tickAfterBody()
     }
 

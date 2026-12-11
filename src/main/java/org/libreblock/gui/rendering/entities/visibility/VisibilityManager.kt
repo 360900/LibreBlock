@@ -20,6 +20,7 @@ import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.events.VisibilityGraphChangeEvent
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3iUtil
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 
@@ -29,6 +30,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     private val graph = renderer.context.camera.occlusion
     private val frustum = renderer.context.camera.frustum
     private var renderDistance = 0
+    private var viewScale = 1.0
     private var eyePosition = renderer.session.camera.entity.physics.positionInfo.eyePosition
 
     fun init() {
@@ -41,6 +43,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         var distance = if (entity < 0) (server - 1) else entity
         distance *= ChunkSize.SECTION_LENGTH
         this.renderDistance = distance * distance // length^2
+        this.viewScale = viewScale(entity, server)
         invalidate()
     }
 
@@ -57,6 +60,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         if (distance >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
 
         val entity = renderer.entity
+        if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, this.renderer.session.camera.entity.renderInfo.eyePosition), viewScale)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
         val aabb = if (!renderer.isVisible()) entity.physics.aabb else entity.renderInfo.cameraAABB // cameraAABB is only updated if entity is visible
 
         return when {
@@ -65,6 +69,15 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
             aabb !in frustum -> EntityVisibilityLevels.OUT_OF_FRUSTUM
             graph.isAABBOccluded(aabb) -> EntityVisibilityLevels.OCCLUDED
             else -> EntityVisibilityLevels.VISIBLE
+        }
+    }
+
+    companion object {
+
+        /** Entity view scale of ui/options-video at entity distance scaling 1. */
+        fun viewScale(client: Int, server: Int): Double {
+            val effective = if (client < 0) server else if (server > 0) minOf(client, server) else client
+            return (effective / 8.0).coerceIn(1.0, 2.5)
         }
     }
 }

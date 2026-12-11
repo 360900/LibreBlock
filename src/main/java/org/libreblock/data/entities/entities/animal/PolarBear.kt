@@ -18,6 +18,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -31,18 +32,29 @@ class PolarBear(session: PlaySession, entityType: EntityType, data: EntityData, 
     val isStanding: Boolean
         get() = data.getBoolean(IS_STANDING_DATA, false)
 
-    private var standingAmount = 0
+    var stand = 0
+        private set
+    var oldStand = 0
+        private set
+    var warningSoundTicks = 0
     private var sizeAmount = 0
 
     override val dimensions: Vec2f
         get() = Vec2f(super.dimensions.x, super.dimensions.y * (1.0f + sizeAmount / 6.0f))
 
+    fun stand(partial: Float) = EntityAngles.lerp(partial, oldStand.toFloat(), stand.toFloat()) / 6.0f
+
+    /** Polar bear client tick (entity/mob-client-ticks 41). */
     override fun tick() {
         super.tick()
-        if (sizeAmount != standingAmount) sizeAmount = standingAmount
-        standingAmount = if (isStanding) min(standingAmount + 1, 6) else max(standingAmount - 1, 0)
+        if (stand != oldStand) {
+            sizeAmount = stand
+            refreshDimensions()
+        }
+        oldStand = stand
+        stand = if (isStanding) min(stand + 1, 6) else max(stand - 1, 0)
+        if (warningSoundTicks > 0) warningSoundTicks--
     }
-
 
     companion object : EntityFactory<PolarBear> {
         override val identifier = minecraft("polar_bear")

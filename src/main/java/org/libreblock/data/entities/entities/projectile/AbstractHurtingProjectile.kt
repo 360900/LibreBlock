@@ -17,7 +17,6 @@ import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
-import org.libreblock.data.entities.entities.projectile.ProjectileMotion.clip
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -49,13 +48,17 @@ abstract class AbstractHurtingProjectile(session: PlaySession, entityType: Entit
         val accelerated = if (length == 0.0) current else current + current / length * power
         val motion = accelerated * inertia.toDouble()
         velocity.put(motion)
-        val hit = clip(motion)
+        val hit = hitTest(motion)
         ProjectileMotion.ruleB(motion, physics.oldRotation, 0.2f)?.let { physics.forceSetRotation(it) }
         physics.forceTeleport(hit?.position ?: (physics.position + motion))
         physics.checkBlockCollisions()
         physics.submersion.tick()
+        handleHit(hit)
         trail?.let { particle(it, physics.position.plus(y = 0.5), data = trailData) }
     }
+
+    /** Render distance rule (entity/mob-client-ticks 13). */
+    override fun rendersAt(distance2: Double, viewScale: Double) = ProjectileMotion.within(distance2, boxSize * 4.0 * 64.0)
 
     companion object {
         val SMOKE = minecraft("smoke")

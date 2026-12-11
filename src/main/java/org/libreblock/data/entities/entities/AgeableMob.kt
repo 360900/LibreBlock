@@ -13,7 +13,6 @@
 package org.libreblock.data.entities.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -23,10 +22,14 @@ import org.libreblock.protocol.network.session.play.PlaySession
 abstract class AgeableMob(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : PathfinderMob(session, entityType, data, position, rotation) {
 
     @get:SynchronizedEntityData
-    open val isBaby: Boolean by data(BABY, false) { it.toBoolean() }
+    open val isBaby: Boolean get() = data.getBoolean(BABY, false)
 
     override val isBabyForSize: Boolean get() = isBaby
 
+
+    init {
+        data.observe<Any>(BABY) { refreshDimensions() }
+    }
 
     companion object {
         val BABY = EntityDataField("AGEABLE_IS_BABY")

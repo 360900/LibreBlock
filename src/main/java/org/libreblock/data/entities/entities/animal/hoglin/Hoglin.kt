@@ -47,6 +47,12 @@ class Hoglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
     override val isBaby: Boolean
         get() = data.getBoolean(IS_BABY_DATA, super.isBaby)
 
+    /** Attack timer (entity/mob-client-ticks 39). */
+    override fun movementStep() {
+        if (attackTicks > 0) attackTicks--
+        super.movementStep()
+    }
+
     companion object : EntityFactory<Hoglin> {
         override val identifier = minecraft("hoglin")
         private val IS_BABY_DATA = EntityDataField("AGEABLE_IS_BABY")

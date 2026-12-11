@@ -43,6 +43,10 @@ open class Zombie(session: PlaySession, entityType: EntityType, data: EntityData
         get() = data.getBoolean(FREEZING_CONVERSION_DATA, false)
 
 
+    init {
+        data.observe<Any>(IS_BABY_DATA) { refreshDimensions() }
+    }
+
     companion object : EntityFactory<Zombie> {
         override val identifier = minecraft("zombie")
         private val IS_BABY_DATA = EntityDataField("ZOMBIE_IS_BABY")

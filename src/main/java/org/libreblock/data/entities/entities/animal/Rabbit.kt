@@ -19,6 +19,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -62,6 +63,39 @@ class Rabbit(session: PlaySession, entityType: EntityType, data: EntityData, pos
         companion object : ValuesEnum<RabbitVariants> {
             override val VALUES: Array<RabbitVariants> = values()
             override val NAME_MAP: Map<String, RabbitVariants> = EnumUtil.getEnumValues(VALUES)
+        }
+    }
+
+    val hop = AnimationState()
+    val idleHeadTilt = AnimationState()
+    private var idleTimeout = 0
+
+    override fun onLeashData() = idleHeadTilt.stop()
+
+    /** Rabbit movement step (entity/mob-client-ticks 42). */
+    override fun movementStep() {
+        super.movementStep()
+        if (jumpTicks != jumpDuration) {
+            jumpTicks++
+        } else if (jumpDuration != 0) {
+            jumpTicks = 0
+            jumpDuration = 0
+            physics().input.jumping = false
+        }
+    }
+
+    /** Rabbit base tick (entity/mob-client-ticks 42). */
+    override fun baseTick() {
+        super.baseTick()
+        if (idleTimeout <= 0 && attachment.leashHolder == null && hasAi) {
+            idleTimeout = random.nextInt(40) + 180
+            idleHeadTilt.start(age)
+        } else if (jumpTicks > 0) {
+            hop.startIfStopped(age)
+            idleHeadTilt.stop()
+        } else {
+            idleTimeout--
+            hop.stop()
         }
     }
 

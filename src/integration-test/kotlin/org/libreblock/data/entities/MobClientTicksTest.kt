@@ -1,0 +1,581 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.libreblock.data.entities
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.AgeableMob
+import org.libreblock.data.entities.entities.Breeze
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.Mob
+import org.libreblock.data.entities.entities.WindCharge
+import org.libreblock.data.entities.entities.animal.Cat
+import org.libreblock.data.entities.entities.animal.Chicken
+import org.libreblock.data.entities.entities.animal.Goat
+import org.libreblock.data.entities.entities.animal.Panda
+import org.libreblock.data.entities.entities.animal.PolarBear
+import org.libreblock.data.entities.entities.animal.Rabbit
+import org.libreblock.data.entities.entities.animal.Sheep
+import org.libreblock.data.entities.entities.animal.Wolf
+import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
+import org.libreblock.data.entities.entities.animation.ElytraAnimation
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.entities.boss.wither.WitherBoss
+import org.libreblock.data.entities.entities.monster.Creeper
+import org.libreblock.data.entities.entities.monster.Guardian
+import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.Warden
+import org.libreblock.data.entities.entities.npc.villager.Villager
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.projectile.AbstractArrow
+import org.libreblock.data.entities.entities.projectile.Projectile
+import org.libreblock.data.entities.entities.projectile.ThrownTrident
+import org.libreblock.data.registries.blocks.MinecraftBlocks
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.entities.DefaultEntityFactories
+import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
+import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.test.IT
+import org.testng.Assert.*
+import org.testng.annotations.Test
+import java.util.*
+
+/** entity/mob-client-ticks test vectors and behaviors. */
+@Test(groups = ["entities"])
+class MobClientTicksTest {
+    private val particles = listOf("smoke", "bubble", "crit", "item", "poof", "entity_effect", "portal", "sneeze", "block", "dragon_breath", "explosion", "explosion_emitter", "large_smoke")
+
+    private fun session(size: Int = 0): Pair<PlaySession, LevelEventTestUtil.Recorder> {
+        val session = createSession(size)
+        val (recorder, _) = LevelEventTestUtil.setup(session)
+        for (id in particles) if (session.registries.particleType[minecraft(id)] == null) session.registries.particleType.add(null, ParticleType(minecraft(id)))
+        return session to recorder
+    }
+
+    private fun <T : Entity> spawn(session: PlaySession, id: String, position: Vec3d = Vec3d.EMPTY, entityId: Int? = null): T {
+        val identifier = minecraft(id)
+        val type = session.registries.entityType[identifier] ?: EntityType(identifier, null, 0.6f, 1.8f, factory = DefaultEntityFactories[identifier]!!)
+        val entity = type.build(session, position, EntityRotation.EMPTY, null, UUID.randomUUID())!!
+        entity.init()
+        session.world.entities.add(entityId, null, entity)
+        return entity.unsafeCast()
+    }
+
+    private fun player(session: PlaySession, id: Int? = null) = RemotePlayerEntity(session, IT.REGISTRIES.entityType[PlayerEntity]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional("Dummy")).apply {
+        init()
+        session.world.entities.add(id, UUID.randomUUID(), this)
+    }
+
+    private fun Any.force(name: String, value: Any?) {
+        var type: Class<*>? = this::class.java
+        while (type != null) {
+            try {
+                return type.getDeclaredField(name).apply { isAccessible = true }.set(this, value)
+            } catch (_: NoSuchFieldException) {
+                type = type.superclass
+            }
+        }
+        throw NoSuchFieldException(name)
+    }
+
+    private fun Entity.set(name: String, value: Any?) {
+        var registries: Registries? = session.registries
+        while (registries != null) {
+            registries.entityDataIndexMap.entries.firstOrNull { name in it.key.names }?.let { return data.set(it.value, value) }
+            registries = registries.parent
+        }
+        throw NoSuchElementException(name)
+    }
+
+    private fun assertVec(actual: Vec3d, x: Double, y: Double, z: Double, delta: Double = 1.0E-5) {
+        assertEquals(actual.x, x, delta, "x of $actual")
+        assertEquals(actual.y, y, delta, "y of $actual")
+        assertEquals(actual.z, z, delta, "z of $actual")
+    }
+
+    private class Fixed(val int: Int = 0, val float: Float = 0.5f) : Random() {
+        override fun nextInt(bound: Int) = int.coerceAtMost(bound - 1)
+        override fun nextFloat() = float
+        override fun nextDouble() = 0.5
+        override fun nextGaussian() = 0.0
+    }
+
+
+    fun `snowball powers a target block`() {
+        val (session, _) = session(1)
+        val target = BlockPosition(10, 64, 5)
+        session.world[target] = IT.REGISTRIES.block[MinecraftBlocks.TARGET]!!.states.default
+        val snowball = spawn<Projectile>(session, "snowball", Vec3d(10.75, 66.0, 5.5))
+        snowball.physics.velocity.put(Vec3d(0.0, -1.5, 0.0))
+        snowball.tick()
+        assertVec(snowball.physics.position, 10.75, 65.0, 5.5)
+        assertEquals(session.world[target]!![BlockProperties.REDSTONE_POWER], 8)
+    }
+
+    fun `ender dragon flap`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.0, 70.0, 0.0))
+        dragon.set("ENDER_DRAGON_PHASE", 0)
+        assertFalse(dragon.isSitting)
+        dragon.physics.velocity.put(Vec3d(0.3, 1.0, 0.4))
+        dragon.tick()
+        assertEquals(dragon.oldFlap, 0.0f)
+        assertEquals(dragon.flap, 0.06666667f, 1.0E-7f)
+    }
+
+    fun `ender dragon sub parts`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.0, 70.0, 0.0))
+        dragon.set("ENDER_DRAGON_PHASE", 0)
+        dragon.tick()
+        assertVec(dragon.body.position, 0.0, 70.0, -0.5)
+        assertVec(dragon.wing1.position, 4.5, 72.0, 0.0)
+        assertVec(dragon.wing2.position, -4.5, 72.0, 0.0)
+        assertVec(dragon.head.position, 0.0, 70.0, -6.5)
+        assertVec(dragon.neck.position, 0.0, 70.0, -5.5)
+        assertVec(dragon.tail[0].position, 0.0, 71.5, 3.5)
+        assertVec(dragon.tail[1].position, 0.0, 71.5, 5.5)
+        assertVec(dragon.tail[2].position, 0.0, 71.5, 7.5)
+        assertEquals(dragon.parts.size, 8)
+    }
+
+    fun `ender dragon landing pitch`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.5, 80.5, 0.5))
+        assertEquals(dragon.landingPitch(64), -11.25f)
+        dragon.physics.forceTeleport(Vec3d(0.5, 66.5, 0.5))
+        assertEquals(dragon.landingPitch(64), -45.0f)
+    }
+
+    fun `wither right head`() {
+        val (session, _) = session()
+        val wither = spawn<WitherBoss>(session, "wither", Vec3d(0.0, 64.0, 0.0))
+        assertVec(wither.headAnchor(0), 0.0, 67.0, 0.0)
+        assertVec(wither.headAnchor(1), 1.3, 66.2, 0.0)
+        assertVec(wither.headAnchor(2), -1.3, 66.2, 0.0)
+        val target = spawn<LivingEntity>(session, "pig", entityId = 9)
+        target.physics.forceTeleport(Vec3d(1.3, 76.2 - target.eyeHeight, 10.0))
+        wither.set("WITHER_BOSS_LEFT_HEAD_TARGET_ENTITY_ID", 9)
+        wither.tick()
+        assertEquals(wither.sidePitch[0], -40.0f)
+        assertEquals(wither.sideYaw[0], 0.0f, 1.0E-4f)
+        assertEquals(wither.oldSidePitch[0], 0.0f)
+        wither.tick()
+        assertEquals(wither.sidePitch[0], -45.0f, 1.5f)
+    }
+
+    fun `guardian tail speed and spikes`() {
+        val (session, _) = session(1)
+        val water = IT.REGISTRIES.block[WaterFluid]!!.unsafeCast<FluidBlock>().states.withProperties(FluidBlock.LEVEL to 0)
+        session.world.fill(BlockPosition(-5, 0, -5), BlockPosition(5, 8, 5), water)
+        val guardian = spawn<Guardian>(session, "guardian", Vec3d(0.5, 4.0, 0.5))
+        guardian.physics.submersion.tick()
+        guardian.set("GUARDIAN_IS_MOVING", true)
+        guardian.tailSpeed = 0.2f
+        guardian.spikes = 0.0f
+        guardian.tick()
+        assertEquals(guardian.tailSpeed, 4.0f)
+        assertEquals(guardian.spikes, 0.0f)
+        guardian.tick()
+        assertEquals(guardian.tailSpeed, 3.65f, 1.0E-6f)
+        assertEquals(guardian.spikes, 0.0f)
+    }
+
+    fun `guardian out of water`() {
+        val (session, _) = session()
+        val guardian = spawn<Guardian>(session, "guardian")
+        guardian.tick()
+        assertEquals(guardian.tailSpeed, 2.0f)
+    }
+
+    fun `guardian beam progress`() {
+        val (session, _) = session()
+        val guardian = spawn<Guardian>(session, "guardian")
+        guardian.clientAttackTime = 40
+        assertEquals(guardian.beamProgress(0.5f), 0.50625f)
+        val elder = spawn<Guardian>(session, "elder_guardian")
+        elder.clientAttackTime = 40
+        assertEquals(elder.beamProgress(0.5f), 0.675f)
+    }
+
+    fun `wolf tail angle and wet shade`() {
+        val (session, _) = session()
+        val wolf = spawn<Wolf>(session, "wolf")
+        assertEquals(wolf.tailAngle, 3.1415927f / 5.0f)
+        wolf.set("TAMABLE_ENTITY_FLAGS", 0x04.toByte())
+        assertTrue(wolf.isTamed)
+        wolf.attributes.getOrCreate(MinecraftAttributes.MAX_HEALTH).base = 40.0
+        wolf.set("LIVING_ENTITY_HEALTH", 20.0f)
+        assertEquals(wolf.tailAngle, 1.0995574f, 1.0E-6f)
+        assertEquals(wolf.wetShade(0.5f), 1.0f)
+        wolf.force("wet", true)
+        wolf.force("oldShake", 1.0f)
+        wolf.force("shake", 1.05f)
+        assertEquals(wolf.wetShade(0.5f), 0.878125f, 1.0E-6f)
+    }
+
+    fun `warden heartbeat delay`() {
+        val (session, _) = session()
+        val warden = spawn<Warden>(session, "warden")
+        assertEquals(warden.heartbeatDelay, 40)
+        warden.set("WARDEN_ANGER", 40)
+        assertEquals(warden.heartbeatDelay, 25)
+        warden.set("WARDEN_ANGER", 80)
+        assertEquals(warden.heartbeatDelay, 10)
+    }
+
+    fun `sheep head eat position`() {
+        val (session, _) = session()
+        val sheep = spawn<Sheep>(session, "sheep")
+        assertEquals(sheep.headEatPosition(0.5f), 0.0f)
+        sheep.handleEvent(10)
+        assertEquals(sheep.eatAnimation, 40)
+        sheep.tick()
+        assertEquals(sheep.eatAnimation, 39)
+        sheep.force("eatAnimation", 38)
+        assertEquals(sheep.headEatPosition(0.5f), 0.625f)
+        assertEquals(sheep.headEatAngle(0.5f), 3.1415927f / 5.0f)
+        sheep.force("eatAnimation", 20)
+        assertEquals(sheep.headEatPosition(0.5f), 1.0f)
+        sheep.force("eatAnimation", 2)
+        assertEquals(sheep.headEatPosition(0.5f), 0.375f)
+    }
+
+    fun `goat ramming head pitch`() {
+        val (session, _) = session()
+        val goat = spawn<Goat>(session, "goat")
+        goat.force("lowerTick", 10)
+        assertEquals(goat.rammingHeadPitch, 0.2617994f, 1.0E-6f)
+        goat.data[AgeableMob.BABY] = true
+        goat.force("lowerTick", 20)
+        assertEquals(goat.rammingHeadPitch, 0.91629785f, 1.0E-6f)
+        goat.force("lowerTick", 0)
+        goat.handleEvent(58)
+        repeat(3) { goat.tick() }
+        assertEquals(goat.lowerTick, 3)
+        goat.handleEvent(59)
+        goat.tick()
+        assertEquals(goat.lowerTick, 1)
+    }
+
+    fun `creeper swelling`() {
+        val (session, _) = session()
+        val creeper = spawn<Creeper>(session, "creeper")
+        creeper.force("oldSwell", 14)
+        creeper.force("swell", 15)
+        assertEquals(creeper.swelling(0.5f), 0.51785713f, 1.0E-7f)
+    }
+
+    fun `shulker render offset`() {
+        val (session, _) = session()
+        val shulker = spawn<Shulker>(session, "shulker", Vec3d(0.5, 64.0, 0.5))
+        shulker.force("age", 1)
+        shulker.physics.forceTeleport(Vec3d(3.2, 64.2, 0.7))
+        assertVec(shulker.physics.position, 3.5, 64.0, 0.5)
+        assertEquals(shulker.teleportInterp, 6)
+        assertEquals(shulker.oldAttachBlock, BlockPosition(0, 64, 0))
+        shulker.force("teleportInterp", 3)
+        assertVec(shulker.renderOffset(0.0f)!!, -0.75, 0.0, 0.0)
+    }
+
+    fun `horse stand animation`() {
+        val (session, _) = session()
+        val horse = spawn<AbstractHorse>(session, "horse")
+        horse.data[AbstractHorse.FLAGS_DATA] = 0x20.toByte()
+        horse.tick()
+        assertEquals(horse.stand, 0.45f, 1.0E-6f)
+        horse.tick()
+        assertEquals(horse.stand, 0.72f, 1.0E-6f)
+        assertEquals(horse.eat, 0.0f)
+        horse.data[AbstractHorse.FLAGS_DATA] = 0x00.toByte()
+        horse.force("stand", 1.0f)
+        horse.tick()
+        assertEquals(horse.stand, 0.83f, 1.0E-6f)
+        horse.data[AbstractHorse.FLAGS_DATA] = 0x50.toByte()
+        horse.tick()
+        assertEquals(horse.eat, 0.45f, 1.0E-6f)
+        assertEquals(horse.mouth, 0.75f, 1.0E-6f)
+    }
+
+    fun `panda eat counter`() {
+        val (session, recorder) = session()
+        val panda = spawn<Panda>(session, "panda")
+        panda.set("PANDA_FLAGS", 0x08.toByte())
+        panda.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(session.registries.item[minecraft("bamboo")]!!)
+        panda.set("PANDA_EAT_TIMER", 4)
+        panda.tick()
+        assertEquals(recorder.spawns.count { it.type == minecraft("item") }, 0)
+        assertEquals(panda.eatTimer, 5)
+        panda.tick()
+        assertEquals(recorder.spawns.count { it.type == minecraft("item") }, 6)
+        assertEquals(panda.eatTimer, 6)
+        assertEquals(panda.sitAmount, 0.3f, 1.0E-6f)
+    }
+
+    fun `panda sneeze`() {
+        val (session, recorder) = session()
+        val panda = spawn<Panda>(session, "panda")
+        panda.set("PANDA_FLAGS", 0x02.toByte())
+        panda.set("PANDA_SNEEZE_TIMER", 20)
+        panda.tick()
+        assertFalse(panda.isSneezing)
+        assertEquals(panda.sneezeTimer, 0)
+        assertEquals(recorder.spawns.count { it.type == minecraft("sneeze") }, 1)
+    }
+
+    fun `elytra default target`() {
+        val (session, _) = session()
+        val pig = spawn<LivingEntity>(session, "pig")
+        val elytra = ElytraAnimation()
+        elytra.tick(pig)
+        assertEquals(elytra.x, 0.07853982f, 1.0E-7f)
+        assertEquals(elytra.y, 0.0f)
+        assertEquals(elytra.z, -0.07853982f, 1.0E-7f)
+        assertEquals(elytra.x(0.0f), 0.0f)
+        pig.tick()
+        assertEquals(pig.elytra.x, 0.07853982f, 1.0E-7f)
+    }
+
+    fun `ambient sound timer`() {
+        val (session, _) = session()
+        val pig = spawn<Mob>(session, "pig")
+        pig.force("random", Fixed())
+        pig.tick()
+        assertEquals(pig.ambientSoundTime, 1)
+        pig.tick()
+        assertEquals(pig.ambientSoundTime, -120)
+        val zombie = spawn<Mob>(session, "zombie")
+        zombie.force("random", Fixed())
+        repeat(2) { zombie.tick() }
+        assertEquals(zombie.ambientSoundTime, -80)
+        val guardian = spawn<Mob>(session, "guardian")
+        guardian.force("random", Fixed())
+        repeat(2) { guardian.tick() }
+        assertEquals(guardian.ambientSoundTime, -160)
+    }
+
+    fun `polar bear stand`() {
+        val (session, _) = session()
+        val bear = spawn<PolarBear>(session, "polar_bear")
+        val height = bear.dimensions.y
+        bear.set("POLAR_BEAR_STANDING", true)
+        repeat(3) { bear.tick() }
+        assertEquals(bear.stand, 3)
+        assertEquals(bear.oldStand, 2)
+        assertEquals(bear.dimensions.y, height * (1.0f + 2.0f / 6.0f), 1.0E-5f)
+        repeat(9) { bear.tick() }
+        assertEquals(bear.stand, 6)
+        assertEquals(bear.stand(1.0f), 1.0f)
+        bear.set("POLAR_BEAR_STANDING", false)
+        repeat(9) { bear.tick() }
+        assertEquals(bear.stand, 0)
+        assertEquals(bear.dimensions.y, height)
+    }
+
+    fun `cat lie down amounts`() {
+        val (session, _) = session()
+        val cat = spawn<Cat>(session, "cat")
+        cat.set("CAT_IS_LYING", true)
+        cat.tick()
+        assertEquals(cat.lieDown, 0.15f)
+        assertEquals(cat.lieDownTail, 0.08f)
+        assertEquals(cat.relaxStateOne, 0.0f)
+        assertFalse(cat.lyingOnSleepingPlayer)
+        cat.set("CAT_IS_LYING", false)
+        cat.tick()
+        assertEquals(cat.lieDown, 0.0f)
+        assertEquals(cat.oldLieDown, 0.15f)
+    }
+
+    fun `chicken flap in the air`() {
+        val (session, _) = session()
+        val chicken = spawn<Chicken>(session, "chicken", Vec3d(0.0, 100.0, 0.0))
+        chicken.tick()
+        assertEquals(chicken.flap.speed, 1.0f)
+        assertEquals(chicken.flap.flap, 1.8f, 1.0E-6f)
+        assertEquals(chicken.flap.oldFlap, 0.0f)
+    }
+
+    fun `rabbit jump and idle`() {
+        val (session, _) = session()
+        val rabbit = spawn<Rabbit>(session, "rabbit")
+        rabbit.force("random", Fixed(int = 7))
+        rabbit.tick()
+        assertTrue(rabbit.idleHeadTilt.started)
+        rabbit.handleEvent(1)
+        rabbit.tick()
+        assertEquals(rabbit.jumpTicks, 1)
+        rabbit.tick()
+        assertTrue(rabbit.hop.started)
+        assertFalse(rabbit.idleHeadTilt.started)
+        repeat(14) { rabbit.tick() }
+        assertEquals(rabbit.jumpDuration, 0)
+        assertEquals(rabbit.jumpTicks, 0)
+    }
+
+    fun `villager unhappy counter`() {
+        val (session, _) = session()
+        val villager = spawn<Villager>(session, "villager")
+        villager.unhappyCounter = 2
+        repeat(3) { villager.tick() }
+        assertEquals(villager.unhappyCounter, 0)
+    }
+
+    fun `creeper swell follows the fuse state`() {
+        val (session, _) = session()
+        val creeper = spawn<Creeper>(session, "creeper")
+        creeper.set("CREEPER_STATE", 1)
+        repeat(2) { creeper.tick() }
+        assertEquals(creeper.swell, 2)
+        assertEquals(creeper.oldSwell, 1)
+        creeper.set("CREEPER_STATE", -1)
+        repeat(5) { creeper.tick() }
+        assertEquals(creeper.swell, 0)
+    }
+
+    fun `ender pearl bursts on an entity hit`() {
+        val (session, recorder) = session()
+        spawn<LivingEntity>(session, "pig", Vec3d(3.0, 0.0, 0.0), 4)
+        val pearl = spawn<Projectile>(session, "ender_pearl", Vec3d(0.0, 0.3, 0.0))
+        pearl.physics.velocity.put(Vec3d(4.0, 0.03, 0.0))
+        pearl.tick()
+        assertEquals(pearl.physics.position.x, 2.55, 1.0E-6)
+        assertEquals(recorder.spawns.count { it.type == minecraft("portal") }, 32)
+        assertNull(pearl.lastDeflectedBy)
+    }
+
+    fun `owner is not hit before the projectile left it`() {
+        val (session, _) = session()
+        val owner = spawn<LivingEntity>(session, "pig", Vec3d(3.0, 0.0, 0.0), 4)
+        val snowball = spawn<Projectile>(session, "snowball", Vec3d(2.0, 0.3, 0.0))
+        snowball.owner = owner
+        snowball.physics.velocity.put(Vec3d(4.0, 0.03, 0.0))
+        snowball.tick()
+        assertEquals(snowball.physics.position.x, 2.0 + 4.0 * 0.99f.toDouble(), 1.0E-9)
+    }
+
+    fun `arrow stops at a mob and is discarded by a boat`() {
+        val (session, _) = session()
+        spawn<LivingEntity>(session, "pig", Vec3d(3.0, 0.0, 0.0), 4)
+        val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.0, 0.3, 0.0))
+        arrow.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+        arrow.tick()
+        assertEquals(arrow.physics.position.x, 2.55, 1.0E-6)
+        assertFalse(arrow.removed)
+        assertFalse(arrow.inGround)
+
+        val (other, _) = session()
+        spawn<Entity>(other, "oak_boat", Vec3d(3.0, 0.0, 0.0), 4)
+        val second = spawn<AbstractArrow>(other, "arrow", Vec3d(0.0, 0.3, 0.0))
+        second.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+        second.tick()
+        assertTrue(second.removed)
+    }
+
+    fun `piercing arrow passes a mob`() {
+        val (session, _) = session()
+        spawn<LivingEntity>(session, "pig", Vec3d(3.0, 0.0, 0.0), 4)
+        val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.0, 0.3, 0.0))
+        arrow.pierce = 1
+        arrow.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+        arrow.tick()
+        assertEquals(arrow.physics.position.x, 4.0, 1.0E-9)
+        assertFalse(arrow.removed)
+    }
+
+    fun `trident deals damage once`() {
+        val (session, _) = session()
+        spawn<LivingEntity>(session, "pig", Vec3d(3.0, 0.0, 0.0), 4)
+        val trident = spawn<ThrownTrident>(session, "trident", Vec3d(0.0, 0.3, 0.0))
+        trident.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+        trident.tick()
+        assertTrue(trident.dealtDamage)
+        assertEquals(trident.physics.position.x, 2.55, 1.0E-6)
+        trident.physics.forceTeleport(Vec3d(0.0, 0.3, 0.0))
+        trident.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+        trident.tick()
+        assertEquals(trident.physics.position.x, 4.0, 1.0E-9)
+        assertTrue(trident.rendersAt(1.0E9, 1.0))
+    }
+
+    fun `wind charge and breeze deflection`() {
+        val (session, _) = session()
+        val breeze = spawn<Breeze>(session, "breeze")
+        val charge = spawn<WindCharge>(session, "wind_charge", Vec3d(50.0, 0.0, 0.0))
+        assertFalse(breeze.deflects(charge))
+        val box = charge.physics.aabb!!
+        assertEquals(box.min.y, -0.15f.toDouble(), 1.0E-9)
+    }
+
+    fun `render distance rules`() {
+        val (session, _) = session()
+        val snowball = spawn<Entity>(session, "snowball")
+        assertFalse(snowball.rendersAt(12.0, 1.0))
+        assertTrue(snowball.rendersAt(12.25, 1.0))
+        assertTrue(snowball.rendersAt(63.9 * 63.9, 1.0))
+        assertFalse(snowball.rendersAt(64.0 * 64.0, 1.0))
+        snowball.force("age", 2)
+        assertTrue(snowball.rendersAt(12.0, 1.0))
+
+        val arrow = spawn<Entity>(session, "arrow")
+        assertTrue(arrow.rendersAt(319.0 * 319.0, 1.0))
+        assertFalse(arrow.rendersAt(320.0 * 320.0, 1.0))
+        assertTrue(arrow.rendersAt(320.0 * 320.0, 1.5))
+
+        val bullet = spawn<Entity>(session, "shulker_bullet")
+        assertTrue(bullet.rendersAt(16383.0, 1.0))
+        assertFalse(bullet.rendersAt(16384.0, 1.0))
+        assertFalse(bullet.isOnFire)
+
+        val bobber = spawn<Entity>(session, "fishing_bobber")
+        assertTrue(bobber.rendersAt(4095.0, 1.0))
+        assertFalse(bobber.rendersAt(4096.0, 1.0))
+
+        val rocket = spawn<Entity>(session, "firework_rocket")
+        assertTrue(rocket.rendersAt(4095.0, 1.0))
+        assertFalse(rocket.rendersAt(4096.0, 1.0))
+
+        val skull = spawn<Entity>(session, "wither_skull")
+        assertFalse(skull.isOnFire)
+        assertTrue(skull.rendersAt(79.0 * 79.0, 1.0))
+        assertFalse(skull.rendersAt(81.0 * 81.0, 1.0))
+
+        val phantom = spawn<Entity>(session, "phantom")
+        assertTrue(phantom.rendersAt(1.0E9, 1.0))
+    }
+
+    fun `baby flag refreshes the dimensions`() {
+        val (session, _) = session()
+        val pig = spawn<LivingEntity>(session, "pig")
+        val adult = pig.physics.aabb!!
+        pig.data[AgeableMob.BABY] = true
+        val baby = pig.physics.aabb!!
+        assertTrue(baby.max.y - baby.min.y < adult.max.y - adult.min.y)
+    }
+}

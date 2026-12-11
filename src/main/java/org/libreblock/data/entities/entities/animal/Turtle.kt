@@ -24,6 +24,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Turtle(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override val ambientSoundInterval: Int get() = 200
 
     @get:SynchronizedEntityData
     val homePosition: BlockPosition?

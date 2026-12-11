@@ -35,6 +35,7 @@ class EntityAttachment(
     fun link(holder: Int) {
         leashHolderId = holder
         attached = null
+        entity.onLeashData()
     }
 
     val leashHolder: Entity?

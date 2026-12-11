@@ -20,15 +20,22 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.biomes.BiomePrecipitation
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
+import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.data.world.audio.EntityFollowingSound
+import org.libreblock.data.world.environment.Precipitation
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import java.util.*
 
 /** Particles and sounds entities make on the client (entity/client-entities). */
 object EntityEffects {
@@ -81,6 +88,30 @@ object EntityEffects {
         particle(POOF, Vec3d(randomX(1.0), randomY(), randomZ(1.0)) - velocity * 10.0, velocity)
     }
 
+    fun Entity.blockData(state: BlockState?): ParticleData? = session.registries.particleType[BLOCK]?.let { BlockParticleData(state, it) }
+
+    /** A sound following the entity. */
+    fun Entity.followingSound(id: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories = soundSource) {
+        session.world.audio?.play(EntityFollowingSound(id, category, volume, pitch, this, Random(session.world.random.nextLong())))
+    }
+
+    /** Unit view vector for a pitch and yaw in degrees (physics/vehicles 8a). */
+    fun viewVector(pitch: Float, yaw: Float): Vec3d {
+        val p = pitch * VanillaMath.DEGREES_TO_RADIANS
+        val y = -yaw * VanillaMath.DEGREES_TO_RADIANS
+        val cos = VanillaMath.cos(p)
+        return Vec3d((VanillaMath.sin(y) * cos).toDouble(), (-VanillaMath.sin(p)).toDouble(), (VanillaMath.cos(y) * cos).toDouble())
+    }
+
+    val Entity.inRain: Boolean
+        get() {
+            val world = session.world
+            val position = physics.positionInfo.position
+            if (!world.raining || Precipitation.height(world, position.x, position.z) > position.y) return false
+            return Precipitation.at(world, position.x, position.y, position.z) == BiomePrecipitation.RAIN
+        }
+
+    val BLOCK = minecraft("block")
     val POOF = minecraft("poof")
     val HEART = minecraft("heart")
     val SMOKE = minecraft("smoke")

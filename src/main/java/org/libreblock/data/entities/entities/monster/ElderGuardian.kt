@@ -22,9 +22,11 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class ElderGuardian(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Guardian(session, entityType, data, position, rotation) {
     override val attackDuration get() = 60
+    override val flopSound get() = FLOP
 
     companion object : EntityFactory<ElderGuardian> {
         override val identifier = minecraft("elder_guardian")
+        private val FLOP = minecraft("entity.elder_guardian.flop")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ElderGuardian {
             return ElderGuardian(session, entityType, data, position, rotation)

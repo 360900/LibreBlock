@@ -20,6 +20,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -49,6 +50,61 @@ class Armadillo(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     override fun tickAfterBody() {
         if (isScared) clampHeadToBody(0.0f)
+    }
+
+    val rollOut = AnimationState()
+    val rollUp = AnimationState()
+    val peek = AnimationState()
+    var inStateTicks = 0
+
+    init {
+        data.observe<Any>(STATE_DATA) { inStateTicks = 0 }
+    }
+
+    /** In-shell check (rendering/entity-models 97). */
+    val isInShell: Boolean
+        get() = when (state) {
+            States.IDLE -> false
+            States.ROLLING -> inStateTicks > 5
+            States.SCARED -> true
+            States.UNROLLING -> inStateTicks < 26
+        }
+
+    /** Armadillo client tick (entity/mob-client-ticks 29). */
+    override fun tick() {
+        super.tick()
+        when (state) {
+            States.IDLE -> {
+                rollOut.stop()
+                rollUp.stop()
+                peek.stop()
+            }
+            States.ROLLING -> {
+                rollOut.stop()
+                peek.stop()
+                rollUp.startIfStopped(age)
+            }
+            States.UNROLLING -> {
+                rollUp.stop()
+                peek.stop()
+                rollOut.startIfStopped(age)
+            }
+            States.SCARED -> {
+                rollOut.stop()
+                rollUp.stop()
+                if (peekReceived) {
+                    peek.stop()
+                    peekReceived = false
+                }
+                if (inStateTicks == 0) {
+                    peek.start(age)
+                    peek.fastForward(50, 1.0f)
+                } else {
+                    peek.startIfStopped(age)
+                }
+            }
+        }
+        inStateTicks++
     }
 
 

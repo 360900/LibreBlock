@@ -13,6 +13,8 @@
 package org.libreblock.data.entities.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -23,15 +25,28 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
-@Deprecated("TODO")
 class WindCharge(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHurtingProjectile(session, entityType, data, position, rotation) {
     override val liquidInertia: Float get() = 1.0f
     override val airInertia: Float get() = 1.0f
     override val trail: ResourceLocation? get() = null
 
+    private var noDeflect = if (entityType.identifier == identifier) 5 else 0
+
     init {
         power = 0.0
     }
+
+    /** Wind charge additions (entity/mob-client-ticks 7). */
+    override fun tick() {
+        super.tick()
+        if (noDeflect > 0) noDeflect--
+    }
+
+    override fun deflect() = noDeflect <= 0
+
+    override fun canHit(entity: Entity) = entity !is WindCharge && entity !is EndCrystal && super.canHit(entity)
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = !(type.identifier == identifier && ProjectileMotion.near(age, distance2)) && super.rendersAt(distance2, viewScale)
 
 
     override val defaultAABB: AABB

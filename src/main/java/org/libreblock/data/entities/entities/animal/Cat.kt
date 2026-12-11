@@ -19,10 +19,12 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.TamableAnimal
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.CatVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -52,6 +54,42 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
     @get:SynchronizedEntityData
     val collarColor: RGBColor
         get() = DyeColors.VALUES.getOrNull(data.get(COLLAR_COLOR_DATA, 14))?.rgb ?: DyeColors.WHITE.rgb
+
+    var lieDown = 0.0f
+        private set
+    var oldLieDown = 0.0f
+        private set
+    var lieDownTail = 0.0f
+        private set
+    var oldLieDownTail = 0.0f
+        private set
+    var relaxStateOne = 0.0f
+        private set
+    var oldRelaxStateOne = 0.0f
+        private set
+    var lyingOnSleepingPlayer = false
+        private set
+
+    private fun step(value: Float, active: Boolean, up: Float, down: Float) = (if (active) value + up else value - down).coerceIn(0.0f, 1.0f)
+
+    /** Cat client tick (entity/mob-client-ticks 41). */
+    override fun tick() {
+        super.tick()
+        val lying = isLying
+        val relaxed = isRelaxed
+        if ((lying || relaxed) && age % 5 == 0) repeat(2) { random.nextFloat() }
+        oldLieDown = lieDown
+        oldLieDownTail = lieDownTail
+        lieDown = step(lieDown, lying, 0.15f, 0.22f)
+        lieDownTail = step(lieDownTail, lying, 0.08f, 0.13f)
+        oldRelaxStateOne = relaxStateOne
+        relaxStateOne = step(relaxStateOne, relaxed, 0.1f, 0.13f)
+        lyingOnSleepingPlayer = false
+        if (!lying) return
+        val block = physics.positionInfo.position
+        val area = AABB(block.x - 2.0, block.y - 2.0, block.z - 2.0, block.x + 3.0, block.y + 3.0, block.z + 3.0)
+        lyingOnSleepingPlayer = session.world.entities.any { it is PlayerEntity && it.isSleeping && it.physics.aabb?.intersects(area) == true }
+    }
 
     companion object : EntityFactory<Cat> {
         override val identifier = minecraft("cat")

@@ -16,14 +16,22 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.blockData
+import org.libreblock.data.entities.EntityEffects.followingSound
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
@@ -69,7 +77,52 @@ class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, po
             override val NAME_MAP: Map<String, States> = EnumUtil.getEnumValues(VALUES)
         }
     }
+    val feelingHappy = AnimationState()
+    val scenting = AnimationState()
+    val sniffing = AnimationState()
+    val digging = AnimationState()
+    val rising = AnimationState()
+
+    init {
+        data.observe<Any>(STATE) {
+            for (state in arrayOf(feelingHappy, scenting, sniffing, digging, rising)) state.stop()
+            when (state) {
+                States.HAPPY -> feelingHappy
+                States.SCENTING -> scenting
+                States.SNIFFING -> sniffing
+                States.DIGGING -> digging
+                States.RISING -> rising
+                else -> null
+            }?.startIfStopped(age)
+            refreshDimensions()
+        }
+    }
+
+    private fun dig() {
+        val elapsed = digging.elapsed(age.toFloat())
+        if (elapsed <= 1700L || elapsed >= 6000L) return
+        val position = physics.position
+        val forward = EntityEffects.viewVector(physics.rotation.pitch, physics.rotation.yaw)
+        val head = BlockPosition((position.x + forward.x * 2.25).floor, (position.y + 0.2).floor, (position.z + forward.z * 2.25).floor)
+        val below = session.world[head + Directions.DOWN] ?: return
+        val data = blockData(below)
+        val center = Vec3d(head.x + 0.5, head.y + 0.5 + (-0.65f), head.z + 0.5)
+        repeat(30) { particle(EntityEffects.BLOCK, center, data = data) }
+        if (age % 10 == 0) below.block.soundGroup?.hit?.let { followingSound(it, 0.5f, 0.5f) }
+    }
+
+    /** Sniffer client tick (entity/mob-client-ticks 28). */
+    override fun tick() {
+        when (state) {
+            States.SEARCHING -> if (age % 20 == 0) followingSound(SEARCHING, 1.0f, 1.0f)
+            States.DIGGING -> dig()
+            else -> Unit
+        }
+        super.tick()
+    }
+
     companion object : EntityFactory<Sniffer> {
+        private val SEARCHING = minecraft("entity.sniffer.searching")
         override val identifier = minecraft("sniffer")
         private val STATE = EntityDataField("STATE")
         private val FINISH_DIG_TIME = EntityDataField("FINISH_DIG_TIME")

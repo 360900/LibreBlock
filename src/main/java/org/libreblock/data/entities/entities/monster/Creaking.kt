@@ -17,6 +17,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -57,8 +58,31 @@ class Creaking(session: PlaySession, entityType: EntityType, data: EntityData, p
 
     override fun useBodyControl() = canMove
 
-    var eyesGlowing = true
-    var ambientSoundTime = 0
+    var eyesGlowing = false
+    private var nextFlicker = 0
+    val attack = AnimationState()
+    val invulnerable = AnimationState()
+    val death = AnimationState()
+
+    /** Creaking movement step (entity/mob-client-ticks 31). */
+    override fun movementStep() {
+        if (invulnerabilityAnimation > 0) invulnerabilityAnimation--
+        if (attackTicks > 0) attackTicks--
+        super.movementStep()
+    }
+
+    /** Creaking client tick (entity/mob-client-ticks 31). */
+    override fun tick() {
+        super.tick()
+        attack.animateWhen(attackTicks > 0, age)
+        invulnerable.animateWhen(invulnerabilityAnimation > 0, age)
+        death.animateWhen(isTearingDown, age)
+        if (deathTime <= nextFlicker) return
+        val min = if (eyesGlowing) 2 else deathTime / 4
+        val max = if (eyesGlowing) 8 else deathTime / 2
+        nextFlicker = deathTime + min + random.nextInt(max - min + 1)
+        eyesGlowing = !eyesGlowing
+    }
 
     override val redOverlay: Boolean get() = !isTearingDown && super.redOverlay
 
@@ -67,9 +91,6 @@ class Creaking(session: PlaySession, entityType: EntityType, data: EntityData, p
     override fun tickDeath() {
         if (home != null && isTearingDown) {
             deathTime++
-            if (deathTime % 4 == 0) {
-                eyesGlowing = !eyesGlowing
-            }
             return
         }
         super.tickDeath()

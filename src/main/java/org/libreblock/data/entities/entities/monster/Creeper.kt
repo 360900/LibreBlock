@@ -17,6 +17,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -37,7 +38,23 @@ class Creeper(session: PlaySession, entityType: EntityType, data: EntityData, po
         get() = data.getBoolean(IS_IGNITED_DATA, false)
 
 
+    var swell = 0
+    var oldSwell = 0
+
+    fun swelling(partial: Float) = EntityAngles.lerp(partial, oldSwell.toFloat(), swell.toFloat()) / 28.0f
+
+    /** Creeper client tick (entity/mob-client-ticks 32). */
+    override fun tick() {
+        if (isAlive) {
+            oldSwell = swell
+            if (isIgnited) data[FUSE_STATE_DATA] = 1
+            swell = (swell + fuseState).coerceIn(0, MAX_SWELL)
+        }
+        super.tick()
+    }
+
     companion object : EntityFactory<Creeper> {
+        const val MAX_SWELL = 30
         override val identifier = minecraft("creeper")
         private val FUSE_STATE_DATA = EntityDataField("CREEPER_STATE")
         private val IS_CHARGED_DATA = EntityDataField("CREEPER_IS_CHARGED")

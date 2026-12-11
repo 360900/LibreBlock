@@ -13,14 +13,18 @@
 package org.libreblock.data.entities.entities.animal
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.max
+import kotlin.math.min
 
 class Bee(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
     override val leashOffset: Vec3d get() = leashOffset(0.5f * eyeHeight, 0.2f * dimensions.x)
@@ -33,6 +37,10 @@ class Bee(session: PlaySession, entityType: EntityType, data: EntityData, positi
 
     @get:SynchronizedEntityData
     val isAngry: Boolean
+        get() = getBeeFlag(0x02)
+
+    @get:SynchronizedEntityData
+    val isRolling: Boolean
         get() = getBeeFlag(0x02)
 
     @get:SynchronizedEntityData
@@ -51,7 +59,32 @@ class Bee(session: PlaySession, entityType: EntityType, data: EntityData, positi
     fun isAngry(time: Long) = angerEnd > 0 && angerEnd - time > 0
 
 
+    var roll = 0.0f
+        private set
+    var oldRoll = 0.0f
+        private set
+
+    fun roll(partial: Float) = EntityAngles.lerp(partial, oldRoll, roll)
+
+    /** Bee client tick (entity/mob-client-ticks 23). */
+    override fun tick() {
+        super.tick()
+        if (hasNectar && random.nextFloat() < 0.05f) {
+            val position = physics.position
+            val level = session.world.random
+            var i = 0
+            while (i < random.nextInt(2) + 1) {
+                val x = EntityAngles.lerp(level.nextDouble(), position.x - 0.3f, position.x + 0.3f)
+                particle(FALLING_NECTAR, Vec3d(x, position.y + dimensions.y * 0.5f, EntityAngles.lerp(level.nextDouble(), position.z - 0.3f, position.z + 0.3f)))
+                i++
+            }
+        }
+        oldRoll = roll
+        roll = if (isRolling) min(1.0f, roll + 0.2f) else max(0.0f, roll - 0.24f)
+    }
+
     companion object : EntityFactory<Bee> {
+        private val FALLING_NECTAR = minecraft("falling_nectar")
         override val identifier = minecraft("bee")
         private val FLAGS_DATA = EntityDataField("BEE_FLAGS")
         private val REMAINING_ANGER_DATA = EntityDataField("BEE_REMAINING_ANGER_TIME")

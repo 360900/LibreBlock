@@ -25,6 +25,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Ocelot(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override val ambientSoundInterval: Int get() = 900
     override val leashOffset: Vec3d get() = leashOffset(0.5f * eyeHeight, 0.4f * dimensions.x)
 
     override fun handleEvent(id: Int): Boolean {

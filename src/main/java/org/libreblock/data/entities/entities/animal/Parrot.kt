@@ -19,6 +19,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animation.FlapAnimation
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -41,12 +42,18 @@ class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, pos
         jukeboxPlaying = playing
     }
 
-    override fun tick() {
-        super.tick()
+    val flap = FlapAnimation()
+
+    /** Parrot movement step (entity/mob-client-ticks 43). */
+    override fun movementStep() {
         val jukebox = jukeboxPosition
-        if (jukebox != null && Vec3dUtil.distance2(physics.position, jukebox.center) < DANCE_DISTANCE * DANCE_DISTANCE && session.world[jukebox]?.block?.identifier == MinecraftBlocks.JUKEBOX) return
-        jukeboxPlaying = false
-        jukeboxPosition = null
+        if (jukebox == null || Vec3dUtil.distance2(physics.position, jukebox.center) >= DANCE_DISTANCE * DANCE_DISTANCE || session.world[jukebox]?.block?.identifier != MinecraftBlocks.JUKEBOX) {
+            jukeboxPlaying = false
+            jukeboxPosition = null
+        }
+        session.world.random.nextInt(400)
+        super.movementStep()
+        flap.tick(this, !physics.onGround && attachment.vehicle == null)
     }
 
     @get:SynchronizedEntityData

@@ -16,7 +16,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
-import org.libreblock.data.entities.entities.projectile.ProjectileMotion.clip
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -35,7 +34,9 @@ class LlamaSpit(session: PlaySession, entityType: EntityType, data: EntityData, 
         val physics = physics
         physics.submersion.tick()
         val motion = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
-        val next = clip(motion)?.position ?: (physics.position + motion)
+        val hit = hitTest(motion)
+        handleHit(hit)
+        val next = hit?.block?.position ?: (physics.position + motion)
         physics.forceSetRotation(ProjectileMotion.ruleA(motion, physics.oldRotation))
         val aabb = physics.aabb
         if (inWater || (aabb != null && !touchesAir(aabb))) return discard()

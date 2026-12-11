@@ -17,14 +17,63 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 open class Squid(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation) {
     var tentacleMovement = 0.0f
+    var oldTentacleMovement = 0.0f
         private set
+    var tentacleAngle = 0.0f
+        private set
+    var oldTentacleAngle = 0.0f
+        private set
+    var bodyPitch = 0.0f
+        private set
+    var oldBodyPitch = 0.0f
+        private set
+    var bodyRoll = 0.0f
+        private set
+    var oldBodyRoll = 0.0f
+        private set
+    var rotateSpeed = 0.0f
+    val tentacleSpeed = 1.0f / (random.nextFloat() + 1.0f) * 0.2f
+
+    /** Squid client movement step (entity/mob-client-ticks 22). */
+    override fun movementStep() {
+        super.movementStep()
+        oldBodyPitch = bodyPitch
+        oldBodyRoll = bodyRoll
+        oldTentacleMovement = tentacleMovement
+        oldTentacleAngle = tentacleAngle
+        tentacleMovement += tentacleSpeed
+        if (tentacleMovement > Math.PI * 2.0) tentacleMovement = VanillaMath.PI * 2.0f
+        if (!inWater) {
+            tentacleAngle = abs(VanillaMath.sin(tentacleMovement)) * VanillaMath.PI * 0.25f
+            bodyPitch += (-90.0f - bodyPitch) * 0.02f
+            return
+        }
+        if (tentacleMovement < VanillaMath.PI) {
+            val s = tentacleMovement / VanillaMath.PI
+            tentacleAngle = VanillaMath.sin(s * s * VanillaMath.PI) * VanillaMath.PI * 0.25f
+            if (s > 0.75) rotateSpeed = 1.0f else rotateSpeed *= 0.8f
+        } else {
+            tentacleAngle = 0.0f
+            rotateSpeed *= 0.99f
+        }
+        val velocity = physics.velocity
+        bodyYaw += (-atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI - bodyYaw) * 0.1f
+        physics.setRotation(bodyYaw, physics.rotation.pitch)
+        bodyRoll += VanillaMath.PI * rotateSpeed * 1.5f
+        bodyPitch += (-atan2(sqrt(velocity.x * velocity.x + velocity.z * velocity.z), velocity.y).toFloat() * 180.0f / VanillaMath.PI - bodyPitch) * 0.1f
+    }
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {

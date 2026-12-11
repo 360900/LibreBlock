@@ -15,18 +15,30 @@ package org.libreblock.data.entities.entities.boss.enderdragon
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.particle.data.CodecParticleData
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Mob(session, entityType, data, position, rotation) {
+    override val soundSource: SoundCategories get() = SoundCategories.HOSTILE
     override val isSimulated: Boolean get() = isDeadOrDying || super.isSimulated
 
     var dragonDeathTime = 0
@@ -42,33 +54,209 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
             val z = (random.nextFloat() - 0.5f) * 8.0f
             particle(EXPLOSION_EMITTER, Vec3d(position.x + x, position.y + 2.0 + y, position.z + z))
         }
-        val lift = 0.1f.toDouble()
-        forceTeleport(physics.position + Vec3d(0.0, lift, 0.0))
+        val lift = Vec3d(0.0, 0.1f.toDouble(), 0.0)
+        forceTeleport(physics.position + lift)
+        for (part in parts) part.position += lift
     }
 
     @get:SynchronizedEntityData
     val phase: DragonPhases
         get() = DragonPhases.VALUES.getOrNull(data.get(PHASE_DATA, DragonPhases.HOVER.ordinal)) ?: DragonPhases.HOLDING
 
+    val isSitting: Boolean get() = phase.sitting
+
     /** Entity event 3: the dragon never sets the dead flag (entity/combat-visuals 30). */
     override fun die() {
-        if (phase == DragonPhases.SITTING_FLAMING || phase == DragonPhases.SITTING_SCANNING || phase == DragonPhases.SITTING_ATTACKING) return
+        if (isSitting) return
         data[HEALTH_DATA] = 1.0f
         data[PHASE_DATA] = DragonPhases.DEATH.ordinal
     }
 
-    enum class DragonPhases {
+    class Part(val width: Float, val height: Float) {
+        var position = Vec3d.EMPTY
+        var oldPosition = Vec3d.EMPTY
+    }
+
+    val head = Part(1.0f, 1.0f)
+    val neck = Part(3.0f, 3.0f)
+    val body = Part(5.0f, 3.0f)
+    val tail = arrayOf(Part(2.0f, 2.0f), Part(2.0f, 2.0f), Part(2.0f, 2.0f))
+    val wing1 = Part(4.0f, 2.0f)
+    val wing2 = Part(4.0f, 2.0f)
+
+    /** Sub-parts in id order, ids `id + 1..8` (entity/client-entities 22). */
+    val parts = arrayOf(head, neck, body, tail[0], tail[1], tail[2], wing1, wing2)
+
+    var flap = 0.0f
+    var oldFlap = 0.0f
+        private set
+    var growlTime = 100
+    var nearestCrystal: EndCrystal? = null
+        private set
+    var flameTicks = 0
+        private set
+    var dyingTime = 0
+        private set
+
+    private val historyY = DoubleArray(HISTORY)
+    private val historyYaw = FloatArray(HISTORY)
+    private var historyHead = -1
+    private var lastPhase = phase
+
+    init {
+        data.observe<Any>(PHASE_DATA) {
+            val phase = phase
+            if (phase == lastPhase) return@observe
+            lastPhase = phase
+            when (phase) {
+                DragonPhases.SITTING_FLAMING -> flameTicks = 0
+                DragonPhases.DEATH -> dyingTime = 0
+                else -> Unit
+            }
+        }
+    }
+
+    private fun record(y: Double, yaw: Float) {
+        if (historyHead < 0) {
+            historyY.fill(y)
+            historyYaw.fill(yaw)
+        }
+        historyHead = (historyHead + 1) % HISTORY
+        historyY[historyHead] = y
+        historyYaw[historyHead] = yaw
+    }
+
+    fun historyY(delay: Int) = historyY[(historyHead - delay) and (HISTORY - 1)]
+    fun historyYaw(delay: Int) = historyYaw[(historyHead - delay) and (HISTORY - 1)]
+    fun historyY(delay: Int, partial: Float) = EntityAngles.lerp(partial.toDouble(), historyY(delay + 1), historyY(delay))
+    fun historyYaw(delay: Int, partial: Float) = EntityAngles.lerpAngle(partial, historyYaw(delay + 1), historyYaw(delay))
+
+    private fun growl() = localSound(GROWL, physics.position, 2.5f, 0.8f + random.nextFloat() * 0.3f)
+
+    private fun scatter() = physics.position.let { Vec3d(it.x + ((random.nextFloat() - 0.5f) * 8.0f), it.y + 2.0 + ((random.nextFloat() - 0.5f) * 4.0f), it.z + ((random.nextFloat() - 0.5f) * 8.0f)) }
+
+    /** Temporary head pitch of the landing phase for the podium heightmap [height]. */
+    fun landingPitch(height: Int): Float {
+        val position = physics.position
+        val x = position.x - 0.5
+        val y = position.y - (height + 0.5)
+        val z = position.z - 0.5
+        val distance = maxOf(sqrt(x * x + y * y + z * z).toFloat() / 4.0f, 1.0f)
+        return -(6.0f / distance) * 1.5f * 5.0f
+    }
+
+    private fun podiumHeight(): Int {
+        val world = session.world
+        val map = world.chunks[ChunkPosition(0, 0)]?.heightmaps?.get(MOTION_BLOCKING_NO_LEAVES) ?: return world.dimension.minY
+        return map[0] + world.dimension.minY
+    }
+
+    private fun breath(pitch: Float, horizontal: Float, vertical: Float, streams: Int, base: Vec3d) {
+        val look = EntityEffects.viewVector(pitch, physics.headYaw)
+        val data = session.registries.particleType[DRAGON_BREATH]?.let { CodecParticleData(it, mapOf("power" to 1.0f)) }
+        val head = head.position
+        repeat(8) {
+            val position = Vec3d(head.x + random.nextGaussian() / 2.0, head.y + 0.5 + random.nextGaussian() / 2.0, head.z + random.nextGaussian() / 2.0)
+            if (streams == 0) return@repeat particle(DRAGON_BREATH, position, Vec3d(-look.x * horizontal + base.x, -look.y * vertical + base.y, -look.z * horizontal + base.z), data)
+            for (j in 0 until streams) particle(DRAGON_BREATH, position, Vec3d(-look.x * horizontal * j, -look.y * vertical, -look.z * horizontal * j), data)
+        }
+    }
+
+    private fun tickPhase() {
+        when (phase) {
+            DragonPhases.LANDING -> breath(landingPitch(podiumHeight()), 0.08f, 0.3f, 0, physics.velocity.unsafe)
+            DragonPhases.SITTING_FLAMING -> if (++flameTicks % 2 == 0 && flameTicks < 10) breath(-45.0f, 0.08f, 0.6f, 6, Vec3d.EMPTY)
+            DragonPhases.SITTING_ATTACKING -> growl()
+            DragonPhases.DEATH -> if (dyingTime++ % 10 == 0) particle(EXPLOSION_EMITTER, scatter())
+            else -> Unit
+        }
+    }
+
+    /** Sub-part positioning (entity/mob-client-ticks 15). */
+    fun positionParts() {
+        val yaw = physics.rotation.yaw
+        bodyYaw = yaw
+        val old = Array(parts.size) { parts[it].position }
+        val tilt = (historyY(5) - historyY(10)).toFloat() * 10.0f * K
+        val ct = VanillaMath.cos(tilt)
+        val st = VanillaMath.sin(tilt)
+        val r1 = yaw * K
+        val s1 = VanillaMath.sin(r1)
+        val c1 = VanillaMath.cos(r1)
+        val hy = if (isSitting) -1.0f else (historyY(5) - historyY(0)).toFloat()
+        val position = physics.position
+        fun Part.offset(x: Float, y: Float, z: Float) {
+            this.position = Vec3d(position.x + x, position.y + y, position.z + z)
+        }
+        body.offset(s1 * 0.5f, 0.0f, -c1 * 0.5f)
+        wing1.offset(c1 * 4.5f, 2.0f, s1 * 4.5f)
+        wing2.offset(-c1 * 4.5f, 2.0f, -s1 * 4.5f)
+        head.offset(s1 * 6.5f * ct, hy + st * 6.5f, -c1 * 6.5f * ct)
+        neck.offset(s1 * 5.5f * ct, hy + st * 5.5f, -c1 * 5.5f * ct)
+        for (k in 0 until 3) {
+            val index = 12 + k * 2
+            val rotation = r1 + EntityAngles.wrap(historyYaw(index) - historyYaw(5)) * K
+            val s = VanillaMath.sin(rotation)
+            val c = VanillaMath.cos(rotation)
+            val dd = (k + 1) * 2.0f
+            tail[k].offset(-(s1 * 1.5f + s * dd) * ct, (historyY(index) - historyY(5)).toFloat() - (dd + 1.5f) * st + 1.5f, (c1 * 1.5f + c * dd) * ct)
+        }
+        for ((index, part) in parts.withIndex()) part.oldPosition = old[index]
+    }
+
+    /** Ender dragon client movement step (entity/mob-client-ticks 15). */
+    override fun movementStep() {
+        if (VanillaMath.cos(oldFlap * TAU) <= -0.3f && VanillaMath.cos(flap * TAU) >= -0.3f && !isSilent) {
+            localSound(FLAP, physics.position, 5.0f, 0.8f + random.nextFloat() * 0.3f)
+        }
+        if (!isSilent && !isSitting && --growlTime < 0) {
+            growl()
+            growlTime = 200 + random.nextInt(200)
+        }
+        oldFlap = flap
+        if (isDeadOrDying) return particle(EXPLOSION, scatter())
+        nearestCrystal?.let {
+            if (it.removed) nearestCrystal = null else if (age % 10 == 0 && health < attributes[MinecraftAttributes.MAX_HEALTH]) data[HEALTH_DATA] = (health + 1.0).toFloat()
+        }
+        if (random.nextInt(10) == 0) findCrystal()
+        val velocity = physics.velocity
+        flap += if (isSitting) 0.1f else (0.2 / (sqrt(velocity.x * velocity.x + velocity.z * velocity.z).toFloat() * 10.0f + 1.0f)).toFloat() * 2.0.pow(velocity.y).toFloat()
+        physics.forceSetRotation(EntityRotation(EntityAngles.wrap(physics.rotation.yaw), physics.rotation.pitch))
+        if (!hasAi) {
+            flap = 0.5f
+            return
+        }
+        record(physics.position.y, physics.rotation.yaw)
+        tickPhase()
+        positionParts()
+    }
+
+    private fun findCrystal() {
+        val area = physics.aabb?.grow(32.0) ?: return
+        var nearest: EndCrystal? = null
+        var distance = Double.MAX_VALUE
+        for (entity in session.world.entities) {
+            if (entity !is EndCrystal || entity.physics.aabb?.intersects(area) != true) continue
+            val current = Vec3dUtil.distance2(entity.physics.position, physics.position)
+            if (current >= distance) continue
+            distance = current
+            nearest = entity
+        }
+        nearestCrystal = nearest
+    }
+
+    enum class DragonPhases(val sitting: Boolean = false) {
         HOLDING,
         STRAFING,
         LANDING_APPROACH,
         LANDING,
         TAKEOFF,
-        SITTING_FLAMING,
-        SITTING_SCANNING,
-        SITTING_ATTACKING,
+        SITTING_FLAMING(true),
+        SITTING_SCANNING(true),
+        SITTING_ATTACKING(true),
         CHARGE_PLAYER,
         DEATH,
-        HOVER,
+        HOVER(true),
         ;
 
         companion object : ValuesEnum<DragonPhases> {
@@ -81,6 +269,14 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
         override val identifier = minecraft("ender_dragon")
         private val PHASE_DATA = EntityDataField("ENDER_DRAGON_PHASE")
         private val EXPLOSION_EMITTER = minecraft("explosion_emitter")
+        private val EXPLOSION = minecraft("explosion")
+        private val DRAGON_BREATH = minecraft("dragon_breath")
+        private val FLAP = minecraft("entity.ender_dragon.flap")
+        private val GROWL = minecraft("entity.ender_dragon.growl")
+        private const val HISTORY = 64
+        private const val MOTION_BLOCKING_NO_LEAVES = 5
+        private const val K = VanillaMath.DEGREES_TO_RADIANS
+        private const val TAU = VanillaMath.PI * 2.0f
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): EnderDragon {

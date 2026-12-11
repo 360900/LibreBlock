@@ -20,6 +20,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.clip
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
@@ -29,10 +30,12 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.sign
 
 abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
@@ -80,6 +83,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
 
     init {
         data.observe<Any>(FLAGS_DATA) { critical = isCritical; noPhysics = isNoClip }
+        data.observe<Any>(PIERCE_LEVEL_DATA) { pierce = piercingLevel.toInt() }
         data.observe<Boolean>(IN_GROUND_DATA) {
             val value = it == true
             if (value && ticked && shake <= 0) shake = SHAKE
@@ -125,20 +129,90 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
             }
             if (critical) for (i in 0 until 4) particle(CRIT, start + motion * (i / 4.0), Vec3d(-motion.x, -motion.y + 0.2, -motion.z))
             physics.forceSetRotation(if (noPhysics) ProjectileMotion.ruleA(motion, physics.rotation, (atan2(-motion.x, -motion.z) * (180.0 / PI)).toFloat()) else ProjectileMotion.ruleA(motion, physics.rotation))
-            val hit = if (noPhysics) null else clip(motion)
-            if (hit != null) {
-                physics.forceTeleport(hit.position)
-                onBlockHit(motion)
-            } else {
+            checkLeftOwner(motion)
+            if (noPhysics) {
                 physics.forceTeleport(start + motion)
+                physics.checkBlockCollisions()
+            } else {
+                stepMove(motion)
             }
-            physics.checkBlockCollisions()
             if (!water) velocity *= AIR_DRAG
             if (!noPhysics && !inGround && hasGravity) velocity.y -= GRAVITY
         }
         physics.submersion.tick()
         ticked = true
     }
+
+    private val pierced = HashSet<Int>()
+    private var stepMotion = Vec3d.EMPTY
+
+    override val bouncesOnBorder: Boolean get() = true
+
+    override fun canHit(entity: Entity) = entity.id !in pierced && super.canHit(entity)
+
+    protected open fun arrowHits(start: Vec3d, delta: Vec3d) = entityHits(start, delta, true)
+
+    /** Multi-entity step move (entity/mob-client-ticks 5). */
+    private fun stepMove(motion: Vec3d) {
+        stepMotion = motion
+        val block = clip(motion)
+        val end = block?.position ?: (physics.position + motion)
+        while (!removed) {
+            val start = physics.position
+            val hits = arrowHits(start, end - start)
+            physics.forceTeleport(hits.firstOrNull()?.position ?: end)
+            physics.checkBlockCollisions()
+            if (hits.isEmpty()) {
+                if (block != null) handleHit(Hit(block.position, block, null))
+                return
+            }
+            var deflected = false
+            for (hit in hits) {
+                if (removed || deflected) break
+                deflected = handleHit(Hit(hit.position, null, hit.entity))
+            }
+            if (pierce <= 0 || deflected) return
+        }
+    }
+
+    /** Entity hit (entity/mob-client-ticks 5). */
+    override fun onHitEntity(entity: Entity) {
+        val damage = ceil((physics.velocity.length().toFloat() * BASE_DAMAGE).coerceIn(0.0, Int.MAX_VALUE.toDouble())).toInt()
+        if (pierce > 0) {
+            if (pierced.size >= pierce + 1) return discard()
+            entity.id?.let { pierced += it }
+        }
+        if (critical) random.nextInt(damage / 2 + 2)
+        if (isOnFire) entity.data[Entity.TICKS_FROZEN_DATA] = 0
+        if (!ProjectileMotion.hurts(entity, owner)) return
+        random.nextFloat()
+        if (pierce <= 0) discard()
+    }
+
+    override fun onHitBlock(hit: BlockHit) {
+        super.onHitBlock(hit)
+        onBlockHit(stepMotion)
+    }
+
+    /** Non-self movement (entity/mob-client-ticks 5). */
+    override fun createPhysics() = object : EntityPhysics<AbstractArrow>(this@AbstractArrow) {
+        override fun move(movement: Vec3d, pushed: Boolean) {
+            super.move(movement, pushed)
+            if (pushed) unstick()
+        }
+    }
+
+    private fun unstick() {
+        val position = physics.position
+        if (!inGround || !session.world.isSpaceEmpty(this, AABB(position - 0.06, position + 0.06))) return
+        inGround = false
+        val velocity = physics.velocity
+        velocity.put(Vec3d(velocity.x * (random.nextFloat() * 0.2f), velocity.y * (random.nextFloat() * 0.2f), velocity.z * (random.nextFloat() * 0.2f)))
+        life = 0
+    }
+
+    /** Render distance rule (entity/mob-client-ticks 5). */
+    override fun rendersAt(distance2: Double, viewScale: Double) = ProjectileMotion.within(distance2, boxSize * 10.0 * 64.0 * viewScale)
 
     /** A block hit (entity/client-entities 42). */
     fun onBlockHit(motion: Vec3d) {
@@ -153,6 +227,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
     companion object {
         const val SHAKE = 7
         const val GRAVITY = 0.05
+        const val BASE_DAMAGE = 2.0
         val AIR_DRAG = 0.99f.toDouble()
         val HIT_OFFSET = 0.05f.toDouble()
         val CRIT = minecraft("crit")

@@ -43,6 +43,10 @@ class Piglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
         get() = data.getBoolean(IS_DANCING_DATA, false)
 
 
+    init {
+        data.observe<Any>(IS_BABY_DATA) { refreshDimensions() }
+    }
+
     companion object : EntityFactory<Piglin> {
         override val identifier = minecraft("piglin")
         private val IMMUNE_TO_ZOMBIFICATION_DATA = EntityDataField("PIGLIN_IMMUNE_TO_ZOMBIFICATION")

@@ -46,6 +46,16 @@ class Zoglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
     override val isBabyForSize: Boolean get() = isBaby
 
 
+    /** Attack timer (entity/mob-client-ticks 39). */
+    override fun movementStep() {
+        if (attackTicks > 0) attackTicks--
+        super.movementStep()
+    }
+
+    init {
+        data.observe<Any>(ZOGLIN_DATA) { refreshDimensions() }
+    }
+
     companion object : EntityFactory<Zoglin> {
         override val identifier = minecraft("zoglin")
         private val ZOGLIN_DATA = EntityDataField("ZOGLIN_IS_BABY")
