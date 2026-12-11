@@ -9,6 +9,7 @@
 #
 #  This software is not affiliated with Mojang AB, the original developer of Minecraft.
 
+import datetime
 import io
 import json
 import os
@@ -136,6 +137,9 @@ class AgentTest(unittest.TestCase):
         self.assertAlmostEqual(dirtyroom.limited("claude-agent/opus#high", code, diag), dirtyroom.time.time() + 7200, delta=5)
         self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 1, "Model unavailable: x"))
         self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 0, diag))
+        monthly = dirtyroom.limited("google-ai-plan/gemini-4-neon#high", 1, "You've reached your monthly Google AI Ultra allowance in third-party apps.")
+        self.assertEqual(datetime.datetime.fromtimestamp(monthly).timetuple()[2:6], (1, 0, 0, 0))
+        self.assertGreater(monthly, dirtyroom.time.time())
 
     def test_run_agy_parses_stream_and_cleans_conversation(self):
         stream = "\n".join([

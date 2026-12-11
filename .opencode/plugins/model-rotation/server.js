@@ -7,7 +7,7 @@ import path from "node:path"
 
 const ROTATION = ["claude-agent/opus#high", "google-ai-plan/gemini-4-neon#high"]
 const LAST_RESORT = ["anthropic/claude-opus-5-5#high"] // billed per token: only while every ROTATION model is out
-const LIMIT = /(hit|reached) your [^\n]*limit|usage limit|quota|resource_exhausted/i
+const LIMIT = /(hit|reached) your [^\n]*(limit|allowance)|usage limit|quota|resource_exhausted/i
 const LIMITS = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local/state"), "libreblock/limits.json")
 
 const key = (m) => `${m.providerID}/${m.id}${m.variant && m.variant !== "default" ? `#${m.variant}` : ""}`
@@ -37,6 +37,7 @@ export function resetTime(message, at = new Date()) {
   }
   if ((m = message.match(/resets in (?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?/i)) && (m[1] || m[2] || m[3]))
     return at / 1000 + 3600 * (+m[1] || 0) + 60 * (+m[2] || 0) + (+m[3] || 0)
+  if (/monthly/i.test(message)) return new Date(at.getFullYear(), at.getMonth() + 1, 1) / 1000 // Google AI plans: no reset time given
   return at / 1000 + 1800
 }
 

@@ -24,4 +24,5 @@ test("reads reset times", () => {
   assert.equal(resetTime("resets 1am (Europe/Istanbul)", at), new Date(2026, 11, 12, 1, 0) / 1000)
   assert.equal(resetTime("resets at 2026-12-11T05:00:00Z", at), Date.parse("2026-12-11T05:00:00Z") / 1000)
   assert.equal(resetTime("quota exhausted", at), at / 1000 + 1800)
+  assert.equal(resetTime("You've reached your monthly Google AI Ultra allowance in third-party apps.", at), new Date(2027, 0, 1) / 1000)
 })

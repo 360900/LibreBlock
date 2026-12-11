@@ -53,7 +53,7 @@ USAGE, CURRENT = LIMITS.parent / "agy-usage.json", LIMITS.parent / "agent-model"
 IDLE = 5400  # seconds without an opencode event after which a run counts as hung
 TRANSIENT = re.compile(r"database is locked|Failed to execute statement|no events for \d+ min")  # failures worth rerunning as is
 RETRIES = 5
-LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*limit|usage limit|rate.?limit|quota|resource_exhausted|\b429\b)[^\n]*")
+LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*(?:limit|allowance)|usage limit|rate.?limit|quota|resource_exhausted|\b429\b)[^\n]*")
 CLEAN_CONFIG = LIMITS.parent / "clean-opencode"  # XDG_CONFIG_HOME of clean opencode agents: no user plugins or instructions
 # hidden from clean opencode agents: the room and agent transcripts that may quote it
 HIDDEN = (DIRTY, Path.home() / ".gemini/antigravity-cli", Path.home() / ".claude/projects")
@@ -502,6 +502,9 @@ def reset_time(message: str) -> float:
         return (time_of_day if time_of_day > now else time_of_day + datetime.timedelta(days=1)).timestamp()
     if (at := re.search(r"resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", message, re.I)) and any(at.groups()):
         return time.time() + 3600 * int(at[1] or 0) + 60 * int(at[2] or 0) + int(at[3] or 0)
+    if re.search(r"monthly", message, re.I):  # Google AI plans: no reset time given
+        now = datetime.datetime.now()
+        return now.replace(year=now.year + now.month // 12, month=now.month % 12 + 1, day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
     return time.time() + 1800
 
 

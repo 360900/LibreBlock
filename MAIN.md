@@ -68,7 +68,7 @@ LibreBlock (repo github.com/360900/LibreBlock, package `org.libreblock`) is a GP
 ### 5c. Fleet scheduler (dynamic agent count)
 
 - `orchestrator/fleet.py`, running as PID in `orchestrator/fleet/pid` (started with `cd repo; setsid nohup python3 .../fleet.py >> fleet/fleet.out 2>&1 < /dev/null & echo $! > fleet/pid`). Start only one instance.
-- Queue: append `spec NAME` or `impl NAME` lines to `fleet/queue` (needs `briefs/dirty-NAME.md` or `briefs/clean-NAME.md`).
+- Queue: append `spec NAME` or `impl NAME` lines to `fleet/add` (`!impl NAME` puts it first); the fleet moves them into `fleet/queue`, which only it writes (writing the queue directly lost lines in a race). Needs `briefs/dirty-NAME.md` or `briefs/clean-NAME.md`; a pre-written clean brief means the fleet won't auto-queue the impl on promotion, so add it by hand.
 - Every 2 s it starts queued jobs while lb.slice has room: headroom = min(90% of slice MemoryHigh minus non-cache usage, MemAvailable minus 3G) minus 3G for each implementation agent younger than 5 min. A spec job needs 350M, an impl job 4G and cpu.pressure avg60 < 75. Max 100 `dirtyroom.py agent` processes; up to 4 spec starts per pass, 20 s between impl starts. Exit 75 (quotas exhausted) requeues the job and holds all starts 10 min; it also holds while `pick_agy` finds no model.
 - When a spec of a `dirty-NAME.md` brief is promoted and has no `clean-NAME.md`, it writes one from the template and queues `impl NAME`.
 - When a job exits it stops the job's scope (kills leftover Gradle/Kotlin daemons) and logs `finished`.
@@ -147,6 +147,7 @@ User, 2026-12-11: "we must ditch client.jar as soon as we can (not yet if it's r
 - An older conflict: a patch made on an old commit failed to apply after renderers were rewritten; a port agent fixed it in one pass.
 - The ui/screens agent drew vanilla's title logo, "Java Edition" and splashes (loaded through the client.jar fallback) because specs aim at parity and no rule named the brand. The roles now forbid Minecraft/Mojang branding, and `impl branding` replaces it and blocks branding assets in the vanilla fallbacks.
 - Agents hit their own 10G cap: the test client's JVM defaults to a quarter of RAM (~7.7G) next to the idle 3G Kotlin daemon. Briefs now start it with `JAVA_OPTS=-Xmx2G`.
+- The Google AI Ultra plan has a monthly allowance ("You've reached your monthly Google AI Ultra allowance"); it wasn't matched as a limit, so agents exited 1. `dirtyroom.py` and the plugin now treat it as a limit until the 1st of next month. Gemini Neon is out until 2027-01-01.
 - Pumpkin limits: never sets on-fire flag, rejects `/scoreboard objectives setdisplay`, sends no bell events, doesn't resend boss bars on reconnect.
 
 ## 9. Migrated to Antigravity CLI (2026-12-11 01:05)
