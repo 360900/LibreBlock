@@ -51,9 +51,9 @@ class BiomeTintCache(val columns: Int = 256) {
 
         private fun key(x: Int, z: Int) = (x.toLong() shl 32) or (z.toLong() and 0xFFFFFFFFL)
 
-        /** The integer mean of the 8 bit channels over the (2r + 1)² square at constant y, opaque. */
+        /** The integer mean of the 8 bit channels over the (2r + 1)² square at constant y, opaque; radius 0 returns the single sample as is (world/biome-blending 5.2). */
         fun blend(radius: Int, x: Int, y: Int, z: Int, sample: (x: Int, y: Int, z: Int) -> Int): Int {
-            if (radius <= 0) return sample(x, y, z) or (0xFF shl 24)
+            if (radius <= 0) return sample(x, y, z)
             var red = 0
             var green = 0
             var blue = 0

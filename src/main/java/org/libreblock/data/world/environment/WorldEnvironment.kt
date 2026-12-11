@@ -39,9 +39,10 @@ class WorldEnvironment(private val world: World) {
     /** Camera position recorded at each client tick; the renderer replaces it with the main camera. */
     var camera: () -> Vec3d? = { world.session.camera.entity?.renderInfo?.eyePosition }
     private var position: Vec3d? = null
+    private var sampledSources: List<Pair<AttributeMap, Double>>? = null
     private var supplied: Set<EnvironmentAttribute<*>> = emptySet()
     private var suppliedSize = -1
-    val sampler = EnvironmentSampler { Environment.evaluate(it, input(), position) }
+    val sampler = EnvironmentSampler { Environment.evaluate(it, input(), position, spatial = true, cachedSources = sampledSources) }
 
     /** Sky flash counter set by lightning bolts (rule 56). */
     @Volatile
@@ -82,7 +83,7 @@ class WorldEnvironment(private val world: World) {
         )
     }
 
-    fun <T : Any> evaluate(attribute: EnvironmentAttribute<T>, position: Vec3d? = this.position) = Environment.evaluate(attribute, input(), position)
+    fun <T : Any> evaluate(attribute: EnvironmentAttribute<T>, position: Vec3d? = this.position) = Environment.evaluate(attribute, input(), position, spatial = false)
 
     fun <T : Any> evaluateAtBlock(attribute: EnvironmentAttribute<T>, position: BlockPosition) =
         Environment.evaluate(attribute, input(), Vec3d(position.x.toDouble(), position.y.toDouble(), position.z.toDouble()))
@@ -95,6 +96,7 @@ class WorldEnvironment(private val world: World) {
 
     fun reset() {
         sampler.reset()
+        sampledSources = null
         flash = 0
     }
 
@@ -133,5 +135,6 @@ class WorldEnvironment(private val world: World) {
         tickEndFlash()
         tickSplashes()
         sampler.tick()
+        sampledSources = position?.let { pos -> Environment.sampleSources(pos) { x, y, z -> world.biomes[BlockPosition(x, y, z)]?.attributes } }
     }
 }

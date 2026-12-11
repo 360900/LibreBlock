@@ -21,16 +21,23 @@ import org.libreblock.data.world.biome.accessor.SourceBiomeAccessor
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.tint.sampler.BiomeTintCache
 
 class WorldBiomes(val world: World) {
     val accessor: BiomeAccessor = SourceBiomeAccessor
+    val tints = BiomeTintCache()
 
     operator fun get(position: BlockPosition): Biome? {
         val chunk = world.chunks[position.chunkPosition] ?: return world.session.registries.biome["minecraft:plains"]
         val dimension = world.dimension
         val y = position.y.coerceIn(dimension.minY, dimension.maxY)
-        return accessor.get(chunk, position.with(y = y).inChunkPosition)
+        return accessor.get(chunk, position.with(y = y).inChunkPosition) ?: world.session.registries.biome["minecraft:plains"]
     }
+
+    /** Drops the block tint caches of the 3 × 3 chunks around [position] (world/biome-blending 1.4 and 1.5). */
+    fun invalidateTints(position: ChunkPosition) = tints.invalidate(position.x, position.z)
+
+    fun clearTints() = tints.invalidate()
 
     fun resetCache() = world.lock.locked {
         world.chunks.forEach { chunk ->

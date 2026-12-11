@@ -45,4 +45,29 @@ class BiomeTest {
 
         assertEquals(RGBColor(0x78A7FF), biome.skyColor)
     }
+
+    @Test
+    fun `effects colors and modifiers`() {
+        val biome = Biome.deserialize(
+            null, minecraft("swamp"), mapOf(
+                "temperature" to 0.8f,
+                "downfall" to 0.9f,
+                "temperature_modifier" to "frozen",
+                "effects" to mapOf(
+                    "water_color" to 0x3F76E4,
+                    "grass_color" to "#112233",
+                    "foliage_color" to listOf(1.0f, 0.5f, 0.0f),
+                    "dry_foliage_color" to 0x7B5334,
+                    "grass_color_modifier" to "swamp",
+                ),
+            )
+        )
+
+        assertEquals(RGBColor(0x3F76E4), biome.waterColor)
+        assertEquals(RGBColor(0x112233), biome.grassColor)
+        assertEquals(RGBColor(0xFF7F00), biome.foliageColor)
+        assertEquals(RGBColor(0x7B5334), biome.dryFoliageColor)
+        assertEquals(GrassColorModifiers.SWAMP, biome.grassModifier)
+        assertEquals(true, biome.frozen)
+    }
 }

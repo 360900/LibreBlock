@@ -63,6 +63,7 @@ class ChunkBiomeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         // load step for every listed entry, even one whose data was ignored
         for ((position, _) in data) {
             session.world.biomes.resetCache(position)
+            session.world.biomes.invalidateTints(position)
         }
         for ((position, _) in data) {
             session.world.chunks.markForRender(position)

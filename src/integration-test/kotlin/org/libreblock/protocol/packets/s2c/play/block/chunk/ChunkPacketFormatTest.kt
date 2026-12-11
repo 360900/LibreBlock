@@ -18,6 +18,7 @@ import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.biome.source.PalettedBiomeArray
+import org.libreblock.data.world.chunk.update.WorldUpdateTestUtil.collectUpdates
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.ChunkData
@@ -25,6 +26,7 @@ import org.libreblock.data.world.chunk.chunk.ChunkSectionData
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.gui.rendering.tint.sampler.BiomeTintCache
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
@@ -180,6 +182,67 @@ class ChunkPacketFormatTest {
         ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 00 00 00 00 00 00 00 00 02 00 03"))).handle(session)
 
         assertNull(session.world.chunks[ChunkPosition(0, 0)])
+    }
+
+    private fun BiomeTintCache.get(x: Int, z: Int, color: Int) = get(this@ChunkPacketFormatTest, x * 16, 0, z * 16) { color }
+
+    private fun fillTints(session: PlaySession): BiomeTintCache {
+        val cache = session.world.biomes.tints
+        for (x in -2..2) for (z in -2..2) cache.get(x, z, 1)
+        return cache
+    }
+
+    private fun assertTints(cache: BiomeTintCache) {
+        for (x in -2..2) for (z in -2..2) {
+            assertEquals(cache.get(x, z, 2), if (x in -1..1 && z in -1..1) 2 else 1, "chunk $x $z")
+        }
+    }
+
+    fun `chunk load invalidates the tint caches around it`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val cache = fillTints(session)
+
+        ChunkS2CP(ChunkFormatTestUtil.buffer(session, concat(ByteArray(9), bytes("08"), ByteArray(15)))).handle(session)
+
+        assertTints(cache)
+    }
+
+    fun `out of range chunk load does not invalidate tint caches`() {
+        val session = ChunkFormatTestUtil.session(small)
+        session.world.chunks.setRadius(0) // storage radius = max(2, 0) + 3 = 5
+        val cache = session.world.biomes.tints
+        for (x in 5..7) for (z in -1..1) cache.get(x, z, 1)
+
+        ChunkS2CP(ChunkFormatTestUtil.buffer(session, concat(bytes("00 00 00 06 00 00 00 00 00 08"), ByteArray(15)))).handle(session)
+
+        for (x in 5..7) for (z in -1..1) {
+            assertEquals(cache.get(x, z, 2), 1, "chunk $x $z")
+        }
+    }
+
+    fun `chunk unload does not invalidate neighbouring tint caches`() {
+        val session = ChunkFormatTestUtil.session(small)
+        session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        val cache = fillTints(session)
+
+        session.world.chunks.unload(ChunkPosition(0, 0))
+
+        for (x in -2..2) for (z in -2..2) {
+            assertEquals(cache.get(x, z, 2), 1, "chunk $x $z")
+        }
+    }
+
+    fun `chunk biomes entry for an unloaded chunk still invalidates and remeshes its neighbours`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val neighbour = session.world.chunks.update(ChunkPosition(1, 0), ChunkData(), false)
+        neighbour.sections.create(0)
+        val cache = fillTints(session)
+        val updates = session.world.collectUpdates()
+
+        ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 00 00 00 00 00 00 00 00 02 00 03"))).handle(session)
+
+        assertTints(cache)
+        assertEquals(updates.map { it.chunk }, listOf(neighbour))
     }
 
     fun `chunk biomes negative count`() {

@@ -31,8 +31,26 @@ sealed interface AttributeModifier {
         }
     }
 
-    data class Add(val argument: Float) : AttributeModifier {
-        override fun apply(value: Any) = (value as Float) + argument
+    data class Add(val argument: Any) : AttributeModifier {
+        override fun apply(value: Any): Any = when (value) {
+            is Float -> value + (argument as Number).toFloat()
+            is EnvColor -> {
+                val add = argument as EnvColor
+                EnvColor(minOf(value.r + add.r, 1.0f), minOf(value.g + add.g, 1.0f), minOf(value.b + add.b, 1.0f), value.a)
+            }
+            else -> value
+        }
+    }
+
+    data class Subtract(val argument: Any) : AttributeModifier {
+        override fun apply(value: Any): Any = when (value) {
+            is Float -> value - (argument as Number).toFloat()
+            is EnvColor -> {
+                val sub = argument as EnvColor
+                EnvColor(maxOf(value.r - sub.r, 0.0f), maxOf(value.g - sub.g, 0.0f), maxOf(value.b - sub.b, 0.0f), value.a)
+            }
+            else -> value
+        }
     }
 
     data class Maximum(val argument: Float) : AttributeModifier {
@@ -49,7 +67,7 @@ sealed interface AttributeModifier {
 
     /** Lerps the destination toward the source color by the source alpha. */
     data class AlphaBlend(val source: EnvColor) : AttributeModifier {
-        override fun apply(value: Any) = (value as EnvColor).lerpRgb(source.a, source)
+        override fun apply(value: Any) = if (source.a == 0.0f) value else (value as EnvColor).lerpRgb(source.a, source)
     }
 
     data class FloatAlphaBlend(val argument: Float, val alpha: Float) : AttributeModifier {
@@ -94,7 +112,8 @@ sealed interface AttributeModifier {
             return when (data["modifier"].toString().toResourceLocation().path) {
                 "override" -> attribute.kind.parse(argument)?.let { Override(it) }
                 "multiply" -> (if (attribute.kind is AttributeKind.ColorKind) attribute.kind.parse(argument) else argument.float())?.let { Multiply(it) }
-                "add" -> argument.float()?.let { Add(it) }
+                "add" -> (if (attribute.kind is AttributeKind.ColorKind) attribute.kind.parse(argument) else argument.float())?.let { Add(it) }
+                "subtract" -> (if (attribute.kind is AttributeKind.ColorKind) attribute.kind.parse(argument) else argument.float())?.let { Subtract(it) }
                 "maximum" -> argument.float()?.let { Maximum(it) }
                 "minimum" -> argument.float()?.let { Minimum(it) }
                 "or" -> argument.bool()?.let { Or(it) }

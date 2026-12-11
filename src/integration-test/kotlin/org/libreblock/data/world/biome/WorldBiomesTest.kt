@@ -21,11 +21,16 @@ import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.biome.source.BiomeSource
 import org.libreblock.data.world.biome.source.BiomeSourceFlags
 import org.libreblock.data.world.biome.source.DummyBiomeSource
+import org.libreblock.data.world.biome.source.PalettedBiomeArray
+import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 
 @Test(groups = ["biomes"])
@@ -78,6 +83,37 @@ class WorldBiomesTest {
         assertEquals(source.counter, 2)
     }
 
+
+    private fun tall(chunk: ChunkPosition, section: Int, index: Int): World {
+        val session = createSession(0, dimension = DimensionProperties(minY = -64, height = 384))
+        session.world.initialize(2) { position ->
+            val containers = arrayOfNulls<Array<Biome?>?>(24)
+            if (position == chunk) containers[section] = arrayOfNulls<Biome?>(ChunkSize.BLOCKS_PER_SECTION).also { it[index] = b1 }
+            PalettedBiomeArray(containers, -4, 4)
+        }
+        return session.world
+    }
+
+    fun `lookup below the world clamps to the bottom layer`() {
+        val world = tall(ChunkPosition(-1, 1), 0, 15)
+        assertEquals(world.biomes[BlockPosition(-1, -100, 16)], b1)
+        assertEquals(world.biomes[BlockPosition(-1, -64, 16)], b1)
+        assertNull(world.biomes[BlockPosition(-2, -64, 16)])
+    }
+
+    fun `lookup above the world clamps to the top layer`() {
+        val world = tall(ChunkPosition(2, -2), 23, 4080)
+        assertEquals(world.biomes[BlockPosition(32, 400, -17)], b1)
+        assertEquals(world.biomes[BlockPosition(32, 319, -17)], b1)
+        assertNull(world.biomes[BlockPosition(32, 318, -17)])
+    }
+
+    fun `unloaded chunk is plains`() {
+        val world = tall(ChunkPosition(0, 0), 0, 0)
+        val plains = Biome(minecraft("plains"), temperature = 0.8f, downfall = 0.4f)
+        world.session.registries.biome.add(0, plains)
+        assertEquals(world.biomes[BlockPosition(100, 64, 100)], plains)
+    }
 
     private class PositionedSource(
         val position: InChunkPosition,

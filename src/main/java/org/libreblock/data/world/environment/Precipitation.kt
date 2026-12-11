@@ -82,9 +82,9 @@ object Precipitation {
 
     fun stack(n1: Float, n2: Float, n3: Float): Float {
         var value = 0.0f
-        value += (0.14285715 * n1).toFloat()
-        value += (0.2857143 * n2).toFloat()
-        value += (0.5714286 * n3).toFloat()
+        value += 0.14285715f * n1
+        value += 0.2857143f * n2
+        value += 0.5714286f * n3
         return value
     }
 
@@ -92,16 +92,16 @@ object Precipitation {
 
     /** The frozen temperature modifier: [small] is only read when large + edge is below 0.3. */
     fun frozen(base: Float, stack: Float, edge: Float, small: () -> Float): Float {
-        val large = stack * 7.0f
-        if (large + edge >= 0.3f) return base
-        return if (small() < 0.8f) 0.2f else base
+        val large = (stack * 7.0f).toDouble()
+        if (large + edge.toDouble() >= 0.3) return base
+        return if (small().toDouble() < 0.8) 0.2f else base
     }
 
     fun temperature(base: Float, frozen: Boolean, x: Int, y: Int, z: Int, seaLevel: Int, noise: (Double, Double) -> Float = HEIGHT::value): Float {
         var temperature = base
         if (frozen) temperature = frozen(base, frozen(x * 0.05, z * 0.05), BIOME_INFO.value(x * 0.2, z * 0.2)) { BIOME_INFO.value(x * 0.09, z * 0.09) }
         val limit = seaLevel + 17
-        if (y > limit) temperature -= (noise(x / 8.0, z / 8.0) * 8.0f + y - limit) * 0.05f / 40.0f
+        if (y > limit) temperature -= (noise((x / 8.0f).toDouble(), (z / 8.0f).toDouble()) * 8.0f + y - limit) * 0.05f / 40.0f
         return temperature
     }
 

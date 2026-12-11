@@ -59,6 +59,7 @@ class ChunkS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             val chunkData = ChunkData(sections = sections, blockEntities = entities, heightmaps = heightmaps)
             session.world.chunks.update(position, chunkData, false)
             session.world.biomes.resetCache(position)
+            session.world.biomes.invalidateTints(position)
         }
         session.world.lightTasks.chunk(position, light)
         session.util?.chunkReceiver?.onChunk()

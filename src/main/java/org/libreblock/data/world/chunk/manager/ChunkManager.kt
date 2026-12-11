@@ -230,13 +230,10 @@ class ChunkManager(
         ticker.tick(simulationDistance, cameraPosition)
     }
 
-    /** Re-render marks for a loaded chunk and its eight neighbours. */
+    /** Re-render marks for the loaded chunks among [position] and its eight neighbours, even when [position] itself is not loaded. */
     fun markForRender(position: ChunkPosition) {
-        val chunk = get(position) ?: return
-        markChunk(chunk)
-        for (neighbour in chunk.neighbours.array) {
-            if (neighbour == null) continue
-            markChunk(neighbour)
+        for (x in -1..1) for (z in -1..1) {
+            markChunk(get(ChunkPosition(position.x + x, position.z + z)) ?: continue)
         }
     }
 

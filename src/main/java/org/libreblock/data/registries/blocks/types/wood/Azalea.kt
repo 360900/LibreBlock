@@ -22,10 +22,12 @@ import org.libreblock.data.registries.blocks.types.building.StairsBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.gui.rendering.tint.TintManager
 
 interface Azalea {
 
     class Leaves(identifier: ResourceLocation = this.identifier, settings: BlockSettings) : LeavesBlock(identifier, settings), Azalea {
+        override fun initTint(manager: TintManager) = Unit
 
         companion object : BlockFactory<Leaves> {
             override val identifier = minecraft("azalea_leaves")

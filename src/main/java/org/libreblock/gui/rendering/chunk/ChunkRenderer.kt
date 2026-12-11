@@ -30,6 +30,7 @@ import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.SectionHeight
 import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -152,14 +153,21 @@ class ChunkRenderer(
             KeyActions.PRESS to setOf(KeyCodes.KEY_A),
         )) {
             if (context.debugShortcuts?.crashSuppressing() == true) return@register
+            world.biomes.clearTints()
             unload(world); invalidate(world)
             session.util.sendDebugMessage("Chunk cache invalidated!")
         }
 
         profile.rendering::antiMoirePattern.observe(this) { invalidate(world) }
+        profile.rendering::cutoutLeaves.observe(this) { world.biomes.clearTints(); invalidate(world) }
 
         val profile = context.environment.profiles.rendering
-        profile.light::ambientOcclusion.observe(this) { invalidate(world) }
+        profile.light::ambientOcclusion.observe(this) { world.biomes.clearTints(); invalidate(world) }
+        profile.biome.blending::radius.observe(this) { world.biomes.clearTints(); invalidate(world) }
+        profile.biome.blending::enabled.observe(this) { world.biomes.clearTints(); invalidate(world) }
+        profile.sky.clouds::range.observe(this) { world.biomes.clearTints(); invalidate(world) }
+        profile.fog::improved.observe(this) { world.biomes.clearTints(); invalidate(world) }
+        context.events.listen<ViewDistanceChangeEvent> { world.biomes.clearTints() }
         profile.performance::limitChunkTransferTime.observe(this) { this.limitChunkTransferTime = it }
     }
 

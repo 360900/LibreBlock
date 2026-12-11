@@ -39,7 +39,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         )
         header(tr("options.video.quality"))
         small(
-            slider(tr("options.biomeBlendRadius").message, 0.0f, 5.0f, rendering.sky.biomeRadius.toFloat(), { biomeBlend(it.roundToInt()) }) { rendering.sky.biomeRadius = it.roundToInt() },
+            slider(tr("options.biomeBlendRadius").message, 0.0f, 7.0f, rendering.biome.blending.radius.toFloat(), { biomeBlend(it.roundToInt()) }) { rendering.biome.blending.radius = it.roundToInt() },
             slider(tr("options.renderDistance").message, 2.0f, 32.0f, block.viewDistance.toFloat(), { OptionsSpec.chunks(tr("options.renderDistance").message, it.roundToInt()) }) { block.viewDistance = it.roundToInt() },
             ButtonElement(guiRenderer, tr("menu.options.video.clouds")) { guiRenderer.gui.push(CloudSettingsMenu) },
             toggle(tr("menu.options.video.fog").message, { rendering.fog.enabled }) { rendering.fog.enabled = it },

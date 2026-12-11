@@ -117,6 +117,7 @@ class World(
     fun clear() {
         lock.lock()
         chunks.clear()
+        biomes.clearTints()
         lightTasks.reset()
         time = WorldTime()
         weather = WorldWeather.SUNNY

@@ -41,52 +41,80 @@ object Environment {
 
     private val PAIRS = floatArrayOf(1.0f, 0.0f, 4.0f, 1.0f, 6.0f, 4.0f, 4.0f, 6.0f, 1.0f, 4.0f, 0.0f, 1.0f)
 
-    /** Weighted biome attribute maps in first-encounter order (rendering/sky, rule 3). */
-    fun sources(position: Vec3d, biomes: (Int, Int, Int) -> AttributeMap?): Map<AttributeMap, Float> {
+    private class IdentityKey(val map: AttributeMap) {
+        override fun equals(other: Any?) = other is IdentityKey && map === other.map
+        override fun hashCode() = System.identityHashCode(map)
+    }
+
+    /** Weighted biome attribute maps grouped by map identity in first-encounter order (world/biome-blending 6.3). */
+    fun sampleSources(position: Vec3d, biomes: (Int, Int, Int) -> AttributeMap?): List<Pair<AttributeMap, Double>> {
         val sx = position.x * 0.25 - 0.5
         val sy = position.y * 0.25 - 0.5
         val sz = position.z * 0.25 - 0.5
         val ix = floor(sx).toInt()
         val iy = floor(sy).toInt()
         val iz = floor(sz).toInt()
-        val wx = weights((sx - ix).toFloat())
-        val wy = weights((sy - iy).toFloat())
-        val wz = weights((sz - iz).toFloat())
-        val result = LinkedHashMap<AttributeMap, Float>()
+        val wx = weightsDouble(sx - ix)
+        val wy = weightsDouble(sy - iy)
+        val wz = weightsDouble(sz - iz)
+        val result = LinkedHashMap<IdentityKey, Double>()
         for (z in 0 until 6) for (x in 0 until 6) for (y in 0 until 6) {
             val qx = ix + x - 2
             val qy = iy + y - 2
             val qz = iz + z - 2
             val map = biomes(4 * qx + 2, 4 * qy + 2, 4 * qz + 2) ?: emptyMap()
-            result[map] = (result[map] ?: 0.0f) + wx[x] * wy[y] * wz[z]
+            val key = IdentityKey(map)
+            result[key] = (result[key] ?: 0.0) + wx[x] * wy[y] * wz[z]
+        }
+        return result.entries.map { (k, w) -> k.map to w }
+    }
+
+    private fun weightsDouble(f: Double) = DoubleArray(6) { PAIRS[it * 2] + f * (PAIRS[it * 2 + 1] - PAIRS[it * 2]) }
+
+    /** Weighted biome attribute maps in first-encounter order (rendering/sky, rule 3). */
+    fun sources(position: Vec3d, biomes: (Int, Int, Int) -> AttributeMap?): Map<AttributeMap, Float> {
+        val result = LinkedHashMap<AttributeMap, Float>()
+        for ((map, weight) in sampleSources(position, biomes)) {
+            result[map] = (result[map] ?: 0.0f) + weight.toFloat()
         }
         return result
     }
 
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> blend(attribute: EnvironmentAttribute<T>, base: T, sources: Map<AttributeMap, Float>): T {
-        if (sources.size == 1) return (sources.keys.first()[attribute]?.apply(base) ?: base) as T
+    fun <T : Any> blend(attribute: EnvironmentAttribute<T>, base: T, sources: List<Pair<AttributeMap, Double>>): T {
+        if (sources.isEmpty()) return base
+        if (sources.size == 1) return (sources[0].first[attribute]?.apply(base) ?: base) as T
         var result: T? = null
-        var sum = 0.0f
+        var sum = 0.0
         for ((map, weight) in sources) {
             val value = (map[attribute]?.apply(base) ?: base) as T
             sum += weight
-            result = if (result == null || sum == 0.0f) value else attribute.kind.lerp(weight / sum, result, value)
+            result = if (result == null || sum == 0.0) value else attribute.kind.lerp((weight / sum).toFloat(), result, value)
         }
         return result ?: base
     }
 
+    fun <T : Any> blend(attribute: EnvironmentAttribute<T>, base: T, sources: Map<AttributeMap, Float>): T {
+        return blend(attribute, base, sources.entries.map { (map, weight) -> map to weight.toDouble() })
+    }
+
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> evaluate(attribute: EnvironmentAttribute<T>, input: EnvironmentInput, position: Vec3d?): T {
+    fun <T : Any> evaluate(
+        attribute: EnvironmentAttribute<T>,
+        input: EnvironmentInput,
+        position: Vec3d?,
+        spatial: Boolean = true,
+        cachedSources: List<Pair<AttributeMap, Double>>? = null,
+    ): T {
         var value = attribute.default
         input.dimension.attributes[attribute]?.let { value = it.apply(value) as T }
         val biomes = input.biomes
         if (attribute.positional && position != null && biomes != null && attribute in input.supplied) {
-            if (attribute.spatial) {
-                value = blend(attribute, value, sources(position, biomes))
+            value = if (spatial && attribute.spatial) {
+                blend(attribute, value, cachedSources ?: sampleSources(position, biomes))
             } else {
                 val map = biomes(floor(position.x).toInt(), floor(position.y).toInt(), floor(position.z).toInt())
-                map?.get(attribute)?.let { value = it.apply(value) as T }
+                (map?.get(attribute)?.apply(value) ?: value) as T
             }
         }
         for (timeline in input.dimension.timelines) {
@@ -114,6 +142,10 @@ class EnvironmentSampler(private val evaluate: (EnvironmentAttribute<*>) -> Any)
 
     @Synchronized
     fun tick() {
+        val iterator = entries.entries.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().value.tick < tick) iterator.remove()
+        }
         tick++
     }
 
