@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,16 +11,15 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.rendering.chunk.border.world.mesh
+package org.libreblock.data.world.border
 
-import de.bixilon.kmath.vec.vec2.d.Vec2d
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
-import org.libreblock.gui.rendering.util.mesh.Mesh
 
-class WorldBorderMesh(
-    val offset: BlockPosition, // TODO: compare offset?
-    val center: Vec2d,
-    val radius: Double,
-    buffer: VertexBuffer,
-) : Mesh(buffer)
+/** A projectile ray clipped at the border: a block hit, not inside, with the border-hit flag set. */
+data class WorldBorderHit(
+    val position: Vec3d,
+    val blockPosition: BlockPosition,
+    val direction: Directions,
+)

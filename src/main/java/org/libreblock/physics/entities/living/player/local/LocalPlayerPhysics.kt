@@ -112,6 +112,22 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         return !entity.session.world.isSpaceEmpty(entity, (getAABB(pose) + position).shrink(0.0000001), positionInfo.chunk)
     }
 
+    fun moveToFreeStandingY() {
+        entity.pose = Poses.STANDING
+        val world = entity.session.world
+        val minY = world.dimension.minY
+        val maxY = world.dimension.maxY
+        val x = position.x
+        var y = position.y
+        val z = position.z
+        while (y > minY && y <= maxY) {
+            forceTeleport(Vec3d(x, y, z))
+            val box = aabb
+            if (box == null || world.isSpaceEmpty(entity, box, positionInfo.chunk, entities = true)) break
+            y += 1.0
+        }
+    }
+
     override fun isHolding(): Boolean {
         return !entity.abilities.flying && entity.input.sneak
     }

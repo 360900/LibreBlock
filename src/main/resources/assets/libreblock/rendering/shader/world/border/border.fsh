@@ -13,18 +13,51 @@
 
 #version 330 core
 
-out lowp vec4 foutColor;
+out vec4 foutColor;
 
 uniform vec4 uTintColor;
+uniform uint uTexture;
+uniform vec2 uUVEnd;
+uniform vec2 uTextureSize;
+uniform int uMaxLevel;
 
+in vec2 finUV;
 
 #include "libreblock:texture"
-#include "libreblock:alpha"
-#include "libreblock:fog"
-#include "libreblock:animation"
+
+// repeat addressing, nearest magnification and linear minification with linear mipmaps, emulated on the shared texture array
+
+vec2 levelSize(int level) {
+    return max(floor(uTextureSize / float(1 << level)), vec2(1.0f));
+}
+
+vec4 texel(vec2 position, int level) {
+    vec2 size = levelSize(level);
+    vec2 uv = (mod(position, size) + 0.5f) / size * uUVEnd;
+    return getTexture(uTexture >> 28u, vec3(uv, float((uTexture >> 12u) & 0xFFFFu)), level);
+}
+
+vec4 bilinear(vec2 uv, int level) {
+    vec2 position = uv * levelSize(level) - 0.5f;
+    vec2 base = floor(position);
+    vec2 f = position - base;
+    vec4 bottom = mix(texel(base, level), texel(base + vec2(1.0f, 0.0f), level), f.x);
+    vec4 top = mix(texel(base + vec2(0.0f, 1.0f), level), texel(base + vec2(1.0f, 1.0f), level), f.x);
+    return mix(bottom, top, f.y);
+}
+
+vec4 sampleWall(vec2 uv) {
+    vec2 scaled = uv * uTextureSize;
+    float lod = log2(max(length(dFdx(scaled)), length(dFdy(scaled))));
+    if (!(lod > 0.0f)) return texel(floor(scaled), 0);
+    lod = min(lod, float(uMaxLevel));
+    int low = int(floor(lod));
+    int high = min(low + 1, uMaxLevel);
+    return mix(bilinear(uv, low), bilinear(uv, high), lod - float(low));
+}
 
 void main() {
-    applyDefaults();
-    foutColor *= uTintColor;
-    applyTexel();
+    vec4 color = sampleWall(finUV);
+    if (color.a == 0.0f) discard;
+    foutColor = color * uTintColor;
 }

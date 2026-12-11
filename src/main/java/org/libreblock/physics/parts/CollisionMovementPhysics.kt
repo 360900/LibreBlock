@@ -28,8 +28,8 @@ import kotlin.math.abs
 
 object CollisionMovementPhysics {
 
-    fun EntityPhysics<*>.collectCollisions(movement: Vec3d, aabb: AABB, predicate: CollisionPredicate? = null): CollisionShape {
-        return CollisionShape(this.entity.session.world, EntityCollisionContext(entity, this, aabb), aabb, movement, positionInfo.chunk, predicate)
+    fun EntityPhysics<*>.collectCollisions(movement: Vec3d, aabb: AABB, predicate: CollisionPredicate? = null, borderQueryBox: AABB = aabb.extend(movement)): CollisionShape {
+        return CollisionShape(this.entity.session.world, EntityCollisionContext(entity, this, aabb), aabb, movement, positionInfo.chunk, predicate, borderQueryBox)
     }
 
     private fun checkMovement(axis: Axes, originalValue: Double, offset: Vec3d, aabb: AABB, collisions: Shape): Double {
@@ -120,7 +120,7 @@ object CollisionMovementPhysics {
         var query = ground.extend(movement.x, stepHeight.toDouble(), movement.z)
         if (!blocked) query = query.extend(y = -STEP_EPSILON)
 
-        val colliders = collectCollisions(Vec3d(movement.x, stepHeight.toDouble(), movement.z), ground)
+        val colliders = collectCollisions(Vec3d(movement.x, stepHeight.toDouble(), movement.z), ground, borderQueryBox = query)
         try {
             val resolved = collision.y.toFloat()
             val heights = FloatArrayList()

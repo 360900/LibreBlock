@@ -20,6 +20,8 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.Tickable
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
@@ -47,9 +49,11 @@ import org.libreblock.data.world.time.WorldTime
 import org.libreblock.data.world.view.WorldView
 import org.libreblock.data.world.environment.WorldEnvironment
 import org.libreblock.data.world.weather.WorldWeather
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.Backports.nextIntPort
 import java.util.*
+import kotlin.math.floor
 
 /**
  * Collection of chunks and more
@@ -122,6 +126,15 @@ class World(
         chunk[position.inChunkPosition] = state
     }
 
+    fun spawnPosition(position: BlockPosition): BlockPosition {
+        if (border.isInside(position)) return position
+        val x = floor(border.center.x).toInt()
+        val z = floor(border.center.y).toInt()
+        if (x !in -SPAWN_LIMIT until SPAWN_LIMIT || z !in -SPAWN_LIMIT until SPAWN_LIMIT) return BlockPosition(x, seaLevel + 1, z)
+        val height = chunks[ChunkPosition(x shr 4, z shr 4)]?.heightmaps?.get(MOTION_BLOCKING)?.get(((z and 0x0F) shl 4) or (x and 0x0F)) ?: 0
+        return BlockPosition(x, dimension.minY + height, z)
+    }
+
     fun isPositionChangeable(blockPosition: BlockPosition): Boolean {
         if (border.isOutside(blockPosition)) {
             return false
@@ -175,7 +188,18 @@ class World(
         val simulationDistance = view.simulationDistance
         val cameraPosition = session.player.physics.positionInfo.chunkPosition
         lock.acquired { chunks.tick(simulationDistance, cameraPosition) }
-        border.tick()
+        if (runsNormally) {
+            try {
+                border.tick()
+            } catch (error: IllegalArgumentException) {
+                failBorder(error)
+            }
+        }
+    }
+
+    fun failBorder(error: IllegalArgumentException) {
+        session.error = PacketHandleException(error)
+        session.connection.disconnect()
     }
 
     fun randomDisplayTick() {
@@ -205,13 +229,44 @@ class World(
         return WorldIterator(aabb.positions(), this)
     }
 
-    fun isSpaceEmpty(entity: Entity? = null, aabb: AABB, chunk: Chunk? = null, fluids: Boolean = false): Boolean {
+    fun isSpaceEmpty(entity: Entity? = null, aabb: AABB, chunk: Chunk? = null, fluids: Boolean = false, entities: Boolean = false): Boolean {
         val iterator = WorldIterator(aabb, this, chunk)
 
         if (entity == null) {
             return !iterator.hasCollisions(fluids)
         }
-        return !iterator.hasCollisions(entity, aabb, fluids)
+        if (iterator.hasCollisions(entity, aabb, fluids)) return false
+        if (hasBorderCollision(entity, aabb)) return false
+        if (entities && hasEntityCollision(entity, aabb)) return false
+        return true
+    }
+
+    fun hasBorderCollision(entity: Entity, aabb: AABB): Boolean {
+        val pos = entity.physics.position
+        return try {
+            border.isClose(pos.x, pos.z, aabb) && border.shape.intersects(aabb)
+        } catch (error: IllegalArgumentException) {
+            failBorder(error)
+            false
+        }
+    }
+
+    private fun hasEntityCollision(entity: Entity, aabb: AABB): Boolean {
+        val root = entity.attachment.getRootVehicle() ?: entity
+        entities.lock.acquire()
+        try {
+            for (other in entities) {
+                if (other === entity) continue
+                val collidable = other is Boat || (other is Shulker && other.health > 0.0)
+                if (!collidable) continue
+                if ((other.attachment.getRootVehicle() ?: other) === root) continue
+                val box = other.physics.aabb ?: continue
+                if (box.intersects(aabb)) return true
+            }
+        } finally {
+            entities.lock.release()
+        }
+        return false
     }
 
     /** Whether a section overlapped by [aabb] has a positive fluid count and every overlapped chunk is loaded. */
@@ -274,5 +329,7 @@ class World(
         const val MAX_VIEW_DISTANCE = 64
         const val MAX_VERTICAL_VIEW_DISTANCE = 12
         const val MAX_CHUNKS_SIZE = MAX_VIEW_DISTANCE * 2 + 1
+        private const val SPAWN_LIMIT = 30000000
+        private const val MOTION_BLOCKING = 4
     }
 }

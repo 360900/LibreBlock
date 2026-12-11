@@ -13,12 +13,15 @@
 
 package org.libreblock.input.interaction.use
 
+import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.input.interaction.KeyHandler
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
+import kotlin.math.floor
 
 class UseHandler(
     val interactions: InteractionManager,
@@ -73,6 +76,10 @@ class UseHandler(
         var target = interactions.camera.target.target
         if (target != null && target.distance >= session.player.reachDistance) {
             target = null
+        }
+        if (target is EntityTarget) {
+            val physics: EntityPhysics<*>? = target.entity.physics
+            if (physics != null && session.world.border.isOutside(floor(physics.position.x), floor(physics.position.z))) return
         }
 
         // check both hands if we can interact

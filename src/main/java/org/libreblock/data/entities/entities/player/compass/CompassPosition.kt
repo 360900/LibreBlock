@@ -13,9 +13,12 @@
 
 package org.libreblock.data.entities.entities.player.compass
 
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
 
 class CompassPosition(
-    val position: BlockPosition = BlockPosition(),
+    val position: BlockPosition = BlockPosition(8, 64, 8),
     val angle: Float? = null,
+    val dimension: ResourceLocation? = null,
+    val pitch: Float? = null,
 )

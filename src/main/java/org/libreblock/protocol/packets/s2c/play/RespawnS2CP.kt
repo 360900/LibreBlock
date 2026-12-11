@@ -52,6 +52,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     val keepAttributes: Boolean get() = keepFlags.isBitMask(0x01)
+    val keepEntityData: Boolean get() = keepFlags.isBitMask(0x02)
 
     override fun handle(session: PlaySession) {
         session.util.prepareSpawn()
@@ -67,6 +68,9 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.name = world
         session.world.flat = isFlat
         session.world.seaLevel = seaLevel
+        if (!keepEntityData) {
+            session.player.physics().moveToFreeStandingY()
+        }
 
         session.state = PlaySessionStates.SPAWNING
     }

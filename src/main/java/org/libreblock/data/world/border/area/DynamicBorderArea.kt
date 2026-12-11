@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,47 +13,51 @@
 
 package org.libreblock.data.world.border.area
 
-import de.bixilon.kutil.math.interpolation.DoubleInterpolation.interpolateLinear
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.world.border.WorldBorder
+import org.libreblock.data.world.border.WorldBorderShape
 import org.libreblock.data.world.border.WorldBorderState
-import kotlin.time.Duration
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
+import kotlin.math.abs
 
 class DynamicBorderArea(
-    val border: WorldBorder,
-    val oldRadius: Double,
-    val newRadius: Double,
-    val duration: Duration,
+    private val border: WorldBorder,
+    val from: Double,
+    val to: Double,
+    val duration: Long,
 ) : BorderArea {
-    val start = now()
-    val end = start + duration
+    var remaining: Long = duration
+        private set
 
-    override var state: WorldBorderState = state()
-    override var radius: Double = oldRadius
+    override var size: Double = computeSize(remaining)
+        private set
+    override var previousSize: Double = size
+        private set
 
-    override fun radius(time: ValueTimeMark): Double {
-        return interpolateLinear(progress(time), oldRadius, newRadius)
+    override val lerpTarget: Double get() = to
+    override val lerpSpeed: Double get() = abs(from - to) / duration.toDouble()
+    override val state: WorldBorderState get() = if (to < from) WorldBorderState.SHRINKING else WorldBorderState.GROWING
+
+    private fun computeSize(r: Long): Double {
+        val p = (duration - r).toDouble() / duration.toDouble()
+        return if (p < 1.0) from + p * (to - from) else to
     }
 
-    private fun progress(time: ValueTimeMark): Double {
-        return (time - start) / (end - start)
-    }
+    override fun size(partial: Float): Double = previousSize + partial.toDouble() * (size - previousSize)
 
-    override fun tick() {
-        val time = now()
-        if (end <= time) {
-            border.area = StaticBorderArea(newRadius)
-            return
+    override fun minX(partial: Float) = WorldBorder.clampEdge(border.center.x - size(partial) / 2.0, border.absoluteLimit)
+    override fun maxX(partial: Float) = WorldBorder.clampEdge(border.center.x + size(partial) / 2.0, border.absoluteLimit)
+    override fun minZ(partial: Float) = WorldBorder.clampEdge(border.center.y - size(partial) / 2.0, border.absoluteLimit)
+    override fun maxZ(partial: Float) = WorldBorder.clampEdge(border.center.y + size(partial) / 2.0, border.absoluteLimit)
+
+    override val shape: WorldBorderShape
+        get() = WorldBorderShape(minX(0.0f), maxX(0.0f), minZ(0.0f), maxZ(0.0f))
+
+    override fun tick(): BorderArea {
+        remaining--
+        previousSize = size
+        size = computeSize(remaining)
+        if (remaining <= 0L) {
+            return StaticBorderArea(border, to)
         }
-
-        this.radius = interpolateLinear(progress(time), this.oldRadius, this.newRadius)
-        this.state = state()
-    }
-
-    private fun state() = when {
-        oldRadius > newRadius -> WorldBorderState.SHRINKING
-        oldRadius < newRadius -> WorldBorderState.GROWING
-        else -> WorldBorderState.STATIC // impossible?
+        return this
     }
 }

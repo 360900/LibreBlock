@@ -26,6 +26,7 @@ import de.bixilon.kutil.memory.allocator.TemporaryAllocator
 import org.libreblock.data.Axes
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
+import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -34,6 +35,7 @@ import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.ShapeRaycastHit
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.World
+import org.libreblock.data.world.border.WorldBorderShape
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
@@ -50,10 +52,12 @@ class CollisionShape(
     movement: Vec3d,
     chunk: Chunk?,
     predicate: CollisionPredicate? = null,
+    borderQueryBox: AABB? = null,
 ) : Shape {
     @PublishedApi internal var count: Int
     @PublishedApi internal val positions: LongArray
     @PublishedApi internal val shapes: Array<Shape>
+    private val borderShape: WorldBorderShape?
 
     private val offset = MVec3d()
 
@@ -86,7 +90,17 @@ class CollisionShape(
         var index = 0
 
         // TODO: add entity collisions (boat, shulker)
-        // TODO: add world border collision shape
+        borderShape = if (context is EntityCollisionContext && borderQueryBox != null) {
+            val pos = context.physics.position
+            try {
+                if (world.border.isClose(pos.x, pos.z, borderQueryBox)) world.border.shape else null
+            } catch (error: IllegalArgumentException) {
+                world.failBorder(error)
+                null
+            }
+        } else {
+            null
+        }
 
         for ((position, state, chunk) in WorldIterator(aabbs, world, chunk)) {
             val block = state.block
@@ -116,6 +130,7 @@ class CollisionShape(
     }
 
     override fun intersects(other: AABB): Boolean {
+        if (borderShape?.intersects(other) == true) return true
         for (index in 0 until count) {
             val position = BlockPosition(this.positions[index])
             val shape = this.shapes[index]
@@ -136,6 +151,7 @@ class CollisionShape(
 
     override fun calculateMaxDistance(other: AABB, offset: Vec3d, maxDistance: Double, axis: Axes): Double {
         var distance = maxDistance
+        borderShape?.let { distance = it.calculateMaxDistance(other, offset, distance, axis) }
 
 
         for (index in 0 until count) {

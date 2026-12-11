@@ -15,7 +15,6 @@ package org.libreblock.local.storage
 
 import de.bixilon.kmath.vec.vec2.d.Vec2d
 import org.libreblock.data.world.World
-import org.libreblock.data.world.border.area.StaticBorderArea
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.sqrt
 
@@ -24,7 +23,7 @@ class DebugStorage(session: PlaySession) : MemoryStorage(session) {
     override fun load(world: World) {
         val size = (sqrt(session.registries.blockState.size.toFloat())).toInt() + 1
 
-        world.border.area = StaticBorderArea(size.toDouble())
+        world.border.setSize(size.toDouble() * 2.0)
         world.border.center = Vec2d(size)
     }
 }

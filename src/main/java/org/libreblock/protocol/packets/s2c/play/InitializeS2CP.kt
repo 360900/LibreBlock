@@ -94,6 +94,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.entities.add(entityId, null, playerEntity)
         playerEntity.id = entityId
         session.world.border.reset()
+        playerEntity.physics().moveToFreeStandingY()
 
         session.util.signer.reset()
         session.player.keyManagement.sendSession()

@@ -41,11 +41,6 @@ class ShortUseHandler(
         if (target.distance >= session.player.reachDistance) {
             return InteractionResults.IGNORED
         }
-        if (session.world.border.isOutside(target.blockPosition)) {
-            return InteractionResults.FAILED
-        }
-        // if out of world: return FAILED
-
         if (session.player.gamemode == Gamemodes.SPECTATOR) {
             return InteractionResults.SUCCESS
         }
@@ -71,6 +66,9 @@ class ShortUseHandler(
 
     private fun tryUse(hand: Hands, target: BlockTarget, stack: ItemStack?): Boolean {
         if (!session.world.isValidPosition(target.blockPosition)) {
+            return true
+        }
+        if (session.world.border.isOutside(target.blockPosition)) {
             return true
         }
 

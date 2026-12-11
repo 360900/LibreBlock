@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,134 +13,113 @@
 
 package org.libreblock.gui.rendering.chunk.border.world
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.math.simple.FloatMath.clamp
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.time.TimeUtil.now
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
-import org.libreblock.data.world.border.WorldBorderState
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.chunk.border.world.mesh.WorldBorderMesh
 import org.libreblock.gui.rendering.chunk.border.world.mesh.WorldBorderMeshBuilder
-import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
-import org.libreblock.gui.rendering.util.mesh.MeshStates
-import kotlin.time.Duration.Companion.seconds
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.protocol.network.session.play.tick.TickUtil
 
 class WorldBorderRenderer(
     override val context: RenderContext,
-) : WorldRenderer, AsyncRenderer {
+) : WorldRenderer {
     override val layers = LayerSettings()
     private val shader = context.system.shader.create(libreblock("world/border")) { WorldBorderShader(it) }
-    private var mesh: WorldBorderMesh? = null
-    private val border = context.requireSession().world.border
+    private val session = context.requireSession()
+    private val border = session.world.border
     private lateinit var texture: Texture
-    private var offsetReset = now()
-    override val skip get() = border.getDistanceTo(context.requireSession().player.physics.position) > MAX_DISTANCE
-    private var reload = false
+    private var geometry: WorldBorderWall.Geometry? = null
+    private var meshes: Array<Mesh>? = null
+
+    @Volatile
+    private var tick = now()
+
+    private val partial: Float get() = ((now() - tick) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
 
     override fun registerLayers() {
-        layers.register(WorldBorderLayer, shader, this::draw) { this.mesh == null }
+        layers.register(WorldBorderLayer, shader, this::draw)
     }
 
     override fun init(latch: AbstractLatch) {
-        shader.native.defines["MAX_DISTANCE"] = MAX_DISTANCE
-
         texture = context.textures.static.create(TEXTURE)
-        context.camera.offset::offset.observe(this) { reload = true }
+        session.ticker += { tick = now() }
     }
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
         context.textures.static.use(shader)
-        shader.textureIndexLayer = texture.shaderId
     }
 
-    private fun calculateColor(): RGBAColor {
-        val distance = border.getDistanceTo(context.requireSession().player.physics.position).toFloat() - 1.0f // 1 block padding
-        val strength = 1.0f - distance.clamp(0.0f, MAX_DISTANCE) / MAX_DISTANCE // slowly fade in
-        val color = when (border.area.state) {
-            WorldBorderState.GROWING -> GROWING_COLOR
-            WorldBorderState.SHRINKING -> SHRINKING_COLOR
-            WorldBorderState.STATIC -> STATIC_COLOR
-        }
-        return color.with(alpha = (strength * strength))
-    }
-
-    private fun update() {
-        if (this.mesh == null) return
-
-        val time = now()
-        if (offsetReset - time > ANIMATION_SPEED) {
-            offsetReset = time
-        }
-        val textureOffset = ((offsetReset - time) / ANIMATION_SPEED).toFloat()
-        shader.textureOffset = 1.0f - textureOffset
-
-        shader.tint = calculateColor()
-    }
-
-
-    override fun prepareDrawAsync() {
-        if (skip) return
-
-        val center = border.center
-        val radius = border.area.radius()
-
-        val previous = this.mesh
-        if (previous != null && !reload && center == previous.center && radius == previous.radius) return
-
-        previous?.let { context.queue += { it.unload() } }
-
-        val offset = context.camera.offset.offset
-
-        val mesh = WorldBorderMeshBuilder(context, offset, center, radius)
-
-        this.mesh = mesh.bake()
-        this.reload = false
+    private fun rebuild(camera: Vec3d, range: Double, partial: Float): Array<Mesh> {
+        meshes?.forEach { it.unload() }
+        val far = maxOf(4.0 * range, CLOUD_RANGE * ChunkSize.SECTION_WIDTH_X.toDouble()).toFloat()
+        val geometry = WorldBorderWall.Geometry(border, camera, range, far, partial)
+        val meshes = Array(4) { WorldBorderMeshBuilder(context, geometry, it).bake().apply { load() } }
+        this.geometry = geometry
+        this.meshes = meshes
+        return meshes
     }
 
     private fun draw() {
-        val mesh = this.mesh ?: return
-        update()
+        if (texture.state != TextureStates.LOADED) return
+        val camera = context.camera.view.view.eyePosition
+        val range = session.world.view.viewDistance * ChunkSize.SECTION_WIDTH_X.toDouble()
+        val partial = this.partial
+        val alpha = WorldBorderWall.alpha(border, camera.x, camera.z, range, partial)
+        if (alpha <= 0.0f) return
 
-        if (mesh.state == MeshStates.PREPARING) {
-            mesh.load()
+        val geometry = this.geometry
+        val meshes = if (geometry == null || !geometry.isValid(border, camera, partial)) rebuild(camera, range, partial) else this.meshes!!
+
+        val tint = WorldBorderWall.tint(border.state)
+        shader.tint = Vec4f((tint shr 16 and 0xFF) / 255.0f, (tint shr 8 and 0xFF) / 255.0f, (tint and 0xFF) / 255.0f, alpha)
+        shader.offset = this.geometry!!.offset(context.camera.offset.offset.let { Vec3d(it.x, it.y, it.z) })
+        shader.textureOffset = WorldBorderWall.scroll(System.nanoTime() / 1_000_000L)
+        shader.texture = texture.shaderId
+        shader.uvEnd = texture.renderData.transformUV(Vec2f(1.0f, 1.0f))
+        shader.textureSize = Vec2f(texture.size.x.toFloat(), texture.size.y.toFloat())
+        shader.maxLevel = minOf(WorldBorderWall.MAX_MIP_LEVEL, texture.mipmaps, 31 - minOf(texture.size.x, texture.size.y).countLeadingZeroBits())
+
+        for (side in WorldBorderWall.sides(border, camera.x, camera.z, range, partial)) {
+            meshes[side].draw()
         }
-        mesh.draw()
     }
 
-    private object WorldBorderLayer : RenderLayer {
+    override fun unload() {
+        meshes?.forEach { it.unload() }
+        meshes = null
+        geometry = null
+    }
+
+    object WorldBorderLayer : RenderLayer {
         override val settings = RenderSettings(
             blending = true,
             sourceRGB = BlendingFunctions.SOURCE_ALPHA,
             destinationRGB = BlendingFunctions.ONE,
-            sourceAlpha = BlendingFunctions.SOURCE_ALPHA,
-            destinationAlpha = BlendingFunctions.DESTINATION_ALPHA,
+            sourceAlpha = BlendingFunctions.ONE,
+            destinationAlpha = BlendingFunctions.ZERO,
             faceCulling = false,
-            polygonOffset = true,
-            polygonOffsetFactor = -3.0f,
-            polygonOffsetUnit = -3.0f,
         )
         override val priority get() = 3000
     }
 
     companion object : RendererBuilder<WorldBorderRenderer> {
-        val GROWING_COLOR = "#40FF80".rgba()
-        val SHRINKING_COLOR = "#FF3030".rgba()
-        val STATIC_COLOR = "#20A0FF".rgba()
-        val ANIMATION_SPEED = 5.seconds
-        const val MAX_DISTANCE = 100.0f
+        const val CLOUD_RANGE = 128
 
         private val TEXTURE = minecraft("misc/forcefield").texture()
 

@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,7 +13,6 @@
 
 package org.libreblock.protocol.packets.s2c.play.border
 
-import org.libreblock.data.world.border.area.StaticBorderArea
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,13 +20,13 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class SizeWorldBorderS2CP(buffer: PlayInByteBuffer) : WorldBorderS2CP {
-    val radius = buffer.readDouble() / 2.0
+    val size = buffer.readDouble()
 
     override fun handle(session: PlaySession) {
-        session.world.border.area = StaticBorderArea(radius)
+        session.world.border.setSize(size)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Size set world border (radius=$radius)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Size set world border (size=$size)" }
     }
 }

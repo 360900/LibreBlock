@@ -27,7 +27,7 @@ class CompassPositionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     var pitch = buffer.readFloat()
 
     override fun handle(session: PlaySession) {
-        session.player.compass = CompassPosition(position, angle)
+        session.player.compass = CompassPosition(session.world.spawnPosition(position), angle, dimension, pitch)
     }
 
     override fun log(reducedLog: Boolean) {

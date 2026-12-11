@@ -14,42 +14,15 @@
 #version 330 core
 
 layout (location = 0) in vec3 vinPosition;
-layout (location = 1) in float vinUVIndex;
-layout (location = 2) in float vinWidth;
+layout (location = 1) in vec2 vinUV;
 
 uniform mat4 uViewProjectionMatrix;
-uniform uint uTexture;
+uniform vec3 uOffset;
 uniform float uTextureOffset;
 
-uniform vec3 uCameraPosition;
-
-out vec3 finFragmentPosition; // fog
-
-#define DENSITY 1.0f
-#define HEIGHT 300.0f
-
-#include "libreblock:uv"
-#include "libreblock:color"
-#include "libreblock:light"
-#include "libreblock:animation"
+out vec2 finUV;
 
 void main() {
-    vec3 position = vinPosition;
-    if (position.y < 0.0f) {
-        position.y = uCameraPosition.y - (HEIGHT / 2.0f);
-    } else if (position.y > 0.0f) {
-        position.y = uCameraPosition.y + (HEIGHT / 2.0f);
-    }
-    gl_Position = uViewProjectionMatrix * vec4(position, 1.0f);
-
-
-    vec2 uv = CONST_UV[floatBitsToUint(vinUVIndex)];
-
-    uv.x *= vinWidth / DENSITY;
-    uv.y *= vinWidth * (HEIGHT / vinWidth) / 2 / DENSITY;
-
-    uv.x += uTextureOffset; uv.y += uTextureOffset;
-
-    setTexture(uv, uTexture);
-    finFragmentPosition = position.xyz;
+    gl_Position = uViewProjectionMatrix * vec4(vinPosition + uOffset, 1.0f);
+    finUV = vinUV + uTextureOffset;
 }

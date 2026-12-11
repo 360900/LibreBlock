@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -18,18 +18,17 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import kotlin.time.Duration.Companion.milliseconds
 
 class InterpolateWorldBorderS2CP(buffer: PlayInByteBuffer) : WorldBorderS2CP {
-    val oldRadius = buffer.readDouble() / 2.0
-    val newRadius = buffer.readDouble() / 2.0
-    val millis = buffer.readVarLong().milliseconds // TODO: verify unit
+    val oldSize = buffer.readDouble()
+    val newSize = buffer.readDouble()
+    val duration = buffer.readVarLong()
 
     override fun handle(session: PlaySession) {
-        session.world.border.interpolate(oldRadius, newRadius, millis)
+        session.world.border.lerpSize(oldSize, newSize, duration)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Interpolate size world border (oldRadius=$oldRadius, newRadius=$newRadius, millis=$millis)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Interpolate size world border (oldSize=$oldSize, newSize=$newSize, duration=$duration)" }
     }
 }

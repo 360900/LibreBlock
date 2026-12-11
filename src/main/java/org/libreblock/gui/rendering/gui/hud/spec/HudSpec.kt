@@ -130,8 +130,9 @@ object HudSpec {
     }
 
     fun borderStrength(distance: Double, warningDistance: Double): Float {
-        if (warningDistance <= 0.0 || distance >= warningDistance) return 0.0f
-        return (1.0 - distance / warningDistance).coerceIn(0.0, 1.0).toFloat()
+        val single = distance.toFloat().toDouble()
+        if (!(single < warningDistance)) return 0.0f
+        return (1.0f - (single / warningDistance).toFloat()).coerceIn(0.0f, 1.0f)
     }
 
     /**

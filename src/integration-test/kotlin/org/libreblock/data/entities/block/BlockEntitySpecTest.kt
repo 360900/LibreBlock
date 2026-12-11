@@ -171,11 +171,11 @@ class BlockEntitySpecTest {
         session.block(position, state("chest"))
         val entity = session.world.getBlockEntity(position) as ChestBlockEntity
         entity.setBlockActionData(1, 1)
-        session.world.border.area = org.libreblock.data.world.border.area.StaticBorderArea(1.0)
+        session.world.border.setSize(2.0)
         val section = session.world.chunks[position.chunkPosition]!![position.sectionHeight]!!
         repeat(10) { section.entities.tick() }
         assertEquals(entity.openness, 0.0f)
-        session.world.border.area = org.libreblock.data.world.border.area.StaticBorderArea(100.0)
+        session.world.border.setSize(200.0)
         repeat(10) { section.entities.tick() }
         assertEquals(entity.openness, 1.0f)
     }

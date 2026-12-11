@@ -25,6 +25,7 @@ import org.libreblock.data.chat.message.internal.InternalChatMessage
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.data.chat.signature.signer.MessageSigner
 import org.libreblock.data.chat.signature.signer.MessageSigner3
+import org.libreblock.data.entities.entities.player.compass.CompassPosition
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.entities.entities.player.local.PlayerPrivateKey
@@ -159,6 +160,7 @@ class SessionUtil(
         chunkReceiver.reset()
         session.world.entities.clear(session)
         session.world.clear()
+        session.player.compass = CompassPosition()
     }
 
     fun respawn() {
