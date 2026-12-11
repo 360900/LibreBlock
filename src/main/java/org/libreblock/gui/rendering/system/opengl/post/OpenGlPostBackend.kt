@@ -123,9 +123,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         if (target is Target && target.depthTexture >= 0) {
             system.depthMask = true
             gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, target.depthTexture, 0) }
-            gl { glClearDepth(0.0) }
             gl { glClear(GL_DEPTH_BUFFER_BIT) }
-            gl { glClearDepth(1.0) }
             gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0) }
         }
     }

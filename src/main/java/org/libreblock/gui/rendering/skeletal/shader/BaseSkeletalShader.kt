@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.skeletal.shader
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.camera.fog.FogManager
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -35,9 +36,11 @@ abstract class BaseSkeletalShader(
     override var fog: FogManager by fog()
 
     var skeletalBuffer by uniform("uSkeletalBuffer", buffer)
+    var lights by uniform("uLightDirections", CardinalLights.LEVEL) { native, _, value -> native["uLight0Direction"] = value.light0; native["uLight1Direction"] = value.light1 }
 
 
     init {
         native.defines["TRANSFORMS"] = SkeletalManager.MAX_TRANSFORMS
+        native.defines["ALPHA_CUTOUT"] = "0.1f"
     }
 }

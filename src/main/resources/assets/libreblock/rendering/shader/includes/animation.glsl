@@ -19,6 +19,7 @@
 * - FIXED_MIPMAP_LEVEL
 * - TRANSPARENT
 * - FOG
+* - ALPHA_CUTOUT
 */
 
 // in/out
@@ -53,7 +54,11 @@ in mediump vec2 finTextureUV;
 
 void applyTexel() {
 vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+    #ifdef ALPHA_CUTOUT
+    if (texel.a < ALPHA_CUTOUT) discard;
+    #else
 discard_if_0(texel.a);
+    #endif
 
 foutColor *= texel;
 

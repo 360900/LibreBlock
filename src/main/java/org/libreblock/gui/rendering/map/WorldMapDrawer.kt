@@ -64,7 +64,7 @@ class WorldMapDrawer(
                 destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
                 sourceAlpha = BlendingFunctions.ONE,
                 destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
-                depth = DepthFunctions.LESS_OR_EQUAL,
+                depth = DepthFunctions.GREATER_OR_EQUAL,
                 depthMask = true,
                 faceCulling = true,
             )

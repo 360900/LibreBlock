@@ -81,7 +81,7 @@ class MatrixHandler(
         private set
 
     val far: Float
-        get() = maxOf(session.world.view.viewDistance * 64.0f, context.environment.profiles.rendering.sky.clouds.range * 16.0f)
+        get() = farPlane(session.world.view.viewDistance, context.environment.profiles.rendering.sky.clouds.range)
 
     /** Rules 22 and 24, once per frame before the camera is placed. */
     fun updateFov() {
@@ -109,7 +109,7 @@ class MatrixHandler(
         this.viewMatrix = CameraUtil.lookAt(position, position + front, up)
     }
 
-    fun perspective(fov: Float, screenDimensions: Vec2f = Vec2f(context.window.size)) = CameraUtil.perspective(fov.rad, screenDimensions.x / maxOf(screenDimensions.y, 1.0f), NEAR_PLANE, far)
+    fun perspective(fov: Float, screenDimensions: Vec2f = Vec2f(context.window.size)) = CameraUtil.perspective(fov.rad, screenDimensions.x / maxOf(screenDimensions.y, 1.0f), NEAR_PLANE, far, context.system.zeroToOneDepth)
 
     private fun calculateProjectionMatrix(fov: Float, screenDimensions: Vec2f = Vec2f(context.window.size)) {
         val projection = perspective(fov, screenDimensions)
@@ -195,8 +195,10 @@ class MatrixHandler(
         invalid = true
     }
 
-    private companion object {
-        val BOW = minecraft("bow")
-        val SPYGLASS = minecraft("spyglass")
+    companion object {
+        private val BOW = minecraft("bow")
+        private val SPYGLASS = minecraft("spyglass")
+
+        fun farPlane(renderDistance: Int, cloudRange: Int) = maxOf(renderDistance * 64.0f, cloudRange * 16.0f)
     }
 }

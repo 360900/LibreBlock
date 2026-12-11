@@ -40,6 +40,13 @@ float interpolateShade(float normal, float max) {
     return delta * max;
 }
 
+uniform vec3 uLight0Direction;
+uniform vec3 uLight1Direction;
+
+float cardinalLight(vec3 normal) {
+    return min(1.0f, (max(0.0f, dot(uLight0Direction, normal)) + max(0.0f, dot(uLight1Direction, normal))) * 0.6f + 0.4f);
+}
+
 float getShade(vec3 normal) {
     float x = interpolateShade(normal.x, 0.6f);
 

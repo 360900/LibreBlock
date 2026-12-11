@@ -26,5 +26,5 @@ void main() {
     vec4 position = uMatrix * vec4(vinPosition, 1.0f);
     gl_Position = uViewProjectionMatrix * position;
     finFragmentPosition = position.xyz;
-    finScreen = gl_Position;
+    finScreen = vec4(0.5f * gl_Position.xy + 0.5f * gl_Position.w, gl_Position.zw);
 }

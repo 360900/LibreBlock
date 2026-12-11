@@ -33,7 +33,7 @@ import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
-import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 
 /** Front and back text of signs and hanging signs (rendering/block-entity-models, behaviors 27 to 33). */
@@ -57,7 +57,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
             val drawn = build(builder, entity.front, front, outline, false) or build(builder, entity.back, back, outline, true)
             if (drawn) builder.bake() else builder.drop().let { null }
         } ?: return
-        context.system.reset(blending = true, faceCulling = false, depth = DepthFunctions.LESS_OR_EQUAL, polygonOffset = true, polygonOffsetFactor = -2.5f, polygonOffsetUnit = -2.5f)
+        context.system.reset(blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 10.0f)
         system.text.use()
         mesh.draw()
         context.system.reset()

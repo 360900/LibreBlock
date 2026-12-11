@@ -167,7 +167,7 @@ class WorldBorderWallTest {
         assertEquals(BlendingFunctions.ZERO, settings.destinationAlpha)
         assertTrue(settings.depthTest)
         assertTrue(settings.depthMask)
-        assertEquals(DepthFunctions.LESS_OR_EQUAL, settings.depth)
+        assertEquals(DepthFunctions.GREATER_OR_EQUAL, settings.depth)
         assertFalse(settings.faceCulling)
     }
 }

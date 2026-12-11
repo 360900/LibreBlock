@@ -75,6 +75,13 @@ vec3 fog_fade_background() {
     return fog_background(normalize(finFragmentPosition - uCameraPosition));
 }
 
+// one distance for both ramps, such as the eye-space depth 1 / gl_FragCoord.w
+void fog_set(float distance) {
+    if ((uFogFlags & FOG_ENABLE) == 0u) return;
+    float amount = max(fog_ramp(distance, uFogStart, uFogEnd), fog_ramp(distance, uFogRenderStart, uFogRenderEnd));
+    foutColor.rgb = mix(foutColor.rgb, uFogColor.rgb, amount * uFogColor.a);
+}
+
 void fog_set() {
     if ((uFogFlags & FOG_ENABLE) == 0u) return;
     float environmental = fog_environmental();

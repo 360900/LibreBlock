@@ -14,6 +14,8 @@ package org.libreblock.gui.rendering.chunk.entities.renderer.end
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.EndGatewayBlockEntity
@@ -31,6 +33,8 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.GenericColorMeshBuilder
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** End portal (up and down faces of a 0.375 slab) and end gateway (culled unit cube with its beam). */
 class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEntityRenderer<BlockEntity>(entity, context) {
@@ -40,7 +44,7 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
         val faces = if (gateway) visibleFaces() else BlockEntityRenderLogic.END_PORTAL_FACES
         val matrix = cameraMatrix()
         if (!gateway) matrix *= BlockStateForms.END_PORTAL
-        mesh("cube", faces) { cube(context, faces) }?.let { draw(system, it, matrix.unsafe) }
+        mesh("cube", faces) { cube(context, faces) }?.let { draw(system, it, matrix.unsafe, gateway) }
 
         if (entity !is EndGatewayBlockEntity) return
         val beam = BlockEntityRenderLogic.gatewayBeam(entity.age, entity.cooldown, system.partial, context.requireSession().world.dimension.maxY) ?: return
@@ -63,12 +67,42 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             context.textures.static.create(PORTAL)
         }
 
+        const val PORTAL_LAYERS = 15
+        const val GATEWAY_LAYERS = 16
+        val COLORS = arrayOf(
+            Vec3f(0.022087f, 0.098399f, 0.110818f),
+            Vec3f(0.011892f, 0.095924f, 0.089485f),
+            Vec3f(0.027636f, 0.101689f, 0.100326f),
+            Vec3f(0.046564f, 0.109883f, 0.114838f),
+            Vec3f(0.064901f, 0.117696f, 0.097189f),
+            Vec3f(0.063761f, 0.086895f, 0.123646f),
+            Vec3f(0.084817f, 0.111994f, 0.166380f),
+            Vec3f(0.097489f, 0.154120f, 0.091064f),
+            Vec3f(0.106152f, 0.131144f, 0.195191f),
+            Vec3f(0.097721f, 0.110188f, 0.187229f),
+            Vec3f(0.133516f, 0.138278f, 0.148582f),
+            Vec3f(0.070006f, 0.243332f, 0.235792f),
+            Vec3f(0.196766f, 0.142899f, 0.214696f),
+            Vec3f(0.047281f, 0.315338f, 0.321970f),
+            Vec3f(0.204675f, 0.390010f, 0.302066f),
+            Vec3f(0.080955f, 0.314821f, 0.661491f),
+        )
+
+        /** Portal texture coordinates of parallax [layer] at projected screen coordinates ([u], [v]), as end_portal.fsh computes them. */
+        fun layerUV(layer: Int, u: Float, v: Float, time: Float): Vec2f {
+            val angle = ((layer * layer * 4321 + layer * 9) * 2 % 360).toFloat().rad
+            val scale = (4.5f - layer / 4.0f) * 2.0f
+            val x = scale * (u * cos(angle) - v * sin(angle)) + 17.0f / layer
+            val y = scale * (u * sin(angle) + v * cos(angle)) + (2.0f + layer / 1.5f) * (time * 1.5f)
+            return Vec2f(0.5f * x + 0.25f, 0.5f * y + 0.25f)
+        }
+
         /** Draws [mesh] with the end portal render type (two textures, no model light) under [matrix]. */
-        fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f) {
+        fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f, gateway: Boolean) {
             val context = system.context
             val sky = context.textures.static[SKY]?.takeIf { it.state == TextureStates.LOADED } ?: return
             val portal = context.textures.static[PORTAL]?.takeIf { it.state == TextureStates.LOADED } ?: return
-            context.system.reset(faceCulling = false)
+            context.system.reset()
             val shader = system.portal
             shader.use()
             shader.matrix = matrix
@@ -77,6 +111,7 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             shader.portal = portal.shaderId
             shader.portalUVEnd = portal.renderData.transformUV(Vec2f(1.0f, 1.0f))
             shader.time = context.session?.world?.let { WorldTime.shaderTime(it.time.age, it.environment.partial) } ?: 0.0f
+            shader.layers = if (gateway) GATEWAY_LAYERS else PORTAL_LAYERS
             mesh.draw()
         }
 

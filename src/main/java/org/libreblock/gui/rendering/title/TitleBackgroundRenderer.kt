@@ -73,7 +73,7 @@ class TitleBackgroundRenderer(
         shader.viewProjectionMatrix = Mat4f()
         shader.native.setUInt("uFogFlags", 0)
         context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
-        EndCubeRenderer.draw(system, mesh, Mat4f())
+        EndCubeRenderer.draw(system, mesh, Mat4f(), false)
         shader.viewProjectionMatrix = view
         context.camera.fog.use(shader)
     }

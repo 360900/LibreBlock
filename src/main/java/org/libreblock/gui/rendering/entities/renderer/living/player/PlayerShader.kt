@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living.player
 
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.shader.types.TintedShader
 import org.libreblock.gui.rendering.skeletal.shader.BaseSkeletalShader
 import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
@@ -23,5 +24,6 @@ class PlayerShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkele
     var texture by uniform("uIndexLayer", 0x00, NativeShader::setUInt)
     var cape by uniform("uCapeLayer", 0x00, NativeShader::setUInt)
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
+    var overlay by uniform("uOverlay", OverlayTexture.color())
     var skinParts by uniform("uSkinParts", 0xFF, NativeShader::setUInt)
 }

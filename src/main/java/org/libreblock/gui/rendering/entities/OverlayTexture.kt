@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities
 
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import kotlin.math.floor
 
@@ -39,6 +40,9 @@ object OverlayTexture {
     fun texel(u: Int, v: Int): Int = TEXELS[v * SIZE + u]
 
     fun sample(packed: Int): Int = texel(packed and 0xFFFF, packed ushr 16)
+
+    /** The overlay texel of [packed] as the shaders' overlay uniform (rendering/shaders-core, rule 23). */
+    fun color(packed: Int = NO_OVERLAY): RGBAColor = sample(packed).let { RGBAColor((it ushr 16) and 0xFF, (it ushr 8) and 0xFF, it and 0xFF, it ushr 24) }
 
     fun pack(whiteProgress: Float, red: Boolean): Int {
         val u = floor(whiteProgress * 15.0f).toInt().coerceIn(0, 15)

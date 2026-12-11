@@ -53,7 +53,6 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
-import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
@@ -129,6 +128,7 @@ class ChunkRenderer(
             shader.load()
         }
         textShader.native.defines["DISABLE_MIPMAPS"] = ""
+        textShader.native.defines["ALPHA_CUTOUT"] = "0.1f"
         textShader.load()
 
 
@@ -360,12 +360,12 @@ class ChunkRenderer(
     }
 
     private object TextLayer : RenderLayer {
-        override val settings = RenderSettings(blending = true, depth = DepthFunctions.LESS_OR_EQUAL, polygonOffset = true, polygonOffsetFactor = -2.5f, polygonOffsetUnit = -2.5f)
+        override val settings = DefaultSettings.TRANSLUCENT.copy(polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 10.0f)
         override val priority: Int get() = 1500
     }
 
     private object BlockEntitiesLayer : RenderLayer {
-        override val settings = RenderSettings(depth = DepthFunctions.LESS_OR_EQUAL) // TODO: blending?
+        override val settings = RenderSettings() // TODO: blending?
         override val priority: Int get() = 500
     }
 

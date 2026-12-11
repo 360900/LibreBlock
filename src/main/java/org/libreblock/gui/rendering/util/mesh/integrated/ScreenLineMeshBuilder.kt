@@ -13,7 +13,9 @@
 
 package org.libreblock.gui.rendering.util.mesh.integrated
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
@@ -42,5 +44,16 @@ class ScreenLineMeshBuilder(context: RenderContext, estimate: Int = 48) : QuadMe
         val side: Float,
     ) {
         companion object : MeshStruct(Struct::class)
+    }
+
+    companion object {
+
+        /** Clip position of a line vertex on [side] (+1 or -1) from the normalized device coordinates of both endpoints, as line.vsh computes it. */
+        fun expand(side: Float, ndc1: Vec3f, ndc2: Vec3f, w: Float, screen: Vec2f, width: Float): Vec4f {
+            val direction = ((Vec2f(ndc2.x, ndc2.y) - Vec2f(ndc1.x, ndc1.y)) * screen).normalize()
+            var offset = Vec2f(-direction.y, direction.x) * width / screen
+            if (offset.x < 0.0f) offset = -offset
+            return Vec4f((ndc1.x + offset.x * side) * w, (ndc1.y + offset.y * side) * w, ndc1.z * w, w)
+        }
     }
 }

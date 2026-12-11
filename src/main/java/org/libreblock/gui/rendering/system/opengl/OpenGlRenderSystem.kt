@@ -51,9 +51,12 @@ import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap
 import org.lwjgl.opengl.GL
+import org.lwjgl.opengl.GL20
 import org.lwjgl.opengl.GL30.*
+import org.lwjgl.opengl.GL32
 import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
 import org.lwjgl.opengl.GL43.glDebugMessageCallback
+import org.lwjgl.opengl.GL45
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 
@@ -67,6 +70,8 @@ class OpenGlRenderSystem(
     override lateinit var vendor: OpenGlVendor
         private set
     override var active: Boolean = false
+        private set
+    override var zeroToOneDepth = false
         private set
     override val primitives = PrimitiveTypes.set(PrimitiveTypes.POINT, PrimitiveTypes.LINE, PrimitiveTypes.TRIANGLE)
 
@@ -118,6 +123,15 @@ class OpenGlRenderSystem(
 
         this.version = gl { glGetString(GL_VERSION) } ?: "UNKNOWN"
         this.gpuType = gl { glGetString(GL_RENDERER) } ?: "UNKNOWN"
+
+        val capabilities = GL.getCapabilities()
+        if (capabilities.OpenGL45 || capabilities.GL_ARB_clip_control) {
+            gl { GL45.glClipControl(GL20.GL_LOWER_LEFT, GL45.GL_ZERO_TO_ONE) }
+            zeroToOneDepth = true
+        }
+        gl { glClearDepth(0.0) }
+        gl { glEnable(GL32.GL_TEXTURE_CUBE_MAP_SEAMLESS) }
+        gl { glEnable(GL32.GL_PROGRAM_POINT_SIZE) }
 
         if (OpenGlOptions.DEBUG_OUTPUT) {
             gl { glEnable(GL_DEBUG_OUTPUT) }

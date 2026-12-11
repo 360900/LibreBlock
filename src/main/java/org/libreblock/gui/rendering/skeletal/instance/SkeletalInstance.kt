@@ -19,13 +19,17 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.MVec3f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
+import org.libreblock.gui.rendering.skeletal.shader.BaseSkeletalShader
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class SkeletalInstance(
@@ -72,17 +76,19 @@ class SkeletalInstance(
         draw(shader)
     }
 
-    fun draw(tint: RGBColor) {
+    fun draw(tint: RGBColor, overlay: RGBAColor = OverlayTexture.color()) {
         context.system.reset(faceCulling = false)
         val shader = context.skeletal.shader
         shader.use()
         shader.tint = tint
+        shader.overlay = overlay
         draw(shader)
     }
 
     fun draw(shader: Shader) {
         assert(state == SkeletalModelStates.LOADED) { "Model not loaded: $state" }
         shader.use()
+        if (shader is BaseSkeletalShader) context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
 
         context.skeletal.upload(this)
         model.mesh.draw()

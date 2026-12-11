@@ -14,10 +14,12 @@
 package org.libreblock.gui.rendering.skeletal.shader
 
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.shader.types.TintedShader
 import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 
 class SkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkeletalShader(native, buffer), TintedShader {
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
+    var overlay by uniform("uOverlay", OverlayTexture.color())
 }

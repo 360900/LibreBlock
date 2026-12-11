@@ -35,7 +35,7 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     val block = context.system.shader.create(libreblock("entities/features/block"), ::BlockShader)
     val beam = context.system.shader.create(libreblock("block_entities/beam"), ::BeamShader)
     val portal = context.system.shader.create(libreblock("block_entities/end_portal"), ::EndPortalShader)
-    val text = context.system.shader.create(libreblock("chunk"), ::ChunkShader).apply { native.defines["DISABLE_MIPMAPS"] = "" }
+    val text = context.system.shader.create(libreblock("chunk"), ::ChunkShader).apply { native.defines["DISABLE_MIPMAPS"] = ""; native.defines["ALPHA_CUTOUT"] = "0.1f" }
     private var loaded = false
 
     /** The unit cube with all six faces, for end portal and end gateway block-state forms. */

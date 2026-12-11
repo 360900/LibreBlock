@@ -20,32 +20,27 @@ uniform vec2 uSkyUVEnd;
 uniform uint uPortalTexture;
 uniform vec2 uPortalUVEnd;
 uniform float uTime;
+uniform int uLayers;
+uniform vec3 uColors[16];
 
 in vec4 finScreen;
 
 #include "libreblock:texture"
 #include "libreblock:fog"
 
-#define LAYERS 15
-
 vec4 sampleTexture(uint texture, vec2 uvEnd, vec2 uv) {
     return getTexture(texture >> 28u, vec3(fract(uv) * uvEnd, float((texture >> 12u) & 0xFFFFu)), 0u);
 }
 
-vec3 layerColor(int layer) {
-    float value = float(layer) / float(LAYERS);
-    return vec3(0.1f + 0.4f * fract(value * 7.3f), 0.3f + 0.5f * fract(value * 3.1f), 0.5f + 0.5f * fract(value * 5.7f)) * (0.25f + 0.75f * (1.0f - value));
-}
-
 void main() {
-    vec2 screen = finScreen.xy / finScreen.w * 0.5f + 0.5f;
-    vec3 color = sampleTexture(uSkyTexture, uSkyUVEnd, screen * 2.0f).rgb * 0.075f;
-    for (int layer = 1; layer <= LAYERS; layer++) {
-        float scale = 4.5f - float(layer) * 0.25f;
-        float angle = float(layer * layer * 4321 + layer * 9) * 2.0f;
-        mat2 rotation = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-        vec2 uv = rotation * (screen * scale) + vec2(17.0f / float(layer), (2.0f + float(layer) / 1.5f) * uTime * 1.5f);
-        color += sampleTexture(uPortalTexture, uPortalUVEnd, uv).rgb * layerColor(layer);
+    vec2 screen = finScreen.xy / finScreen.w;
+    vec3 color = sampleTexture(uSkyTexture, uSkyUVEnd, screen).rgb * uColors[0];
+    for (int layer = 1; layer <= uLayers; layer++) {
+        float angle = radians(float((layer * layer * 4321 + layer * 9) * 2 % 360));
+        float scale = (4.5f - float(layer) / 4.0f) * 2.0f;
+        vec2 uv = scale * vec2(screen.x * cos(angle) - screen.y * sin(angle), screen.x * sin(angle) + screen.y * cos(angle));
+        uv += vec2(17.0f / float(layer), (2.0f + float(layer) / 1.5f) * (uTime * 1.5f));
+        color += sampleTexture(uPortalTexture, uPortalUVEnd, 0.5f * uv + 0.25f).rgb * uColors[layer - 1];
     }
     foutColor = vec4(color, 1.0f);
     fog_set();

@@ -25,15 +25,63 @@ class CameraUtilTest {
 
     @Test
     fun perspective() {
-        val mat = CameraUtil.perspective(60.0f, 1.5f, 0.1f, 100.0f)
+        val mat = CameraUtil.perspective(60.0f, 1.5f, 0.1f, 100.0f, false)
         val expected = Mat4f(
             -0.10407997f, 0.0f, 0.0f, 0.0f,
             0.0f, -0.15611996f, 0.0f, 0.0f,
-            0.0f, 0.0f, -1.002002f, -0.2002002f,
+            0.0f, 0.0f, 1.002002f, 0.2002002f,
             0.0f, 0.0f, -1.0f, 0.0f,
         )
 
         assertEquals(mat, expected)
+    }
+
+    private fun Mat4f.linearDepth(depth: Float) = this[2, 3] / (depth + this[2, 2])
+
+    @Test
+    fun `reversed depth with zero to one clip depth`() {
+        val mat = CameraUtil.perspective(1.0f, 1.0f, 0.05f, 100.0f, true)
+        assertEquals(0.05f / 99.95f, mat[2, 2], 1.0E-7f)
+        assertEquals(5.0f / 99.95f, mat[2, 3], 1.0E-7f)
+        assertEquals(0.05f, mat.linearDepth(1.0f), 1.0E-6f)
+        assertEquals(0.09995f, mat.linearDepth(0.5f), 1.0E-6f)
+        assertEquals(100.0f, mat.linearDepth(0.0f), 1.0E-3f)
+    }
+
+    @Test
+    fun `reversed depth with minus one to one clip depth`() {
+        val mat = CameraUtil.perspective(1.0f, 1.0f, 0.05f, 100.0f, false)
+        assertEquals(100.05f / 99.95f, mat[2, 2], 1.0E-6f)
+        assertEquals(10.0f / 99.95f, mat[2, 3], 1.0E-7f)
+        assertEquals(0.05f, mat.linearDepth((1.0f - 0.5f) * 2.0f), 1.0E-6f)
+        assertEquals(100.0f, mat.linearDepth((0.0f - 0.5f) * 2.0f), 1.0E-2f)
+    }
+
+    @Test
+    fun `near maps to depth one and far to zero`() {
+        val mat = CameraUtil.perspective(1.0f, 1.0f, 0.05f, 100.0f, true)
+        val near = mat * Vec4f(0.0f, 0.0f, -0.05f, 1.0f)
+        val far = mat * Vec4f(0.0f, 0.0f, -100.0f, 1.0f)
+        assertEquals(1.0f, near.z / near.w, 1.0E-5f)
+        assertEquals(0.0f, far.z / far.w, 1.0E-5f)
+    }
+
+    @Test
+    fun `world far plane`() {
+        assertEquals(2048.0f, MatrixHandler.farPlane(12, 128))
+        assertEquals(2048.0f, MatrixHandler.farPlane(32, 128))
+        assertEquals(2560.0f, MatrixHandler.farPlane(40, 128))
+    }
+
+    @Test
+    fun layering() {
+        assertEquals(4095.0f / 4096.0f, CameraUtil.layering(1.0f)[0, 0])
+        assertEquals(4095.0f / 4096.0f, CameraUtil.layering(1.0f)[2, 2])
+        assertEquals(1.0f, CameraUtil.layering(1.0f)[3, 3])
+        assertEquals(4097.0f / 4096.0f, CameraUtil.layering(-1.0f)[1, 1])
+        val ortho = CameraUtil.layering(1.0f, false)
+        assertEquals(1.0f / 512.0f, ortho[2, 3])
+        assertEquals(1.0f, ortho[2, 2])
     }
 
     @Test

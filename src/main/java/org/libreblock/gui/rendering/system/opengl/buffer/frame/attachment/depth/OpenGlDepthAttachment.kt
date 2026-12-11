@@ -36,6 +36,7 @@ class OpenGlDepthAttachment(
                     DepthModes.DEPTH8 -> GL_DEPTH_COMPONENT16
                     DepthModes.DEPTH24 -> GL_DEPTH_COMPONENT24
                     DepthModes.DEPTH32 -> GL_DEPTH_COMPONENT32
+                    DepthModes.DEPTH32F -> GL_DEPTH_COMPONENT32F
                     else -> throw IllegalArgumentException("OpenGL does not support depth mode: $this")
                 }
     }

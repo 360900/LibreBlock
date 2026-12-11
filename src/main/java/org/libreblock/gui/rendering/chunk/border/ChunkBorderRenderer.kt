@@ -134,8 +134,8 @@ class ChunkBorderRenderer(
         override val settings = RenderSettings(
             blending = true,
             polygonOffset = true,
-            polygonOffsetFactor = -1.0f,
-            polygonOffsetUnit = -2.0f,
+            polygonOffsetFactor = 1.0f,
+            polygonOffsetUnit = 2.0f,
         )
         override val priority get() = 1500
     }

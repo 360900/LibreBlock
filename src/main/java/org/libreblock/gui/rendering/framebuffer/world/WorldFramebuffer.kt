@@ -68,7 +68,7 @@ class WorldFramebuffer(
 
     fun persistentShaders() = setOf(defaultShader)
 
-    override fun create() = context.system.createFramebuffer(this.size, this.scale, texture = TextureModes.NEAREST, depth = DepthModes.DEPTH24)
+    override fun create() = context.system.createFramebuffer(this.size, this.scale, texture = TextureModes.NEAREST, depth = DepthModes.DEPTH32F)
 
     override fun postInit() {
         super.postInit()

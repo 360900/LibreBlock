@@ -187,12 +187,12 @@ class BlockBreakRenderer(
             blending = true,
             sourceRGB = BlendingFunctions.DESTINATION_COLOR,
             destinationRGB = BlendingFunctions.SOURCE_COLOR,
-            sourceAlpha = BlendingFunctions.ONE,
-            destinationAlpha = BlendingFunctions.ZERO,
+            sourceAlpha = BlendingFunctions.ZERO,
+            destinationAlpha = BlendingFunctions.ONE, // the world framebuffer is composited with its alpha
             depthMask = false,
             polygonOffset = true,
-            polygonOffsetFactor = -BreakingOverlayLogic.DEPTH_BIAS_SLOPE,
-            polygonOffsetUnit = -BreakingOverlayLogic.DEPTH_BIAS_CONSTANT,
+            polygonOffsetFactor = BreakingOverlayLogic.DEPTH_BIAS_SLOPE,
+            polygonOffsetUnit = BreakingOverlayLogic.DEPTH_BIAS_CONSTANT,
         )
     }
 

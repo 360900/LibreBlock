@@ -14,22 +14,16 @@ package org.libreblock.gui.rendering.chunk.entities.shader
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec3.f.Vec3f
-import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.shader.Shader
-import org.libreblock.gui.rendering.shader.types.CameraPositionShader
-import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
-/** Beacon and end gateway beams: the texture repeats along both axes. */
-class BeamShader(native: NativeShader) : Shader(native), TextureShader, ViewProjectionShader, FogShader, CameraPositionShader {
+/** Beacon and end gateway beams: the texture repeats along both axes; fog uses the eye-space depth, so the fog uniforms are set per draw. */
+class BeamShader(native: NativeShader) : Shader(native), TextureShader, ViewProjectionShader {
     override var textures: TextureManager by textureManager()
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
-    override var cameraPosition: Vec3f by cameraPosition()
-    override var fog: FogManager by fog()
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
     var texture by uniform("uTexture", 0, NativeShader::setUInt)
     var uvEnd by uniform("uUVEnd", Vec2f(1.0f, 1.0f))

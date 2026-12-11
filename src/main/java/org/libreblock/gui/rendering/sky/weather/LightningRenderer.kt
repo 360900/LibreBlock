@@ -105,7 +105,7 @@ class LightningRenderer(
 
     private object LightningLayer : RenderLayer {
         override val settings = RenderSettings(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE)
-        override val priority get() = 2100
+        override val priority get() = 1998
     }
 
     companion object : RendererBuilder<LightningRenderer> {

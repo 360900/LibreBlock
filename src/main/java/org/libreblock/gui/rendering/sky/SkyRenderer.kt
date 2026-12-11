@@ -35,7 +35,6 @@ import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
-import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
@@ -136,7 +135,7 @@ class SkyRenderer(
         for (mesh in listOf(dome, fan, sunMesh, stars, endMesh, flashMesh, screen) + moonMeshes) mesh.load()
 
         context.events.listen<CameraMatrixChangeEvent> {
-            matrix = SkyGeometry.depthRange(it.projectionMatrix, NEAR, FAR) * Mat4f(Mat3f(it.viewMatrix))
+            matrix = SkyGeometry.depthRange(it.projectionMatrix, NEAR, FAR, context.system.zeroToOneDepth) * Mat4f(Mat3f(it.viewMatrix))
         }
     }
 
@@ -170,7 +169,7 @@ class SkyRenderer(
         environment.hideFlash = profile.hideLightningFlash
         val fog = context.camera.fog.state
         val partial = environment.partial
-        context.system.reset(depthTest = false, depth = DepthFunctions.LESS_OR_EQUAL, depthMask = false, faceCulling = true)
+        context.system.reset(depthTest = false, depthMask = false, faceCulling = true)
         screen(fog.color, null)
         val skybox = session.world.dimension.environment.skybox
         if (fog.skipSky || skybox == SkyBox.NONE) return context.system.reset()

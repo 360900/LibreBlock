@@ -29,5 +29,5 @@ void main() {
     vec2 uv = fract(finBeamUV) * uUVEnd;
     foutColor = getTexture(uTexture >> 28u, vec3(uv, float((uTexture >> 12u) & 0xFFFFu)), 0u) * finBeamColor;
     discard_alpha();
-    fog_set();
+    fog_set(1.0f / gl_FragCoord.w);
 }

@@ -28,4 +28,5 @@ void main() {
     applyDefaults();
     applyTint();
     applyTexel();
+    if (foutColor.a < 0.1f) discard;
 }

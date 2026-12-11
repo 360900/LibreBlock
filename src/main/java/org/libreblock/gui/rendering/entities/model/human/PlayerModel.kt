@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRender
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.BASE_BIT
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.EARS_BIT
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 
@@ -75,6 +76,7 @@ class PlayerModel(
         shader.cape = skin?.cape?.shaderId ?: debug
         shader.tint = frame.tint
         shader.skinParts = frame.mask
+        manager.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
         manager.upload(instance)
         instance.model.mesh.draw()
     }

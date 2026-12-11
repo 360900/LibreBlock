@@ -16,6 +16,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.camera.fog.FogManager
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.CameraPositionShader
 import org.libreblock.gui.rendering.shader.types.FogShader
@@ -36,4 +37,6 @@ class EndPortalShader(native: NativeShader) : Shader(native), TextureShader, Vie
     var portal by uniform("uPortalTexture", 0, NativeShader::setUInt)
     var portalUVEnd by uniform("uPortalUVEnd", Vec2f(1.0f, 1.0f))
     var time by uniform("uTime", 0.0f)
+    var layers by uniform("uLayers", EndCubeRenderer.PORTAL_LAYERS, NativeShader::setInt)
+    var colors by uniform("uColors", EndCubeRenderer.COLORS) { native, name, value -> value.forEachIndexed { index, color -> native["$name[$index]"] = color } }
 }

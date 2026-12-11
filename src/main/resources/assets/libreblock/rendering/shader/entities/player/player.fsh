@@ -26,6 +26,9 @@ out lowp vec4 foutColor;
 
 flat in uint finAllowTransparency;
 
+uniform vec4 uTintColor;
+uniform vec4 uOverlay;
+
 void main() {
     if (finTintColor.a == 0.0f) discard;
     applyDefaults();
@@ -38,6 +41,8 @@ void main() {
     }
 
     foutColor *= texel;
+    foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
+    foutColor *= uTintColor;
 
     #ifdef FOG
     fog_set();

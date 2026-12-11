@@ -14,6 +14,9 @@
 #version 330 core
 
 #define FOG
+#ifndef ALPHA_CUTOUT
+#define ALPHA_CUTOUT 0.1f
+#endif
 
 out lowp vec4 foutColor;
 
@@ -24,8 +27,16 @@ out lowp vec4 foutColor;
 #include "libreblock:fog"
 #include "libreblock:animation"
 
+uniform vec4 uTintColor;
+uniform vec4 uOverlay;
+
 void main() {
     applyDefaults();
     applyTint();
-    applyTexel();
+    vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+    if (texel.a < ALPHA_CUTOUT) discard;
+    foutColor *= texel;
+    foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
+    foutColor *= uTintColor;
+    fog_set();
 }

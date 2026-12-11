@@ -98,7 +98,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
             destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
             sourceAlpha = BlendingFunctions.SOURCE_ALPHA,
             destinationAlpha = BlendingFunctions.DESTINATION_ALPHA,
-            depth = if (seeThrough) DepthFunctions.ALWAYS else DepthFunctions.LESS_OR_EQUAL,
+            depth = if (seeThrough) DepthFunctions.ALWAYS else DepthFunctions.GREATER_OR_EQUAL,
             polygonOffset = !seeThrough,
             polygonOffsetFactor = POLYGON_OFFSET,
             polygonOffsetUnit = POLYGON_OFFSET,
@@ -126,7 +126,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
     companion object {
         /** A 9 pixel font line plus 1 pixel spacing: 10 pixels per line. */
         val SPACING = CharSpacing(top = 0.0f, bottom = 1.0f)
-        const val POLYGON_OFFSET = -1.0f
+        const val POLYGON_OFFSET = 1.0f
 
         /** Alignment and drop shadow from the flags, white text, no per-line background. */
         fun properties(flags: Int) = TextRenderProperties(

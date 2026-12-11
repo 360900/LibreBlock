@@ -20,8 +20,9 @@ import kotlin.math.abs
 import kotlin.math.tan
 
 object CameraUtil {
+    const val VIEW_SHRINK = 1.0f - 1.0f / 256.0f
 
-    fun perspective(fovY: Float, aspect: Float, near: Float, far: Float): Mat4f {
+    fun perspective(fovY: Float, aspect: Float, near: Float, far: Float, zeroToOne: Boolean): Mat4f {
         assert(abs(aspect - Float.MIN_VALUE) > 0.0f)
 
         val tan = tan(fovY / 2.0f)
@@ -30,10 +31,27 @@ object CameraUtil {
 
         mat[0, 0] = 1.0f / (aspect * tan)
         mat[1, 1] = 1.0f / tan
-        mat[2, 2] = -(far + near) / (far - near)
         mat[3, 2] = -1.0f
-        mat[2, 3] = -(2.0f * far * near) / (far - near)
+        mat.depth(near, far, zeroToOne)
 
+        return mat.unsafe
+    }
+
+    /** Reversed depth: near and far are swapped, so near maps to depth 1.0 and far to 0.0 */
+    fun MMat4f.depth(near: Float, far: Float, zeroToOne: Boolean) {
+        if (zeroToOne) {
+            this[2, 2] = near / (far - near)
+            this[2, 3] = far * near / (far - near)
+        } else {
+            this[2, 2] = (far + near) / (far - near)
+            this[2, 3] = 2.0f * far * near / (far - near)
+        }
+    }
+
+    /** Model-view layering of render types (positive bias pulls toward the camera): perspective scales by 1 - bias / 4096, orthographic shifts z by bias / 512. */
+    fun layering(bias: Float, perspective: Boolean = true): Mat4f {
+        val mat = MMat4f()
+        if (perspective) mat.scaleAssign(1.0f - bias / 4096.0f) else mat.translateAssign(Vec3f(0.0f, 0.0f, bias / 512.0f))
         return mat.unsafe
     }
 

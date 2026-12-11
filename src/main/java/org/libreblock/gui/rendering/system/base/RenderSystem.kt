@@ -41,6 +41,9 @@ interface RenderSystem {
 
     val active: Boolean
 
+    /** Clip depth maps to [0, 1] (clip control) instead of [-1, +1]; both use reversed depth (near 1.0, far 0.0) */
+    val zeroToOneDepth: Boolean get() = false
+
     fun init()
     fun destroy()
 

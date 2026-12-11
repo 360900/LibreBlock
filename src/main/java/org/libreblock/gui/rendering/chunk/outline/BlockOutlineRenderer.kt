@@ -244,7 +244,7 @@ class BlockOutlineRenderer(
         private val CAN_PLACE_ON = ResourceLocation.of("minecraft:can_place_on")
         private val PHASES = listOf(Phase.SOLID to OutlineLayer(1400), Phase.SHAPE_OUTLINES to OutlineLayer(1500), Phase.AFTER_TRANSLUCENT to OutlineLayer(TranslucentLayer.priority + 50))
         private val OPAQUE = RenderSettings(faceCulling = false)
-        private val BIASED = RenderSettings(faceCulling = false, polygonOffset = true, polygonOffsetFactor = -1.0f, polygonOffsetUnit = -1.0f)
+        private val BIASED = RenderSettings(faceCulling = false, polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 1.0f)
         private const val DEFAULT_WIDTH = 2.5f
 
         private fun color(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)

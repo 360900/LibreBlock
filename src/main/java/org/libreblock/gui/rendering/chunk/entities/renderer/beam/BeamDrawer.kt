@@ -52,13 +52,14 @@ object BeamDrawer {
         val texture = context.textures.static[textureName]?.takeIf { it.state == TextureStates.LOADED } ?: return
         val shader = system.beam
         shader.use()
+        context.camera.fog.use(shader)
         shader.matrix = MeshBlockEntityRenderer.translation(system.camera(position))
         shader.texture = texture.shaderId
         shader.uvEnd = texture.renderData.transformUV(Vec2f(1.0f, 1.0f))
 
         context.system.reset(faceCulling = false)
         draw(context, texture, BlockEntityRenderLogic.beamSolid(start, length, scale, solid, animationTime), color)
-        context.system.reset(faceCulling = false, blending = true, depthMask = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+        context.system.reset(faceCulling = false, blending = true, depthMask = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
         draw(context, texture, BlockEntityRenderLogic.beamGlow(start, length, scale, glow, animationTime), BlockEntityRenderLogic.glowColor(color))
         context.system.reset()
     }

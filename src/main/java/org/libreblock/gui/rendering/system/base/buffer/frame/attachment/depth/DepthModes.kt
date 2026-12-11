@@ -17,4 +17,5 @@ enum class DepthModes {
     DEPTH8,
     DEPTH24,
     DEPTH32,
+    DEPTH32F,
 }

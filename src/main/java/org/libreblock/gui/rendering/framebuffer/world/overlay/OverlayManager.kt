@@ -57,6 +57,6 @@ class OverlayManager(
     }
 
     companion object {
-        const val OVERLAY_Z = -0.1f
+        const val OVERLAY_Z = 0.0f
     }
 }

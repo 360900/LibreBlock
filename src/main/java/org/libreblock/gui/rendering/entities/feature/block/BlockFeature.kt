@@ -99,9 +99,10 @@ open class BlockFeature(
         shader.matrix = matrix.unsafe
         shader.tint = BlockStateForms.light(renderer.light.value, state) { sky, block -> renderer.renderer.context.light.map.buffer[sky, block] }
         super.draw(mesh)
-        val cube = state?.let { BlockStateForms.endCube(it) } ?: return
+        val state = state ?: return
+        val cube = BlockStateForms.endCube(state) ?: return
         val system = BlockEntityRenderSystem.of(renderer.renderer.context).apply { load() }
-        EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe)
+        EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe, state.block.identifier.path == "end_gateway")
     }
 
     companion object {
