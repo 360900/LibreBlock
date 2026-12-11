@@ -146,6 +146,7 @@ User, 2026-12-11: "we must ditch client.jar as soon as we can (not yet if it's r
 - Writing `pgrep` output to a pid file can capture extra PIDs; use `$!`.
 - An older conflict: a patch made on an old commit failed to apply after renderers were rewritten; a port agent fixed it in one pass.
 - The ui/screens agent drew vanilla's title logo, "Java Edition" and splashes (loaded through the client.jar fallback) because specs aim at parity and no rule named the brand. The roles now forbid Minecraft/Mojang branding, and `impl branding` replaces it and blocks branding assets in the vanilla fallbacks.
+- Agents hit their own 10G cap: the test client's JVM defaults to a quarter of RAM (~7.7G) next to the idle 3G Kotlin daemon. Briefs now start it with `JAVA_OPTS=-Xmx2G`.
 - Pumpkin limits: never sets on-fire flag, rejects `/scoreboard objectives setdisplay`, sends no bell events, doesn't resend boss bars on reconnect.
 
 ## 9. Migrated to Antigravity CLI (2026-12-11 01:05)
