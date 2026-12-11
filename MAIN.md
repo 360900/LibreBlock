@@ -160,6 +160,7 @@ User, 2026-12-11: "we must ditch client.jar as soon as we can (not yet if it's r
 - `/tmp` is RAM (tmpfs) and the Claude Agent provider keeps each agent's scratchpad there (~250M each, screenshots and client data); 34 merged agents' scratchpads held 4.3G. `merge.sh` now deletes the agent's scratchpad with its worktree.
 - User, 2026-12-11 18:40: "Stop using agy agents completely." `ROTATION` is now Claude Agent Opus and Google AI plan Gemini Neon (out until 2027-01-01); then the paid Anthropic API (last resort). agy code stays only for an explicit `LIBREBLOCK_*_MODEL` override.
 - Three agents were killed at their 10G cap on 2026-12-11 (light-engine, title-loading, translations-fonts). The kernel report showed the test suite running with the agent's client and server still up: Kotlin daemon 3.3G, Gradle 1G, test JVM 2.5G, client 2.1G, Pumpkin 0.4G. The per-agent cap is now 12G (`fleet.py`, briefs); the fleet still starts one only with 8G free.
+- A merged agent's shader used fog symbols that an earlier merge had removed; tests passed, but joining showed a black screen (pushed 2026-12-11, fixed in a9d98989d). `GLSLShaderCompileTest` now compiles every shader with shaderc in `./gradlew test`, so merges catch this.
 - Pumpkin limits: never sets on-fire flag, rejects `/scoreboard objectives setdisplay`, sends no bell events, doesn't resend boss bars on reconnect.
 
 ## 9. Migrated to Antigravity CLI (2026-12-11 01:05)
