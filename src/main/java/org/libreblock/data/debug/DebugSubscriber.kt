@@ -14,6 +14,7 @@
 
 package org.libreblock.data.debug
 
+import org.libreblock.data.world.markers.GameTestHighlights
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData
@@ -24,7 +25,7 @@ class DebugSubscriber {
     private val blocks: MutableMap<Pair<Int, BlockPosition>, Value> = mutableMapOf()
     private val entities: MutableMap<Pair<Int, Int>, Value> = mutableMapOf()
     private val events: MutableList<Event> = mutableListOf()
-    private val highlights: MutableList<GameTestHighlight> = mutableListOf()
+    private val highlights = GameTestHighlights()
     private val tagQueries: MutableMap<Int, (Any?) -> Unit> = mutableMapOf()
     private var nextTransactionId = 0
     var tick = 0L
@@ -32,7 +33,6 @@ class DebugSubscriber {
 
     data class Value(val data: DebugSubscriptionData, val expiry: Long)
     data class Event(val type: Int, val data: DebugSubscriptionData, val expiry: Long)
-    data class GameTestHighlight(val absolute: BlockPosition, val relative: BlockPosition, val createdAt: Long)
 
     private fun expiry(type: Int) = EXPIRY[type]?.let { tick + it } ?: -1L
 
@@ -75,16 +75,9 @@ class DebugSubscriber {
     @Synchronized
     fun entityValues(type: Int): Map<Int, DebugSubscriptionData> = entities.entries.filter { it.key.first == type }.associate { it.key.second to it.value.data }
 
-    @Synchronized
-    fun highlight(absolute: BlockPosition, relative: BlockPosition, now: Long = System.nanoTime() / 1_000_000) {
-        highlights += GameTestHighlight(absolute, relative, now)
-    }
+    fun highlight(absolute: BlockPosition, relative: BlockPosition, now: Long = GameTestHighlights.now()) = highlights.add(absolute, relative, now)
 
-    @Synchronized
-    fun highlights(now: Long = System.nanoTime() / 1_000_000): List<GameTestHighlight> {
-        highlights.removeIf { now - it.createdAt > HIGHLIGHT_EXPIRY_MS }
-        return highlights.toList()
-    }
+    fun highlights(now: Long = GameTestHighlights.now()) = highlights.extract(now)
 
     @Synchronized
     fun registerTagQuery(callback: (Any?) -> Unit): Int {
@@ -128,6 +121,5 @@ class DebugSubscriber {
 
     companion object {
         val EXPIRY = mapOf(6 to 100, 9 to 200, 14 to 200, 15 to 60)
-        const val HIGHLIGHT_EXPIRY_MS = 10000L
     }
 }

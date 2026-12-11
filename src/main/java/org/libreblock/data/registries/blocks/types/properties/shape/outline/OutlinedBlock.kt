@@ -34,7 +34,8 @@ interface OutlinedBlock {
     fun getOutlineShape(state: BlockState): Shape? = outlineShape ?: state.outlineShape
     fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? {
         val block = this as? Block ?: return getOutlineShape(state)
-        val player = session.player.nullCast<LocalPlayerEntity>()
+        @Suppress("UNNECESSARY_SAFE_CALL")
+        val player = session.camera?.entity.nullCast<LocalPlayerEntity>() ?: session.player.nullCast<LocalPlayerEntity>()
         val context = if (player == null) ShapeContext.EMPTY else ShapeContext(
             item = player.items.inventory[EquipmentSlots.MAIN_HAND]?.item?.identifier,
             entityBottom = player.physics.aabb?.min?.y ?: ShapeContext.EMPTY_BOTTOM,

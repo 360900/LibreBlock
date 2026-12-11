@@ -18,6 +18,7 @@ import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
 import org.libreblock.gui.rendering.chunk.breaking.BlockBreakRenderer
+import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -41,6 +42,7 @@ object DefaultRenderer {
         ChunkRenderer,
         BlockOutlineRenderer,
         BlockBreakRenderer,
+        GameTestHighlightRenderer,
         ParticleRenderer,
 
         EntitiesRenderer,

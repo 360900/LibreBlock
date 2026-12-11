@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2026 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,16 +11,15 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.rendering.chunk.breaking
+#version 330 core
 
-import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.util.mesh.Mesh
+out lowp vec4 foutColor;
 
-class BreakInstance(
-    val position: BlockPosition,
-    val state: BlockState,
-    var stage: Int,
-    val mesh: Mesh,
-    var updated: Long,
-)
+uniform vec4 uColor;
+
+#include "libreblock:fog"
+
+void main() {
+    foutColor = uColor;
+    fog_set();
+}

@@ -13,23 +13,19 @@
 
 #version 330 core
 
-#define FOG
-
 out lowp vec4 foutColor;
 
-in vec2 finDecal;
+in vec2 finUV;
 
-#include "libreblock:tint"
+uniform uint uTexture;
+uniform vec2 uTextureEnd;
+
 #include "libreblock:texture"
-#include "libreblock:alpha"
 #include "libreblock:fog"
-#include "libreblock:animation"
 
 void main() {
-    applyDefaults();
-    applyTint();
-    foutColor *= getTexture(finTextureArray, vec3(fract(finDecal), finTextureLayer));
-
-    if (foutColor.a < 0.1f) discard;
+    vec4 texel = getTexture(uTexture >> 28u, vec3(fract(finUV) * uTextureEnd, float((uTexture >> 12u) & 0xFFFFu)), 0);
+    if (texel.a < 0.1f) discard;
+    foutColor = texel;
     fog_set();
 }

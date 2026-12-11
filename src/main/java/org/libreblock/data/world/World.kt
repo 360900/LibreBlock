@@ -32,6 +32,7 @@ import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.border.WorldBorder
+import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.light.LightTaskQueue
 import org.libreblock.data.world.chunk.light.section.ChunkLightUtil.hasSkyLight
@@ -82,6 +83,7 @@ class World(
     private var mapsBacking: WorldMaps? = null
     val maps: WorldMaps
         get() = mapsBacking ?: WorldMaps().also { mapsBacking = it }
+    val breaking = BlockBreakingProgress()
 
     var name: ResourceLocation? by observed(null)
 
@@ -123,6 +125,7 @@ class World(
         border.reset()
         records.clear()
         nowPlaying = null
+        breaking.clear()
         lock.unlock()
     }
 

@@ -17,22 +17,12 @@ layout (location = 0) in vec3 vinPosition;
 layout (location = 1) in vec2 vinUV;
 
 out vec3 finFragmentPosition;
-out vec2 finDecal;
+out vec2 finUV;
 
 uniform mat4 uViewProjectionMatrix;
-uniform uint uTexture;
-
-#include "libreblock:vsh"
-#include "libreblock:tint"
-#include "libreblock:light"
-#include "libreblock:animation"
-
 
 void main() {
     gl_Position = uViewProjectionMatrix * vec4(vinPosition, 1.0f);
-    finTintColor = getLight(0xFFu); // white, full light
     finFragmentPosition = vinPosition;
-    finDecal = vinUV;
-
-    setTexture(vec2(0.0f), uTexture);
+    finUV = vinUV;
 }

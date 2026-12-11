@@ -13,14 +13,11 @@
 
 package org.libreblock.gui.rendering.chunk.breaking
 
-import org.libreblock.assets.AssetsManager
-import org.libreblock.assets.util.InputStreamUtil.readJson
-import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
+/** The ten standard breaking stage textures; improved transparency (with its OIT stage textures) does not exist in this client. */
 class BreakAnimation(
     val frames: Array<Texture>,
 ) {
@@ -28,16 +25,9 @@ class BreakAnimation(
     operator fun get(stage: Int): Texture? = frames.getOrNull(stage)
 
     companion object {
-        val ANIMATION = minecraft("rendering/block_break_animation.json")
 
-        private class Prototype(
-            val frames: Array<ResourceLocation>
-        )
-
-        fun load(texture: TextureManager, assets: AssetsManager): BreakAnimation {
-            val prototype = assets[ANIMATION].readJson<Prototype>()
-
-            return BreakAnimation(prototype.frames.map { texture.static.create(it.texture()) }.toTypedArray())
+        fun load(texture: TextureManager): BreakAnimation {
+            return BreakAnimation(Array(BlockBreakingProgress.STAGES) { texture.static.create(BreakingOverlayLogic.texture(it, false, false)) })
         }
     }
 }

@@ -14,12 +14,11 @@
 package org.libreblock.gui.rendering.chunk.breaking.mesh
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.camera.fog.FogManager
-import org.libreblock.gui.rendering.light.LightmapBuffer
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
-import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
@@ -27,12 +26,12 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 class BlockBreakShader(
     native: NativeShader,
-) : Shader(native), TextureShader, LightShader, ViewProjectionShader, FogShader {
+) : Shader(native), TextureShader, ViewProjectionShader, FogShader {
     override var textures: TextureManager by textureManager()
-    override val lightmap: LightmapBuffer by lightmap()
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var cameraPosition: Vec3f by cameraPosition()
     override var fog: FogManager by fog()
 
     var texture by uniform("uTexture", 0x00, NativeShader::setUInt)
+    var textureEnd by uniform("uTextureEnd", Vec2f(1.0f, 1.0f))
 }

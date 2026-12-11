@@ -25,12 +25,12 @@ import org.libreblock.data.registries.effects.mining.MiningEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
+import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.modding.event.events.BlockBreakAnimationEvent
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
-import kotlin.math.floor
 import kotlin.math.pow
 
 /** Block breaking (combat/interaction, Breaking blocks). */
@@ -162,7 +162,8 @@ class BreakHandler(
 
     /** Statement 45. */
     private fun display(position: BlockPosition?) {
-        val stage = if (position != null && progress > 0.0f) floor(progress * 10.0f).toInt() else -1
+        val stage = if (position != null) BlockBreakingProgress.stage(progress) else -1
+        session.world.breaking.update(player.id, position ?: this.position, stage, session.world.time.age)
         session.events.fire(BlockBreakAnimationEvent(session, player.id, position ?: this.position, if (stage < 0) null else stage / 9.0f))
     }
 

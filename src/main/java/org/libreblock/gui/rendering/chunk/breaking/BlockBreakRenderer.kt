@@ -13,24 +13,38 @@
 
 package org.libreblock.gui.rendering.chunk.breaking
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.BlockEntityRenderGate
+import org.libreblock.data.entities.block.ConduitBlockEntity
+import org.libreblock.data.entities.block.container.LecternBlockEntity
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.breaking.mesh.BlockBreakShader
 import org.libreblock.gui.rendering.chunk.breaking.mesh.BreakingMeshBuilder
-import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
+import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
@@ -39,135 +53,136 @@ import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
-import org.libreblock.modding.event.events.BlockBreakAnimationEvent
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import java.util.*
-import kotlin.math.roundToInt
 
 class BlockBreakRenderer(
     override val context: RenderContext,
     val animation: BreakAnimation,
-) : WorldRenderer {
+) : WorldRenderer, AsyncRenderer {
     private val shader = context.system.shader.create(libreblock("chunk/breaking"), ::BlockBreakShader)
     override val layers = LayerSettings()
     private val lock = Lock.lock()
-    private val instances: HashMap<Int, BreakInstance> = HashMap()
-    private val random = Random()
+
+    private class Instance(val key: Any, val mesh: Mesh, val translucent: Boolean) {
+        var stage = 0
+    }
+
+    private var instances: Map<BlockPosition, Instance> = emptyMap()
+    private val unloading = ArrayList<Mesh>()
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
     }
 
-    private fun unload(id: Int) {
-        val existing = lock.locked { instances.remove(id) } ?: return
-        if (existing.mesh.state == MeshStates.PREPARING) {
-            return existing.mesh.drop()
-        }
-        context.queue += { existing.mesh.unload() }
+    override fun registerLayers() {
+        layers.register(SolidDestroyLayer, shader, { draw(false) }) { instances.values.none { !it.translucent } }
+        layers.register(TranslucentDestroyLayer, shader, { draw(true) }) { instances.values.none { it.translucent } }
     }
 
-    private fun time() = context.requireSession().world.time.age
-
-    private fun update(id: Int, position: BlockPosition, stage: Int) = lock.locked {
-        if (!BreakingStages.isVisible(stage)) return unload(id)
-        val state = context.requireSession().world[position] ?: return unload(id)
-
-        val existing = instances[id]
-
-        if (existing != null) {
-            if (existing.position == position && existing.state == state) {
-                existing.stage = stage
-                existing.updated = time()
-                return
+    private fun entityForm(state: BlockState, entity: BlockEntity?): BlockStateForms.Form? {
+        if (entity == null || BlockEntityRenderGate.offScreen(entity)) return null
+        if (entity is LecternBlockEntity) {
+            if (state.getOrNull(BlockProperties.LECTERN_BOOK) != true) return null
+            val clockwise = when (state.getFacing()) {
+                Directions.NORTH -> 270.0f
+                Directions.EAST -> 0.0f
+                Directions.SOUTH -> 90.0f
+                else -> 180.0f
             }
-            unload(id)
+            val matrix = MMat4f().apply {
+                translateAssign(Vec3f(0.5f, 1.0625f, 0.5f))
+                rotateYAssign(Math.toRadians(-clockwise.toDouble()).toFloat())
+                rotateZAssign(Math.toRadians(67.5).toFloat())
+                translateYAssign(-0.125f)
+            }.unsafe
+            return BlockStateForms.Form(SpecialModel.Book(1.5f, 0.1f, 0.9f), matrix)
         }
-        while (instances.size >= MAX_INSTANCES) {
-            unload(instances.keys.first())
-        }
-        val model = state.model ?: state.block.model
-        val form = BlockStateForms.form(state)?.takeIf { BlockStateForms.crumbles(state) }
-        if (model == null && form == null) return
-        val builder = BreakingMeshBuilder(context)
-        val offset = Vec3f(position - context.camera.offset.offset) // TODO: listen for offset changes
+        return BlockStateForms.form(state)?.takeIf { BlockStateForms.crumbles(state) }
+    }
 
-        if (model != null) {
-            var blockOffset = Vec3f.EMPTY
+    override fun prepareDrawAsync() {
+        val session = context.requireSession()
+        val stages = session.world.breaking.stages()
+        if (stages.isEmpty() && instances.isEmpty()) return
+        val camera = context.camera.view.view.eyePosition
+        val offset = context.camera.offset.offset
+        val viewDistance = session.world.view.viewDistance
+        val previous = instances
+        val next = HashMap<BlockPosition, Instance>()
+        for ((position, stage) in stages) {
+            val state = session.world[position] ?: continue
+            val model = BreakingOverlayLogic.extracted(position, camera) && BreakingOverlayLogic.model(state.block.identifier)
+            val entity = session.world.getBlockEntity(position)?.takeIf { !BlockEntityRenderGate.offScreen(it) && BlockEntityRenderGate.passes(it, camera, viewDistance) }
+            val form = entityForm(state, entity)
+            val activeConduit = entity is ConduitBlockEntity && entity.active
+            if (!model && form == null) continue
+            val key = listOf(state, offset, model, form != null, activeConduit)
+            val instance = previous[position]?.takeIf { it.key == key } ?: build(position, state, key, model, form, activeConduit, offset) ?: continue
+            instance.stage = stage
+            next[position] = instance
+        }
+        lock.locked {
+            for ((position, instance) in previous) if (next[position] !== instance) unloading += instance.mesh
+            instances = next
+        }
+    }
+
+    private fun build(position: BlockPosition, state: BlockState, key: Any, model: Boolean, form: BlockStateForms.Form?, activeConduit: Boolean, offset: BlockPosition): Instance? {
+        val builder = BreakingMeshBuilder(context)
+        val origin = Vec3f(position - offset)
+        if (model) {
+            var randomOffset = Vec3f.EMPTY
             if (BlockStateFlags.OFFSET in state.flags && state.block is OffsetBlock) {
                 val raw = state.block.getModelOffset(position)
-                blockOffset = Vec3f(TerrainSeeds.quantize(raw.x), TerrainSeeds.quantize(raw.y), TerrainSeeds.quantize(raw.z))
+                randomOffset = Vec3f(TerrainSeeds.quantize(raw.x), TerrainSeeds.quantize(raw.y), TerrainSeeds.quantize(raw.z))
             }
-            builder.blockOffset = blockOffset
-            random.setSeed(TerrainSeeds.seedPosition(state, position).hash)
-            model.render(builder, state, null, offset + blockOffset, null, random)
+            val random = RANDOM.get().apply { setSeed(TerrainSeeds.seedPosition(state, position).hash) }
+            (state.model ?: state.block.model)?.render(builder, state, null, origin + randomOffset, null, random)
         }
-        form?.let { it.model.emit(context.textures.static, it.matrix, DecalConsumer(builder, offset)) }
-
-        instances[id] = BreakInstance(position, state, stage, builder.bake(), time())
-    }
-
-    /** Drops cracks not updated for 400 ticks, checked every 20 ticks of world age (world/time-weather-sync, rule 8). */
-    private fun expire() {
-        val world = context.requireSession().world
-        if (!world.runsNormally) return
-        val age = world.time.age
-        val expired = lock.locked { instances.filterValues { expired(age, it.updated) }.keys }
-        for (id in expired) unload(id)
-    }
-
-    override fun init(latch: AbstractLatch) {
-        context.requireSession().ticker += Runnable { expire() }
-        context.events.listen<BlockBreakAnimationEvent> {
-            val progress = it.progress
-            if (progress == null) {
-                unload(it.id)
-                return@listen
-            }
-            update(it.id, it.position, (progress * (BreakingStages.STAGES - 1)).roundToInt())
-        }
-    }
-
-    override fun registerLayers() {
-        layers.register(SolidDestroyLayer, shader, { draw(false) }) { this.instances.isEmpty() }
-        layers.register(BlockDestroyLayer, shader, { draw(true) }) { this.instances.isEmpty() }
-    }
-
-    override fun prePrepareDraw() = lock.locked {
-        for (instance in instances.values) {
-            if (instance.mesh.state == MeshStates.PREPARING) {
-                instance.mesh.load()
+        if (form != null) {
+            val consumer = Origin(builder, origin)
+            when {
+                activeConduit -> CodeModelEmitter.emit(context.textures.static, BlockEntityModels.CONDUIT_CAGE, form.matrix, consumer)
+                form.model is SpecialModel.Banner -> {
+                    for (submission in form.model.submissions().take(2)) {
+                        CodeModelEmitter.emit(context.textures.static, submission.model, form.matrix, consumer, submission.tint, submission.poses, submission.texture)
+                    }
+                }
+                else -> form.model.emit(context.textures.static, form.matrix, consumer)
             }
         }
+        return Instance(key, builder.bake(), builder.translucent)
+    }
+
+    override fun postPrepareDraw() = lock.locked {
+        for (mesh in unloading) if (mesh.state == MeshStates.LOADED) mesh.unload() else if (mesh.state == MeshStates.PREPARING) mesh.drop()
+        unloading.clear()
+        for (instance in instances.values) if (instance.mesh.state == MeshStates.PREPARING) instance.mesh.load()
     }
 
     private fun draw(translucent: Boolean) = lock.locked {
-        val camera = context.requireSession().camera.entity.renderInfo.eyePosition
-        val drawn: HashMap<BlockPosition, Pair<Int, BreakInstance>> = HashMap()
-        for ((id, instance) in instances) {
-            val current = drawn[instance.position]
-            if (current == null || BreakingStages.wins(instance.stage, id, current.second.stage, current.first)) drawn[instance.position] = id to instance
-        }
-        for ((_, instance) in drawn.values) {
-            if (!BreakingStages.isInRange(camera, instance.position)) continue
-            if ((instance.state.model?.translucent == true) != translucent) continue
-
-            if (instance.mesh.state == MeshStates.PREPARING) continue // created after preparing state
+        for (instance in instances.values) {
+            if (instance.translucent != translucent || instance.mesh.state != MeshStates.LOADED) continue
             val texture = animation[instance.stage] ?: continue
             shader.texture = texture.shaderId
-
+            shader.textureEnd = texture.transformUV(Vec2f(1.0f, 1.0f))
             instance.mesh.draw()
         }
     }
 
-    private object SolidDestroyLayer : RenderLayer {
-        override val settings get() = BlockDestroyLayer.settings
-        override val priority get() = TranslucentLayer.priority - 100
+    /** Block entity model quads arrive in block space with CCW winding; flip to CW block-model winding so normals and culling match. */
+    private class Origin(private val builder: BreakingMeshBuilder, private val origin: Vec3f) : BlockVertexConsumer {
+        override fun ensureSize(primitives: Int) = builder.ensureSize(primitives)
+
+        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
+            builder.addQuad(origin, BreakingOverlayLogic.flipQuad(positions), uv, texture, light, tint, ao)
+        }
     }
 
-    private object BlockDestroyLayer : RenderLayer {
+    private class DestroyLayer(override val priority: Int) : RenderLayer {
         override val settings = RenderSettings(
             blending = true,
             sourceRGB = BlendingFunctions.DESTINATION_COLOR,
@@ -176,30 +191,22 @@ class BlockBreakRenderer(
             destinationAlpha = BlendingFunctions.ZERO,
             depthMask = false,
             polygonOffset = true,
-            polygonOffsetFactor = -1.0f,
-            polygonOffsetUnit = -10.0f,
+            polygonOffsetFactor = -BreakingOverlayLogic.DEPTH_BIAS_SLOPE,
+            polygonOffsetUnit = -BreakingOverlayLogic.DEPTH_BIAS_CONSTANT,
         )
-        override val priority get() = TranslucentLayer.priority - 50
     }
 
     companion object : RendererBuilder<BlockBreakRenderer> {
-        const val MAX_INSTANCES = 64
+        private val RANDOM = ThreadLocal.withInitial { Random() }
+        private val SolidDestroyLayer = DestroyLayer(1350)
+        private val TranslucentDestroyLayer = DestroyLayer(TranslucentLayer.priority - 1)
 
-        fun expired(age: Long, updated: Long) = age % BreakingStages.EXPIRY_CHECK == 0L && BreakingStages.isExpired(age, updated)
+        fun expired(age: Long, updated: Long) = BlockBreakingProgress.expired(age, updated)
 
         override fun build(context: RenderContext): BlockBreakRenderer? {
-            val animation = ignoreAll { BreakAnimation.load(context.textures, context.environment.assets) } ?: return null
+            val animation = ignoreAll { BreakAnimation.load(context.textures) } ?: return null
 
             return BlockBreakRenderer(context, animation)
         }
-    }
-}
-
-/** Projects the break texture onto each block entity model face by its block-space position, as model UVs refer to entity textures. */
-private class DecalConsumer(private val builder: BreakingMeshBuilder, private val offset: Vec3f) : BlockVertexConsumer {
-    override fun ensureSize(primitives: Int) = builder.ensureSize(primitives)
-
-    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-        builder.addDecal(this.offset, positions, BlockEntityRenderLogic.decalUVs(positions))
     }
 }

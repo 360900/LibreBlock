@@ -1,0 +1,44 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+#version 330 core
+
+layout (location = 0) in vec3 vinPosition;
+layout (location = 1) in vec3 vinDirection;
+layout (location = 2) in float vinSide;
+
+uniform mat4 uViewMatrix;
+uniform mat4 uProjectionMatrix;
+uniform vec2 uScreenSize;
+uniform float uLineWidth;
+uniform float uViewScale;
+
+out vec3 finFragmentPosition;
+
+void main() {
+    vec4 viewStart = uViewMatrix * vec4(vinPosition, 1.0f);
+    vec4 viewEnd = uViewMatrix * vec4(vinPosition + vinDirection, 1.0f);
+    viewStart.xyz *= uViewScale;
+    viewEnd.xyz *= uViewScale;
+    vec4 start = uProjectionMatrix * viewStart;
+    vec4 end = uProjectionMatrix * viewEnd;
+    vec3 ndc1 = start.xyz / start.w;
+    vec3 ndc2 = end.xyz / end.w;
+    vec2 screenDir = (ndc2.xy - ndc1.xy) * uScreenSize;
+    float len = length(screenDir);
+    vec2 direction = len > 0.0f ? screenDir / len : vec2(1.0f, 0.0f);
+    vec2 offset = vec2(-direction.y, direction.x) * uLineWidth / uScreenSize;
+    if (offset.x < 0.0f) offset = -offset;
+    gl_Position = vec4((ndc1 + vec3(offset * vinSide, 0.0f)) * start.w, start.w);
+    finFragmentPosition = vinPosition;
+}

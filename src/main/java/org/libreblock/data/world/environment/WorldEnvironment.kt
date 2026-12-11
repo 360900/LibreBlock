@@ -122,7 +122,10 @@ class WorldEnvironment(private val world: World) {
 
     fun tick() {
         updateDarkening()
-        if (world.runsNormally) world.tickTime()
+        if (world.runsNormally) {
+            world.tickTime()
+            world.breaking.tick(world.time.age)
+        }
         if (flash > 0) flash--
         if (hideFlash) flash = 0
         position = camera()

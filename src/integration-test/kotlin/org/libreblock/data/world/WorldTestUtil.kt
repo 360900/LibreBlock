@@ -24,6 +24,7 @@ import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.biome.source.BiomeSource
 import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.border.WorldBorder
+import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
@@ -52,6 +53,7 @@ object WorldTestUtil {
         world::chunks.forceSet(ChunkManager(world, maxOf(0, capacity)))
         world::lightTasks.forceSet(LightTaskQueue(world))
         world::border.forceSet(WorldBorder())
+        world::breaking.forceSet(BlockBreakingProgress())
         world::dimension.forceSet(DataObserver((dimension ?: DimensionProperties()).copy(light = light, skyLight = light)))
         world::session.forceSet(session)
         world::entities.forceSet(WorldEntities())

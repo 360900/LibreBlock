@@ -40,7 +40,7 @@ import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 
-/** Built-in F3 world visualizers (Behavior 8.4) and Game Test block highlights (Behavior 9.6). */
+/** Built-in F3 world visualizers (Behavior 8.4); Game Test block highlights (Behavior 9.6) are drawn by GameTestHighlightRenderer. */
 class WorldDebugRenderer(
     val session: PlaySession,
     override val context: RenderContext,
@@ -63,8 +63,7 @@ class WorldDebugRenderer(
         val supporting = debug.isEnabled(VISUALIZE_ENTITY_SUPPORTING_BLOCKS)
         val solid = debug.isEnabled(VISUALIZE_SOLID_FACES)
         val skyLight = debug.isEnabled(VISUALIZE_SKY_LIGHT_SECTIONS)
-        val highlights = session.debugSubscriber.highlights()
-        if (!water && !heightmap && !collision && !supporting && !solid && !skyLight && highlights.isEmpty()) {
+        if (!water && !heightmap && !collision && !supporting && !solid && !skyLight) {
             unload = true
             return
         }
@@ -145,10 +144,6 @@ class WorldDebugRenderer(
             }
         }
 
-        for (highlight in highlights) {
-            builder.drawFilledAABB(gameTestHighlightBox(highlight.absolute), offset, argb(GAME_TEST_COLOR))
-        }
-
         unload = true
         nextMesh = builder.bake()
     }
@@ -188,7 +183,6 @@ class WorldDebugRenderer(
         private val WATER_TAG = minecraft("water")
 
         const val WATER_COLOR = 0x2600FF00
-        const val GAME_TEST_COLOR = 0x6000FF00
         const val HEIGHTMAP_STEP = 0.09375
 
         val HEIGHTMAP_COLORS = intArrayOf(
@@ -207,9 +201,6 @@ class WorldDebugRenderer(
             val y = height + ordinal * HEIGHTMAP_STEP
             return AABB(Vec3d(x + 0.25, y, z + 0.25), Vec3d(x + 0.75, y + HEIGHTMAP_STEP, z + 0.75))
         }
-
-        fun gameTestHighlightBox(position: BlockPosition) =
-            AABB(Vec3d(position.x - 0.02, position.y - 0.02, position.z - 0.02), Vec3d(position.x + 1.02, position.y + 1.02, position.z + 1.02))
 
         fun intersectionColor(id: Int): Int = when (id) {
             0 -> 0x6000FF00
