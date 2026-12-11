@@ -1,0 +1,110 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud.elements.chat
+
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.FormattingCodes
+
+/** Splits a chat message into display lines (spec ui/chat statement 17). */
+object ChatWrapper {
+
+    /** A wrapped line; [pieces] start with the unstyled indent space when the line follows a width break. */
+    class Line(val pieces: List<TextComponent>, val indent: Boolean) {
+        val text: String get() = pieces.joinToString("") { it.message }
+
+        fun component(): ChatComponent = BaseComponent(pieces.toMutableList<ChatComponent>())
+    }
+
+    fun interface Advance {
+        fun advance(codePoint: Int, style: TextComponent): Float
+    }
+
+    fun boldAdvance(advance: Float, style: TextComponent) = if (FormattingCodes.BOLD in style.formatting) advance + 1.0f else advance
+
+    fun flatten(text: ChatComponent, pieces: MutableList<TextComponent> = mutableListOf()): List<TextComponent> {
+        when (text) {
+            is BaseComponent -> for (part in text.parts) flatten(part, pieces)
+            is TextComponent -> if (text.message.isNotEmpty()) pieces += text
+        }
+        return pieces
+    }
+
+    fun wrap(text: ChatComponent, width: Int, advance: Advance): List<Line> {
+        val pieces = flatten(text)
+        val chars = ArrayList<Char>()
+        val owners = ArrayList<Int>()
+        for ((index, piece) in pieces.withIndex()) {
+            for (char in piece.message) {
+                chars += char
+                owners += index
+            }
+        }
+        val limit = maxOf(width, 1).toFloat()
+        val lines = mutableListOf<Line>()
+        fun emit(start: Int, end: Int, indent: Boolean) {
+            val line = mutableListOf<TextComponent>()
+            if (indent) line += TextComponent(" ")
+            var index = start
+            while (index < end) {
+                val owner = owners[index]
+                var stop = index
+                while (stop < end && owners[stop] == owner) stop++
+                line += pieces[owner].copy(message = String(chars.subList(index, stop).toCharArray())).also { it.insertion = pieces[owner].insertion; it.font = pieces[owner].font }
+                index = stop
+            }
+            lines += Line(line, indent)
+        }
+
+        var start = 0
+        var x = 0.0f
+        var space = -1
+        var glyph = false
+        var indent = false
+        var newline = false
+        var index = 0
+        while (index < chars.size) {
+            val char = chars[index]
+            if (char == '\n') {
+                emit(start, index, indent)
+                start = index + 1; x = 0.0f; space = -1; glyph = false; indent = false; newline = true
+                index++
+                continue
+            }
+            val codePoint = if (char.isHighSurrogate() && chars.getOrNull(index + 1)?.isLowSurrogate() == true) Character.toCodePoint(char, chars[index + 1]) else char.code
+            val length = Character.charCount(codePoint)
+            if (char == ' ') space = index
+            val width = advance.advance(codePoint, pieces[owners[index]])
+            x += width
+            if (x > limit && glyph) {
+                if (space >= 0) {
+                    emit(start, space, indent)
+                    start = space + 1
+                } else {
+                    emit(start, index, indent)
+                    start = index
+                }
+                index = start; x = 0.0f; space = -1; glyph = false; indent = true; newline = false
+                continue
+            }
+            if (width != 0.0f) glyph = true
+            index += length
+        }
+        if (start < chars.size) emit(start, chars.size, indent) else if (newline) emit(start, start, false)
+        if (lines.isEmpty()) lines += Line(emptyList(), false)
+        return lines
+    }
+}

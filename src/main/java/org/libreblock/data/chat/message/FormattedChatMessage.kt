@@ -18,20 +18,14 @@ import org.libreblock.data.registries.chat.ChatMessageType
 import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.KUtil.toResourceLocation
 
-open class
-FormattedChatMessage(
+open class FormattedChatMessage(
     private val session: PlaySession,
     final override val type: ChatMessageType,
     val parameters: Map<ChatParameter, ChatComponent>,
 ) : ChatMessage {
-    final override val text: ChatComponent
+    final override val text: ChatComponent = type.chat.decorate(session.language, parameters).apply { setFallbackColor(ChatUtil.DEFAULT_CHAT_COLOR) }
 
-    init {
-        // ToDo: parent (formatting)
-        val data = type.chat.formatParameters(parameters)
-        text = session.language.forceTranslate(type.chat.translationKey.toResourceLocation(), restricted = true, fallback = type.chat.translationKey, data = data)
-        text.setFallbackColor(ChatUtil.DEFAULT_CHAT_COLOR)
-    }
+    /** The narration decoration of the same parameters (spec ui/chat statements 4h, 5 and 43). */
+    open val narration: ChatComponent get() = (type.narration ?: type.chat).decorate(session.language, parameters)
 }

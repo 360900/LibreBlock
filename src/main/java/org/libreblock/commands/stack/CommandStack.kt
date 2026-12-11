@@ -15,6 +15,7 @@ package org.libreblock.commands.stack
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.commands.nodes.NamedNode
+import org.libreblock.commands.nodes.RootNode
 import org.libreblock.commands.nodes.SignedNode
 import org.libreblock.commands.stack.print.PrintTarget
 import org.libreblock.commands.stack.print.SystemPrintTarget
@@ -35,6 +36,9 @@ class CommandStack(
         private set
 
     var executor: Entity? = null
+
+    /** Whether nodes flagged restricted may be used. */
+    var restrictedUsable = true
     lateinit var session: PlaySession
 
     init {
@@ -73,8 +77,18 @@ class CommandStack(
     }
 
 
+    /** Whether a parsed argument needs a signature; with [followRoot] off, arguments after a redirect to the root are ignored. */
+    fun signed(followRoot: Boolean): Boolean {
+        for (entry in stack) {
+            if (entry.node is SignedNode && entry.node.sign) return true
+            if (!followRoot && entry.node.redirect is RootNode) return false
+        }
+        return false
+    }
+
     fun fork(): CommandStack {
         val stack = CommandStack(null, print)
+        stack.restrictedUsable = restrictedUsable
         stack.stack += this.stack
         stack.executor = this.executor
         if (this::session.isInitialized) {

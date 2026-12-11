@@ -13,6 +13,7 @@
 
 package org.libreblock.data.text
 
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.enums.BitEnumSet
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.data.text.events.click.ClickEvent
@@ -33,6 +34,7 @@ object LegacyComponentReader {
 
     private fun PartList.push(sequence: SequenceBuilder, parent: TextComponent?, restricted: Boolean) {
         if (sequence.text.isEmpty()) return
+        val first = size
 
         val split = sequence.text.split(' ')
 
@@ -61,6 +63,8 @@ object LegacyComponentReader {
             this += TextComponent(text, sequence.color, sequence.formatting.copy(), null, parent?.clickEvent, parent?.hoverEvent)
         }
 
+        for (index in first until size) this[index].unsafeCast<TextComponent>().apply { insertion = parent?.insertion; raw = ""; rawParent = parent }
+        this[first].unsafeCast<TextComponent>().apply { raw = sequence.raw.toString(); rawParent = parent }
         sequence.reset()  // clear it up again for next usage
     }
 
@@ -92,15 +96,18 @@ object LegacyComponentReader {
 
             if (char != ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX) {
                 sequence.text.append(char)
+                sequence.raw.append(char)
                 continue
             }
 
             val formattingChar = iterator.getAndNext()
+            val code = if (formattingChar == CharacterIterator.DONE) "$char" else "$char$formattingChar"
 
             val color = ChatColors.VALUES.getOrNull(Character.digit(formattingChar, 16))
             if (color != null) {
                 parts.push(sequence, parent, restricted) // try push previous, because this is a color change
                 sequence.color = color
+                sequence.raw.append(code)
                 continue
             }
             val formatting = FormattingCodes[formattingChar]
@@ -111,11 +118,14 @@ object LegacyComponentReader {
                     // a reset means resetting, this is done by the previous push
                     sequence.formatting += formatting
                 }
+                sequence.raw.append(code)
                 continue
             }
+            sequence.raw.append(code)
         }
 
         parts.push(sequence, parent, restricted)
+        if (sequence.raw.isNotEmpty()) parts.lastOrNull()?.unsafeCast<TextComponent>()?.let { it.raw = (it.raw ?: it.message) + sequence.raw }
 
         return when {
             parts.isEmpty() -> EmptyComponent
@@ -132,12 +142,14 @@ object LegacyComponentReader {
 
     private data class SequenceBuilder(
         var text: StringBuilder = StringBuilder(),
+        val raw: StringBuilder = StringBuilder(),
         var color: RGBAColor? = null,
         var formatting: BitEnumSet<FormattingCodes> = FormattingCodes.set(),
     ) {
 
         fun reset() {
             text.clear()
+            raw.clear()
             color = null
             formatting.clear()
         }

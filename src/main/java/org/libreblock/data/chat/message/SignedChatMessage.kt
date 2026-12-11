@@ -13,6 +13,7 @@
 
 package org.libreblock.data.chat.message
 
+import org.libreblock.data.chat.ChatTrust
 import org.libreblock.data.chat.filter.Filter
 import org.libreblock.data.chat.sender.MessageSender
 import org.libreblock.data.registries.chat.ChatMessageType
@@ -22,13 +23,14 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import java.time.Instant
 
 class SignedChatMessage(
-    private val session: PlaySession,
+    session: PlaySession,
     val message: String,
     type: ChatMessageType,
     override val sender: MessageSender,
     parameters: Map<ChatParameter, ChatComponent>,
     val filter: Filter?,
-    val error: Exception?,
     val sent: Instant,
     val received: Instant,
+    override val signature: ByteArray?,
+    val trust: ChatTrust,
 ) : FormattedChatMessage(session, type, parameters), ChatMessage, PlayerSentMessage

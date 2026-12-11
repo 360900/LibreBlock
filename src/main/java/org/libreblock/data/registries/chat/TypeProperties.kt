@@ -17,7 +17,14 @@ import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.asJsonList
 import de.bixilon.kutil.json.JsonUtil.asJsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
+import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.data.text.formatting.color.ChatColors.toColor
+import org.libreblock.util.KUtil.toResourceLocation
 
 data class TypeProperties(
     val translationKey: String,
@@ -26,16 +33,41 @@ data class TypeProperties(
 ) {
 
     fun formatParameters(parameters: Map<ChatParameter, ChatComponent>): Array<ChatComponent> {
-        val output: MutableList<ChatComponent> = mutableListOf()
+        val style = style()
+        return Array(this.parameters.size) { parameters[this.parameters[it]]?.let { argument -> style?.let { argument.copy().inherit(it) } ?: argument } ?: TextComponent("") }
+    }
 
-        for (parameter in this.parameters) {
-            output += parameters[parameter] ?: continue
+    /** The decoration's style as a parent text, null when it is empty (spec ui/chat statement 2). */
+    fun style(): TextComponent? {
+        if (style.isEmpty()) return null
+        val parent = TextComponent("", color = style["color"]?.toString()?.toColor(), font = style["font"]?.toString()?.toResourceLocation())
+        for (code in FORMATTING) {
+            if (style[code.json]?.toBoolean() == true) parent.formatting += code
         }
+        parent.insertion = style["insertion"]?.toString()
+        return parent
+    }
 
-        return output.toTypedArray()
+    /** The translatable text of this decoration with its arguments in list order (spec ui/chat statement 2). */
+    fun decorate(translator: Translator, parameters: Map<ChatParameter, ChatComponent>): ChatComponent {
+        return translator.forceTranslate(translationKey.toResourceLocation(), style(), restricted = true, fallback = translationKey, data = formatParameters(parameters))
     }
 
     companion object {
+        private val FORMATTING = arrayOf(FormattingCodes.BOLD, FormattingCodes.ITALIC, FormattingCodes.UNDERLINED, FormattingCodes.STRIKETHROUGH, FormattingCodes.OBFUSCATED)
+
+        private fun ChatComponent.inherit(parent: TextComponent): ChatComponent {
+            when (this) {
+                is TextComponent -> {
+                    if (color == null) color = parent.color
+                    if (font == null) font = parent.font
+                    if (insertion == null) insertion = parent.insertion
+                    formatting += parent.formatting
+                }
+                is BaseComponent -> parts.forEach { it.inherit(parent) }
+            }
+            return this
+        }
 
         fun deserialize(data: JsonObject): TypeProperties {
             val decoration = data["decoration"]?.toJsonObject() ?: data

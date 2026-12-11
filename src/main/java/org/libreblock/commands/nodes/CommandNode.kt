@@ -25,6 +25,9 @@ abstract class CommandNode(
 ) {
     protected val children: MutableList<CommandNode> = mutableListOf()
 
+    /** Usable only with the restricted command permission (protocol/packets-play-clientbound row 17, flag 32). */
+    var restricted = false
+
 
     open fun addChild(vararg node: CommandNode): CommandNode {
         children += node
@@ -43,7 +46,12 @@ abstract class CommandNode(
         var childError: Throwable? = null
         var errorStack: CommandStack? = null
 
+        var skipped = false
         for (child in (redirect?.children ?: children)) {
+            if (child.restricted && !stack.restrictedUsable) {
+                skipped = true
+                continue
+            }
             reader.pointer = pointer
             stack.reset(stackSize)
             try {
@@ -60,7 +68,7 @@ abstract class CommandNode(
             }
         }
         errorStack?.let { stack.join(it) }
-        throw childError ?: return
+        throw childError ?: if (skipped) TrailingTextError(reader) else return
     }
 
 

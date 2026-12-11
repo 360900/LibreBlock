@@ -74,6 +74,7 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
                 session.tabList.uuid[uuid] = item
                 session.tabList.name[name] = item
+                session.tabList.seen[name] = uuid
 
                 for (team in session.scoreboard.teams.toSynchronizedMap().values) {
                     if (team.members.contains(data.name)) {

@@ -32,6 +32,7 @@ import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.bossbar.BossbarManager
 import org.libreblock.data.chat.ChatTextPositions
+import org.libreblock.data.chat.SessionChat
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
@@ -114,6 +115,7 @@ class PlaySession(
     var state by observed(PlaySessionStates.WAITING)
 
     var commands: SessionNode? = null
+    val chat = SessionChat(this)
     var tags: TagManager = TagManager()
     val legacyTags: TagManager = unsafeNull()
 

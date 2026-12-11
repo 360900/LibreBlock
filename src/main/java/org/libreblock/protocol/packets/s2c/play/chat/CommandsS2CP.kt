@@ -105,6 +105,7 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         builder.children = readChildren()
         builder.redirectNode = if (flags.isBitMask(0x08)) readVarInt() else null
         builder.executable = flags.isBitMask(0x04)
+        builder.restricted = flags.isBitMask(0x20)
 
         when (builder.type) {
             ArgumentNodes.LITERAL -> builder.name = readString()

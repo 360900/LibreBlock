@@ -12,10 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.chat
 
-import org.libreblock.data.chat.message.FormattedChatMessage
-import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -29,18 +26,12 @@ class UnsignedChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val type = buffer.readChatType()
     val senderName = buffer.readNbtChatComponent()
     val targetName = buffer.readOptional { buffer.readNbtChatComponent() }
-    val parameters: Map<ChatParameter, ChatComponent> = mutableMapOf<ChatParameter, ChatComponent>().apply {
-        this[ChatParameter.SENDER] = senderName
-        targetName?.let { this[ChatParameter.TARGET] = it }
-        this[ChatParameter.CONTENT] = text
-    }
 
     override fun handle(session: PlaySession) {
-        val message = FormattedChatMessage(session, type, parameters)
-        session.events.fire(ChatMessageEvent(session, message))
+        session.chat.disguised(type, senderName, targetName, text)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Chat message (text=$text, parameters=$parameters)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Disguised chat message (text=$text, sender=$senderName, target=$targetName)" }
     }
 }

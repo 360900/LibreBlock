@@ -14,6 +14,7 @@
 package org.libreblock.config.profile.profiles.gui.chat
 
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.primitive.DoubleDelegate
 import org.libreblock.config.profile.delegate.primitive.FloatDelegate
 import org.libreblock.config.profile.delegate.types.EnumDelegate
 import org.libreblock.config.profile.profiles.gui.GUIProfile
@@ -86,4 +87,38 @@ class ChatC(profile: GUIProfile) {
      */
     var chatMode by EnumDelegate(profile, SettingsC2SP.ChatModes.EVERYTHING, SettingsC2SP.ChatModes)
 
+    /**
+     * Delay of player messages in seconds
+     */
+    var delay by DoubleDelegate(profile, 0.0, arrayOf(0.0..6.0))
+
+    /**
+     * Shows only player messages that are secure
+     */
+    var onlyShowSecureChat by BooleanDelegate(profile, false)
+
+    /**
+     * Hides system messages that name a blocked player
+     */
+    var hideMatchedNames by BooleanDelegate(profile, true)
+
+    /**
+     * Keeps the chat input when closing the chat
+     */
+    var saveDrafts by BooleanDelegate(profile, false)
+
+    /**
+     * Allows clicking web links in the chat
+     */
+    var webLinks by BooleanDelegate(profile, true)
+
+    /**
+     * Asks before opening a web link
+     */
+    var promptLinks by BooleanDelegate(profile, true)
+
+    /**
+     * What the narrator speaks
+     */
+    var narrator by EnumDelegate(profile, NarratorModes.OFF, NarratorModes)
 }

@@ -37,6 +37,9 @@ open class SessionNode : RootNode {
         thrown?.let { throw it }
     }
 
+    /** Parses without sending. */
+    fun parse(reader: CommandReader, stack: CommandStack) = super.execute(reader, stack)
+
     companion object {
         const val COMMAND_PREFIX = '/'
     }

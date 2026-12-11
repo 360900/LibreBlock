@@ -32,7 +32,6 @@ import org.libreblock.data.entities.entities.player.local.PlayerPrivateKey
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
-import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.chat.ChatMessageSendEvent
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.network.NetworkConnection
@@ -55,13 +54,11 @@ class SessionUtil(
     private val random = SecureRandom()
 
     fun sendDebugMessage(raw: Any) {
-        val message = DebugChatMessage(ChatComponent.of(raw))
-        session.events.fire(ChatMessageEvent(session, message))
+        session.chat.client(DebugChatMessage(ChatComponent.of(raw)))
     }
 
     fun sendInternal(raw: Any) {
-        val message = InternalChatMessage(ChatComponent.of(raw))
-        session.events.fire(ChatMessageEvent(session, message))
+        session.chat.client(InternalChatMessage(ChatComponent.of(raw)))
     }
 
     fun typeChat(message: String) {

@@ -1,0 +1,189 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.chat
+
+import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.chat.ChatUtil.getMessageSender
+import org.libreblock.data.chat.filter.FullFilter
+import org.libreblock.data.chat.filter.SemiFilter
+import org.libreblock.data.chat.message.ChatErrorMessage
+import org.libreblock.data.chat.message.ChatMessage
+import org.libreblock.data.chat.message.FormattedChatMessage
+import org.libreblock.data.chat.message.SignedChatMessage
+import org.libreblock.data.chat.message.SimpleChatMessage
+import org.libreblock.data.chat.type.DefaultMessageTypes
+import org.libreblock.data.registries.chat.ChatMessageType
+import org.libreblock.data.registries.chat.ChatParameter
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
+import org.libreblock.modding.event.events.chat.ChatDeleteEvent
+import org.libreblock.modding.event.events.chat.ChatMessageEvent
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
+import org.libreblock.protocol.packets.s2c.play.chat.SignedChatMessageS2CP
+import java.time.Instant
+import java.util.*
+
+/** Chat message intake, the delay queue and chat narration of a session (spec ui/chat statements 1 to 15 and 37 to 43). */
+class SessionChat(private val session: PlaySession) {
+    private val profile get() = session.profiles.gui.chat
+    val queue = ChatDelayQueue()
+    val narrator = ChatNarrator({ profile.narrator }, { session.profiles.audio.volume.gain(SoundCategories.VOICE) })
+
+    /** Players muted in the social interactions screen. */
+    val hidden: MutableSet<UUID> = synchronizedSetOf()
+
+    /** Called with a released player message's signature and whether it was shown, for chat acknowledgement. */
+    var acknowledge: (signature: ByteArray?, shown: Boolean) -> Unit = { _, _ -> }
+
+    val delay get() = ChatDelayQueue.millis(profile.delay)
+    private val integrated get() = session.connection !is NetworkConnection
+    val receivesPlayer get() = profile.chatMode == ChatModes.EVERYTHING
+    val receivesSystem get() = profile.chatMode != ChatModes.NOTHING
+
+    init {
+        session::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED || it == PlaySessionStates.ERROR) queue.flush() }
+    }
+
+    fun blocked(uuid: UUID) = blocked(uuid, session.player.uuid, hidden)
+
+    fun friendOnly(uuid: UUID) = friendOnly(uuid, session.player.uuid, false, null)
+
+    private fun parameters(sender: ChatComponent, target: ChatComponent?, content: ChatComponent) = mapOf(ChatParameter.SENDER to sender, ChatParameter.TARGET to (target ?: TextComponent("")), ChatParameter.CONTENT to content)
+
+    private fun display(message: ChatMessage) {
+        session.events.fire(ChatMessageEvent(session, message))
+    }
+
+    /** Player chat on arrival (statement 3). */
+    fun receive(packet: SignedChatMessageS2CP) {
+        if (session.tabList.uuid[packet.sender] == null) return error(packet.type, packet.senderName, packet.targetName, packet.sender, packet.signature)
+        val secureOnly = profile.onlyShowSecureChat
+        val arrival = Instant.now()
+        val displayed = if (secureOnly) TextComponent(packet.content) else packet.unsignedContent ?: TextComponent(packet.content)
+        queue.add(delay, packet.signature) { release(packet, displayed, secureOnly, arrival) }
+    }
+
+    /** Player chat on release (statement 4). */
+    private fun release(packet: SignedChatMessageS2CP, displayed: ChatComponent, secureOnly: Boolean, arrival: Instant): Boolean {
+        val decorated = packet.type.chat.decorate(session.language, parameters(packet.senderName, packet.targetName, displayed))
+        val trust = ChatTrust.evaluate(integrated && packet.sender == session.player.uuid, packet.signature != null, arrival, packet.sent, decorated, packet.content, packet.unsignedContent)
+        val shown = !(secureOnly && trust != ChatTrust.SECURE) && !blocked(packet.sender) && packet.filter !is FullFilter && !friendOnly(packet.sender) && receivesPlayer
+        if (!shown) {
+            acknowledge(packet.signature, false)
+            return false
+        }
+        val filter = packet.filter
+        val content = if (filter is SemiFilter) ChatText.filtered(packet.content, filter.bitset, session.language.forceTranslate(minecraft("chat.filtered"))) else displayed
+        val message = SignedChatMessage(session, packet.content, packet.type, session.getMessageSender(packet.sender), parameters(packet.senderName, packet.targetName, content), filter, packet.sent, arrival, packet.signature, trust)
+        display(message)
+        narrator.narrate(ChatNarrator.Kind.CHAT, ChatText.raw(message.narration))
+        acknowledge(packet.signature, true)
+        return true
+    }
+
+    /** Disguised chat (statement 5). */
+    fun disguised(type: ChatMessageType, sender: ChatComponent, target: ChatComponent?, text: ChatComponent) {
+        queue.add(delay, null) {
+            if (!receivesPlayer) return@add false
+            val message = FormattedChatMessage(session, type, parameters(sender, target, text))
+            display(message)
+            narrator.narrate(ChatNarrator.Kind.CHAT, ChatText.raw(message.narration))
+            true
+        }
+    }
+
+    /** A chat validation error (statement 6). */
+    fun error(type: ChatMessageType, sender: ChatComponent, target: ChatComponent?, uuid: UUID, signature: ByteArray?) {
+        queue.add(delay, null) {
+            if (signature != null) acknowledge(signature, false)
+            if (blocked(uuid) || friendOnly(uuid) || !receivesPlayer) return@add false
+            val text = session.language.forceTranslate(minecraft("chat.validation_error"), TextComponent("").color(ChatColors.RED).italic())
+            val message = ChatErrorMessage(session, type, parameters(sender, target, text))
+            display(message)
+            narrator.narrate(ChatNarrator.Kind.SYSTEM_OR_CHAT, ChatText.raw(message.narration))
+            true
+        }
+    }
+
+    /** System chat without the overlay flag (statement 9). */
+    fun system(text: ChatComponent) {
+        val name = ChatText.guessName(ChatText.deformat(ChatText.raw(text)))
+        val uuid = name?.let { session.tabList.seen[it] } ?: NIL
+        if (profile.hideMatchedNames && blocked(uuid)) return
+        if (uuid != NIL && friendOnly(uuid)) return
+        if (!receivesSystem) return
+        display(SimpleChatMessage(text, session.registries.messageType[DefaultMessageTypes.CHAT]!!))
+        narrator.narrate(ChatNarrator.Kind.SYSTEM_OR_CHAT, ChatText.raw(text))
+    }
+
+    /** Client system messages (statement 10). */
+    fun client(message: ChatMessage) {
+        display(message)
+        narrator.narrate(ChatNarrator.Kind.SYSTEM, ChatText.raw(message.text))
+    }
+
+    /** System chat with the overlay flag, or the action bar packet with [narrate] off (statement 37). */
+    fun overlay(text: ChatComponent, narrate: Boolean) {
+        display(SimpleChatMessage(text, session.registries.messageType[DefaultMessageTypes.GAME]!!))
+        if (narrate) narrator.narrate(ChatNarrator.Kind.SYSTEM, ChatText.raw(text))
+    }
+
+    /** Delete chat (statement 15). */
+    fun delete(signature: ByteArray) {
+        if (queue.remove(signature)) return
+        session.events.fire(ChatDeleteEvent(session, signature))
+    }
+
+    /** Every client tick, before the HUD tick (statement 12). */
+    fun tick(paused: Boolean) {
+        try {
+            queue.tick(delay, paused)
+        } catch (error: Throwable) {
+            session.error = PacketHandleException(error)
+            session.connection.disconnect()
+        }
+    }
+
+    /** Configuration starts from play (statement 40). */
+    fun reconfigure() {
+        queue.flush()
+        session.events.fire(ChatConfigurationEvent(session, ChatConfigurationEvent.Phases.START))
+    }
+
+    companion object {
+        val NIL = UUID(0L, 0L)
+
+        /** Statement 7; there is no account block list. */
+        fun blocked(uuid: UUID, local: UUID, hidden: Set<UUID>): Boolean {
+            if (uuid == NIL || uuid == local) return false
+            return uuid in hidden
+        }
+
+        /** Statement 8. */
+        fun friendOnly(uuid: UUID, local: UUID, friendsOnly: Boolean, friends: Set<UUID>?): Boolean {
+            if (!friendsOnly || uuid == local) return false
+            return friends == null || uuid !in friends
+        }
+    }
+}

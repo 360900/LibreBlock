@@ -69,7 +69,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
             font = font,
             clickEvent = clickEvent,
             hoverEvent = hoverEvent,
-        )
+        ).apply { insertion = json["insertion"]?.toString() ?: parent?.insertion }
 
 
         fun parseExtra() {

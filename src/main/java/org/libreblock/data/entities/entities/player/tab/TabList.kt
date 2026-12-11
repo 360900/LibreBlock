@@ -21,6 +21,9 @@ import java.util.*
 class TabList {
     val uuid: MutableMap<UUID, PlayerAdditional> = mutableMapOf()
     val name: MutableMap<String, PlayerAdditional> = mutableMapOf()
+
+    /** Profile names of every player added this session (spec ui/chat statement 9). */
+    val seen: MutableMap<String, UUID> = mutableMapOf()
     var header by observed(ChatComponent.EMPTY)
     var footer by observed(ChatComponent.EMPTY)
 

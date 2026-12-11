@@ -13,9 +13,6 @@
 
 package org.libreblock.protocol.packets.s2c.play.title
 
-import org.libreblock.data.chat.message.SimpleChatMessage
-import org.libreblock.data.chat.type.DefaultMessageTypes
-import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -31,7 +28,6 @@ class HotbarTextS2CP(buffer: PlayInByteBuffer) : TitleS2CP {
 
     override fun handle(session: PlaySession) {
         Log.log(LogMessageType.CHAT_IN) { "[HOTBAR] $text" }
-        val message = SimpleChatMessage(text, session.registries.messageType[DefaultMessageTypes.GAME]!!)
-        session.events.fire(ChatMessageEvent(session, message))
+        session.chat.overlay(text, false)
     }
 }

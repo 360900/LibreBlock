@@ -1,0 +1,184 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.chat
+
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.data.chat.message.ChatErrorMessage
+import org.libreblock.data.chat.message.ChatMessage
+import org.libreblock.data.chat.message.SignedChatMessage
+import org.libreblock.data.chat.type.DefaultMessageTypes
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.language.placeholder.PlaceholderUtil
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.chat.ChatMessageType
+import org.libreblock.data.registries.chat.ChatParameter
+import org.libreblock.data.registries.chat.TypeProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
+import org.libreblock.modding.event.events.chat.ChatDeleteEvent
+import org.libreblock.modding.event.events.chat.ChatMessageEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.repeat
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.text
+import org.libreblock.protocol.packets.s2c.play.chat.ChatMessageS2CP
+import org.libreblock.protocol.packets.s2c.play.chat.HideMessageS2CP
+import org.libreblock.protocol.packets.s2c.play.chat.SignedChatMessageS2CP
+import org.libreblock.protocol.packets.s2c.play.chat.UnsignedChatMessageS2CP
+import org.libreblock.data.chat.ChatTextPositions
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.*
+
+/** Message intake, delay queue and narration of spec ui/chat through the session's packet handlers. */
+@Test(groups = ["protocol"])
+class SessionChatTest {
+    private val steve = UUID(0, 1)
+    private val alex = UUID(0, 2)
+    private val signature = repeat("05", 256)
+
+    private class Setup(val session: PlaySession) {
+        val shown = mutableListOf<ChatMessage>()
+        val spoken = mutableListOf<String>()
+        val deleted = mutableListOf<ByteArray>()
+        val phases = mutableListOf<ChatConfigurationEvent.Phases>()
+    }
+
+    private fun setup(mode: NarratorModes = NarratorModes.ALL, block: Setup.() -> Unit) {
+        val session = PlayPacketTestUtil.session()
+        val registries = session.registries
+        registries.messageType.add(1, ChatMessageType(minecraft("say"), TypeProperties("chat.type.text", listOf(ChatParameter.SENDER, ChatParameter.CONTENT), emptyMap()), TypeProperties("chat.type.text.narrate", listOf(ChatParameter.SENDER, ChatParameter.CONTENT), emptyMap()), ChatTextPositions.CHAT))
+        if (registries.messageType[DefaultMessageTypes.GAME] == null) registries.messageType.add(2, ChatMessageType(DefaultMessageTypes.GAME, TypeProperties("%s", listOf(ChatParameter.CONTENT), emptyMap()), null, ChatTextPositions.HOTBAR))
+        session.language = object : Translator {
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? {
+                val format = mapOf("chat.type.text" to "<%s> %s", "chat.type.text.narrate" to "%s says %s", "chat.validation_error" to "Chat validation error")[key?.path] ?: return null
+                return PlaceholderUtil.format(format, parent, restricted, *data)
+            }
+        }
+        session.tabList.uuid[steve] = PlayerAdditional("Steve")
+        session.tabList.seen["Steve"] = steve
+        session.tabList.uuid[alex] = PlayerAdditional("Alex")
+        session.tabList.seen["Alex"] = alex
+        val setup = Setup(session)
+        session.events.listen<ChatMessageEvent> { setup.shown += it.message }
+        session.events.listen<ChatDeleteEvent> { setup.deleted += it.signature }
+        session.events.listen<ChatConfigurationEvent> { setup.phases += it.phase }
+        session.chat.narrator.speaker = ChatNarrator.Speaker { text, _, _ -> setup.spoken += text }
+        val chat = session.profiles.gui.chat
+        val narrator = chat.narrator
+        val delay = chat.delay
+        chat.narrator = mode
+        try {
+            setup.block()
+        } finally {
+            chat.narrator = narrator
+            chat.delay = delay
+            chat.hideMatchedNames = true
+        }
+    }
+
+    private fun uuid(uuid: UUID) = "%016x%016x".format(uuid.mostSignificantBits, uuid.leastSignificantBits).chunked(2).joinToString(" ")
+
+    private fun Setup.player(sender: UUID, content: String, signed: Boolean = false): SignedChatMessageS2CP {
+        val body = "00 ${uuid(sender)} 00 ${if (signed) "01 $signature" else "00"} ${PlayPacketTestUtil.varInt(content.length)} ${content.toByteArray().joinToString(" ") { "%02x".format(it) }} ${repeat("00", 8)} ${repeat("00", 8)} 00 00 00 02 ${text("Steve")} 00"
+        return read(session, body, ::SignedChatMessageS2CP).apply { handle(session) }
+    }
+
+    fun `player chat is decorated, tagged and narrated`() = setup {
+        player(steve, "hi")
+        val message = shown.single() as SignedChatMessage
+        assertEquals(message.text.message, "<Steve> hi")
+        assertEquals(message.trust, ChatTrust.NOT_SECURE)
+        assertEquals(spoken, listOf("Steve says hi"))
+    }
+
+    fun `unknown sender becomes a chat validation error`() = setup {
+        player(UUID(0, 9), "hi")
+        val message = shown.single() as ChatErrorMessage
+        assertEquals(message.text.message, "<Steve> Chat validation error")
+        assertEquals(spoken, listOf("Steve says Chat validation error"))
+    }
+
+    fun `narrator modes route chat and system messages`() {
+        setup(NarratorModes.CHAT) {
+            player(steve, "hi")
+            read(session, "${text("server")} 00", ::ChatMessageS2CP).handle(session)
+            read(session, "${text("overlay")} 01", ::ChatMessageS2CP).handle(session)
+            assertEquals(spoken, listOf("Steve says hi", "server"))
+        }
+        setup(NarratorModes.SYSTEM) {
+            player(steve, "hi")
+            read(session, "${text("server")} 00", ::ChatMessageS2CP).handle(session)
+            player(UUID(0, 9), "hi")
+            read(session, "${text("overlay")} 01", ::ChatMessageS2CP).handle(session)
+            assertEquals(spoken, listOf("server", "Steve says Chat validation error", "overlay"))
+        }
+    }
+
+    fun `disguised chat is shown at once with delay 0`() = setup {
+        read(session, "${text("hello")} 02 ${text("Server")} 00", ::UnsignedChatMessageS2CP).handle(session)
+        assertEquals(shown.single().text.message, "<Server> hello")
+        assertEquals(spoken, listOf("Server says hello"))
+    }
+
+    fun `hide matched names drops blocked system senders`() = setup {
+        session.chat.hidden += steve
+        for (text in listOf("<Steve> hi", "Steve: hi", "<Alex> hi", "<§2Steve> hi", "<Herobrine> hi")) session.chat.system(ChatComponent.of(text))
+        assertEquals(shown.map { it.text.message }, listOf("Steve: hi", "<Alex> hi", "<Herobrine> hi"))
+        session.profiles.gui.chat.hideMatchedNames = false
+        session.chat.system(ChatComponent.of("<Steve> hi"))
+        assertEquals(shown.size, 4)
+    }
+
+    fun `blocked player chat is rejected`() = setup {
+        session.chat.hidden += steve
+        player(steve, "hi")
+        assertTrue(shown.isEmpty())
+        assertTrue(spoken.isEmpty())
+    }
+
+    fun `delayed messages and delete chat`() = setup {
+        session.profiles.gui.chat.delay = 2.0
+        player(steve, "first", signed = true)
+        player(UUID(0, 9), "error", signed = true)
+        assertEquals(session.chat.queue.size, 2)
+        read(session, "00 $signature", ::HideMessageS2CP).handle(session)
+        assertEquals(session.chat.queue.size, 1)
+        assertTrue(deleted.isEmpty())
+        read(session, "00 $signature", ::HideMessageS2CP).handle(session)
+        assertEquals(session.chat.queue.size, 1)
+        assertEquals(deleted.size, 1)
+        session.chat.tick(false)
+        assertTrue(shown.single() is ChatErrorMessage)
+        assertEquals(session.chat.queue.size, 0)
+    }
+
+    fun `system chat is never delayed and reconfiguration flushes the queue`() = setup {
+        session.profiles.gui.chat.delay = 6.0
+        player(steve, "queued")
+        session.chat.system(ChatComponent.of("system"))
+        assertEquals(shown.map { it.text.message }, listOf("system"))
+        session.chat.reconfigure()
+        assertEquals(shown.map { it.text.message }, listOf("system", "<Steve> queued"))
+        assertEquals(phases, listOf(ChatConfigurationEvent.Phases.START))
+        assertEquals(session.chat.queue.size, 0)
+    }
+}

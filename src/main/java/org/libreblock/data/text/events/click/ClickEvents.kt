@@ -22,7 +22,9 @@ object ClickEvents : DefaultNameFactory<ClickEventFactory<*>>(
     SuggestChatClickEvent,
     SendMessageClickEvent,
     CopyToClipboardClickEvent,
-    // ToDo: twitch_user_info, change_page
+    CustomClickEvent,
+    ShowDialogClickEvent,
+    ChangePageClickEvent,
 ) {
 
     fun build(data: JsonObject, restricted: Boolean): ClickEvent? {

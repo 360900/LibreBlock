@@ -35,6 +35,11 @@ open class TextComponent(
     var hoverEvent: HoverEvent? = null,
 ) : ChatComponent, TextStyle {
     override var message: String = message.toString().replace(ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX, '&')
+    var insertion: String? = null
+
+    /** The text with its legacy codes, when it was read from legacy text, and the style it was read in. */
+    var raw: String? = null
+    var rawParent: TextComponent? = null
 
     override fun obfuscate(): TextComponent {
         formatting += FormattingCodes.OBFUSCATED; return this
@@ -163,7 +168,7 @@ open class TextComponent(
     }
 
     override fun copy(): ChatComponent {
-        return TextComponent(message, color, formatting.copy(), font, clickEvent, hoverEvent)
+        return TextComponent(message, color, formatting.copy(), font, clickEvent, hoverEvent).also { it.insertion = insertion; it.raw = raw; it.rawParent = rawParent }
     }
 
     override fun hashCode(): Int {

@@ -25,14 +25,17 @@ class CommandNodeBuilder {
     var parser: ArgumentParser<*>? = null
     var suggestionType: SuggestionType? = null
     var executable = false
+    var restricted = false
 
 
     fun build(session: Boolean): CommandNode {
-        return when (type) {
-            ArgumentNodes.ROOT -> if (session) SessionNode(this) else RootNode(this)
+        val node = when (type) {
+            ArgumentNodes.ROOT -> return if (session) SessionNode(this) else RootNode(this)
             ArgumentNodes.LITERAL -> LiteralNode(this)
             ArgumentNodes.ARGUMENT -> ArgumentNode(this)
             else -> throw IllegalStateException("Type not set")
         }
+        node.restricted = restricted
+        return node
     }
 }

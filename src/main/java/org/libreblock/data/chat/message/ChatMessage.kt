@@ -21,6 +21,9 @@ interface ChatMessage : TextFormattable {
     val text: ChatComponent
     val type: ChatMessageType
 
+    /** The message signature a deletion refers to. */
+    val signature: ByteArray? get() = null
+
     override fun toText(): Any? {
         return text
     }

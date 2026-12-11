@@ -14,110 +14,151 @@
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.commands.CommandCheck
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.chat.ChatHistory
+import org.libreblock.data.chat.ChatNarrator
+import org.libreblock.data.chat.ChatText
 import org.libreblock.data.chat.ChatTextPositions
+import org.libreblock.data.chat.ChatTrust
+import org.libreblock.data.chat.message.ChatErrorMessage
 import org.libreblock.data.chat.message.ChatMessage
 import org.libreblock.data.chat.message.FormattedChatMessage
 import org.libreblock.data.chat.message.PlayerSentMessage
 import org.libreblock.data.chat.message.SignedChatMessage
 import org.libreblock.data.chat.message.internal.InternalChatMessage
-import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.ChangePageClickEvent
+import org.libreblock.data.text.events.click.ClickEvent
+import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
+import org.libreblock.data.text.events.click.CustomClickEvent
+import org.libreblock.data.text.events.click.OpenFileClickEvent
+import org.libreblock.data.text.events.click.OpenURLClickEvent
+import org.libreblock.data.text.events.click.SendMessageClickEvent
+import org.libreblock.data.text.events.click.ShowDialogClickEvent
+import org.libreblock.data.text.events.click.SuggestChatClickEvent
+import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.node.NodeTextInputElement
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatRestrictionsScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.Skippable
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
+import org.libreblock.modding.event.events.chat.ChatDeleteEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
+import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
+import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.util.Initializable
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
-import kotlin.math.floor
+import org.libreblock.util.system.SystemUtil
+import java.net.URL
 
-/** Chat display and chat screen (spec ui/hud statements 61 to 66). */
+/** Chat display and chat screen (spec ui/hud statements 61 to 66, ui/chat). */
 class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayout<Element>, Initializable, LayoutedElement, Skippable {
     private val profile = context.environment.profiles.gui
     private val chatProfile = profile.chat
-    private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = 256).apply { parent = this@ChatElement }
+    private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = ChatText.MAX_LENGTH).apply { parent = this@ChatElement }
     private val internal = InternalChatElement(guiRenderer).apply { parent = this@ChatElement }
-    private val log = ChatLog<ChatComponent, TextElement>(::split)
-    private val history: MutableList<String> = mutableListOf()
-    private var historyIndex = -1
+    private val log = ChatLog<ChatComponent, Line>(::split)
+    private val history = ChatHistory(ChatHistory.Commands.DEFAULT)
+    private val leaveBed = ButtonElement(guiRenderer, TextComponent("")) { leaveBed() }.apply { parent = this@ChatElement; size = Vec2f(200.0f, 20.0f) }
     private var tick = 0L
     private var mouse: Vec2f? = null
     private var tooltip: Pair<ChatComponent, TextPopper>? = null
+    private var hand = false
     private var restricted: ChatComponent? = null
+    private var draft: String? = null
+    private var restored = false
+    private var setting = false
+    private var command = false
+    private var bed = false
+    private var covered = false
+    private var escape = false
+    private var submitted = false
+    private var snapshot: Pair<ChatLog.Snapshot<ChatComponent>, List<String>>? = null
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
     private var active = false
         set(value) {
             field = value
             log.focused = value
-            historyIndex = history.size + 1
             forceApply()
         }
     override val skip // skips hud draw and draws it in gui stage
         get() = active || chatProfile.hidden
     override val activeWhenHidden: Boolean
-        get() = true
+        get() = false
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
-    private val scale get() = chatProfile.scale.coerceAtLeast(MIN_SCALE)
+    private val session get() = context.session
+    private val scale get() = chatProfile.scale
     private val entryHeight get() = HudSpec.chatLineHeight(chatProfile.lineSpacing)
     private val chatBottom get() = HudSpec.chatBottom(guiRenderer.scaledSize.y.toInt(), scale)
     private val maxWidth get() = HudSpec.chatMaxWidth(chatProfile.width.toInt(), scale)
     private val linesPerPage get() = (if (active) chatProfile.height else chatProfile.unfocusedHeight).toInt() / entryHeight
+    private val textOpacity get() = HudSpec.chatTextOpacity(chatProfile.opacity)
 
     init {
-        for (property in arrayOf(chatProfile::width, chatProfile::scale, chatProfile::lineSpacing)) {
-            property.observeRendering(this, context = context) { log.rebuild(); cacheUpToDate = false }
+        for (property in arrayOf(chatProfile::width, chatProfile::height, chatProfile::unfocusedHeight, chatProfile::scale, chatProfile::opacity, chatProfile::textBackgroundOpacity)) {
+            property.observeRendering(this, context = context) { refresh(true) }
         }
         chatProfile::chatMode.observeRendering(this, context = context) { log.rebuild(visibility(it)); cacheUpToDate = false }
         log.rebuild(visibility(chatProfile.chatMode))
         forceSilentApply()
-        input.onChangeCallback = {
-            while (input._value.startsWith(' ')) {
-                input._value.deleteCharAt(0)
-                input._pointer--
-                input.onChange()
-            }
-        }
+        input.onChangeCallback = { if (!setting) restored = false }
+    }
+
+    private fun refresh(resetScroll: Boolean) {
+        log.perPage = linesPerPage
+        log.refresh(resetScroll)
+        cacheUpToDate = false
     }
 
     private fun properties() = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = true, scale = scale)
 
-    private fun split(entry: ChatLog.Entry<ChatComponent>): List<TextElement> {
+    private fun advance(codePoint: Int, style: TextComponent): Float {
+        val font = context.font
+        val renderer = font[style.font]?.get(codePoint) ?: font.default[codePoint]
+        return ChatWrapper.boldAdvance(renderer?.calculateWidth(1.0f, true) ?: 0.0f, style)
+    }
+
+    private fun split(entry: ChatLog.Entry<ChatComponent>): List<Line> {
+        val text = if (chatProfile.chatColors) entry.message else ChatText.withoutColors(entry.message)
         val properties = properties()
-        val width = floor(chatProfile.width / scale).toInt() - (entry.tag?.splitReduction ?: 0)
-        val full = TextElement(guiRenderer, entry.message, background = null, properties = properties)
-        full.prefMaxSize = Vec2f(width * scale, -1.0f)
-        full.forceSilentApply()
-        return full.info.lines.map { TextElement(guiRenderer, it.text, background = null, properties = properties) }
+        return ChatWrapper.wrap(text, ChatLayout.wrapWidth(chatProfile.width, scale, entry.tag), ::advance).map { Line(it.pieces, TextElement(guiRenderer, it.component(), background = null, properties = properties)) }
     }
 
     override fun postInit() {
@@ -125,23 +166,59 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val message = it.message
             if (message.type.position == ChatTextPositions.HOTBAR) return@listen
             if (message is InternalChatMessage && !chatProfile.internal.hidden) return@listen // message will be displayed in internal chat
-            log.add(message.text, source(message), tag(message), tick)
+            log.perPage = linesPerPage
+            log.add(message.text, source(message), tag(message), tick, message.signature, (message as? SignedChatMessage)?.message)
             cacheUpToDate = false
         }
+        context.events.listen<ChatDeleteEvent> { log.delete(it.signature, tick, marker()); cacheUpToDate = false }
+        context.events.listen<ChatConfigurationEvent> { configure(it.phase) }
 
-        context.input.bindings.register(libreblock("open_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))) { guiRenderer.gui.open(ChatElement) }
-
-        context.input.bindings.register(libreblock("open_command_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_SLASH))) {
-            guiRenderer.gui.open(ChatElement)
-            this.input.value = "/"
-        }
-
-        context.input.bindings.register(libreblock("debug_clear_chat"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_D))) {
-            log.clear()
-            cacheUpToDate = false
-        }
+        context.input.bindings.register(libreblock("open_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))) { open(false) }
+        context.input.bindings.register(libreblock("open_command_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_SLASH))) { open(true) }
+        context.input.bindings.register(libreblock("debug_clear_chat"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_D))) { clear(false) }
 
         internal.postInit()
+    }
+
+    private fun open(command: Boolean) {
+        this.command = command
+        guiRenderer.gui.open(ChatElement)
+    }
+
+    /** Disconnect or the debug clear key (statement 39). */
+    private fun clear(resetHistory: Boolean) {
+        session?.chat?.queue?.flush()
+        log.clear()
+        if (resetHistory) history.reset()
+        cacheUpToDate = false
+    }
+
+    /** Statement 40. */
+    private fun configure(phase: ChatConfigurationEvent.Phases) {
+        when (phase) {
+            ChatConfigurationEvent.Phases.START -> {
+                snapshot = Pair(log.snapshot(), history.entries.toList())
+                clear(true)
+            }
+
+            ChatConfigurationEvent.Phases.RESET -> snapshot = null
+            ChatConfigurationEvent.Phases.RESUME -> {
+                val (messages, entries) = snapshot ?: return
+                snapshot = null
+                log.perPage = linesPerPage
+                log.restore(messages)
+                history.entries.clear()
+                history.entries += entries
+            }
+        }
+        cacheUpToDate = false
+    }
+
+    private fun marker() = translate("chat.deleted_marker", TextComponent("").color(ChatColors.GRAY).italic())
+
+    private fun translate(key: String, parent: TextComponent? = null, vararg data: Any?): ChatComponent {
+        val language = session?.language ?: return TextComponent(key)
+        return language.forceTranslate(minecraft(key), parent, false, null, *data)
     }
 
     private fun source(message: ChatMessage) = when (message) {
@@ -150,25 +227,24 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         else -> ChatLog.Source.SERVER_SYSTEM
     }
 
-    private fun tag(message: ChatMessage): ChatTag? = when {
-        message is SignedChatMessage -> when {
-            message.sender.uuid == context.session?.account?.uuid -> null
-            message.error != null -> ChatTag.NOT_SECURE
-            message.parameters[ChatParameter.CONTENT]?.message.let { it != null && it != message.message } -> ChatTag.MODIFIED
-            else -> null
+    private fun tag(message: ChatMessage): ChatTag? = when (message) {
+        is SignedChatMessage -> when (message.trust) {
+            ChatTrust.SECURE -> null
+            ChatTrust.MODIFIED -> ChatTag.MODIFIED
+            ChatTrust.NOT_SECURE -> ChatTag.NOT_SECURE
         }
 
-        message is PlayerSentMessage -> ChatTag.NOT_SECURE
-        message is FormattedChatMessage -> ChatTag.SYSTEM
+        is ChatErrorMessage -> ChatTag.ERROR
+        is PlayerSentMessage -> ChatTag.NOT_SECURE
+        is FormattedChatMessage -> ChatTag.SYSTEM
         else -> ChatTag.SINGLE_PLAYER_SYSTEM
     }
 
-    private fun tooltip(entry: ChatLog.Entry<ChatComponent>): ChatComponent? {
+    private fun tagTooltip(entry: ChatLog.Entry<ChatComponent>): ChatComponent? {
         val tag = entry.tag ?: return null
-        val language = context.session?.language ?: return null
-        val text = language.forceTranslate(minecraft(tag.tooltip))
+        val text = translate(tag.tooltip)
         if (tag != ChatTag.MODIFIED) return text
-        return BaseComponent(text, "\n", TextComponent(entry.message.message).color(ChatColors.GRAY))
+        return BaseComponent(text, "\n", TextComponent(entry.tagText ?: "").color(ChatColors.GRAY))
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -180,86 +256,164 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         if (!chatProfile.internal.hidden) {
             internal.render(offset + Vec2f(width - internal.size.x, height - 40 - internal.size.y), consumer, options)
         }
-        if (!chatProfile.hidden || active) renderLines(offset, consumer, options)
+        if ((!chatProfile.hidden || active) && scale > 0.0f) renderLines(offset, consumer, options)
 
         if (active) {
             input.render(offset + Vec2f(4.0f, height - 12.0f), consumer, options)
+            if (bed) leaveBed.render(offset + bedButton(), consumer, options)
         }
     }
 
+    private fun bedButton() = Vec2f(guiRenderer.scaledSize.x.toInt() / 2 - 100, guiRenderer.scaledSize.y.toInt() - 40)
+
+    private fun queueText(size: Int): ChatComponent {
+        val style = TextComponent("").clickEvent(CustomClickEvent(EXPAND_QUEUE, null)).hoverEvent(TextHoverEvent(translate("chat.queue.tooltip")))
+        return translate("chat.queue", style, size)
+    }
+
+    /** Drawing order of statement 20; alphas of statement 21. */
     private fun renderLines(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val scale = scale
         val canvas = HudCanvas(guiRenderer, offset + Vec2f(4.0f * scale, 0.0f), consumer, options, scale)
         val bottom = chatBottom
         val entry = entryHeight
         val textOffset = HudSpec.chatTextOffset(chatProfile.lineSpacing)
-        val textOpacity = HudSpec.chatTextOpacity(chatProfile.opacity)
+        val textOpacity = textOpacity
         val backgroundOpacity = chatProfile.textBackgroundOpacity
         val maxWidth = maxWidth
         val mouse = if (active) mouse?.let { Vec2f(it.x / scale - 4.0f, it.y / scale) } else null
-        var tooltip: ChatComponent? = null
+        var tagTooltip: ChatComponent? = null
+        var hovered: TextComponent? = null
 
-        val visible = synchronized(log) { (0 until linesPerPage).mapNotNull { log.lines.getOrNull(log.scroll + it) } }
-        var count = 0
-        var hovered = false
-        for (index in visible.indices.reversed()) {
-            val line = visible[index]
-            val alpha = if (active) 1.0f else HudSpec.chatFade(tick - line.entry.tick)
-            if (alpha <= 0.00001f) continue
-            count++
+        val page = synchronized(log) { (0 until linesPerPage).mapNotNull { index -> log.lines.getOrNull(log.scroll + index)?.let { Pair(index, it) } } }
+        val visible = page.mapNotNull { (index, line) -> (if (active) 1.0f else ChatLayout.fade(tick - line.entry.tick)).takeIf { it > ChatLayout.VISIBLE }?.let { Triple(index, line, it) } }.reversed()
+        val queue = session?.chat?.queue?.size ?: 0
+        val restricted = if (active) restricted else null
+        val showQueue = queue > 0 && (log.lines.isNotEmpty() || restricted != null)
+        val above = bottom - (visible.size + 1) * entry
+
+        for ((index, _, alpha) in visible) {
+            val entryBottom = bottom - index * entry
+            canvas.fill(-4, entryBottom - entry, maxWidth + 8, entryBottom, ChatLayout.alpha(alpha, backgroundOpacity) shl 24)
+        }
+        if (showQueue) canvas.fill(-2, bottom, maxWidth + 4, bottom + 9, ChatLayout.alpha(1.0f, backgroundOpacity) shl 24)
+        if (restricted != null) canvas.fill(-2, above, maxWidth + 8, above + entry, ChatLayout.alpha(1.0f, backgroundOpacity) shl 24)
+
+        var hoveringMessage = false
+        for ((index, line, alpha) in visible) {
             val entryBottom = bottom - index * entry
             val entryTop = entryBottom - entry
             val textTop = entryBottom - textOffset
-            val textWidth = (line.content.size.x / scale).toInt()
-            canvas.fill(-4, entryTop, maxWidth + 8, entryBottom, HudSpec.chatChannel(alpha * backgroundOpacity) shl 24)
-            canvas.element(line.content, 0.0f, textTop.toFloat(), alpha * textOpacity)
+            val textAlpha = ChatLayout.alpha(alpha, textOpacity)
+            if (textAlpha > 0) canvas.element(line.content.element, 0.0f, textTop.toFloat(), textAlpha / 255.0f)
+            if (mouse != null && mouse.y >= textTop && mouse.y < textTop + 9) styleAt(line.content.pieces, mouse.x)?.let { hovered = it }
             val tag = line.entry.tag ?: continue
-            canvas.fill(-4, entryTop, -2, entryBottom, HudCanvas.alpha(floor(alpha * textOpacity * 255.0f).toInt(), tag.indicator))
+            canvas.fill(-4, entryTop, -2, entryBottom, HudCanvas.alpha(textAlpha, tag.indicator))
             if (mouse == null) continue
 
-            if (mouse.x >= 0 && mouse.x < textWidth && mouse.y >= entryTop && mouse.y < entryBottom) hovered = true
+            val textWidth = (line.content.element.size.x / scale).toInt()
+            if (mouse.x >= 0 && mouse.x < textWidth && mouse.y >= entryTop && mouse.y < entryBottom) hoveringMessage = true
             val iconX = textWidth + 4
             val iconY = textTop - 1
             val inIcon = tag.icon != null && mouse.x >= iconX && mouse.x < iconX + 9 && mouse.y >= iconY && mouse.y < textTop + 9
-            if (tag.icon != null && (inIcon || line.last && hovered)) canvas.sprite(tag.icon, iconX, iconY, 9, 9)
-            if (inIcon || mouse.x >= -4 && mouse.x < -2 && mouse.y >= entryTop && mouse.y < entryBottom) tooltip = tooltip(line.entry)
-            if (line.last) hovered = false
+            if (tag.icon != null && (inIcon || line.last && hoveringMessage)) canvas.sprite(tag.icon, iconX, iconY, 9, 9)
+            if (tagTooltip == null && (inIcon || mouse.x >= -4 && mouse.x < -2 && mouse.y >= entryTop && mouse.y < entryBottom)) tagTooltip = tagTooltip(line.entry)
+            if (line.last) hoveringMessage = false
         }
-        updateTooltip(tooltip)
+        if (showQueue) {
+            val text = queueText(queue)
+            canvas.text(text, 0, bottom + 1, HudCanvas.alpha(ChatLayout.queueAlpha(textOpacity)))
+            if (mouse != null && mouse.y >= bottom + 1 && mouse.y < bottom + 10) styleAt(ChatWrapper.flatten(text), mouse.x)?.let { hovered = it }
+        }
+        if (restricted != null) {
+            val textTop = above + entry - textOffset - 1
+            canvas.text(restricted, 0, textTop, HudCanvas.alpha(ChatLayout.alpha(1.0f, textOpacity)))
+            if (mouse != null && mouse.y >= textTop && mouse.y < textTop + 9) styleAt(ChatWrapper.flatten(restricted), mouse.x)?.let { hovered = it }
+        }
+        updateCursor(hovered)
+        val hover = ChatLayout.hoverTooltip(hovered?.hoverEvent)
+        if (tagTooltip != null) updateTooltip(tagTooltip, TAG_TOOLTIP_WIDTH) else updateTooltip(hover, ChatLayout.tooltipWidth(guiRenderer.scaledSize.x.toInt()))
 
         if (!active) return
-        if (log.lines.size > 0) {
+        val count = visible.size
+        if (log.lines.size > 0 && log.lines.size * entry != count * entry) {
             val scrollbar = HudSpec.chatScrollbar(bottom, log.scroll, count, log.lines.size, entry)
-            if (log.lines.size * entry != count * entry) {
-                val colors = HudSpec.chatScrollbarColors(log.scroll, count * entry, log.lines.size, bottom, log.newMessages)
-                canvas.fill(maxWidth + 4, scrollbar.top, maxWidth + 6, scrollbar.bottom, colors.color)
-                canvas.fill(maxWidth + 5, scrollbar.top, maxWidth + 6, scrollbar.bottom, colors.edge)
-            }
+            val colors = HudSpec.chatScrollbarColors(log.scroll, count * entry, log.lines.size, bottom, log.newMessages)
+            canvas.fill(maxWidth + 4, scrollbar.top, maxWidth + 6, scrollbar.bottom, colors.color)
+            canvas.fill(maxWidth + 5, scrollbar.top, maxWidth + 6, scrollbar.bottom, colors.edge)
         }
-        val restricted = restricted ?: return
-        val above = bottom - (count + 1) * entry
-        canvas.fill(-2, above, maxWidth + 8, above + entry, HudSpec.chatChannel(backgroundOpacity) shl 24)
-        canvas.text(restricted, 0, above + entry - textOffset - 1, HudCanvas.alpha(HudSpec.chatChannel(textOpacity)))
     }
 
-    private fun updateTooltip(text: ChatComponent?) {
+    /** The last piece under [x] in chat-local coordinates. */
+    private fun styleAt(pieces: List<TextComponent>, x: Float): TextComponent? {
+        var pen = 0.0f
+        for (piece in pieces) {
+            val start = pen
+            piece.message.codePoints().forEach { pen += advance(it, piece) }
+            if (x >= start && x < pen) return piece
+        }
+        return null
+    }
+
+    private fun hoveredStyle(position: Vec2f): TextComponent? {
+        val scale = scale
+        if (scale <= 0.0f) return null
+        val x = position.x / scale - 4.0f
+        val y = position.y / scale
+        val bottom = chatBottom
+        val entry = entryHeight
+        val textOffset = HudSpec.chatTextOffset(chatProfile.lineSpacing)
+        var style: TextComponent? = null
+        val page = synchronized(log) { (0 until linesPerPage).mapNotNull { log.lines.getOrNull(log.scroll + it) } }
+        for (index in page.indices.reversed()) {
+            val textTop = bottom - index * entry - textOffset
+            if (y >= textTop && y < textTop + 9) styleAt(page[index].content.pieces, x)?.let { style = it }
+        }
+        val queue = session?.chat?.queue?.size ?: 0
+        if (queue > 0 && (page.isNotEmpty() || restricted != null) && y >= bottom + 1 && y < bottom + 10) styleAt(ChatWrapper.flatten(queueText(queue)), x)?.let { style = it }
+        restricted?.let {
+            val textTop = bottom - (page.size + 1) * entry + entry - textOffset - 1
+            if (y >= textTop && y < textTop + 9) styleAt(ChatWrapper.flatten(it), x)?.let { style = it }
+        }
+        return style
+    }
+
+    /** Statement 31. */
+    private fun updateCursor(style: TextComponent?) {
+        val hand = style != null && (style.clickEvent != null || guiRenderer.isKeyDown(ModifierKeys.SHIFT) && style.insertion != null)
+        if (hand == this.hand) return
+        this.hand = hand
+        if (hand) context.window.cursorShape = CursorShapes.HAND else context.window.resetCursor()
+    }
+
+    private fun updateTooltip(text: ChatComponent?, width: Int = 0) {
         if (text == tooltip?.first) return
         tooltip?.second?.hide()
         tooltip = null
         val mouse = mouse ?: return
         text ?: return
-        tooltip = Pair(text, TextPopper(guiRenderer, mouse, text).apply { prefMaxSize = Vec2f(TOOLTIP_WIDTH, -1.0f); show() })
+        tooltip = Pair(text, TextPopper(guiRenderer, mouse, text).apply { prefMaxSize = Vec2f(width.toFloat(), -1.0f); show() })
     }
 
-    /** The restricted prompt (statement 64), chosen when the chat screen is laid out. */
+    /** The restricted prompt (ui/hud statement 64), chosen when the chat screen is laid out. */
     private fun restrictedPrompt(): ChatComponent? {
         if (chatProfile.chatMode == ChatModes.EVERYTHING) return null
-        val language = context.session?.language ?: return null
+        val language = session?.language ?: return null
         val text = language.forceTranslate(minecraft("chat_screen.restricted")).message
-        val prompt = { it: String -> TextComponent(it).color(ChatColors.RED).underline() }
+        val click = CustomClickEvent(RESTRICTIONS, null)
+        val prompt = { it: String -> TextComponent(it).color(ChatColors.RED).underline().clickEvent(click) }
         val width = { it: String -> HudCanvas.width(guiRenderer, TextComponent(it)) }
         val clipped = HudSpec.clipPrompt(text, maxWidth, width(ELLIPSIS), width) ?: return prompt(text)
-        return BaseComponent(prompt(clipped), TextComponent(ELLIPSIS))
+        return BaseComponent(prompt(clipped).hoverEvent(TextHoverEvent(TextComponent(text))), TextComponent(ELLIPSIS))
+    }
+
+    /** Screen narration (statement 29). */
+    fun narration(): String {
+        val usage = StringBuilder(translate("chat_screen.usage").message)
+        if (restricted != null) usage.append(". ").append(translate("chat_screen.restricted.narration").message)
+        val parts = mutableListOf(translate("chat_screen.title").message, usage.toString())
+        if (input.value.isNotEmpty()) parts += translate("chat_screen.message", null, input.value).message
+        return parts.joinToString(". ")
     }
 
     override fun forceSilentApply() {
@@ -269,24 +423,66 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             input.forceSilentApply()
             restricted = restrictedPrompt()
         }
+        log.perPage = linesPerPage
         internal.forceSilentApply()
         cacheUpToDate = false
     }
 
-    override fun onOpen() {
-        active = true
-        input.onOpen()
-        if (!chatProfile.internal.hidden) internal.onOpen()
+    private fun setInput(text: String, restored: Boolean = false) {
+        setting = true
+        input.value = text
+        setting = false
+        this.restored = restored
     }
 
+    override fun onOpen() {
+        if (covered) {
+            covered = false
+            return
+        }
+        escape = false
+        submitted = false
+        val draft = draft?.takeIf { !command || it.startsWith('/') }
+        setInput(draft ?: if (command) "/" else "", draft != null)
+        command = false
+        history.layout()
+        if (bed) leaveBed.textElement.text = translate("multiplayer.stopSleeping")
+        active = true
+        canPop = !bed
+        input.onOpen()
+        if (!chatProfile.internal.hidden) internal.onOpen()
+        session?.chat?.narrator?.narrate(ChatNarrator.Kind.SYSTEM, narration())
+    }
+
+    override fun onHide() {
+        covered = true
+        updateTooltip(null)
+        updateCursor(null)
+    }
+
+    /** Statement 28. */
     override fun onClose() {
+        draft = ChatHistory.draft(draft, input.value, submitted, escape, chatProfile.saveDrafts, restored)
+        covered = false
         active = false
+        bed = false
+        canPop = true
         log.resetScroll()
         updateTooltip(null)
+        updateCursor(null)
         mouse = null
-        input.value = ""
+        setInput("")
         input.onClose()
         internal.onClose()
+    }
+
+    /** Sets the chat screen again (statement 36): saves the draft as a replaced screen does and reopens in message mode with the scroll reset. */
+    private fun reopen() {
+        draft = ChatHistory.draft(draft, input.value, false, false, chatProfile.saveDrafts, restored)
+        log.resetScroll()
+        setInput(draft ?: "", draft != null)
+        history.layout()
+        cacheUpToDate = false
     }
 
     override fun onCharPress(char: Int): Boolean {
@@ -294,19 +490,34 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         return true
     }
 
+    /** Statement 26. */
     private fun submit() {
-        val value = input.value
-        if (value.isBlank()) {
-            return guiRenderer.gui.pop()
+        val raw = input.value
+        val session = session ?: return
+        val messages = chatProfile.chatMode == ChatModes.EVERYTHING
+        val commands = chatProfile.chatMode != ChatModes.NOTHING
+        if (raw.startsWith('/')) {
+            if (!commands || !messages && CommandCheck.needsMessages(session.commands, raw.substring(1), session)) return
+        } else if (raw.isNotBlank() && !messages) return
+        val text = ChatText.normalize(raw)
+        if (text.isNotEmpty()) {
+            history.add(text)
+            setInput(text)
+            input.submit()
         }
-        input.submit()
-        input.value = ""
-        if (history.lastOrNull() != value) {
-            history += value
-            while (history.size > ChatLog.MAX) history.removeAt(0)
+        submitted = true
+        if (bed) {
+            setInput("")
+            log.resetScroll()
+            submitted = false
+        } else {
+            guiRenderer.gui.pop()
         }
-        historyIndex = history.size
-        guiRenderer.gui.pop()
+    }
+
+    private fun leaveBed() {
+        val session = session ?: return
+        session.connection.send(EntityActionC2SP(session.player.id, EntityActionC2SP.EntityActions.LEAVE_BED))
     }
 
     private fun scroll(delta: Int) {
@@ -315,39 +526,25 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type != KeyChangeTypes.RELEASE && key == KeyCodes.KEY_ESCAPE) {
+            escape = true
+            if (bed) leaveBed()
+            return false
+        }
+        if (type != KeyChangeTypes.RELEASE && key == KeyCodes.KEY_BACKSPACE && restored) {
+            setInput("")
+            return true
+        }
         if (input.onKey(key, type)) {
             return true
         }
         if (type != KeyChangeTypes.RELEASE) {
             when (key) {
-                KeyCodes.KEY_ENTER -> submit()
-                KeyCodes.KEY_PAGE_UP -> scroll(1)
-                KeyCodes.KEY_PAGE_DOWN -> scroll(-1)
-                KeyCodes.KEY_UP -> {
-                    val size = history.size
-                    if (historyIndex > size) {
-                        historyIndex = size
-                    }
-                    if (historyIndex <= 0) {
-                        return true
-                    }
-                    historyIndex--
-                    input.value = history[historyIndex]
-                }
-
-                KeyCodes.KEY_DOWN -> {
-                    val size = history.size
-                    historyIndex++
-                    if (historyIndex > size) {
-                        return true
-                    }
-                    if (historyIndex == size) {
-                        input.value = ""
-                        return true
-                    }
-                    input.value = history[historyIndex]
-                }
-
+                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER -> submit()
+                KeyCodes.KEY_PAGE_UP -> scroll(ChatLayout.pageStep(linesPerPage))
+                KeyCodes.KEY_PAGE_DOWN -> scroll(-ChatLayout.pageStep(linesPerPage))
+                KeyCodes.KEY_UP -> history.move(-1, input.value)?.let { setInput(it) }
+                KeyCodes.KEY_DOWN -> history.move(1, input.value)?.let { setInput(it) }
                 else -> return super<AbstractLayout>.onKey(key, type)
             }
         }
@@ -361,6 +558,79 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         return true
     }
 
+    /** Statement 32. */
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        if (active && button == MouseButtons.LEFT && action == MouseActions.PRESS) {
+            val target = getAt(position)
+            if (target?.first === input) return input.onMouseAction(target.second, button, action, count)
+            val click = ChatLayout.click(hoveredStyle(position), guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+            click.insertion?.let { insert(it) }
+            click.event?.let {
+                click(it)
+                return true
+            }
+        }
+        return super<AbstractLayout>.onMouseAction(position, button, action, count)
+    }
+
+    private fun insert(text: String) {
+        input.insert(text.filter { it != '§' && it.code >= 32 && it.code != 127 })
+        input.forceApply()
+    }
+
+    /** Statement 33. */
+    private fun click(event: ClickEvent) {
+        val session = session ?: return
+        when (event) {
+            is CustomClickEvent -> when (event.id) {
+                EXPAND_QUEUE -> session.chat.queue.expand()
+                RESTRICTIONS -> guiRenderer.gui.push(ChatRestrictionsScreen(guiRenderer, chatProfile.chatMode))
+                else -> session.connection.send(CustomClickActionC2SP(event.id, event.payload))
+            }
+
+            is OpenURLClickEvent -> when (ChatLayout.link(chatProfile.webLinks, chatProfile.promptLinks)) {
+                ChatLayout.LinkActions.NOTHING -> Unit
+                ChatLayout.LinkActions.CONFIRM -> confirmLink(event.url)
+                ChatLayout.LinkActions.OPEN -> SystemUtil.api?.openURL(event.url)
+            }
+
+            is OpenFileClickEvent -> SystemUtil.api?.openFile(event.file)
+            is SendMessageClickEvent -> runCommand(event.message.removePrefix("/"))
+            is SuggestChatClickEvent -> setInput(event.message.take(ChatText.MAX_LENGTH))
+            is CopyToClipboardClickEvent -> SystemUtil.api?.setClipboard(event.text)
+            is ShowDialogClickEvent, is ChangePageClickEvent -> Unit
+            else -> event.onClick(guiRenderer, Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS)
+        }
+        cacheUpToDate = false
+    }
+
+    /** Statement 35. */
+    private fun confirmLink(url: URL) {
+        val back = { guiRenderer.gui.pop() }
+        val title = translate("chat.link.confirm")
+        val warning = translate("chat.link.warning")
+        session?.chat?.narrator?.narrate(ChatNarrator.Kind.SYSTEM, "${title.message}. $url. ${warning.message}")
+        ChatConfirmScreen(guiRenderer, title, TextComponent(url.toString()), warning, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(
+            translate("gui.yes") to { SystemUtil.api?.openURL(url); back() },
+            translate("chat.copy") to { SystemUtil.api?.setClipboard(url.toString()); back() },
+            translate("gui.no") to back,
+        )).show()
+    }
+
+    /** Statement 36. */
+    private fun runCommand(command: String) {
+        val session = session ?: return
+        val back = { guiRenderer.gui.pop() }
+        val send = { session.connection.send(CommandC2SP(command)) }
+        val result = CommandCheck.check(session.commands, command, session)
+        val (message, accept) = ChatLayout.commandConfirmation(result) ?: run {
+            send()
+            return reopen()
+        }
+        val action: () -> Unit = if (result == CommandCheck.Results.SIGNATURE_REQUIRED) ({ SystemUtil.api?.setClipboard("/$command"); back() }) else ({ send(); back() })
+        ChatConfirmScreen(guiRenderer, translate("multiplayer.confirm_command.title"), translate(message, null, TextComponent(command).color(ChatColors.YELLOW)), null, ChatConfirmScreen.COMMAND_BUTTON_WIDTH, listOf(translate(accept) to action, translate("gui.back") to back)).show()
+    }
+
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouse = position
         cacheUpToDate = false
@@ -370,6 +640,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     override fun onMouseLeave(): Boolean {
         mouse = null
         updateTooltip(null)
+        updateCursor(null)
         cacheUpToDate = false
         return super<AbstractLayout>.onMouseLeave()
     }
@@ -381,19 +652,12 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val local = position - internalOffset
             if (local.x in 0.0f..internal.size.x && local.y in 0.0f..internal.size.y) return Pair(internal, local)
         }
+        if (bed) {
+            val local = position - bedButton()
+            if (local.x >= 0.0f && local.y >= 0.0f && local.x < leaveBed.size.x && local.y < leaveBed.size.y) return Pair(leaveBed, local)
+        }
         if (position.x >= 4.0f && position.y >= height - 12.0f) return Pair(input, position - Vec2f(4.0f, height - 12.0f))
-
-        val scale = scale
-        val x = position.x / scale - 4.0f
-        val y = position.y / scale
-        val bottom = chatBottom
-        if (x < 0.0f || y >= bottom) return null
-        val index = ((bottom - y) / entryHeight).toInt()
-        if (index >= linesPerPage) return null
-        val line = synchronized(log) { log.lines.getOrNull(log.scroll + index) } ?: return null
-        val textTop = bottom - index * entryHeight - HudSpec.chatTextOffset(chatProfile.lineSpacing)
-        if (x * scale > line.content.size.x) return null
-        return Pair(line.content, Vec2f(x * scale, (y - textTop) * scale))
+        return null
     }
 
     override fun onChildChange(child: Element) {
@@ -401,19 +665,38 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         super.onChildChange(child)
     }
 
+    /** Statement 24: the in-bed chat opens while the player sleeps and becomes a normal chat or closes on waking. */
+    private fun tickBed() {
+        val sleeping = session?.player?.isSleeping == true
+        if (sleeping && !active && guiRenderer.gui.elementOrder.isEmpty()) {
+            bed = true
+            open(false)
+        } else if (!sleeping && bed && active) {
+            bed = false
+            canPop = true
+            if (input.value.isEmpty() || restored) guiRenderer.gui.pop()
+        }
+    }
+
     override fun tick() {
+        session?.chat?.tick(false)
         super.tick()
         tick++
+        if (log.pendingDeletions > 0) log.tick(tick, marker())
         if (!active) cacheUpToDate = false
+        tickBed()
         internal.tick()
         input.tick()
     }
 
+    class Line(val pieces: List<TextComponent>, val element: TextElement)
+
     companion object : HUDBuilder<LayoutedGUIElement<ChatElement>>, GUIBuilder<LayoutedGUIElement<ChatElement>> {
         override val identifier = libreblock("chat_hud")
+        val EXPAND_QUEUE = minecraft("internal/expand_chat_queue")
+        val RESTRICTIONS = minecraft("internal/go_to_restrictions_screen")
         const val CHAT_INPUT_MARGIN = 2.0f
-        private const val MIN_SCALE = 0.01f
-        private const val TOOLTIP_WIDTH = 210.0f
+        private const val TAG_TOOLTIP_WIDTH = 210
         private const val ELLIPSIS = "..."
 
         fun visibility(mode: ChatModes) = when (mode) {

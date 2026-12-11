@@ -12,11 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play.chat
 
-import org.libreblock.data.chat.message.SimpleChatMessage
-import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -33,8 +30,7 @@ class ChatMessageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        val type = if (overlay) session.registries.messageType[DefaultMessageTypes.GAME]!! else session.registries.messageType[DefaultMessageTypes.CHAT]!!
-        session.events.fire(ChatMessageEvent(session, SimpleChatMessage(text, type)))
+        if (overlay) session.chat.overlay(text, true) else session.chat.system(text)
     }
 
     override fun log(reducedLog: Boolean) {

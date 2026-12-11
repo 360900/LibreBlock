@@ -19,9 +19,6 @@ interface ChatEventFactory {
 
     val JsonObject.data: Any
         get() {
-            var text: Any = this
-            this["value"]?.let { text = it }
-            this["contents"]?.let { text = it }
-            return text
+            return this["contents"] ?: this["value"] ?: this["url"] ?: this["command"] ?: this["path"] ?: this
         }
 }

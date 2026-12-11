@@ -1,0 +1,72 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud.elements.chat
+
+import org.libreblock.commands.CommandCheck
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.ClickEvent
+import org.libreblock.data.text.events.hover.HoverEvent
+import org.libreblock.data.text.events.hover.TextHoverEvent
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
+import kotlin.math.floor
+
+/** Chat sizes and alphas (spec ui/chat statements 17, 21, 22, 25 and 30). */
+object ChatLayout {
+    const val VISIBLE = 0.00001f
+    const val TOOLTIP_MIN_WIDTH = 200
+
+    /** floor(chat width / chat scale) in double precision, minus 15 with an icon tag; saturates at scale 0. */
+    fun wrapWidth(width: Float, scale: Float, tag: ChatTag?) = floor(width.toDouble() / scale.toDouble()).toInt() - (tag?.splitReduction ?: 0)
+
+    /** The unfocused fade, computed in double precision. */
+    fun fade(age: Long): Float {
+        val t = ((1.0 - age / 200.0) * 10.0).coerceIn(0.0, 1.0)
+        return (t * t).toFloat()
+    }
+
+    fun alpha(alpha: Float, opacity: Float) = floor(alpha * opacity * 255.0f).toInt().coerceIn(0, 255)
+
+    fun queueAlpha(textOpacity: Float) = alpha(0.5f, textOpacity)
+
+    fun tooltipWidth(guiWidth: Int) = maxOf(guiWidth / 2, TOOLTIP_MIN_WIDTH)
+
+    /** Page Up and Page Down scroll by lines per page minus 1 (statement 25). */
+    fun pageStep(perPage: Int) = perPage - 1
+
+    /** Only show_text has a tooltip; show_entity needs advanced tooltips, which the client does not have (statement 30). */
+    fun hoverTooltip(event: HoverEvent?): ChatComponent? = (event as? TextHoverEvent)?.text
+
+    /** A left click on [style] (statement 32): with Shift only the insertion acts and the click is not consumed; otherwise the click event runs and consumes it. */
+    fun click(style: TextComponent?, shift: Boolean) = if (shift) Click(style?.insertion, null) else Click(null, style?.clickEvent)
+
+    data class Click(val insertion: String?, val event: ClickEvent?)
+
+    enum class LinkActions { NOTHING, CONFIRM, OPEN }
+
+    fun link(webLinks: Boolean, prompt: Boolean) = when {
+        !webLinks -> LinkActions.NOTHING
+        prompt -> LinkActions.CONFIRM
+        else -> LinkActions.OPEN
+    }
+
+    /** The confirmation message key and accept button key of a run_command check from chat, null when it is sent at once (statement 36). */
+    fun commandConfirmation(result: CommandCheck.Results): Pair<String, String>? = when (result) {
+        CommandCheck.Results.NO_ISSUES -> null
+        CommandCheck.Results.PARSE_ERRORS -> Pair("multiplayer.confirm_command.parse_errors", "multiplayer.confirm_command.run_command")
+        CommandCheck.Results.PERMISSIONS_REQUIRED -> Pair("multiplayer.confirm_command.permissions_required", "multiplayer.confirm_command.run_command")
+        CommandCheck.Results.SIGNATURE_REQUIRED -> Pair("multiplayer.confirm_command.signature_required", "chat.copy")
+    }
+}

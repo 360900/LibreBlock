@@ -88,6 +88,7 @@ import org.libreblock.protocol.packets.s2c.common.resourcepack.ResourcepackS2CP
 import org.libreblock.protocol.packets.s2c.configuration.CodeOfConductS2CP
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ReadyS2CP
+import org.libreblock.protocol.packets.s2c.configuration.ResetChatS2CP
 import org.libreblock.protocol.packets.s2c.configuration.RegistriesS2CP
 import org.libreblock.protocol.packets.s2c.configuration.ShowDialogS2CP as ConfigurationShowDialogS2CP
 import org.libreblock.protocol.packets.s2c.login.ChannelS2CP
@@ -314,7 +315,7 @@ object DefaultPackets {
             registerPlay("finish_configuration", ::ReadyS2CP)
             registerPlay("registry_data", ::RegistriesS2CP)
             registerPlay("select_known_packs", ::KnownPacksS2CP)
-            registerPlay("reset_chat", { IgnoredS2CP("reset_chat", it) })
+            registerPlay("reset_chat", ::ResetChatS2CP)
             registerPlay("store_cookie", ::StoreCookieS2CP)
             registerPlay("transfer", ::TransferS2CP)
             registerPlay("custom_report_details", ::CustomReportDetailsS2CP)
@@ -368,7 +369,7 @@ object DefaultPackets {
             registerPlay("custom_chat_completions", ::ChatSuggestionsS2CP, threadSafe = false)
             registerPlay("commands", ::CommandsS2CP, threadSafe = false)
             registerPlay("command_suggestions", ::CommandSuggestionsS2CP, threadSafe = false)
-            registerPlay("delete_chat", ::HideMessageS2CP)
+            registerPlay("delete_chat", ::HideMessageS2CP, threadSafe = false)
             registerPlay("player_chat", ::SignedChatMessageS2CP, threadSafe = false)
             registerPlay("disguised_chat", ::UnsignedChatMessageS2CP, threadSafe = false)
 
