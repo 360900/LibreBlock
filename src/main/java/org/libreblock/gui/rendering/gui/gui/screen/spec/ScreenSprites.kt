@@ -28,6 +28,7 @@ object ScreenSprites {
     const val FOOTER_SEPARATOR = "textures/gui/footer_separator"
     const val TAB_HEADER_BACKGROUND = "textures/gui/tab_header_background"
     const val LIBREBLOCK_ICON = "libreblock:gui/title/icon"
+    const val LIBREBLOCK_PIXEL_ICON = "libreblock:gui/title/pixel_icon"
     const val BOOK = "textures/gui/book"
     const val ADVANCEMENT_WINDOW = "textures/gui/advancements/window"
     const val PANORAMA = "textures/gui/title/background/panorama_"
@@ -67,7 +68,7 @@ object ScreenSprites {
         val data: MutableMap<String, Any> = HashMap()
         for (path in SPRITES) data[path] = element("minecraft:gui/sprites/$path", WHOLE.first)
         for ((path, size) in TEXTURES) data[path] = element("minecraft:${path.removePrefix("textures/")}", size.first, size.second)
-        data[LIBREBLOCK_ICON] = element(LIBREBLOCK_ICON, WHOLE.first)
+        for (icon in listOf(LIBREBLOCK_ICON, LIBREBLOCK_PIXEL_ICON)) data[icon] = element(icon, WHOLE.first)
         gui.atlas.load(ATLAS, data)
     }
 

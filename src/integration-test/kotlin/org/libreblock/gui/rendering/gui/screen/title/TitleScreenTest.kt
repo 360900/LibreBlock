@@ -18,8 +18,10 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
+import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -94,6 +96,21 @@ class TitleScreenTest {
         assertTrue(consumer.quads.size >= screen.buttons.size)
         assertEquals(screen.titleLabel.chatComponent.message, "LibreBlock")
         assertNotNull(screen.splash)
+    }
+
+    fun `icon row tooltips name what they open`() {
+        val screen = screen()
+        assertTrue(screen.friends.disabled)
+        assertEquals(screen.friends.tooltip?.message, "Friends list (not available in LibreBlock)")
+        assertEquals(screen.language.tooltip?.message, "Language Settings")
+        assertEquals(screen.accessibility.tooltip?.message, "Accessibility Settings")
+    }
+
+    fun `wordmark fits the logo group`() {
+        val size = screen().titleLabel.size
+        assertEquals(size.y, (FontProperties.CHAR_BASE_HEIGHT * ScreenSpec.Title.LOGO_SCALE).toFloat())
+        val logo = ScreenSpec.Title.brandLogo(320, 240, size.x.toInt())
+        assertTrue(logo.icon.x >= 0 && logo.right <= 320)
     }
 
     fun `panorama falls back to plain dark fill when faces are absent`() {

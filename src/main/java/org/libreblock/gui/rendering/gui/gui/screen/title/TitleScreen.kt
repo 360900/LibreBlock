@@ -67,9 +67,9 @@ class TitleScreen(
     val singleplayer = add(TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) { SelectWorldScreen.open(guiRenderer) })
     val multiplayer = add(TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerScreen.open(guiRenderer) })
     val modsPacks = add(TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) { ModsPacksScreen.open(guiRenderer) })
-    val friends = add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true) {})
-    val language = add(IconButtonElement(guiRenderer, "icon/language", Title.SMALL_ICON, Title.SMALL_ICON) { guiRenderer.gui.push(LanguageSettingsMenu) })
-    val accessibility = add(IconButtonElement(guiRenderer, "icon/accessibility", Title.SMALL_ICON, Title.SMALL_ICON) { PlaceholderScreen.open(guiRenderer, tr("options.accessibility.title")) })
+    val friends = add(IconButtonElement(guiRenderer, "friends/friends", Title.FRIENDS_ICON, Title.FRIENDS_ICON, disabled = true, tooltip = tr("gui.friends.open.tooltip")) {})
+    val language = add(IconButtonElement(guiRenderer, "icon/language", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.language.tooltip")) { guiRenderer.gui.push(LanguageSettingsMenu) })
+    val accessibility = add(IconButtonElement(guiRenderer, "icon/accessibility", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.accessibility.tooltip")) { PlaceholderScreen.open(guiRenderer, tr("options.accessibility.title")) })
     val options = add(TitleButtonElement(guiRenderer, "menu.options".i18n()) { guiRenderer.gui.push(OptionsMenu) }.apply { size = Vec2f(98, 20) })
     val quit = add(TitleButtonElement(guiRenderer, "menu.quit".i18n()) { ShutdownManager.shutdown() }.apply { size = Vec2f(98, 20) })
     val buttons = listOf(singleplayer, multiplayer, modsPacks, options, quit)
@@ -79,6 +79,7 @@ class TitleScreen(
     val versionLabel = TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName), background = null, properties = TEXT)
     val progressLabel = TextElement(guiRenderer, "", background = null)
     val titleLabel = TextElement(guiRenderer, Title.TITLE_TEXT, background = null, properties = TITLE)
+    private val titleOutline = TextElement(guiRenderer, Title.TITLE_TEXT, background = null, properties = TITLE_OUTLINE)
     private var accountHovered = false
     private var creditsHovered = false
 
@@ -94,6 +95,7 @@ class TitleScreen(
         versionLabel.parent = this
         progressLabel.parent = this
         titleLabel.parent = this
+        titleOutline.parent = this
     }
 
     override val animated get() = true
@@ -216,10 +218,11 @@ class TitleScreen(
         val width = width
         val height = height
         if (alpha > 0.0f) {
-            val brand = Title.brandLogo(width, titleLabel.size.x.toInt())
-            canvas.sprite(ScreenSprites[guiRenderer, ScreenSprites.LIBREBLOCK_ICON], brand.icon.x.toFloat(), brand.icon.y.toFloat(), brand.icon.width.toFloat(), brand.icon.height.toFloat())
+            val brand = Title.brandLogo(width, height, titleLabel.size.x.toInt())
+            canvas.sprite(ScreenSprites[guiRenderer, ScreenSprites.LIBREBLOCK_PIXEL_ICON], brand.icon.x.toFloat(), brand.icon.y.toFloat(), brand.icon.width.toFloat(), brand.icon.height.toFloat())
+            for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) canvas.element(titleOutline, (brand.text.x + dx * brand.scale).toFloat(), (brand.text.y + dy * brand.scale).toFloat())
             canvas.element(titleLabel, brand.text.x.toFloat(), brand.text.y.toFloat())
-            drawSplash(offset, consumer, if (alpha < 1.0f) options.copy(alpha = alpha) else options)
+            drawSplash(offset, consumer, if (alpha < 1.0f) options.copy(alpha = alpha) else options, brand)
             val version = Title.version(height)
             canvas.element(versionLabel, version.x.toFloat(), version.y.toFloat(), alpha)
             val credits = credits
@@ -237,21 +240,23 @@ class TitleScreen(
         canvas.fill(left, top, left + TitleButtonElement.WIDTH * fraction, top + 2.0f, HudCanvas.WHITE)
     }
 
-    private fun drawSplash(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+    private fun drawSplash(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, brand: Title.BrandLogo) {
         val splash = splash ?: return
         if (consumer !is CachedGuiVertexConsumer) return
         val text = TextElement(guiRenderer, ChatComponent.of(splash), background = null, properties = SPLASH)
         text.cacheEnabled = false
         val width = text.size.x.toInt()
         val scale = Title.splashScale(System.currentTimeMillis(), width)
-        val transformed = TransformedGuiConsumer(consumer, offset.x + Title.splashAnchorX(this.width), offset.y + Title.SPLASH_Y, Title.SPLASH_ANGLE, scale)
+        val (x, y) = Title.splashAnchor(this.width, height, brand, width)
+        val transformed = TransformedGuiConsumer(consumer, offset.x + x, offset.y + y, Title.SPLASH_ANGLE, scale)
         text.render(Vec2f(-width / 2, -8), transformed, options)
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<TitleScreen>> {
         private val SPLASH_RANDOM = Random.Default
         private val TEXT = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)
-        private val TITLE = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, scale = Title.LOGO_TEXT_SCALE, shadow = true)
+        private val TITLE = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, scale = Title.LOGO_SCALE.toFloat(), shadow = false)
+        private val TITLE_OUTLINE = TITLE.copy(forcedColor = HudCanvas.argb(Title.LOGO_OUTLINE))
         private val SPLASH = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, fallbackColor = HudCanvas.argb(Title.SPLASH_COLOR))
 
         fun loadSplashes(assets: AssetsManager, locale: String = LanguageUtil.FALLBACK_LANGUAGE): List<String> {

@@ -15,8 +15,10 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
@@ -31,11 +33,24 @@ class IconButtonElement(
     disabled: Boolean = false,
     width: Int = ScreenSpec.Title.ICON_SIZE,
     height: Int = ScreenSpec.Title.ICON_SIZE,
+    val tooltip: ChatComponent? = null,
     onSubmit: () -> Unit,
 ) : ButtonElement(guiRenderer, "", disabled, onSubmit) {
+    private var popper: TextPopper? = null
 
     init {
         size = Vec2f(width, height)
+    }
+
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        if (tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip).apply { show() }
+        return super.onMouseEnter(position, absolute)
+    }
+
+    override fun onMouseLeave(): Boolean {
+        popper?.let { guiRenderer.popper -= it }
+        popper = null
+        return super.onMouseLeave()
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {

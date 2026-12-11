@@ -19,6 +19,7 @@ import java.time.Month
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -87,23 +88,27 @@ object ScreenSpec {
 
     object Title {
         const val LOGO_WIDTH = 256
-        const val LOGO_HEIGHT = 44
         const val LOGO_Y = 30
-        const val LOGO_ICON_SIZE = 32
-        const val LOGO_GAP = 6
-        const val LOGO_TEXT_SCALE = 3.0f
-        const val LOGO_TEXT_HEIGHT = 24
+        const val LOGO_SCALE = 3
+        const val LOGO_ICON = 17
+        const val LOGO_GAP = 3
+        const val LOGO_CAP = 7
+        const val LOGO_BUTTON_GAP = 34
+        const val LOGO_OUTLINE = 0xFF10201E.toInt()
         const val TITLE_TEXT = "LibreBlock"
         const val FADE_MS = 2000L
         const val SPLASH_COLOR = 0xFFFFFF00.toInt()
         const val SPLASH_ANGLE = -20.0f
         const val SPLASH_Y = 69.0f
+        const val SPLASH_MAX_PULSE = 1.8f
+        const val SPLASH_MARGIN = 2.0f
         const val ICON_SIZE = 20
         const val SMALL_ICON = 15
+        const val FRIENDS_ICON = 16
         const val REMOVED_SPLASH_HASH = 125780783
 
         data class Buttons(val first: Point, val second: Point, val realms: Point?, val iconsY: Int, val icons: List<Int>, val options: Point, val quit: Point)
-        data class BrandLogo(val icon: Rect, val text: Point, val scale: Float)
+        data class BrandLogo(val icon: Rect, val text: Point, val scale: Int, val right: Int, val baseline: Int)
 
         fun top(height: Int) = height / 4 + 48
 
@@ -121,22 +126,53 @@ object ScreenSpec {
 
         fun logo(width: Int) = Point(width / 2 - 128, LOGO_Y)
 
-        /** Centered LibreBlock cube icon and scaled title text inside the title logo slot, snapped to integer GUI pixels. */
-        fun brandLogo(width: Int, textWidth: Int): BrandLogo {
-            val total = LOGO_ICON_SIZE + LOGO_GAP + textWidth
-            val x = (width - total) / 2
-            val iconY = LOGO_Y + (LOGO_HEIGHT - LOGO_ICON_SIZE) / 2
-            val textY = LOGO_Y + (LOGO_HEIGHT - LOGO_TEXT_HEIGHT) / 2
-            return BrandLogo(Rect(x, iconY, LOGO_ICON_SIZE, LOGO_ICON_SIZE), Point(x + LOGO_ICON_SIZE + LOGO_GAP, textY), LOGO_TEXT_SCALE)
+        /**
+         * LibreBlock's pixel cube icon and wordmark, both at [LOGO_SCALE] GUI pixels per pixel, centred on x. The icon's bottom row and the
+         * wordmark's cap baseline share one line [LOGO_BUTTON_GAP] above the first button row. [textWidth] is the scaled wordmark width.
+         */
+        fun brandLogo(width: Int, height: Int, textWidth: Int): BrandLogo {
+            val icon = LOGO_ICON * LOGO_SCALE
+            val gap = LOGO_GAP * LOGO_SCALE
+            val x = (width - icon - gap - textWidth) / 2
+            val baseline = top(height) - LOGO_BUTTON_GAP
+            return BrandLogo(Rect(x, baseline - icon, icon, icon), Point(x + icon + gap, baseline - LOGO_CAP * LOGO_SCALE), LOGO_SCALE, x + icon + gap + textWidth, baseline)
         }
 
         fun splashAnchorX(width: Int) = width / 2.0f + 123.0f
+
+        /** Bounds (left, top, right, bottom) around the anchor of a splash [textWidth] wide, 8 high plus its shadow, rotated and at full pulse. */
+        fun splashBounds(textWidth: Int): FloatArray {
+            val scale = splashScale(0L, textWidth)
+            val radians = SPLASH_ANGLE * PI.toFloat() / 180.0f
+            val cos = cos(radians)
+            val sin = sin(radians)
+            val bounds = floatArrayOf(Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE)
+            for (x in floatArrayOf(-textWidth / 2.0f, textWidth / 2.0f)) for (y in floatArrayOf(-8.0f, 1.0f)) {
+                val gx = scale * (x * cos - y * sin)
+                val gy = scale * (x * sin + y * cos)
+                bounds[0] = min(bounds[0], gx); bounds[1] = min(bounds[1], gy)
+                bounds[2] = maxOf(bounds[2], gx); bounds[3] = maxOf(bounds[3], gy)
+            }
+            return bounds
+        }
+
+        /**
+         * The splash anchor at the wordmark's right end, low enough that the splash's middle line crosses the wordmark's lower-right corner,
+         * pulled in so the splash stays on screen and above the buttons.
+         */
+        fun splashAnchor(width: Int, height: Int, logo: BrandLogo, textWidth: Int): Pair<Float, Float> {
+            val (minX, minY, maxX, maxY) = splashBounds(textWidth).toList()
+            val x = min(logo.right.toFloat(), width - SPLASH_MARGIN - maxX).coerceAtLeast(SPLASH_MARGIN - minX)
+            val y = min(logo.baseline + 4.0f * splashScale(0L, textWidth), top(height) - SPLASH_MARGIN - maxY).coerceAtLeast(SPLASH_MARGIN - minY)
+            return Pair(x, y)
+        }
+
         fun version(height: Int) = Point(2, height - 10)
         fun copyright(width: Int, height: Int, textWidth: Int) = Point(width - textWidth - 2, height - 10)
 
         fun splashScale(millis: Long, textWidth: Int): Float {
             val pulse = abs(sin(2.0f * PI.toFloat() * (millis % 1000L) / 1000.0f)) * 0.1f
-            return (1.8f - pulse) * 100.0f / (textWidth + 32)
+            return (SPLASH_MAX_PULSE - pulse) * 100.0f / (textWidth + 32)
         }
 
         fun fade(elapsed: Long) = (elapsed / FADE_MS.toFloat()).coerceIn(0.0f, 1.0f)

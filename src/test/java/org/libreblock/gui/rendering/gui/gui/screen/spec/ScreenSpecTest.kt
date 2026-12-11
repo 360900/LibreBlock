@@ -19,6 +19,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Point
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.title.Panorama
 import java.time.LocalDate
+import javax.imageio.ImageIO
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,6 +29,7 @@ import kotlin.test.assertTrue
 
 /** Test vectors of spec ui/screens: common rules, title, pause and death screens. */
 class ScreenSpecTest {
+    private val screens = listOf(320 to 240, 427 to 240, 480 to 270, 640 to 360, 960 to 540)
 
     @Test
     fun `gui sizes of the test vectors`() {
@@ -99,13 +102,67 @@ class ScreenSpecTest {
         assertEquals(180, demo.options.y)
         assertEquals(180, demo.quit.y)
         assertEquals(Point(85, 30), ScreenSpec.Title.logo(427))
-        val brand = ScreenSpec.Title.brandLogo(427, 165)
-        assertEquals(ScreenSpec.Rect(112, 36, 32, 32), brand.icon)
-        assertEquals(Point(150, 40), brand.text)
-        assertEquals(3.0f, brand.scale)
         assertEquals(336.5f, ScreenSpec.Title.splashAnchorX(427))
         assertEquals(Point(2, 230), ScreenSpec.Title.version(240))
         assertEquals(Point(427 - 100 - 2, 230), ScreenSpec.Title.copyright(427, 240, 100))
+    }
+
+    @Test
+    fun `brand logo group`() {
+        val brand = ScreenSpec.Title.brandLogo(427, 240, 162)
+        assertEquals(ScreenSpec.Rect(102, 23, 51, 51), brand.icon)
+        assertEquals(Point(162, 53), brand.text)
+        assertEquals(3, brand.scale)
+        assertEquals(324, brand.right)
+        assertEquals(74, brand.baseline)
+        for ((width, height) in screens) {
+            val logo = ScreenSpec.Title.brandLogo(width, height, 162)
+            val top = ScreenSpec.Title.top(height)
+            assertEquals(ScreenSpec.Title.LOGO_ICON * logo.scale, logo.icon.width)
+            assertEquals(logo.icon.width, logo.icon.height)
+            assertEquals(logo.baseline, logo.icon.bottom)
+            assertEquals(logo.baseline, logo.text.y + ScreenSpec.Title.LOGO_CAP * logo.scale)
+            assertEquals(ScreenSpec.Title.LOGO_GAP * logo.scale, logo.text.x - logo.icon.right)
+            assertEquals(0, (logo.text.y - logo.icon.y) % logo.scale)
+            assertTrue(abs(logo.icon.x - (width - logo.right)) <= 1)
+            assertEquals(ScreenSpec.Title.LOGO_BUTTON_GAP, top - logo.baseline)
+            assertEquals(ScreenSpec.Title.buttons(width, height).first.y, top)
+            assertTrue(logo.icon.y >= 0)
+        }
+    }
+
+    @Test
+    fun `pixel icon texture`() {
+        val image = ImageIO.read(javaClass.getResourceAsStream("/assets/libreblock/textures/gui/title/pixel_icon.png"))
+        assertEquals(ScreenSpec.Title.LOGO_ICON, image.width)
+        assertEquals(ScreenSpec.Title.LOGO_ICON, image.height)
+        val colors = setOf(0x10201E, 0xFFF1B8, 0xFFC94D, 0xE39A2A, 0x6FE0BD, 0x1C6B5B, 0x2E9A83)
+        for (y in 0 until image.height) for (x in 0 until image.width) {
+            val argb = image.getRGB(x, y)
+            val alpha = argb ushr 24
+            assertTrue(alpha == 0 || alpha == 0xFF && (argb and 0xFFFFFF) in colors, "pixel $x, $y")
+            assertEquals(alpha, image.getRGB(image.width - 1 - x, y) ushr 24)
+        }
+        assertEquals(ScreenSpec.Title.LOGO_OUTLINE, image.getRGB(image.width / 2, 0))
+    }
+
+    @Test
+    fun `splash anchor on the wordmark`() {
+        val brand = ScreenSpec.Title.brandLogo(427, 240, 162)
+        val (anchorX, anchorY) = ScreenSpec.Title.splashAnchor(427, 240, brand, 100)
+        assertEquals(324.0f, anchorX)
+        assertEquals(74.0f + 4.0f * 100.0f / 132.0f * 1.8f, anchorY, 1.0e-4f)
+        val lines = ScreenSpec.Title.splashLines(javaClass.getResourceAsStream("/assets/libreblock/texts/splashes/en_us.txt")!!.bufferedReader().use { it.readText() })
+        val longest = (lines + listOf("OOoooOOOoooo! Spooky!", "ABCDEFGHIJKLMNOP IS YOU")).maxOf { it.length } * 7 + 1
+        for ((width, height) in screens) for (textWidth in listOf(1, 40, 100, longest, 1000, 10000)) {
+            val logo = ScreenSpec.Title.brandLogo(width, height, 162)
+            val (x, y) = ScreenSpec.Title.splashAnchor(width, height, logo, textWidth)
+            val (minX, minY, maxX, maxY) = ScreenSpec.Title.splashBounds(textWidth).toList()
+            assertTrue(x + minX >= 0.0f && x + maxX <= width && y + minY >= 0.0f, "$width x $height, $textWidth: on screen")
+            assertTrue(y + maxY < ScreenSpec.Title.top(height), "$width x $height, $textWidth: above the buttons")
+            if (textWidth > longest) continue
+            assertTrue(x > logo.text.x && x <= logo.right && y > logo.text.y && y <= logo.baseline + 4.0f * ScreenSpec.Title.splashScale(0, textWidth), "$width x $height, $textWidth: on the wordmark")
+        }
     }
 
     @Test
