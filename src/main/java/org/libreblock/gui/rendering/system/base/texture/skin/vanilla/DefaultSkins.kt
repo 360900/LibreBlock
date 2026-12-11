@@ -15,28 +15,21 @@ package org.libreblock.gui.rendering.system.base.texture.skin.vanilla
 
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import java.util.*
 
-object DefaultSkins : Iterable<DefaultSkin> {
-    val SKINS: MutableList<DefaultSkin> = mutableListOf()
+object DefaultSkins {
+    val NAMES = arrayOf("alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri")
+    const val SIZE = 18
+    const val NO_PROFILE = 6
 
-    val ALEX = DefaultLegacySkin(minecraft("alex"), SkinModel.SLIM, fallback = false).register()
-    val ARI = DefaultSkin(minecraft("ari")).register()
-    val EFE = DefaultSkin(minecraft("efe")).register()
-    val KAI = DefaultSkin(minecraft("kai")).register()
-    val MAKENA = DefaultSkin(minecraft("makena")).register()
-    val NOOR = DefaultSkin(minecraft("noor")).register()
-    val STEVE = DefaultLegacySkin(minecraft("steve"), SkinModel.WIDE, fallback = true).register()
-    val SUNNY = DefaultSkin(minecraft("sunny")).register()
-    val ZURI = DefaultSkin(minecraft("zuri")).register()
+    fun model(index: Int) = if (index < NAMES.size) SkinModel.SLIM else SkinModel.WIDE
 
+    fun texture(index: Int): ResourceLocation = minecraft("textures/entity/player/${model(index).id}/${NAMES[index % NAMES.size]}.png")
 
-    private fun <T : DefaultSkin> T.register(): T {
-        SKINS += this
-
-        return this
-    }
-
-    override fun iterator(): Iterator<DefaultSkin> {
-        return SKINS.iterator()
+    fun index(uuid: UUID): Int {
+        val hilo = uuid.mostSignificantBits xor uuid.leastSignificantBits
+        val hash = (hilo shr 32).toInt() xor hilo.toInt()
+        return Math.floorMod(hash, SIZE)
     }
 }

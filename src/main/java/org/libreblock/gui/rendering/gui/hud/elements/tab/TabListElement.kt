@@ -15,11 +15,11 @@ package org.libreblock.gui.rendering.gui.hud.elements.tab
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -28,6 +28,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.narrator.NarratorChannels
+import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
@@ -130,7 +131,8 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
             var x = originalX
             canvas.fill(x, y, x + slot, y + 8, cell)
             if (online) {
-                val (face, hat) = heads.getOrPut(uuid) { head(uuid, player) }
+                val (face, hat) = heads.getOrPut(uuid) { head() }
+                update(face, hat, uuid, player)
                 face.render(offset + Vec2f(x, y), consumer, options)
                 if (player.hat) hat.render(offset + Vec2f(x, y), consumer, options)
                 x += 9
@@ -189,15 +191,28 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         }
     }
 
-    private fun head(uuid: UUID, player: PlayerAdditional): Pair<DynamicImageElement, DynamicImageElement> {
-        val face = DynamicImageElement(guiRenderer, null, uvStart = Vec2f(8.0f / 64, 8.0f / 64), uvEnd = Vec2f(16.0f / 64, 16.0f / 64), size = Vec2f(8, 8))
-        val hat = DynamicImageElement(guiRenderer, null, uvStart = Vec2f(40.0f / 64, 8.0f / 64), uvEnd = Vec2f(48.0f / 64, 16.0f / 64), size = Vec2f(8, 8))
-        DefaultIOPool += {
-            val texture = context.textures.skins.getSkin(uuid, player.properties, fetch = online, async = false)?.texture
+    private fun head(): Pair<DynamicImageElement, DynamicImageElement> {
+        val face = DynamicImageElement(guiRenderer, null, uvStart = FACE_START, uvEnd = FACE_END, size = Vec2f(8, 8))
+        val hat = DynamicImageElement(guiRenderer, null, uvStart = HAT_START, uvEnd = HAT_END, size = Vec2f(8, 8))
+        return Pair(face, hat)
+    }
+
+    private fun update(face: DynamicImageElement, hat: DynamicImageElement, uuid: UUID, player: PlayerAdditional) {
+        val texture = context.textures.skins.getSkin(uuid, player.properties)?.texture
+        if (face.texture !== texture) {
             face.texture = texture
             hat.texture = texture
         }
-        return Pair(face, hat)
+        val flipped = session.world.entities[uuid] is PlayerEntity && EntityEasterEggs.isFlipName(player.name)
+        face.flip(FACE_START, FACE_END, flipped)
+        hat.flip(HAT_START, HAT_END, flipped)
+    }
+
+    private fun DynamicImageElement.flip(start: Vec2f, end: Vec2f, flipped: Boolean) {
+        val uvStart = if (flipped) Vec2f(start.x, end.y) else start
+        val uvEnd = if (flipped) Vec2f(end.x, start.y) else end
+        if (this.uvStart != uvStart) this.uvStart = uvStart
+        if (this.uvEnd != uvEnd) this.uvEnd = uvEnd
     }
 
     private fun score(value: Int): ChatComponent = TextComponent(value).color(ChatColors.YELLOW)
@@ -219,6 +234,10 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         private const val SPECTATOR = 0x90FFFFFF.toInt()
         private val HP = minecraft("multiplayer.player.list.hp")
         private val NARRATION = minecraft("multiplayer.player.list.narration")
+        private val FACE_START = Vec2f(8.0f / 64, 8.0f / 64)
+        private val FACE_END = Vec2f(16.0f / 64, 16.0f / 64)
+        private val HAT_START = Vec2f(40.0f / 64, 8.0f / 64)
+        private val HAT_END = Vec2f(48.0f / 64, 16.0f / 64)
         override val identifier = libreblock("tab_list")
         override val ENABLE_KEY_BINDING_NAME = libreblock("enable_tab_list")
         override val ENABLE_KEY_BINDING: KeyBinding = KeyBinding(

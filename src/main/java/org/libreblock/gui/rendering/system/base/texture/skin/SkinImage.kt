@@ -1,0 +1,86 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.system.base.texture.skin
+
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+
+/** Legacy 64x32 expansion and alpha normalization of downloaded body skins. */
+object SkinImage {
+    // sx, sy, dx, dy, w, h
+    private val LEGACY_COPIES = arrayOf(
+        intArrayOf(4, 16, 20, 48, 4, 4),
+        intArrayOf(8, 16, 24, 48, 4, 4),
+        intArrayOf(0, 20, 24, 52, 4, 12),
+        intArrayOf(4, 20, 20, 52, 4, 12),
+        intArrayOf(8, 20, 16, 52, 4, 12),
+        intArrayOf(12, 20, 28, 52, 4, 12),
+        intArrayOf(44, 16, 36, 48, 4, 4),
+        intArrayOf(48, 16, 40, 48, 4, 4),
+        intArrayOf(40, 20, 40, 52, 4, 12),
+        intArrayOf(44, 20, 36, 52, 4, 12),
+        intArrayOf(48, 20, 32, 52, 4, 12),
+        intArrayOf(52, 20, 44, 52, 4, 12),
+    )
+    private const val HAT_THRESHOLD = 128
+
+    fun process(image: TextureBuffer): TextureBuffer {
+        val height = image.size.y
+        if (image.size.x != 64 || (height != 32 && height != 64)) throw IllegalSkinError("Invalid skin size: ${image.size}")
+        val legacy = height == 32
+        val skin = RGBA8Buffer(Vec2i(64, 64))
+        for (y in 0 until height) {
+            for (x in 0 until 64) {
+                skin.setRGBA(x, y, image.getR(x, y), image.getG(x, y), image.getB(x, y), image.getA(x, y))
+            }
+        }
+        if (legacy) {
+            for (copy in LEGACY_COPIES) {
+                val (sx, sy, dx, dy, w) = copy
+                for (j in 0 until copy[5]) {
+                    for (i in 0 until w) {
+                        skin.setRGBA(dx + w - 1 - i, dy + j, skin.getRGBA(sx + i, sy + j))
+                    }
+                }
+            }
+        }
+        skin.opaque(0, 0, 32, 16)
+        if (legacy) skin.stripHat()
+        skin.opaque(0, 16, 64, 32)
+        skin.opaque(16, 48, 48, 64)
+        return skin
+    }
+
+    private fun TextureBuffer.opaque(x0: Int, y0: Int, x1: Int, y1: Int) {
+        for (y in y0 until y1) {
+            for (x in x0 until x1) {
+                setRGBA(x, y, getR(x, y), getG(x, y), getB(x, y), 0xFF)
+            }
+        }
+    }
+
+    private fun TextureBuffer.stripHat() {
+        for (y in 0 until 32) {
+            for (x in 32 until 64) {
+                if (getA(x, y) < HAT_THRESHOLD) return
+            }
+        }
+        for (y in 0 until 32) {
+            for (x in 32 until 64) {
+                setRGBA(x, y, getR(x, y), getG(x, y), getB(x, y), 0x00)
+            }
+        }
+    }
+}

@@ -188,11 +188,7 @@ class PlayInByteBuffer : InByteBuffer {
             when (name) {
                 PlayerProperties.TEXTURE_PROPERTIES -> {
                     check(textures == null) { "Textures duplicated" }
-                    if (signature == null) {
-                        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Server tried to send unsigned texture data, ignoring." }
-                        continue
-                    }
-                    textures = PlayerTextures.of(value, signature)
+                    textures = runCatching { PlayerTextures.of(value, signature) }.getOrElse { Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Can not unpack profile textures: $it" }; null }
                 }
             }
         }

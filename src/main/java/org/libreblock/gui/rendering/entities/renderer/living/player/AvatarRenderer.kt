@@ -1,0 +1,124 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.entities.renderer.living.player
+
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.math.interpolation.FloatInterpolation.interpolateLinear
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.entities.entities.player.Avatar
+import org.libreblock.data.entities.entities.player.AvatarCloak
+import org.libreblock.data.entities.entities.player.SkinParts
+import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
+import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.human.EquipmentLayers
+import org.libreblock.gui.rendering.entities.model.human.PlayerModel
+import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
+import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager.Companion.isReallyWide
+import org.libreblock.physics.entities.living.player.PlayerPhysics
+import kotlin.time.Duration
+import kotlin.time.TimeSource.Monotonic.ValueTimeMark
+
+/** Players and mannequins drawn with their resolved skin, cape and ears (rendering/skins-capes sections 4 to 6). */
+abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E) : LivingModelRenderer<E>(renderer, entity) {
+    var model: PlayerModel? = null
+    var skin: PlayerSkin? = null
+        private set
+    protected var pose: ModelPose? = null
+
+    protected abstract fun querySkin(): PlayerSkin?
+
+    private fun unloadModel() {
+        val model = this.model ?: return
+        this.model = null
+        this.pose = null
+        features -= model
+        renderer.queue += { model.unload() }
+    }
+
+    override fun update(time: ValueTimeMark, delta: Duration) {
+        val skin = querySkin()
+        if (skin != this.skin) {
+            this.skin = skin
+            if (model?.type != skin?.let { modelType(it) }) unloadModel()
+        }
+        if (this.model == null && skin != null) {
+            this.model = createModel(modelType(skin))
+            model?.register()
+        }
+        super.update(time, delta)
+    }
+
+    private fun modelType(skin: PlayerSkin): SkinModel {
+        if (skin.model == SkinModel.WIDE && renderer.profile.features.player.detectSlim && !skin.isReallyWide()) return SkinModel.SLIM
+        return skin.model
+    }
+
+    private fun createModel(skin: SkinModel): PlayerModel? {
+        val slim = skin == SkinModel.SLIM
+        val definition = if (slim) PlayerRenderer.AVATAR_SLIM else PlayerRenderer.AVATAR_WIDE
+        val model = renderer.context.models.skeletal[if (slim) PlayerRenderer.CODE_SLIM else PlayerRenderer.CODE_WIDE] ?: return null
+        pose = ModelPose(definition)
+        return PlayerModel(this, model, skin, definition)
+    }
+
+    override fun scale(matrix: MMat4f) = matrix.scaleAssign(Vec3f(PlayerRenderer.SCALE))
+
+    override fun offset(state: LivingRenderState, matrix: MMat4f) {
+        if (state.crouching) matrix.translateAssign(Vec3f(0.0f, PlayerMeshes.crouchOffset(state.scale), 0.0f))
+    }
+
+    /** Applies the skin parts, cape and ears to [pose] and hands the frame to the model; a spectator only shows its head and hat. */
+    protected fun submitAvatar(state: LivingRenderState, base: MMat4f, pose: ModelPose, spectator: Boolean, ears: Boolean) {
+        val model = this.model ?: return
+        val parts = entity.skinParts
+        pose["hat"].visible = SkinParts.HAT in parts
+        pose["jacket"].visible = SkinParts.JACKET in parts
+        pose["left_sleeve"].visible = SkinParts.LEFT_SLEEVE in parts
+        pose["right_sleeve"].visible = SkinParts.RIGHT_SLEEVE in parts
+        pose["left_pants"].visible = SkinParts.LEFT_PANTS in parts
+        pose["right_pants"].visible = SkinParts.RIGHT_PANTS in parts
+        if (spectator) for (part in SPECTATOR_HIDDEN) pose[part].visible = false
+        val layers = if (spectator) emptySet() else EquipmentLayers.of(entity.equipment[EquipmentSlots.CHEST], renderer.context.environment.assets)
+        model.mask = PlayerModel.mask(parts.pack(), spectator, state.invisible, skin?.cape != null, layers, ears)
+        if (model.mask and SkinParts.CAPE.bitmask != 0) cape(state, pose, EquipmentLayers.HUMANOID in layers)
+        model.set(if (!state.invisible || state.ghost) pose.poses() else null, MMat4f(base).unsafe, tint(state, light.value))
+    }
+
+    /** rendering/skins-capes behaviors 37 to 39. */
+    private fun cape(state: LivingRenderState, pose: ModelPose, armor: Boolean) {
+        val entity = this.entity
+        val info = entity.renderInfo
+        val partial = state.partial
+        val walk = if (entity is LocalPlayerEntity) interpolateLinear(partial, entity.physics.walkDistance0, entity.physics.walkDistance) else 0.0f
+        val bob = (entity.physics as? PlayerPhysics<*>)?.let { interpolateLinear(partial, it.bob0, it.bob) } ?: 0.0f
+        val angles = AvatarCloak.angles(entity.cloak.offset(partial, info.previousPosition, info.currentPosition), state.bodyRotation, entity.cloak.fallFlyingTicks, partial, walk, bob)
+        val cape = pose["cape"]
+        val rotation = PlayerMeshes.capeRotation(angles.pitch, angles.roll, angles.yaw)
+        cape.rotation(rotation.x, rotation.y, rotation.z)
+        if (!armor) return
+        val body = pose["body"]
+        val offset = PlayerMeshes.unrotate(PlayerMeshes.CAPE_ARMOR_OFFSET, body.pitch, body.yaw, body.roll)
+        cape.offset(cape.rest.pivot.x + offset.x, cape.rest.pivot.y + offset.y, cape.rest.pivot.z + offset.z)
+    }
+
+    private companion object {
+        val SPECTATOR_HIDDEN = arrayOf("body", "right_arm", "left_arm", "right_leg", "left_leg")
+    }
+}

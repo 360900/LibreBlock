@@ -41,7 +41,7 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
     )
 
     override fun addQuad(positions: FaceVertexData, uv: UnpackedUVArray, transform: Int, normal: Vec3f, texture: ShaderTexture, path: String) {
-        val part = path.getSkinPart()?.ordinal?.inc() ?: 0x00
+        val part = path.getSkinPart()?.ordinal?.inc() ?: path.getRenderPart()
         val partTransformNormal = ((part shl 19) or (transform shl 12) or SkeletalMeshUtil.encodeNormal(normal)).buffer()
 
         // TODO: verify render order
@@ -59,17 +59,28 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
         else -> split('.').firstNotNullOfOrNull { CODE_PARTS[it] }
     }
 
-    private companion object {
-        val CODE_PARTS = mapOf(
+    private fun String.getRenderPart() = when (split('.').lastOrNull { !it.startsWith("cube") }) {
+        "left_ear", "right_ear" -> EARS
+        "body", "left_arm", "right_arm", "left_leg", "right_leg" -> BASE
+        else -> 0x00
+    }
+
+    companion object {
+        /** Render part indices after the skin parts; part p is shown when bit p - 1 of the render mask is set. */
+        const val EARS = 9
+        const val BASE = 10
+        const val EARS_BIT = 1 shl (EARS - 1)
+        const val BASE_BIT = 1 shl (BASE - 1)
+        private val CODE_PARTS = mapOf(
             "hat" to SkinParts.HAT,
             "jacket" to SkinParts.JACKET,
             "left_pants" to SkinParts.LEFT_PANTS,
             "right_pants" to SkinParts.RIGHT_PANTS,
             "left_sleeve" to SkinParts.LEFT_SLEEVE,
             "right_sleeve" to SkinParts.RIGHT_SLEEVE,
+            "cape" to SkinParts.CAPE,
         )
     }
-
 
     data class PlayerMeshStruct(
         val position: Vec3f,

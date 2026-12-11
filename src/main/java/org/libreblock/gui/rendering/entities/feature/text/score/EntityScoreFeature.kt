@@ -20,6 +20,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -40,7 +41,8 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
     }
 
     private fun updateNameOffset() {
-        renderer.name.offset = if (this.text != null) NAME_OFFSET else DEFAULT_OFFSET
+        val ears = (renderer.unsafeCast<PlayerRenderer<*>>().model?.mask ?: 0) and PlayerModelMeshBuilder.EARS_BIT != 0
+        renderer.name.offset = (if (this.text != null) NAME_OFFSET else DEFAULT_OFFSET) + if (ears) EARS_OFFSET else 0.0f
     }
 
     private fun updateScore() {
@@ -77,5 +79,6 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
         const val RENDER_DISTANCE = 10
         val UPDATE_INTERVAL = 500.milliseconds
         val NAME_OFFSET = DEFAULT_OFFSET + org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.NAME_TAG_STEP
+        const val EARS_OFFSET = 10 * BillboardTextMeshBuilder.SCALE
     }
 }

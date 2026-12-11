@@ -16,8 +16,14 @@ package org.libreblock.gui.rendering.system.base.texture.skin
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 
-class PlayerSkin(
+data class PlayerSkin(
     val texture: DynamicTexture,
-    val default: DynamicTexture?,
+    val cape: DynamicTexture?,
+    val elytra: DynamicTexture?,
     val model: SkinModel,
-)
+    val secure: Boolean,
+) {
+
+    /** The texture replacing a `use_player_texture` wings layer: the elytra, else the cape while the cape part is shown, else null (the layer's own texture). */
+    fun wingsTexture(cape: Boolean): DynamicTexture? = elytra ?: this.cape.takeIf { cape }
+}

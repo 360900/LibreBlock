@@ -33,4 +33,6 @@ object EntityEasterEggs {
         if (compared != "Dinnerbone" && compared != "Grumm") return false
         return !avatar || cape
     }
+
+    fun isFlipName(name: String?) = name == "Dinnerbone" || name == "Grumm"
 }

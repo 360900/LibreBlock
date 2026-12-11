@@ -55,7 +55,7 @@ void main() {
         finTintColor.a = 0.0f;
         return;
     }
-    finAllowTransparency = skinPart;
+    finAllowTransparency = (skinPart >= 2u && skinPart <= 7u) ? 1u : 0u;
     run_skeletal(partTransformNormal, vinPosition);
     finTintColor *= uTintColor;
 

@@ -20,5 +20,5 @@ class PlayerC(profile: EntityProfile) {
     /**
      * Automatically use slim skin when model is not wide
      */
-    var detectSlim by BooleanDelegate(profile, true)
+    var detectSlim by BooleanDelegate(profile, false)
 }

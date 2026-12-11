@@ -17,16 +17,21 @@ package org.libreblock.gui.rendering.entities.renderer.living.player
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
+import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
+import org.libreblock.gui.rendering.entities.model.code.EntityMesh.replace
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.Lcg48
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.wrapDegrees
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sign
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** The player meshes and formulas of rendering/entity-models behaviors 30 to 37. */
@@ -93,6 +98,51 @@ object PlayerMeshes {
         part("box_0", 0, -6.4f, 0, scale = 0.75f) { box(0, 0, -8, -16, -8, 16, 32, 16) }
         part("box_1", 0, -16.0f, 0, scale = 1.5f) { box(0, 0, -8, -16, -8, 16, 32, 16) }
     }
+
+    /** The avatar drawn with the dynamic skin: the player mesh with the ears on the head and the cape on the body; the cape UVs address the 64x64 dynamic texture layer the 64x32 cape is uploaded into. */
+    fun avatar(slim: Boolean): BlockEntityModel {
+        val cape = EntityMesh.mesh(64, 64) { part("cape", 0, 0, 2, yaw = PI_F) { box(0, 0, -5, 0, -1, 10, 16, 1) } }.find("cape")!!
+        val ears = EARS.find("head")!!.children
+        return player(slim)
+            .replace("head") { it.copy(children = it.children + ears) }
+            .replace("body") { it.copy(children = it.children + ("cape" to cape)) }
+    }
+
+    /** rendering/skins-capes behavior 39: the Euler angles (radians, applied Z then Y then X) of `R_x(pitch) × R_z(roll) × R_y(yaw)` given in degrees. */
+    fun capeRotation(pitch: Float, roll: Float, yaw: Float): Vec3f {
+        val a = Math.toRadians(pitch.toDouble())
+        val b = Math.toRadians(roll.toDouble())
+        val c = Math.toRadians(yaw.toDouble())
+        val sa = sin(a)
+        val ca = cos(a)
+        val sb = sin(b)
+        val cb = cos(b)
+        val sc = sin(c)
+        val cc = cos(c)
+        val m20 = sa * sb * cc - ca * sc
+        return Vec3f(
+            atan2(sa * cb, sa * sb * sc + ca * cc).toFloat(),
+            asin((-m20).coerceIn(-1.0, 1.0)).toFloat(),
+            atan2(ca * sb * cc + sa * sc, cb * cc).toFloat(),
+        )
+    }
+
+    /** [vector] in the frame of a part rotated by [pitch], [yaw] and [roll] (radians, applied Z then Y then X). */
+    fun unrotate(vector: Vec3f, pitch: Float, yaw: Float, roll: Float): Vec3f {
+        var x = vector.x * cos(roll) + vector.y * sin(roll)
+        var y = -vector.x * sin(roll) + vector.y * cos(roll)
+        var z = vector.z
+        val x1 = x * cos(yaw) - z * sin(yaw)
+        z = x * sin(yaw) + z * cos(yaw)
+        x = x1
+        val y1 = y * cos(pitch) + z * sin(pitch)
+        z = -y * sin(pitch) + z * cos(pitch)
+        y = y1
+        return Vec3f(x, y, z)
+    }
+
+    /** rendering/skins-capes behavior 31: the cape shift under humanoid chest equipment, `(0, -0.053125, 0.06875)` blocks in model pixels. */
+    val CAPE_ARMOR_OFFSET = Vec3f(0.0f, -0.053125f * 16.0f, 0.06875f * 16.0f)
 
     val WIDE = player(false)
     val SLIM = player(true)

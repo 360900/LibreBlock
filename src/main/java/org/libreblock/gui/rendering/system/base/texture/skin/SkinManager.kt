@@ -13,89 +13,156 @@
 
 package org.libreblock.gui.rendering.system.base.texture.skin
 
-import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kutil.exception.ExceptionUtil.catchAll
+import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import org.libreblock.assets.AssetsManager
-import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.entities.entities.player.properties.textures.PlayerTexture
+import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
+import org.libreblock.data.entities.entities.player.tab.TabList
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureListener
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.textures.TextureUtil.isBlack
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import java.io.ByteArrayInputStream
 import java.util.*
+import java.util.concurrent.CompletableFuture
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class SkinManager(private val textures: TextureManager) {
     lateinit var default: DefaultSkinProvider
         private set
-    private var skin: PlayerSkin? = null
+    private var local: UUID? = null
+    private val profiles = ExpiringCache<Pair<UUID, Any?>, CompletableFuture<PlayerSkin?>>(15.seconds)
+    private val rendered = ExpiringCache<ResolvableProfile, CompletableFuture<PlayerSkin?>>(5.minutes)
+    private val resolved = ExpiringCache<UUID, CompletableFuture<PlayerProperties?>>(10.minutes, 256)
+    private val loaded = SkinTextureType.entries.associateWith { HashMap<String, CompletableFuture<DynamicTexture>>() }
 
     fun initialize(account: Account, assets: AssetsManager) {
         default = DefaultSkinProvider(this.textures.dynamic, assets)
         default.initialize()
-        skin = getSkin(account.uuid, account.properties, fetch = true, async = false)
+        local = account.uuid
     }
 
-    private fun getAccountProperties(uuid: UUID): PlayerProperties? {
-        for (account in AccountProfileManager.selected.entries.values) {
-            if (account.uuid != uuid) {
-                continue
-            }
-            return account.properties
-        }
-        return null
+    /** Signed textures are required for every profile except the local user's own. */
+    fun requireSecure(uuid: UUID) = uuid != local
+
+    fun lookup(uuid: UUID, textures: PlayerTextures?, async: Boolean = true): CompletableFuture<PlayerSkin?> {
+        if (DEFAULT_OVERRIDE) return CompletableFuture.completedFuture(default[uuid])
+        return profiles.getOrPut(Pair(uuid, textures?.packed ?: textures)) { resolve(uuid, textures, async) }
     }
 
-    private fun getProperties(player: PlayerEntity, uuid: UUID, fetch: Boolean): PlayerProperties? {
-        return player.additional.properties ?: getAccountProperties(uuid) ?: if (fetch) catchAll { PlayerProperties.fetch(uuid) } else null
+    fun lookup(player: PlayerEntity, async: Boolean = true): SkinLookup {
+        val uuid = player.uuid ?: return SkinLookup(default[null], CompletableFuture.completedFuture(null), true)
+        return SkinLookup(default[uuid], lookup(uuid, player.additional.properties?.textures, async), requireSecure(uuid))
     }
 
-    private fun getSkin(uuid: UUID, properties: PlayerProperties?, async: Boolean = true): PlayerSkin? {
-        val texture = properties?.textures?.skin ?: return default[uuid]
-        return PlayerSkin(textures.dynamic.push(texture.getHash(), async) { texture.read().readSkin() }, default[uuid]?.texture, texture.metadata.model)
+    fun getSkin(player: PlayerEntity, properties: PlayerProperties? = null, async: Boolean = true): PlayerSkin? {
+        val uuid = player.uuid ?: return default[null]
+        return SkinLookup(default[uuid], lookup(uuid, (properties ?: player.additional.properties)?.textures, async), requireSecure(uuid)).get()
     }
 
-    fun getSkin(player: PlayerEntity, properties: PlayerProperties? = null, fetch: Boolean = true, async: Boolean = true): PlayerSkin? {
-        if (player is LocalPlayerEntity) {
-            return skin
-        }
-        val uuid = player.uuid ?: return default[player]
-        return getSkin(uuid, properties ?: getProperties(player, uuid, fetch), async)
-    }
-
-    fun getSkin(uuid: UUID?, properties: PlayerProperties? = null, fetch: Boolean = true, async: Boolean = true): PlayerSkin? {
+    fun getSkin(uuid: UUID?, properties: PlayerProperties?, async: Boolean = true): PlayerSkin? {
         if (uuid == null) return default[null]
-
-        return getSkin(uuid, properties ?: if (fetch) catchAll { PlayerProperties.fetch(uuid) } else null, async)
+        return SkinLookup(default[uuid], lookup(uuid, properties?.textures, async), requireSecure(uuid)).get()
     }
 
-    private fun ByteArray.readSkin(): TextureBuffer {
-        val data = ByteArrayInputStream(this).readTexture()
-        if (data.size.x != 64) throw IllegalSkinError("Width of skin must be 64 pixels: ${data.size}")
-        return when (data.size.y) {
-            32 -> {
-                // <1.8 legacy skin
-                val next = RGBA8Buffer(Vec2i(64))
-                next.put(data, Vec2i.EMPTY, Vec2i.EMPTY, data.size)
-
-                next.put(next, Vec2i(0, 16), Vec2i(16, 48), Vec2i(16, 16))// leg [0, 16][16,16] to left leg [16, 48]
-                next.put(next, Vec2i(40, 16), Vec2i(32, 48), Vec2i(16, 16)) // arm [40, 16] to left arm [32, 48]
-
-                // TODO: flip every texture part
-                return next
-            }
-
-            64 -> data // skin
-            else -> throw IllegalSkinError("Can not detect skin format: ${data.size}")
+    private fun resolve(uuid: UUID, textures: PlayerTextures?, async: Boolean): CompletableFuture<PlayerSkin?> {
+        val fallback = default[uuid]
+        val body = textures?.skin?.let { load(SkinTextureType.SKINS, it, async) }
+        val cape = textures?.cape?.let { load(SkinTextureType.CAPES, it, async) }
+        val elytra = textures?.elytra?.let { load(SkinTextureType.ELYTRA, it, async) }
+        return CompletableFuture.allOf(*listOfNotNull(body, cape, elytra).toTypedArray()).handle { _, error ->
+            if (error != null) return@handle null
+            val texture = body?.join() ?: fallback?.texture ?: return@handle null
+            PlayerSkin(texture, cape?.join(), elytra?.join(), textures?.skin?.metadata?.model ?: fallback!!.model, textures?.secure == true)
         }
+    }
+
+    private fun load(type: SkinTextureType, texture: PlayerTexture, async: Boolean): CompletableFuture<DynamicTexture> {
+        val loaded = this.loaded[type]!!
+        synchronized(loaded) {
+            return loaded.getOrPut(texture.hashString) {
+                textures.dynamic.push(type.identifier(texture.digest), async) { if (type.legacy) texture.read().readSkin() else ByteArrayInputStream(texture.read()).readTexture() }.loaded()
+            }
+        }
+    }
+
+    private fun ByteArray.readSkin(): TextureBuffer = SkinImage.process(ByteArrayInputStream(this).readTexture())
+
+    /** The skin of a resolvable profile (mannequins, heads), unsigned textures accepted, with its patch applied; null when a texture fails to load. */
+    fun lookup(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = rendered.getOrPut(profile) {
+        val partial = CompletableFuture.completedFuture(Pair(profile.id, profile.textures))
+        val resolution = if (profile.dynamic) resolve(profile, players).thenApply { it ?: partial.join() } else partial
+        resolution.thenCompose { (uuid, textures) -> lookup(uuid, textures).thenApply { it?.patch(profile.patch) } }
+    }
+
+    /** The default skin of a resolvable profile before resolution completes. */
+    fun getDefault(profile: ResolvableProfile): PlayerSkin? = default[profile.id]?.patch(profile.patch)
+
+    private fun resolve(profile: ResolvableProfile, players: TabList?): CompletableFuture<Pair<UUID, PlayerTextures?>?> {
+        if (players != null) {
+            val entry = if (profile.uuid != null) players.uuid[profile.uuid]?.let { Pair(profile.uuid, it) } else players.uuid.entries.firstOrNull { it.value.name.equals(profile.name, ignoreCase = true) }?.toPair()
+            if (entry != null) return CompletableFuture.completedFuture(Pair(entry.first, entry.second.properties?.textures))
+        }
+        val uuid = profile.uuid ?: return CompletableFuture.completedFuture(null)
+        return resolved.getOrPut(uuid) {
+            CompletableFuture<PlayerProperties?>().apply { DefaultIOPool += { complete(runCatching { PlayerProperties.fetch(uuid) }.getOrNull()) } }
+        }.thenApply { properties -> properties?.let { Pair(uuid, it.textures) } }
+    }
+
+    private fun PlayerSkin.patch(patch: ResolvableProfile.SkinPatch): PlayerSkin {
+        if (patch.empty) return this
+        return PlayerSkin(
+            texture = patch.body?.let { resource(it) } ?: texture,
+            cape = patch.cape?.let { resource(it) } ?: cape,
+            elytra = patch.elytra?.let { resource(it) } ?: elytra,
+            model = patch.model ?: model,
+            secure = false,
+        )
+    }
+
+    private fun resource(id: ResourceLocation): DynamicTexture {
+        val path = ResolvableProfile.SkinPatch.texture(id)
+        return textures.dynamic.push(path) { default.assets[path].readTexture() }
+    }
+
+    private fun DynamicTexture.loaded(): CompletableFuture<DynamicTexture> {
+        val future = CompletableFuture<DynamicTexture>()
+        val listener = DynamicTextureListener {
+            when (it.state) {
+                DynamicTextureState.LOADED -> future.complete(it)
+                DynamicTextureState.ERROR -> future.completeExceptionally(IllegalStateException("Can not load $it"))
+                else -> return@DynamicTextureListener false
+            }
+            true
+        }
+        addListener(listener)
+        if (listener.onDynamicTextureChange(this)) removeListener(listener)
+        return future
+    }
+
+    enum class SkinTextureType(val prefix: String, val legacy: Boolean) {
+        SKINS("skins", true),
+        CAPES("capes", false),
+        ELYTRA("elytra", false),
+        ;
+
+        fun identifier(digest: String) = minecraft("$prefix/$digest")
     }
 
     companion object {
+        /** Debug flag: every profile uses its default skin without unpacking or downloading. */
+        var DEFAULT_OVERRIDE = false
 
         fun PlayerSkin.isReallyWide(): Boolean {
             val data = this.texture.data?.buffer ?: return true

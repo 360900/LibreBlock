@@ -26,7 +26,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class Avatar(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : LivingEntity(session, entityType, data, position, rotation) {
 
-    val skinParts: MutableSet<SkinParts> by observedSet(SkinParts.set(*SkinParts.VALUES))
+    protected open val defaultSkinParts: Int get() = 0x00
+    val skinParts: MutableSet<SkinParts> by observedSet(SkinParts.VALUES.filter { defaultSkinParts.isBitMask(it.bitmask) }.toMutableSet())
+    val cloak = AvatarCloak()
 
     private var mainArmId by data(MAIN_ARM_DATA, 0x01) { it.toInt() }
 
@@ -45,7 +47,7 @@ abstract class Avatar(session: PlaySession, entityType: EntityType, data: Entity
     }
 
     init {
-        data.observe(SKIN_PARTS_DATA) { raw: Any? -> updateSkinParts(raw?.toInt() ?: 0xFF) }
+        data.observe(SKIN_PARTS_DATA) { raw: Any? -> updateSkinParts(raw?.toInt() ?: defaultSkinParts) }
     }
 
     companion object {

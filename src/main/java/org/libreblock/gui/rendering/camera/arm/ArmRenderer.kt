@@ -37,6 +37,7 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SKIN
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SLIM
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.WIDE
@@ -285,13 +286,13 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     private fun swapScale(stack: ItemStack?) = if (stack != null && UseAnimations.isSpear(stack)) SPEAR_SWAP_SCALE else 1.0f
 
     private fun drawArm(player: LocalPlayerEntity, arm: Arms, matrix: MMat4f, projection: Mat4f, light: RGBColor) {
-        val skin = context.textures.skins.getSkin(player, fetch = false, async = true) ?: return
-        val texture = if (skin.texture.state == DynamicTextureState.LOADED) skin.texture else skin.default
+        val skin = context.textures.skins.getSkin(player, async = true) ?: return
+        val texture = skin.texture.takeIf { it.state == DynamicTextureState.LOADED }
         val model = getModel(arm, skin.model) ?: return
 
         context.system.reset(faceCulling = true, depthTest = true, blending = true, depthMask = true)
         shader.use()
-        shader.skinParts = player.skinParts.pack()
+        shader.skinParts = player.skinParts.pack() or PlayerModelMeshBuilder.BASE_BIT
         shader.texture = texture?.shaderId ?: context.textures.debugTexture.shaderId
         shader.tint = light
 

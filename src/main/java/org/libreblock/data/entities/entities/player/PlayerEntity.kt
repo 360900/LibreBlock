@@ -124,6 +124,11 @@ abstract class PlayerEntity(
 
     override fun createPhysics(): PlayerPhysics<*> = PlayerPhysics(this)
 
+    override fun tick() {
+        cloak.tick(physics.position, isFlyingWithElytra)
+        super.tick()
+    }
+
     enum class ArmPose {
         EMPTY,
         ITEM,

@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.social
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.social.SocialList
 import org.libreblock.data.text.ChatComponent
@@ -134,7 +133,9 @@ class SocialEntryElement(
         fun face(guiRenderer: GUIRenderer, entry: SocialList.Entry): DynamicImageElement {
             val face = DynamicImageElement(guiRenderer, null, uvStart = Vec2f(8.0f / 64, 8.0f / 64), uvEnd = Vec2f(16.0f / 64, 16.0f / 64), size = Vec2f(24, 24))
             val properties = guiRenderer.context.session?.tabList?.uuid?.get(entry.uuid)?.properties
-            DefaultIOPool += { face.texture = guiRenderer.context.textures.skins.getSkin(entry.uuid, properties, fetch = false, async = false)?.texture }
+            val skins = guiRenderer.context.textures.skins
+            face.texture = skins.getSkin(entry.uuid, properties)?.texture
+            skins.lookup(entry.uuid, properties?.textures).thenRun { face.texture = skins.getSkin(entry.uuid, properties)?.texture }
             return face
         }
     }

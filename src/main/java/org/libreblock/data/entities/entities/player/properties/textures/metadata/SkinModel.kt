@@ -15,9 +15,14 @@ package org.libreblock.data.entities.entities.player.properties.textures.metadat
 
 import com.fasterxml.jackson.annotation.JsonAlias
 
-enum class SkinModel {
-    SLIM,
+enum class SkinModel(val id: String) {
+    SLIM("slim"),
     @JsonAlias("normal")
-    WIDE,
+    WIDE("wide"),
     ;
+
+    companion object {
+
+        fun legacy(model: String?) = if (model == "slim") SLIM else WIDE
+    }
 }

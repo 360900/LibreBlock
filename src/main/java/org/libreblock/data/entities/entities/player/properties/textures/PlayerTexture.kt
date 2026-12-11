@@ -14,16 +14,22 @@
 package org.libreblock.data.entities.entities.player.properties.textures
 
 import com.fasterxml.jackson.annotation.JsonIgnore
+import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.hex.HexUtil.isHexString
 import de.bixilon.kutil.string.StringUtil.fill
 import de.bixilon.kutil.url.URLUtil.checkWeb
+import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.assets.util.FileAssetsTypes
-import org.libreblock.assets.util.FileAssetsUtil
 import org.libreblock.assets.util.HashTypes
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.file.Path
+import java.security.MessageDigest
+import kotlin.io.path.div
 
 open class PlayerTexture(
     url: URL,
@@ -53,26 +59,46 @@ open class PlayerTexture(
         }
     }
 
+    /** The texture hash string: the last path segment of the texture url. */
+    @get:JsonIgnore
+    val hashString: String get() = url.path.substringAfterLast('/')
+
+    @get:JsonIgnore
+    val digest: String get() = digest(hashString)
+
     @Synchronized
     fun read(): ByteArray {
         this.data?.let { return it }
-        val hash = getHash()
+        val file = path(digest).toFile()
+        if (file.isFile) return file.readBytes().also { this.data = it }
 
-        FileAssetsUtil.readOrNull(hash, FileAssetsTypes.SKINS)?.let {
-            this.data = it
-            return it
+        val connection = url.openConnection() as HttpURLConnection
+        val status = connection.responseCode
+        if (status !in 200..299) throw IOException("Can not download player texture ($url): HTTP $status")
+        val data = connection.inputStream.use { it.readBytes() }
+        try {
+            file.parentFile.mkdirs()
+            file.writeBytes(data)
+        } catch (error: IOException) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not cache player texture ($url): $error" }
         }
-
-        val input = url.openStream()
-        if (input.available() > MAX_TEXTURE_SIZE) {
-            throw IllegalStateException("Texture is too big: ${input.available()}!")
-        }
-        val asset = FileAssetsUtil.read(input, type = FileAssetsTypes.SKINS, hash = HashTypes.SHA256)
         Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloaded player texture ($url)" }
-        return asset.data
+        this.data = data
+        return data
     }
 
     companion object {
-        private const val MAX_TEXTURE_SIZE = 64 * 64 * 4 + 100 // width * height * rgba + some padding. Note: normal textures are compressed, so they are roughly 2kb in size
+
+        /** SHA-1 over the UTF-16LE code units of [hash], as 40 lowercase hex characters. */
+        fun digest(hash: String): String {
+            val bytes = ByteArray(hash.length * 2)
+            for ((index, char) in hash.withIndex()) {
+                bytes[index * 2] = char.code.toByte()
+                bytes[index * 2 + 1] = (char.code shr 8).toByte()
+            }
+            return MessageDigest.getInstance("SHA-1").digest(bytes).toHex()
+        }
+
+        fun path(digest: String): Path = AssetsOptions.path / FileAssetsTypes.SKINS / (if (digest.length > 2) digest.substring(0, 2) else "xx") / digest
     }
 }

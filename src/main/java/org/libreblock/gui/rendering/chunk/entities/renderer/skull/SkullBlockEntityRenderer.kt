@@ -59,7 +59,7 @@ class SkullBlockEntityRenderer(
     }
     private val profiled = kind == "player" && entity.profile != null
     private val instance: SkeletalInstance = context.models.skeletal[if (kind == "player") BlockEntityModelRegistry.playerHead(if (profiled) BlockEntityRenderLogic.profileSkinIndex(entity.profile) else BlockEntityRenderLogic.DEFAULT_SKIN) else BlockEntityModelRegistry.skull(kind)]!!.createInstance(context)
-    private val skin = if (profiled) ProfileSkins.resolve(context, entity.profile) else null
+    private val skin get() = if (profiled) ProfileSkins.resolve(context, entity.profile) else null
     private var mesh: Mesh? = null
     private var light = LightLevel.MAX
 

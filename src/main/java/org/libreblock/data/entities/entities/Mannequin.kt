@@ -29,6 +29,8 @@ import java.util.*
 
 class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Avatar(session, entityType, data, position, rotation) {
 
+    override val defaultSkinParts: Int get() = 0x7F
+
     @get:SynchronizedEntityData
     val profile: Map<String, Any?>?
         get() = data.get(PROFILE_DATA, null)
@@ -40,6 +42,11 @@ class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, 
     @get:SynchronizedEntityData
     val description: ChatComponent
         get() = data.getChatComponent(DESCRIPTION_DATA, DEFAULT_DESCRIPTION)
+
+    override fun tick() {
+        super.tick()
+        cloak.tick(physics.position, isFlyingWithElytra)
+    }
 
     override val dimensions: Vec2f
         get() = getDimensions(pose ?: Poses.STANDING) ?: Vec2f(type.width, type.height)

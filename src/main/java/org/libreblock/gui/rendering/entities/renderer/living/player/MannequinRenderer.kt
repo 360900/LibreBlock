@@ -14,56 +14,54 @@
 package org.libreblock.gui.rendering.entities.renderer.living.player
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
-import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.Mannequin
-import org.libreblock.data.entities.entities.player.SkinParts
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
-import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
-import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
-import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
+import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
+import java.util.concurrent.CompletableFuture
 
-/** Behaviors 1, 11 and 30 to 36: mannequin rendered with the wide or slim avatar mesh. */
-class MannequinRenderer(renderer: EntitiesRenderer, entity: Mannequin) : LivingModelRenderer<Mannequin>(renderer, entity) {
-    private val wide = ModelPose(WIDE.mesh)
-    private val slim = ModelPose(SLIM.mesh)
+/** rendering/entity-models behaviors 1, 11 and 30 to 36 and rendering/skins-capes behavior 14: a mannequin drawn with the skin of its resolvable profile. */
+class MannequinRenderer(renderer: EntitiesRenderer, entity: Mannequin) : AvatarRenderer<Mannequin>(renderer, entity) {
+    private val skins = renderer.context.textures.skins
+    private var active: PlayerSkin? = skins.default[ResolvableProfile.NIL]
+    private var profile: Map<String, Any?>? = null
+    private var lookup: CompletableFuture<PlayerSkin?>? = null
     private val held = HeldItems.Layer(this)
     private val worn = WornHead.Layer(this)
     private val armor = HumanoidArmor.Layer(HumanoidArmor.PLAYER, visibility = true)
 
-    override fun scale(matrix: MMat4f) = matrix.scaleAssign(Vec3f(PlayerRenderer.SCALE))
-
-    override fun offset(state: LivingRenderState, matrix: MMat4f) {
-        if (state.crouching) matrix.translateAssign(Vec3f(0.0f, PlayerMeshes.crouchOffset(state.scale), 0.0f))
+    override fun querySkin(): PlayerSkin? {
+        val profile = entity.profile
+        if (profile != this.profile) {
+            this.profile = profile
+            lookup = profile?.let { skins.lookup(ResolvableProfile.of(it), entity.session.tabList) }
+        }
+        val lookup = this.lookup
+        if (lookup != null && lookup.isDone) {
+            if (!lookup.isCompletedExceptionally) lookup.join()?.let { active = it }
+            this.lookup = null
+        }
+        return active
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        val isSlim = entity.profile?.get("model")?.toString().equals("slim", ignoreCase = true)
-        val model = if (isSlim) SLIM else WIDE
-        val pose = if (isSlim) slim else wide
+        val model = this.model ?: return
+        val pose = this.pose ?: return
         HumanoidAnimation.setup(pose, state)
-        val parts = entity.skinParts
-        pose["hat"].visible = SkinParts.HAT in parts
-        pose["jacket"].visible = SkinParts.JACKET in parts
-        pose["left_sleeve"].visible = SkinParts.LEFT_SLEEVE in parts
-        pose["right_sleeve"].visible = SkinParts.RIGHT_SLEEVE in parts
-        pose["left_pants"].visible = SkinParts.LEFT_PANTS in parts
-        pose["right_pants"].visible = SkinParts.RIGHT_PANTS in parts
-        submitBase(model.name, model.mesh, pose, base, translucent = true)
+        submitAvatar(state, base, pose, spectator = false, ears = false)
         armor.submit(this, base, pose, state.baby)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (isSlim) 0.5f else 0.0f) }
+        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (model.type == SkinModel.SLIM) 0.5f else 0.0f) }
         worn.submit(base, pose, state.baby, state.walkPosition)
     }
 
     companion object {
-        val WIDE = Textured("mannequin_wide", PlayerMeshes.WIDE, "player/wide/steve")
-        val SLIM = Textured("mannequin_slim", PlayerMeshes.SLIM, "player/slim/alex")
-
-        val MANNEQUIN = Factory<Mannequin>(Mannequin.identifier, { listOf(WIDE, SLIM) }, { HumanoidArmor.register(it, HumanoidArmor.PLAYER) }) { renderer, entity -> MannequinRenderer(renderer, entity) }
+        val MANNEQUIN = Factory<Mannequin>(Mannequin.identifier, extra = { HumanoidArmor.register(it, HumanoidArmor.PLAYER) }) { renderer, entity -> MannequinRenderer(renderer, entity) }
     }
 }

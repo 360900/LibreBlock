@@ -34,6 +34,8 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
 
     var position: Vec3d = position1
         private set
+    val previousPosition: Vec3d get() = position0
+    val currentPosition: Vec3d get() = position1
     var eyePosition: Vec3d = position
         private set
     var cameraAABB: AABB? = defaultAABB
@@ -82,7 +84,6 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
         rotation = EntityRotation(interpolateYaw(delta, rotation0.yaw, rotation1.yaw), interpolateLinear(delta, rotation0.pitch, rotation1.pitch))
     }
 
-    val previousPosition get() = position0
     var partial = 0.0f
         private set
 

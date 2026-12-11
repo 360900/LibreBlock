@@ -93,7 +93,7 @@ class SkinManagerTest {
 
         val properties = PlayerProperties(PlayerTextures(skin = SkinPlayerTexture("https://textures.minecraft.net/abcdef".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) }))
 
-        val skin = skins.getSkin(player, properties, false, false)
+        val skin = skins.getSkin(player, properties, async = false)
         assertEquals(skin?.model, SkinModel.SLIM)
         assertEquals(skin?.texture?.state, DynamicTextureState.LOADED)
         val buffer = skin?.texture?.data?.buffer!!

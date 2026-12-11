@@ -21,6 +21,7 @@ out vec3 finFragmentPosition;
 
 
 uniform uint uIndexLayer;
+uniform uint uCapeLayer;
 uniform vec4 uTintColor;
 uniform uint uSkinParts;
 
@@ -41,9 +42,9 @@ void main() {
         finTintColor.a = 0.0f;
         return;
     }
-    finAllowTransparency = skinPart;
+    finAllowTransparency = (skinPart >= 2u && skinPart <= 7u) ? 1u : 0u;
     run_skeletal(partTransformNormal, vinPosition);
     finTintColor *= uTintColor;
 
-    setTexture(vinUV, uIndexLayer);
+    setTexture(vinUV, skinPart == 1u ? uCapeLayer : uIndexLayer);
 }

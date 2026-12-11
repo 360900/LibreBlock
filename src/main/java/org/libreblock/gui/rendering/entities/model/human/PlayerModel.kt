@@ -15,8 +15,7 @@
 package org.libreblock.gui.rendering.entities.model.human
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
-import de.bixilon.kutil.observer.set.SetObserver.Companion.observeSet
-import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
+import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
@@ -24,36 +23,36 @@ import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
-import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.BASE_BIT
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.EARS_BIT
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 
-/** The player body drawn with the dynamic skin (rendering/entity-models behaviors 30 to 32); translucent. */
+/** The avatar body drawn with the dynamic skin and cape (rendering/entity-models behaviors 30 to 33, rendering/skins-capes section 5); translucent. */
 class PlayerModel(
-    renderer: PlayerRenderer<*>,
+    renderer: AvatarRenderer<*>,
     model: BakedSkeletalModel,
     val type: SkinModel,
     private val definition: BlockEntityModel,
 ) : DrawableEntityRenderFeature(renderer), OutlinedFeature {
+    private val avatar = renderer
     private val shader = renderer.renderer.features.player.shader
     private val manager = renderer.renderer.context.skeletal
     private val instance = model.createInstance(renderer.renderer.context)
     override val layer get() = EntityLayer.Translucent
-    var skinParts = 0xFF
-        private set
+
+    /** The skin parts plus the base and ears render bits, with hidden layers removed. */
+    var mask = 0x00
 
     @Volatile
     private var frame: Frame? = null
 
-    private class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor)
-
-    init {
-        renderer.entity::skinParts.observeSet(this, instant = true) { skinParts = renderer.entity.skinParts.pack() }
-    }
+    private class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val mask: Int)
 
     fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor) {
-        frame = poses?.let { Frame(it, matrix, tint) }
+        frame = poses?.let { Frame(it, matrix, tint, mask) }
     }
 
     override fun isVisible() = super.isVisible() && frame != null
@@ -66,14 +65,16 @@ class PlayerModel(
 
     override fun draw() {
         val frame = this.frame ?: return
-        val renderer = this.renderer as PlayerRenderer<*>
+        val skin = avatar.skin
+        val debug = avatar.renderer.context.textures.debugTexture.shaderId
         instance.matrix.set(frame.matrix)
         instance.updateModel(definition, frame.poses)
         manager.context.system.reset(faceCulling = false, blending = true)
         shader.use()
-        shader.texture = renderer.skin?.shaderId ?: renderer.renderer.context.textures.debugTexture.shaderId
+        shader.texture = skin?.texture?.shaderId ?: debug
+        shader.cape = skin?.cape?.shaderId ?: debug
         shader.tint = frame.tint
-        shader.skinParts = skinParts
+        shader.skinParts = frame.mask
         manager.upload(instance)
         instance.model.mesh.draw()
     }
@@ -81,5 +82,17 @@ class PlayerModel(
     override fun unload() {
         super.unload()
         if (instance.state == SkeletalModelStates.PREPARING) instance.drop() else if (instance.state == SkeletalModelStates.LOADED) instance.unload()
+    }
+
+    companion object {
+
+        /** The shown render parts: a spectator only shows its head and hat; the cape needs a cape texture, visibility and no wings layer; the ears need visibility. */
+        fun mask(skinParts: Int, spectator: Boolean, invisible: Boolean, cape: Boolean, layers: Set<String>, ears: Boolean): Int {
+            if (spectator) return skinParts and SkinParts.HAT.bitmask
+            var mask = skinParts or BASE_BIT
+            if (invisible || !cape || EquipmentLayers.WINGS in layers) mask = mask and SkinParts.CAPE.bitmask.inv()
+            if (ears && !invisible) mask = mask or EARS_BIT
+            return mask
+        }
     }
 }

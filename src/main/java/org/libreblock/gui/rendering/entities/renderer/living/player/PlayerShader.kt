@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.system.base.shader.NativeShader
 
 class PlayerShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkeletalShader(native, buffer), TintedShader {
     var texture by uniform("uIndexLayer", 0x00, NativeShader::setUInt)
+    var cape by uniform("uCapeLayer", 0x00, NativeShader::setUInt)
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
     var skinParts by uniform("uSkinParts", 0xFF, NativeShader::setUInt)
 }

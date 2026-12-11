@@ -14,111 +14,30 @@
 package org.libreblock.gui.rendering.system.base.texture.skin.vanilla
 
 import org.libreblock.assets.AssetsManager
-import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
-import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import java.util.*
-import kotlin.math.abs
 
 class DefaultSkinProvider(
     private val array: DynamicTextureArray,
-    private val assets: AssetsManager,
+    val assets: AssetsManager,
 ) {
-    private val slim: MutableMap<ResourceLocation, DynamicTexture> = mutableMapOf()
-    private val wide: MutableMap<ResourceLocation, DynamicTexture> = mutableMapOf()
-    private var fallback: PlayerSkin? = null
+    private val skins = arrayOfNulls<PlayerSkin>(DefaultSkins.SIZE)
 
     fun initialize() {
-        for (skin in DefaultSkins) {
-            load(skin)
+        for (index in 0 until DefaultSkins.SIZE) {
+            skins[index] = load(index)
         }
     }
 
-    private fun load(skin: DefaultSkin) {
-        var loaded = 0
-        load(skin.name.skin("slim").texture())?.apply { slim[skin.name] = this; loaded++ }
-        val wide = load(skin.name.skin("wide").texture())?.apply { wide[skin.name] = this; loaded++ }
-
-        if (this.fallback == null && wide != null) {
-            fallback = PlayerSkin(wide, null, SkinModel.WIDE)
-        }
-
-        if (loaded > 0) {
-            return
-        }
-        if (skin is DefaultLegacySkin) {
-            loadLegacy(skin)
-        }
-    }
-
-    private fun loadLegacy(skin: DefaultLegacySkin) {
-        val path = ResourceLocation(skin.name.namespace, "entity/${skin.name.path}").texture()
-        val texture = load(path) ?: return
-        this[skin.model][skin.name] = texture
-
-        if (skin.fallback) {
-            this.fallback = PlayerSkin(texture, texture, skin.model)
-        }
-    }
-
-    private fun load(path: ResourceLocation): DynamicTexture? {
+    private fun load(index: Int): PlayerSkin? {
+        val path = DefaultSkins.texture(index)
         val data = assets.getOrNull(path)?.readTexture() ?: return null
-        return array.push(path, false) { data }
+        return PlayerSkin(array.push(path, false) { data }, null, null, DefaultSkins.model(index), true)
     }
 
-    private fun ResourceLocation.skin(prefix: String): ResourceLocation {
-        return ResourceLocation(namespace, "entity/player/$prefix/$path")
-    }
+    operator fun get(index: Int): PlayerSkin? = skins[index] ?: skins[DefaultSkins.NO_PROFILE] ?: skins.firstNotNullOfOrNull { it }
 
-    operator fun get(name: ResourceLocation, slim: Boolean): DynamicTexture? {
-        val map = if (slim) this.slim else this.wide
-        return map[name]
-    }
-
-    private operator fun get(model: SkinModel): MutableMap<ResourceLocation, DynamicTexture> {
-        return when (model) {
-            SkinModel.SLIM -> this.slim
-            SkinModel.WIDE -> this.wide
-        }
-    }
-
-    private fun UUID.isSteve(): Boolean {
-        return hashCode() % 2 == 0
-    }
-
-    operator fun get(skin: DefaultSkin, model: SkinModel): PlayerSkin? {
-        return this[model][skin.name]?.let { PlayerSkin(it, null, model) }
-    }
-
-    operator fun get(uuid: UUID?): PlayerSkin? {
-        if (uuid == null) {
-            return fallback
-        }
-        if (this.slim.size <= 1) {
-            return getLegacy(uuid) ?: fallback
-        }
-        // TODO: verify with vanilla
-        val count = (DefaultSkins.SKINS.size * 2)
-        val hash = abs(uuid.hashCode()) % count
-        val model = if (hash > count / 2) SkinModel.WIDE else SkinModel.SLIM
-
-        return this[DefaultSkins.SKINS[hash / 2], model] ?: getLegacy(uuid)
-    }
-
-    fun getLegacy(uuid: UUID): PlayerSkin? {
-        val skin = if (uuid.isSteve()) DefaultSkins.STEVE else DefaultSkins.ALEX
-        if (skin.fallback) {
-            return this.fallback
-        }
-        return this[skin, skin.model]
-    }
-
-    operator fun get(player: PlayerEntity): PlayerSkin? {
-        return this[player.uuid] ?: return fallback
-    }
+    operator fun get(uuid: UUID?): PlayerSkin? = this[if (uuid == null) DefaultSkins.NO_PROFILE else DefaultSkins.index(uuid)]
 }

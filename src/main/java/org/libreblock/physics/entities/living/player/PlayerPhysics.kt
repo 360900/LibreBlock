@@ -55,8 +55,7 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
 
     private fun tickBob() {
         bob0 = bob
-        val target = if (onGround && entity.attachment.vehicle == null && entity.health > 0.0 && !entity.isSwimming) minOf(0.1f, velocity.xz.length().toFloat()) else 0.0f
-        bob += (target - bob) * 0.4f
+        bob = nextBob(bob, onGround && entity.health > 0.0 && !entity.isSwimming, velocity.xz.length())
     }
 
     override fun tickMovement() {
@@ -89,5 +88,13 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
             return forceTeleport(position + movement)
         }
         super.move(movement, pushed)
+    }
+
+    companion object {
+
+        fun nextBob(bob: Float, grounded: Boolean, speed: Double): Float {
+            val target = if (grounded) minOf(0.1f, speed.toFloat()) else 0.0f
+            return bob + (target - bob) * 0.4f
+        }
     }
 }
