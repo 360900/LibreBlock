@@ -34,7 +34,7 @@ LibreBlock (repo github.com/360900/LibreBlock, package `org.libreblock`) is a GP
 
 | What | Where |
 |---|---|
-| Machine | `thinx` since 2026-12-11 (moved from `red`: user, "That computer has 64 GB of RAM and is also running the agent which generates the audio files"). The move: `orchestrator/migrate-thinx.sh`, `orchestrator/handoff-thinx.md`. Pause the fleet with `orchestrator/fleet/pause` (starts nothing new; running agents go on) |
+| Machine | `thinx` since 2026-12-11 (moved from `red`: user, "That computer has 64 GB of RAM and is also running the agent which generates the audio files"). The user may switch back and forth ("Don't delete anything here"): move with `orchestrator/migrate.sh HOST` (copies only), resume from `orchestrator/handoff.md` (copied to the repo root). Pause the fleet with `orchestrator/fleet/pause` (starts nothing new; running agents go on) |
 | Repo / main tree | repo root (branch `port/26.4`) |
 | Clean-room tooling (in repo) | `util/cleanroom/dirtyroom.py` (agent launcher, roles), `rounds.py` (spec driver), `check_spec.py` (spec format checker, valid `AREAS`), `roles/` (role prompts), tests `test_*.py`; docs `doc/CleanRoom.md` |
 | Dirty room (decompiled 26.4, never readable by clean agents) | `~/.local/share/libreblock-dirtyroom/` : `versions/26.4/src` decompiled, `drafts/<area>/<id>.md` spec drafts, `reviews/`, `rounds/<spec>.md` last review copy, `public/26.3/` public protocol wiki, `scratch/`, `tools/` (vineflower, check_spec copy, TEMPLATE.md), `log.jsonl`, `SCOPE.md` (dirty-side copy) |
