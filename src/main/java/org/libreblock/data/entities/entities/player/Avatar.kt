@@ -17,14 +17,18 @@ import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observedSet
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class Avatar(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : LivingEntity(session, entityType, data, position, rotation) {
+    override fun vehicleAttachment(vehicle: Entity) = if (pose == Poses.STANDING || pose == Poses.SNEAKING) Vec3d(0.0, 0.6 * sizeScale.toDouble(), 0.0) else Vec3d.EMPTY
+
 
     protected open val defaultSkinParts: Int get() = 0x00
     val skinParts: MutableSet<SkinParts> by observedSet(SkinParts.VALUES.filter { defaultSkinParts.isBitMask(it.bitmask) }.toMutableSet())

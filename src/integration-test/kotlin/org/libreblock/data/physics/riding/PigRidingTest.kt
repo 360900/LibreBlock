@@ -64,7 +64,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
     fun pigFalling() {
         val player = super.falling()
 
-        player.assertPosition(7.0, 6.324999982118607, 5.0)
+        player.assertPosition(7.0, 6.2687499761581424, 5.0)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
@@ -74,7 +74,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
     fun pigWalking1() {
         val player = super.walking1()
 
-        player.assertPosition(7.0, 6.324999982118607, 5.0)
+        player.assertPosition(7.0, 6.2687499761581424, 5.0)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
@@ -84,7 +84,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
     fun pigWalking2() {
         val player = super.walking2()
 
-        player.assertPosition(7.0, 6.324999982118607, 5.0)
+        player.assertPosition(7.0, 6.2687499761581424, 5.0)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
@@ -94,7 +94,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
     fun pigWalkSideways1() {
         val player = super.walkSideways1()
 
-        player.assertPosition(7.0, 6.324999982118607, 5.0)
+        player.assertPosition(7.0, 6.2687499761581424, 5.0)
         player.assertVelocity(0.017836000462502232, -0.0784000015258789, 0.0)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
@@ -104,7 +104,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
     fun pigWalkSideways2() {
         val player = super.walkSideways2()
 
-        player.assertPosition(7.0, 6.324999982118607, 5.0)
+        player.assertPosition(7.0, 6.2687499761581424, 5.0)
         player.assertVelocity(0.01286934328058575, -0.0784000015258789, 0.01286934328058575)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
@@ -114,7 +114,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
     fun pigWalkUnsaddled() {
         val player = super.walkUnsaddled()
 
-        player.assertPosition(7.0, 6.324999982118607, 5.0)
+        player.assertPosition(7.0, 6.2687499761581424, 5.0)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
@@ -124,7 +124,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
     fun pigJump1() {
         val player = super.jump1()
 
-        player.assertPosition(7.0, 6.324999982118607, 5.0)
+        player.assertPosition(7.0, 6.2687499761581424, 5.0)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
@@ -134,7 +134,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
     fun pigJump2() {
         val player = super.jump2()
 
-        player.assertPosition(7.0, 6.324999982118607, 5.0)
+        player.assertPosition(7.0, 6.2687499761581424, 5.0)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
         player.attachment.vehicle!!.assertPosition(7.0, 6.0, 5.0)
@@ -161,7 +161,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
 
         player.ridingTick(10)
 
-        player.assertPosition(7.0, 2.9787295997072016, 5.200983419652775)
+        player.assertPosition(7.0, 2.922479593746737, 5.200983419652775)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
 
         player.attachment.vehicle!!.assertPosition(7.0, 2.653729617588595, 5.200983419652775)
@@ -184,7 +184,7 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
         player.ridingTick(20)
 
 
-        player.assertPosition(7.0, 5.324999982118607, 6.7076057728428395)
+        player.assertPosition(7.0, 5.2687499761581424, 6.7076057728428395)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
 
         player.attachment.vehicle!!.assertPosition(7.0, 5.0, 6.7076057728428395)

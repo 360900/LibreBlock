@@ -27,13 +27,7 @@ class MovementRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val rotation = buffer.readEntityRotation()
 
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId] ?: return
-        if (entity.clientControlled) return
-
-        // steps carry tick offsets, but we have nowhere to schedule them
-        for (step in movement.steps) entity.forceMove(step.delta)
-        entity.forceRotate(rotation)
-        entity.physics.onGround = movement.onGround
+        session.world.entities[entityId]?.move(movement, rotation, movement.onGround)
     }
 
     override fun log(reducedLog: Boolean) {

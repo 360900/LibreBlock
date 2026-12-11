@@ -26,6 +26,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class OminousItemSpawner(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val acceptsPassengers: Boolean get() = false
     /** Ominous item spawner client tick (entity/client-entities 49d). */
     override fun tick() {
         super.tick()

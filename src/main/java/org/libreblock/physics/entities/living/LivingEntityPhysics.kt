@@ -169,15 +169,13 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
     protected open fun updateGliding() = Unit
     protected open fun push() = Unit
 
-    open fun tickMovement() {
-        if (jumpingCooldown > 0) {
-            jumpingCooldown--
-        }
-        if (entity.interpolator?.interpolating != true && !entity.isSimulated) {
-            this.velocity *= PhysicsConstants.AIR_RESISTANCE
-        }
-        entity.tickHeadLerp()
+    /** Drag of the shared AI step (entity/interpolation-tracking 29d). */
+    fun drag() {
+        if (entity.interpolator?.interpolating != true && !entity.isSimulated) velocity *= PhysicsConstants.AIR_RESISTANCE
+    }
 
+    /** Velocity zeroing of the shared AI step (entity/interpolation-tracking 29d). */
+    fun zero() {
         if (this is PlayerPhysics) {
             if (velocity.x * velocity.x + velocity.z * velocity.z < 9.0E-6) {
                 velocity.x = 0.0
@@ -187,6 +185,15 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         } else {
             velocity.flatten0()
         }
+    }
+
+    open fun tickMovement() {
+        if (jumpingCooldown > 0) {
+            jumpingCooldown--
+        }
+        drag()
+        entity.tickHeadLerp()
+        zero()
 
         if (this !is LocalPlayerPhysics) {
             tryJump()

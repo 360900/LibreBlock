@@ -12,35 +12,59 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity.passenger
 
+import org.libreblock.data.container.creative.CreativeTooltip
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.Cushion
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
-import org.libreblock.util.KUtil.entities
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import it.unimi.dsi.fastutil.ints.IntOpenHashSet
 
 class EntityPassengerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val vehicle: Int = buffer.readVarInt()
-    val passengers: IntOpenHashSet = IntOpenHashSet(buffer.readVarIntArray())
+    val passengers: IntArray = buffer.readVarIntArray()
 
+    /** entity/interpolation-tracking 19. */
     override fun handle(session: PlaySession) {
-        val vehicle = session.world.entities[vehicle] ?: return
-        val passengers = passengers.entities(session)
-
-        for (passenger in vehicle.attachment.passengers) {
-            passenger.attachment.vehicle = null
+        val entities = session.world.entities
+        val vehicle = entities[vehicle]
+        if (vehicle == null) {
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Passengers for unknown vehicle ${this.vehicle}" }
+            return
         }
-
-        for (passenger in passengers) {
-            passenger.attachment.vehicle = vehicle
-            if (passenger is LocalPlayerEntity) passenger.sounds.startRiding(vehicle)
+        val player = session.player
+        val riding = player.isPassengerOf(vehicle)
+        vehicle.attachment.eject()
+        for (id in passengers) {
+            val passenger = entities[id] ?: continue
+            val mounted = passenger.attachment.mount(vehicle)
+            if (passenger !== player) continue
+            entities.formerVehicle = null
+            if (mounted) player.sounds.startRiding(vehicle)
+            if (!riding) board(session, player, vehicle)
         }
     }
 
+    private fun board(session: PlaySession, player: LocalPlayerEntity, vehicle: Entity) {
+        if (vehicle is Boat) {
+            val physics = player.physics
+            val yaw = vehicle.physics.rotation.yaw
+            physics.forceSetRotation(EntityRotation(yaw, physics.rotation.pitch))
+            physics.setOld(physics.oldPosition, EntityRotation(yaw, physics.oldRotation.pitch))
+            physics.forceSetHeadYaw(yaw)
+        }
+        val key = CreativeScreen.keyName(session, BindingsManager.SNEAK)
+        session.chat.overlay(CreativeTooltip.translate(session, if (vehicle is Cushion) "mount.sit" else "mount.onboard", key), true)
+    }
+
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity passenger (vehicle=$vehicle, passengers=$passengers)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity passenger (vehicle=$vehicle, passengers=${passengers.contentToString()})" }
     }
 }

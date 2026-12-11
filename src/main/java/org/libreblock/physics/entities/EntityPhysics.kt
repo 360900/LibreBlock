@@ -106,6 +106,19 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     open fun resetOld() = storeOld()
 
+    fun setOld(position: Vec3d, rotation: EntityRotation) {
+        oldPosition = position
+        oldRotation = rotation
+    }
+
+    fun resetOldPosition() {
+        oldPosition = position
+    }
+
+    fun resetOldRotation() {
+        oldRotation = rotation
+    }
+
     fun rebaseOld() {
         oldRotation = EntityRotation(EntityAngles.rebase(rotation.yaw, oldRotation.yaw), EntityAngles.rebase(rotation.pitch, oldRotation.pitch))
     }
@@ -404,11 +417,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         }
     }
 
-    open fun updatePassengerPosition(passenger: EntityPhysics<*>) {
-        val position = this.position
-        val y = position.y + entity.mountHeightOffset + passenger.entity.heightOffset
-        passenger.forceTeleport(Vec3d(position.x, y, position.z))
-    }
+    open fun updatePassengerPosition(passenger: EntityPhysics<*>) = entity.positionPassenger(passenger.entity)
 
     companion object {
         const val FRICTION_OFFSET = 0.500001f

@@ -21,6 +21,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ChestBoat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Boat(session, entityType, data, position, rotation) {
+    override val capacity: Int get() = 1
+    override val seatOffset: Float get() = 0.15f
+
 
     companion object : EntityFactory<ChestBoat> {
         override val identifier = minecraft("chest_boat")

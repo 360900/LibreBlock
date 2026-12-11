@@ -52,13 +52,21 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         entity = entityType?.build(buffer.session, position, rotation, null, entityUUID)?.also {
             it.startInit()
             it.setObjectData(data)
-            it.setVelocityFromPacket(velocity)
+            it.spawnVelocity(velocity)
             it.onSpawn(headYaw)
         }
     }
 
+    /** entity/interpolation-tracking 10. */
     override fun handle(session: PlaySession) {
-        val entity = entity ?: return
+        check(entityId != 0) { "Entity with id 0" }
+        val entities = session.world.entities
+        if (entities.formerVehicle == entityId) entities.formerVehicle = null
+        val entity = entity
+        if (entity == null) {
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Can not spawn entity $entityId ($entityUUID)" }
+            return
+        }
         if (!entity.canSpawn()) return
         session.world.entities.add(entityId, entityUUID, entity)
         if (entity is RemotePlayerEntity) entityUUID?.let { session.social.seen[it] = entity.additional.name }

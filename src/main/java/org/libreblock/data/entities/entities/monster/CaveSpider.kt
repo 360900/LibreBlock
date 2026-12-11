@@ -21,6 +21,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class CaveSpider(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Spider(session, entityType, data, position, rotation) {
+    override val ridingOffset: Float get() = 0.21875f
+
 
     companion object : EntityFactory<CaveSpider> {
         override val identifier = minecraft("cave_spider")

@@ -22,6 +22,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.AbstractGolem
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -48,6 +49,8 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
     }
 
     override fun createInterpolator(): EntityInterpolator? = null
+
+    override fun setVelocity(velocity: Vec3d) = Unit
 
     @get:SynchronizedEntityData
     val attachmentFace: Directions
@@ -198,6 +201,7 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         }
         if (peekAmount != oldPeekAmount) {
             physics.forceTeleport(physics.position)
+            refreshDimensions()
             val push = (lid(peekAmount) - lid(oldPeekAmount)) * sizeScale
             if (push > 0.0f) push(push)
         }

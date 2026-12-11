@@ -31,5 +31,4 @@ abstract class Animal(session: PlaySession, entityType: EntityType, data: Entity
         return true
     }
 
-    override val heightOffset: Double get() = 0.14
 }

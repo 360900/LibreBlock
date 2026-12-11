@@ -28,6 +28,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.abs
 
 open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : HangingEntity(session, entityType, data, position, rotation), EntityWawlaProvider {
 
@@ -56,7 +57,7 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
 
 
     override fun setObjectData(data: Int) {
-        facing = Directions[data]
+        facing = Directions.VALUES[abs(data % 6)]
     }
 
     override fun getWawlaInformation(session: PlaySession, target: EntityTarget): ChatComponent {

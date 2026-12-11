@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity
 
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.modding.event.events.CollectItemAnimationEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -28,6 +29,7 @@ class EntityCollectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[itemEntityId] ?: return
         val collector = session.world.entities[collectorEntityId] ?: return
+        check(collector is LivingEntity) { "Item collector $collectorEntityId is not living" } // entity/interpolation-tracking, edge case 1
         if (session.events.fire(CollectItemAnimationEvent(session, entity, collector, count))) {
             return
         }

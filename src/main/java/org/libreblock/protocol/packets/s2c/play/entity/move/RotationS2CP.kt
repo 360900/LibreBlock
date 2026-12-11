@@ -25,10 +25,7 @@ class RotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val rotation = buffer.readEntityRotation()
 
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId] ?: return
-        if (entity.isLocallyAuthoritative) return
-        entity.moveOrInterpolate(null, rotation.yaw, rotation.pitch)
-        entity.physics.onGround = onGround
+        session.world.entities[entityId]?.move(null, rotation, onGround)
     }
 
     override fun log(reducedLog: Boolean) {

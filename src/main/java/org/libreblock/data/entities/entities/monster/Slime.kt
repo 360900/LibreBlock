@@ -37,6 +37,16 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
     override val dimensions: Vec2f
         get() = Vec2f(type.width, type.height) * size * sizeScale
 
+    /** entity/interpolation-tracking 38f. */
+    override fun passengerPoint(index: Int) = Vec3d(0.0, (dimensions.y - 0.015625f * size * attachmentScale).toDouble(), 0.0)
+
+    init {
+        data.observe<Int>(SIZE_DATA) {
+            physics.setRotation(physics.headYaw, physics.rotation.pitch)
+            bodyYaw = physics.headYaw
+        }
+    }
+
 
     var squish = 0.0f
         private set

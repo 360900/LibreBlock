@@ -20,8 +20,10 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animal.Animal
 import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
@@ -59,23 +61,39 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
     override val leashOffset: Vec3d get() = leashOffset(frontAnchorHeight(0.0f) - 0.2f * ageScale, 0.56f * dimensions.x)
 
     /** Front anchor height (entity/client-entities 60). */
-    fun frontAnchorHeight(partial: Float): Float {
-        val k = ageScale
-        val base = dimensions.y - if (isBabyForSize) 0.09375f else 0.375f
+    fun frontAnchorHeight(partial: Float) = dimensions.y - (if (isBabyForSize) 0.09375f else 0.375f) + poseOffset(partial, true, ageScale)
+
+    override val rears: Boolean get() = false
+
+    /** entity/interpolation-tracking 38d. */
+    override fun passengerAttachment(passenger: Entity): Vec3d {
+        val front = attachment.indexOf(passenger) <= 0
+        val scale = attachmentScale
+        var z = 0.5f
+        if (attachment.passengers.size > 1) {
+            if (!front) z = -0.7f
+            if (passenger is Animal) z += 0.2f
+        }
+        val height = if (removed) 0.01f else (dimensions.y.toDouble() - (if (isBabyForSize) 0.09375 else 0.375) + poseOffset(0.0f, front, scale).toDouble()).toFloat()
+        return EntityAttachments.rotate(Vec3d(0.0, height.toDouble(), (z * scale).toDouble()), physics.rotation.yaw)
+    }
+
+    /** Sitting and pose transition offset of a seat. */
+    private fun poseOffset(partial: Float, front: Boolean, k: Float): Float {
         val standing = 1.43f * k
         val vertical = standing - 0.2f * k
         val bottom = standing - vertical
         val sitting = isCamelSitting
         val time = poseTime
-        if (!inPoseTransition) return if (sitting) base + bottom else base
+        if (!inPoseTransition) return if (sitting) bottom else 0.0f
         val duration = if (sitting) SIT_TRANSITION else STAND_TRANSITION
-        val half = if (sitting) 28.0f else 24.0f
-        val flex = if (sitting) 0.5f else 0.6f
+        val half = if (sitting) 28.0f else if (front) 24.0f else 32.0f
+        val flex = if (sitting) (if (front) 0.5f else 0.1f) else if (front) 0.6f else 0.35f
         val u = (time + partial).coerceIn(0.0f, duration.toFloat())
         val first = u < half
         val part = if (first) u / half else (u - half) / (duration - half)
         val flexed = standing - flex * vertical
-        return base + when {
+        return when {
             sitting && first -> EntityAngles.lerp(part, standing, flexed)
             sitting -> EntityAngles.lerp(part, flexed, bottom)
             first -> EntityAngles.lerp(part, bottom - standing, bottom - flexed)

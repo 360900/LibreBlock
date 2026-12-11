@@ -95,7 +95,7 @@ abstract class EntityInterpolator(val entity: Entity) {
 
     private fun isFree(position: Vec3d): Boolean {
         val aabb = entity.defaultAABB ?: return true
-        return entity.session.world.isSpaceEmpty(entity, aabb + position)
+        return entity.session.world.isSpaceEmpty(entity, aabb + position, entities = true)
     }
 
     companion object {

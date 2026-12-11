@@ -36,6 +36,10 @@ import kotlin.math.floor
 
 class Warden(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Mob(session, entityType, data, position, rotation) {
     var roarAnimation = false
+
+    override fun setObjectData(data: Int) {
+        if (data == 1) this.data[POSE_DATA] = Poses.EMERGING
+    }
     var attacking = false
         private set
     var tendrilAnimation = 0

@@ -13,16 +13,19 @@
 
 package org.libreblock.data.entities.entities.properties
 
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observedSet
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.Mob
+import java.util.*
 
 class EntityAttachment(
     private val entity: Entity,
 ) {
-    val passengers: MutableSet<Entity> by observedSet(synchronizedSetOf())
+    /** Direct passengers in mount order (entity/interpolation-tracking 19). */
+    val passengers: MutableSet<Entity> by observedSet(Collections.synchronizedSet(LinkedHashSet()))
 
     private var _vehicle: Entity? = null // previous vehicle (used for detaching entities)
     var vehicle: Entity? by observed(null)
@@ -31,6 +34,8 @@ class EntityAttachment(
 
     /** Leash holder id from a leash link packet, cleared once it resolves (entity/client-entities 56). */
     var leashHolderId = 0
+
+    var boardingCooldown = 0
 
     fun link(holder: Int) {
         leashHolderId = holder
@@ -50,9 +55,11 @@ class EntityAttachment(
 
     init {
         this::vehicle.observe(this) {
-            _vehicle?.attachment?.passengers?.remove(entity)
+            val previous = _vehicle
+            previous?.attachment?.passengers?.remove(entity)
             it?.attachment?.passengers?.add(entity)
             _vehicle = it
+            if (previous != null && it == null) entity.onDismount(previous)
         }
     }
 
@@ -62,5 +69,39 @@ class EntityAttachment(
             vehicle = vehicle.attachment.vehicle ?: break
         }
         return vehicle
+    }
+
+    val firstPassenger: Entity? get() = synchronized(passengers) { passengers.firstOrNull() }
+
+    fun indexOf(passenger: Entity) = synchronized(passengers) { passengers.indexOf(passenger) }
+
+    fun dismount() {
+        vehicle = null
+    }
+
+    /** Ejects the direct passengers, last first (entity/interpolation-tracking 19b). */
+    fun eject() {
+        for (passenger in synchronized(passengers) { passengers.toList() }.asReversed()) {
+            passenger.attachment.dismount()
+            passenger.attachment.boardingCooldown = BOARDING_COOLDOWN
+        }
+    }
+
+    /** Forced client mount (entity/interpolation-tracking 19c); false when the vehicle is refused. */
+    fun mount(vehicle: Entity): Boolean {
+        val target = entity.redirectMount(vehicle)
+        if (target === this.vehicle) return false
+        if (!target.acceptsPassengers || target === entity || target.isPassengerOf(entity)) return false
+        entity.data[Entity.POSE_DATA] = Poses.STANDING
+        dismount()
+        if (entity is Mob) link(0)
+        this.vehicle = target
+        target.onPassengerMount(entity)
+        entity.onMount(target)
+        return true
+    }
+
+    companion object {
+        const val BOARDING_COOLDOWN = 60
     }
 }

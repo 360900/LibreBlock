@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.bit.BitByte.isBitMask
+import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.lock.Lock
@@ -39,6 +40,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.properties.EntityAttachment
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.InterpolationPath
 import org.libreblock.data.entities.leash.QuadLeash
@@ -54,6 +56,7 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.protocol.buffers.play.EntityMovement
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.util.Initializable
 import java.util.*
@@ -91,6 +94,25 @@ abstract class Entity(
     open val clientControlled: Boolean get() = primaryPassenger is LocalPlayerEntity
     open val isLocallyAuthoritative: Boolean get() = clientControlled
 
+    /** Whether a vehicle of this type takes passengers at all (entity/interpolation-tracking 19c). */
+    open val acceptsPassengers: Boolean get() = true
+
+    /** The vehicle a forced mount on [vehicle] ends on (entity/interpolation-tracking 40e). */
+    open fun redirectMount(vehicle: Entity) = vehicle
+
+    open fun onMount(vehicle: Entity) = Unit
+
+    open fun onDismount(vehicle: Entity) = Unit
+
+    open fun onPassengerMount(passenger: Entity) = Unit
+
+    /** Client removal hook (entity/interpolation-tracking 11b). */
+    open fun onRemove() = Unit
+
+    val isTicking: Boolean get() = session.world.entities.isTicking(this)
+
+    fun carries(passenger: Entity) = passenger.isPassengerOf(this)
+
     /** Whether the client simulates this entity (entity/client-entities 15). */
     open val isSimulated: Boolean get() = isLocallyAuthoritative
 
@@ -104,9 +126,6 @@ abstract class Entity(
     open val dimensions = Vec2f(type.width, type.height)
     open val defaultAABB: AABB? = null
 
-    open val mountHeightOffset: Double get() = dimensions.y * 0.75
-    open val heightOffset: Double get() = 0.0
-
 
     protected fun createDefaultAABB(): AABB? {
         val halfWidth = dimensions.x / 2.0f
@@ -116,8 +135,8 @@ abstract class Entity(
 
     open fun getDimensions(pose: Poses): Vec2f? = dimensions
 
-    /** Rebuilds the bounding box from the current dimensions. */
-    fun refreshDimensions() {
+    /** Rebuilds the bounding box from the current dimensions (entity/interpolation-tracking 32). */
+    open fun refreshDimensions() {
         if (!initialied) return
         DEFAULT_AABB[this] = createDefaultAABB()
         physics.forceTeleport(physics.position)
@@ -137,7 +156,6 @@ abstract class Entity(
 
 
     var age = 0
-        private set
 
     open val name: ChatComponent? get() = customName
 
@@ -160,6 +178,9 @@ abstract class Entity(
         physics.forceSetHeadYaw(headYaw)
     }
 
+    /** Head yaw setter; the lerp step and the body control write the head yaw directly (entity/interpolation-tracking 29a). */
+    open fun setHeadYaw(headYaw: Float) = setHeadRotation(headYaw)
+
     /** Head yaw from a rotate head or position sync packet (entity/client-entities 19). */
     open fun lerpHeadTo(headYaw: Float) = setHeadRotation(headYaw)
 
@@ -173,12 +194,23 @@ abstract class Entity(
     protected fun leashOffset(y: Float, z: Float) = Vec3d(0.0, y.toDouble(), z.toDouble())
 
     /** Add entity, after the data and velocity are applied (entity/client-entities 22). */
-    open fun onSpawn(headYaw: Float) = setHeadRotation(headYaw)
+    open fun onSpawn(headYaw: Float) {
+        snap(physics.position, physics.rotation.yaw, physics.rotation.pitch)
+        setHeadRotation(headYaw)
+    }
+
+    /** Initial velocity of add entity (entity/interpolation-tracking 10c). */
+    open fun spawnVelocity(velocity: Vec3d) = setVelocity(velocity)
 
     open fun canSpawn() = true
 
+    /** Stores a velocity; non-finite vectors are ignored (entity/interpolation-tracking 18c). */
+    open fun setVelocity(velocity: Vec3d) {
+        if (velocity.x.isFinite() && velocity.y.isFinite() && velocity.z.isFinite()) physics.velocity.put(velocity)
+    }
+
     /** Set entity motion (entity/client-entities 21). */
-    open fun setVelocityFromPacket(velocity: Vec3d) = physics.velocity.put(velocity)
+    open fun setVelocityFromPacket(velocity: Vec3d) = setVelocity(velocity)
 
     /** Move or interpolate (entity/client-entities 4). */
     fun moveOrInterpolate(path: InterpolationPath?, yaw: Float?, pitch: Float?) {
@@ -194,6 +226,64 @@ abstract class Entity(
         physics.resetOld()
         if (renderInfo != null) renderInfo.reset()
     }
+
+    /** Snap of an absolute position: x and z clamped, old values overwritten (entity/interpolation-tracking 10c and 15b). */
+    fun clampSnap(position: Vec3d, yaw: Float, pitch: Float) = snap(Vec3d(position.x.coerceIn(-MAX_POSITION, MAX_POSITION), position.y, position.z.coerceIn(-MAX_POSITION, MAX_POSITION)), yaw, pitch.coerceIn(-90.0f, 90.0f))
+
+    private val activeInterpolator: EntityInterpolator? get() = interpolator?.takeIf { it.interpolating }
+
+    /** Interpolation target while interpolating, else the current value (entity/interpolation-tracking 14c and 15b). */
+    val currentPosition: Vec3d get() = activeInterpolator?.targetPosition ?: physics.position
+    val currentRotation: EntityRotation get() = activeInterpolator?.let { EntityRotation(it.targetYaw, it.targetPitch) } ?: physics.rotation
+
+    /** Known movement a relative teleport resolves against (entity/interpolation-tracking 14c). */
+    open val knownMovement: Vec3d get() = primaryPassenger.nullCast<PlayerEntity>()?.takeIf { !removed }?.knownMovement ?: physics.velocity.unsafe
+
+    /** On ground flag of a movement packet, with the supporting block check. */
+    fun setOnGround(onGround: Boolean) {
+        physics.onGround = onGround
+        physics.updateSupportingBlock(onGround, null)
+    }
+
+    /** Relative move and rotation packets (entity/interpolation-tracking 12). */
+    fun move(movement: EntityMovement?, rotation: EntityRotation?, onGround: Boolean) {
+        val path = movement?.decode(positionBase)?.also { positionBase = it.end }
+        if (isLocallyAuthoritative) return
+        if (path != null || rotation != null) moveOrInterpolate(path, rotation?.yaw, rotation?.pitch)
+        setOnGround(onGround)
+    }
+
+    /** Puts the local player back on this vehicle after a snap (entity/interpolation-tracking 13d and 14c). */
+    fun repositionPlayer() {
+        val player = session.player
+        if (!player.isPassengerOf(this)) return
+        player.attachment.vehicle?.positionPassenger(player)
+        player.physics.resetOld()
+        if (player.renderInfo != null) player.renderInfo.reset()
+    }
+
+    /** Scale handed to the dynamic attachment overrides (entity/interpolation-tracking 37d). */
+    open val attachmentScale: Float get() = 1.0f
+
+    /** Static passenger attachment of seat [index], before rotation (entity/interpolation-tracking 37). */
+    open fun passengerPoint(index: Int): Vec3d = EntityAttachments.passenger(type, dimensions.y, index, 1.0f, false)
+
+    /** Passenger attachment of [passenger], rotated by this entity's yaw (entity/interpolation-tracking 36 and 38). */
+    open fun passengerAttachment(passenger: Entity): Vec3d = EntityAttachments.rotate(passengerPoint(attachment.indexOf(passenger)), physics.rotation.yaw)
+
+    /** Vehicle attachment before rotation (entity/interpolation-tracking 37b and 39). */
+    open fun vehicleAttachment(vehicle: Entity): Vec3d = EntityAttachments.vehicle(type, 1.0f, false)
+
+    /** Rider positioning (entity/interpolation-tracking 35). */
+    fun positionPassenger(passenger: Entity) {
+        if (passenger.attachment.vehicle !== this) return
+        val mount = EntityAttachments.rotate(passenger.vehicleAttachment(this), passenger.physics.rotation.yaw)
+        passenger.physics.forceTeleport(physics.position + passengerAttachment(passenger) - mount)
+        couple(passenger)
+    }
+
+    /** Rider rotation coupling (entity/interpolation-tracking 40). */
+    protected open fun couple(passenger: Entity) = Unit
 
     /** Client-side removal; the world removes it later, outside the entity tick that holds the entity list. */
     fun discard() {
@@ -406,6 +496,7 @@ abstract class Entity(
         private val INTERPOLATOR = Entity::interpolator.field
 
         const val HONEY_SLIDE_EVENT = 53
+        const val MAX_POSITION = 3.0E7
         private val BLOCK_PARTICLE = minecraft("block")
         private val HONEY_BLOCK = minecraft("honey_block")
         val FLAGS_DATA = EntityDataField("ENTITY_FLAGS")

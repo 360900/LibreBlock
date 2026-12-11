@@ -26,6 +26,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.SteppedInterpolator
 import org.libreblock.data.registries.entities.EntityType
@@ -68,7 +69,6 @@ abstract class PlayerEntity(
             else -> 1.62f * sizeScale
         }
 
-    override val heightOffset: Double get() = -0.35
 
     override val canRaycast: Boolean get() = super.canRaycast && gamemode != Gamemodes.SPECTATOR
 
@@ -179,6 +179,9 @@ abstract class PlayerEntity(
     override fun createInterpolator(): EntityInterpolator = SteppedInterpolator(this, PLAYER_STEPS, PLAYER_WEIGHT)
 
     open var reducedDebugInfo = false
+
+    /** Active fishing hook (entity/interpolation-tracking 10c and 11b). */
+    var fishing: FishingBobber? = null
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {

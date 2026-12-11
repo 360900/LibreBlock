@@ -40,6 +40,7 @@ class EntityDataS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             }
             entity.data[entry.index] = entry.value
         }
+        entity.refreshDimensions()
         if (entity is LocalPlayerEntity) entity.sounds.flagsChanged()
     }
 

@@ -33,8 +33,15 @@ import org.libreblock.data.registries.item.items.fishing.rod.OnAStickItem
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
+import org.libreblock.util.math.SineTable
 
 class Strider(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation), ItemRideable, FluidWalker {
+    /** entity/interpolation-tracking 38e. */
+    override fun passengerAttachment(passenger: Entity): Vec3d {
+        val bob = 0.12f * SineTable.cos((walk.position * 1.5f).toDouble()) * 2.0f * minOf(0.25f, walk.speed) * attachmentScale
+        return super.passengerAttachment(passenger).plus(y = bob.toDouble())
+    }
+
     override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.4f * dimensions.x)
 
     override val primaryPassenger: Entity?

@@ -114,12 +114,12 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
 
     protected fun observeState(field: EntityDataField) = data.observe<Any>(field) { interpolation.stateChanged = true }
 
-    private companion object {
-        val SIZE = Vec2f(1.0f)
-        val QUATERNION = Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
+    companion object {
+        private val SIZE = Vec2f(1.0f)
+        private val QUATERNION = Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
         private val INTERPOLATION_START = EntityDataField("INTERPOLATION_START")
         private val INTERPOLATION_DURATION = EntityDataField("INTERPOLATION_DURATION")
-        private val POSITION_ROTATION_DURATION = EntityDataField("POSITION_ROTATION_DURATION")
+        val POSITION_ROTATION_DURATION = EntityDataField("POSITION_ROTATION_DURATION")
         private val TRANSLATION = EntityDataField("TRANSLATION")
         private val SCALE = EntityDataField("SCALE")
         private val LEFT_ROTATION = EntityDataField("LEFT_ROTATION")

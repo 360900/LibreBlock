@@ -19,6 +19,7 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -26,6 +27,11 @@ import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Goat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    /** entity/interpolation-tracking 29a. */
+    override fun setHeadYaw(headYaw: Float) = setHeadRotation(bodyYaw + EntityAngles.wrap(headYaw - bodyYaw).coerceIn(-MAX_HEAD_TURN, MAX_HEAD_TURN))
+
+    override fun passengerPoint(index: Int) = super.passengerPoint(index).let { if (pose == Poses.LONG_JUMPING) it * 0.7f.toDouble() else it }
+
     var loweringHead = false
         private set
 
@@ -38,7 +44,7 @@ class Goat(session: PlaySession, entityType: EntityType, data: EntityData, posit
         return true
     }
 
-    override val maxHeadTurn: Float get() = 15.0f
+    override val maxHeadTurn: Float get() = MAX_HEAD_TURN
 
     @get:SynchronizedEntityData
     val isScreaming: Boolean
@@ -73,6 +79,7 @@ class Goat(session: PlaySession, entityType: EntityType, data: EntityData, posit
     }
 
     companion object : EntityFactory<Goat> {
+        const val MAX_HEAD_TURN = 15.0f
         override val identifier = minecraft("goat")
         private val SCREAMING_DATA = EntityDataField("GOAT_IS_SCREAMING")
         private val LEFT_HORN_DATA = EntityDataField("LEFT_HORN")

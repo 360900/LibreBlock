@@ -15,15 +15,51 @@ package org.libreblock.data.entities.entities.vehicle
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Minecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecart(session, entityType, data, position, rotation) {
+    /** View rotation (entity/interpolation-tracking 40b). */
+    var rotationOffset = 0.0f
+    var playerRotationOffset = 0.0f
+    private var before = Vec3d.EMPTY
+    private var yawBefore = 0.0f
+
+    override fun preTick() {
+        before = physics.position
+        yawBefore = physics.rotation.yaw
+        super.preTick()
+    }
+
+    override fun postTick() {
+        super.postTick()
+        if (Vec3dUtil.distance2(before, physics.position) <= MOVED * MOVED) return
+        rotationOffset = (rotationOffset + ((physics.rotation.yaw.toDouble() - yawBefore.toDouble()) % 360.0).toFloat()) % 360.0f
+    }
+
+    /** Use by the local player without secondary use. */
+    fun use() {
+        if (attachment.passengers.isEmpty()) playerRotationOffset = rotationOffset
+    }
+
+    override fun couple(passenger: Entity) {
+        if (!experimental || passenger !is LocalPlayerEntity || !passenger.rotateWithMinecart) return
+        val next = EntityAngles.lerpAngle(0.5, playerRotationOffset.toDouble(), rotationOffset.toDouble()).toFloat()
+        val rotation = passenger.physics.rotation
+        passenger.physics.forceSetRotation(EntityRotation(rotation.yaw - (next - playerRotationOffset), rotation.pitch))
+        playerRotationOffset = next
+    }
+
 
     companion object : EntityFactory<Minecart> {
         override val identifier = minecraft("minecart")
+        const val MOVED = 0.01
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Minecart {

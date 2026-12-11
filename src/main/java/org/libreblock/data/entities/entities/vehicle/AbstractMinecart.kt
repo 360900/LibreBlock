@@ -18,10 +18,14 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.npc.villager.Villager
+import org.libreblock.data.entities.entities.npc.villager.WanderingTrader
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
 
@@ -34,17 +38,97 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
         super.setVelocityFromPacket(velocity)
     }
 
+    /** entity/interpolation-tracking 38b. */
+    override fun passengerAttachment(passenger: Entity): Vec3d = if (passenger is Villager || passenger is WanderingTrader) Vec3d.EMPTY else super.passengerAttachment(passenger)
+
+    override fun spawnVelocity(velocity: Vec3d) = setVelocityFromPacket(velocity)
+
+    /** `minecraft:minecart_improvements` movement (entity/interpolation-tracking 16 and 27). */
+    val experimental: Boolean get() = MINECART_IMPROVEMENTS in session.features
+
+    class TrackStep(val position: Vec3d, val velocity: Vec3d, val yaw: Float, val pitch: Float, val weight: Float)
+
+    private val pending: MutableList<TrackStep> = ArrayList()
+    var track: List<TrackStep> = emptyList()
+        private set
+    private var trackWeight = 0.0
+    private var old = TrackStep(Vec3d.EMPTY, Vec3d.EMPTY, 0.0f, 0.0f, 0.0f)
+    var lerpDelay = 0
+        private set
+    private var memo: Triple<Float, Int, TrackStep>? = null
+
+    fun addTrack(steps: List<TrackStep>) {
+        if (experimental) synchronized(pending) { pending += steps }
+    }
+
+    private fun tickTrack() {
+        val physics = physics
+        if (--lerpDelay <= 0) {
+            old = TrackStep(physics.position, physics.velocity.unsafe, physics.rotation.yaw, physics.rotation.pitch, 0.0f)
+            track = emptyList()
+            synchronized(pending) {
+                if (pending.isEmpty()) return@synchronized
+                track = pending.toList()
+                pending.clear()
+                trackWeight = track.fold(0.0) { sum, step -> sum + step.weight }
+                lerpDelay = if (trackWeight == 0.0) 0 else TRACK_TICKS
+            }
+        }
+        if (track.isEmpty()) return
+        val step = trackLerp(1.0f)
+        physics.forceTeleport(step.position)
+        setVelocity(step.velocity)
+        physics.setRotation(step.yaw, step.pitch)
+    }
+
+    /** Track curve at [partial] (entity/interpolation-tracking 27c), with the memo of edge case 10. */
+    fun trackLerp(partial: Float): TrackStep {
+        memo?.let { if (it.first == partial && it.second == lerpDelay) return it.third }
+        val track = track
+        val alpha = ((TRACK_TICKS - lerpDelay).toFloat() + partial) / TRACK_TICKS.toFloat()
+        var accumulated = 0.0f
+        var index = track.lastIndex
+        var delta = 1.0f
+        for ((i, step) in track.withIndex()) {
+            if (step.weight <= 0.0f) continue
+            accumulated += step.weight
+            if (accumulated.toDouble() < trackWeight * alpha.toDouble()) continue
+            delta = ((alpha.toDouble() * trackWeight - (accumulated - step.weight).toDouble()) / step.weight.toDouble()).toFloat()
+            index = i
+            break
+        }
+        val to = track[index]
+        val from = if (index > 0) track[index - 1] else old
+        val d = delta.toDouble()
+        val step = TrackStep(EntityAngles.lerp(d, from.position, to.position), EntityAngles.lerp(d, from.velocity, to.velocity), EntityAngles.lerpAngle(delta, from.yaw, to.yaw), EntityAngles.lerpAngle(delta, from.pitch, to.pitch), 0.0f)
+        memo = Triple(partial, lerpDelay, step)
+        return step
+    }
+
     /** Minecart client tick (entity/client-entities 48). */
     override fun tick() {
         if (shakingPower > 0) data[SHAKING_POWER_DATA] = shakingPower - 1
         if (shakingMultiplier > 0.0f) data[SHAKING_MULTIPLIER_DATA] = shakingMultiplier - 1.0f
-        if (interpolator?.interpolating != true) physics.setRotation(physics.rotation.yaw, physics.rotation.pitch)
+        if (experimental) {
+            tickTrack()
+        } else if (interpolator?.interpolating != true) {
+            physics.forceTeleport(physics.position)
+            physics.setRotation(physics.rotation.yaw, physics.rotation.pitch)
+        }
         super.tick()
     }
 
-    override fun createInterpolator(): EntityInterpolator = object : LinearInterpolator(this@AbstractMinecart) {
+    override fun createInterpolator(): EntityInterpolator? = if (experimental) null else object : LinearInterpolator(this@AbstractMinecart) {
         override fun onStart() = physics.velocity.put(lastMotion)
     }
+
+    override val knownMovement: Vec3d
+        get() {
+            val movement = super.knownMovement
+            if (experimental) return movement
+            if (movement.x.isNaN() || movement.y.isNaN() || movement.z.isNaN()) return Vec3d.EMPTY
+            return Vec3d(movement.x.coerceIn(-MAX_KNOWN_SPEED, MAX_KNOWN_SPEED), movement.y, movement.z.coerceIn(-MAX_KNOWN_SPEED, MAX_KNOWN_SPEED))
+        }
 
     override val isLocallyAuthoritative: Boolean get() = false
 
@@ -93,6 +177,9 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
     protected open val defaultBlock: BlockState? get() = null
 
     companion object {
+        private val MINECART_IMPROVEMENTS = minecraft("minecart_improvements")
+        const val TRACK_TICKS = 3
+        const val MAX_KNOWN_SPEED = 0.4
         private val SHAKING_POWER_DATA = EntityDataField("MINECART_HURT")
         private val SHAKING_DIRECTION_DATA = EntityDataField("MINECART_HURT_DIRECTION")
         private val SHAKING_MULTIPLIER_DATA = EntityDataField("MINECART_DAMAGE_TAKEN")

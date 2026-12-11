@@ -16,6 +16,8 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animation.FlapAnimation
 import org.libreblock.data.registries.entities.EntityFactory
@@ -25,6 +27,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Chicken(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    /** entity/interpolation-tracking 40c. */
+    override fun couple(passenger: Entity) {
+        if (passenger is LivingEntity) passenger.bodyYaw = bodyYaw
+    }
+
 
     /** The synced variant (data/synced-registries 5.7); the temperate variant while it is unknown. */
     @get:SynchronizedEntityData

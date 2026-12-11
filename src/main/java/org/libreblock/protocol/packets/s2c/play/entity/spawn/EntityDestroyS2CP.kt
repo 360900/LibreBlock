@@ -23,14 +23,12 @@ class EntityDestroyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityIds: IntArray = buffer.readEntityIdArray()
 
 
+    /** entity/interpolation-tracking 11. */
     override fun handle(session: PlaySession) {
         for (entityId in entityIds) {
             val entity = session.world.entities[entityId] ?: continue
-            for (passenger in entity.attachment.passengers.toTypedArray()) {
-                passenger.attachment.vehicle = null
-            }
-
-            session.world.entities.remove(entityId)
+            if (session.player.isPassengerOf(entity)) session.world.entities.formerVehicle = entityId
+            session.world.entities.remove(entity)
             session.debugSubscriber.remove(entityId)
         }
     }
