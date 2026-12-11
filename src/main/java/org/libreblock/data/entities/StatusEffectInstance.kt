@@ -12,35 +12,50 @@
  */
 package org.libreblock.data.entities
 
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.Tickable
 import org.libreblock.data.registries.effects.StatusEffectType
 import org.libreblock.protocol.network.session.play.tick.Ticks
 
+/** An entry of a living entity's effect list (entity/effects). */
 data class StatusEffectInstance(
     val type: StatusEffectType,
     val amplifier: Int,
     val duration: Ticks,
     val ambient: Boolean = false,
     val showIcon: Boolean = true,
+    val particles: Boolean = true,
 ) : Tickable {
-    val start = now()
-    val end = start + duration.duration
-    var remaining = duration
+    /** Remaining ticks, -1 when infinite. */
+    var remaining = duration.ticks
+        private set
+    var blend = 0.0f
+        private set
+    var blend0 = 0.0f
         private set
 
-    val infinite: Boolean
-        get() = duration.ticks == -1
+    val infinite: Boolean get() = remaining == -1
+    private val active: Boolean get() = !endsWithin(type.blendOutAdvance)
 
-    val expired: Boolean
-        get() = !infinite && remaining.ticks <= 0
-    val progress: Float
-        get() = ((end - now()) / duration.duration).toFloat()
+    fun endsWithin(ticks: Int) = !infinite && remaining <= ticks
 
+    /** Blend start of a new entry; [previous] is the entry it replaces. */
+    fun start(blend: Boolean, previous: StatusEffectInstance?) {
+        this.blend = previous?.blend ?: if (!blend && active) 1.0f else 0.0f
+        this.blend0 = previous?.blend0 ?: this.blend
+    }
 
     override fun tick() {
-        if (infinite) return
-        remaining--
+        if (remaining > 0) remaining--
+        blend0 = blend
+        val target = if (active) 1.0f else 0.0f
+        if (blend == target) return
+        val steps = if (active) type.blendIn else type.blendOut
+        blend = if (steps == 0) target else blend + (target - blend).coerceIn(-(1.0f / steps), 1.0f / steps)
+    }
+
+    fun blend(partial: Float) = blend0 + partial * (blend - blend0)
+
+    fun snapBlend() {
+        blend0 = blend
     }
 }
-

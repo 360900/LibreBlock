@@ -42,6 +42,7 @@ object IntegratedStatusEffects : SingletonIntegratedRegistry<StatusEffectType>(
     MovementEffect.Levitation,
     MovementEffect.SlowFalling,
     MovementEffect.DolphinsGrace,
+    MovementEffect.Weaving,
 
     VisionEffect.Blindness,
     VisionEffect.Darkness,
@@ -58,4 +59,11 @@ object IntegratedStatusEffects : SingletonIntegratedRegistry<StatusEffectType>(
     OtherEffect.Saturation,
     OtherEffect.Unluck,
     OtherEffect.WaterBreathing,
+    OtherEffect.TrialOmen,
+    OtherEffect.RaidOmen,
+    OtherEffect.WindCharged,
+    OtherEffect.Oozing,
+    OtherEffect.Infested,
+    OtherEffect.BreathOfTheNautilus,
+    OtherEffect.Freezing,
 )

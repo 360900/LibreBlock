@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.light.updater.normal
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.world.chunk.light.types.LightLevel
@@ -48,12 +47,11 @@ class NormalLightmapUpdater(
     private fun inputs(): LightTexture.Inputs {
         val environment = session.world.environment
         val player = session.player
-        val living = session.camera.entity as? LivingEntity
-        val darkness = if (player.effects[VisionEffect.Darkness] != null) 1.0f else 0.0f
+        val darkness = player.effectBlend(VisionEffect.Darkness, 1.0f)
         val nightVision = player.effects[VisionEffect.NightVision]
         val waterVision = context.camera.fog.waterVision
         val factor = when {
-            nightVision != null && living === player -> FogCalculator.nightVision(if (nightVision.infinite) -1 else nightVision.remaining.ticks, 1.0f)
+            nightVision != null -> FogCalculator.nightVision(nightVision.remaining, 1.0f)
             waterVision > 0.0f && player.effects[OtherEffect.ConduitPower] != null -> waterVision
             else -> 0.0f
         }

@@ -20,6 +20,7 @@ import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.config.profile.profiles.rendering.camera.CameraC
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.tick.TickUtil
@@ -64,7 +65,7 @@ class CameraShaking(
         val distortion = session.player.distortion
         val world = session.world.environment.partial
         val scale = profile.screenEffects * profile.screenEffects
-        if (distortion(matrix, maxOf(distortion.portal(world), distortion.nausea(world)) * scale, distortion.angle(world))) shaking = true
+        if (distortion(matrix, maxOf(distortion.portal(world), session.player.effectBlend(VisionEffect.Nausea, world)) * scale, distortion.angle(world))) shaking = true
         transform = if (shaking) matrix.unsafe else null
     }
 

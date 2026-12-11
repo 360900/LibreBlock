@@ -13,11 +13,15 @@
 
 package org.libreblock.gui.rendering.sky
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.environment.EndFlash
+import org.libreblock.gui.rendering.camera.CameraUtil
+import org.libreblock.gui.rendering.camera.shaking.CameraShaking
 import kotlin.math.PI
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -143,6 +147,30 @@ class SkyGeometryTest {
             assertEquals(expected.x, position.x, 1e-9)
             assertEquals(expected.y, position.y, 1e-9)
             assertEquals(expected.z, position.z, 1e-9)
+        }
+    }
+
+    @Test
+    fun `depth range keeps a camera transform`() {
+        val near = 0.05f
+        val far = 4096.0f
+        val plain = CameraUtil.perspective(1.2f, 1.8f, near, 768.0f)
+        val expected = CameraUtil.perspective(1.2f, 1.8f, near, far)
+        val rebuilt = SkyGeometry.depthRange(plain, near, far)
+        for (row in 0..3) for (column in 0..3) assertEquals(expected[row, column], rebuilt[row, column], 1.0E-6f, "$row, $column")
+
+        for (angle in listOf(0.0f, 0.5f, 1.5f, 4.0f)) {
+            val transform = MMat4f().apply { CameraShaking.distortion(this, 1.0f, angle) }.unsafe
+            val sky = SkyGeometry.depthRange(plain * transform, near, far)
+            for (point in listOf(Vec4f(0.0f, 16.0f, -500.0f, 1.0f), Vec4f(300.0f, 16.0f, -200.0f, 1.0f), Vec4f(-40.0f, 100.0f, -10.0f, 1.0f))) {
+                val clip = sky * point
+                val wanted = expected * (transform * point)
+                assertEquals(wanted.x, clip.x, 1.0E-2f)
+                assertEquals(wanted.y, clip.y, 1.0E-2f)
+                assertEquals(wanted.z, clip.z, 1.0E-2f)
+                assertEquals(wanted.w, clip.w, 1.0E-2f)
+                assertTrue(clip.z < clip.w)
+            }
         }
     }
 }

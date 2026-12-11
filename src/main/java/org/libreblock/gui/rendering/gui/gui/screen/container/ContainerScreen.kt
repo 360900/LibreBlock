@@ -751,11 +751,11 @@ abstract class ContainerScreen<C : Container>(
 
         /** Active effects in their natural order, not reversed (Active effects rule 3). */
         fun sortedEffects(effects: Collection<StatusEffectInstance>): List<StatusEffectInstance> = effects.sortedWith(compareBy(HudSpec.EFFECT_ORDER) {
-            HudSpec.EffectKey(it.ambient, it.infinite, if (it.infinite) -1 else it.remaining.ticks, (it.type as? Colored)?.color?.rgb ?: 0)
+            HudSpec.EffectKey(it.ambient, it.infinite, if (it.infinite) -1 else it.remaining, (it.type as? Colored)?.color?.rgb ?: 0)
         })
 
         fun effectRows(session: PlaySession, effects: Collection<StatusEffectInstance> = session.player.effects.values()): List<EffectRow> = sortedEffects(effects).map {
-            EffectRow(ContainerTooltips.effectDisplayName(session.language, it), TextComponent(ContainerFormulas.formatDuration(it.remaining.ticks, it.infinite)), it.ambient, (it.type as? Identified)?.identifier)
+            EffectRow(ContainerTooltips.effectDisplayName(session.language, it), TextComponent(ContainerFormulas.formatDuration(it.remaining, it.infinite)), it.ambient, (it.type as? Identified)?.identifier)
         }
 
         /** Active effects beside the image (Active effects rules 1 to 7): the draw plan and the compact-row tooltip under the mouse, if any. */

@@ -406,11 +406,22 @@ object HudSpec {
         }
     }
 
+    /** Icon alpha (statement 44): only a non-ambient entry ending within 200 ticks flickers; [remaining] is -1 when infinite. */
+    fun effectIconAlpha(ambient: Boolean, remaining: Int) = if (!ambient && remaining != -1 && remaining <= 200) effectIconAlpha(remaining) else 1.0f
+
     fun effectIconAlpha(remaining: Int): Float {
         val used = 10 - remaining / 20
-        val first = (remaining / 10 / 5.0f * 0.5f).coerceIn(0.0f, 0.5f)
-        val second = cos(remaining * PI.toFloat() / 5.0f) * (used / 10.0f * 0.25f).coerceIn(0.0f, 0.25f)
+        val first = (remaining / 10.0f / 5.0f * 0.5f).coerceIn(0.0f, 0.5f)
+        val second = SineTable.cos((remaining * PI.toFloat() / 5.0f).toDouble()) * (used / 10.0f * 0.25f).coerceIn(0.0f, 0.25f)
         return (first + second).coerceIn(0.0f, 1.0f)
+    }
+
+    /** Duration text of a finite effect in the inventory list (entity/effects 29). */
+    fun effectDuration(duration: Int, tickRate: Float): String {
+        val seconds = floor(floor(duration.toFloat() * 1.0f).toInt() / tickRate).toInt()
+        val minutes = seconds / 60
+        val hours = minutes / 60
+        return if (hours > 0) "%02d:%02d:%02d".format(hours, minutes % 60, seconds % 60) else "%02d:%02d".format(minutes % 60, seconds % 60)
     }
 
     // boss bars

@@ -27,7 +27,7 @@ interface DamageEffect {
 
     object Strength : StatusEffectType(), DamageEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("strength")
-        override val color = 0x932423.rgb()
+        override val color = 0xFFC700.rgb()
     }
 
     object InstantHealth : StatusEffectType(), DamageEffect, Identified, Colored, BeneficalEffect, InstantEffect {
@@ -37,7 +37,7 @@ interface DamageEffect {
 
     object InstantDamage : StatusEffectType(), DamageEffect, Identified, Colored, HarmfulEffect, InstantEffect {
         override val identifier = minecraft("instant_damage")
-        override val color = 0x430A09.rgb()
+        override val color = 0xA9656A.rgb()
     }
 
     object Regeneration : StatusEffectType(), DamageEffect, Identified, Colored, BeneficalEffect {
@@ -47,12 +47,12 @@ interface DamageEffect {
 
     object Resistance : StatusEffectType(), DamageEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("resistance")
-        override val color = 0x99453A.rgb()
+        override val color = 0x9146F0.rgb()
     }
 
     object FireResistance : StatusEffectType(), DamageEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("fire_resistance")
-        override val color = 0xE49A3A.rgb()
+        override val color = 0xFF9900.rgb()
     }
 
     object Weakness : StatusEffectType(), DamageEffect, Identified, Colored, HarmfulEffect {
@@ -62,16 +62,16 @@ interface DamageEffect {
 
     object Poison : StatusEffectType(), DamageEffect, Identified, Colored, HarmfulEffect {
         override val identifier = minecraft("poison")
-        override val color = 0x4E9331.rgb()
+        override val color = 0x87A363.rgb()
     }
 
     object Wither : StatusEffectType(), DamageEffect, Identified, Colored, HarmfulEffect {
         override val identifier = minecraft("wither")
-        override val color = 0x352A27.rgb()
+        override val color = 0x736156.rgb()
     }
 
     object HealthBoost : StatusEffectType(), DamageEffect, Identified, Colored, BeneficalEffect {
-        override val identifier = minecraft("heath_boost")
+        override val identifier = minecraft("health_boost")
         override val color = 0xF87D23.rgb()
     }
 

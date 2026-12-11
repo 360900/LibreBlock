@@ -26,17 +26,17 @@ interface MovementEffect {
 
     object Speed : StatusEffectType(), MovementEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("speed")
-        override val color = 0x7CAFC6.rgb()
+        override val color = 0x33EBFF.rgb()
     }
 
     object Slowness : StatusEffectType(), MovementEffect, Identified, Colored, HarmfulEffect {
         override val identifier = minecraft("slowness")
-        override val color = 0x5A6C81.rgb()
+        override val color = 0x8BAFE0.rgb()
     }
 
     object JumpBoost : StatusEffectType(), MovementEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("jump_boost")
-        override val color = 0x22FF4C.rgb()
+        override val color = 0xFDFF84.rgb()
     }
 
     object Levitation : StatusEffectType(), MovementEffect, Identified, Colored, HarmfulEffect {
@@ -46,7 +46,7 @@ interface MovementEffect {
 
     object SlowFalling : StatusEffectType(), MovementEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("slow_falling")
-        override val color = 0xFFEFD1.rgb()
+        override val color = 0xF3CFB9.rgb()
     }
 
     object DolphinsGrace : StatusEffectType(), MovementEffect, Identified, Colored, BeneficalEffect {

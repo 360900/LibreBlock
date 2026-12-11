@@ -130,6 +130,14 @@ object SkyGeometry {
     fun sunriseFan(alpha: Float, sunAngle: Float) = sunriseFanLocal().map(sunriseFanTransform(alpha, sunAngle))
 
     /** The matrix of a linear map, from the images of the unit axes. */
+    /** [projection] with its depth row rebuilt for [near] and [far]; a camera transform multiplied into it (tilt, bobbing, distortion) stays applied. */
+    fun depthRange(projection: Mat4f, near: Float, far: Float): Mat4f {
+        val matrix = MMat4f(projection)
+        for (column in 0..3) matrix[2, column] = (far + near) / (far - near) * projection[3, column]
+        matrix[2, 3] -= 2.0f * far * near / (far - near)
+        return matrix.unsafe
+    }
+
     fun linear(transform: (Vec3f) -> Vec3f): Mat4f {
         val matrix = MMat4f()
         for ((column, axis) in listOf(Vec3f(1.0f, 0.0f, 0.0f), Vec3f(0.0f, 1.0f, 0.0f), Vec3f(0.0f, 0.0f, 1.0f)).withIndex()) {

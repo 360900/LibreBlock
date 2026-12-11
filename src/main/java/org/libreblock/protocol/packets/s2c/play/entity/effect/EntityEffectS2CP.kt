@@ -16,6 +16,7 @@ import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.effects.StatusEffectType
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.Ticks
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -24,32 +25,26 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
+/** Update effect (entity/effects 3 to 6). */
 class EntityEffectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
-    val effect: StatusEffectInstance
-    val isAmbient: Boolean
-    val hideParticles: Boolean
-    val showIcon: Boolean
-    val blend: Boolean
+    val type: StatusEffectType = buffer.session.registries.statusEffect[buffer.readVarInt()]
+    val amplifier: Int = buffer.readVarInt()
+    val duration: Int = buffer.readVarInt()
+    private val flags = buffer.readByte().toInt()
+    val isAmbient: Boolean get() = isBitMask(flags, 0x01)
+    val showParticles: Boolean get() = isBitMask(flags, 0x02)
+    val showIcon: Boolean get() = isBitMask(flags, 0x04)
+    val blend: Boolean get() = isBitMask(flags, 0x08)
 
-    init {
-        val effectId = buffer.readVarInt()
-        val amplifier = buffer.readVarInt()
-        val duration = Ticks(buffer.readVarInt())
-        val flags = buffer.readByte().toInt()
-        isAmbient = isBitMask(flags, 0x01)
-        hideParticles = !isBitMask(flags, 0x02)
-        showIcon = isBitMask(flags, 0x04)
-        blend = isBitMask(flags, 0x08)
-        effect = StatusEffectInstance(buffer.session.registries.statusEffect[effectId], amplifier, duration, isAmbient, showIcon)
-    }
+    val effect: StatusEffectInstance get() = StatusEffectInstance(type, amplifier.coerceIn(0, 255), Ticks(duration), isAmbient, showIcon, showParticles)
 
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId]?.nullCast<LivingEntity>() ?: return // thanks mojang
-        entity.effects += effect
+        val entity = session.world.entities[entityId]?.nullCast<LivingEntity>() ?: return
+        entity.addEffect(effect, blend)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Entity effect (entityId=$entityId, effect=$effect, isAmbient=$isAmbient, hideParticles=$hideParticles, showIcon=$showIcon, blend=$blend)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Entity effect (entityId=$entityId, type=$type, amplifier=$amplifier, duration=$duration, isAmbient=$isAmbient, showParticles=$showParticles, showIcon=$showIcon, blend=$blend)" }
     }
 }

@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.sky
 
 import de.bixilon.kmath.mat.mat3.f.Mat3f
-import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -137,10 +136,7 @@ class SkyRenderer(
         for (mesh in listOf(dome, fan, sunMesh, stars, endMesh, flashMesh, screen) + moonMeshes) mesh.load()
 
         context.events.listen<CameraMatrixChangeEvent> {
-            val projection = MMat4f(it.projectionMatrix)
-            projection[2, 2] = -(FAR + NEAR) / (FAR - NEAR)
-            projection[2, 3] = -(2.0f * FAR * NEAR) / (FAR - NEAR)
-            matrix = projection.unsafe * Mat4f(Mat3f(it.viewMatrix))
+            matrix = SkyGeometry.depthRange(it.projectionMatrix, NEAR, FAR) * Mat4f(Mat3f(it.viewMatrix))
         }
     }
 

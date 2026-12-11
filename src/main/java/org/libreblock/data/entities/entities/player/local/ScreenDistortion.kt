@@ -14,13 +14,11 @@
 
 package org.libreblock.data.entities.entities.player.local
 
-/** Portal intensity, nausea blend and spin of spec rendering/camera, rules 34 to 36. */
+/** Portal intensity and spin of spec rendering/camera, rules 34 to 36; nausea is the effect's blend factor (entity/effects 16). */
 class ScreenDistortion {
     var portal0 = 0.0f
         private set
     var portal = 0.0f
-        private set
-    var nausea0 = 0.0f
         private set
     var nausea = 0.0f
         private set
@@ -45,22 +43,13 @@ class ScreenDistortion {
         return trigger
     }
 
-    /** [remaining] is the effect's remaining ticks (-1 for infinite), null without nausea. */
-    fun tickNausea(remaining: Int?) {
-        if (remaining == null) {
-            nausea0 = 0.0f; nausea = 0.0f
-            return
-        }
-        nausea0 = nausea
-        nausea = if (remaining == -1 || remaining > NAUSEA_THRESHOLD) minOf(1.0f, nausea + 1.0f / NAUSEA_IN) else maxOf(0.0f, nausea - 1.0f / NAUSEA_OUT)
-    }
-
-    fun tickSpin() {
+    /** [nausea] is the nausea blend factor of the current tick. */
+    fun tickSpin(nausea: Float = this.nausea) {
+        this.nausea = nausea
         spin += speed
     }
 
     fun portal(partial: Float) = portal0 + partial * (portal - portal0)
-    fun nausea(partial: Float) = nausea0 + partial * (nausea - nausea0)
     fun angle(partial: Float) = spin + partial * speed
 
     companion object {
@@ -71,8 +60,5 @@ class ScreenDistortion {
         }
         const val PORTAL_IN = 0.0125f
         const val PORTAL_OUT = 0.05f
-        const val NAUSEA_IN = 150.0f
-        const val NAUSEA_OUT = 20.0f
-        const val NAUSEA_THRESHOLD = 60
     }
 }

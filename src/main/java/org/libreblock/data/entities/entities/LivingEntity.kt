@@ -27,6 +27,10 @@ import org.libreblock.data.entities.EntityEffects.itemData
 import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityEffects.poof
+import org.libreblock.data.entities.EntityEffects.randomX
+import org.libreblock.data.entities.EntityEffects.randomY
+import org.libreblock.data.entities.EntityEffects.randomZ
+import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
@@ -46,19 +50,20 @@ import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.SteppedInterpolator
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.StatusEffectType
 import org.libreblock.data.registries.effects.mining.MiningEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -133,8 +138,8 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         get() = _health?.toDouble() ?: attributes[MinecraftAttributes.MAX_HEALTH]
 
     @get:SynchronizedEntityData
-    val effectColor: RGBColor?
-        get() = data.get<Int?>(EFFECT_COLOR_DATA, null)?.rgb()
+    val effectParticles: List<ParticleData>
+        get() = data.get(EFFECT_PARTICLES_DATA, emptyList())
 
     @get:SynchronizedEntityData
     val effectAmbient: Boolean
@@ -313,6 +318,30 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         oldBodyYaw = bodyYaw
         oldSwimAmount = swimAmount
         swimAmount = (if (pose == Poses.SWIMMING) swimAmount + 0.09f else swimAmount - 0.09f).coerceIn(0.0f, 1.0f)
+        effects.tick()
+        tickEffectParticles()
+    }
+
+    /** Effect particles from the synced list (entity/effects 31). */
+    fun tickEffectParticles() {
+        val particles = effectParticles
+        if (particles.isEmpty() || random.nextInt((if (isInvisible) 15 else 4) * (if (effectAmbient) 5 else 1)) != 0) return
+        val data = particles[random.nextInt(particles.size)]
+        particle(data.type.identifier, Vec3d(randomX(0.5), randomY(), randomZ(0.5)), EFFECT_PARTICLE_VELOCITY, data)
+    }
+
+    /** Update effect packet: immunity and blend start (entity/effects 5 and 6). */
+    fun addEffect(effect: StatusEffectInstance, blend: Boolean) {
+        val immune = IMMUNITIES[effect.type.identifier]
+        if (immune != null && session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, immune, type)) return
+        effects.add(effect, blend)
+    }
+
+    /** Blend factor of [effect] at [partial], 0 without it (entity/effects 14). */
+    fun effectBlend(effect: StatusEffectType, partial: Float): Float {
+        val instance = effects[effect] ?: return 0.0f
+        if (removed) instance.snapBlend()
+        return instance.blend(partial)
     }
 
     fun updateWalkAnimation() {
@@ -360,7 +389,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         baseTick()
         if (usingHand != null) remoteUsingTicks++ else remoteUsingTicks = 0
         movementStep()
-        effects.tick()
         swing.tick()
         turnBody(bodyTarget())
         physics.rebaseOld()
@@ -523,12 +551,14 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         const val SWING_DURATION = 6
         const val WALK_DIRECTION_THRESHOLD = 0.0025000002f
         private val SLEEPING_SIZE = Vec2f(0.2f, 0.2f)
+        private val EFFECT_PARTICLE_VELOCITY = Vec3d(1.0, 1.0, 1.0)
+        private val IMMUNITIES = listOf("infested", "freezing", "oozing", "regeneration", "poison", "wither", "weakness").associate { minecraft(it) to minecraft("immune_to_$it") }
         private val SHULKER = org.libreblock.data.registries.identified.Namespaces.minecraft("shulker")
         private val HAPPY_GHAST = org.libreblock.data.registries.identified.Namespaces.minecraft("happy_ghast")
         private val ENDER_DRAGON = org.libreblock.data.registries.identified.Namespaces.minecraft("ender_dragon")
         val LIVING_FLAGS_DATA = EntityDataField("LIVING_ENTITY_FLAGS")
         internal val HEALTH_DATA = EntityDataField("LIVING_ENTITY_HEALTH")
-        private val EFFECT_COLOR_DATA = EntityDataField("LIVING_ENTITY_EFFECT_COLOR")
+        private val EFFECT_PARTICLES_DATA = EntityDataField("LIVING_ENTITY_EFFECT_COLOR")
         private val EFFECT_AMBIENT_DATA = EntityDataField("LIVING_ENTITY_EFFECT_AMBIENCE")
         private val ARROW_COUNT_DATA = EntityDataField("LIVING_ENTITY_ARROW_COUNT")
         private val STINGER_COUNT_DATA = EntityDataField("LIVING_ENTITY_STINGER_COUNT")

@@ -26,6 +26,9 @@ interface VisionEffect {
     object Nausea : StatusEffectType(), VisionEffect, Identified, Colored, HarmfulEffect {
         override val identifier = minecraft("nausea")
         override val color = 0x551D4A.rgb()
+        override val blendIn get() = 150
+        override val blendOut get() = 20
+        override val blendOutAdvance get() = 60
     }
 
     object Blindness : StatusEffectType(), VisionEffect, Identified, Colored, HarmfulEffect {
@@ -35,11 +38,14 @@ interface VisionEffect {
 
     object NightVision : StatusEffectType(), VisionEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("night_vision")
-        override val color = 0x1F1FA1.rgb()
+        override val color = 0xC2FF66.rgb()
     }
 
     object Darkness : StatusEffectType(), VisionEffect, Identified, Colored, HarmfulEffect {
         override val identifier = minecraft("darkness")
         override val color = 0x292721.rgb()
+        override val blendIn get() = 22
+        override val blendOut get() = 22
+        override val blendOutAdvance get() = 22
     }
 }
