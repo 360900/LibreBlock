@@ -136,10 +136,18 @@ class Registries(
     val vibrationSource: ResourceLocationRegistry = ResourceLocationRegistry()
 
     val argumentType: ResourceLocationRegistry = ResourceLocationRegistry()
-    val dataComponentType: ResourceLocationRegistry = ResourceLocationRegistry()
+    val dataComponentType: ResourceLocationRegistry = register("data_component_type", ResourceLocationRegistry())
     val attribute: ResourceLocationRegistry = ResourceLocationRegistry()
     val worldClock: ResourceLocationRegistry = register("world_clock", ResourceLocationRegistry())
     val messageType: Registry<ChatMessageType> = register("chat_type", Registry(codec = ChatMessageType))
+    val potion: ResourceLocationRegistry = register("potion", ResourceLocationRegistry())
+
+    /** Entries of every received synchronized registry, in registry id order: entry name and its element. */
+    val synced: MutableMap<ResourceLocation, List<Pair<ResourceLocation, JsonObject?>>> = mutableMapOf()
+
+    /** Counts received registry data, standing in for the identity of the registry set. */
+    var revision = 0
+        private set
 
     val misc = MiscData()
 
@@ -182,6 +190,7 @@ class Registries(
         worker += TreeTask(this::vibrationSource.i) { vibrationSource.updatePixlyzer(pixlyzerData["vibration_source"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::argumentType.i) { argumentType.updatePixlyzer(pixlyzerData["argument_type"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::dataComponentType.i) { dataComponentType.updatePixlyzer(pixlyzerData["data_component_types"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::potion.i) { potion.updatePixlyzer(pixlyzerData["potions"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::messageType.i) { messageType.updatePixlyzer(pixlyzerData["message_types"]?.toJsonObject(), version, this) }
 
 
@@ -242,8 +251,11 @@ class Registries(
 
     fun updateNbt(version: Version, data: JsonObject) {
         // TODO: Clear them first?
+        revision++
         for ((name, value) in data) {
             val fixedName = name.toResourceLocation().fixRegistry()
+            val values: List<JsonObject> = if (value is List<*>) value.unsafeCast() else value.asJsonObject()["value"].unsafeCast()
+            synced[fixedName] = values.map { (it["name"] ?: it["key"]).toString().toResourceLocation() to it["element"]?.toJsonObject() }
             val registry = this[fixedName]
             if (registry == null) {
                 Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Can not find registry: $fixedName" }
@@ -251,7 +263,6 @@ class Registries(
             }
             registry.clear()
 
-            val values: List<JsonObject> = if (value is List<*>) value.unsafeCast() else value.asJsonObject()["value"].unsafeCast()
 
             try {
                 registry.updateNbt(values, version, this)

@@ -38,7 +38,7 @@ enum class Gamemodes(
         useTools = true,
         canInteract = InteractionAbilities.EVERYTHING,
         survival = false,
-        Abilities(true, true, true),
+        Abilities(true, true, true, true),
     ),
     ADVENTURE(
         canBuild = false,

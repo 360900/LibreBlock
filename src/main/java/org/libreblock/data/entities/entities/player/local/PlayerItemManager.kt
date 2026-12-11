@@ -20,6 +20,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.ItemCooldown
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.creative.CreativeInventory
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
@@ -27,6 +28,7 @@ import org.libreblock.data.registries.item.items.Item
 
 class PlayerItemManager(private val player: LocalPlayerEntity) {
     val inventory = PlayerInventory(this, player.session)
+    val creative = CreativeInventory(player)
 
     val containers: SynchronizedBiMap<Int, Container> = synchronizedBiMapOf(
         PlayerInventory.CONTAINER_ID to inventory,
@@ -56,6 +58,7 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
 
         containers.clear()
         containers[PlayerInventory.CONTAINER_ID] = inventory
+        creative.sync.reset()
     }
 
     init {

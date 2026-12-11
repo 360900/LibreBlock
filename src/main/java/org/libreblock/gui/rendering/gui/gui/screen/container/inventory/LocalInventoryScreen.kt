@@ -16,8 +16,14 @@ package org.libreblock.gui.rendering.gui.gui.screen.container.inventory
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 
 class LocalInventoryScreen(guiRenderer: GUIRenderer) : InventoryScreen(guiRenderer, guiRenderer.context.requireSession().player.items.inventory) {
+
+    override fun tick() {
+        super.tick()
+        if (guiRenderer.context.requireSession().player.abilities.infiniteMaterials) context.queue += { ContainerGUIManager.openInventory(guiRenderer) }
+    }
 
     companion object : GUIBuilder<LayoutedGUIElement<LocalInventoryScreen>> {
 

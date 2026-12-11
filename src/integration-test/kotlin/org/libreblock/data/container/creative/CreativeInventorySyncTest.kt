@@ -1,0 +1,188 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.container.creative
+
+import org.libreblock.data.container.actions.types.DropFloatingContainerAction
+import org.libreblock.data.container.actions.types.DropSlotContainerAction
+import org.libreblock.data.container.actions.types.SlotCounts
+import org.libreblock.data.container.creative.CreativeTestUtil.stack
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.packets.registry.DefaultPackets
+import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.versions.Versions
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.expectThrows
+import org.testng.annotations.Test
+import java.nio.file.Files
+
+/** ui/creative-inventory: set creative mode slot (rules 47 to 53). */
+@Test(groups = ["creative"])
+class CreativeInventorySyncTest {
+
+    private fun hex(text: String) = text.split(' ').map { it.toInt(16).toByte() }.toByteArray()
+
+    private fun PlaySession.sent(): List<String> {
+        val type = DefaultPackets.C2S[ProtocolStates.PLAY]!!["set_creative_mode_slot"]!!
+        val id = Versions["26.4"]!!.c2s[ProtocolStates.PLAY, type]
+        val out = ArrayList<String>()
+        while (true) {
+            val packet = (connection as TestNetwork).take() ?: break
+            val buffer = PlayOutByteBuffer(this)
+            buffer.writeVarInt(id)
+            (packet as PlayC2SPacket).write(buffer)
+            out += buffer.toArray().joinToString(" ") { "%02X".format(it) }
+        }
+        return out
+    }
+
+    private fun session(): PlaySession = CreativeTestUtil.session().also { it.sent() }
+
+    private val PlaySession.sync get() = player.items.creative.sync
+    private val PlaySession.inventory get() = player.items.inventory
+
+    private fun PlaySession.setSlot(container: Int, slot: Int, stack: String) {
+        val item = registries.item.getId(registries.stack(stack).item)
+        val bytes = byteArrayOf(container.toByte(), 0, 0, slot.toByte(), 1, item.toByte(), 0, 0)
+        ContainerItemS2CP(PlayInByteBuffer(bytes, this)).handle(this)
+    }
+
+    fun `broadcast sends changed slots`() {
+        val session = session()
+        session.sync.attach()
+        session.inventory.items[36] = session.registries.stack("stone")
+        session.sync.broadcast()
+        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
+        session.sync.broadcast()
+        assertEquals(session.sent(), emptyList<String>())
+        session.inventory.items[36] = null
+        session.sync.broadcast()
+        assertEquals(session.sent(), listOf("39 00 24 00"))
+    }
+
+    fun `first open after join sends every non-empty slot`() {
+        val session = session()
+        session.inventory.items[36] = session.registries.stack("stone")
+        session.sync.attach()
+        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
+        session.sync.detach()
+        session.sync.attach()
+        assertEquals(session.sent(), emptyList<String>())
+        session.player.items.reset()
+        session.inventory.items[36] = session.registries.stack("stone")
+        session.sync.attach()
+        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
+    }
+
+    fun `drop throttle`() {
+        val session = session()
+        session.sync.attach()
+        session.inventory.floating = session.registries.stack("stone")
+        session.inventory.execute(DropFloatingContainerAction(SlotCounts.ALL))
+        assertEquals(session.sent(), listOf("39 FF FF 01 01 00 00"))
+        assertEquals(session.sync.throttle, 20)
+        assertNull(session.inventory.floating)
+
+        session.sync.throttle = 1270
+        session.inventory.floating = session.registries.stack("stone")
+        session.inventory.execute(DropFloatingContainerAction(SlotCounts.ALL))
+        assertEquals(session.sync.throttle, 1290)
+        assertEquals(session.sent().size, 1)
+
+        session.sync.throttle = 1280
+        val carried = session.registries.stack("stone")
+        session.inventory.floating = carried
+        session.inventory.execute(DropFloatingContainerAction(SlotCounts.ALL))
+        assertEquals(session.sent(), emptyList<String>())
+        assertEquals(session.inventory.floating, carried)
+
+        session.sync.throttle = 1
+        session.sync.tick()
+        session.sync.tick()
+        assertEquals(session.sync.throttle, 0)
+    }
+
+    fun `no infinite materials sends nothing`() {
+        val session = session()
+        session.player.abilities = session.player.abilities.copy(infiniteMaterials = false)
+        session.inventory.items[36] = session.registries.stack("stone")
+        session.sync.attach()
+        assertEquals(session.sent(), emptyList<String>())
+        session.player.abilities = session.player.abilities.copy(infiniteMaterials = true)
+        session.sync.broadcast()
+        assertEquals(session.sent(), emptyList<String>())
+        session.sync.drop(session.registries.stack("stone"))
+        assertEquals(session.sent().size, 1)
+    }
+
+    fun `set slot is echoed back while the screen is open`() {
+        val session = session()
+        session.sync.attach()
+        session.setSlot(0, 36, "stone")
+        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
+        session.sync.detach()
+        session.setSlot(0, 37, "stone")
+        assertEquals(session.sent(), emptyList<String>())
+    }
+
+    fun `set slot outside the menu is a handling error while the screen is open`() {
+        val session = session()
+        session.setSlot(0, 46, "stone")
+        session.sync.attach()
+        expectThrows(IllegalArgumentException::class.java) { session.setSlot(5, 46, "stone") }
+    }
+
+    fun `load hotbar`() {
+        val session = session()
+        val hotbars = SavedHotbars(Files.createTempDirectory("hotbars").resolve("hotbar.nbt"))
+        hotbars.set(0, listOf(session.registries.stack("stone")), session.registries)
+        session.player.items.creative.loadHotbar(0, hotbars)
+        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00") + (0x25..0x2C).map { "39 00 %02X 00".format(it) })
+    }
+
+    fun `destroy with shift leaves the copy`() {
+        val session = session()
+        session.inventory.items[36] = session.registries.stack("stone")
+        session.sync.attach()
+        session.sent()
+        session.sync.destroyAll()
+        session.sent()
+        assertNull(session.inventory.items[36])
+        session.sync.broadcast()
+        assertEquals(session.sent(), listOf("39 00 24 00"))
+    }
+
+    fun `drop key on an inventory tab slot sends the remainder without updating the copy`() {
+        val session = session()
+        session.inventory.items[36] = session.registries.stack("stone").copy(count = 5)
+        session.sync.attach()
+        session.sent()
+        CreativeInventory.selected = CreativeTabs.INVENTORY
+        session.inventory.execute(DropSlotContainerAction(36, false))
+        assertEquals(session.sent(), listOf("39 FF FF 01 01 00 00", "39 00 24 04 01 00 00"))
+        session.sync.broadcast()
+        assertEquals(session.sent(), listOf("39 00 24 04 01 00 00"))
+        CreativeInventory.selected = CreativeTabs.BUILDING_BLOCKS
+        session.inventory.execute(DropSlotContainerAction(36, true))
+        assertEquals(session.sent(), listOf("39 FF FF 04 01 00 00", "39 00 24 00"))
+        session.sync.broadcast()
+        assertEquals(session.sent(), emptyList<String>())
+        CreativeInventory.selected = CreativeTabs.DEFAULT
+    }
+}

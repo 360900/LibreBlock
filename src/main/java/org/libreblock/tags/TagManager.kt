@@ -18,6 +18,8 @@ import org.libreblock.data.registries.registries.registry.RegistryItem
 
 class TagManager(
     private val tags: Map<ResourceLocation, TagList<RegistryItem>> = emptyMap(),
+    /** Registry ids of every tag, by registry and tag. */
+    val ids: Map<ResourceLocation, Map<ResourceLocation, IntArray>> = emptyMap(),
 ) {
 
     operator fun get(type: ResourceLocation): TagList<RegistryItem>? {

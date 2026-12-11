@@ -13,7 +13,6 @@
 
 package org.libreblock.data.container.actions.types
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.actions.ContainerAction
 import org.libreblock.data.container.sections.ContainerSection
@@ -23,7 +22,6 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
-import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 import it.unimi.dsi.fastutil.ints.IntArrayList
 
 class FastMoveContainerAction(
@@ -107,10 +105,8 @@ class FastMoveContainerAction(
         transaction[slot]?.let { move(it, transaction, targets) }
 
         val (id, changes) = transaction.commit()
-        if (session.player.gamemode == Gamemodes.CREATIVE && container is PlayerInventory) {
-            for ((slot, item) in changes) {
-                session.connection += ItemStackCreateC2SP(slot, item)
-            }
+        if (container is PlayerInventory && session.player.items.creative.sync.attached) {
+            session.player.items.creative.sync.broadcast()
         } else {
             session.connection += ContainerClickC2SP(container.id, container.serverRevision, this.slot, 1, 0, id, changes, null)
         }

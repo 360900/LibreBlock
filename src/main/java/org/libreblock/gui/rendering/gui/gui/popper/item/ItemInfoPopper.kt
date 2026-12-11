@@ -31,6 +31,7 @@ class ItemInfoPopper(
     guiRenderer: GUIRenderer,
     position: Vec2f,
     val stack: ItemStack,
+    val lines: List<ChatComponent>? = null,
 ) : MouseTrackedPopper(guiRenderer, position) {
     private val textElement = TextElement(guiRenderer, "", background = null, parent = this)
 
@@ -45,6 +46,18 @@ class ItemInfoPopper(
     }
 
     override fun forceSilentApply() {
+        lines?.let { lines ->
+            val text = BaseComponent()
+            for ((index, line) in lines.withIndex()) {
+                if (index > 0) text += "\n"
+                text += line
+            }
+            textElement._chatComponent = text
+            textElement.forceSilentApply()
+            recalculateSize()
+            super.forceSilentApply()
+            return
+        }
         val text = BaseComponent(
             stack.getDisplayName(context.requireSession().language),
         )

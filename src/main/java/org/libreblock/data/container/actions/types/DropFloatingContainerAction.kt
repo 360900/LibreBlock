@@ -13,14 +13,12 @@
 
 package org.libreblock.data.container.actions.types
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.actions.ContainerAction
 import org.libreblock.data.container.transaction.ContainerTransaction
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
-import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 
 class DropFloatingContainerAction(
     val count: SlotCounts,
@@ -31,16 +29,18 @@ class DropFloatingContainerAction(
         val floating = container.floating ?: return
         val next = when (this.count) {
             SlotCounts.ALL -> null
-            SlotCounts.PART -> floating.copy(count = floating.count - 1)
+            SlotCounts.PART -> floating.with(count = floating.count - 1)
+        }
+        val sync = session.player.items.creative.sync
+        if (container is PlayerInventory && sync.attached) {
+            if (!sync.drop(if (count == SlotCounts.ALL) floating else floating.with(count = 1))) return
+            transaction.floating = next
+            transaction.commit()
+            return
         }
         transaction.floating = next
 
         val (id, changes) = transaction.commit()
-
-        if (session.player.gamemode == Gamemodes.CREATIVE && container is PlayerInventory) {
-            session.connection += ItemStackCreateC2SP(-1, if (count == SlotCounts.ALL) floating else floating.copy(count = 1))
-        } else {
-            session.connection += ContainerClickC2SP(container.id, container.serverRevision, -999, 0, count.ordinal, id, changes, null)
-        }
+        session.connection += ContainerClickC2SP(container.id, container.serverRevision, -999, 0, count.ordinal, id, changes, null)
     }
 }

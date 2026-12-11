@@ -78,7 +78,7 @@ class ItemElement(
         context.window.cursorShape = CursorShapes.HAND
         val stack = this.stack
         if (stack != null) {
-            popper = ItemInfoPopper(guiRenderer, absolute, stack).apply { show() }
+            popper = ItemInfoPopper(guiRenderer, absolute, stack, itemsElement.tooltip?.invoke(this, stack)).apply { show() }
         }
         hovered = true
         cacheUpToDate = false

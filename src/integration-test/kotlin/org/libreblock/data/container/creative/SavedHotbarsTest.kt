@@ -1,0 +1,125 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.container.creative
+
+import org.libreblock.data.container.creative.CreativeTestUtil.id
+import org.libreblock.data.container.creative.CreativeTestUtil.stack
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.protocol.protocol.buffers.InByteBuffer
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** ui/creative-inventory: saved hotbars (rules 40 to 46). */
+@Test(groups = ["creative"])
+class SavedHotbarsTest {
+    private val session by lazy { CreativeTestUtil.session() }
+    private val registries get() = session.registries
+
+    private fun file(): Path = Files.createTempDirectory("hotbars").resolve("hotbar.nbt")
+
+    private fun write(path: Path, root: Map<String, Any>) {
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(root, false, true)
+        Files.write(path, buffer.toArray())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun read(path: Path) = InByteBuffer(Files.readAllBytes(path)).readNBTTag(false, true) as Map<String, Any>
+
+    private val stone = mapOf("id" to "minecraft:stone", "count" to 1)
+
+    fun `missing file gives nine empty hotbars`() {
+        val hotbars = SavedHotbars(file())
+        for (index in 0 until 9) assertTrue(hotbars.isEmpty(index))
+    }
+
+    fun `placeholder for an empty hotbar`() {
+        val entries = session.player.items.creative.hotbarEntries(SavedHotbars(file()), "C", (1..9).map { it.toString() })
+        assertEquals(entries.size, 81)
+        assertEquals(entries.subList(18, 27).mapIndexedNotNull { index, stack -> stack?.let { index + 18 } }, listOf(20))
+        val paper = entries[20]!!
+        assertEquals(paper.id, "paper")
+        assertTrue(CreativeInventory.CREATIVE_SLOT_LOCK in paper.components.added)
+        assertEquals(CreativeTooltip.name(paper, session).message, "Save hotbar with C + 3")
+    }
+
+    fun `saved message`() {
+        assertEquals(CreativeTooltip.translate(session, CreativeInventory.HOTBAR_SAVED, "X", "1").message, "Item hotbar saved (restore with X + 1)")
+    }
+
+    fun `a list whose size is not 9 gives an empty hotbar`() {
+        val path = file()
+        val empty = emptyMap<String, Any>()
+        write(path, mapOf("DataVersion" to 5136, "3" to listOf(stone) + List(8) { empty }, "4" to listOf(stone) + List(7) { empty }))
+        val hotbars = SavedHotbars(path)
+        assertTrue(hotbars.isEmpty(4))
+        assertFalse(hotbars.isEmpty(3))
+        assertEquals(hotbars.get(3, registries).first()!!.id, "stone")
+        assertTrue(hotbars.isEmpty(0))
+    }
+
+    fun `count defaults to 1 and a stack that fails to parse is empty`() {
+        val path = file()
+        val empty = emptyMap<String, Any>()
+        write(path, mapOf("0" to listOf(mapOf("id" to "minecraft:stone"), mapOf("id" to "minecraft:unknown_item", "count" to 1), mapOf("id" to "minecraft:stone", "count" to 2, "components" to mapOf("minecraft:unknown" to 1))) + List(6) { empty }))
+        val stacks = SavedHotbars(path).get(0, registries)
+        assertEquals(stacks[0]!!.count, 1)
+        assertNull(stacks[1])
+        assertNull(stacks[2])
+    }
+
+    fun `save writes the data version, count and components`() {
+        val path = file()
+        val hotbars = SavedHotbars(path)
+        val contents = CreativeContents(CreativeTestUtil.parameters(registries = registries))
+        val potion = contents[CreativeTabs.FOOD_AND_DRINKS].items.first { it.id == "potion" }
+        val book = contents[CreativeTabs.INGREDIENTS].items.first { it.id == "enchanted_book" }
+        val banner = contents[CreativeTabs.FUNCTIONAL_BLOCKS].items.first { it.components[minecraft("banner_patterns")] != null }
+        val stew = contents[CreativeTabs.FOOD_AND_DRINKS].items.first { it.id == "suspicious_stew" }
+        val stacks: List<ItemStack?> = listOf(registries.stack("stone").copy(count = 64), potion, book, banner, stew, null, null, null, null)
+        hotbars.set(2, stacks, registries)
+
+        val root = read(path)
+        assertEquals(root["DataVersion"], 5136)
+        @Suppress("UNCHECKED_CAST")
+        val saved = root["2"] as List<Map<String, Any>>
+        assertEquals(saved[0], mapOf("id" to "minecraft:stone", "count" to 64))
+        assertEquals(saved[1]["components"], mapOf("minecraft:potion_contents" to mapOf("potion" to "minecraft:water")))
+        assertEquals(saved[5], emptyMap<String, Any>())
+        assertEquals((root["0"] as List<*>).size, 9)
+
+        assertEquals(SavedHotbars(path).get(2, registries), stacks)
+    }
+
+    fun `save and load the player hotbar`() {
+        val hotbars = SavedHotbars(file())
+        val creative = session.player.items.creative
+        val inventory = session.player.items.inventory
+        inventory.setHotbarSlot(0, registries.stack("stone"))
+        creative.saveHotbar(0, hotbars)
+        assertFalse(hotbars.isEmpty(0))
+        inventory.setHotbarSlot(0, null)
+        inventory.setHotbarSlot(1, registries.stack("dirt"))
+        creative.loadHotbar(0, hotbars)
+        assertEquals(inventory.getHotbarSlot(0)!!.id, "stone")
+        assertNull(inventory.getHotbarSlot(1))
+    }
+}

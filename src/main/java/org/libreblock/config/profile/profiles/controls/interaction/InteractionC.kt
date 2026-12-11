@@ -32,4 +32,9 @@ class InteractionC(profile: ControlsProfile) {
      * Enables right-clicking with a hoe on grass (…) to create farmland
      */
     var tilling by BooleanDelegate(profile, true)
+
+    /**
+     * Shows the operator utilities tab in the creative inventory
+     */
+    var operatorItemsTab by BooleanDelegate(profile, false)
 }

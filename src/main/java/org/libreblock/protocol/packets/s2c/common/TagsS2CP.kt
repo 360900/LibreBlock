@@ -68,7 +68,7 @@ class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 else -> build(entries, Registry())
             }
         }
-        this.tags = TagManager(tags.unsafeCast())
+        this.tags = TagManager(tags.unsafeCast(), raw)
     }
 
     fun write(buffer: PlayOutByteBuffer) {
@@ -94,6 +94,7 @@ class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.tags = tags
+        session.player.items.creative.onTags()
     }
 
     override fun log(reducedLog: Boolean) {

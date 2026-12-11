@@ -13,14 +13,14 @@
 
 package org.libreblock.data.container.actions.types
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.creative.CreativeInventory
+import org.libreblock.data.container.creative.CreativeTabs
 import org.libreblock.data.container.actions.ContainerAction
 import org.libreblock.data.container.transaction.ContainerTransaction
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
-import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 
 class DropSlotContainerAction(
     val slot: Int,
@@ -38,9 +38,10 @@ class DropSlotContainerAction(
 
         val (id, changes) = transaction.commit()
 
-        if (session.player.gamemode == Gamemodes.CREATIVE && container is PlayerInventory) {
-            session.connection += ItemStackCreateC2SP(-1, if (stack) item else item.with(count = DECREASE_AMOUNT))
-            session.connection += ItemStackCreateC2SP(slot, next)
+        if (container is PlayerInventory && session.player.items.creative.sync.attached) {
+            val sync = session.player.items.creative.sync
+            sync.drop(if (stack) item else item.with(count = DECREASE_AMOUNT))
+            if (CreativeInventory.selected == CreativeTabs.INVENTORY) sync.send(slot, next) else sync.broadcast()
         } else {
             session.connection += ContainerClickC2SP(container.id, container.serverRevision, slot, 4, if (stack) 1 else 0, id, changes, null)
         }

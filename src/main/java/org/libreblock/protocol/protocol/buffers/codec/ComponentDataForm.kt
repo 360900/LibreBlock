@@ -196,11 +196,12 @@ object ComponentDataForm {
         HashNode.StringNode(registryName(registries, registry, id))
 
     private fun registryName(registries: Registries, registry: String, id: Int): String {
-        val found = registries.registries[ResourceLocation.of(if (':' in registry) registry else "minecraft:$registry")]?.getOrNull(id)
+        val name = ResourceLocation.of(if (':' in registry) registry else "minecraft:$registry")
+        val found = registries.registries[name]?.getOrNull(id)
         return when (found) {
             is ResourceLocation -> found.toString()
             is Identified -> found.identifier.toString()
-            null -> id.toString()
+            null -> registries.synced[name]?.getOrNull(id)?.first?.toString() ?: id.toString()
             else -> found.toString()
         }
     }

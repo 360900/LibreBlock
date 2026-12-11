@@ -17,6 +17,7 @@ data class Abilities(
     val invulnerable: Boolean = false,
     val flying: Boolean = false,
     val allowFly: Boolean = false,
+    val infiniteMaterials: Boolean = false,
 
     val flyingSpeed: Float = 0.05f,
     @Deprecated("unused")

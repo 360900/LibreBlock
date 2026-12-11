@@ -1,0 +1,200 @@
+{
+  "tab_items": {
+    "0": {
+      "texture": "gui/container/creative_inventory/tab_items",
+      "end": [195, 136]
+    }
+  },
+  "tab_item_search": {
+    "0": {
+      "texture": "gui/container/creative_inventory/tab_item_search",
+      "end": [195, 136]
+    }
+  },
+  "tab_inventory": {
+    "0": {
+      "texture": "gui/container/creative_inventory/tab_inventory",
+      "end": [195, 136]
+    }
+  },
+  "tab_top_unselected_1": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_unselected_1",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_unselected_2": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_unselected_2",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_unselected_3": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_unselected_3",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_unselected_4": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_unselected_4",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_unselected_5": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_unselected_5",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_unselected_6": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_unselected_6",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_unselected_7": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_unselected_7",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_selected_1": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_selected_1",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_selected_2": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_selected_2",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_selected_3": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_selected_3",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_selected_4": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_selected_4",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_selected_5": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_selected_5",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_selected_6": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_selected_6",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_top_selected_7": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_top_selected_7",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_unselected_1": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_unselected_1",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_unselected_2": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_unselected_2",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_unselected_3": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_unselected_3",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_unselected_4": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_unselected_4",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_unselected_5": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_unselected_5",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_unselected_6": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_unselected_6",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_unselected_7": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_unselected_7",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_selected_1": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_selected_1",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_selected_2": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_selected_2",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_selected_3": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_selected_3",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_selected_4": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_selected_4",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_selected_5": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_selected_5",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_selected_6": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_selected_6",
+      "resolution": [26, 32]
+    }
+  },
+  "tab_bottom_selected_7": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/tab_bottom_selected_7",
+      "resolution": [26, 32]
+    }
+  },
+  "scroller": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/scroller",
+      "resolution": [12, 15]
+    }
+  },
+  "scroller_disabled": {
+    "0": {
+      "texture": "gui/sprites/container/creative_inventory/scroller_disabled",
+      "resolution": [12, 15]
+    }
+  }
+}

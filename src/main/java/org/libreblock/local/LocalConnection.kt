@@ -77,7 +77,7 @@ class LocalConnection(
         session.world.entities.clear(session, local = true)
         session.world.entities.add(1, null, session.player)
 
-        session.player.abilities = Abilities(flying = true, allowFly = true)
+        session.player.abilities = Abilities(flying = true, allowFly = true, infiniteMaterials = true)
 
         session.state = PlaySessionStates.SPAWNING
 

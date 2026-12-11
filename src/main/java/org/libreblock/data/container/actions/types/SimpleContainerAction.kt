@@ -13,7 +13,6 @@
 
 package org.libreblock.data.container.actions.types
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.actions.ContainerAction
 import org.libreblock.data.container.stack.ItemStack
@@ -22,7 +21,6 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
-import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 
 class SimpleContainerAction(
     val slot: Int,
@@ -48,8 +46,8 @@ class SimpleContainerAction(
 
 
         val (id, changes) = transaction.commit()
-        if (session.player.gamemode == Gamemodes.CREATIVE && container is PlayerInventory) {
-            session.connection += ItemStackCreateC2SP(slot, next)
+        if (container is PlayerInventory && session.player.items.creative.sync.attached) {
+            session.player.items.creative.sync.broadcast()
         } else {
             session.connection += ContainerClickC2SP(container.id, container.serverRevision, slot, 0, count.ordinal, id, changes, transaction.floating)
         }
@@ -73,8 +71,8 @@ class SimpleContainerAction(
         transaction.floating = nextFloating
 
         val (id, changes) = transaction.commit()
-        if (session.player.gamemode == Gamemodes.CREATIVE && container is PlayerInventory) {
-            session.connection += ItemStackCreateC2SP(slot, nextContainer)
+        if (container is PlayerInventory && session.player.items.creative.sync.attached) {
+            session.player.items.creative.sync.broadcast()
         } else {
             session.connection += ContainerClickC2SP(container.id, container.serverRevision, slot, 0, count.ordinal, id, changes, nextFloating)
         }
@@ -108,8 +106,8 @@ class SimpleContainerAction(
         transaction.floating = nextFloating
 
         val (id, changes) = transaction.commit()
-        if (session.player.gamemode == Gamemodes.CREATIVE && container is PlayerInventory) {
-            session.connection += ItemStackCreateC2SP(slot, target)
+        if (container is PlayerInventory && session.player.items.creative.sync.attached) {
+            session.player.items.creative.sync.broadcast()
         } else {
             session.connection.send(ContainerClickC2SP(container.id, container.serverRevision, slot, 0, count.ordinal, id, changes, container.floating))
         }

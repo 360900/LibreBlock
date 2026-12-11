@@ -34,6 +34,10 @@ class EntityEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
+        if (entity === session.player && eventId in 24..28) {
+            session.player.permissionLevel = eventId - 24
+            return
+        }
         when (eventId) {
             21 -> return session.world.audio?.play(GuardianAttackSound(entity as? Guardian ?: throw IllegalArgumentException("Entity event 21 for $entity"))) ?: Unit
             REDUCED_DEBUG_INFO, FULL_DEBUG_INFO -> if (entity is LocalPlayerEntity) {

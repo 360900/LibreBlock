@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.common
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -29,6 +30,10 @@ class FeaturesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     fun write(buffer: PlayOutByteBuffer) {
         buffer.writeVarInt(features.size)
         for (feature in features) buffer.writeResourceLocation(feature)
+    }
+
+    override fun handle(session: PlaySession) {
+        session.features = features
     }
 
     override fun log(reducedLog: Boolean) {

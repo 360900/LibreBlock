@@ -13,7 +13,6 @@
 
 package org.libreblock.data.container.actions.types
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ContainerUtil.slotsOf
 import org.libreblock.data.container.actions.ContainerAction
@@ -22,7 +21,6 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
-import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 
 class CloneContainerAction(
     val slot: Int,
@@ -36,8 +34,8 @@ class CloneContainerAction(
         transaction.floating = stack
 
         val (id, _) = transaction.commit()
-        if (session.player.gamemode == Gamemodes.CREATIVE && container is PlayerInventory) {
-            session.connection += ItemStackCreateC2SP(this.slot, stack)
+        if (container is PlayerInventory && session.player.items.creative.sync.attached) {
+            session.player.items.creative.sync.broadcast()
         } else {
             session.connection.send(ContainerClickC2SP(container.id, container.serverRevision, this.slot, 3, 0, id, slotsOf(), stack))
         }

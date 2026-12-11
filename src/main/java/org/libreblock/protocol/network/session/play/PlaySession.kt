@@ -40,6 +40,8 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.fallback.tags.FallbackTags
 import org.libreblock.data.registries.fixer.RegistriesFixer
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.text.ChatComponent
@@ -117,6 +119,7 @@ class PlaySession(
     var commands: SessionNode? = null
     val chat = SessionChat(this)
     var tags: TagManager = TagManager()
+    var features: Set<ResourceLocation> = setOf(minecraft("vanilla"))
     val legacyTags: TagManager = unsafeNull()
 
 

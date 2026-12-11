@@ -61,6 +61,7 @@ class LocalPlayerEntity(
 
     var abilities by observed(Abilities())
     var previousGamemode: Gamemodes? = null
+    var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
 
 

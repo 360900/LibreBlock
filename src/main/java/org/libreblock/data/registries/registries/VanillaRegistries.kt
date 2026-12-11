@@ -69,6 +69,7 @@ object VanillaRegistries {
             "container_types" to ids("menu"),
             "argument_type" to ids("command_argument_type"),
             "data_component_types" to ids("data_component_type"),
+            "potions" to ids("potion"),
             "entity_data_data_types" to ENTITY_DATA_TYPES,
             "misc" to mapOf("fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap()),
         )
@@ -96,6 +97,6 @@ object VanillaRegistries {
             "rarity" to (components["minecraft:rarity"]?.asText()?.let { Rarities.valueOf(it.uppercase()).ordinal } ?: 0),
             "max_stack_size" to (components["minecraft:max_stack_size"]?.asInt() ?: 64),
             "max_damage" to (components["minecraft:max_damage"]?.asInt() ?: 0),
-        )
+        ) + (components["minecraft:item_name"]?.get("translate")?.asText()?.let { mapOf("translation_key" to it) } ?: emptyMap())
     }
 }

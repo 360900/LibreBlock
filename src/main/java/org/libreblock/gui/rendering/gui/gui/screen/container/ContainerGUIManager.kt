@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.vehicle.boat.ChestBoat
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.creative.CreativeInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.InventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
@@ -36,9 +37,16 @@ object ContainerGUIManager {
         )) {
             val player = guiRenderer.context.requireSession().player
             val vehicle = player.attachment.vehicle
-            if (vehicle !is AbstractHorse && vehicle !is AbstractNautilus && vehicle !is ChestBoat) return@register guiRenderer.gui.open(LocalInventoryScreen)
+            if (vehicle !is AbstractHorse && vehicle !is AbstractNautilus && vehicle !is ChestBoat) return@register openInventory(guiRenderer)
             guiRenderer.context.requireSession().connection.send(EntityActionC2SP(player.id ?: return@register, EntityActionC2SP.EntityActions.OPEN_HORSE_INVENTORY))
         }
+    }
+
+    /** ui/creative-inventory rule 1: the creative screen replaces the survival inventory with infinite materials. */
+    fun openInventory(guiRenderer: GUIRenderer) {
+        if (!guiRenderer.context.requireSession().player.abilities.infiniteMaterials) return guiRenderer.gui.open(LocalInventoryScreen)
+        guiRenderer.gui.clear()
+        guiRenderer.gui.push(CreativeInventoryScreen(guiRenderer))
     }
 
     fun setContainer(renderer: GUIRenderer, container: Container? = renderer.context.requireSession().player.items.opened) {
@@ -59,6 +67,7 @@ object ContainerGUIManager {
 
     fun loadAtlases(guiRenderer: GUIRenderer) {
         guiRenderer.atlas.load(InventoryScreen.ATLAS)
+        CreativeInventoryScreen.register(guiRenderer)
 
         for (factory in ContainerGUIFactories) {
             factory.register(guiRenderer)

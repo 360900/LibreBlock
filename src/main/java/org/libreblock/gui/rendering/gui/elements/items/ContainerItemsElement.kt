@@ -18,6 +18,8 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasArea
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -39,6 +41,8 @@ class ContainerItemsElement(
     private var floatingItem: FloatingItem? = null
     override var activeElement: ItemElement? = null
     override var activeDragElement: ItemElement? = null
+    var visible: (Int) -> Boolean = { true }
+    var tooltip: ((ItemElement, ItemStack) -> List<ChatComponent>)? = null
 
     init {
         silentApply()
@@ -77,6 +81,7 @@ class ContainerItemsElement(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         for (data in itemElements.values) {
+            if (!visible(data.element.slotId)) continue
             data.element.render(offset + data.offset, consumer, options)
         }
     }
@@ -87,6 +92,7 @@ class ContainerItemsElement(
 
     override fun getAt(position: Vec2f): Pair<ItemElement, Vec2f>? {
         for (item in itemElements.values) {
+            if (!visible(item.element.slotId)) continue
             if (position isSmaller item.offset) {
                 continue
             }

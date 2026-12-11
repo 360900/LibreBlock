@@ -45,7 +45,7 @@ class PlayerAbilitiesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        session.player.abilities = Abilities(invulnerable = invulnerable, flying = flying, allowFly = allowFly, flyingSpeed = flyingSpeed, walkingSpeed = fovModifier)
+        session.player.abilities = Abilities(invulnerable = invulnerable, flying = flying, allowFly = allowFly, infiniteMaterials = creative, flyingSpeed = flyingSpeed, walkingSpeed = fovModifier)
         session.player.physics().sender.flying = flying
     }
 }

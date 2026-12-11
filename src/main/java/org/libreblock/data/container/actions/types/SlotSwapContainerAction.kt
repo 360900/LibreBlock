@@ -13,14 +13,12 @@
 
 package org.libreblock.data.container.actions.types
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.actions.ContainerAction
 import org.libreblock.data.container.transaction.ContainerTransaction
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
-import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 
 class SlotSwapContainerAction(
     val sourceId: Int,
@@ -38,9 +36,8 @@ class SlotSwapContainerAction(
 
         val (id, changes) = transaction.commit()
 
-        if (session.player.gamemode == Gamemodes.CREATIVE && container is PlayerInventory) {
-            session.connection += ItemStackCreateC2SP(this.sourceId, target)
-            session.connection += ItemStackCreateC2SP(targetId, source)
+        if (container is PlayerInventory && session.player.items.creative.sync.attached) {
+            session.player.items.creative.sync.broadcast()
         } else {
             session.connection += ContainerClickC2SP(container.id, container.serverRevision, sourceId, 2, this.target.button, id, changes, source)
         }

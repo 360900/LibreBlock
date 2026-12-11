@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.container
 
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
+import org.libreblock.data.container.creative.CreativeInventorySync
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -27,19 +28,26 @@ class ContainerItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val stack = buffer.readItemStack()
 
     override fun handle(session: PlaySession) {
-        val container = session.player.items.containers[containerId] ?: return
-
-        container.lock.locked {
-            if (slot < 0) {
-                container.floating = stack
-            } else {
-                container.items[slot] = stack
+        val sync = session.player.items.creative.sync
+        if (sync.attached && containerId != CURSOR) require(slot in 0 until CreativeInventorySync.SLOTS) { "Set slot $slot outside the player inventory menu" }
+        session.player.items.containers[containerId]?.let { container ->
+            container.lock.locked {
+                if (slot < 0) {
+                    container.floating = stack
+                } else {
+                    container.items[slot] = stack
+                }
+                container.serverRevision = revision
             }
-            container.serverRevision = revision
         }
+        if (sync.attached && containerId != CURSOR) sync.broadcast()
     }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Container item (containerId=$containerId, revision=$revision, slot=$slot, stack=$stack)" }
+    }
+
+    companion object {
+        const val CURSOR = -1
     }
 }
