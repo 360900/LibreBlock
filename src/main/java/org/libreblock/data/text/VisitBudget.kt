@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2023 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -10,22 +10,19 @@
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
+package org.libreblock.data.text
 
-package org.libreblock.data.language.placeholder
+/** Piece budget of one component walk: at most [MAX_PIECES] pieces are accepted, later ones are dropped. */
+class VisitBudget(private var remaining: Int = MAX_PIECES) {
 
-import org.libreblock.data.text.BaseComponent
-import org.libreblock.data.text.TextComponent
-import java.util.*
+    fun take(): Boolean {
+        if (remaining <= 0) return false
+        remaining--
+        return true
+    }
 
-class PlaceholderIteratorOptions(
-    val iterator: PrimitiveIterator.OfInt,
-    val parent: TextComponent?,
-    val restricted: Boolean,
-    val data: Array<out Any?>,
-    val component: BaseComponent = BaseComponent(),
-    var previous: TextComponent? = null,
-    var builder: StringBuilder = StringBuilder(),
-    var dataIndex: Int = 0,
-    var escaped: Boolean = false,
-    var invalid: Boolean = false,
-)
+    companion object {
+        const val MAX_PIECES = 65536
+        const val MAX_PLAIN_LENGTH = 1048576
+    }
+}

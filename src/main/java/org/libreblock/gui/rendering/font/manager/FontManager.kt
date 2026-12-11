@@ -20,6 +20,9 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.loader.DefaultFontIndices
 import org.libreblock.gui.rendering.font.loader.FontLoader
+import org.libreblock.data.text.ObjectComponent
+import org.libreblock.gui.rendering.font.renderer.Obfuscator
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.PostInitFontType
 import org.libreblock.gui.rendering.font.types.font.EmptyFont
@@ -30,6 +33,10 @@ import org.libreblock.util.logging.LogMessageType
 class FontManager(default: FontType? = null) {
     private val fonts: MutableMap<ResourceLocation, FontType> = mutableMapOf()
     var default = default ?: unsafeNull()
+    val obfuscator = Obfuscator()
+    var objects: ObjectCodePointRenderer.Provider? = null
+
+    fun getObject(sprite: ObjectComponent.ObjectSprite) = objects?.get(sprite) ?: ObjectCodePointRenderer(emptyList())
 
     init {
         if (default != null) {
@@ -63,6 +70,7 @@ class FontManager(default: FontType? = null) {
 
         fun create(context: RenderContext, latch: AbstractLatch): FontManager {
             val manager = FontManager()
+            manager.objects = ObjectCodePointRenderer.Provider(context)
 
             val default = manager.load(DefaultFontIndices.DEFAULT, context, latch)
             if (default == null) {

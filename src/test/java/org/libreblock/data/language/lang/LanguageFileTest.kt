@@ -47,7 +47,7 @@ class LanguageFileTest {
     @Test
     fun numberArgs() {
         val language = create("%s %d")
-        assertEquals(language.translate(KEY, data = arrayOf("hello", "world"))?.message, "hello world")
+        assertEquals(language.translate(KEY, data = arrayOf("hello", "world"))?.message, "%s %d") // only %s is a placeholder, so the template is invalid
     }
 
     @Test
@@ -95,13 +95,13 @@ class LanguageFileTest {
     @Test
     fun formatting() {
         val language = create("§eHi %s, welcome!")
-        assertEquals(language.translate(KEY, data = arrayOf("§aMoritz"))?.legacy, "§eHi §r§aMoritz§r§e, welcome!§r")
+        assertEquals(language.translate(KEY, data = arrayOf("§aMoritz"))?.legacy, "§eHi §r§aMoritz§r, welcome!§r") // legacy codes stay in their template part
     }
 
     @Test
     fun formatting2() {
         val language = create("§eHi %s, welcome!")
-        assertEquals(language.translate(KEY, data = arrayOf("§aMoritz")), BaseComponent(TextComponent("Hi ").color(ChatColors.YELLOW), TextComponent("Moritz").color(ChatColors.GREEN), TextComponent(", welcome!").color(ChatColors.YELLOW)))
+        assertEquals(language.translate(KEY, data = arrayOf("§aMoritz")), BaseComponent(TextComponent("Hi ").color(ChatColors.YELLOW), TextComponent("Moritz").color(ChatColors.GREEN), TextComponent(", welcome!")))
     }
 
     @Test

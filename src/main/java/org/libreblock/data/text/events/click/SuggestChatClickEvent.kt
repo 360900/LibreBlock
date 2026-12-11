@@ -34,7 +34,7 @@ class SuggestChatClickEvent(
         override val aliases: Set<String> = setOf("suggest_command")
 
         override fun build(json: JsonObject, restricted: Boolean): SuggestChatClickEvent {
-            return SuggestChatClickEvent(json.data.toString())
+            return SuggestChatClickEvent((json["command"] ?: json.data).toString())
         }
     }
 }

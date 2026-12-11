@@ -14,8 +14,6 @@
 package org.libreblock.data.text
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonList
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
@@ -26,10 +24,10 @@ import org.libreblock.data.text.events.hover.HoverEvents
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors.toColor
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.util.KUtil.format
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.nbt.tag.NBTUtil.get
+import java.util.*
 
 // TODO: make this one immutable
 class BaseComponent : ChatComponent, Iterable<ChatComponent> {
@@ -45,57 +43,30 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
         }
     }
 
-    constructor(translator: Translator? = null, parent: TextComponent? = null, json: Map<String, Any>, restricted: Boolean = false) {
-        val color = json["color"]?.nullCast<String>()?.toColor() ?: parent?.color
+    constructor(translator: Translator? = null, parent: TextComponent? = null, json: Map<String, Any>, restricted: Boolean = false, budget: VisitBudget = VisitBudget()) {
+        val style = style(json, parent, restricted)
 
-        val formatting = parent?.formatting?.copy() ?: FormattingCodes.set()
+        when (contentType(json)) {
+            "text" -> this += ChatComponent.plain(json["text", ""]?.nullCast<String>() ?: "", style, restricted, budget)
+            "translatable" -> {
+                val key = json["translate"].toString()
+                val template = translator?.template(key.toResourceLocation()) ?: json["fallback"]?.nullCast<String>() ?: key
+                this += PlaceholderUtil.format(template, style, restricted, budget, *json["with"]?.let { arguments(it, translator, restricted) } ?: emptyArray())
+            }
 
-        json["bold"]?.toBoolean()?.let { formatting[FormattingCodes.BOLD] = it }
-        json["italic"]?.toBoolean()?.let { formatting[FormattingCodes.ITALIC] = it }
-        json["underlined"]?.toBoolean()?.let { formatting[FormattingCodes.UNDERLINED] = it }
-        json["strikethrough"]?.toBoolean()?.let { formatting[FormattingCodes.STRIKETHROUGH] = it }
-        json["obfuscated"]?.toBoolean()?.let { formatting[FormattingCodes.OBFUSCATED] = it }
-
-        val font = json["font"]?.toResourceLocation() ?: parent?.font
-        val clickEvent = json["clickEvent", "click_event"]?.toJsonObject()?.let { click -> ClickEvents.build(click, restricted) } ?: parent?.clickEvent
-        val hoverEvent = json["hoverEvent", "hover_event"]?.toJsonObject()?.let { hover -> HoverEvents.build(hover, restricted) } ?: parent?.hoverEvent
-
-        val text = json["text", ""]?.nullCast<String>() ?: ""
-
-        val component = TextComponent(
-            message = text,
-            color = color,
-            formatting = formatting,
-            font = font,
-            clickEvent = clickEvent,
-            hoverEvent = hoverEvent,
-        ).apply { insertion = json["insertion"]?.toString() ?: parent?.insertion }
-
-
-        fun parseExtra() {
-            json["extra"].toJsonList()?.let {
-                for (data in it) {
-                    this += ChatComponent.of(data, translator, component, restricted)
-                }
+            "keybind" -> this += PlaceholderUtil.format(json["keybind"].toString().let { translator?.template(it.toResourceLocation()) ?: it }, style, restricted, budget)
+            "selector" -> this += ChatComponent.plain(json["selector"].toString(), style, restricted, budget)
+            "object" -> objectSprite(json)?.let { sprite ->
+                if (!budget.take()) return@let
+                val fallback = json["fallback"]?.let { ChatComponent.ofTree(it, translator, null, restricted).message } ?: sprite.fallback
+                this += ObjectComponent(sprite, fallback, style.color, style.formatting, style.font, style.clickEvent, style.hoverEvent, style.shadowColor, style.insertion)
             }
         }
 
-        if (text.indexOf(ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX) != -1) {
-            this += ChatComponent.of(text, translator, component, restricted)
-            parseExtra()
-            return
-        }
-
-        if (text.isNotEmpty()) {
-            this += component
-        }
-
-        parseExtra()
-
-        json["translate"]?.toString()?.let {
-            val with: Array<ChatComponent> = json.with(translator, component, restricted) ?: emptyArray()
-            val fallback = json["fallback"]?.toString() ?: it
-            this += translator?.forceTranslate(it.toResourceLocation(), component, restricted, fallback, data = with.unsafeCast()) ?: PlaceholderUtil.format(fallback, component, restricted, *with)
+        json["extra"].toJsonList()?.let {
+            for (data in it) {
+                this += ChatComponent.ofTree(data, translator, style, restricted, budget)
+            }
         }
     }
 
@@ -168,7 +139,12 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
         get() {
             val stringBuilder = StringBuilder()
             for (part in parts) {
-                stringBuilder.append(part.message)
+                val message = part.message
+                if (stringBuilder.length + message.length >= VisitBudget.MAX_PLAIN_LENGTH) {
+                    stringBuilder.append(message, 0, VisitBudget.MAX_PLAIN_LENGTH - stringBuilder.length)
+                    break
+                }
+                stringBuilder.append(message)
             }
             return stringBuilder.toString()
         }
@@ -275,19 +251,71 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
         }
     }
 
-    private fun JsonObject.with(translator: Translator?, parent: TextComponent, restricted: Boolean): Array<ChatComponent>? {
-        val raw = this["with"]
-        val with = raw?.toJsonList()?.iterator() ?: raw.nullCast<IntArray>()?.iterator() ?: return null
-        val parts: MutableList<ChatComponent> = mutableListOf()
-        for (part in with) {
-            if (part == null) continue
-            parts += ChatComponent.of(raw = part, translator, parent, restricted = restricted)
-        }
-
-        return parts.toTypedArray()
-    }
-
     override fun iterator(): Iterator<ChatComponent> {
         return parts.iterator()
+    }
+
+    companion object {
+        private val CONTENTS = TextComponentDecoder.CONTENTS.toSet()
+
+        private fun contentType(json: Map<String, Any>): String? = json["type"]?.nullCast<String>()?.takeIf { it in CONTENTS } ?: when {
+            "text" in json || "" in json -> "text"
+            "translate" in json -> "translatable"
+            "keybind" in json -> "keybind"
+            "score" in json -> "score"
+            "selector" in json -> "selector"
+            "nbt" in json -> "nbt"
+            "object" in json || "sprite" in json || "player" in json -> "object"
+            else -> null
+        }
+
+        private fun style(json: Map<String, Any>, parent: TextComponent?, restricted: Boolean): TextComponent {
+            val formatting = parent?.formatting?.copy() ?: FormattingCodes.set()
+            for (code in FormattingCodes.VALUES) {
+                if (code == FormattingCodes.RESET) continue
+                json[code.json]?.toBoolean()?.let { formatting[code] = it }
+            }
+            return TextComponent(
+                color = json["color"]?.nullCast<String>()?.toColor() ?: parent?.color,
+                formatting = formatting,
+                font = json["font"]?.toResourceLocation() ?: parent?.font,
+                clickEvent = json["click_event", "clickEvent"]?.toJsonObject()?.let { ClickEvents.build(it, restricted) } ?: parent?.clickEvent,
+                hoverEvent = json["hover_event", "hoverEvent"]?.toJsonObject()?.let { HoverEvents.build(it, restricted) } ?: parent?.hoverEvent,
+                shadowColor = json["shadow_color"]?.let { runCatching { TextComponentDecoder.shadowColor(it) }.getOrNull() } ?: parent?.shadowColor,
+                insertion = json["insertion"]?.nullCast<String>() ?: parent?.insertion,
+            )
+        }
+
+        private fun arguments(raw: Any, translator: Translator?, restricted: Boolean): Array<Any?> {
+            val list = raw.toJsonList() ?: raw.nullCast<IntArray>()?.toList() ?: return emptyArray()
+            return Array(list.size) {
+                when (val argument = list[it].let { node -> if (node is Map<*, *> && node.size == 1 && "" in node) node[""] else node }) {
+                    is String, is Number, is Boolean -> argument
+                    is Map<*, *> -> argument.plainText() ?: PlaceholderUtil.Argument { parent, budget -> ChatComponent.ofTree(argument, translator, parent, restricted, budget) }
+                    else -> PlaceholderUtil.Argument { parent, budget -> ChatComponent.ofTree(argument, translator, parent, restricted, budget) }
+                }
+            }
+        }
+
+        private fun Map<*, *>.plainText(): String? {
+            val text = this["text"] as? String ?: return null
+            return if (keys.all { it == "text" || (it == "type" && this["type"] == "text") }) text else null
+        }
+
+        private fun objectSprite(json: Map<String, Any>): ObjectComponent.ObjectSprite? {
+            val kind = json["object"]?.toString() ?: if ("sprite" in json) "atlas" else "player"
+            if (kind == "atlas") {
+                val sprite = json["sprite"]?.toResourceLocation() ?: return null
+                return ObjectComponent.AtlasSprite(json["atlas"]?.toResourceLocation() ?: ObjectComponent.BLOCKS, sprite)
+            }
+            val profile = json["player"] ?: return null
+            val map = profile as? Map<*, *> ?: mapOf("name" to profile.toString())
+            val id = when (val raw = map["id"]) {
+                is UUID -> raw
+                is IntArray -> UUID((raw[0].toLong() shl 32) or (raw[1].toLong() and 0xFFFFFFFFL), (raw[2].toLong() shl 32) or (raw[3].toLong() and 0xFFFFFFFFL))
+                else -> null
+            }
+            return ObjectComponent.PlayerSprite(map["name"]?.toString(), id, map["texture"]?.toResourceLocation(), map["model"]?.let { it == "slim" }, json["hat"]?.toBoolean() ?: true)
+        }
     }
 }

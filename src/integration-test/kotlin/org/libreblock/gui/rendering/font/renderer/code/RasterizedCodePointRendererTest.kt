@@ -40,7 +40,7 @@ class RasterizedCodePointRendererTest {
         }
         val char = DummyCodePointRenderer()
 
-        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, false, false, false, 1.0f, consumer, null)
+        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, null, false, false, 1.0f, consumer, null)
 
         assertEquals(1, consumer.char)
     }
@@ -54,7 +54,7 @@ class RasterizedCodePointRendererTest {
         }
         val char = DummyCodePointRenderer()
 
-        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, true, true, false, 1.0f, consumer, null)
+        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, ChatColors.BLACK, true, false, 1.0f, consumer, null)
 
         assertEquals(4, chars)
     }
@@ -68,7 +68,7 @@ class RasterizedCodePointRendererTest {
         }
         val char = DummyCodePointRenderer()
 
-        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, false, false, false, 1.0f, consumer, null)
+        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, null, false, false, 1.0f, consumer, null)
     }
 
     fun `12px height`() {
@@ -80,7 +80,7 @@ class RasterizedCodePointRendererTest {
         }
         val char = DummyCodePointRenderer(ascent = 10.0f, height = 12.0f)
 
-        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, false, false, false, 1.0f, consumer, null)
+        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, null, false, false, 1.0f, consumer, null)
     }
 
     fun scaled() {
@@ -96,7 +96,7 @@ class RasterizedCodePointRendererTest {
         }
         val char = DummyCodePointRenderer()
 
-        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, false, false, false, 1.5f, consumer, null)
+        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, null, false, false, 1.5f, consumer, null)
     }
 
     fun shadow() {
@@ -109,7 +109,7 @@ class RasterizedCodePointRendererTest {
         }
         val char = DummyCodePointRenderer()
 
-        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, true, false, false, 1.0f, consumer, null)
+        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, ChatColors.BLACK, false, false, 1.0f, consumer, null)
 
         assertEquals(consumer.char, 2)
     }
@@ -124,7 +124,7 @@ class RasterizedCodePointRendererTest {
         }
         val char = DummyCodePointRenderer()
 
-        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, false, true, false, 1.0f, consumer, null)
+        char.render(Vec2f(10.0f, 12.0f), TextRenderProperties(), ChatColors.BLUE, null, true, false, 1.0f, consumer, null)
 
         assertEquals(consumer.char, 2)
     }

@@ -13,114 +13,80 @@
 
 package org.libreblock.data.language.placeholder
 
-import de.bixilon.kutil.array.ArrayUtil.isIndex
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.VisitBudget
 
 object PlaceholderUtil {
-    private val DIGIT_RANGE = '0'.code..'9'.code
-    private const val ESCAPE = '%'.code
-    private const val INDEX = '$'.code
-    private const val STRING = 's'.code
-    private const val DIGIT = 'd'.code
+    private val PLACEHOLDER = Regex("%(?:([0-9]+)\\$)?([A-Za-z%]|$)")
 
-    private fun PlaceholderIteratorOptions.processEscape() {
-        if (escaped) {
-            builder.appendCodePoint(ESCAPE)
-        } else {
-            escaped = true
-        }
+    /** A component argument, resolved at each placeholder that references it. */
+    fun interface Argument {
+        fun build(parent: TextComponent?, budget: VisitBudget): ChatComponent
     }
 
-    private fun PlaceholderIteratorOptions.push() {
-        if (builder.isEmpty()) return
-        val text = ChatComponent.of(builder.toString(), parent = previous ?: parent, restricted = restricted)
-        if (text is TextComponent) {
-            previous = text
-        }
-        component += text
-        builder.clear()
-    }
-
-    private fun PlaceholderIteratorOptions.appendArgument(index: Int) {
-        if (!data.isIndex(index)) {
-            invalid = true
-            return
-        }
-        component += ChatComponent.of(data[index], parent = previous ?: parent, restricted = restricted)
-    }
-
-    private fun PlaceholderIteratorOptions.processOrdered() {
-        push()
-        appendArgument(dataIndex++)
-    }
-
-    private fun PlaceholderIteratorOptions.processIndexed(char: Int) {
-        if (char !in DIGIT_RANGE) {
-            return processChar(char)
-        }
-        val indexBuilder = StringBuilder()
-
-        indexBuilder.appendCodePoint(char)
-
-        var trailing = 0
-        while (iterator.hasNext()) {
-            val digit = iterator.nextInt()
-            if (digit in DIGIT_RANGE) {
-                indexBuilder.appendCodePoint(digit)
-            } else {
-                trailing = digit
-                break
+    /** Splits [template] into literal strings and argument indices, or null if the template is invalid. */
+    fun decompose(template: String, arguments: Int): List<Any>? {
+        val parts: MutableList<Any> = mutableListOf()
+        var position = 0
+        var next = 0
+        for (match in PLACEHOLDER.findAll(template)) {
+            val start = match.range.first
+            if (start > position) {
+                val literal = template.substring(position, start)
+                if ('%' in literal) return null
+                parts += literal
             }
-        }
-        if (trailing != INDEX) {
-            indexBuilder.append(trailing)
-        }
-        if (!iterator.hasNext()) {
-            builder.append(indexBuilder)
-            return
-        }
-        val type = iterator.nextInt()
-        if (trailing != INDEX || (type != STRING && type != DIGIT)) {
-            builder.append(indexBuilder)
-            return
-        }
+            val digits = match.groups[1]?.value
+            when (match.groupValues[2]) {
+                "%" -> if (digits == null) parts += "%" else return null
+                "s" -> {
+                    val index = if (digits == null) next++ else (digits.toIntOrNull() ?: return null) - 1
+                    if (index !in 0 until arguments) return null
+                    parts += index
+                }
 
-        push()
-        appendArgument(Integer.parseInt(indexBuilder.toString()) - 1)
+                else -> return null
+            }
+            position = match.range.last + 1
+        }
+        if (position < template.length) {
+            val literal = template.substring(position)
+            if ('%' in literal) return null
+            parts += literal
+        }
+        return parts
     }
-
-    private fun PlaceholderIteratorOptions.processChar() = processChar(iterator.nextInt())
-    private fun PlaceholderIteratorOptions.processChar(char: Int) {
-        if (char == ESCAPE) {
-            return processEscape()
-        }
-        if (!escaped) {
-            builder.appendCodePoint(char)
-            return
-        }
-        escaped = false
-        if (char != STRING && char != DIGIT) {
-            return processIndexed(char)
-        }
-
-        return processOrdered()
-    }
-
 
     fun format(placeholder: String, parent: TextComponent? = null, restricted: Boolean = false, vararg data: Any?): ChatComponent {
-        if (data.isEmpty()) return ChatComponent.of(placeholder, parent = parent, restricted = restricted)
+        return format(placeholder, parent, restricted, VisitBudget(), *data)
+    }
 
-
-        val options = PlaceholderIteratorOptions(placeholder.codePoints().iterator(), parent, restricted, data)
-
-        while (options.iterator.hasNext()) {
-            options.processChar()
+    fun format(template: String, parent: TextComponent?, restricted: Boolean, budget: VisitBudget, vararg data: Any?): ChatComponent {
+        val parts = decompose(template, data.size) ?: return ChatComponent.plain(template, parent, restricted, budget)
+        val component = BaseComponent()
+        for (part in parts) {
+            component += when (part) {
+                is String -> ChatComponent.plain(part, parent, restricted, budget)
+                else -> argument(data[part as Int], parent, restricted, budget)
+            }
         }
-        options.push()
-        if (options.invalid) return ChatComponent.of(placeholder, parent = parent, restricted = restricted) // vanilla shows the raw template
+        return component.trim() ?: EmptyComponent
+    }
 
-        return options.component.trim() ?: EmptyComponent
+    private fun argument(argument: Any?, parent: TextComponent?, restricted: Boolean, budget: VisitBudget): ChatComponent = when (argument) {
+        is Argument -> argument.build(parent, budget)
+        is String, is Number, is Boolean, is Char -> {
+            val text = argument.toString()
+            if (text.isEmpty()) {
+                budget.take(); EmptyComponent
+            } else {
+                ChatComponent.plain(text, parent, restricted, budget)
+            }
+        }
+
+        else -> if (budget.take()) ChatComponent.of(argument, parent = parent, restricted = restricted) else EmptyComponent
     }
 }

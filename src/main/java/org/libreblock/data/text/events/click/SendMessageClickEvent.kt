@@ -29,11 +29,12 @@ class SendMessageClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
+        val command = "/" + message.removePrefix("/")
         if (!guiRenderer.environment.profiles.gui.confirmation.sendMessage) {
-            guiRenderer.context.requireSession().util.typeChat(message)
+            guiRenderer.context.requireSession().util.typeChat(command)
             return
         }
-        val dialog = SendMessageDialog(guiRenderer, message)
+        val dialog = SendMessageDialog(guiRenderer, command)
         dialog.show()
     }
 
@@ -51,7 +52,7 @@ class SendMessageClickEvent(
         override val aliases: Set<String> = setOf("run_command")
 
         override fun build(json: JsonObject, restricted: Boolean): SendMessageClickEvent {
-            return SendMessageClickEvent(json.data.toString())
+            return SendMessageClickEvent((json["command"] ?: json.data).toString())
         }
     }
 }

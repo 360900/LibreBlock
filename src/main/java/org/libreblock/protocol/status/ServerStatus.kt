@@ -17,6 +17,7 @@ import de.bixilon.kutil.image.ImageEncodingUtil.toFavicon
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponentDecoder
 
 class ServerStatus(
     data: Map<String, Any>,
@@ -48,7 +49,7 @@ class ServerStatus(
 
             // ToDo: Players (hover text)
         }
-        data["description"]?.let { motd = ChatComponent.of(it) }
+        motd = data["description"]?.let { runCatching { ChatComponent.ofTree(TextComponentDecoder.decode(it, registries = false), null, null, restricted = true) }.getOrNull() } ?: ChatComponent.EMPTY
 
         data["favicon"]?.toString()?.toFavicon()?.let { this.favicon = it }
     }

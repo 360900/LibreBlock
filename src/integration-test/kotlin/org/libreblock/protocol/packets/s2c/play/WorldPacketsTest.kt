@@ -100,10 +100,10 @@ class WorldPacketsTest {
         assertNull(readBytes(session, quotaComponent(2096906) + byteArrayOf(0), ::TestInstanceBlockStatusS2CP).size)
         assertThrows(Throwable::class.java) { readBytes(session, quotaComponent(2096907) + byteArrayOf(0), ::TestInstanceBlockStatusS2CP) }
 
-        fun nested(levels: Int): ByteArray {
-            var data = byteArrayOf(0x0A)
-            repeat(levels - 1) { data += byteArrayOf(0x0A, 0, 0) }
-            return data + ByteArray(levels + 1)
+        fun nested(levels: Int): ByteArray { // a valid text component: lists nested in lists, the string "a" at tag depth levels
+            var data = byteArrayOf(0x09)
+            repeat(levels - 2) { data += byteArrayOf(0x09, 0, 0, 0, 1) }
+            return data + byteArrayOf(0x08, 0, 0, 0, 1, 0, 1, 'a'.code.toByte(), 0)
         }
 
         readBytes(session, nested(512), ::TestInstanceBlockStatusS2CP)

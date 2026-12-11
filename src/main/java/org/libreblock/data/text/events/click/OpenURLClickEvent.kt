@@ -59,7 +59,7 @@ class OpenURLClickEvent(
         override val name: String = "open_url"
 
         override fun build(json: JsonObject, restricted: Boolean): OpenURLClickEvent {
-            val url = json.data.toString().toURL()
+            val url = (json["url"] ?: json.data).toString().toURL()
             if (restricted) {
                 url.checkWeb()
             }

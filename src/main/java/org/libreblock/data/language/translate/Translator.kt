@@ -33,6 +33,9 @@ interface Translator {
         return LanguageUtil.getFallbackTranslation(key, parent, restricted, *data)
     }
 
+    /** The raw translation template of [key], or null when this translator does not know it. */
+    fun template(key: ResourceLocation?): String? = null
+
     fun translate(key: ResourceLocation?, parent: TextComponent? = null, vararg data: Any?): ChatComponent? = translate(key, parent, false, *data)
     fun translate(key: ResourceLocation?, parent: TextComponent? = null, restricted: Boolean = false, vararg data: Any?): ChatComponent?
 

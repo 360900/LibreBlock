@@ -128,6 +128,14 @@ object Snbt {
         null
     }
 
+    /** Reads one SNBT compound starting at [start] and returns the index after it. */
+    fun readCompound(text: String, start: Int): Int {
+        val reader = Reader(text)
+        reader.index = start
+        check(reader.value() is Map<*, *>) { "Expected SNBT compound" }
+        return reader.index
+    }
+
     private class Reader(val text: String) {
         var index = 0
 

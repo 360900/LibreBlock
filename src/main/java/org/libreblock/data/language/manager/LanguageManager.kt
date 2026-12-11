@@ -27,4 +27,9 @@ class LanguageManager(
 
         return translators[key.namespace]?.translate(key, parent, restricted, *data)
     }
+
+    override fun template(key: ResourceLocation?): String? {
+        if (key == null) return null
+        return translators[key.namespace]?.template(key)
+    }
 }

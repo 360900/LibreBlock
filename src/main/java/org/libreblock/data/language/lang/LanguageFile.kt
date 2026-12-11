@@ -30,6 +30,11 @@ class LanguageFile(
         return PlaceholderUtil.format(placeholder, parent, restricted, *data)
     }
 
+    override fun template(key: ResourceLocation?): String? {
+        if (key?.namespace != namespace) return null
+        return this.data[key.path]
+    }
+
     override fun toString(): String {
         return name
     }

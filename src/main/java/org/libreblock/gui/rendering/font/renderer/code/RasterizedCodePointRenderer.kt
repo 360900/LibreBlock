@@ -18,7 +18,6 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.BOLD_OFFSET
-import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.SHADOW_COLOR
 import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.SHADOW_OFFSET
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
@@ -42,9 +41,9 @@ interface RasterizedCodePointRenderer : CodePointRenderer {
         return width * scale
     }
 
-    override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: Boolean, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
-        if (shadow) {
-            render(position + (SHADOW_OFFSET * scale), properties, color * SHADOW_COLOR, bold, italic, scale, consumer, options)
+    override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
+        if (shadow != null) {
+            render(position + (SHADOW_OFFSET * scale), properties, shadow, bold, italic, scale, consumer, options)
         }
         render(position, properties, color, bold, italic, scale, consumer, options)
     }

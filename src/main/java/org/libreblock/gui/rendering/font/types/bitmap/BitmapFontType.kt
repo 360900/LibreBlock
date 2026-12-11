@@ -49,6 +49,8 @@ class BitmapFontType(
         chars.trim()
     }
 
+    override val codePoints get() = chars.keys
+
     override fun get(codePoint: Int): CodePointRenderer? {
         return chars[codePoint]
     }

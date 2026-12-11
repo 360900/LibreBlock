@@ -28,4 +28,11 @@ class Language(
         }
         return null
     }
+
+    override fun template(key: ResourceLocation?): String? {
+        for (translator in translators) {
+            return translator.template(key) ?: continue
+        }
+        return null
+    }
 }

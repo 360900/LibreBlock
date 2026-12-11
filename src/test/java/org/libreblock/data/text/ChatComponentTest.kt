@@ -63,7 +63,7 @@ internal class ChatComponentTest {
 
     @Test
     fun testSwappedSimpleColoredFormatting() {
-        val expected = TextComponent("Test").color(ChatColors.RED).strikethrough()
+        val expected = TextComponent("Test").color(ChatColors.RED) // a color code clears the formatting before it
         val actual = "§m§cTest".chat()
         assertEquals(expected, actual)
     }
@@ -284,8 +284,8 @@ internal class ChatComponentTest {
 
         val expected = BaseComponent(
             BaseComponent(
-                TextComponent("[Admin] ").color(ChatColors.GREEN).bold().clickEvent(click).hoverEvent(hover),
-                TextComponent("Bixilon").color(ChatColors.LIGHT_PURPLE).clickEvent(click).hoverEvent(hover),
+                TextComponent("[Admin] ", insertion = "Bixilon").color(ChatColors.GREEN).bold().clickEvent(click).hoverEvent(hover),
+                TextComponent("Bixilon", insertion = "Bixilon").color(ChatColors.LIGHT_PURPLE).clickEvent(click).hoverEvent(hover),
             ), TextComponent(" starb"))
         assertEquals(text, expected)
     }
@@ -306,7 +306,7 @@ internal class ChatComponentTest {
             TextComponent(": ").color(ChatColors.GRAY).italic(),
             BaseComponent(
                 TextComponent("Killed ").color(ChatColors.GRAY).italic(),
-                TextComponent("item.item.slimeball").color(ChatColors.GRAY).italic().hoverEvent(hover),
+                TextComponent("item.item.slimeball", insertion = "0d2dc333-f629-4b59-bdf9-074f58b99c06").color(ChatColors.GRAY).italic().hoverEvent(hover),
             ),
             TextComponent("]").color(ChatColors.GRAY).italic(),
         )
@@ -322,8 +322,8 @@ internal class ChatComponentTest {
         val expected = BaseComponent(
             TextComponent("[").color(ChatColors.GRAY).italic(),
             BaseComponent(
-                TextComponent("[Admins] ").color(ChatColors.RED).italic(),
-                TextComponent("Bixilon").color(ChatColors.RED).italic(),
+                TextComponent("[Admins] ", insertion = "Bixilon").color(ChatColors.RED).italic(),
+                TextComponent("Bixilon", insertion = "Bixilon").color(ChatColors.RED).italic(),
             ),
             TextComponent(": ").color(ChatColors.GRAY).italic(),
             TextComponent("test").color(ChatColors.GRAY).italic(),

@@ -20,6 +20,8 @@ import de.bixilon.kutil.latch.ParentLatch
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.PostInitFontType
+import it.unimi.dsi.fastutil.ints.IntIterable
+import it.unimi.dsi.fastutil.ints.IntLinkedOpenHashSet
 
 class Font(
     val providers: Array<FontType>,
@@ -70,6 +72,16 @@ class Font(
         return forceGet(codePoint)
     }
 
+
+    override val codePoints: IntIterable
+        get() {
+            val codePoints = IntLinkedOpenHashSet()
+            for (provider in providers) {
+                val iterator = provider.codePoints.iterator()
+                while (iterator.hasNext()) codePoints.add(iterator.nextInt())
+            }
+            return codePoints
+        }
 
     fun trim(): FontType? {
         return when (providers.size) {

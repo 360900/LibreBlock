@@ -54,7 +54,7 @@ class DummyComponentConsumer : GuiVertexConsumer {
             return width * scale
         }
 
-        override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: Boolean, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
+        override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
             chars += RenderedCodePoint(Vec2f(position.x, position.y)) // copy because unsafe
         }
     }

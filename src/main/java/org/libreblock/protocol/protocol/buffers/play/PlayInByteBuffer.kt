@@ -30,7 +30,9 @@ import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.enums.EnumRegistry
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.PlayerPublicKey
@@ -88,6 +90,18 @@ class PlayInByteBuffer : InByteBuffer {
         return ChatComponent.of(string, session.language, null, restricted = true)
     }
 
+    /** A lenient JSON text component of at most 262144 UTF-16 code units (login disconnect). */
+    fun readJsonChatComponent(): ChatComponent {
+        val length = readVarInt()
+        require(length in 0..JSON_TEXT_MAX_LENGTH * 3) { "JSON text component too long: $length bytes" }
+        val string = String(readByteArray(length), Charsets.UTF_8)
+        require(string.length <= JSON_TEXT_MAX_LENGTH) { "JSON text component too long: ${string.length}" }
+        if (DebugOptions.LOG_RAW_CHAT) {
+            Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(string) }
+        }
+        return ChatComponent.ofTree(TextComponentDecoder.decode(Jackson.MAPPER_LENIENT.readValue(string, Any::class.java), registries = false), session.language, null, restricted = true)
+    }
+
     fun readNbtChatComponent(maxDepth: Int = NBT_MAX_DEPTH, registryAccess: Boolean = true): ChatComponent {
         return readNbtChatComponent(readNbt(Int.MAX_VALUE, maxDepth, false), registryAccess)
     }
@@ -106,11 +120,8 @@ class PlayInByteBuffer : InByteBuffer {
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(nbt)) }
         }
-        return if (registryAccess) {
-            ChatComponent.of(nbt, session.language, null, restricted = true)
-        } else {
-            org.libreblock.data.text.NbtComponents.of(nbt, session.language, session.registries)
-        }
+        if (!registryAccess) NbtComponents.validate(nbt, session.registries)
+        return ChatComponent.ofTree(TextComponentDecoder.decode(nbt, registryAccess), session.language, null, restricted = true)
     }
 
     fun readParticleData(): ParticleData {
@@ -368,3 +379,4 @@ class PlayInByteBuffer : InByteBuffer {
 
 private const val NBT_MAX_DEPTH = 512
 private const val NBT_MAX_BYTES = 2097152
+private const val JSON_TEXT_MAX_LENGTH = 262144

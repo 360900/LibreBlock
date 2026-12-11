@@ -42,7 +42,6 @@ import org.libreblock.data.text.events.click.CustomClickEvent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.data.text.events.click.OpenURLClickEvent
 import org.libreblock.data.text.events.click.SendMessageClickEvent
-import org.libreblock.data.text.events.click.ShowDialogClickEvent
 import org.libreblock.data.text.events.click.SuggestChatClickEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -614,7 +613,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             is SendMessageClickEvent -> runCommand(event.message.removePrefix("/"))
             is SuggestChatClickEvent -> setInput(event.message.take(ChatText.MAX_LENGTH))
             is CopyToClipboardClickEvent -> SystemUtil.api?.setClipboard(event.text)
-            is ShowDialogClickEvent, is ChangePageClickEvent -> Unit
+            is ChangePageClickEvent -> Unit
             else -> event.onClick(guiRenderer, Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS)
         }
         cacheUpToDate = false

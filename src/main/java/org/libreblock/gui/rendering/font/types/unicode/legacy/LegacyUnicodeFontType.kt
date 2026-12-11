@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLo
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.util.KUtil.toResourceLocation
+import it.unimi.dsi.fastutil.ints.IntArrayList
 import java.io.IOException
 import java.io.InputStream
 
@@ -46,6 +47,8 @@ class LegacyUnicodeFontType(
         }
         postInit = true
     }
+
+    override val codePoints get() = IntArrayList(chars.indices.filter { chars[it] != null })
 
     override fun get(codePoint: Int): UnicodeCodeRenderer? {
         return chars.getOrNull(codePoint)

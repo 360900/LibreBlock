@@ -30,7 +30,7 @@ interface CodePointRenderer {
 
     fun calculateWidth(scale: Float, shadow: Boolean): Float
 
-    fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: Boolean, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?)
+    fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?)
 
     private fun getVerticalSpacing(offset: TextOffset, properties: TextRenderProperties, info: TextRenderInfo, align: Boolean): Float {
         var lineStart = offset.initial.x
@@ -48,7 +48,7 @@ interface CodePointRenderer {
     }
 
 
-    fun render(offset: TextOffset, color: RGBAColor, properties: TextRenderProperties, info: TextRenderInfo, formatting: BitEnumSet<FormattingCodes>, codePoint: Int, consumer: CharVertexConsumer?, options: GUIVertexOptions?): CodePointAddResult {
+    fun render(offset: TextOffset, color: RGBAColor, shadow: RGBAColor?, properties: TextRenderProperties, info: TextRenderInfo, formatting: BitEnumSet<FormattingCodes>, codePoint: Int, consumer: CharVertexConsumer?, options: GUIVertexOptions?): CodePointAddResult {
         val width = calculateWidth(properties.scale, properties.shadow)
         var spacing = getVerticalSpacing(offset, properties, info, consumer != null)
         val height = offset.getNextLineHeight(properties)
@@ -69,7 +69,7 @@ interface CodePointRenderer {
 
 
         if (consumer != null) {
-            render(offset.offset.unsafe, properties, color, properties.shadow, FormattingCodes.BOLD in formatting, FormattingCodes.ITALIC in formatting, properties.scale, consumer, options)
+            render(offset.offset.unsafe, properties, color, shadow, FormattingCodes.BOLD in formatting, FormattingCodes.ITALIC in formatting, properties.scale, consumer, options)
         } else {
             info.update(offset, properties, width, spacing, false) // info should only be updated when we determinate text properties, we know all that already when actually rendering it        }
         }

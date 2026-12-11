@@ -1,0 +1,254 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.libreblock.data.text
+
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.language.placeholder.PlaceholderUtil
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.data.text.formatting.TextColors
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.util.json.Jackson
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.util.*
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Test vectors of data/nbt-text-components. */
+class NbtTextComponentsTest {
+    private val language = LanguageFile("en_us", Namespaces.MINECRAFT, mutableMapOf())
+
+    private fun decode(value: Any) = ChatComponent.ofTree(TextComponentDecoder.decode(value), language, null, restricted = true)
+    private fun json(json: String) = ChatComponent.ofTree(TextComponentDecoder.decode(Jackson.MAPPER_LENIENT.readValue(json, Any::class.java), registries = false), language, null, restricted = true)
+    private fun ChatComponent.texts(): List<TextComponent> = when (this) {
+        is TextComponent -> listOf(this)
+        is BaseComponent -> parts.flatMap { it.texts() }
+        else -> emptyList()
+    }
+
+    @Test
+    fun `color decode and re-encode`() {
+        assertEquals("#123456", TextComponentDecoder.color("#123456"))
+        assertEquals("#00000A", TextComponentDecoder.color("#+a"))
+        assertEquals("#000000", TextComponentDecoder.color("#-0"))
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.color("#-1") }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.color("RED") }
+    }
+
+    @Test
+    fun `effective text and shadow colors`() {
+        assertEquals(0xFFFFFFFF.toInt(), TextColors.text(0xFFFFFFFF.toInt(), null))
+        assertEquals(0xFF3F3F3F.toInt(), TextColors.shadow(0xFFFFFFFF.toInt(), null, true))
+
+        val red = TextColors.text(0x80FFFFFF.toInt(), ChatColors.RED.rgb)
+        assertEquals(0x80FF5555.toInt(), red)
+        assertEquals(0x803F1515.toInt(), TextColors.shadow(red, null, true))
+
+        assertEquals(0x4000FF00, TextColors.shadow(0x80FFFFFF.toInt(), 0x8000FF00.toInt(), false))
+        assertEquals(0, TextColors.shadow(0xFFFFFFFF.toInt(), 0, true))
+    }
+
+    @Test
+    fun `shadow color float list`() {
+        assertEquals(0x7FFF7F00, TextComponentDecoder.shadowColor(listOf(1.0f, 0.5f, 0.0f, 0.5f)))
+        assertEquals(0x7FFF7F00, decode(mapOf("text" to "a", "shadow_color" to listOf(1.0f, 0.5f, 0.0f, 0.5f))).texts().single().shadowColor)
+    }
+
+    @Test
+    fun `style inheritance`() {
+        val component = decode(mapOf("text" to "p", "color" to "red", "bold" to 1.toByte(), "font" to "minecraft:alt", "extra" to listOf(mapOf("text" to "c", "bold" to 0.toByte(), "font" to "minecraft:default", "underlined" to 1.toByte()))))
+        val child = component.texts()[1]
+        assertEquals(ChatColors.RED, child.color)
+        assertTrue(FormattingCodes.BOLD !in child.formatting)
+        assertTrue(FormattingCodes.UNDERLINED in child.formatting)
+        assertEquals(minecraft("default"), child.font)
+    }
+
+    @Test
+    fun `template decomposition`() {
+        assertEquals("A A B", PlaceholderUtil.format("%s %1\$s %s", null, false, "A", "B").message)
+        assertEquals("B-A", PlaceholderUtil.format("%2\$s-%s", null, false, "A", "B").message)
+        assertEquals("%s X % %Y", PlaceholderUtil.format("%%s %s %% %%%s", null, false, "X", "Y").message)
+        for (template in listOf("%1\$%", "%0\$s", "%2147483648\$s", "50% off")) {
+            assertEquals(template, PlaceholderUtil.format(template, null, false, "A").message)
+        }
+    }
+
+    @Test
+    fun `missing key substitutes into the key`() {
+        assertEquals("Hi Ada", decode(mapOf("translate" to "Hi %s", "with" to listOf("Ada"))).message)
+    }
+
+    @Test
+    fun `empty fallback`() {
+        assertEquals("", decode(mapOf("translate" to "x.y", "fallback" to "")).message)
+    }
+
+    @Test
+    fun `non string fallback is ignored`() {
+        val decoded = TextComponentDecoder.decode(mapOf("translate" to "x.y", "fallback" to 123))
+        assertEquals("x.y", ChatComponent.ofTree(decoded, language, null, true).message)
+    }
+
+    @Test
+    fun `nbt byte and json boolean arguments`() {
+        assertEquals("1", decode(mapOf("translate" to "%s", "with" to listOf(1.toByte()))).message)
+        assertEquals("true", json("""{"translate":"%s","with":[true]}""").message)
+    }
+
+    @Test
+    fun `legacy codes do not cross template parts`() {
+        val texts = decode(mapOf("translate" to "§chello %s!", "with" to listOf("bob"))).texts()
+        assertEquals(listOf("hello ", "bob", "!"), texts.map { it.message })
+        assertEquals(listOf(ChatColors.RED, null, null), texts.map { it.color })
+    }
+
+    @Test
+    fun `legacy codes keep the piece style`() {
+        val texts = decode(mapOf("text" to "§ca§lb§rc", "bold" to 1.toByte(), "shadow_color" to 0xFF00FF00.toInt(), "font" to "minecraft:alt")).texts()
+        assertEquals(listOf("a", "b", "c"), texts.map { it.message })
+        assertEquals(listOf(ChatColors.RED, ChatColors.RED, null), texts.map { it.color })
+        assertEquals(listOf(false, true, true), texts.map { FormattingCodes.BOLD in it.formatting })
+        for (text in texts) {
+            assertEquals(0xFF00FF00.toInt(), text.shadowColor)
+            assertEquals(minecraft("alt"), text.font)
+        }
+    }
+
+    @Test
+    fun `legacy codes do not leak into siblings`() {
+        val texts = decode(mapOf("text" to "§la", "extra" to listOf("b"))).texts()
+        assertEquals(listOf(true, false), texts.map { FormattingCodes.BOLD in it.formatting })
+    }
+
+    @Test
+    fun `kelvin sign obfuscates`() {
+        val text = "§Ka"
+        assertEquals(text, LegacyComponentReader.strip(text))
+        assertEquals("a", LegacyComponentReader.strip("§Ka"))
+        val parsed = ChatComponent.plain(text, null, false, VisitBudget()).texts().single()
+        assertEquals("a", parsed.message)
+        assertTrue(FormattingCodes.OBFUSCATED in parsed.formatting)
+    }
+
+    @Test
+    fun `unknown and trailing codes`() {
+        val parsed = ChatComponent.plain("§za§", null, false, VisitBudget()).texts().single()
+        assertEquals("a", parsed.message)
+        assertNull(parsed.color)
+        assertTrue(parsed.formatting.isEmpty())
+    }
+
+    @Test
+    fun `utf-16 decomposition`() {
+        assertEquals(listOf(0xFFFD, 'A'.code), TextCodePoints.of("\uD800A").toList())
+        assertEquals(listOf(0x1F600), TextCodePoints.of("😀").toList())
+    }
+
+    @Test
+    fun `score accepts any name`() {
+        assertEquals("ok", decode(mapOf("score" to mapOf("name" to "bad selector!", "objective" to "s"), "extra" to listOf("ok"))).message)
+    }
+
+    @Test
+    fun `selector emits its pattern`() {
+        assertEquals("@p!", decode(mapOf("selector" to "@p", "separator" to "/", "extra" to listOf("!"))).message)
+    }
+
+    @Test
+    fun `invalid selectors`() {
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("selector" to "@p extra")) }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("selector" to "@p", "separator" to 1)) }
+    }
+
+    @Test
+    fun `nbt lenient fields`() {
+        assertEquals("!", decode(mapOf("nbt" to "a.b", "storage" to "t:s", "interpret" to "bad", "plain" to 1.toByte(), "separator" to 1, "extra" to listOf("!"))).message)
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("nbt" to "a.b", "storage" to "t:s", "interpret" to 1.toByte(), "plain" to 1.toByte())) }
+    }
+
+    @Test
+    fun `fuzzy matching falls through`() {
+        val decoded = TextComponentDecoder.decode(mapOf("selector" to "@p extra", "nbt" to "a.b", "storage" to "t:s"))
+        assertEquals("nbt", (decoded as Map<*, *>)["type"])
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("type" to "selector", "selector" to "@p extra", "nbt" to "a.b", "storage" to "t:s")) }
+    }
+
+    @Test
+    fun `empty root text uses no budget`() {
+        val component = decode(mapOf("text" to "", "extra" to List(VisitBudget.MAX_PIECES) { "a" }))
+        assertEquals(VisitBudget.MAX_PIECES, component.message.length)
+    }
+
+    @Test
+    fun `empty primitive arguments use the budget`() {
+        val template = "%1\$s".repeat(VisitBudget.MAX_PIECES)
+        assertEquals("", decode(mapOf("translate" to template, "with" to listOf(""), "extra" to listOf("tail"))).message)
+        assertEquals("", decode(mapOf("translate" to template, "with" to listOf(mapOf("text" to "")), "extra" to listOf("tail"))).message)
+        assertEquals("tail", decode(mapOf("translate" to template, "with" to listOf(mapOf("text" to "", "color" to "red")), "extra" to listOf("tail"))).message)
+    }
+
+    @Test
+    fun `atlas object`() {
+        val component = decode(mapOf("object" to "atlas", "sprite" to "minecraft:block/stone", "font" to "minecraft:alt", "extra" to listOf("!")))
+        val texts = component.texts()
+        val sprite = assertIs<ObjectComponent>(texts[0])
+        assertEquals(ObjectComponent.AtlasSprite(ObjectComponent.BLOCKS, minecraft("block/stone")), sprite.sprite)
+        assertEquals(minecraft("alt"), texts[1].font)
+        assertEquals("[block/stone]!", component.message)
+        assertEquals("[baz:qux@foo:bar]", decode(mapOf("atlas" to "foo:bar", "sprite" to "baz:qux")).message)
+    }
+
+    @Test
+    fun `player object fallbacks`() {
+        assertEquals("[Steve head]", decode(mapOf("player" to "Steve")).message)
+        assertEquals("[ head]", decode(mapOf("player" to "")).message)
+        assertEquals("[unknown player head]", decode(mapOf("player" to mapOf("id" to intArrayOf(0, 0, 0, 0)))).message)
+    }
+
+    @Test
+    fun `default skin of the nil uuid`() {
+        val sprite = (decode(mapOf("player" to mapOf("id" to intArrayOf(0, 0, 0, 0)))) as ObjectComponent).sprite as ObjectComponent.PlayerSprite
+        assertEquals(UUID(0, 0), sprite.uuid)
+        assertEquals(0, sprite.defaultSkin)
+        assertEquals(ResourceLocation.of("minecraft:entity/player/slim/alex"), ObjectComponent.defaultSkin(sprite.defaultSkin))
+    }
+
+    @Test
+    fun `unregistered keybind`() {
+        assertEquals("unknown.bind", decode(mapOf("keybind" to "unknown.bind")).message)
+    }
+
+    @Test
+    fun `component list form`() {
+        val texts = decode(listOf(mapOf("text" to "a", "color" to "red"), "b")).texts()
+        assertEquals(listOf(ChatColors.RED, ChatColors.RED), texts.map { it.color })
+    }
+
+    @Test
+    fun `show item rejects air and bad counts`() {
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:air"))) }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "count" to 100))) }
+    }
+
+    @Test
+    fun `deep json nesting is an error`() {
+        val json = "[".repeat(5000) + "\"a\"" + "]".repeat(5000)
+        assertThrows<Exception> { json(json) }
+    }
+}

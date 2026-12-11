@@ -27,7 +27,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class KickS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val reason: ChatComponent = when (buffer.session.connection.unsafeCast<NetworkConnection>().state) {
-        ProtocolStates.LOGIN -> buffer.readChatComponent()
+        ProtocolStates.LOGIN -> buffer.readJsonChatComponent()
         ProtocolStates.CONFIGURATION -> buffer.readNbtChatComponent(512, registryAccess = false)
         else -> buffer.readNbtChatComponent()
     }

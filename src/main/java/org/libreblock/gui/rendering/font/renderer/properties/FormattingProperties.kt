@@ -19,5 +19,4 @@ object FormattingProperties {
     const val BOLD_OFFSET = 0.5f
 
 
-    const val SHADOW_COLOR = 0.25f
 }

@@ -34,6 +34,8 @@ class UnihexFontType(
     val chars: Int2ObjectOpenHashMap<CodePointRenderer>,
 ) : FontType {
 
+    override val codePoints get() = chars.keys
+
     override fun get(codePoint: Int): CodePointRenderer? {
         return chars[codePoint]
     }

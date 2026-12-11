@@ -24,8 +24,6 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import java.io.File
-import java.text.CharacterIterator
-import java.text.StringCharacterIterator
 
 private typealias PartList = MutableList<ChatComponent>
 
@@ -52,20 +50,21 @@ object LegacyComponentReader {
             }
             if (text.isNotEmpty()) {
                 // an url follows, push the previous part
-                this += TextComponent(text, sequence.color, sequence.formatting.copy(), null, parent?.clickEvent, parent?.hoverEvent)
+                this += sequence.component(text, parent, parent?.clickEvent)
                 text.clear()
             }
 
-            this += TextComponent(part, sequence.color, sequence.formatting.copy(), null, parent?.clickEvent ?: event, parent?.hoverEvent)
+            this += sequence.component(part, parent, parent?.clickEvent ?: event)
         }
         if (text.isNotEmpty()) {
             // data that was not pushed yet
-            this += TextComponent(text, sequence.color, sequence.formatting.copy(), null, parent?.clickEvent, parent?.hoverEvent)
+            this += sequence.component(text, parent, parent?.clickEvent)
         }
 
-        for (index in first until size) this[index].unsafeCast<TextComponent>().apply { insertion = parent?.insertion; raw = ""; rawParent = parent }
+        for (index in first until size) this[index].unsafeCast<TextComponent>().apply { raw = ""; rawParent = parent }
         this[first].unsafeCast<TextComponent>().apply { raw = sequence.raw.toString(); rawParent = parent }
-        sequence.reset()  // clear it up again for next usage
+        sequence.text.clear()
+        sequence.raw.clear()
     }
 
     private fun getClickEvent(link: String, restricted: Boolean): ClickEvent? {
@@ -82,46 +81,52 @@ object LegacyComponentReader {
     }
 
 
+    /**
+     * Applies legacy formatting codes; the reset code restores [parent], the style of the piece.
+     * A color code also clears every formatting flag, a code at the end of the text is dropped and unknown codes are ignored.
+     */
     fun parse(parent: TextComponent? = null, legacy: String = "", restricted: Boolean = false): ChatComponent {
         val parts: PartList = mutableListOf()
 
         val sequence = SequenceBuilder(color = parent?.color, formatting = parent?.formatting?.copy() ?: FormattingCodes.set())
 
-        val iterator = StringCharacterIterator(legacy)
-
-        var char: Char
-        while (true) {
-            char = iterator.getAndNext()
-            if (char == CharacterIterator.DONE) break
-
+        var index = 0
+        while (index < legacy.length) {
+            val char = legacy[index++]
             if (char != ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX) {
                 sequence.text.append(char)
                 sequence.raw.append(char)
                 continue
             }
+            if (index >= legacy.length) {
+                sequence.raw.append(char)
+                break
+            }
+            val next = legacy[index++]
+            val rawCode = "$char$next"
+            val code = Character.toLowerCase(next)
 
-            val formattingChar = iterator.getAndNext()
-            val code = if (formattingChar == CharacterIterator.DONE) "$char" else "$char$formattingChar"
-
-            val color = ChatColors.VALUES.getOrNull(Character.digit(formattingChar, 16))
-            if (color != null) {
-                parts.push(sequence, parent, restricted) // try push previous, because this is a color change
-                sequence.color = color
-                sequence.raw.append(code)
+            val color = COLORS.indexOf(code)
+            if (color >= 0) {
+                parts.push(sequence, parent, restricted)
+                sequence.color = ChatColors[color]
+                sequence.formatting.clear()
+                sequence.raw.append(rawCode)
                 continue
             }
-            val formatting = FormattingCodes[formattingChar]
+            val formatting = FormattingCodes[code]
             if (formatting != null) {
-                parts.push(sequence, parent, restricted) // try push previous, because this is a formatting change
-
-                if (formatting != FormattingCodes.RESET) {
-                    // a reset means resetting, this is done by the previous push
+                parts.push(sequence, parent, restricted)
+                if (formatting == FormattingCodes.RESET) {
+                    sequence.color = parent?.color
+                    sequence.formatting = parent?.formatting?.copy() ?: FormattingCodes.set()
+                } else {
                     sequence.formatting += formatting
                 }
-                sequence.raw.append(code)
+                sequence.raw.append(rawCode)
                 continue
             }
-            sequence.raw.append(code)
+            sequence.raw.append(rawCode)
         }
 
         parts.push(sequence, parent, restricted)
@@ -134,11 +139,8 @@ object LegacyComponentReader {
         }
     }
 
-    private fun StringCharacterIterator.getAndNext(): Char {
-        val char = current()
-        next()
-        return char
-    }
+    /** Removes the codes `0`-`9`, `a`-`f`, `k`-`o` and `r` (ASCII, any case) when chat colors are off. */
+    fun strip(text: String) = STRIP.replace(text, "")
 
     private data class SequenceBuilder(
         var text: StringBuilder = StringBuilder(),
@@ -147,11 +149,9 @@ object LegacyComponentReader {
         var formatting: BitEnumSet<FormattingCodes> = FormattingCodes.set(),
     ) {
 
-        fun reset() {
-            text.clear()
-            raw.clear()
-            color = null
-            formatting.clear()
-        }
+        fun component(text: Any, parent: TextComponent?, click: ClickEvent?) = TextComponent(text, color, formatting.copy(), parent?.font, click, parent?.hoverEvent, parent?.shadowColor, parent?.insertion)
     }
+
+    private const val COLORS = "0123456789abcdef"
+    private val STRIP = Regex("(?i)\u00A7[0-9a-fk-or]")
 }

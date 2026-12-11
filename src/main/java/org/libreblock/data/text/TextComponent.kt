@@ -33,9 +33,10 @@ open class TextComponent(
     var font: ResourceLocation? = null,
     var clickEvent: ClickEvent? = null,
     var hoverEvent: HoverEvent? = null,
+    var shadowColor: Int? = null,
+    var insertion: String? = null,
 ) : ChatComponent, TextStyle {
     override var message: String = message.toString().replace(ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX, '&')
-    var insertion: String? = null
 
     /** The text with its legacy codes, when it was read from legacy text, and the style it was read in. */
     var raw: String? = null
@@ -142,8 +143,11 @@ open class TextComponent(
         message = message,
         color = color,
         formatting = formatting,
+        font = font,
         clickEvent = clickEvent,
         hoverEvent = hoverEvent,
+        shadowColor = shadowColor,
+        insertion = insertion,
     )
 
     override val length: Int
@@ -168,7 +172,7 @@ open class TextComponent(
     }
 
     override fun copy(): ChatComponent {
-        return TextComponent(message, color, formatting.copy(), font, clickEvent, hoverEvent).also { it.insertion = insertion; it.raw = raw; it.rawParent = rawParent }
+        return TextComponent(message, color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion).also { it.raw = raw; it.rawParent = rawParent }
     }
 
     override fun hashCode(): Int {
@@ -182,7 +186,7 @@ open class TextComponent(
         if (other !is TextComponent) {
             return false
         }
-        return message == other.message && color == other.color && formatting == other.formatting && clickEvent == other.clickEvent && hoverEvent == other.hoverEvent
+        return message == other.message && color == other.color && formatting == other.formatting && clickEvent == other.clickEvent && hoverEvent == other.hoverEvent && shadowColor == other.shadowColor && insertion == other.insertion
     }
 
     override fun trim(): ChatComponent? {

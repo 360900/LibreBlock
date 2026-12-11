@@ -15,7 +15,11 @@ package org.libreblock.gui.rendering.font.renderer.component
 
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.ObjectComponent
+import org.libreblock.data.text.TextCodePoints
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.TextColors
+import org.libreblock.data.text.formatting.TextColors.argbToRGBA
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -26,17 +30,28 @@ import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 
 object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
+    private val MISSING = EmptyCodeRenderer(5)
 
     private fun getRenderer(codePoint: Int, properties: TextRenderProperties, textFont: FontType?, fontManager: FontManager): CodePointRenderer? {
         return properties.font?.get(codePoint) ?: textFont?.get(codePoint) ?: fontManager.default[codePoint]
     }
 
     private fun getColor(properties: TextRenderProperties, text: TextComponent): RGBAColor {
-        return properties.forcedColor ?: text.color ?: properties.fallbackColor
+        return properties.forcedColor ?: TextColors.text(properties.fallbackColor.argb, text.color?.rgb).argbToRGBA()
+    }
+
+    private fun getShadow(properties: TextRenderProperties, text: TextComponent, color: RGBAColor): RGBAColor? {
+        val shadow = TextColors.shadow(color.argb, text.shadowColor, properties.shadow)
+        return if (shadow == 0) null else shadow.argbToRGBA()
+    }
+
+    private fun obfuscate(codePoint: Int, renderer: CodePointRenderer, properties: TextRenderProperties, textFont: FontType?, fontManager: FontManager): CodePointRenderer {
+        return fontManager.obfuscator.replace(properties.font ?: textFont ?: fontManager.default, codePoint, renderer) ?: MISSING
     }
 
     private fun renderNewline(properties: TextRenderProperties, offset: TextOffset, info: TextRenderInfo, consuming: Boolean): Boolean {
@@ -90,7 +105,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
 
 
     override fun render(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: TextComponent): TextRenderResults {
-        if (text.message.isEmpty()) return TextRenderResults.OK
+        if (text.message.isEmpty() && text !is ObjectComponent) return TextRenderResults.OK
 
 
         if (consumer != null && info.lineIndex == 0 && info.lines.isNotEmpty() && offset.offset.x == offset.initial.x) {
@@ -100,7 +115,10 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
 
         val textFont = fontManager[text.font]
         val color = getColor(properties, text)
+        val shadow = getShadow(properties, text, color)
         val formatting = text.formatting
+        val sprite = (text as? ObjectComponent)?.let { fontManager.getObject(it.sprite) }
+        val obfuscated = consumer != null && sprite == null && FormattingCodes.OBFUSCATED in formatting
         var skipWhitespaces = false
 
         val line = StringBuilder(text.message.length)
@@ -109,9 +127,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
         val lineStart = MVec2f(offset.offset)
 
 
-        val stream = text.message.codePoints().iterator()
-        while (stream.hasNext()) {
-            val codePoint = stream.nextInt()
+        for (codePoint in if (sprite != null) intArrayOf(ObjectComponent.PLACEHOLDER.code) else TextCodePoints.of(text.message)) {
             if (codePoint == '\n'.code) {
                 if (!properties.allowNewLine) continue
                 val lineIndex = info.lineIndex
@@ -129,7 +145,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
                 continue
             }
 
-            val renderer = getRenderer(codePoint, properties, textFont, fontManager)
+            var renderer = sprite ?: getRenderer(codePoint, properties, textFont, fontManager)
             if (renderer == null || renderer.calculateWidth(properties.scale, properties.shadow) <= 0.0f) {
                 update = true
                 continue
@@ -141,7 +157,8 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
 
             val width = offset.offset.x - lineStart.x
 
-            val lineInfo = renderer.render(offset, color, properties, info, formatting, codePoint, consumer, options)
+            if (obfuscated) renderer = obfuscate(codePoint, renderer, properties, textFont, fontManager)
+            val lineInfo = renderer.render(offset, color, shadow, properties, info, formatting, codePoint, consumer, options)
             if (lineIndex != info.lineIndex && info.lines.isNotEmpty() && consumer != null) {
                 renderFormatting(lineStart.unsafe, text, width, color, properties, consumer, options)
                 lineStart.put(offset.offset)
@@ -173,6 +190,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
     }
 
     override fun calculatePrimitiveCount(text: TextComponent): Int {
+        if (text is ObjectComponent) return 4
         val length = text.message.length
         var count = length
         if (text.formatting.contains(FormattingCodes.BOLD)) {
