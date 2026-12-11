@@ -13,19 +13,26 @@
 
 package org.libreblock.gui.rendering.entities.renderer.item
 
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import kotlin.time.Duration
+import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
+/** Behavior 85: the falling block, translated −0.5 on X and Z and skipped while the world holds the same state at its block position. */
 class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBlockEntity) : EntityRenderer<FallingBlockEntity>(renderer, entity) {
     val block = BlockFeature(this, null).register()
 
-    init {
-        entity::blockState.observe(this, true) { block.state = it }
+    override fun update(time: ValueTimeMark, delta: Duration) {
+        super.update(time, delta)
+        val state = entity.blockState
+        block.state = if (state != null && entity.session.world[entity.physics.positionInfo.position] == state) null else state
+        block.transform = MMat4f(matrix).apply { translateAssign(Vec3f(-0.5f, 0.0f, -0.5f)) }
     }
 
 

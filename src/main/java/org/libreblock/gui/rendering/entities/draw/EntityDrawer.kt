@@ -16,10 +16,12 @@ package org.libreblock.gui.rendering.entities.draw
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
-import org.libreblock.gui.rendering.entities.feature.skeletal.SkeletalFeature
+import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.post.EntityOutline
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 
 class EntityDrawer(
     val renderer: EntitiesRenderer,
@@ -67,14 +69,14 @@ class EntityDrawer(
     /**
      * Skeletal draws of this frame that carry a nonzero outline colour, with that colour.
      */
-    fun outlines(): List<Pair<SkeletalFeature, Int>> {
+    fun outlines(): List<Pair<SkeletalInstance, Int>> {
         val scoreboard = renderer.session.scoreboard
-        val outlines = ArrayList<Pair<SkeletalFeature, Int>>()
+        val outlines = ArrayList<Pair<SkeletalInstance, Int>>()
         for (features in this.layers.values) {
             for (feature in features) {
-                if (feature !is SkeletalFeature) continue
+                if (feature !is OutlinedFeature || feature !is EntityRenderFeature) continue
                 val color = EntityOutline.color(feature.renderer.entity, scoreboard)
-                if (color != 0) outlines += feature to color
+                if (color != 0) for (instance in feature.outlineInstances) outlines += instance to color
             }
         }
         return outlines

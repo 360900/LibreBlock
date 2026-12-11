@@ -14,12 +14,10 @@ package org.libreblock.data.entities.entities.player
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
-import org.libreblock.data.entities.EntityAnimations
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.Poses
@@ -38,7 +36,6 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
@@ -172,19 +169,7 @@ abstract class PlayerEntity(
         }
     }
 
-    fun swingHand(hand: Hands) {
-        val arm = hand.getArm(mainArm)
-        renderer?.nullCast<PlayerRenderer<*>>()?.model?.arm?.swing(arm)
-    }
-
-    override fun handleAnimation(animation: EntityAnimations) {
-        when (animation) {
-            EntityAnimations.SWING_MAIN_ARM -> swingHand(Hands.MAIN)
-            EntityAnimations.SWING_OFF_ARM -> swingHand(Hands.OFF)
-            else -> Unit
-        }
-        super.handleAnimation(animation)
-    }
+    fun swingHand(hand: Hands) = swing(hand)
 
     override fun createInterpolator(): EntityInterpolator = SteppedInterpolator(this, PLAYER_STEPS, PLAYER_WEIGHT)
 

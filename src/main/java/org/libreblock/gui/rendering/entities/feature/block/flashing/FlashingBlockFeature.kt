@@ -36,6 +36,9 @@ open class FlashingBlockFeature(
 ) : BlockFeature(renderer, state, scale) {
     private var progress = 0.0f
 
+    /** When set, the flash progress used instead of the timed flashing. */
+    var flash: Float? = null
+
 
     override fun update(delta: Duration) {
         super.update(delta)
@@ -55,7 +58,7 @@ open class FlashingBlockFeature(
         val shader = renderer.renderer.features.block.flashing
         shader.use()
         shader.flashColor = flashColor
-        shader.flashProgress = abs(progress)
+        shader.flashProgress = flash ?: abs(progress)
         super.draw(mesh, shader)
     }
 }

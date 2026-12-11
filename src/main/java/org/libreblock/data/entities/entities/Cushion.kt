@@ -26,8 +26,12 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class Cushion(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
 
     @get:SynchronizedEntityData
+    val dye: DyeColors
+        get() = DyeColors.VALUES.getOrNull(data.get(DYE_COLOR_DATA, 0)) ?: DyeColors.WHITE
+
+    @get:SynchronizedEntityData
     val color: RGBColor
-        get() = DyeColors.VALUES.getOrNull(data.get(DYE_COLOR_DATA, 0))?.rgb ?: DyeColors.WHITE.rgb
+        get() = dye.rgb
 
     companion object : EntityFactory<Cushion> {
         override val identifier = minecraft("cushion")

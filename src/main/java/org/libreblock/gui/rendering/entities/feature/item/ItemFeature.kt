@@ -15,36 +15,56 @@ package org.libreblock.gui.rendering.entities.feature.item
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
-import de.bixilon.kmath.vec.vec3.f.MVec3f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.BlockShader
-import org.libreblock.gui.rendering.entities.feature.item.ItemFeature.ItemRenderDistance.Companion.getCount
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.renderer.item.ItemCluster
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.util.Backports.nextFloatPort
-import java.util.*
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.time.Duration
 
+/**
+ * An item model resolved at [display] (no display transform when null). With [many] the item cluster of
+ * rendering/entity-models behavior 90 is drawn; with [lift] the model is raised by minus its bounding box minimum Y plus 0.0625.
+ */
 open class ItemFeature(
     renderer: EntityRenderer<*>,
     stack: ItemStack?,
-    val display: DisplayPositions,
+    display: DisplayPositions?,
     val many: Boolean = true,
+    val lift: Boolean = false,
 ) : MeshedFeature<Mesh>(renderer) {
     private var matrix = MMat4f()
-    private var displayMatrix = Mat4f.EMPTY
-    private var distance: ItemRenderDistance? = null
+    private var inRange = false
     var stack: ItemStack? = stack
         set(value) {
             if (field == value) return
             field = value
             unload = true
         }
+    var display: DisplayPositions? = display
+        set(value) {
+            if (field == value) return
+            field = value
+            unload = true
+        }
+
+    /** The model's bounding box minimum Y after the display transform, set when the mesh is built. */
+    var minY = 0.0f
+        private set
+
+    /** When set, the camera-relative entity matrix used instead of the renderer matrix. */
+    var transform: MMat4f? = null
 
     override val layer get() = EntityLayer.Translucent // TODO
 
@@ -60,36 +80,30 @@ open class ItemFeature(
     }
 
     private fun updateDistance() {
-        val distance = ItemRenderDistance.of(renderer.distance2)
-        if (distance == this.distance) return
+        val inRange = renderer.distance2 < MAX_DISTANCE * MAX_DISTANCE
+        if (inRange == this.inRange) return
         unload = true
-        this.distance = distance
+        this.inRange = inRange
     }
 
     private fun createMesh(stack: ItemStack) {
-        val distance = this.distance ?: return
-        val model = stack.item.getModel(renderer.renderer.session) ?: return
-        val display = model.getDisplay(display)
-        this.displayMatrix = display?.matrix ?: Mat4f.EMPTY
+        if (!inRange) return
+        val session = renderer.renderer.session
+        val model = stack.item.getModel(session) ?: return
+        val display = this.display?.let { model.getDisplay(it) }?.matrix ?: Mat4f.EMPTY
+        val base = MMat4f(display).apply { translateXAssign(-0.5f); translateZAssign(-0.5f) }
         val mesh = BlockMeshBuilder(renderer.renderer.context)
-        val offset = MVec3f()
-
         val tint = renderer.renderer.context.tints.getItemTint(stack)
 
-        val count = if (many) distance.getCount(stack.count) else 1
-        val spread = minOf(0.1f, count / 30.0f)
+        val bounds = Bounds(null, base.unsafe)
+        model.render(Vec3f.EMPTY, bounds, stack, tint)
+        this.minY = if (bounds.empty) 0.0f else bounds.minY
 
-        model.render(offset.unsafe, mesh, stack, tint) // 0 without offset
-
-        if (count > 1) {
-            val random = Random(1234567890123456789L)
-            for (i in 0 until count - 1) {
-                offset.x = random.nextFloatPort(-spread, spread)
-                offset.y = random.nextFloatPort(-spread, spread)
-                offset.z = random.nextFloatPort(-spread, spread)
-
-                model.render(offset.unsafe, mesh, stack, tint)
-            }
+        val amount = if (many) ItemCluster.amount(stack.count) else 1
+        val seed = if (amount > 1) ItemCluster.seed(session.registries.item.getId(stack.item), ItemCluster.damage(stack)) else 0L
+        for (offset in ItemCluster.offsets(amount, bounds.depth, seed)) {
+            val matrix = MMat4f().apply { translateAssign(offset) } * base
+            model.render(Vec3f.EMPTY, Bounds(mesh, matrix.unsafe), stack, tint)
         }
         // TODO: enchantment glint, ...
 
@@ -98,14 +112,8 @@ open class ItemFeature(
 
     private fun updateMatrix() {
         val matrix = this.matrix
-
-        matrix.set(renderer.matrix.unsafe)
-        matrix *= displayMatrix
-
-        matrix.apply {
-            translateXAssign(-0.5f)
-            translateZAssign(-0.5f)
-        }
+        matrix.set((transform ?: renderer.matrix).unsafe)
+        if (lift) matrix.translateYAssign(ItemCluster.modelLift(minY))
     }
 
     override fun draw(mesh: Mesh) {
@@ -122,56 +130,32 @@ open class ItemFeature(
         super.draw(mesh)
     }
 
-    override fun unload() {
-        this.displayMatrix = Mat4f.EMPTY
-        super.unload()
+    /** Forwards quads transformed by [matrix] to [target], recording the minimum Y and the Z size of their bounding box. */
+    private class Bounds(val target: BlockVertexConsumer?, val matrix: Mat4f) : BlockVertexConsumer {
+        var empty = true
+        var minY = Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
+        val depth get() = if (empty) 0.0f else maxZ - minZ
+
+        override fun ensureSize(primitives: Int) = target?.ensureSize(primitives) ?: Unit
+
+        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
+            val transformed = FloatArray(positions.size)
+            for (i in 0 until positions.size / Vec3f.LENGTH) {
+                val index = i * Vec3f.LENGTH
+                val vertex = matrix * Vec3f(offset.x + positions[index], offset.y + positions[index + 1], offset.z + positions[index + 2])
+                transformed[index] = vertex.x; transformed[index + 1] = vertex.y; transformed[index + 2] = vertex.z
+                empty = false
+                if (vertex.y < minY) minY = vertex.y
+                if (vertex.z < minZ) minZ = vertex.z
+                if (vertex.z > maxZ) maxZ = vertex.z
+            }
+            target?.addQuad(Vec3f.EMPTY, transformed, uv, texture, light, tint, ao)
+        }
     }
 
-    private enum class ItemRenderDistance(distance: Double) {
-        CLOSE(10.0),
-        MID(20.0),
-        FAR(30.0),
-        EXTREME(48.0),
-        ;
-
-        val distance = distance * distance
-
-        companion object {
-
-            fun of(distance: Double) = when {
-                distance < CLOSE.distance -> CLOSE
-                distance < MID.distance -> MID
-                distance < FAR.distance -> FAR
-                distance < EXTREME.distance -> EXTREME
-                else -> null
-            }
-
-            fun ItemRenderDistance.getCount(count: Int) = when (this) {
-                CLOSE -> when {
-                    count <= 12 -> count
-                    else -> 16
-                }
-
-                MID -> when {
-                    count <= 4 -> count
-                    count < 16 -> 5
-                    count < 32 -> 6
-                    count < 48 -> 7
-                    else -> 8
-                }
-
-                FAR -> when {
-                    count <= 2 -> count
-                    count < 32 -> 3
-                    else -> 4
-                }
-
-                EXTREME -> when {
-                    count <= 1 -> count
-                    count <= 32 -> 1
-                    else -> 2
-                }
-            }
-        }
+    private companion object {
+        const val MAX_DISTANCE = 48.0
     }
 }

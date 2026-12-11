@@ -21,6 +21,7 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.TamableAnimal
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -69,6 +70,11 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
     val angerTime: Int
         get() = data.get(ANGER_TIME_DATA, -1)
 
+    /** The synced variant (data/synced-registries 5.7); the pale variant while it is unknown. */
+    @get:SynchronizedEntityData
+    val variant: WolfVariant?
+        get() = session.registries.wolfVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("pale")] }
+
     @get:SynchronizedEntityData
     override val health: Double
         get() = super.health
@@ -78,6 +84,7 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
         private val IS_BEGGING_DATA = EntityDataField("WOLF_IS_BEGGING")
         private val COLLAR_COLOR_DATA = EntityDataField("WOLF_COLLAR_COLOR")
         private val ANGER_TIME_DATA = EntityDataField("WOLF_ANGER_TIME")
+        private val VARIANT_DATA = EntityDataField("WOLF_VARIANT")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Wolf {
             return Wolf(session, entityType, data, position, rotation)

@@ -76,6 +76,6 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
     companion object {
         const val RENDER_DISTANCE = 10
         val UPDATE_INTERVAL = 500.milliseconds
-        val NAME_OFFSET = DEFAULT_OFFSET + (PROPERTIES.lineHeight + 1) * BillboardTextMeshBuilder.SCALE
+        val NAME_OFFSET = DEFAULT_OFFSET + org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.NAME_TAG_STEP
     }
 }

@@ -23,5 +23,6 @@ import org.libreblock.data.text.formatting.color.ChatColors
 class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkeletalShader(native, buffer), LightShader, TintedShader {
     var light by uniform("uLight", 0xFF, NativeShader::setUInt) // TODO: LightLevel
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
+    var alpha by uniform("uTintAlpha", 1.0f)
     override val lightmap: LightmapBuffer by lightmap()
 }

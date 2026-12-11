@@ -24,8 +24,6 @@ import org.libreblock.data.text.formatting.color.ColorInterpolation
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
-import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.FLIP_ROTATION
-import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlipped
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureManager
 import org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature
@@ -69,11 +67,6 @@ abstract class EntityRenderer<E : Entity>(
             clearAssign()
             translateAssign((position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat())
             display?.let { this *= it.transform }
-
-            if (entity.isFlipped()) {
-                translateYAssign(entity.dimensions.y + 0.2f)
-                rotateRadAssign(FLIP_ROTATION)
-            }
         }
     }
 
@@ -95,7 +88,7 @@ abstract class EntityRenderer<E : Entity>(
         this.distance2 = Vec3dUtil.distance2(entity.renderInfo.eyePosition, renderer.session.camera.entity.renderInfo.eyePosition)
     }
 
-    private fun getCurrentLight(): LightLevel {
+    protected open fun getCurrentLight(): LightLevel {
         val positionInfo = entity.physics.positionInfo
         if (positionInfo.chunk == null) return LightLevel.MAX
         var light = positionInfo.chunk.light[positionInfo.position.inChunkPosition]

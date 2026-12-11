@@ -35,6 +35,15 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
 
     override val dimensions get() = SIZE // TODO
 
+    /** protocol/entity-metadata display interpolation; the shown state is rebuilt at the client tick. */
+    val interpolation = DisplayInterpolation()
+
+    init {
+        data.observe<Any>(INTERPOLATION_START) { interpolation.startChanged = true }
+        data.observe<Any>(INTERPOLATION_DURATION) { interpolation.durationChanged = true }
+        for (field in STATE) data.observe<Any>(field) { interpolation.stateChanged = true }
+    }
+
     @get:SynchronizedEntityData
     val interpolationStartDelay: Int
         get() = data.get(INTERPOLATION_START, 0)
@@ -95,6 +104,16 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
     val glowColorOverride: Int
         get() = data.get(GLOW_COLOR_OVERRIDE, -1)
 
+    /** The received values of the interpolated fields. */
+    open fun state() = DisplayState(DisplayTransformation(translation, leftRotation, scale, rightRotation), shadowRadius, shadowStrength)
+
+    override fun tick() {
+        super.tick()
+        interpolation.tick(age, interpolationStartDelay, interpolationDuration, ::state)
+    }
+
+    protected fun observeState(field: EntityDataField) = data.observe<Any>(field) { interpolation.stateChanged = true }
+
     private companion object {
         val SIZE = Vec2f(1.0f)
         val QUATERNION = Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
@@ -113,5 +132,6 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
         private val CULLING_WIDTH = EntityDataField("CULLING_WIDTH", "WIDTH")
         private val CULLING_HEIGHT = EntityDataField("CULLING_HEIGHT", "HEIGHT")
         private val GLOW_COLOR_OVERRIDE = EntityDataField("GLOW_COLOR_OVERRIDE")
+        private val STATE = arrayOf(TRANSLATION, SCALE, LEFT_ROTATION, RIGHT_ROTATION, BILLBOARD, BRIGHTNESS, SHADOW_RADIUS, SHADOW_STRENGTH)
     }
 }

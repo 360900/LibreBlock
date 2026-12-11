@@ -1,0 +1,118 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+
+package org.libreblock.gui.rendering.entities.model.code
+
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.Mob
+import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.player.Avatar
+import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.world.chunk.light.types.LightLevel
+
+/** The extracted state of a living entity for one frame (rendering/entity-models behaviors 2, 9 to 12 and 19). */
+class LivingRenderState {
+    var partial = 0.0f
+    var age = 0.0f
+    var walkPosition = 0.0f
+    var walkSpeed = 0.0f
+    var bodyRotation = 0.0f
+    var headYaw = 0.0f
+    var headPitch = 0.0f
+    var deathTime = 0.0f
+    var hurt = false
+    var baby = false
+    var ageScale = 1.0f
+    var scale = 1.0f
+    var width = 0.0f
+    var height = 0.0f
+    var upsideDown = false
+    var invisible = false
+    var ghost = false
+    var swing = 0.0f
+    var swingArm = Arms.RIGHT
+    var mainArm = Arms.RIGHT
+    var passenger = false
+    var crouching = false
+    var sleeping = false
+    var swimming = false
+    var fallFlying = false
+    var spinAttack = false
+    var shaking = false
+    var light = LightLevel.MAX
+
+    val swingLeft get() = swingArm == Arms.LEFT
+
+    fun extract(entity: LivingEntity, partial: Float, walkPosition: Float, walkSpeed: Float, flipped: Boolean) {
+        this.partial = partial
+        age = entity.age + partial
+        val rotation = entity.renderInfo.rotation
+        val vehicle = entity.attachment.vehicle
+        passenger = vehicle != null
+        bodyRotation = if (vehicle is LivingEntity) EntityRenderLogic.ridingBodyRotation(vehicle.renderInfo.rotation.yaw, entity.physics.headYaw) else rotation.yaw
+        headYaw = EntityRenderLogic.wrapDegrees(entity.physics.headYaw - bodyRotation)
+        headPitch = rotation.pitch
+        deathTime = if (entity.deathTime > 0) entity.deathTime + partial else 0.0f
+        val dead = deathTime > 0.0f || entity.health <= 0.0
+        this.walkPosition = if (passenger || dead) 0.0f else walkPosition
+        this.walkSpeed = if (passenger || dead) 0.0f else walkSpeed.coerceAtMost(1.0f)
+        hurt = entity.hurtTime > 0 || entity.deathTime > 0
+        baby = entity.isBabyForSize
+        ageScale = if (baby) 0.5f else 1.0f
+        scale = entity.attributes[MinecraftAttributes.SCALE].toFloat()
+        width = entity.dimensions.x
+        height = entity.dimensions.y
+        upsideDown = flipped
+        if (flipped) {
+            headYaw = -headYaw
+            headPitch = -headPitch
+        }
+        invisible = entity.isInvisible
+        val pose = entity.pose
+        crouching = pose == Poses.SNEAKING
+        sleeping = pose == Poses.SLEEPING
+        swimming = pose == Poses.SWIMMING
+        fallFlying = pose == Poses.ELYTRA_FLYING
+        spinAttack = pose == Poses.SPIN_ATTACK
+        mainArm = when (entity) {
+            is Avatar -> entity.mainArm
+            is Mob -> if (entity.isLeftHanded) Arms.LEFT else Arms.RIGHT
+            else -> Arms.RIGHT
+        }
+        swing = entity.swingAnimation(partial)
+        swingArm = if (entity.swingingHand == Hands.MAIN) mainArm else mainArm.opposite()
+    }
+
+    fun placement(flip: Float = 90.0f) = EntityRenderLogic.Placement(
+        bodyRotation = bodyRotation + if (shaking) EntityRenderLogic.shakeWobble(age) else 0.0f,
+        scale = scale,
+        height = height,
+        deathTime = deathTime,
+        flip = flip,
+        upsideDown = upsideDown,
+        sleeping = sleeping,
+        autoSpin = spinAttack,
+        pitch = headPitch,
+        age = age,
+    )
+
+    companion object {
+        const val FREEZE_TICKS = 140
+
+        fun Arms.opposite() = if (this == Arms.LEFT) Arms.RIGHT else Arms.LEFT
+    }
+}

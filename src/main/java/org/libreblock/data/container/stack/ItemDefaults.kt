@@ -52,6 +52,12 @@ object ItemDefaults {
         "display_value" to null,
     )
 
+    /** The registered item-specific defaults of [item], or null. */
+    fun specific(item: ResourceLocation): Map<ResourceLocation, Any?>? = overrides[item]
+
+    /** Every registered item-specific default map. */
+    fun specific(): Collection<Map<ResourceLocation, Any?>> = overrides.values
+
     fun common(registries: Registries): Map<ResourceLocation, Any?> = linkedMapOf(
         MAX_STACK_SIZE to 64,
         LORE to emptyList<Any>(),

@@ -82,7 +82,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
             }
         }
 
-    protected open val isBabyForSize: Boolean get() = false
+    open val isBabyForSize: Boolean get() = false
 
     override val dimensions: Vec2f
         get() {
@@ -383,6 +383,13 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     }
 
     val activelyRiding: Boolean get() = false
+
+    /** Swing animation at the partial tick: the typed swing while one runs, else the packet swing. */
+    fun swingAnimation(partial: Float): Float = if (swing.active != null) swing.value(partial) else attackAnimation(partial)
+
+    val swingingHand: Hands get() = swing.active?.hand ?: swingHand
+
+    val swingType: SwingTypes get() = swing.active?.type ?: SwingTypes.WHACK
 
     override fun physics(): LivingEntityPhysics<*> = super.physics().unsafeCast()
 

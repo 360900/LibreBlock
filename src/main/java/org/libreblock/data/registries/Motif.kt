@@ -17,11 +17,14 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
+import org.libreblock.util.KUtil.toResourceLocation
 
 data class Motif(
     override val identifier: ResourceLocation,
     val width: Int,
     val height: Int,
+    /** The sprite of the paintings atlas (data/synced-registries 5.9). */
+    val asset: ResourceLocation = identifier,
 ) : RegistryItem() {
 
     override fun toString() = identifier.toString()
@@ -34,6 +37,7 @@ data class Motif(
                 identifier = identifier,
                 width = data["width"]?.toInt() ?: DEFAULT_SIZE,
                 height = data["height"]?.toInt() ?: DEFAULT_SIZE,
+                asset = data["asset_id"]?.toResourceLocation() ?: identifier,
             )
         }
     }

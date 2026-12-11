@@ -51,11 +51,11 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
         super.tick()
         if (!isLocallyAuthoritative) physics.velocity.clear()
         for ((index, turning) in listOf(isLeftPaddleTurning, isRightPaddleTurning).withIndex()) {
-            paddlePhases[index] = if (turning) paddlePhases[index] + (PI / 8.0).toFloat() else 0.0f
+            paddlePhases[index] = if (turning) paddlePhases[index] + PADDLE_STEP else 0.0f
         }
         bubbleMultiplier = (bubbleMultiplier + if (splashTimer > 0) 0.05f else -0.1f).coerceIn(0.0f, 1.0f)
         oldBubbleAngle = bubbleAngle
-        bubbleAngle = 10.0f * VanillaMath.sin(0.5f * age) * bubbleMultiplier
+        bubbleAngle = bubbleAngle(age, bubbleMultiplier)
     }
 
     /** Events 71 and 72 after the parents (entity/client-entities 52). */
@@ -146,6 +146,10 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     companion object : EntityFactory<Boat> {
         override val identifier = minecraft("boat")
+        const val PADDLE_STEP = (PI / 8.0).toFloat()
+
+        /** entity/client-entities behavior 47: 10 × sin(0.5 × tick count) × multiplier degrees, with the table sine. */
+        fun bubbleAngle(ticks: Int, multiplier: Float) = 10.0f * VanillaMath.sin(0.5f * ticks) * multiplier
         private val TIME_SINCE_LAST_HIT_DATA = EntityDataField("BOAT_HURT")
         private val HIT_DIRECTION_DATA = EntityDataField("BOAT_HURT_DIRECTION")
         private val DAMAGE_TAKEN_DATA = EntityDataField("BOAT_DAMAGE_TAKEN")

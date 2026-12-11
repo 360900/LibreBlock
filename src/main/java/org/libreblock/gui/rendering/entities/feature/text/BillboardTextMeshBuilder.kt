@@ -25,10 +25,11 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 
-class BillboardTextMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, BillboardTextMeshStruct), CharVertexConsumer {
+/** Text quads in text pixels multiplied by [scale]. */
+class BillboardTextMeshBuilder(context: RenderContext, val scale: Float = SCALE) : QuadMeshBuilder(context, BillboardTextMeshStruct), CharVertexConsumer {
 
     inline fun addVertex(x: Float, y: Float, u: Float, v: Float, texture: ShaderTexture, tint: RGBAColor) = data.add(
-        x * SCALE, y * SCALE,
+        x * scale, y * scale,
         u, v,
         texture.shaderId.buffer(),
         tint.rgba.buffer(),
@@ -48,7 +49,7 @@ class BillboardTextMeshBuilder(context: RenderContext) : QuadMeshBuilder(context
     }
 
     inline fun addVertex(x: Float, y: Float, tint: RGBAColor) = data.add(
-        x * SCALE, y * SCALE,
+        x * scale, y * scale,
         0.0f, 0.0f,
         context.textures.whiteTexture.texture.shaderId.buffer(),
         tint.rgba.buffer(),

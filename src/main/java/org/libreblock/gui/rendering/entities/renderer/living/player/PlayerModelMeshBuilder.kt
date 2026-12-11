@@ -56,7 +56,18 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
         "right_leg.pants" -> SkinParts.RIGHT_PANTS
         "left_arm.sleeve" -> SkinParts.LEFT_SLEEVE
         "right_arm.sleeve" -> SkinParts.RIGHT_SLEEVE
-        else -> null
+        else -> split('.').firstNotNullOfOrNull { CODE_PARTS[it] }
+    }
+
+    private companion object {
+        val CODE_PARTS = mapOf(
+            "hat" to SkinParts.HAT,
+            "jacket" to SkinParts.JACKET,
+            "left_pants" to SkinParts.LEFT_PANTS,
+            "right_pants" to SkinParts.RIGHT_PANTS,
+            "left_sleeve" to SkinParts.LEFT_SLEEVE,
+            "right_sleeve" to SkinParts.RIGHT_SLEEVE,
+        )
     }
 
 

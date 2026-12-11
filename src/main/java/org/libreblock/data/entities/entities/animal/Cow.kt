@@ -15,15 +15,24 @@ package org.libreblock.data.entities.entities.animal
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class Cow(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
 
+    /** The synced variant (data/synced-registries 5.7); the temperate variant while it is unknown. */
+    @get:SynchronizedEntityData
+    val cowVariant: MobVariant?
+        get() = session.registries.cowVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("temperate")] }
+
     companion object : EntityFactory<Cow> {
         override val identifier = minecraft("cow")
+        private val VARIANT_DATA = EntityDataField("COW_VARIANT")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Cow {
             return Cow(session, entityType, data, position, rotation)

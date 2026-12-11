@@ -13,28 +13,24 @@
 
 package org.libreblock.gui.rendering.entities.easteregg
 
-import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.SkinParts
 
 object EntityEasterEggs {
-    val FLIP_ROTATION = Vec3f(180.0f.rad, 0.0f, 0.0f)
     const val FLIP_ENABLED = true
 
+    /** Behavior 11: a player uses its game profile name, any other living entity the first 11 characters of its custom name; avatars need the cape shown. */
     fun Entity.isFlipped(): Boolean {
-        if (!FLIP_ENABLED) return false
-        var name = this.customName?.message
-        if (name == null && this is PlayerEntity) {
-            name = additional.name
-        }
-        if (name == null) return false
-        when (name) {
-            "Dinnerbone", "Grumm" -> Unit
-            else -> return false
-        }
-        if (this is PlayerEntity) return SkinParts.CAPE in this.skinParts
-        return true
+        if (!FLIP_ENABLED || this !is LivingEntity) return false
+        return isUpsideDown(this is PlayerEntity, if (this is PlayerEntity) additional.name else customName?.message, this is Avatar, this is Avatar && SkinParts.CAPE in skinParts)
+    }
+
+    fun isUpsideDown(player: Boolean, name: String?, avatar: Boolean, cape: Boolean): Boolean {
+        val compared = if (player) name else name?.take(11)
+        if (compared != "Dinnerbone" && compared != "Grumm") return false
+        return !avatar || cape
     }
 }

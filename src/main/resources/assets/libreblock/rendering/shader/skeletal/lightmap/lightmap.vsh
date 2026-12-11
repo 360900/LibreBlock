@@ -27,6 +27,7 @@ out vec3 finFragmentPosition;
 
 uniform uint uLight;
 uniform vec4 uTintColor;
+uniform float uTintAlpha;
 
 
 void main() {
@@ -34,5 +35,6 @@ void main() {
     setTexture(vinUV, vinTexture);
 
     finTintColor *= uTintColor;
+    finTintColor.a *= uTintAlpha;
     finTintColor *= getLight(uLight & 0xFFu);
 }

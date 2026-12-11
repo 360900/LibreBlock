@@ -19,6 +19,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -27,6 +28,10 @@ class ZombieNautilus(session: PlaySession, entityType: EntityType, data: EntityD
     @get:SynchronizedEntityData
     val variant: Int
         get() = data.get(VARIANT_DATA, 0)
+
+    /** The synced variant (data/synced-registries 5.7); the temperate variant while the id is unknown. */
+    val variantEntry: MobVariant?
+        get() = session.registries.zombieNautilusVariants.getOrNull(variant) ?: session.registries.zombieNautilusVariants[minecraft("temperate")]
 
     companion object : EntityFactory<ZombieNautilus> {
         override val identifier = minecraft("zombie_nautilus")

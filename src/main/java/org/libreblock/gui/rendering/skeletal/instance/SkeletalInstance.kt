@@ -58,15 +58,17 @@ class SkeletalInstance(
         val shader = context.skeletal.lightmapShader
         shader.use()
         shader.light = light.raw.toInt()
+        shader.alpha = 1.0f
         draw(shader)
     }
 
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false) {
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f) {
         context.system.reset(faceCulling = false, blending = blending)
         val shader = context.skeletal.lightmapShader
         shader.use()
         shader.light = light.raw.toInt()
         shader.tint = tint
+        shader.alpha = alpha
         draw(shader)
     }
 

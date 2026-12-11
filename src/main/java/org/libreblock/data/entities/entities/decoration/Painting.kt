@@ -24,19 +24,20 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.data.world.positions.BlockPositionUtil.entityPosition
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Painting(
     session: PlaySession,
     entityType: EntityType,
     data: EntityData,
-    position: BlockPosition,
-    @get:SynchronizedEntityData val direction: Directions,
+    position: Vec3d,
+    private val fixedDirection: Directions?,
     val fixedMotif: Motif?,
-) : Entity(session, entityType, data, position.entityPosition, EntityRotation(0.0f, 0.0f)) {
+) : Entity(session, entityType, data, position, EntityRotation(0.0f, 0.0f)) {
+
+    @get:SynchronizedEntityData
+    val direction: Directions
+        get() = fixedDirection ?: data.get(DIRECTION_DATA, Directions.SOUTH)
 
     @get:SynchronizedEntityData
     val motif: Motif?
@@ -55,12 +56,17 @@ class Painting(
             }
         }
 
+    override fun setObjectData(data: Int) {
+        this.data[DIRECTION_DATA] = Directions[data]
+    }
+
     companion object : EntityFactory<Painting> {
         override val identifier = minecraft("painting")
         private val MOTIF_DATA = EntityDataField("MOTIF", "MOTIVE")
+        private val DIRECTION_DATA = EntityDataField("PAINTING_DIRECTION")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Painting {
-            return Painting(session, entityType, data, position.blockPosition, Directions.NORTH, null)
+            return Painting(session, entityType, data, position, null, null)
         }
     }
 }

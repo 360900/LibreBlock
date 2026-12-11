@@ -1,0 +1,313 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.entities.renderer.living.humanoid
+
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
+import org.libreblock.gui.rendering.chunk.entities.model.ModelCube
+import org.libreblock.gui.rendering.chunk.entities.model.ModelPart
+import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
+import org.libreblock.gui.rendering.entities.model.code.EquipmentLayers
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
+import kotlin.math.PI
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** Test vectors of rendering/entity-models: humanoid armor, held-item and worn-head layers (behaviors 41, 42, 155 and 156). */
+class HumanoidLayersTest {
+    private val pi = PI.toFloat()
+
+    private fun assertVec(expected: Vec3f, actual: Vec3f, delta: Float = 1.0E-5f) {
+        assertEquals(expected.x, actual.x, delta, "x")
+        assertEquals(expected.y, actual.y, delta, "y")
+        assertEquals(expected.z, actual.z, delta, "z")
+    }
+
+    private fun inflation(cube: ModelCube) = cube.inflateAxes ?: Vec3f(cube.inflate)
+
+    /** Cube corners about the part pivot. */
+    private fun extents(cube: ModelCube): Pair<Vec3f, Vec3f> {
+        val g = inflation(cube)
+        return Pair(cube.from - g, cube.from + cube.size + g)
+    }
+
+    private fun origin(matrix: MMat4f) = matrix.unsafe * Vec3f.EMPTY
+
+    @Test
+    fun `leather layers as drawn`() {
+        val leather = MountEquipment.parse(mapOf("layers" to mapOf("humanoid" to listOf(mapOf("texture" to "minecraft:leather", "dyeable" to mapOf("color_when_undyed" to 0xA06540)), mapOf("texture" to "minecraft:leather_overlay")))))
+        val layers = leather.getValue(EquipmentLayers.HUMANOID)
+        assertEquals(0xFFA06540.toInt(), MountEquipment.color(layers[0], 0))
+        assertEquals(-1, MountEquipment.color(layers[1], 0))
+        assertEquals(0xFF3366FF.toInt(), MountEquipment.color(layers[0], 0x3366FF or EquipmentLayers.OPAQUE))
+        assertEquals(-1, MountEquipment.color(layers[1], 0x3366FF or EquipmentLayers.OPAQUE))
+        assertEquals(minecraft("entity/equipment/humanoid/leather"), MountEquipment.texture(EquipmentLayers.HUMANOID, layers[0].texture))
+        assertEquals(minecraft("entity/equipment/humanoid/leather_overlay"), MountEquipment.texture(EquipmentLayers.HUMANOID, layers[1].texture))
+    }
+
+    @Test
+    fun `equippable slot and asset`() {
+        val chest = HumanoidArmor.equippable(mapOf("slot" to 3, "asset_id" to "minecraft:leather"))!!
+        assertEquals(EquipmentSlots.CHEST, chest.slot)
+        assertEquals(minecraft("leather"), chest.asset)
+        assertEquals(EquipmentSlots.HEAD, HumanoidArmor.equippable(mapOf("slot" to 4))!!.slot)
+        assertNull(HumanoidArmor.equippable(mapOf("slot" to 4))!!.asset)
+        assertEquals(EquipmentSlots.FEET, HumanoidArmor.equippable(mapOf("slot" to "feet"))!!.slot)
+        assertNull(HumanoidArmor.equippable(null))
+    }
+
+    @Test
+    fun `leggings and helmet extents on an adult zombie`() {
+        val legs = HumanoidArmor.HUMANOID.use(EquipmentSlots.LEGS, false)!!
+        assertEquals(EquipmentLayers.HUMANOID_LEGGINGS, legs.type)
+        val (legMin, legMax) = extents(legs.mesh.find("right_leg")!!.cubes[0])
+        assertVec(Vec3f(-2.4f, -0.4f, -2.4f), legMin)
+        assertVec(Vec3f(2.4f, 12.4f, 2.4f), legMax)
+        val (bodyMin, bodyMax) = extents(legs.mesh.find("body")!!.cubes[0])
+        assertVec(Vec3f(-4.5f, -0.5f, -2.5f), bodyMin)
+        assertVec(Vec3f(4.5f, 12.5f, 2.5f), bodyMax)
+
+        val helmet = HumanoidArmor.HUMANOID.use(EquipmentSlots.HEAD, false)!!
+        assertEquals(EquipmentLayers.HUMANOID, helmet.type)
+        val (headMin, headMax) = extents(helmet.mesh.find("head")!!.cubes[0])
+        assertVec(Vec3f(-5.0f, -9.0f, -5.0f), headMin)
+        assertVec(Vec3f(5.0f, 1.0f, 5.0f), headMax)
+        val (hatMin, hatMax) = extents(helmet.mesh.find("hat")!!.cubes[0])
+        assertVec(Vec3f(-5.5f, -9.5f, -5.5f), hatMin)
+        assertVec(Vec3f(5.5f, 1.5f, 5.5f), hatMax)
+        for (part in listOf("body", "right_arm", "left_arm", "right_leg", "left_leg")) assertTrue(helmet.mesh.find(part)!!.cubes.isEmpty(), part)
+    }
+
+    @Test
+    fun `baby zombie boots`() {
+        val boots = HumanoidArmor.HUMANOID.use(EquipmentSlots.FEET, true)!!
+        assertEquals(EquipmentLayers.HUMANOID_BABY, boots.type)
+        val leg: ModelPart = boots.mesh.find("left_leg")!!
+        assertTrue(leg.cubes.isEmpty())
+        assertTrue(boots.mesh.find("right_leg")!!.cubes.isEmpty())
+        val foot = boots.mesh.find("left_foot")!!
+        val (min, max) = extents(foot.cubes[0])
+        val pivot = leg.pivot + foot.pivot
+        assertVec(Vec3f(-0.4f, 22.4f, -1.8f), pivot + min)
+        assertVec(Vec3f(2.4f, 24.4f, 1.8f), pivot + max)
+    }
+
+    @Test
+    fun `small armor stand chestplate`() {
+        val chest = HumanoidArmor.ARMOR_STAND.use(EquipmentSlots.CHEST, true)!!
+        assertEquals(EquipmentLayers.HUMANOID, chest.type)
+        val small = EquipmentLayers.armorStandArmor(EquipmentSlots.CHEST, small = true)
+        assertEquals(small.find("body")!!.pivot, chest.mesh.find("body")!!.pivot)
+        assertEquals(0.5f, chest.mesh.find("body")!!.scale.x, 1.0E-5f)
+        assertEquals(EquipmentLayers.HUMANOID_LEGGINGS, HumanoidArmor.ARMOR_STAND.use(EquipmentSlots.LEGS, true)!!.type)
+    }
+
+    @Test
+    fun `piglin brute uses adult armor for baby slots and skeletons have no baby armor`() {
+        val adult = HumanoidArmor.PIGLIN_BRUTE.use(EquipmentSlots.CHEST, false)!!.mesh
+        val baby = HumanoidArmor.PIGLIN_BRUTE.use(EquipmentSlots.CHEST, true)!!.mesh
+        assertEquals(adult, baby)
+        assertNull(HumanoidArmor.WITHER_SKELETON.use(EquipmentSlots.CHEST, true))
+        assertEquals(1.2f, HumanoidArmor.WITHER_SKELETON.use(EquipmentSlots.CHEST, false)!!.mesh.find("root")!!.scale.x, 1.0E-5f)
+        assertEquals(1.0625f, HumanoidArmor.HUSK.use(EquipmentSlots.CHEST, false)!!.mesh.find("root")!!.scale.x, 1.0E-5f)
+        assertEquals(6.0f, HumanoidArmor.GIANT.use(EquipmentSlots.CHEST, false)!!.mesh.find("root")!!.scale.x, 1.0E-5f)
+    }
+
+    @Test
+    fun `armor follows the body pose`() {
+        val body = ModelPose(PlayerMeshes.WIDE)
+        body["hat"].visible = false
+        body["right_arm"].pitch = 0.5f
+        body["right_leg"].y += 1.0f
+        val helmet = ModelPose(HumanoidArmor.PLAYER.use(EquipmentSlots.HEAD, false)!!.mesh)
+        HumanoidArmor.follow(helmet, body, visibility = true)
+        assertFalse(helmet["hat"].visible)
+        assertTrue(helmet["head"].visible)
+
+        val chest = ModelPose(HumanoidArmor.PLAYER.use(EquipmentSlots.CHEST, false)!!.mesh)
+        HumanoidArmor.follow(chest, body, visibility = true)
+        assertEquals(0.5f, chest["right_arm"].pitch, 1.0E-6f)
+
+        val stand = ModelPose(HumanoidMeshes.armorStand())
+        stand["right_leg"].y += 1.0f
+        stand["right_arm"].visible = false
+        val standLegs = ModelPose(HumanoidArmor.ARMOR_STAND.use(EquipmentSlots.LEGS, false)!!.mesh)
+        HumanoidArmor.follow(standLegs, stand)
+        assertEquals(12.0f, standLegs["right_leg"].y, 1.0E-5f)
+        val standChest = ModelPose(HumanoidArmor.ARMOR_STAND.use(EquipmentSlots.CHEST, false)!!.mesh)
+        HumanoidArmor.follow(standChest, stand)
+        assertTrue(standChest["right_arm"].visible)
+
+        val babyBody = ModelPose(HumanoidMeshes.babyZombie())
+        babyBody["right_leg"].pitch = 0.3f
+        val babyLegs = ModelPose(HumanoidArmor.HUMANOID.use(EquipmentSlots.LEGS, true)!!.mesh)
+        HumanoidArmor.follow(babyLegs, babyBody)
+        assertEquals(0.3f, babyLegs["right_leg"].pitch, 1.0E-6f)
+        assertEquals(19.0f, babyLegs["waist"].y, 1.0E-6f)
+        assertEquals(-1.5f, babyLegs["right_leg"].x, 1.0E-6f)
+    }
+
+    @Test
+    fun `held item hand transforms`() {
+        val zombie = ModelPose(HumanoidMeshes.humanoid())
+        val right = HeldItems.matrix(MMat4f(), Arms.RIGHT, false) { m, arm -> HeldItems.humanoid(m, zombie, arm) }
+        assertVec(Vec3f(-6.0f / 16.0f, 12.0f / 16.0f, -2.0f / 16.0f), origin(right))
+        val left = HeldItems.matrix(MMat4f(), Arms.LEFT, false) { m, arm -> HeldItems.humanoid(m, zombie, arm) }
+        assertVec(Vec3f(6.0f / 16.0f, 12.0f / 16.0f, -2.0f / 16.0f), origin(left))
+        val baby = HeldItems.matrix(MMat4f(), Arms.RIGHT, true) { m, arm -> HeldItems.humanoid(m, zombie, arm) }
+        assertVec(Vec3f(-5.0f / 16.0f, 6.5f / 16.0f, -1.0f / 16.0f), origin(baby))
+
+        zombie["right_arm"].pitch = -pi / 2.0f
+        val raised = HeldItems.matrix(MMat4f(), Arms.RIGHT, false) { m, arm -> HeldItems.humanoid(m, zombie, arm) }
+        assertVec(Vec3f(-6.0f / 16.0f, 0.0f, -10.0f / 16.0f), origin(raised))
+
+        val skeleton = ModelPose(HumanoidMeshes.skeleton())
+        val skelRight = HeldItems.matrix(MMat4f(), Arms.RIGHT, false) { m, arm -> HeldItems.humanoid(m, skeleton, arm, 1.0f) }
+        assertVec(Vec3f(-5.0f / 16.0f, 12.0f / 16.0f, -2.0f / 16.0f), origin(skelRight))
+        val skelLeft = HeldItems.matrix(MMat4f(), Arms.LEFT, false) { m, arm -> HeldItems.humanoid(m, skeleton, arm, 1.0f) }
+        assertVec(Vec3f(5.0f / 16.0f, 12.0f / 16.0f, -2.0f / 16.0f), origin(skelLeft))
+
+        val slim = ModelPose(PlayerMeshes.SLIM)
+        val slimRight = HeldItems.matrix(MMat4f(), Arms.RIGHT, false) { m, arm -> HeldItems.humanoid(m, slim, arm, 0.5f) }
+        assertVec(Vec3f(-5.5f / 16.0f, 12.0f / 16.0f, -2.0f / 16.0f), origin(slimRight))
+    }
+
+    @Test
+    fun `part transform order and skipped rotation`() {
+        val pose = ModelPose(HumanoidMeshes.humanoid())
+        val part = pose["head"]
+        part.offset(16.0f, 0.0f, 0.0f)
+        part.rotation(0.0f, pi / 2.0f, 0.0f)
+        val matrix = MMat4f().apply { HeldItems.part(this, part) }
+        assertVec(Vec3f(1.0f, 0.0f, -1.0f), matrix.unsafe * Vec3f(1.0f, 0.0f, 0.0f))
+        part.rotation(0.0f, 0.0f, 0.0f)
+        part.sx = 2.0f
+        val scaled = MMat4f().apply { HeldItems.part(this, part) }
+        assertVec(Vec3f(3.0f, 0.0f, 0.0f), scaled.unsafe * Vec3f(1.0f, 0.0f, 0.0f))
+    }
+
+    @Test
+    fun `allay, vex and copper golem hands`() {
+        val allay = ModelPose(org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureMeshes.allay())
+        allay["right_arm"].pitch = 0.4f
+        allay["left_arm"].pitch = -0.9f
+        val a = MMat4f().apply { HeldItems.allay(this, allay) }
+        val expected = MMat4f().apply {
+            HeldItems.chain(this, allay, "body")
+            translateAssign(Vec3f(0.0f, 1.0f / 16.0f, 3.0f / 16.0f))
+            rotateXAssign(0.4f)
+            scaleAssign(Vec3f(0.7f))
+            translateAssign(Vec3f(1.0f / 16.0f, 0.0f, 0.0f))
+        }
+        assertVec(origin(expected), origin(a))
+
+        val vex = ModelPose(org.libreblock.gui.rendering.entities.renderer.living.monster.MonsterMeshes.vex())
+        val arm = MMat4f().apply { HeldItems.chain(this, vex, "right_arm") }
+        val v = MMat4f().apply { HeldItems.vex(this, vex, Arms.RIGHT) }
+        assertVec(origin(arm) + Vec3f(0.046875f * 0.55f, -0.15625f * 0.55f, 0.078125f * 0.55f), origin(v))
+
+        val golem = ModelPose(org.libreblock.gui.rendering.entities.renderer.living.animal.CopperGolemMesh.standing())
+        val golemArm = origin(MMat4f().apply { HeldItems.chain(this, golem, "left_arm") })
+        val idle = MMat4f().apply { HeldItems.copperGolem(this, golem, Arms.LEFT, true) }
+        assertVec(golemArm + Vec3f(0.125f, 0.0f, 0.0f), origin(idle))
+        val busy = MMat4f().apply { HeldItems.copperGolem(this, golem, Arms.LEFT, false) }
+        assertVec(golemArm + Vec3f(-0.125f * 0.55f, 0.3125f * 0.55f, -0.1875f * 0.55f), origin(busy))
+    }
+
+    @Test
+    fun `spyglass clamps the head pitch`() {
+        val pose = ModelPose(PlayerMeshes.WIDE)
+        pose["head"].pitch = 2.0f
+        val clamped = MMat4f().apply { HeldItems.spyglass(this, pose, Arms.RIGHT) }
+        pose["head"].pitch = pi / 2.0f
+        val limit = MMat4f().apply { HeldItems.spyglass(this, pose, Arms.RIGHT) }
+        assertVec(origin(limit), origin(clamped))
+        pose["head"].pitch = 0.0f
+        assertVec(Vec3f(-2.5f / 16.0f * 0.625f, -0.25f + 1.0f / 16.0f * 0.625f, 0.0f), origin(MMat4f().apply { HeldItems.spyglass(this, pose, Arms.RIGHT) }))
+    }
+
+    @Test
+    fun `worn head transforms`() {
+        assertEquals(-0.1171875f, WornHead.VILLAGER.y)
+        assertEquals(-0.07421875f, WornHead.VILLAGER.k)
+        assertEquals(0.85f, WornHead.VILLAGER.babyScale)
+        assertEquals(1.0019531f, WornHead.PIGLIN.h)
+        assertEquals(1.0f, WornHead.PIGLIN.v)
+        assertEquals(0.9f, WornHead.PIGLIN.babyScale)
+        assertEquals(0.75f, WornHead.ZOMBIE.babyScale)
+
+        val pose = ModelPose(HumanoidMeshes.humanoid())
+        val item = MMat4f().apply {
+            WornHead.headTransform(this, pose, WornHead.VILLAGER, false)
+            WornHead.itemTransform(this, WornHead.VILLAGER.y)
+        }
+        assertVec(Vec3f(0.0f, -0.25f - 0.1171875f, 0.0f), origin(item))
+        assertVec(Vec3f(-0.625f, 0.0f, 0.0f), item.unsafe * Vec3f(1.0f, 0.0f, 0.0f) - origin(item))
+        assertVec(Vec3f(0.0f, -0.625f, 0.0f), item.unsafe * Vec3f(0.0f, 1.0f, 0.0f) - origin(item))
+        assertVec(Vec3f(0.0f, 0.0f, 0.625f), item.unsafe * Vec3f(0.0f, 0.0f, 1.0f) - origin(item))
+
+        val skull = MMat4f().apply {
+            WornHead.headTransform(this, pose, WornHead.ZOMBIE, true)
+            WornHead.skullTransform(this, 0.25f)
+        }
+        assertVec(Vec3f(0.0f, 0.25f * 0.75f, 0.0f), origin(skull))
+        assertVec(Vec3f(1.1875f * 0.75f, 0.0f, 0.0f), skull.unsafe * Vec3f(1.0f, 0.0f, 0.0f) - origin(skull))
+
+        val piglin = MMat4f().apply { WornHead.headTransform(this, pose, WornHead.PIGLIN, false) }
+        assertVec(Vec3f(1.0019531f, 1.0f, 1.0019531f), piglin.unsafe * Vec3f(1.0f, 1.0f, 1.0f))
+    }
+
+    @Test
+    fun `villager crossed arms item and enderman carried block`() {
+        val villager = ModelPose(HumanoidMeshes.villager())
+        val crossed = MMat4f().apply { HeldItems.crossedArms(this, villager) }
+        assertVec(Vec3f(0.0f, 0.4f, -0.3996563f), origin(crossed), 1.0E-4f)
+        assertVec(Vec3f(0.0f, -1.07f * 0.9375f, 0.0f), crossed.unsafe * Vec3f(0.0f, 1.0f, 0.0f) - origin(crossed), 1.0E-4f)
+
+        val carried = MMat4f().apply { EndermanAnimation.carried(this) }
+        assertVec(Vec3f(0.353553f, 0.863692f, -0.685871f), origin(carried), 1.0E-4f)
+    }
+
+    @Test
+    fun `worn skulls`() {
+        assertEquals("wither_skeleton", WornHead.kind("wither_skeleton_skull"))
+        assertEquals("skeleton", WornHead.kind("skeleton_skull"))
+        assertEquals("dragon", WornHead.kind("dragon_head"))
+        assertEquals("piglin", WornHead.kind("piglin_head"))
+        assertEquals("zombie", WornHead.kind("zombie_head"))
+        assertEquals("creeper", WornHead.kind("creeper_head"))
+        assertEquals("player", WornHead.kind("player_head"))
+        assertSame(BlockEntityModels.HUMANOID_HEAD, WornHead.definition("player"))
+
+        val dragon = ModelPose(BlockEntityModels.DRAGON_HEAD)
+        WornHead.animate(dragon, "dragon", 0.0f)
+        assertEquals(0.2f, dragon["jaw"].pitch, 1.0E-6f)
+        WornHead.animate(dragon, "dragon", 2.5f)
+        assertEquals(0.4f, dragon["jaw"].pitch, 1.0E-6f)
+        val piglin = ModelPose(BlockEntityModels.PIGLIN_HEAD)
+        WornHead.animate(piglin, "piglin", 0.0f)
+        assertEquals(-0.7f, piglin["left_ear"].roll, 1.0E-6f)
+        assertEquals(0.7f, piglin["right_ear"].roll, 1.0E-6f)
+    }
+}

@@ -22,6 +22,7 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.properties.riding.ItemRideable
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.fishing.rod.OnAStickItem
 import org.libreblock.physics.entities.living.animal.PigPhysics
@@ -41,6 +42,11 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
     val boostTime: Int
         get() = data.get(BOOST_TIME_DATA, 0)
 
+    /** The synced variant (data/synced-registries 5.7); the temperate variant while it is unknown. */
+    @get:SynchronizedEntityData
+    val variant: MobVariant?
+        get() = session.registries.pigVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("temperate")] }
+
 
     override fun isSteerableWith(stack: ItemStack): Boolean {
         return stack.item is OnAStickItem.CarrotOnAStickItem
@@ -52,6 +58,7 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
         override val identifier = minecraft("pig")
         val SADDLED = EntityDataField("PIG_HAS_SADDLE")
         private val BOOST_TIME_DATA = EntityDataField("PIG_BOOST_TIME")
+        private val VARIANT_DATA = EntityDataField("PIG_VARIANT")
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Pig {

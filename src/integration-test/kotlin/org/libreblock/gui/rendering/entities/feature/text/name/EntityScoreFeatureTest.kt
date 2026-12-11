@@ -86,7 +86,7 @@ class EntityScoreFeatureTest {
         score.setScore()
         score.updateScore()
         score.updateNameOffset()
-        assertEquals(score.renderer.name.offset, BillboardTextFeature.DEFAULT_OFFSET + 0.22f)
+        assertEquals(score.renderer.name.offset, BillboardTextFeature.DEFAULT_OFFSET + 0.25875f)
     }
 
     fun `profile disabled`() {

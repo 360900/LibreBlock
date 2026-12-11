@@ -39,6 +39,10 @@ open class BlockFeature(
             unload = true
         }
 
+    /** When set, the full camera-relative matrix of the block model (spanning 0 to 1 on each axis), replacing the default placement. */
+    @Volatile
+    var transform: MMat4f? = null
+
     override val layer get() = EntityLayer.Translucent // TODO
 
     override fun update(delta: Duration) {
@@ -84,6 +88,7 @@ open class BlockFeature(
     }
 
     protected open fun draw(mesh: Mesh, shader: BlockShader) {
+        val matrix = transform ?: matrix
         shader.use()
         shader.matrix = matrix.unsafe
         shader.tint = BlockStateForms.light(renderer.light.value, state) { sky, block -> renderer.renderer.context.light.map.buffer[sky, block] }

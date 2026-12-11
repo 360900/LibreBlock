@@ -45,6 +45,8 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.entities.variants.CatVariant
 import org.libreblock.data.registries.entities.variants.FrogVariant
+import org.libreblock.data.registries.entities.variants.MobVariant
+import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.entities.villagers.VillagerProfession
 import org.libreblock.data.registries.fluid.FluidRegistry
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -87,7 +89,7 @@ class Registries(
 
     val shape = ShapeRegistry()
 
-    val motif: Registry<Motif> = register("motif", Registry(codec = Motif, fixer = MotifFixer))
+    val motif: Registry<Motif> = register("motif", Registry(codec = Motif, fixer = MotifFixer)).also { register("painting_variant", it) }
     val block = register("block", BlockRegistry())
     val item: ItemRegistry = register("item", ItemRegistry())
     val enchantment: Registry<Enchantment> = register("enchantment", Registry(codec = PixLyzerEnchantment, integrated = IntegratedEnchantments))
@@ -110,6 +112,11 @@ class Registries(
 
     val catVariants: Registry<CatVariant> = register("cat_variant", Registry(codec = CatVariant))
     val frogVariants: Registry<FrogVariant> = register("frog_variant", Registry(codec = FrogVariant))
+    val cowVariants: Registry<MobVariant> = register("cow_variant", Registry(codec = MobVariant))
+    val pigVariants: Registry<MobVariant> = register("pig_variant", Registry(codec = MobVariant))
+    val chickenVariants: Registry<MobVariant> = register("chicken_variant", Registry(codec = MobVariant))
+    val zombieNautilusVariants: Registry<MobVariant> = register("zombie_nautilus_variant", Registry(codec = MobVariant))
+    val wolfVariants: Registry<WolfVariant> = register("wolf_variant", Registry(codec = WolfVariant))
 
     val equipmentSlot: EnumRegistry<EquipmentSlots> = EnumRegistry(values = EquipmentSlots)
 

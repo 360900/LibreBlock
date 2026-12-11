@@ -83,10 +83,10 @@ class SkeletalLoader(private val loader: ModelLoader) {
         if (previous != null) throw IllegalArgumentException("A model with the name $name was already registered!")
     }
 
-    fun register(name: ResourceLocation, model: SkeletalModel) {
+    fun register(name: ResourceLocation, model: SkeletalModel, override: SkeletalTextureMap = emptyMap(), mesh: SkeletalMeshBuilder = SkeletalMesh) {
         if (loaded) throw IllegalStateException("Already loaded!")
         custom[name] = model
-        val previous = this.registered.put(name, RegisteredModel(name, emptyMap(), SkeletalMesh))
+        val previous = this.registered.put(name, RegisteredModel(name, override, mesh))
         if (previous != null) throw IllegalArgumentException("A model with the name $name was already registered!")
     }
 

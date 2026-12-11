@@ -26,6 +26,10 @@ import org.libreblock.protocol.network.session.play.PlaySession
 @Deprecated("TODO")
 class TextDisplayEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : DisplayEntity(session, entityType, data, position, rotation) {
 
+    init {
+        for (field in arrayOf(TEXT, LINE_WIDTH, BACKGROUND, TEXT_OPACITY, TEXT_DISPLAY_FLAGS)) observeState(field)
+    }
+
     @get:SynchronizedEntityData
     val text: ChatComponent?
         get() = data.get(TEXT, null)
@@ -45,6 +49,8 @@ class TextDisplayEntity(session: PlaySession, entityType: EntityType, data: Enti
     @get:SynchronizedEntityData
     val flags: Int
         get() = data.get(TEXT_DISPLAY_FLAGS, 0.toByte()).toInt()
+
+    override fun state() = super.state().copy(textOpacity = textOpacity.toByte().toInt(), background = backgroundColor)
 
     companion object : EntityFactory<TextDisplayEntity> {
         override val identifier = minecraft("text_display")

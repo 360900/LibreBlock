@@ -32,10 +32,16 @@ data class ModelCube(
     val inflate: Float = 0.0f,
     val mirror: Boolean = false,
     val faces: Set<Directions> = Directions.VALUES.toSet(),
+    /** Texture scale per axis: UVs are computed as if the texture were [textureSize] times this scale. */
+    val uScale: Float = 1.0f,
+    val vScale: Float = 1.0f,
+    /** Inflation per axis, replacing [inflate] when set. */
+    val inflateAxes: Vec3f? = null,
 ) {
     fun quads(): List<ModelQuad> {
-        val min = MVec3f(from - inflate)
-        val max = MVec3f(from + size + inflate)
+        val grow = inflateAxes ?: Vec3f(inflate)
+        val min = MVec3f(from - grow)
+        val max = MVec3f(from + size + grow)
         if (mirror) {
             val x = min.x
             min.x = max.x
@@ -103,8 +109,8 @@ data class ModelCube(
                 normal.x = -normal.x
             }
             for (index in uvs.indices step 2) {
-                uvs[index] /= textureSize.x
-                uvs[index + 1] /= textureSize.y
+                uvs[index] /= textureSize.x * uScale
+                uvs[index + 1] /= textureSize.y * vScale
             }
             quads += ModelQuad(direction, positions, uvs, normal.unsafe)
         }

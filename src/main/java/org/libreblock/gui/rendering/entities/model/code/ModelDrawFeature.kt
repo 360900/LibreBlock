@@ -1,0 +1,82 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+
+package org.libreblock.gui.rendering.entities.model.code
+
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
+import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
+import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
+import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
+import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+
+/** Draws code models registered as skeletal models; the renderer submits the frame's draws on its update. */
+class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLayer = EntityLayer.Opaque) : DrawableEntityRenderFeature(renderer), OutlinedFeature {
+    class Draw(val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f)
+
+    private val context = renderer.renderer.context
+    private var pending = ArrayList<Draw>()
+
+    @Volatile
+    private var draws: List<Draw> = emptyList()
+    private val instances = HashMap<ResourceLocation, ArrayList<SkeletalInstance>>()
+    override var outlineInstances: List<SkeletalInstance> = emptyList()
+        private set
+
+    fun submit(draw: Draw) {
+        pending += draw
+    }
+
+    fun commit() {
+        draws = pending
+        pending = ArrayList(draws.size)
+    }
+
+    override fun isVisible() = super.isVisible() && draws.isNotEmpty()
+
+    override fun draw() {
+        val used = HashMap<ResourceLocation, Int>()
+        val drawn = ArrayList<SkeletalInstance>(draws.size)
+        for (draw in draws) {
+            val index = used.merge(draw.name, 1, Int::plus)!! - 1
+            val list = instances.getOrPut(draw.name) { ArrayList() }
+            while (list.size <= index) {
+                val baked = context.models.skeletal[draw.name] ?: break
+                list += baked.createInstance(context).apply { load() }
+            }
+            val instance = list.getOrNull(index) ?: continue
+            instance.matrix.set(draw.matrix)
+            instance.updateModel(draw.definition, draw.poses)
+            instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha)
+            drawn += instance
+        }
+        outlineInstances = drawn
+    }
+
+    override fun unload() {
+        super.unload()
+        for (instance in instances.values.flatten()) {
+            if (instance.state == SkeletalModelStates.LOADED) instance.unload()
+        }
+        instances.clear()
+        outlineInstances = emptyList()
+    }
+}

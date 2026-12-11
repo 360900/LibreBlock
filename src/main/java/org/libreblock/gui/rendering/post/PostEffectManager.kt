@@ -167,9 +167,9 @@ class PostEffectManager(private val context: RenderContext) {
         context.system.reset(depthTest = false, blending = false, faceCulling = false)
         val shader = context.skeletal.outlineShader
         shader.use()
-        for ((feature, color) in outlines) {
+        for ((instance, color) in outlines) {
             shader.color = RGBColor(color)
-            feature.instance.draw(shader)
+            instance.draw(shader)
         }
 
         effects.special(PostEffects.ENTITY_OUTLINE, PostEffects.OUTLINE_TARGETS)?.run(mapOf(PostEffectDefinition.MAIN to main, PostEffectDefinition.ENTITY_OUTLINE to target), main.size, globals)

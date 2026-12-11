@@ -18,9 +18,13 @@ import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.util.KUtil.toResourceLocation
 
+/** A synced entity variant (data/synced-registries 5.7): adult and baby texture ids (below textures/, no extension) and the model type. */
 abstract class AbstractEntityVariant(
     override val identifier: ResourceLocation,
     data: JsonObject,
 ) : RegistryItem() {
-    val texture = (data["asset_id"] ?: data["texture"]).toResourceLocation().texture()
+    val asset = (data["asset_id"] ?: data["texture"])?.toResourceLocation()
+    val babyAsset = data["baby_asset_id"]?.toResourceLocation() ?: asset
+    val model = data["model"]?.toString() ?: "normal"
+    val texture = asset?.texture()
 }

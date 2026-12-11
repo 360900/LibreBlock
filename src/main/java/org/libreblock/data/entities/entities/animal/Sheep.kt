@@ -42,6 +42,11 @@ class Sheep(session: PlaySession, entityType: EntityType, data: EntityData, posi
     val color: RGBColor
         get() = DyeColors.VALUES.getOrNull(data.get(FLAGS_DATA, 0x00) and 0x0F)?.rgb ?: DyeColors.WHITE.rgb
 
+    /** The wool dye (bits 0 to 3 of the flags). */
+    @get:SynchronizedEntityData
+    val woolDye: DyeColors
+        get() = DyeColors.VALUES.getOrNull(data.get(FLAGS_DATA, 0x00) and 0x0F) ?: DyeColors.WHITE
+
     @get:SynchronizedEntityData
     val isSheared: Boolean
         get() = data.getBitMask(FLAGS_DATA, 0x10, 0x00)

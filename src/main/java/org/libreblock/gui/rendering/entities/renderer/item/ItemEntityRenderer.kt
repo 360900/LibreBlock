@@ -13,8 +13,6 @@
 
 package org.libreblock.gui.rendering.entities.renderer.item
 
-import de.bixilon.kutil.math.MathConstants.PIf
-import de.bixilon.kutil.math.Trigonometry.sin
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.registries.identified.Identified
@@ -23,44 +21,40 @@ import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactor
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.protocol.network.session.play.tick.TickUtil
+import kotlin.math.PI
+import kotlin.random.Random
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
+/** Behavior 90: the item entity, its bob, spin and item cluster at the ground display context. */
 class ItemEntityRenderer(renderer: EntitiesRenderer, entity: ItemEntity) : EntityRenderer<ItemEntity>(renderer, entity) {
-    val item = ItemFeature(this, null, DisplayPositions.GROUND).register()
-    private var floating = 0.0f
-    private var rotation = 0.0f
+    val item = ItemFeature(this, null, DisplayPositions.GROUND, lift = true).register()
+
+    /** Drawn once per item entity from an unseeded source, 0 inclusive through 2π exclusive. */
+    val bobOffset = Random.nextFloat() * (2 * PI).toFloat()
+    val shadowRadius get() = ItemCluster.SHADOW
+    val shadowStrength get() = ItemCluster.SHADOW_STRENGTH
+    private var partial = 0.0f
 
     init {
-        entity::stack.observe(this, true) { item.stack = it }
+        entity::stack.observe(this, true) { item.stack = it?.takeIf { stack -> stack.count > 0 } }
     }
 
     override fun update(time: ValueTimeMark, delta: Duration) {
-        updateFloatingRotation(delta)
+        partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
         super.update(time, delta)
-    }
-
-    private fun updateFloatingRotation(delta: Duration) {
-        floating += (delta / 3.seconds).toFloat()
-        if (floating > 1.0f) floating %= 1.0f
-
-        rotation += (delta / CIRCLE.toDouble().seconds).toFloat()
-        if (rotation > 1.0f) rotation %= 1.0f
     }
 
     override fun updateMatrix(delta: Duration) {
         super.updateMatrix(delta)
-
-        this.matrix.apply {
-            translateYAssign(sin(floating * CIRCLE) * 0.1f + 0.1f)
-            rotateYAssign(rotation * CIRCLE)
-        }
+        val age = entity.age + partial
+        matrix.translateYAssign(ItemCluster.bob(age, bobOffset))
+        matrix.rotateYAssign(ItemCluster.spin(age, bobOffset))
     }
 
 
     companion object : RegisteredEntityModelFactory<ItemEntity>, Identified {
-        const val CIRCLE = PIf * 2.0f
         override val identifier get() = ItemEntity.identifier
 
         override fun create(renderer: EntitiesRenderer, entity: ItemEntity) = ItemEntityRenderer(renderer, entity)
