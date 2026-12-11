@@ -20,6 +20,7 @@ import de.bixilon.kutil.concurrent.schedule.TaskScheduler.runLater
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.world.ambient.AmbientDisplay
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -47,13 +48,12 @@ class SessionTicker(private val session: PlaySession) {
     private fun addDefault() {
         tasks += RepeatedTask(INTERVAL) {
             session.world.entities.tick()
+            session.world.music.tick()
             session.world.audio?.tick()
         }
         tasks += RepeatedTask(INTERVAL) {
             session.world.tick()
-        }
-        tasks += RepeatedTask(INTERVAL) {
-            session.world.randomDisplayTick()
+            AmbientDisplay.tick(session)
         }
         tasks += RepeatedTask(INTERVAL) {
             session.debugSamples.connectionTick()

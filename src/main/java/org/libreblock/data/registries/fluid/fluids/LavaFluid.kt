@@ -13,11 +13,7 @@
 
 package org.libreblock.data.registries.fluid.fluids
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.random.RandomUtil.chance
-import org.libreblock.data.direction.Directions
-import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.FluidFactory
 import org.libreblock.data.registries.fluid.handler.FluidCollisionHandler
@@ -26,7 +22,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.fluid.fluids.LavaFluidModel
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.lava.LavaParticle
 import org.libreblock.physics.entities.EntityPhysics
@@ -70,25 +65,6 @@ open class LavaFluid(identifier: ResourceLocation = Companion.identifier) : Flui
 
     override fun matches(other: Fluid): Boolean {
         return other is LavaFluid
-    }
-
-    override fun randomTick(session: PlaySession, blockState: BlockState, blockPosition: BlockPosition, random: Random) {
-        super.randomTick(session, blockState, blockPosition, random)
-        val particle = session.world.particle ?: return
-        val above = session.world[blockPosition + Directions.UP]
-
-        if (above != null) { // ToDo: Or is not a full block
-            return
-        }
-        if (lavaParticleType != null && random.chance(1)) {
-            val position = Vec3d(
-                blockPosition.x + random.nextDouble(),
-                blockPosition.y + 1.0,
-                blockPosition.z + random.nextDouble(),
-            )
-
-            particle += LavaParticle(session, position, lavaParticleType.default())
-        }
     }
 
     override fun onCollision(physics: EntityPhysics<*>, height: Double) {

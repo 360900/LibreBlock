@@ -62,6 +62,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.player.previousGamemode = previousGamemode
 
         if (this.dimension != session.world.dimension || this.world != session.world.name) {
+            session.world.music.stopTrack()
             session.util.resetWorld()
         }
 

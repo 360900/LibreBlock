@@ -82,7 +82,12 @@ object Environment {
         input.dimension.attributes[attribute]?.let { value = it.apply(value) as T }
         val biomes = input.biomes
         if (attribute.positional && position != null && biomes != null && attribute in input.supplied) {
-            value = blend(attribute, value, sources(position, biomes))
+            if (attribute.spatial) {
+                value = blend(attribute, value, sources(position, biomes))
+            } else {
+                val map = biomes(floor(position.x).toInt(), floor(position.y).toInt(), floor(position.z).toInt())
+                map?.get(attribute)?.let { value = it.apply(value) as T }
+            }
         }
         for (timeline in input.dimension.timelines) {
             timeline.modifier(attribute, input.clock)?.let { value = it.apply(value) as T }

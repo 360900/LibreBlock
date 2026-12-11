@@ -15,17 +15,14 @@ package org.libreblock.data.registries.blocks.types.pixlyzer.wall
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.random.RandomUtil.chance
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
-import org.libreblock.data.registries.blocks.properties.BlockProperties.isPowered
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
-import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.data.DustParticleData
 import org.libreblock.data.registries.registries.Registries
@@ -36,7 +33,7 @@ import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
-open class LeverBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : WallMountedBlock(identifier, registries, data), InteractBlockHandler, RandomDisplayTickable {
+open class LeverBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : WallMountedBlock(identifier, registries, data), InteractBlockHandler {
     private val dustParticleType = registries.particleType[DustParticle]
 
     private fun spawnParticles(session: PlaySession, blockState: BlockState, blockPosition: BlockPosition, scale: Float) {
@@ -48,15 +45,6 @@ open class LeverBlock(identifier: ResourceLocation, registries: Registries, data
         val position = (Vec3d(blockPosition) + 0.5).plus((direction.vectord * 0.1) + (mountDirection.vectord * 0.2))
 
         particle += DustParticle(session, position, MVec3d.EMPTY, DustParticleData(Colors.TRUE_RED.rgba(), scale, dustParticleType))
-    }
-
-    override fun randomDisplayTick(session: PlaySession, state: BlockState, position: BlockPosition, random: Random) {
-        if (!state.isPowered()) {
-            return
-        }
-        if (random.chance(25)) {
-            spawnParticles(session, state, position, 0.5f)
-        }
     }
 
     override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {

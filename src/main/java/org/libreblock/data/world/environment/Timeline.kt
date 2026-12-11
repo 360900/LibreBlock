@@ -145,6 +145,8 @@ object Timelines {
                     23642 to 0xcce47e33, 23757 to 0xb1e78733,
                 )
             ),
+            TimelineTrack(EnvironmentAttributes.FIREFLY_BUSH_SOUNDS, listOf(Keyframe(12600, true), Keyframe(23401, false)), modifier = { AttributeModifier.Or(it) }),
+            TimelineTrack(EnvironmentAttributes.CREAKING_ACTIVE, listOf(Keyframe(12600, true), Keyframe(23401, false)), modifier = { AttributeModifier.Or(it) }),
         )
     )
 

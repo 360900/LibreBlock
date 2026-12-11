@@ -26,6 +26,7 @@ import org.libreblock.data.world.environment.AttributeModifier
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.environment.EnvironmentAttribute
 import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.data.world.environment.ShippedBiomes
 import org.libreblock.gui.rendering.tint.TintManager.Companion.jsonTint
 import org.libreblock.gui.rendering.tint.tints.ColorMapTint
 
@@ -74,7 +75,7 @@ data class Biome(
                 precipitation = data["precipitation"]?.let { if (it is Int) BiomePrecipitation.getOrNull(it - 1) else if (it.toString().lowercase() == "none") null else BiomePrecipitation[it] },
                 waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
                 defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.toString()?.toResourceLocation(),
-                attributes = AttributeModifier.parseMap(attributes).ifEmpty { legacyAttributes(skyColor, fogColor, waterFogColor) },
+                attributes = if (attributes != null) AttributeModifier.parseMap(attributes) else ShippedBiomes[identifier] + legacyAttributes(skyColor, fogColor, waterFogColor),
                 hasPrecipitation = data["has_precipitation"]?.toBoolean() ?: data["precipitation"]?.let { it != 0 && it.toString().lowercase() != "none" } ?: false,
                 frozen = data["temperature_modifier"]?.toString()?.removePrefix("minecraft:") == "frozen",
             )

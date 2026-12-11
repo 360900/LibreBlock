@@ -36,12 +36,21 @@ data class DimensionEnvironment(
         val NETHER = minecraft("the_nether")
         val END = minecraft("the_end")
 
+        private val CAVE_MOOD = AmbientSounds(mood = AmbientMood(minecraft("ambient.cave"), 6000, 8, 2.0))
+        private val OVERWORLD_MUSIC = BackgroundMusic(
+            default = MusicTrack(minecraft("music.game"), 12000, 24000, false),
+            creative = MusicTrack(minecraft("music.creative"), 12000, 24000, false),
+        )
+        private val END_MUSIC = BackgroundMusic(default = MusicTrack(minecraft("music.end"), 6000, 24000, true))
+
         private fun overworld() = mapOf<EnvironmentAttribute<*>, AttributeModifier>(
             A.FOG_COLOR to Override(EnvColor.rgb(0xc0d8ff)),
             A.SKY_COLOR to Override(EnvColor.rgb(0x78a7ff)),
             A.CLOUD_COLOR to Override(EnvColor.argb(0xccffffff.toInt())),
             A.AMBIENT_LIGHT_COLOR to Override(EnvColor.rgb(0x0a0a0a)),
             A.HAS_SKY_OCCLUDER to Override(true),
+            A.AMBIENT_SOUNDS to Override(CAVE_MOOD),
+            A.BACKGROUND_MUSIC to Override(OVERWORLD_MUSIC),
         )
 
         val SHIPPED: Map<ResourceLocation, DimensionEnvironment> = mapOf(
@@ -55,6 +64,8 @@ data class DimensionEnvironment(
                     A.SKY_LIGHT_COLOR to Override(EnvColor.rgb(0x7a7aff)),
                     A.SKY_LIGHT_FACTOR to Override(0.0f),
                     A.SKY_LIGHT_LEVEL to Override(4.0f),
+                    A.WATER_EVAPORATES to Override(true),
+                    A.DEFAULT_DRIPSTONE_PARTICLE to Override(minecraft("dripping_dripstone_lava")),
                 )
             ),
             END to DimensionEnvironment(
@@ -63,6 +74,8 @@ data class DimensionEnvironment(
                     A.AMBIENT_LIGHT_COLOR to Override(EnvColor.rgb(0x3f473f)),
                     A.SKY_LIGHT_COLOR to Override(EnvColor.rgb(0xac60cd)),
                     A.SKY_LIGHT_FACTOR to Override(0.0f),
+                    A.AMBIENT_SOUNDS to Override(CAVE_MOOD),
+                    A.BACKGROUND_MUSIC to Override(END_MUSIC),
                 )
             ),
         )

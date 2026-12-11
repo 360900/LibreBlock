@@ -37,7 +37,7 @@ class WaterTest : BlockTest<Block>() {
     }
 
     fun `block state flags`() {
-        val expected = IntInlineSet() + BlockStateFlags.FLUID + BlockStateFlags.OUTLINE + BlockStateFlags.TINTED + BlockStateFlags.RANDOM_TICKS + BlockStateFlags.CAVE_SURFACE
+        val expected = IntInlineSet() + BlockStateFlags.FLUID + BlockStateFlags.OUTLINE + BlockStateFlags.TINTED + BlockStateFlags.CAVE_SURFACE
 
         assertEquals(expected, block.states.default.withProperties(FluidBlock.LEVEL to 1).flags)
     }

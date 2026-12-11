@@ -14,22 +14,12 @@
 package org.libreblock.data.registries.blocks.types.pixlyzer.entity.end
 
 import org.libreblock.data.entities.block.BlockEntity
-import org.libreblock.data.entities.block.EndGatewayBlockEntity
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
-import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.data.registries.blocks.types.pixlyzer.entity.PixLyzerBlockWithEntity
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
-open class EndGatewayBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<BlockEntity>(identifier, registries, data), RandomDisplayTickable {
-
-    override fun randomDisplayTick(session: PlaySession, state: BlockState, position: BlockPosition, random: java.util.Random) {
-        val entity = session.world.getBlockEntity(position) as? EndGatewayBlockEntity ?: return
-        entity.displayTick(random)
-    }
+open class EndGatewayBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<BlockEntity>(identifier, registries, data) {
 
     companion object : PixLyzerBlockFactory<EndGatewayBlock> {
         override fun build(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>): EndGatewayBlock {

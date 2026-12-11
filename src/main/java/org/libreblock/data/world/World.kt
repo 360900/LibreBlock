@@ -23,14 +23,13 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.border.WorldBorder
 import org.libreblock.data.world.chunk.chunk.Chunk
@@ -51,7 +50,6 @@ import org.libreblock.data.world.environment.WorldEnvironment
 import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.Backports.nextIntPort
 import java.util.*
 import kotlin.math.floor
 
@@ -87,6 +85,7 @@ class World(
 
 
     var audio: AbstractAudioPlayer? = null
+    val music = MusicManager(session)
     var particle: AbstractParticleRenderer? = null
 
     /** Songs started by level events 1010, tracked per jukebox block position. */
@@ -200,29 +199,6 @@ class World(
     fun failBorder(error: IllegalArgumentException) {
         session.error = PacketHandleException(error)
         session.connection.disconnect()
-    }
-
-    fun randomDisplayTick() {
-        val origin = session.player.physics.positionInfo.position
-        val chunk = this.chunks[origin.chunkPosition] ?: return
-
-        for (i in 0 until 667) {
-            randomDisplayTick(16, origin, chunk)
-            randomDisplayTick(32, origin, chunk)
-        }
-    }
-
-    private fun randomDisplayTick(radius: Int, origin: BlockPosition, chunk: Chunk) {
-        val position = BlockPosition(
-            x = origin.x + random.nextIntPort(-radius, radius),
-            y = origin.y + random.nextIntPort(-radius, radius),
-            z = origin.z + random.nextIntPort(-radius, radius),
-        )
-
-        val state = chunk.neighbours.traceBlock(position) ?: return
-        if (BlockStateFlags.RANDOM_TICKS !in state.flags || state.block !is RandomDisplayTickable) return
-
-        state.block.randomDisplayTick(session, state, position, random)
     }
 
     operator fun get(aabb: AABB): WorldIterator {

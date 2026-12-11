@@ -391,6 +391,13 @@ object LevelEventHandler {
     private fun dripstone(session: PlaySession, position: BlockPosition) {
         val state = session.world[position] ?: return
         if (state.block.identifier !in DOWN_SPELEOTHEMS || state.getOrNull(BlockProperties.VERTICAL_DIRECTION) != VerticalDirections.DOWN) return
+        val (particle, _) = dripstoneDrip(session, position, state) ?: return
+        val type = type(session, particle) ?: return
+        insert(session, type, dripstonePoint(position, state), MVec3d())
+    }
+
+    /** The drip particle of a hanging speleothem tip and whether the fluid above its root is a source, or `null` without a root. */
+    internal fun dripstoneDrip(session: PlaySession, position: BlockPosition, state: BlockState): Pair<ResourceLocation, Boolean>? {
         var root: BlockPosition? = null
         for (offset in 1..10) {
             val above = BlockPosition(position.x, position.y + offset, position.z)
@@ -403,23 +410,28 @@ object LevelEventHandler {
                 root = above
                 break
             }
-            if (aboveState.getOrNull(BlockProperties.VERTICAL_DIRECTION) != VerticalDirections.DOWN) return
+            if (aboveState.getOrNull(BlockProperties.VERTICAL_DIRECTION) != VerticalDirections.DOWN) return null
         }
-        val foundRoot = root ?: return
+        val foundRoot = root ?: return null
         val above = BlockPosition(foundRoot.x, foundRoot.y + 1, foundRoot.z)
         val aboveState = session.world[above]
+        val content = aboveState?.stateFlags?.fluid
         val fluid = when {
             aboveState?.block?.identifier == minecraft("mud") -> if (waterEvaporates(session, above)) FluidKind.NONE else FluidKind.WATER
-            else -> aboveState?.stateFlags?.fluid?.kind ?: FluidKind.NONE
+            else -> content?.kind ?: FluidKind.NONE
         }
+        val source = fluid != FluidKind.NONE && (aboveState?.block?.identifier == minecraft("mud") || content?.source == true)
         val particle = when (fluid) {
             FluidKind.LAVA -> minecraft("dripping_dripstone_lava")
             FluidKind.WATER -> minecraft("dripping_dripstone_water")
             FluidKind.NONE -> defaultDripstoneParticle(session, above)
         }
-        val type = type(session, particle) ?: return
+        return particle to source
+    }
+
+    internal fun dripstonePoint(position: BlockPosition, state: BlockState): Vec3d {
         val off = (state.block as? RandomOffsetBlock)?.getShapeOffset(position) ?: Vec3d.EMPTY
-        insert(session, type, Vec3d(position.x + 0.5 + off.x, position.y + 0.25, position.z + 0.5 + off.z), MVec3d())
+        return Vec3d(position.x + 0.5 + off.x, position.y + 0.25, position.z + 0.5 + off.z)
     }
 
     private fun waterEvaporates(session: PlaySession, position: BlockPosition): Boolean =

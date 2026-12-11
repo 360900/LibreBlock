@@ -56,8 +56,37 @@ sealed interface AttributeModifier {
         override fun apply(value: Any) = (value as Float) + alpha * (argument - value)
     }
 
+    data class Or(val argument: Boolean) : AttributeModifier {
+        override fun apply(value: Any) = (value as Boolean) || argument
+    }
+
+    data class And(val argument: Boolean) : AttributeModifier {
+        override fun apply(value: Any) = (value as Boolean) && argument
+    }
+
+    data class Nand(val argument: Boolean) : AttributeModifier {
+        override fun apply(value: Any) = !((value as Boolean) && argument)
+    }
+
+    data class Nor(val argument: Boolean) : AttributeModifier {
+        override fun apply(value: Any) = !((value as Boolean) || argument)
+    }
+
+    data class Xor(val argument: Boolean) : AttributeModifier {
+        override fun apply(value: Any) = (value as Boolean) xor argument
+    }
+
+    data class Xnor(val argument: Boolean) : AttributeModifier {
+        override fun apply(value: Any) = !((value as Boolean) xor argument)
+    }
+
+    data class Append(val argument: List<*>) : AttributeModifier {
+        override fun apply(value: Any) = (value as List<*>) + argument
+    }
+
     companion object {
         private fun Any?.float() = (this as? Number)?.toFloat() ?: this?.toString()?.toFloatOrNull()
+        private fun Any?.bool() = AttributeKind.Bool.parse(this)
 
         fun parse(attribute: EnvironmentAttribute<*>, data: Any?): AttributeModifier? {
             if (data !is Map<*, *> || "modifier" !in data) return attribute.kind.parse(data)?.let { Override(it) }
@@ -68,6 +97,13 @@ sealed interface AttributeModifier {
                 "add" -> argument.float()?.let { Add(it) }
                 "maximum" -> argument.float()?.let { Maximum(it) }
                 "minimum" -> argument.float()?.let { Minimum(it) }
+                "or" -> argument.bool()?.let { Or(it) }
+                "and" -> argument.bool()?.let { And(it) }
+                "nand" -> argument.bool()?.let { Nand(it) }
+                "nor" -> argument.bool()?.let { Nor(it) }
+                "xor" -> argument.bool()?.let { Xor(it) }
+                "xnor" -> argument.bool()?.let { Xnor(it) }
+                "append" -> (attribute.kind.parse(argument) as? List<*>)?.let { Append(it) }
                 "blend_to_gray" -> (argument as? Map<*, *>)?.let { BlendToGray(it["brightness"].float() ?: 1.0f, it["factor"].float() ?: 0.0f) }
                 "alpha_blend" -> when (attribute.kind) {
                     is AttributeKind.ColorKind -> AttributeKind.ColorKind(true).parse(argument)?.let { AlphaBlend(it) }

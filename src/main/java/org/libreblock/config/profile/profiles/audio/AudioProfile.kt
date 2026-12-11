@@ -16,6 +16,7 @@ package org.libreblock.config.profile.profiles.audio
 import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.types.EnumDelegate
 import org.libreblock.config.profile.delegate.types.StringDelegate
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.audio.gui.GuiC
@@ -23,6 +24,7 @@ import org.libreblock.config.profile.profiles.audio.types.TypesC
 import org.libreblock.config.profile.profiles.audio.volume.VolumeC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.world.audio.MusicFrequencies
 import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
@@ -51,6 +53,9 @@ class AudioProfile(
 
     /** Preferred sound device, empty for the system default (sound/engine 12.5). */
     var device by StringDelegate(this, "")
+
+    /** How long the music manager waits between tracks at most (world/ambient, rule 72). */
+    var musicFrequency by EnumDelegate(this, MusicFrequencies.DEFAULT, MusicFrequencies)
 
     val types = TypesC(this)
     val volume = VolumeC(this)

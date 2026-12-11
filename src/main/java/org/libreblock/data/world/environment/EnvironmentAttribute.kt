@@ -83,6 +83,18 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
             MoonPhases.entries.firstOrNull { it.name.equals(name, true) } ?: if (name == "third_quarter") MoonPhases.LAST_QUARTER else null
         }
     }
+
+    object ParticleId : AttributeKind<ResourceLocation>(false) {
+        override fun parse(value: Any?) = AmbientAttributeParser.particleId(value)
+    }
+
+    object AmbientParticles : AttributeKind<List<AmbientParticleEntry>>(false) {
+        override fun parse(value: Any?) = AmbientAttributeParser.ambientParticles(value)
+    }
+
+    object BackgroundMusicKind : AttributeKind<BackgroundMusic>(false) {
+        override fun parse(value: Any?) = AmbientAttributeParser.backgroundMusic(value)
+    }
 }
 
 class EnvironmentAttribute<T : Any>(
@@ -90,13 +102,15 @@ class EnvironmentAttribute<T : Any>(
     val kind: AttributeKind<T>,
     val default: T,
     val positional: Boolean = true,
+    val spatial: Boolean = true,
 ) {
     override fun toString() = identifier.toString()
 }
 
 object EnvironmentAttributes {
     private val all = mutableListOf<EnvironmentAttribute<*>>()
-    private fun <T : Any> register(path: String, kind: AttributeKind<T>, default: T, positional: Boolean = true) = EnvironmentAttribute(minecraft(path), kind, default, positional).also { all += it }
+    private fun <T : Any> register(path: String, kind: AttributeKind<T>, default: T, positional: Boolean = true, spatial: Boolean = true) =
+        EnvironmentAttribute(minecraft(path), kind, default, positional, spatial).also { all += it }
 
     private val RGB = AttributeKind.ColorKind(false)
     private val ARGB = AttributeKind.ColorKind(true)
@@ -127,8 +141,15 @@ object EnvironmentAttributes {
     val NIGHT_VISION_COLOR = register("visual/night_vision_color", RGB, EnvColor.rgb(0x999999))
     val AMBIENT_LIGHT_COLOR = register("visual/ambient_light_color", RGB, EnvColor.BLACK)
     val SKY_LIGHT_LEVEL = register("gameplay/sky_light_level", AttributeKind.FloatKind(0.0f, 15.0f), 15.0f, positional = false)
-    val AMBIENT_SOUNDS = register("audio/ambient_sounds", AttributeKind.Ambient, AmbientSounds.NONE)
+    val AMBIENT_SOUNDS = register("audio/ambient_sounds", AttributeKind.Ambient, AmbientSounds.NONE, positional = true, spatial = false)
     val BEES_STAY_IN_HIVE = register("gameplay/bees_stay_in_hive", AttributeKind.Bool, false, positional = false)
+    val AMBIENT_PARTICLES = register("visual/ambient_particles", AttributeKind.AmbientParticles, emptyList(), positional = true, spatial = false)
+    val DEFAULT_DRIPSTONE_PARTICLE = register("visual/default_dripstone_particle", AttributeKind.ParticleId, minecraft("dripping_dripstone_water"), positional = true, spatial = false)
+    val BACKGROUND_MUSIC = register("audio/background_music", AttributeKind.BackgroundMusicKind, BackgroundMusic.EMPTY, positional = true, spatial = false)
+    val MUSIC_VOLUME = register("audio/music_volume", AttributeKind.FloatKind(0.0f, 1.0f), 1.0f, positional = true, spatial = false)
+    val FIREFLY_BUSH_SOUNDS = register("audio/firefly_bush_sounds", AttributeKind.Bool, false, positional = true, spatial = false)
+    val CREAKING_ACTIVE = register("gameplay/creaking_active", AttributeKind.Bool, false, positional = true, spatial = false)
+    val WATER_EVAPORATES = register("gameplay/water_evaporates", AttributeKind.Bool, false, positional = true, spatial = false)
 
     val ATTRIBUTES: List<EnvironmentAttribute<*>> = all
 

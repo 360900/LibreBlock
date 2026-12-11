@@ -145,7 +145,6 @@ class SessionUtil(
         chunksLoadStarted = false
         session.player.items.reset()
         session.player.physics.reset()
-        session.world.audio?.stopAll()
         session.player.sounds.removed = true
         session.player.sounds = PlayerSounds(session.player)
         session.world.particle?.removeAll()
@@ -156,6 +155,7 @@ class SessionUtil(
     }
 
     fun resetWorld() {
+        session.world.audio?.stopAll()
         chunkReceiver.reset()
         session.world.entities.clear(session)
         session.world.clear()

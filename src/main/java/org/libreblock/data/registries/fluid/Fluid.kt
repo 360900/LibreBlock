@@ -143,8 +143,6 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
         return (LEVELS - level) / DIVIDER
     }
 
-    open fun randomTick(session: PlaySession, blockState: BlockState, blockPosition: BlockPosition, random: Random) = Unit
-
     open fun createModel(): FluidModel? {
         return null
     }

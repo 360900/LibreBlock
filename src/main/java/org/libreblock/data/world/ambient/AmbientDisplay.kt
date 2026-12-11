@@ -1,0 +1,153 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.world.ambient
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.registries.blocks.flags.FluidContent
+import org.libreblock.data.registries.blocks.flags.FluidKind
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.BlockParticleData
+import org.libreblock.data.registries.particle.data.CodecParticleData
+import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.data.world.environment.Environment
+import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.data.world.environment.EnvironmentInput
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.PlaySession
+import java.util.*
+
+/** Client display ticks around the local player (world/ambient, rules 5 to 11). */
+object AmbientDisplay {
+    const val ITERATIONS = 667
+    private val WATER_AMBIENT = minecraft("block.water.ambient")
+    private val LAVA_POP = minecraft("block.lava.pop")
+    private val LAVA_AMBIENT = minecraft("block.lava.ambient")
+    private val MARKER_ITEMS = setOf(minecraft("barrier"), minecraft("light"))
+
+    fun tick(session: PlaySession) {
+        val world = session.world
+        if (!world.runsNormally) return
+        val origin = session.player.physics.positionInfo.position
+        val random = Random()
+        val input = world.environment.input()
+        for (i in 0 until ITERATIONS) {
+            visit(session, origin, 16, random, input)
+            visit(session, origin, 32, random, input)
+        }
+    }
+
+    private fun visit(session: PlaySession, origin: BlockPosition, radius: Int, random: Random, input: EnvironmentInput) {
+        val shared = session.world.random
+        val x = origin.x + shared.nextInt(radius) - shared.nextInt(radius)
+        val y = origin.y + shared.nextInt(radius) - shared.nextInt(radius)
+        val z = origin.z + shared.nextInt(radius) - shared.nextInt(radius)
+        visit(session, BlockPosition(x, y, z), random, input)
+    }
+
+    fun visit(session: PlaySession, position: BlockPosition, random: Random, input: EnvironmentInput = session.world.environment.input()) {
+        val emit = AmbientEmit(session, position, AmbientEmit.state(session, position), random)
+        val state = emit.state
+        if (state != null) BlockEmitters.emit(emit)
+        val fluid = AmbientEmit.fluid(state)
+        if (!fluid.empty) {
+            fluid(emit, fluid)
+            drip(emit, fluid)
+        }
+        marker(emit)
+        if (state == null || !AmbientEmit.fullCollision(state)) ambientParticles(emit, input)
+    }
+
+    private fun fluid(emit: AmbientEmit, fluid: FluidContent) = with(emit) {
+        when (fluid.kind) {
+            FluidKind.WATER -> if (!fluid.source && !fluid.falling) {
+                if (random.nextInt(64) == 0) sound(WATER_AMBIENT, cx, cy, cz, 0.75f + 0.25f * random.nextFloat(), 0.5f + random.nextFloat(), SoundCategories.AMBIENT)
+            } else if (random.nextInt(10) == 0) {
+                particle(minecraft("underwater"), x + random.nextDouble(), y + random.nextDouble(), z + random.nextDouble())
+            }
+
+            FluidKind.LAVA -> {
+                val above = neighbour(0, 1, 0)
+                if (!AmbientEmit.air(above) || AmbientEmit.solidRender(above)) return
+                if (random.nextInt(100) == 0) {
+                    val px = x + random.nextDouble()
+                    val pz = z + random.nextDouble()
+                    particle(minecraft("lava"), px, y + 1.0, pz)
+                    sound(LAVA_POP, px, y + 1.0, pz, 0.2f + random.nextFloat() * 0.2f, 0.9f + random.nextFloat() * 0.15f, SoundCategories.AMBIENT)
+                }
+                if (random.nextInt(200) == 0) sound(LAVA_AMBIENT, x, y, z, 0.2f + random.nextFloat() * 0.2f, 0.9f + random.nextFloat() * 0.15f, SoundCategories.AMBIENT)
+            }
+
+            FluidKind.NONE -> Unit
+        }
+    }
+
+    private fun drip(emit: AmbientEmit, fluid: FluidContent) = with(emit) {
+        val shared = this.shared
+        if (shared.nextInt(10) != 0) return
+        val particle = if (fluid.kind == FluidKind.LAVA) minecraft("dripping_lava") else minecraft("dripping_water")
+        val belowPosition = position.plusY(-1)
+        val below = AmbientEmit.state(session, belowPosition)
+        if (!AmbientEmit.fluid(below).empty) return
+        val boxes = AmbientEmit.collision(below, belowPosition)
+        val top = AmbientEmit.top(boxes)
+        val bx = belowPosition.x.toDouble()
+        val by = belowPosition.y.toDouble()
+        val bz = belowPosition.z.toDouble()
+        if (top < 1.0) {
+            if (!AmbientEmit.sturdy(state, position, 0)) return
+            val px = lerp(shared.nextDouble(), bx, bx + 1.0)
+            val pz = lerp(shared.nextDouble(), bz, bz + 1.0)
+            particle(particle, px, by + 0.95, pz)
+            return
+        }
+        if (AmbientEmit.inTag(session, below, IMPERMEABLE)) return
+        val bottom = boxes.minOf { it.min.y }
+        val py = if (bottom > 0.0) {
+            by + bottom - 0.05
+        } else {
+            val underPosition = belowPosition.plusY(-1)
+            val under = AmbientEmit.state(session, underPosition)
+            if (AmbientEmit.top(AmbientEmit.collision(under, underPosition)) >= 1.0 || !AmbientEmit.fluid(under).empty) return
+            by - 0.05
+        }
+        val px = lerp(shared.nextDouble(), bx + boxes.minOf { it.min.x }, bx + boxes.maxOf { it.max.x })
+        val pz = lerp(shared.nextDouble(), bz + boxes.minOf { it.min.z }, bz + boxes.maxOf { it.max.z })
+        particle(particle, px, py, pz)
+    }
+
+    fun lerp(t: Double, a: Double, b: Double) = a + t * (b - a)
+
+    private fun marker(emit: AmbientEmit) = with(emit) {
+        val player = session.player
+        if (player.gamemode != Gamemodes.CREATIVE) return
+        val item = player.equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier ?: return
+        if (item !in MARKER_ITEMS || state?.block?.identifier != item) return
+        particle(minecraft("block_marker"), cx, cy, cz, data = { BlockParticleData(state, it) })
+    }
+
+    private fun ambientParticles(emit: AmbientEmit, input: EnvironmentInput) = with(emit) {
+        val entries = Environment.evaluate(EnvironmentAttributes.AMBIENT_PARTICLES, input, Vec3d(x, y, z))
+        for (entry in entries) {
+            if (shared.nextFloat() > entry.probability) continue
+            val data: ((ParticleType) -> ParticleData)? = if (entry.options.isEmpty()) null else { type -> CodecParticleData(type, entry.options) }
+            particle(entry.particle, x + shared.nextDouble(), y + shared.nextDouble(), z + shared.nextDouble(), data = data)
+        }
+    }
+
+    val IMPERMEABLE = minecraft("impermeable")
+}

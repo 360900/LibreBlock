@@ -13,11 +13,9 @@
 
 package org.libreblock.data.registries.blocks.types.portal
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.Axes
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.factory.BlockFactory
@@ -30,7 +28,6 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.builder.BlockStateBuilder
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
-import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -41,11 +38,9 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.PortalParticle
 import org.libreblock.physics.entities.EntityPhysics
-import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
-import java.util.*
 
-open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, RandomDisplayTickable, BlockWithItem<Item>, EntityCollisionHandler {
+open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, BlockWithItem<Item>, EntityCollisionHandler {
     override val item: Item = this::item.inject(this.identifier)
     val particle: ParticleType = this::particle.inject(PortalParticle)
 
@@ -68,36 +63,6 @@ open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.id
             else -> Broken("impossible")
         }
         return settings.build(this.unsafeCast(), outlineShape = shape)
-    }
-
-    override fun randomDisplayTick(session: PlaySession, state: BlockState, position: BlockPosition, random: Random) {
-        val particle = session.world.particle ?: return
-        if (this.particle == null) return
-
-        for (i in 0 until 4) {
-            val particlePosition = MVec3d(
-                position.x + random.nextDouble(),
-                position.y + random.nextDouble(),
-                position.z + random.nextDouble(),
-            )
-            val velocity = MVec3d((random.nextDouble() - 0.5) * 0.5, (random.nextDouble() - 0.5) * 0.5, (random.nextDouble() - 0.5) * 0.5)
-
-            val factor = (random.nextInt(2) * 2 + 1).toDouble()
-
-            if (session.world[position + Directions.WEST]?.block != this && session.world[position + Directions.EAST]?.block != this) {
-                particlePosition.x = position.x + 0.5 + 0.25 * factor
-                velocity.x = random.nextDouble() * 2.0 * factor
-            } else {
-                particlePosition.z = position.z + 0.5 + 0.25 * factor
-                velocity.z = random.nextDouble() * 2.0 * factor
-            }
-            particle += PortalParticle(
-                session,
-                particlePosition.unsafe,
-                velocity,
-                this.particle.default(),
-            )
-        }
     }
 
     companion object : BlockFactory<NetherPortalBlock> {

@@ -15,6 +15,9 @@ package org.libreblock.data.world.environment
 
 import org.libreblock.data.registries.identified.ResourceLocation
 
+typealias AmbientMood = AmbientSounds.Mood
+typealias AmbientAddition = AmbientSounds.Addition
+
 /** The `minecraft:audio/ambient_sounds` attribute: biome loop, mood and additions (sound/engine 8.3 and 8.4). */
 data class AmbientSounds(
     val loop: ResourceLocation? = null,
@@ -27,12 +30,13 @@ data class AmbientSounds(
 
     companion object {
         val NONE = AmbientSounds()
+        val EMPTY = NONE
 
         /** A sound event holder: a registry id or an inline `{sound_id, range}` object. */
         private fun sound(value: Any?): ResourceLocation? = when (value) {
             is String -> ResourceLocation.of(value)
             is ResourceLocation -> value
-            is Map<*, *> -> sound(value["sound_id"])
+            is Map<*, *> -> sound(value["sound_id"] ?: value["id"])
             else -> null
         }
 

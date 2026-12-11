@@ -13,30 +13,20 @@
 
 package org.libreblock.data.registries.blocks.types.light.torch
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.properties.BlockProperties.isLit
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.builder.BlockStateBuilder
-import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.particle.data.DustParticleData
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.text.formatting.color.Colors
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.dust.DustParticle
-import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 import java.util.*
 
-abstract class RedstoneTorchBlock(identifier: ResourceLocation, registries: Registries, settings: BlockSettings) : AbstractTorchBlock(identifier, settings), RandomDisplayTickable {
-    private val redstoneDustParticle = registries.particleType[DustParticle]
+abstract class RedstoneTorchBlock(identifier: ResourceLocation, registries: Registries, settings: BlockSettings) : AbstractTorchBlock(identifier, settings) {
     override val item: Item = this::item.inject(Standing.identifier)
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
@@ -47,13 +37,6 @@ abstract class RedstoneTorchBlock(identifier: ResourceLocation, registries: Regi
     override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {
         val luminance = if (settings.properties[LIT] == true) 7 else 0
         return settings.build(this, luminance = luminance)
-    }
-
-    override fun randomDisplayTick(session: PlaySession, state: BlockState, position: BlockPosition, random: Random) {
-        val particle = session.world.particle ?: return
-        if (!state.isLit()) return
-
-        (redstoneDustParticle)?.let { particle += it.factory?.build(session, Vec3d(position) + Vec3d(0.5, 0.7, 0.5) + (Vec3d(random.nextDouble() - 0.5, random.nextDouble() - 0.5, random.nextDouble() - 0.5) * 0.2), MVec3d.EMPTY, DustParticleData(Colors.TRUE_RED.rgba(), 1.0f, it)) }
     }
 
     companion object {

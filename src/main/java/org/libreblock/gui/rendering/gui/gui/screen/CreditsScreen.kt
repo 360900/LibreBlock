@@ -35,6 +35,7 @@ class CreditsScreen(
 
     init {
         guiRenderer.context.rendering.audioPlayer?.credits = true
+        guiRenderer.context.session?.let { it.world.music.credits = true }
     }
 
 
@@ -54,6 +55,7 @@ class CreditsScreen(
     override fun onClose() {
         super.onClose()
         guiRenderer.context.rendering.audioPlayer?.credits = false
+        guiRenderer.context.session?.let { it.world.music.credits = false }
         guiRenderer.context.requireSession().connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }
 

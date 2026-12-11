@@ -76,7 +76,7 @@ class WorldEnvironment(private val world: World) {
             dimension = dimension.environment,
             dimensionKey = world.name,
             hasSkyLight = dimension.skyLight,
-            biomes = { x, y, z -> world.biomes[BlockPosition(x, y, z)]?.attributes },
+            biomes = { x, y, z -> world.biomes[BlockPosition(x, y.coerceIn(dimension.minY, dimension.maxY), z)]?.attributes },
             supplied = supplied(),
             clock = world.time.clock,
             rain = weather.rain,
@@ -86,6 +86,9 @@ class WorldEnvironment(private val world: World) {
     }
 
     fun <T : Any> evaluate(attribute: EnvironmentAttribute<T>, position: Vec3d? = this.position) = Environment.evaluate(attribute, input(), position)
+
+    fun <T : Any> evaluateAtBlock(attribute: EnvironmentAttribute<T>, position: BlockPosition) =
+        Environment.evaluate(attribute, input(), Vec3d(position.x.toDouble(), position.y.toDouble(), position.z.toDouble()))
 
     operator fun <T : Any> get(attribute: EnvironmentAttribute<T>, partial: Float = this.partial) = sampler[attribute, partial]
 

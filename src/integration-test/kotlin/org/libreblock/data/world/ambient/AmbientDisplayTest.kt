@@ -1,0 +1,309 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.world.ambient
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.Attachments
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.Halves
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.building.SlabBlock
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
+import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.DustParticleData
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.environment.EnvironmentInput
+import org.libreblock.data.world.environment.ShippedBiomes
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.*
+
+@Test(groups = ["ambient"])
+class AmbientDisplayTest {
+    private val util = LevelEventTestUtil
+    private val origin = BlockPosition(0, 64, 0)
+
+    /** Fails on any draw: "no draws". */
+    private object NoDraws : Random() {
+        override fun next(bits: Int): Int = throw AssertionError("unexpected draw")
+    }
+
+    private class Scripted(vararg values: Any) : Random() {
+        private val values = ArrayDeque(values.toList())
+        var draws = 0
+        private fun take(fallback: Any): Any {
+            draws++
+            return if (values.isEmpty()) fallback else values.removeFirst()
+        }
+
+        override fun nextInt(bound: Int): Int = take(1) as Int
+        override fun nextInt(): Int = take(1) as Int
+        override fun nextFloat(): Float = take(0.5f) as Float
+        override fun nextDouble(): Double = take(0.5) as Double
+        override fun nextBoolean(): Boolean = take(false) as Boolean
+        override fun nextGaussian(): Double = take(0.0) as Double
+        override fun nextLong(): Long = take(0L) as Long
+    }
+
+    private fun session(): Pair<PlaySession, LevelEventTestUtil.Recorder> {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        for (id in PARTICLES) session.registries.particleType.add(null, ParticleType(minecraft(id)))
+        session.player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        return session to particles
+    }
+
+    private fun emit(session: PlaySession, state: BlockState?, random: Random, position: BlockPosition = origin) {
+        if (state != null) session.world[position] = state
+        AmbientDisplay.visit(session, position, random)
+    }
+
+    private fun assertNear(actual: Vec3d, x: Double, y: Double, z: Double) {
+        util.assertNear(x, actual.x, 1.0E-6)
+        util.assertNear(y, actual.y, 1.0E-6)
+        util.assertNear(z, actual.z, 1.0E-6)
+    }
+
+    private fun tags(session: PlaySession, vararg tags: Pair<String, List<BlockState>>) {
+        val list = TagList(tags.associate { (name, states) -> minecraft(name) to Tag<org.libreblock.data.registries.registries.registry.RegistryItem>(states.map { it.block }.toSet()) })
+        session.tags = TagManager(mapOf(MinecraftTagTypes.BLOCK to list))
+    }
+
+    fun `visit probabilities`() {
+        fun probability(radius: Int, d: Int): Double {
+            var count = 0
+            for (a in 0 until radius) for (b in 0 until radius) if (a - b == d) count++
+            return count.toDouble() / (radius * radius)
+        }
+
+        fun expected(dx: Int, dy: Int, dz: Int) = AmbientDisplay.ITERATIONS * listOf(16, 32).sumOf { probability(it, dx) * probability(it, dy) * probability(it, dz) }
+        util.assertNear(6003.0 / 32768.0, expected(0, 0, 0), 1.0E-12)
+        util.assertNear(22011.0 / 1048576.0, expected(15, 0, 0), 1.0E-12)
+        util.assertNear(667.0 / 65536.0, expected(16, 0, 0), 1.0E-12)
+        util.assertNear(667.0 / 1048576.0, expected(0, -31, 0), 1.0E-12)
+        util.assertNear(0.0, expected(32, 0, 0), 1.0E-12)
+    }
+
+    fun `driver draws six shared integers per visit`() {
+        val (session, _) = session()
+        val bounds = mutableListOf<Int>()
+        util.setRandom(session, object : Random() {
+            override fun nextInt(bound: Int): Int {
+                bounds += bound
+                return 0
+            }
+        })
+        session.player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        AmbientDisplay.tick(session)
+        assertEquals(bounds.size, AmbientDisplay.ITERATIONS * 12)
+        assertEquals(bounds.subList(0, 12), List(6) { 16 } + List(6) { 32 })
+    }
+
+    fun `torches`() {
+        val (session, particles) = session()
+        emit(session, util.customState("torch"), NoDraws)
+        assertEquals(particles.spawns.map { it.type }, listOf(minecraft("smoke"), minecraft("flame")))
+        for (spawn in particles.spawns) assertNear(spawn.position, 0.5, 64.7, 0.5)
+
+        particles.spawns.clear()
+        emit(session, util.customState("wall_torch", BlockProperties.FACING_HORIZONTAL to Directions.NORTH), NoDraws)
+        assertEquals(particles.spawns.map { it.type }, listOf(minecraft("smoke"), minecraft("flame")))
+        for (spawn in particles.spawns) assertNear(spawn.position, 0.5, 64.92, 0.77)
+
+        particles.spawns.clear()
+        emit(session, util.customState("copper_wall_torch", BlockProperties.FACING_HORIZONTAL to Directions.EAST), NoDraws)
+        assertEquals(particles.spawns.map { it.type }, listOf(minecraft("smoke"), minecraft("copper_fire_flame")))
+        for (spawn in particles.spawns) assertNear(spawn.position, 0.23, 64.92, 0.5)
+    }
+
+    fun `lever`() {
+        val (session, particles) = session()
+        val lever = util.customState("lever", BlockProperties.FACE to Attachments.FLOOR, BlockProperties.FACING_HORIZONTAL to Directions.NORTH, BlockProperties.POWERED to true)
+        emit(session, lever, Scripted(0.1f))
+        val spawn = particles.spawns.single()
+        assertEquals(spawn.type, minecraft("dust"))
+        val data = spawn.data as DustParticleData
+        assertEquals(data.color.rgb, 0xFF0000)
+        assertEquals(data.scale, 0.5f)
+        assertNear(spawn.position, 0.5, 64.3, 0.6)
+    }
+
+    fun `redstone wire colours`() {
+        assertEquals(BlockEmitters.wireColor(15), 0xFFFF3200.toInt())
+        assertEquals(BlockEmitters.wireColor(1), 0xFF700000.toInt())
+        val (session, particles) = session()
+        emit(session, util.customState("redstone_wire", BlockProperties.REDSTONE_POWER to 0), NoDraws)
+        assertTrue(particles.spawns.isEmpty())
+
+        emit(session, util.customState("redstone_wire", BlockProperties.REDSTONE_POWER to 15), Scripted(0.0f, 0.5f))
+        assertEquals((particles.spawns.first().data as DustParticleData).color.rgb, 0xFF3200)
+    }
+
+    fun `three lit candles without smoke`() {
+        val (session, particles) = session()
+        val audio = session.world.audio as LevelEventTestUtil.Audio
+        emit(session, util.customState("candle", BlockProperties.CANDLES to 3, BlockProperties.LIT to true), Scripted(0.3f, 0.5f, 0.9f))
+        assertEquals(particles.spawns.map { it.type }, List(3) { minecraft("small_flame") })
+        assertNear(particles.spawns[0].position, 0.5, 64.3125, 0.625)
+        assertNear(particles.spawns[1].position, 0.375, 64.4375, 0.5)
+        assertNear(particles.spawns[2].position, 0.5625, 64.5, 0.4375)
+        assertTrue(audio.played.isEmpty())
+    }
+
+    private fun water(level: Int = 0) = util.customState("water", FluidBlock.LEVEL to level)
+
+    fun `lava under stone emits nothing but still runs the drip check`() {
+        val (session, particles) = session()
+        session.world[origin.plusY(1)] = util.customState("stone")
+        val shared = Scripted(1)
+        util.setRandom(session, shared)
+        emit(session, util.customState("lava", FluidBlock.LEVEL to 0), NoDraws)
+        assertTrue(particles.spawns.isEmpty())
+        assertEquals(shared.draws, 1)
+    }
+
+    fun `water drips below stone`() {
+        val (session, particles) = session()
+        session.world[origin.plusY(-1)] = util.customState("stone")
+        util.setRandom(session, Scripted(0, 0.25, 0.75))
+        emit(session, water(), Scripted(1, 1))
+        val spawn = particles.spawns.single()
+        assertEquals(spawn.type, minecraft("dripping_water"))
+        assertNear(spawn.position, 0.25, 62.95, 0.75)
+    }
+
+    fun `water above air or glass does not drip`() {
+        val (session, particles) = session()
+        util.setRandom(session, Scripted(0))
+        emit(session, water(), Scripted(1, 1))
+        assertTrue(particles.spawns.isEmpty())
+
+        val glass = util.customState("glass")
+        tags(session, "impermeable" to listOf(glass))
+        session.world[origin.plusY(-1)] = glass
+        util.setRandom(session, Scripted(0))
+        emit(session, water(), Scripted(1, 1))
+        assertTrue(particles.spawns.isEmpty())
+    }
+
+    fun `water drips below a top slab`() {
+        val (session, particles) = session()
+        session.world[origin.plusY(-1)] = util.customState("smooth_stone_slab", SlabBlock.TYPE to Halves.UPPER)
+        util.setRandom(session, Scripted(0, 0.25, 0.75))
+        emit(session, water(), Scripted(1, 1))
+        assertNear(particles.spawns.single().position, 0.25, 63.45, 0.75)
+    }
+
+    fun `waterlogged bottom slab drips into air`() {
+        val (session, particles) = session()
+        util.setRandom(session, Scripted(0, 0.25, 0.75))
+        emit(session, util.customState("smooth_stone_slab", SlabBlock.TYPE to Halves.LOWER, BlockProperties.WATERLOGGED to true), Scripted(1, 1))
+        val spawn = particles.spawns.single()
+        assertEquals(spawn.type, minecraft("dripping_water"))
+        assertNear(spawn.position, 0.25, 63.95, 0.75)
+    }
+
+    fun `nether portal along x`() {
+        val (session, particles) = session()
+        val portal = util.customState("nether_portal")
+        session.world[origin + Directions.EAST] = portal
+        session.world[origin + Directions.WEST] = portal
+        emit(session, portal, Scripted(1, 0.5, 0.5, 0.5, 0.5f, 0.5f, 0.5f, 1, 0.25f, 0.5, 0.5, 0.5, 0.5f, 0.5f, 0.5f, 0, 0.25f))
+        assertEquals(particles.spawns.size, 4)
+        for (spawn in particles.spawns) {
+            assertEquals(spawn.type, minecraft("portal"))
+            assertTrue(spawn.position.z == 0.25 || spawn.position.z == 0.75)
+            assertEquals(Math.abs(spawn.velocity.z), 2.0 * (if (spawn === particles.spawns[0] || spawn === particles.spawns[1]) 0.25 else 0.5), 1.0E-6)
+            assertEquals(spawn.position.x, 0.5, 1.0E-9)
+        }
+        assertEquals(particles.spawns[0].position.z, 0.75)
+        assertEquals(particles.spawns[1].position.z, 0.25)
+    }
+
+    fun `spore blossom`() {
+        val (session, particles) = session()
+        val random = Scripted()
+        emit(session, util.customState("spore_blossom"), random)
+        assertEquals(particles.spawns.first().type, minecraft("falling_spore_blossom"))
+        assertNear(particles.spawns.first().position, 0.5, 64.7, 0.5)
+        assertEquals(particles.spawns.size, 1 + 14)
+        assertEquals(random.draws, 2 + 14 * 6)
+    }
+
+    fun `lit furnace facing south`() {
+        val (session, particles) = session()
+        emit(session, util.customState("furnace", BlockProperties.FACING_HORIZONTAL to Directions.SOUTH, BlockProperties.LIT to true), Scripted(0.5, 0.0, 0.5))
+        assertEquals(particles.spawns.map { it.type }, listOf(minecraft("smoke"), minecraft("flame")))
+        for (spawn in particles.spawns) assertNear(spawn.position, 0.2, 64.1875, 1.02)
+    }
+
+    fun `firefly bush outside the world bounds`() {
+        val (session, particles) = session()
+        val bush = util.customState("firefly_bush")
+        BlockEmitters.emit(AmbientEmit(session, BlockPosition(30000000, 64, 0), bush, Scripted(1, 0.5)))
+        assertTrue(particles.spawns.isEmpty())
+        assertEquals(BlockEmitters.fireflyLight(AmbientEmit(session, BlockPosition(30000000, 64, 0), bush, NoDraws)), 15)
+
+        session.player.forceTeleport(Vec3d(-30000000.0, 64.0, 0.0))
+        BlockEmitters.emit(AmbientEmit(session, BlockPosition(-30000000, 64, 0), bush, Scripted(1, 0.5)))
+        assertEquals(particles.spawns.single().type, minecraft("firefly"))
+    }
+
+    private fun input(session: PlaySession, biome: String): EnvironmentInput {
+        val nether = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!
+        val attributes = ShippedBiomes[minecraft(biome)]
+        return EnvironmentInput(nether, nether.identifier, false, { _, _, _ -> attributes }, attributes.keys, 6000L)
+    }
+
+    fun `ambient particles skip full collision blocks`() {
+        val (session, particles) = session()
+        session.world[origin] = util.customState("stone")
+        util.setRandom(session, NoDraws)
+        AmbientDisplay.visit(session, origin, NoDraws, input(session, "basalt_deltas"))
+        assertTrue(particles.spawns.isEmpty())
+    }
+
+    fun `ambient particles in crimson forest`() {
+        val (session, particles) = session()
+        val shared = Scripted(0.025f, 0.25, 0.5, 0.75)
+        util.setRandom(session, shared)
+        AmbientDisplay.visit(session, origin, NoDraws, input(session, "crimson_forest"))
+        assertEquals(particles.spawns.single().type, minecraft("crimson_spore"))
+        assertNear(particles.spawns.single().position, 0.25, 64.5, 0.75)
+
+        particles.spawns.clear()
+        val above = Scripted(0.026f)
+        util.setRandom(session, above)
+        AmbientDisplay.visit(session, origin, NoDraws, input(session, "crimson_forest"))
+        assertTrue(particles.spawns.isEmpty())
+        assertEquals(above.draws, 1)
+    }
+
+    private companion object {
+        val PARTICLES = listOf(
+            "copper_fire_flame", "dust", "dripping_water", "dripping_lava", "lava", "underwater", "falling_spore_blossom", "spore_blossom_air",
+            "firefly", "crimson_spore", "white_ash", "block_marker", "falling_dust",
+        )
+    }
+}

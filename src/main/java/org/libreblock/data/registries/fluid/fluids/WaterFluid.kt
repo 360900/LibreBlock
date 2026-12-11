@@ -13,8 +13,6 @@
 
 package org.libreblock.data.registries.fluid.fluids
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.random.RandomUtil.chance
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.effects.movement.MovementEffect
@@ -27,9 +25,7 @@ import org.libreblock.data.registries.identified.AliasedIdentified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.fluid.fluids.WaterFluidModel
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.water.UnderwaterParticle
 import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.gui.rendering.tint.tints.fluid.WaterTintProvider
 import org.libreblock.physics.entities.EntityPhysics
@@ -65,17 +61,6 @@ class WaterFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(id
             return `super`
         }
         return 0.0f
-    }
-
-    override fun randomTick(session: PlaySession, blockState: BlockState, blockPosition: BlockPosition, random: Random) {
-        super.randomTick(session, blockState, blockPosition, random)
-
-        val particle = session.world.particle ?: return
-
-        // ToDo: if not sill and not falling
-        if (random.chance(10)) {
-            particle += UnderwaterParticle(session, Vec3d(blockPosition.x + random.nextDouble(), blockPosition.y + random.nextDouble(), blockPosition.z + random.nextDouble()))
-        }
     }
 
     override fun createModel() = WaterFluidModel()

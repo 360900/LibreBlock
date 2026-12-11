@@ -28,17 +28,15 @@ import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidFilled
 import org.libreblock.data.registries.blocks.types.properties.LightedBlock
-import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
-import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
-class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, FluidFilled, LightedBlock, RandomDisplayTickable {
+class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, FluidFilled, LightedBlock {
     override val hardness: Float get() = Broken("Fluid!")
     override val fluid: WaterFluid = this::fluid.inject(WaterFluid)
 
@@ -67,10 +65,6 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
         physics.velocity.y = if (drag) maxOf(-0.9, velocity.y - 0.03) else minOf(1.8, velocity.y + 0.1)
     }
 
-
-    override fun randomDisplayTick(session: PlaySession, state: BlockState, position: BlockPosition, random: Random) {
-        fluid.randomTick(session, state, position, random)
-    }
 
     companion object : BlockFactory<BubbleColumnBlock> {
         override val identifier = minecraft("bubble_column")

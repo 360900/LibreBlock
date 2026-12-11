@@ -15,31 +15,26 @@ package org.libreblock.data.registries.blocks.types.pixlyzer.entity
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
-import de.bixilon.kutil.random.RandomUtil.chance
 import org.libreblock.data.entities.block.CampfireBlockEntity
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.isLit
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.LitBlock
-import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.campfire.CampfireSmokeParticle
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.lava.LavaParticle
 import org.libreblock.gui.rendering.util.VecUtil.noised
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
-open class CampfireBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<CampfireBlockEntity>(identifier, registries, data), LitBlock, RandomDisplayTickable {
+open class CampfireBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<CampfireBlockEntity>(identifier, registries, data), LitBlock {
     val lavaParticles = data["lava_particles"]?.toBoolean() ?: true
 
     private val cosySmokeParticle = registries.particleType[CampfireSmokeParticle.CosyFactory]!!
     private val signalSmokeParticle = registries.particleType[CampfireSmokeParticle.SignalFactory]!!
-    private val lavaParticle = registries.particleType[LavaParticle]!!
     private val smokeParticle = registries.particleType[SmokeParticle]!!
 
     private fun extinguish(session: PlaySession, blockState: BlockState, blockPosition: BlockPosition, random: Random) {
@@ -72,23 +67,6 @@ open class CampfireBlock(identifier: ResourceLocation, registries: Registries, d
         }
     }
 
-    override fun randomDisplayTick(session: PlaySession, state: BlockState, position: BlockPosition, random: Random) {
-        val particle = session.world.particle ?: return
-        if (!state.isLit()) {
-            return
-        }
-        if (random.chance(10)) {
-            session.world.audio?.play(CAMPFIRE_CRACKLE_SOUND, Vec3d(0.5f) + position, 0.5f + random.nextFloat(), 0.6f + random.nextFloat() * 0.7f)
-        }
-
-        if (lavaParticles && random.chance(20)) {
-            val position = Vec3d(position) + 0.5
-            for (i in 0 until random.nextInt(1) + 1) {
-                particle += LavaParticle(session, position, lavaParticle.default())
-            }
-        }
-    }
-
     override fun extinguish(session: PlaySession, position: BlockPosition, state: BlockState): Boolean {
         if (!state.isLit()) return false
         session.world[position] = state.withProperties(BlockProperties.LIT to false)
@@ -107,7 +85,6 @@ open class CampfireBlock(identifier: ResourceLocation, registries: Registries, d
     }
 
     companion object : PixLyzerBlockFactory<CampfireBlock> {
-        private val CAMPFIRE_CRACKLE_SOUND = minecraft("block.campfire.crackle")
         const val MAX_ITEMS = 4
         private val SMOKE_VELOCITY = Vec3d(0.0f, 0.07f, 0.0f)
         private val EXTINGUISHED_VELOCITY = Vec3d(0.0f, 0.005f, 0.0f)

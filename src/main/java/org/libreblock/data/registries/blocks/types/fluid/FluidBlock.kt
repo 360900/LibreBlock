@@ -22,7 +22,6 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.LightedBlock
-import org.libreblock.data.registries.blocks.types.properties.rendering.RandomDisplayTickable
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.shape.Shape
@@ -35,7 +34,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 import java.util.*
 
-abstract class FluidBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FluidHolder, OutlinedBlock, LightedBlock, RandomDisplayTickable, CustomModel, TintedBlock {
+abstract class FluidBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FluidHolder, OutlinedBlock, LightedBlock, CustomModel, TintedBlock {
     override val hardness: Float get() = Broken("Fluid is kind of unbreakable?")
     override val modelName: ResourceLocation? get() = null
 
@@ -50,10 +49,6 @@ abstract class FluidBlock(identifier: ResourceLocation, settings: BlockSettings)
     override fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? = null
 
     override val lightProperties get() = LIGHT_PROPERTIES
-
-    override fun randomDisplayTick(session: PlaySession, state: BlockState, position: BlockPosition, random: Random) {
-        fluid.randomTick(session, state, position, random)
-    }
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
         super.registerProperties(version, list)

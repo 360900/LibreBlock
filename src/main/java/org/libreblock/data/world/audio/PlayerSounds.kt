@@ -80,8 +80,10 @@ class PlayerSounds(val player: LocalPlayerEntity) {
         world.audio?.play(UnderwaterAdditionSound(sound, player, this))
     }
 
-    private fun bubbleColumn() {
-        val aabb = player.physics.aabb ?: return
+    private fun bubbleColumn() = tickBubbleColumn(player.physics.aabb)
+
+    fun tickBubbleColumn(aabb: AABB? = player.physics.aabb) {
+        if (aabb == null) return
         val dimension = world.dimension
         val found = findBubbleColumn(aabb, dimension.minY, dimension.maxY) { x, y, z -> world[BlockPosition(x, y, z)]?.takeIf { it.block is BubbleColumnBlock } }
         if (found != null && !inBubbleColumn && !firstBubbleTick && !spectator) {

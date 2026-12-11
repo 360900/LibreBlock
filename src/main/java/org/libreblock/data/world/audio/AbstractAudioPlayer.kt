@@ -24,6 +24,12 @@ enum class SoundAttenuation {
     LINEAR,
 }
 
+enum class SoundStartResult {
+    NOT_STARTED,
+    STARTED,
+    STARTED_SILENTLY,
+}
+
 interface AbstractAudioPlayer {
 
     fun play(sound: ResourceLocation, position: BlockPosition? = null, volume: Float = 1.0f, pitch: Float = 1.0f, category: SoundCategories = SoundCategories.BLOCK, seed: Long? = null) = play(sound, position?.center, volume, pitch, category, seed)
@@ -49,6 +55,12 @@ interface AbstractAudioPlayer {
 
     fun play(sound: SoundInstance) = Unit
 
+    /** Starts [sound] and reports whether it started, started silently or failed (sound/engine 3.1). */
+    fun start(sound: SoundInstance): SoundStartResult {
+        play(sound)
+        return SoundStartResult.NOT_STARTED
+    }
+
     fun playDelayed(sound: SoundInstance, delay: Int) = Unit
 
     /** Queues a tickable sound to start on the next engine tick (sound/engine 5.2 step 2). */
@@ -57,6 +69,9 @@ interface AbstractAudioPlayer {
     fun isActive(sound: SoundInstance) = false
 
     fun stop(sound: SoundInstance) = Unit
+
+    /** The category gain K of sound/engine 4.1, only set by the music player. */
+    fun setCategoryGain(category: SoundCategories, gain: Float) = Unit
 
     /** One engine tick, after the level's entities (sound/engine 5.1). */
     fun tick() = Unit

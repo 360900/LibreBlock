@@ -19,6 +19,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.biome.source.BiomeSource
 import org.libreblock.data.world.biome.source.DummyBiomeSource
@@ -65,6 +66,7 @@ object WorldTestUtil {
         world::name.forceSet(DataObserver(null))
         world::seaLevel.forceSet(63)
         world::environment.forceSet(WorldEnvironment(world))
+        if (session != null) world::music.forceSet(MusicManager(session))
 
         return world
     }
