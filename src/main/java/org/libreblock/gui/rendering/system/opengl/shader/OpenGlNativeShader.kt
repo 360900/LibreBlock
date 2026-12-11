@@ -54,9 +54,10 @@ class OpenGlNativeShader(
     private val uniformLocations: Object2IntOpenHashMap<String> = Object2IntOpenHashMap()
 
     private fun load(file: ResourceLocation, type: ShaderType, code: String?): Int {
-        val code = GLSLShaderCode(context, code ?: context.environment.assets[file].readAsString(), file)
+        val code = GLSLShaderCode(context.environment.assets, code ?: context.environment.assets[file].readAsString(), file)
         system.log { "Compiling shader $file" }
 
+        code.defines[system.vendor.define] = ""
         code.defines += defines
         code.defines["SHADER_TYPE_${type.name}"] = ""
         for (hack in system.vendor.hacks) {

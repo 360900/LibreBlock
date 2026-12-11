@@ -14,20 +14,16 @@
 package org.libreblock.gui.rendering.system.base.shader.code.glsl
 
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
+import org.libreblock.assets.AssetsManager
 import org.libreblock.commands.util.StringReader
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.RenderContext
 
 class GLSLShaderCode(
-    private val context: RenderContext,
+    private val assets: AssetsManager,
     private val rawCode: String,
     private val file: ResourceLocation? = null,
 ) {
     val defines: MutableMap<String, Any> = mutableMapOf()
-
-    init {
-        defines[context.system.vendor.define] = ""
-    }
 
     val code: String
         get() {
@@ -80,7 +76,7 @@ class GLSLShaderCode(
 
                         }
 
-                        val includeCode = GLSLShaderCode(context, context.environment.assets[include].readAsString())
+                        val includeCode = GLSLShaderCode(assets, assets[include].readAsString())
 
                         code.appendLine()
                         code.append("// ").append(STAR).appendLine()

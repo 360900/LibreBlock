@@ -23,12 +23,5 @@ out lowp vec4 foutColor;
 void main() {
     foutColor = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer)) * finTintColor;
     if (foutColor.a < 0.1f) discard;
-
-    if ((uFogFlags & FOG_ENABLE) == 0u) return;
-    float alpha = fog_calculate_alpha();
-    if ((uFogFlags & FOG_USE_COLOR) != 0u) {
-        foutColor.rgb = mix(uFogColor.rgb, foutColor.rgb, alpha);
-    } else {
-        fog_mix_alpha(alpha);
-    }
+    fog_set();
 }

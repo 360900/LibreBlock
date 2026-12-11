@@ -184,6 +184,8 @@ testing {
                 implementation("de.bixilon:kutil:$kutilVersion")
                 implementation("org.jetbrains.kotlin:kotlin-test:2.4.0")
                 implementation("com.github.ajalt.clikt:clikt:5.1.0")
+                implementation("org.lwjgl:lwjgl-shaderc:$lwjglVersion")
+                runtimeOnly("org.lwjgl:lwjgl-shaderc:$lwjglVersion:natives-$lwjglNatives")
             }
 
             targets {
