@@ -14,6 +14,7 @@
 
 package org.libreblock.data.debug
 
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** Sample logs of the debug charts (spec ui/hud statement 79e). */
@@ -23,9 +24,19 @@ class DebugSamples {
     val ping = SampleLog<Long>()
     val bandwidth = SampleLog<Long>()
     val received = AtomicLong()
+    val sentPackets = AtomicInteger()
+    val receivedPackets = AtomicInteger()
+    var sentAverage = 0.0f
+        private set
+    var receivedAverage = 0.0f
+        private set
+    private var connectionTicks = 0
 
     fun connectionTick() {
         bandwidth += received.getAndSet(0)
+        if (++connectionTicks % 20 != 0) return
+        sentAverage = 0.25f * sentPackets.getAndSet(0) + 0.75f * sentAverage
+        receivedAverage = 0.25f * receivedPackets.getAndSet(0) + 0.75f * receivedAverage
     }
 
     fun disconnect() {
@@ -56,5 +67,6 @@ class DebugSamples {
     companion object {
         const val SIZE = 240
         const val TICK_TIME = 0
+        const val TICK_TIME_LENGTH = 4
     }
 }

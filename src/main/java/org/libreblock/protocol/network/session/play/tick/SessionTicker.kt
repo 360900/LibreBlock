@@ -57,6 +57,7 @@ class SessionTicker(private val session: PlaySession) {
         }
         tasks += RepeatedTask(INTERVAL) {
             session.debugSamples.connectionTick()
+            session.debugSubscriber.tick()
         }
         tasks += RepeatedTask(INTERVAL) { session.player.items.creative.sync.tick() }
 

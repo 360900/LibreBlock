@@ -58,6 +58,8 @@ class AudioPlayer(
     @Volatile
     private var running = true
 
+    fun cacheStats(): Pair<Int, Long> = backend.cacheStats()
+
     val isRunning get() = running
 
     fun stop() {

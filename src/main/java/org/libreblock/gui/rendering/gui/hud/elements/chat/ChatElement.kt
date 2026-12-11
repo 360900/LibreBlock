@@ -175,7 +175,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
         context.input.bindings.register(libreblock("open_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T))) { open(false) }
         context.input.bindings.register(libreblock("open_command_chat"), KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_SLASH))) { open(true) }
-        context.input.bindings.register(libreblock("debug_clear_chat"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_D))) { clear(false) }
+        context.input.bindings.register(libreblock("debug_clear_chat"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_D))) {
+            if (context.debugShortcuts?.crashSuppressing() != true) clear(false)
+        }
 
         internal.postInit()
     }
@@ -186,7 +188,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     /** Disconnect or the debug clear key (statement 39). */
-    private fun clear(resetHistory: Boolean) {
+    fun clear(resetHistory: Boolean = false) {
         session?.chat?.queue?.flush()
         log.clear()
         if (resetHistory) history.reset()

@@ -301,10 +301,10 @@ class HudSpecVectorsTest {
         assertContentEquals(intArrayOf(0, 1, 1, 43), HudSpec.debugAccent(DebugSide.LEFT, 960, 2, 40))
         assertContentEquals(intArrayOf(959, 1, 960, 43), HudSpec.debugAccent(DebugSide.RIGHT, 960, 2, 40))
         assertEquals(36, HudSpec.debugGroupHeight(2, 1, true))
-        assertEquals(listOf(DebugSide.LEFT, DebugSide.RIGHT, DebugSide.LEFT), HudSpec.debugColumns(listOf(100, 50, 10), listOf(DebugSide.LEFT, DebugSide.RIGHT, null), emptyList(), 540).let { listOf(it[0], it[1], DebugSide.LEFT) })
-        assertEquals(DebugSide.RIGHT, HudSpec.debugColumns(listOf(100, 50, 10), listOf(DebugSide.LEFT, DebugSide.RIGHT, null), emptyList(), 540)[2])
-        assertEquals(DebugSide.LEFT, HudSpec.debugColumns(listOf(50, 100, 10), listOf(DebugSide.LEFT, DebugSide.RIGHT, null), emptyList(), 540)[2])
-        assertEquals(listOf(DebugSide.LEFT, DebugSide.RIGHT, null), HudSpec.debugColumns(listOf(600, 600, 10), listOf(DebugSide.LEFT, null, null), emptyList(), 540))
+        assertEquals(listOf(DebugSide.LEFT, DebugSide.RIGHT, DebugSide.LEFT), HudSpec.debugColumns(listOf(100, 50, 10), listOf(DebugSide.LEFT, DebugSide.RIGHT, null), emptyList(), emptyList(), 540).let { listOf(it[0], it[1], DebugSide.LEFT) })
+        assertEquals(DebugSide.RIGHT, HudSpec.debugColumns(listOf(100, 50, 10), listOf(DebugSide.LEFT, DebugSide.RIGHT, null), emptyList(), emptyList(), 540)[2])
+        assertEquals(DebugSide.LEFT, HudSpec.debugColumns(listOf(50, 100, 10), listOf(DebugSide.LEFT, DebugSide.RIGHT, null), emptyList(), emptyList(), 540)[2])
+        assertEquals(listOf(DebugSide.LEFT, DebugSide.RIGHT, null), HudSpec.debugColumns(listOf(600, 600, 10), listOf(DebugSide.LEFT, null, null), emptyList(), emptyList(), 540))
     }
 
     @Test

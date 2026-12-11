@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.debug
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readDebugSubscriptionUpdate
@@ -22,6 +23,10 @@ import org.libreblock.util.logging.LogMessageType
 class DebugEntityValueS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId = buffer.readVarInt()
     val update = buffer.readDebugSubscriptionUpdate()
+
+    override fun handle(session: PlaySession) {
+        session.debugSubscriber.entity(update.type, entityId, update.data)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Debug entity value (entityId=$entityId, update=$update)" }

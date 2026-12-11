@@ -17,9 +17,11 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 
-class DebugChatMessage(message: ChatComponent) : InternalChatMessage(BaseComponent(PREFIX, ChatComponent.of(message).apply { this.setFallbackColor(ChatColors.BLUE) })) {
+/** Debug feedback of spec ui/debug-overlay, Behavior 6.4: a yellow bold prefix, red bold for crash warnings. */
+class DebugChatMessage(message: ChatComponent, warning: Boolean = false) : InternalChatMessage(BaseComponent(if (warning) WARNING else PREFIX, ChatComponent.of(message).apply { this.setFallbackColor(ChatColors.WHITE) })) {
 
     companion object {
-        const val PREFIX = "§f[§e§lDEBUG§f] "
+        const val PREFIX = "§e§l[Debug]:§r "
+        const val WARNING = "§c§l[Debug]:§r "
     }
 }

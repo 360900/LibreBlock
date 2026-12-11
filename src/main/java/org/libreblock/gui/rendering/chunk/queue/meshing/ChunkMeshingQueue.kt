@@ -42,6 +42,8 @@ class ChunkMeshingQueue(
 
     val size: Int get() = queue.size
 
+    fun hasColumn(position: ChunkPosition) = lock.locked { positions.any { it.chunkPosition == position } }
+
 
     fun sort() = lock.locked {
         comparator.update(renderer.visibility.eyePosition)

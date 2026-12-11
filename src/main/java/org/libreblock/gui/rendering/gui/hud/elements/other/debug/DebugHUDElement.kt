@@ -14,385 +14,423 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedListOf
-import de.bixilon.kutil.concurrent.Reference
-import de.bixilon.kutil.math.simple.DoubleMath.rounded10
-import de.bixilon.kutil.math.simple.FloatMath.rounded10
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import de.bixilon.kutil.string.StringUtil.truncate
-import de.bixilon.kutil.unit.Bytes.Companion.bytes
-import de.bixilon.kutil.unit.UnitFormatter.format
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
-import org.libreblock.gui.rendering.gui.elements.spacer.LineSpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.AutoTextElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.DebugSide
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.particle.ParticleRenderer
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
-import org.libreblock.properties.LibreBlockProperties
-import org.libreblock.properties.LibreBlockPropertiesLoader
-import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
+import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.Initializable
-import org.libreblock.util.KUtil.format
 import org.libreblock.util.SystemInformation
-import kotlin.math.ceil
+import java.lang.management.ManagementFactory
+import java.lang.management.MemoryUsage
 
+/** The debug overlay of spec ui/debug-overlay, Behavior 1 to 4. */
 class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable {
     private val session = context.requireSession()
-    private var left = DebugColumn()
-    private var right = DebugColumn()
-    private var previous: List<HudSpec.DebugSide?> = emptyList()
-    private var textProperties: TextRenderProperties? = null
-    private var helpText: List<String> = emptyList()
-    private var helpLines: List<Element> = emptyList()
+    private val debug = context.debug
+    private val allocation = AllocationRate()
+    private val shortcuts = DebugShortcuts(context)
+    private var entries: List<ResourceLocation> = emptyList()
+    private var previousLeft: List<DebugGroups> = emptyList()
+    private var previousRight: List<DebugGroups> = emptyList()
     override val layoutOffset: Vec2f = Vec2f.EMPTY
 
     override fun postInit() {
-        left = initLeft()
-        right = initRight()
+        context.debugShortcuts = shortcuts
         context.input.bindings.register(TOGGLE, KeyBinding(KeyActions.RELEASE to setOf(KeyCodes.KEY_F3))) {
-            guiRenderer.hud?.get(DebugHUDElement)?.let { it.enabled = !it.enabled }
+            debug.overlayVisible = !debug.overlayVisible
         }
+        shortcuts.register()
     }
 
-    private inner class DebugColumn {
-        val sections: MutableList<MutableList<Element>> = mutableListOf(mutableListOf())
-        var world: DebugWorldInfo? = null
-
-        operator fun plusAssign(element: Element) {
-            when (element) {
-                is LineSpacerElement -> sections += mutableListOf<Element>()
-                is DebugWorldInfo -> world = element.also { sections.last() += it }
-                else -> sections.last() += element.apply { parent = this@DebugHUDElement }
-            }
-        }
-
-        fun groups() = sections.map { section -> section.flatMap { if (it is DebugWorldInfo) it.lines.toList() else listOf(it) } }.filter { it.isNotEmpty() }
-
-        fun tick() = sections.forEach { section -> section.forEach { it.tick() } }
-    }
-
-    private fun initLeft(): DebugColumn {
-        val layout = DebugColumn()
-        layout += TextElement(guiRenderer, TextComponent(RunConfiguration.APPLICATION_NAME, ChatColors.RED))
-        layout += AutoTextElement(guiRenderer) { "FPS §d${context.renderStats.smoothAvgFPS.rounded10}§r, t=§d${context.renderStats.avgDrawTime.avg.format().replace('µ', 'u')}" } // rendering of µ eventually broken
-        context.renderer[ChunkRenderer]?.apply {
-            layout += AutoTextElement(guiRenderer) { "C v=${visibility.meshes.sizeString}, l=${loaded.size.format()}, cq=${culledQueue.size.format()}, m=${meshingQueue.size.format()}, mqt=${meshingQueue.tasks.size.format()}/${meshingQueue.tasks.max.format()}, lq=${loadingQueue.size.format()}/${loadingQueue.max.format()}, w=${session.world.chunks.chunks.size.format()} u=§a+${loadingQueue.updates.format()}|§c-${unloadingQueue.updates.format()}" }
-        }
-
-        layout += context.renderer[EntitiesRenderer]?.let {
-            AutoTextElement(guiRenderer) { BaseComponent("E v=", it.drawer.size, ", t=", it.renderers.size, ", w=", session.world.entities.size) }
-        } ?: AutoTextElement(guiRenderer) { "E w=${session.world.entities.size.format()}" }
-
-        context.renderer[ParticleRenderer]?.apply {
-            layout += AutoTextElement(guiRenderer) { "P t=${size.format()}" }
-        }
-
-        val audioProfile = context.environment.profiles.audio
-
-        layout += AutoTextElement(guiRenderer) {
-            BaseComponent().apply {
-                this += "S "
-                if (context.environment.profiles.audio.skipLoading || !audioProfile.enabled) {
-                    this += "§cdisabled"
-                } else {
-                    this += context.rendering.audioPlayer?.backend?.debug ?: "-"
-                }
-            }
-        }
-
-        layout += LineSpacerElement(guiRenderer)
-
-        layout += TextElement(guiRenderer, BaseComponent("Account ", context.requireSession().account.username))
-        layout += TextElement(guiRenderer, BaseComponent("Address ", session.connection.identifier))
-        layout += TextElement(guiRenderer, BaseComponent("Network version ", session.version))
-        layout += TextElement(guiRenderer, BaseComponent("Server brand ", session.serverInfo.brand)).apply { session.serverInfo::brand.observe(this@DebugHUDElement) { this.text = BaseComponent("Server brand ", it.truncate(50)) } }
-
-        layout += LineSpacerElement(guiRenderer)
-
-
-        session.camera.entity.physics.apply {
-            // ToDo: Only update when the position changes
-            layout += AutoTextElement(guiRenderer) { with(position) { "XYZ ${x.format()} / ${y.format()} / ${z.format()}" } }
-            layout += AutoTextElement(guiRenderer) { with(positionInfo.position) { "Block ${x.format()} ${y.format()} ${z.format()}" } }
-            layout += AutoTextElement(guiRenderer) { with(positionInfo) { "Chunk ${position.inSectionPosition.format()} in (${chunkPosition.x.format()} ${position.sectionHeight.format()} ${chunkPosition.z.format()})" } }
-            layout += AutoTextElement(guiRenderer) {
-                val text = BaseComponent("Facing ")
-
-                Directions.byDirection(rotation.front).apply {
-                    text += TextComponent(name.lowercase()).color(ChatColors.YELLOW)
-                    text += " "
-                    text += vector
-                }
-
-                rotation.apply {
-                    text += " yaw=§d${yaw.rounded10}§r, pitch=§d${pitch.rounded10}"
-                }
-
-                text
-            }
-        }
-
-        layout += LineSpacerElement(guiRenderer)
-
-        val chunk = session.player.physics.positionInfo.chunk
-
-        if (chunk == null) {
-            layout += DebugWorldInfo(guiRenderer)
-        }
-
-        layout += LineSpacerElement(guiRenderer)
-
-        layout += TextElement(guiRenderer, BaseComponent("Gamemode ", session.player.gamemode)).apply {
-            session.player.additional::gamemode.observe(this) { text = BaseComponent("Gamemode ", it) }
-        }
-
-        layout += TextElement(guiRenderer, BaseComponent("Difficulty ", session.world.difficulty?.difficulty, ", locked=", session.world.difficulty?.locked)).apply {
-            session.world::difficulty.observe(this) { text = BaseComponent("Difficulty ", it?.difficulty, ", locked=", it?.locked) }
-        }
-
-        layout += TextElement(guiRenderer, "Time TBA").apply {
-            session.world::time.observe(this, instant = true) {
-                text = BaseComponent(
-                    "Time ", it.time, " (", it.phase, ")", ", cycling=", it.cycling, "\n",
-                    "Date ", "day=", it.day, " (", it.moonPhase, ")"
-                )
-            }
-        }
-        layout += TextElement(guiRenderer, "Weather TBA").apply {
-            session.world::weather.observe(this, instant = true) {
-                text = BaseComponent("Weather r=", it.rain, ", t=", it.thunder)
-            }
-        }
-
-        layout += AutoTextElement(guiRenderer) { "Fun effect: " + context.framebuffer.world.`fun`.effect?.identifier.format() }
-
-        return layout
-    }
-
-    private fun initRight(): DebugColumn {
-        val layout = DebugColumn()
-        layout += TextElement(guiRenderer, "Java ${Runtime.version()} ${System.getProperty("sun.arch.data.model")}bit", properties = RIGHT)
-        layout += TextElement(guiRenderer, "OS ${SystemInformation.OS_TEXT}", properties = RIGHT)
-
-        layout += LineSpacerElement(guiRenderer)
-
-        layout += AutoTextElement(guiRenderer, properties = RIGHT) { "Allocation rate ${AllocationRate.allocationRate}/s" }
-
-        SystemInformation.RUNTIME.apply {
-            layout += AutoTextElement(guiRenderer, properties = RIGHT) {
-                val total = maxMemory().bytes
-                val used = totalMemory().bytes - freeMemory().bytes
-                "Memory ${(used.bytes * 100.0 / total.bytes).rounded10}% $used / $total"
-            }
-            layout += AutoTextElement(guiRenderer, properties = RIGHT) {
-                val total = maxMemory().bytes
-                val allocated = totalMemory().bytes
-                "Allocated ${(allocated.bytes * 100.0 / total.bytes).rounded10}% $allocated / $total"
-            }
-        }
-
-        layout += LineSpacerElement(guiRenderer)
-
-        layout += TextElement(guiRenderer, "CPU ${SystemInformation.PROCESSOR_TEXT}", properties = RIGHT)
-        layout += TextElement(guiRenderer, "Memory ${SystemInformation.SYSTEM_MEMORY}", properties = RIGHT)
-
-
-        layout += LineSpacerElement(guiRenderer)
-
-        layout += TextElement(guiRenderer, "Display <?>", properties = RIGHT).apply {
-            context.window::size.observe(this, true) {
-                text = "Display ${it.x.format()}x${it.y.format()}"
-            }
-        }
-
-        context.system.apply {
-            layout += TextElement(guiRenderer, "GPU $gpuType", properties = RIGHT)
-            layout += TextElement(guiRenderer, "Version $version", properties = RIGHT)
-        }
-
-        LibreBlockProperties.git?.let {
-            layout += LineSpacerElement(guiRenderer)
-
-            LibreBlockPropertiesLoader.apply {
-                layout += TextElement(guiRenderer, "Git ${it.commitShort}/${it.branch}", properties = RIGHT)
-            }
-        }
-
-        layout += LineSpacerElement(guiRenderer)
-
-        layout += TextElement(guiRenderer, "${context.events.size.format()}x listeners", properties = RIGHT)
-
-        layout += LineSpacerElement(guiRenderer)
-
-        layout += AutoTextElement(guiRenderer, 20.ticks, properties = RIGHT) { "Dynamic textures ${context.textures.dynamic.size.format()}/${context.textures.dynamic.capacity.format()}" }
-
-        layout += LineSpacerElement(guiRenderer)
-
-        context.requireSession().camera.target.apply {
-            layout += AutoTextElement(guiRenderer, properties = RIGHT) {
-                // ToDo: Tags
-                target ?: "No target"
-            }
-        }
-        return layout
-    }
-
-    private class DebugWorldInfo(guiRenderer: GUIRenderer) : Element(guiRenderer) {
-        val lines: MutableList<Element> = synchronizedListOf()
-        private val chunk = Reference<Chunk?>(null)
-        private var lastChunk = Reference<Chunk?>(null)
-        private val entity = guiRenderer.context.requireSession().player
-
-        // TODO: Cleanup this class
-
-        init {
-            showWait()
-        }
-
-        private fun showWait() {
-            lines.clear()
-            lines += TextElement(guiRenderer, "Waiting for chunk...")
-        }
-
-        private fun updateInformation() {
-            entity.physics.positionInfo.apply {
-                this@DebugWorldInfo.chunk.value = chunk
-
-                // TODO: also try getting chunk prototype
-                if ((chunk == null && lastChunk.value == null) || (chunk != null && lastChunk.value != null)) {
-                    // No update, elements will update themselves
-                    return
-                }
-                if (chunk == null) {
-                    lastChunk.value = null
-                    showWait()
-                    return
-                }
-                lines.clear()
-
-                lines += AutoTextElement(guiRenderer) { BaseComponent("Sky properties ", entity.session.world.dimension.effects) }
-                lines += AutoTextElement(guiRenderer) { BaseComponent("Biome ", entity.physics.positionInfo.biome) }
-                lines += AutoTextElement(guiRenderer) { with(entity.session.world.getLight(entity.renderInfo.eyePosition.blockPosition)) { BaseComponent("Light block=", this.block, ", sky=", this.sky) } }
-                lines += AutoTextElement(guiRenderer) { BaseComponent("Fully loaded: ", chunk.neighbours.complete) }
-
-                lastChunk.value = chunk
-            }
-        }
-
-        override fun tick() {
-            // ToDo: Make event driven
-            updateInformation()
-            lines.toList().forEach { it.tick() }
-        }
-
-        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) = Unit
-        override fun forceSilentApply() = Unit
-    }
-
-    /** Groups and columns of spec ui/hud statements 74 to 77; each section of the existing content is an untitled group. */
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val framebuffer = guiRenderer.scaledSize * guiRenderer.guiScale.toFloat()
-        val debugScale = HudSpec.debugScale(framebuffer.x.toInt(), framebuffer.y.toInt(), context.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale)
-        val canvas = if (debugScale > 0) {
-            HudCanvas(guiRenderer, offset, consumer, options, debugScale.toFloat() / guiRenderer.guiScale, (framebuffer.x / debugScale).toInt(), (framebuffer.y / debugScale).toInt())
-        } else {
-            HudCanvas(guiRenderer, offset, consumer, options)
+        val entries = debug.enabled()
+        if (entries != this.entries) {
+            this.entries = entries
+            previousLeft = emptyList()
+            previousRight = emptyList()
         }
-        val properties = textProperties?.takeIf { it.scale == canvas.scale } ?: TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, scale = canvas.scale, fallbackColor = HudCanvas.argb(HudSpec.DEBUG_LINE_COLOR)).also { textProperties = it }
+        if (entries.isEmpty()) return
+        val canvas = canvas(guiRenderer, offset, consumer, options)
 
-        val groups = left.groups().map { Group(null, it, HudSpec.DebugSide.LEFT) } + right.groups().map { Group(null, it, HudSpec.DebugSide.RIGHT) } + help()
-        for (group in groups) for (line in group.lines) if (line is TextElement && line.properties !== properties) {
-            line.background = null
-            line.properties = properties
-        }
-        val widths = groups.map { group -> HudSpec.debugGroupWidth(group.lines.map { (it.size.x / canvas.scale).toInt() }, group.title?.let { canvas.width(it) }, emptyList(), emptyList()) }
-        val counts = groups.map { group -> group.lines.map { maxOf(1, ceil(it.size.y / canvas.scale / 9.0f).toInt()) } }
-        val heights = groups.mapIndexed { index, group -> HudSpec.debugGroupHeight(counts[index].sum(), 0, group.title != null) }
-        val sides = HudSpec.debugColumns(heights, groups.map { it.preference }, previous, canvas.height)
-        previous = sides
+        val builder = DebugGroupBuilder()
+        for (entry in entries) collect(entry, builder)
+        val groups = builder.build(if (debug.overlayVisible) help() else null).filterNot { it.empty }
 
+        val left = mutableListOf<DebugGroup>()
+        val right = mutableListOf<DebugGroup>()
         var leftTop = 2
         var rightTop = 2
-        for ((index, group) in groups.withIndex()) {
-            val side = sides[index] ?: continue
-            val width = widths[index]
-            val x = HudSpec.debugGroupX(side, canvas.width, width)
-            val top = if (side == HudSpec.DebugSide.LEFT) leftTop else rightTop
-            var y = top
-            group.title?.let {
-                canvas.fill(x - 1, y - 1, x + width + 1, y + 8, HudSpec.DEBUG_GROUP_TITLE)
-                canvas.text(it, x + 3, y, HudCanvas.WHITE, false)
-                y += 9
+        if (!builder.left.empty) left += builder.left.also { leftTop += it.height + 9 }
+        if (!builder.right.empty) right += builder.right.also { rightTop += it.height + 9 }
+        val types = groups.map { it.type }
+        for ((index, side) in HudSpec.debugPlacement(groups.map { it.height }, groups.map { it.type.preference }, previousLeft.map { types.indexOf(it) }, previousRight.map { types.indexOf(it) }, canvas.height, leftTop, rightTop)) {
+            if (side == DebugSide.LEFT) left += groups[index] else right += groups[index]
+        }
+        previousLeft = left.map { it.type }
+        previousRight = right.map { it.type }
+
+        for ((side, column) in listOf(DebugSide.LEFT to left, DebugSide.RIGHT to right)) {
+            var top = 2
+            for (group in column) {
+                draw(canvas, group, side, top)
+                top += group.height + 9
             }
-            canvas.fill(x - 1, y - 1, x + width + 1, top + heights[index] + 1, HudSpec.DEBUG_GROUP_BODY)
-            for ((line, count) in group.lines.zip(counts[index])) {
-                canvas.element(line, x.toFloat(), y.toFloat())
-                y += 9 * count
-            }
-            if (side == HudSpec.DebugSide.LEFT) leftTop += heights[index] + 9 else rightTop += heights[index] + 9
         }
     }
 
-    private fun help(): List<Group> {
-        val toggles = guiRenderer.hud?.get(DebugChartsElement)?.layout?.toggles ?: return emptyList()
-        val text = HudSpec.debugHelpLines("F3", toggles, false, false, false)
-        if (text != helpText) {
-            helpText = text
-            helpLines = text.map { TextElement(guiRenderer, it, background = null) }
+    private fun draw(canvas: HudCanvas, group: DebugGroup, side: DebugSide, top: Int) {
+        val labels = group.facts.map { TextComponent(it.name + ":") }
+        val labelWidths = labels.map { canvas.width(it) }
+        val widest = labelWidths.maxOrNull() ?: 0
+        val title = group.type.title?.let { TextComponent(it) }
+        var width = HudSpec.debugGroupWidth(group.lines.map { canvas.width(it) }, title?.let { canvas.width(it) }, labelWidths, group.facts.map { canvas.width(it.value) })
+        for (renderer in group.custom) width = maxOf(width, renderer.width(width))
+        val height = group.height
+        val x = HudSpec.debugGroupX(side, canvas.width, width)
+        var y = top
+        if (title != null) {
+            canvas.fill(x - 1, y - 1, x + width + 1, y + 8, HudSpec.DEBUG_GROUP_TITLE)
+            canvas.text(title, x + 3, y, HudCanvas.WHITE, false)
+            y += 9
         }
-        return listOf(Group(HELP, helpLines, null))
+        canvas.fill(x - 1, y - 1, x + width + 1, top + height + 1, HudSpec.DEBUG_GROUP_BODY)
+        for ((index, fact) in group.facts.withIndex()) {
+            canvas.text(labels[index], HudSpec.debugFactNameX(x, widest, labelWidths[index]), y, HudSpec.DEBUG_LINE_COLOR, false)
+            canvas.text(fact.value, HudSpec.debugFactValueX(x, widest), y, HudSpec.DEBUG_FACT_VALUE_COLOR, false)
+            y += 9
+        }
+        if (group.facts.isNotEmpty() && group.lines.isNotEmpty()) y += 2
+        for (line in group.lines) {
+            if (line.message.isNotEmpty()) canvas.text(line, x, y, HudSpec.DEBUG_LINE_COLOR, false)
+            y += 9
+        }
+        for (renderer in group.custom) {
+            renderer.render(canvas, x, y)
+            y += renderer.height
+        }
+        val accent = group.type.accent ?: return
+        val (x0, y0, x1, y1) = HudSpec.debugAccent(side, canvas.width, top, height).toList()
+        canvas.fill(x0, y0, x1, y1, accent or (0xFF shl 24))
     }
 
-    private data class Group(val title: ChatComponent?, val lines: List<Element>, val preference: HudSpec.DebugSide?)
+    private fun help(): List<String> {
+        val toggles = guiRenderer.hud?.get(DebugChartsElement)?.layout?.toggles ?: HudSpec.ChartToggles()
+        val modifier = modifierLabel(context.environment.profiles.controls.bindings[MODIFIER]?.action?.values?.flatten()?.firstOrNull() ?: KeyCodes.KEY_F3)
+        return HudSpec.debugHelpLines(
+            modifier = modifier,
+            toggles = toggles,
+            integratedServer = false,
+            localServer = false,
+            lightmap = debug.isEnabled(DebugEntries.LIGHTMAP_TEXTURE),
+            environmentAttributes = debug.restricted && !context.reducedDebugInfo,
+        )
+    }
+
+    private fun collect(entry: ResourceLocation, builder: DebugGroupBuilder) {
+        val entity = session.camera.entity
+        val physics = entity.physics
+        val position = physics.position
+        val block = physics.positionInfo.position
+        val world = session.world
+        val hud = context.environment.profiles.gui.hud
+        when (entry) {
+            DebugEntries.GAME_VERSION -> builder.priority("Minecraft ${session.version.name} (${RunConfiguration.APPLICATION_NAME}/${BRAND})")
+            DebugEntries.FPS -> builder.priority(DebugFormat.fps(context.renderStats.smoothAvgFPS.toInt(), hud.framerateLimit, if (context.window.swapInterval == 0) " (immediate)" else " (fifo)", 0))
+            DebugEntries.TPS -> {
+                builder.fact(DebugGroups.MISCELLANEOUS, "Server", "\"${session.serverInfo.brand ?: ""}\"" + if (world.tickRateFrozen) " (frozen)" else "")
+                val samples = session.debugSamples
+                builder.fact(DebugGroups.MISCELLANEOUS, "Packets", DebugFormat.packets(samples.sentAverage, samples.receivedAverage))
+            }
+
+            DebugEntries.MEMORY -> {
+                val runtime = Runtime.getRuntime()
+                val used = runtime.totalMemory() - runtime.freeMemory()
+                builder.fact(DebugGroups.MEMORY, "Used", DebugFormat.memoryUsed(used, runtime.maxMemory()))
+                builder.fact(DebugGroups.MEMORY, "Alloc rate", DebugFormat.allocationRate(allocation.bytesPerSecond))
+                builder.fact(DebugGroups.MEMORY, "Allocated", DebugFormat.memoryAllocated(runtime.totalMemory(), runtime.maxMemory()))
+            }
+
+            DebugEntries.DETAILED_MEMORY -> {
+                val memory = ManagementFactory.getMemoryMXBean()
+                fun MemoryUsage.format() = DebugFormat.detailedMemory(init, used, committed, max)
+                builder.fact(DebugGroups.MEMORY, "Heap", memory.heapMemoryUsage.format())
+                builder.fact(DebugGroups.MEMORY, "Non-heap", memory.nonHeapMemoryUsage.format())
+            }
+
+            DebugEntries.SYSTEM_SPECS -> {
+                val framebuffer = Vec2f(context.window.size) / context.window.systemScale
+                val window = context.window.size
+                builder.fact(DebugGroups.SYSTEM_SPECS, "Java", Runtime.version().toString())
+                builder.fact(DebugGroups.SYSTEM_SPECS, "CPU", SystemInformation.PROCESSOR_TEXT)
+                builder.fact(DebugGroups.SYSTEM_SPECS, "Display", "${framebuffer.x.toInt()}x${framebuffer.y.toInt()} (${context.system.vendorString})")
+                builder.fact(DebugGroups.SYSTEM_SPECS, "Window", "${window.x}x${window.y} (${DebugFormat.format("%.2f", context.window.systemScale.x)}x pixel density)")
+                builder.line(DebugGroups.SYSTEM_SPECS, context.system.gpuType)
+                builder.line(DebugGroups.SYSTEM_SPECS, "OpenGL ${context.system.version.lineSequence().first()}")
+            }
+
+            DebugEntries.LOOKING_AT_BLOCK_STATE, DebugEntries.LOOKING_AT_BLOCK_TAGS -> {
+                val target = raycast().first ?: return
+                if (entry == DebugEntries.LOOKING_AT_BLOCK_TAGS) {
+                    tags(MinecraftTagTypes.BLOCK, target.state.block).forEach { builder.line(DebugGroups.LOOKING_AT_BLOCK, it) }
+                    return
+                }
+                builder.fact(DebugGroups.LOOKING_AT_BLOCK, "Coordinates", target.blockPosition.coordinates())
+                builder.fact(DebugGroups.LOOKING_AT_BLOCK, "Type", target.state.block.identifier.toString())
+                properties(target.state.properties, builder, DebugGroups.LOOKING_AT_BLOCK)
+            }
+
+            DebugEntries.LOOKING_AT_FLUID_STATE, DebugEntries.LOOKING_AT_FLUID_TAGS -> {
+                val (block, fluid) = raycast()
+                val hit = fluid?.takeIf { block == null || it.distance <= block.distance } ?: return
+                if (entry == DebugEntries.LOOKING_AT_FLUID_TAGS) {
+                    tags(MinecraftTagTypes.FLUID, hit.fluid).forEach { builder.line(DebugGroups.LOOKING_AT_FLUID, it) }
+                    return
+                }
+                builder.fact(DebugGroups.LOOKING_AT_FLUID, "Coordinates", hit.blockPosition.coordinates())
+                builder.fact(DebugGroups.LOOKING_AT_FLUID, "Type", hit.fluid.identifier.toString())
+                properties(hit.state.properties, builder, DebugGroups.LOOKING_AT_FLUID)
+            }
+
+            DebugEntries.LOOKING_AT_ENTITY, DebugEntries.LOOKING_AT_ENTITY_TAGS -> {
+                val target = (session.camera.target.target as? EntityTarget)?.entity ?: return
+                if (entry == DebugEntries.LOOKING_AT_ENTITY_TAGS) {
+                    tags(MinecraftTagTypes.ENTITY_TYPE, target.type).forEach { builder.line(DebugGroups.LOOKING_AT_ENTITY, it) }
+                    return
+                }
+                val at = target.physics.position
+                builder.fact(DebugGroups.LOOKING_AT_ENTITY, "Coordinates", DebugFormat.format("%.2f, %.2f, %.2f", at.x, at.y, at.z))
+                builder.fact(DebugGroups.LOOKING_AT_ENTITY, "Type", target.type.identifier.toString())
+            }
+
+            DebugEntries.CHUNK_RENDER_STATS -> {
+                val renderer = context.renderer[ChunkRenderer] ?: return
+                val visible = renderer.visibility.meshes.meshes.maxOf { it.size }
+                builder.fact(DebugGroups.CHUNK_RENDERING, "Chunk Sections", "$visible / ${renderer.loaded.sections}")
+                builder.fact(DebugGroups.CHUNK_RENDERING, "View Distance", world.view.viewDistance.toString())
+                builder.fact(DebugGroups.CHUNK_RENDERING, "Queued", renderer.meshingQueue.size.toString())
+            }
+
+            DebugEntries.CHUNK_SECTION_STATUS -> {
+                val renderer = context.renderer[ChunkRenderer] ?: return
+                builder.custom(DebugGroups.CHUNK_RENDERING, ChunkSectionStatusRenderer(renderer, block.chunkPosition, world.view.viewDistance))
+            }
+
+            DebugEntries.CHUNK_SOURCE_STATS -> {
+                val radius = world.view.viewDistance + 3
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Client Chunks", "${world.chunks.chunks.size} loaded (${(2 * radius + 1) * (2 * radius + 1)} max)")
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Client Entities", "${world.entities.size} in ${world.chunks.chunks.size} sections (${world.chunks.chunks.size} ticking chunks)")
+            }
+
+            DebugEntries.ENTITY_RENDER_STATS -> {
+                val renderer = context.renderer[EntitiesRenderer]
+                builder.fact(DebugGroups.MISCELLANEOUS, "Entities", "${renderer?.drawer?.size ?: 0} / ${world.entities.size}")
+                builder.fact(DebugGroups.MISCELLANEOUS, "Simulation Distance", world.view.simulationDistance.toString())
+            }
+
+            DebugEntries.PARTICLE_RENDER_STATS -> builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Particles", (context.renderer[ParticleRenderer]?.size ?: 0).toString())
+
+            DebugEntries.PLAYER_POSITION -> {
+                builder.fact(DebugGroups.POSITION, "XYZ", DebugFormat.position(position.x, position.y, position.z))
+                builder.fact(DebugGroups.POSITION, "Block", DebugFormat.block(block.x, block.y, block.z))
+                builder.fact(DebugGroups.POSITION, "Chunk", DebugFormat.chunk(block.x, block.y, block.z))
+                builder.fact(DebugGroups.POSITION, "Facing", DebugFormat.facing(physics.rotation.yaw, physics.rotation.pitch))
+                builder.fact(DebugGroups.POSITION, "Dimension", world.name.toString())
+            }
+
+            DebugEntries.PLAYER_SECTION_POSITION -> builder.fact(DebugGroups.POSITION, "Section-Relative", DebugFormat.sectionRelative(block.x, block.y, block.z))
+            DebugEntries.PLAYER_SPEED -> physics.velocity.let { builder.fact(DebugGroups.POSITION, "Speed", DebugFormat.speed(it.x, it.y, it.z)) }
+            DebugEntries.LIGHT_LEVELS -> world.getLight(block).let { builder.fact(DebugGroups.MISCELLANEOUS, "Light", DebugFormat.light(it.sky, it.block)) }
+            DebugEntries.LIGHTMAP_TEXTURE -> builder.custom(DebugGroups.LIGHT, LightmapPreview(context.light.map.buffer))
+
+            DebugEntries.HEIGHTMAP -> {
+                val heightmaps = physics.positionInfo.chunk?.heightmaps ?: return
+                val index = ((block.z and 15) shl 4) or (block.x and 15)
+                val minY = world.dimension.minY
+                for ((type, name) in HEIGHTMAPS.withIndex()) {
+                    val client = heightmaps[type]?.takeIf { type in CLIENT_HEIGHTMAPS }?.get(index)
+                    builder.fact(DebugGroups.HEIGHTMAP, name, client?.let { DebugFormat.heightmap(it + minY, null) } ?: "")
+                }
+            }
+
+            DebugEntries.BIOME -> {
+                if (block.y !in world.dimension.minY..world.dimension.maxY) return
+                builder.fact(DebugGroups.POSITION, "Biome", physics.positionInfo.biome?.identifier?.toString() ?: return)
+            }
+
+            DebugEntries.DAY_COUNT -> builder.fact(DebugGroups.MISCELLANEOUS, "Day", (world.time.clock / 24000L).toString())
+            DebugEntries.SOUND_MOOD -> {
+                val audio = context.rendering.audioPlayer ?: return
+                val backend = audio.backend
+                builder.fact(DebugGroups.MISCELLANEOUS, "Sounds", "${backend.staticCount}/${backend.staticCapacity} static + ${backend.streamingCount}/${backend.streamingCapacity} streaming")
+                builder.fact(DebugGroups.MISCELLANEOUS, "Mood", DebugFormat.mood(0.0f))
+            }
+
+            DebugEntries.SOUND_CACHE -> {
+                val audio = context.rendering.audioPlayer ?: return
+                val (count, bytes) = audio.cacheStats()
+                builder.fact(DebugGroups.MISCELLANEOUS, "Sound Cache", DebugFormat.soundCache(count, bytes))
+            }
+
+            DebugEntries.GPU_UTILIZATION -> {
+                val util = context.gpuUtilization.value
+                val text = TextComponent(DebugFormat.gpuUtilization(util)).let { if (util > 100.0) it.color(FALSE) else it }
+                builder.fact(DebugGroups.MISCELLANEOUS, "GPU Utilization", text)
+            }
+
+            DebugEntries.POST_EFFECTS -> context.framebuffer.world.`fun`.effect?.identifier?.let { builder.fact(DebugGroups.MISCELLANEOUS, "Post Effects", it.toString()) }
+            DebugEntries.SIMPLE_PERFORMANCE_IMPACTORS -> {
+                val rendering = context.environment.profiles.rendering
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "OIT", if (hud.oit) "On" else "Off")
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Clouds", if (!rendering.sky.clouds.enabled) "Off" else if (rendering.sky.clouds.flat) "Fast" else "Fancy")
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Biome Blend", (if (rendering.biome.blending.enabled) rendering.biome.blending.radius else 0).toString())
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Filtering", DebugFormat.filtering("None"))
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Multi-draw", "Off")
+            }
+
+            DebugEntries.ENVIRONMENT_ATTRIBUTE -> {
+                builder.fact(DebugGroups.ENVIRONMENT_ATTRIBUTE, "Attribute", DebugFormat.truncateCodePoints("minecraft:visual/sky_color"))
+            }
+        }
+    }
+
+    private fun raycast(): Pair<BlockTarget?, org.libreblock.camera.target.targets.FluidTarget?> {
+        val entity = session.camera.entity
+        val (block, fluid) = session.camera.target.raycastBlock(entity.physics.position + Vec3d(0.0, entity.eyeHeight.toDouble(), 0.0), Vec3d(entity.physics.rotation.front))
+        return Pair(block?.takeIf { it.distance <= RAYCAST }, fluid?.takeIf { it.distance <= RAYCAST })
+    }
+
+    private fun tags(type: ResourceLocation, value: RegistryItem): List<String> {
+        val tags = session.tags[type] ?: return emptyList()
+        return tags.identifiers.filter { tags.isIn(it, value) }.sortedBy { it.toString() }.map { "#$it" }
+    }
+
+    private fun properties(properties: Map<BlockProperty<*>, Any>, builder: DebugGroupBuilder, group: DebugGroups) {
+        for ((property, value) in properties.entries.sortedBy { it.key.name }) {
+            val text = when (value) {
+                true -> TextComponent("true").color(TRUE)
+                false -> TextComponent("false").color(FALSE)
+                is Enum<*> -> TextComponent(value.name.lowercase())
+                else -> TextComponent(value.toString())
+            }
+            builder.fact(group, property.name, text)
+        }
+    }
+
+    private fun BlockPosition.coordinates() = "$x, $y, $z"
+
+    private class LightmapPreview(private val buffer: org.libreblock.gui.rendering.light.LightmapBuffer) : DebugCustomRenderer {
+        override val height get() = 64
+        override fun width(width: Int) = 64
+
+        override fun render(canvas: HudCanvas, x: Int, y: Int) {
+            for (sky in 0 until 16) for (block in 0 until 16) {
+                val color = buffer[sky, block]
+                canvas.fill(x + block * 4, y + (15 - sky) * 4, x + block * 4 + 4, y + (15 - sky) * 4 + 4, (0xFF shl 24) or color.rgb)
+            }
+        }
+    }
+
+    private class ChunkSectionStatusRenderer(
+        private val renderer: ChunkRenderer,
+        private val center: ChunkPosition,
+        private val radius: Int,
+    ) : DebugCustomRenderer {
+        private val side = DebugFormat.chunkSectionGridSide(radius)
+        override val height get() = side
+        override fun width(width: Int) = side
+
+        override fun render(canvas: HudCanvas, x: Int, y: Int) {
+            val chunks = renderer.world.chunks
+            for (dz in -radius..radius) {
+                for (dx in -radius..radius) {
+                    val pos = ChunkPosition(center.x + dx, center.z + dz)
+                    val cx = x + (dx + radius) * 5
+                    val cy = y + (dz + radius) * 5
+                    val chunk = chunks[pos]
+                    val compiled = renderer.loaded.hasColumn(pos)
+                    val queued = renderer.meshingQueue.hasColumn(pos)
+                    val empty = chunk == null || chunk.sections.sections.all { it == null || it.blocks.isEmpty }
+                    val color = DebugFormat.chunkSectionCellColor(compiled, queued, empty, lightingEnabled = true)
+                    if (pos in renderer.visibility) {
+                        canvas.fill(cx - 1, cy - 1, cx + 4, cy + 4, HudCanvas.WHITE)
+                    }
+                    canvas.fill(cx, cy, cx + 3, cy + 3, color)
+                }
+            }
+        }
+    }
 
     override fun forceSilentApply() {
         _size = guiRenderer.scaledSize
         cacheUpToDate = false
     }
 
-    override fun onChildChange(child: Element) {
-        cacheUpToDate = false
-    }
-
     override fun tick() {
-        left.tick()
-        right.tick()
+        allocation.sample()
+        shortcuts.tick()
+        val hudHidden = guiRenderer.hud?.enabled == false && guiRenderer.gui.elementOrder.isEmpty()
+        if (hudHidden) {
+            previousLeft = emptyList()
+            previousRight = emptyList()
+        }
         cacheUpToDate = false
     }
 
     companion object : HUDBuilder<LayoutedGUIElement<DebugHUDElement>> {
         override val identifier = libreblock("debug_hud")
         private val TOGGLE = BindingsManager.DEBUG_OVERLAY
-        private val RIGHT = TextRenderProperties(HorizontalAlignments.RIGHT)
-        private val HELP = TextComponent("Help")
+        val MODIFIER = libreblock("debug_modifier")
+        private const val BRAND = "libreblock"
+        private const val RAYCAST = 20.0
+        private val TRUE = RGBColor(0x00FF00)
+        private val FALSE = RGBColor(0xFF0000)
+        private val HEIGHTMAPS = listOf("(WG) Surface", "Surface", "(WG) Ocean Floor", "Ocean Floor", "Motion", "Motion (w/o Leaves)")
+        private val CLIENT_HEIGHTMAPS = setOf(1, 4, 5)
+
+        fun modifierLabel(key: KeyCodes?): String? = key?.name?.removePrefix("KEY_")
+
+        /** Pose scale and virtual viewport of Behavior 2.3, or null when the overlay uses the standard GUI size. */
+        fun viewport(framebufferWidth: Int, framebufferHeight: Int, option: Int, standard: Int, forcedUnicode: Boolean = false): Triple<Float, Int, Int>? {
+            val scale = HudSpec.debugScale(framebufferWidth, framebufferHeight, option, standard, forcedUnicode).takeIf { it > 0 } ?: return null
+            return Triple(scale.toFloat() / standard, framebufferWidth / scale, framebufferHeight / scale)
+        }
+
+        fun canvas(guiRenderer: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?): HudCanvas {
+            val framebuffer = Vec2f(guiRenderer.context.window.size) / guiRenderer.context.window.systemScale
+            val (scale, width, height) = viewport(framebuffer.x.toInt(), framebuffer.y.toInt(), guiRenderer.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale) ?: return HudCanvas(guiRenderer, offset, consumer, options)
+            return HudCanvas(guiRenderer, offset, consumer, options, scale, width, height)
+        }
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<DebugHUDElement> {
-            return LayoutedGUIElement(DebugHUDElement(guiRenderer)).apply { enabled = false }
+            return LayoutedGUIElement(DebugHUDElement(guiRenderer))
         }
     }
 }

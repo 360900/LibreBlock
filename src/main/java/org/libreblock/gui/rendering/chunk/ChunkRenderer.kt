@@ -120,6 +120,7 @@ class ChunkRenderer(
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
             KeyActions.PRESS to setOf(KeyCodes.KEY_A),
         )) {
+            if (context.debugShortcuts?.crashSuppressing() == true) return@register
             unload(world); invalidate(world)
             session.util.sendDebugMessage("Chunk cache invalidated!")
         }

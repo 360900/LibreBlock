@@ -18,12 +18,15 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
+import de.bixilon.kutil.profiler.stack.StackedSegment
 import de.bixilon.kutil.time.TimeUtil.sleep
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.events.WindowCloseEvent
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.terminal.RunConfiguration
@@ -55,7 +58,8 @@ class RenderLoop(
             context.queue.work()
         }
 
-        context.profiler = if (RenderingOptions.profileFrames) StackedProfiler() else null
+        val frameStart = System.nanoTime()
+        context.profiler = if (RenderingOptions.profileFrames || context.profilerPieActive) StackedProfiler() else null
         context.renderStats.startFrame()
 
         context.profiler("window poll events") { context.window.pollEvents() }
@@ -73,7 +77,9 @@ class RenderLoop(
         context.profiler("input") { if (context.session != null) context.input.draw() }
         context.profiler("camera") { if (context.session != null) context.camera.draw() }
 
+        val drawStart = System.nanoTime()
         context.profiler("draw") { context.renderer.draw() }
+        val drawNanos = System.nanoTime() - drawStart
 
 
         context.profiler("post draw") { context.renderer.forEach { it.postDraw() } }
@@ -112,15 +118,35 @@ class RenderLoop(
             context.window.title = "${RunConfiguration.APPLICATION_NAME} | FPS: ${context.renderStats.smoothAvgFPS.rounded10}"
         }
         context.renderStats.endFrame()
+        val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || context.profilerPieActive
+        context.gpuUtilization.record(drawNanos, System.nanoTime() - frameStart, gpuActive)
 
 
 
         context.profiler?.let {
             context.profiler = null
             val segment = it.finish()
-            if (segment.duration > 20.milliseconds) {
-                FileOutputStream("libreblock.perf").use { it.write(segment.toPerf().toByteArray()) }
+            if (context.profilerPieActive) {
+                context.profilerSnapshot = flattenProfiler(segment)
+                context.debugShortcuts?.recordProfilerFrame(context.profilerSnapshot)
             }
+            if (RenderingOptions.profileFrames && segment.duration > 20.milliseconds) {
+                FileOutputStream("libreblock.perf").use { out -> out.write(segment.toPerf().toByteArray()) }
+            }
+        }
+    }
+
+    companion object {
+        fun flattenProfiler(segment: StackedSegment): Map<String, Long> {
+            val map = linkedMapOf<String, Long>()
+            fun visit(node: StackedSegment, path: String) {
+                map[path] = (map[path] ?: 0L) + node.duration.inWholeNanoseconds
+                for (child in node.children) {
+                    visit(child, path + HudSpec.PROFILER_SEPARATOR + child.name)
+                }
+            }
+            visit(segment, "root")
+            return map
         }
     }
 

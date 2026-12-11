@@ -196,7 +196,7 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
             stuckCountdown = readVarInt(),
         )
 
-        6 -> DebugSubscriptionData.EntityBlockIntersection(readVarInt().let { if (it in 0..MAX_ENTITY_BLOCK_INTERSECTION) it else 0 })
+        6 -> DebugSubscriptionData.EntityBlockIntersection(readVarInt().also { check(it in 0..MAX_ENTITY_BLOCK_INTERSECTION) { "Entity block intersection $it outside 0..$MAX_ENTITY_BLOCK_INTERSECTION" } })
         7 -> DebugSubscriptionData.BeeHive(
             type = readVarInt(),
             occupantCount = readVarInt(),
@@ -238,7 +238,7 @@ private fun PlayInByteBuffer.readDebugPathNode(): DebugPathNode {
         walkedDistance = readFloat(),
         costMalus = readFloat(),
         closed = readBoolean(),
-        type = readVarInt().let { if (it in 0..MAX_PATH_NODE_TYPE) it else 0 },
+        type = readVarInt().also { check(it in 0..MAX_PATH_NODE_TYPE) { "Path node type $it outside 0..$MAX_PATH_NODE_TYPE" } },
         f = readFloat(),
     )
 }

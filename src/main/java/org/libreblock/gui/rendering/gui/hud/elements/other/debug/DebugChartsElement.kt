@@ -21,6 +21,7 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
@@ -31,17 +32,22 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.packets.c2s.play.DebugSubscriptionRequestC2SP
 import org.libreblock.protocol.packets.c2s.play.PingC2SP
 import org.libreblock.util.Initializable
 import java.util.Locale
 import kotlin.math.roundToLong
 
-/** Frame, tick, ping and bandwidth charts of the debug overlay (spec ui/hud statements 78a and 79). */
+/** Frame, tick, ping, bandwidth and profiler pie charts of the debug overlay (spec ui/hud statements 78a and 79, spec ui/debug-overlay Behavior 5). */
 class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, Initializable {
     private val session = context.requireSession()
     private val samples = session.debugSamples
     val toggles = HudSpec.ChartToggles()
+    var profilerPath = "root"
+        private set
+    private var lastChildren: List<HudSpec.ProfilerChild> = emptyList()
     private var lastFrame = 0L
     private var subscribed = false
 
@@ -51,16 +57,26 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         register("debug_chart_profiler", KeyCodes.KEY_1) { toggles.press(HudSpec.Chart.PROFILER, overlayShown) }
         register("debug_chart_fps", KeyCodes.KEY_2) { toggles.press(HudSpec.Chart.FPS, overlayShown) }
         register("debug_chart_network", KeyCodes.KEY_3) { toggles.press(HudSpec.Chart.NETWORK, overlayShown) }
+        register("debug_lightmap", KeyCodes.KEY_4) { context.debug.toggleLightmap(); false }
+        context.events.listen<KeyInputEvent> { event ->
+            if (event.change != KeyChangeTypes.PRESS) return@listen
+            if (!overlayShown || !toggles.profiler) return@listen
+            if (guiRenderer.gui.elementOrder.isNotEmpty()) return@listen
+            if (context.input.isKeyDown(KeyCodes.KEY_F3)) return@listen
+            val digit = digit(event.code) ?: return@listen
+            profilerPath = HudSpec.profilerNavigate(profilerPath, digit, lastChildren)
+            cacheUpToDate = false
+        }
     }
 
     private fun register(name: String, key: KeyCodes, press: () -> Boolean) {
         context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key))) {
-            if (press()) debug?.enabled = true
+            if (context.debugShortcuts?.crashSuppressing() == true) return@register
+            if (press()) context.debug.overlayVisible = true
         }
     }
 
-    private val debug get() = guiRenderer.hud?.get(DebugHUDElement)
-    private val overlayShown get() = debug?.enabled == true
+    private val overlayShown get() = context.debug.overlayVisible
 
     override fun drawAsync() {
         val now = System.nanoTime()
@@ -70,6 +86,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     }
 
     override fun tick() {
+        context.profilerPieActive = (overlayShown && toggles.profiler) || (context.debugShortcuts?.profiling == true)
         val fps = overlayShown && toggles.fps
         if (fps != subscribed) {
             subscribed = fps
@@ -85,13 +102,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         if (!overlayShown) return
-        val framebuffer = guiRenderer.scaledSize * guiRenderer.guiScale.toFloat()
-        val debugScale = HudSpec.debugScale(framebuffer.x.toInt(), framebuffer.y.toInt(), guiRenderer.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale)
-        val canvas = if (debugScale > 0) {
-            HudCanvas(guiRenderer, offset, consumer, options, debugScale.toFloat() / guiRenderer.guiScale, (framebuffer.x / debugScale).toInt(), (framebuffer.y / debugScale).toInt())
-        } else {
-            HudCanvas(guiRenderer, offset, consumer, options)
-        }
+        val canvas = DebugHUDElement.canvas(guiRenderer, offset, consumer, options)
         val width = HudSpec.chartWidth(canvas.width)
         val millisecondsPerTick = 1000.0 / (session.world.tickRate.takeIf { it > 1.0f } ?: 20.0f)
         if (toggles.fps) {
@@ -103,6 +114,9 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
             bandwidthChart(canvas, 0, width)
             pingChart(canvas, canvas.width - width, width)
         }
+        if (toggles.profiler) {
+            profilerPie(canvas)
+        }
     }
 
     private fun window(values: List<Long>, width: Int) = values.drop(values.size - HudSpec.chartWindow(values.size, width))
@@ -110,7 +124,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     private fun frame(canvas: HudCanvas, left: Int, width: Int, values: List<Long>, label: (Long) -> String, bar: (Int, Int) -> Unit): Int {
         val bottom = canvas.height
         val top = bottom - HudSpec.CHART_HEIGHT
-        canvas.fill(left, top, left + width, bottom, BACKGROUND)
+        canvas.fill(left, top - 9, left + width, bottom, BACKGROUND)
         for ((index, _) in values.withIndex()) bar(index, left + 1 + index)
         outline(canvas, left, top, width, HudSpec.CHART_HEIGHT)
         if (values.isNotEmpty()) {
@@ -134,25 +148,99 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         shaded(canvas, "30 fps", left + 1, top + 1)
         shaded(canvas, "60 fps", left + 1, bottom - 29)
         canvas.fill(left, bottom - 30, left + width, bottom - 29, HudCanvas.WHITE)
+        val limit = context.environment.profiles.gui.hud.framerateLimit
+        if (limit in 1..250) {
+            val y = bottom - HudSpec.fpsSampleHeight(1000.0 / limit) - 1
+            canvas.fill(left, y, left + width, y + 1, LIMIT_COLOR)
+        }
     }
 
     private fun tpsChart(canvas: HudCanvas, left: Int, width: Int, all: List<LongArray>, millisecondsPerTick: Double) {
         val ticks = all.drop(all.size - HudSpec.chartWindow(all.size, width))
         val bottom = canvas.height
-        val busy = ticks.map { it[TOTAL] - it[IDLE] }
+        val busy = ticks.map { it.value(TOTAL) - it.value(IDLE) }
         val top = frame(canvas, left, width, busy, { "${(it / 1_000_000.0).roundToLong()} ms" }) { index, x ->
             val sample = ticks[index]
-            val total = sample[TOTAL] / 1_000_000.0
+            val total = sample.value(TOTAL) / 1_000_000.0
             canvas.fill(x, bottom - HudSpec.tpsSampleHeight(total, millisecondsPerTick), x + 1, bottom, HudSpec.tpsSampleColor(total.toFloat(), millisecondsPerTick.toFloat()))
             var y = bottom
-            for ((time, color) in listOf(sample[TICK] to TICK_COLOR, sample[TASKS] to TASKS_COLOR, (sample[TOTAL] - sample[IDLE] - sample[TICK] - sample[TASKS]) to OTHER_COLOR)) {
+            for ((time, color) in listOf(sample.value(TICK) to TICK_COLOR, sample.value(TASKS) to TASKS_COLOR, (sample.value(TOTAL) - sample.value(IDLE) - sample.value(TICK) - sample.value(TASKS)) to OTHER_COLOR)) {
                 val height = HudSpec.tpsSampleHeight(time / 1_000_000.0, millisecondsPerTick)
-                canvas.fill(x, y - height, x + 1, y, color)
-                y -= height
+                if (height > 0) {
+                    canvas.fill(x, y - height, x + 1, y, color)
+                    y -= height
+                }
             }
         }
         shaded(canvas, String.format(Locale.ROOT, "%.1f tps", 1000.0 / millisecondsPerTick), left + 1, top + 1)
     }
+
+    private fun profilerPie(canvas: HudCanvas) {
+        val snapshot = context.profilerSnapshot.ifEmpty { mapOf("root" to 1L) }
+        val node = HudSpec.profilerNode(snapshot, profilerPath)
+        lastChildren = node.children
+        val globalText = HudSpec.profilerPercent(node.header)
+        val globalComponent = text(globalText)
+        val prefixWidth = canvas.width(text("[0] "))
+        val firstLineMax = (260 - canvas.width(globalComponent) - 5 - prefixWidth).coerceAtLeast(20)
+        val nameLines = HudSpec.profilerNameLines(profilerPath, firstLineMax) { canvas.width(text(it)) }
+        val offset = HudSpec.profilerOffset(toggles.fps, toggles.network)
+        val layout = HudSpec.profilerLayout(canvas.width, canvas.height, offset, node.children.size, nameLines.size)
+
+        canvas.fill(layout.left - 5, layout.panelTop, layout.right + 5, layout.panelBottom, BACKGROUND)
+
+        val cx = layout.centreX.toFloat()
+        val cy = layout.centreY.toFloat()
+        var start = 0.0
+        for (child in node.children) {
+            val points = HudSpec.profilerSlice(start, child.local)
+            val skirt = HudSpec.profilerSkirtColor(HudSpec.profilerColor(child.name))
+            for (i in 0 until points.size - 1) {
+                val (x0, y0) = points[i]
+                val (x1, y1) = points[i + 1]
+                canvas.quad(
+                    cx + x0.toFloat(), cy + y0.toFloat(),
+                    cx + x1.toFloat(), cy + y1.toFloat(),
+                    cx + x1.toFloat(), cy + y1.toFloat() + 10.0f,
+                    cx + x0.toFloat(), cy + y0.toFloat() + 10.0f,
+                    skirt,
+                )
+            }
+            start += child.local
+        }
+        start = 0.0
+        for (child in node.children) {
+            val points = HudSpec.profilerSlice(start, child.local)
+            val color = HudSpec.profilerColor(child.name)
+            for (i in 0 until points.size - 1) {
+                val (x0, y0) = points[i]
+                val (x1, y1) = points[i + 1]
+                canvas.triangle(cx, cy, cx + x0.toFloat(), cy + y0.toFloat(), cx + x1.toFloat(), cy + y1.toFloat(), color)
+            }
+            start += child.local
+        }
+
+        val prefix = if (profilerPath == "root" || profilerPath == HudSpec.UNSPECIFIED) "" else "[0] "
+        for ((index, line) in nameLines.withIndex()) {
+            val x = if (index == 0) layout.left else layout.left + prefixWidth + 10
+            val content = if (index == 0) prefix + line else line
+            canvas.text(text(content), x, layout.nameTop + index * 9, HudCanvas.WHITE)
+        }
+        canvas.text(globalComponent, layout.right - canvas.width(globalComponent), layout.nameTop, HudCanvas.WHITE)
+
+        for ((index, child) in node.children.withIndex()) {
+            val y = layout.childTop + index * 9
+            val color = HudSpec.profilerColor(child.name)
+            val name = text(HudSpec.profilerPrefix(index, child.name) + child.name)
+            val local = text(HudSpec.profilerPercent(child.local))
+            val global = text(HudSpec.profilerPercent(child.global))
+            canvas.text(name, layout.left, y, color)
+            canvas.text(local, layout.right - 50 - canvas.width(local), y, color)
+            canvas.text(global, layout.right - canvas.width(global), y, color)
+        }
+    }
+
+    private fun LongArray.value(index: Int) = getOrElse(index) { 0L }
 
     private fun pingChart(canvas: HudCanvas, left: Int, width: Int) {
         val values = window(samples.ping.toList(), width)
@@ -197,6 +285,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         override val identifier = libreblock("debug_charts")
         private const val BACKGROUND = 0x90505050.toInt()
         private const val LABEL = 0xFFE0E0E0.toInt()
+        private const val LIMIT_COLOR = 0xFF00FFFF.toInt()
         private const val TICK_COLOR = 0xFF991111.toInt()
         private const val TASKS_COLOR = 0xFFBA995F.toInt()
         private const val OTHER_COLOR = 0xFF5F0E8C.toInt()
@@ -205,6 +294,20 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         private const val TASKS = 2
         private const val IDLE = 3
         private const val TICK_TIME_SUBSCRIPTION = 0
+
+        fun digit(code: KeyCodes): Int? = when (code) {
+            KeyCodes.KEY_0, KeyCodes.KEY_KP_0 -> 0
+            KeyCodes.KEY_1, KeyCodes.KEY_KP_1 -> 1
+            KeyCodes.KEY_2, KeyCodes.KEY_KP_2 -> 2
+            KeyCodes.KEY_3, KeyCodes.KEY_KP_3 -> 3
+            KeyCodes.KEY_4, KeyCodes.KEY_KP_4 -> 4
+            KeyCodes.KEY_5, KeyCodes.KEY_KP_5 -> 5
+            KeyCodes.KEY_6, KeyCodes.KEY_KP_6 -> 6
+            KeyCodes.KEY_7, KeyCodes.KEY_KP_7 -> 7
+            KeyCodes.KEY_8, KeyCodes.KEY_KP_8 -> 8
+            KeyCodes.KEY_9, KeyCodes.KEY_KP_9 -> 9
+            else -> null
+        }
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<DebugChartsElement> {
             return LayoutedGUIElement(DebugChartsElement(guiRenderer))

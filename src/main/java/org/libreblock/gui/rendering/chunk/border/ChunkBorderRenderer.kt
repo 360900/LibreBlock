@@ -19,14 +19,13 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.renderer.MeshSwapper
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
@@ -36,7 +35,6 @@ import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.KUtil.format
 
@@ -45,18 +43,21 @@ class ChunkBorderRenderer(
     override val context: RenderContext,
 ) : WorldRenderer, AsyncRenderer, MeshSwapper<Mesh> {
     override val layers = LayerSettings()
-    private val profile = context.environment.profiles.rendering
     private var offset = BlockPosition()
     private var chunkPosition: ChunkPosition? = null
     private var sectionHeight: Int = Int.MIN_VALUE
 
     override var mesh: Mesh? = null
+    private var top: Mesh? = null
+    private var nextTop: Mesh? = null
+    private var unloadTop = false
 
     override var nextMesh: Mesh? = null
     override var unload = false
 
     override fun registerLayers() {
-        layers.register(ChunkBorderLayer, context.shaders.genericColorShader, this::draw) { mesh == null || !profile.chunkBorder.enabled }
+        layers.register(ChunkBorderLayer, context.shaders.genericColorShader, this::draw) { mesh == null || !enabled }
+        layers.register(ChunkBorderTopLayer, context.shaders.genericColorShader, this::drawTop) { top == null || !enabled }
     }
 
     override fun init(latch: AbstractLatch) {
@@ -64,138 +65,74 @@ class ChunkBorderRenderer(
             CHUNK_BORDER_TOGGLE_KEY_COMBINATION,
             KeyBinding(
                 KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
-                KeyActions.STICKY to setOf(KeyCodes.KEY_G),
-            ), pressed = profile.chunkBorder.enabled
+                KeyActions.PRESS to setOf(KeyCodes.KEY_G),
+            )
         ) {
-            profile.chunkBorder.enabled = it
-            session.util.sendDebugMessage("Chunk borders: ${it.format()}")
+            if (context.debugShortcuts?.crashSuppressing() == true) return@register
+            if (context.reducedDebugInfo) return@register
+            session.util.sendDebugMessage("Chunk borders: ${context.debug.toggle(DebugEntries.CHUNK_BORDERS).format()}")
         }
     }
 
+    private val enabled get() = context.debug.isEnabled(DebugEntries.CHUNK_BORDERS)
+
     override fun prepareDrawAsync() {
-        if (!profile.chunkBorder.enabled) {
+        if (!enabled) {
             this.unload = true
+            this.unloadTop = true
             return
         }
-        val eyePosition = session.camera.entity.renderInfo.eyePosition.blockPosition
-        val chunkPosition = eyePosition.chunkPosition
-        val sectionHeight = eyePosition.sectionHeight
+        val position = session.camera.entity.physics.positionInfo.position
+        val chunkPosition = position.chunkPosition
+        val sectionHeight = position.sectionHeight
         val offset = context.camera.offset.offset
         if (chunkPosition == this.chunkPosition && sectionHeight == this.sectionHeight && this.offset == offset && mesh != null) {
             return
         }
         unload = true
-        val mesh = LineMeshBuilder(context)
-
         val dimension = context.requireSession().world.dimension
-        val basePosition = (chunkPosition * ChunkSize.SECTION_WIDTH_X) - ChunkPosition(offset.x, offset.z)
-
-        mesh.drawInnerChunkLines(Vec3i(basePosition.x, -offset.y, basePosition.z), dimension)
-
-        if (sectionHeight in dimension.minSection until dimension.maxSection) {
-            mesh.drawSectionLines(Vec3i(basePosition.x, sectionHeight * ChunkSize.SECTION_HEIGHT_Y, basePosition.z))
+        val mesh = LineMeshBuilder(context)
+        val top = LineMeshBuilder(context)
+        for ((from, to, width, color) in lines(chunkPosition.x * 16, sectionHeight * 16, chunkPosition.z * 16, dimension.minY, dimension.maxY + 1, dimension.minY <= sectionHeight * 16 && sectionHeight * 16 <= dimension.maxY)) {
+            val start = Vec3f(from.x - offset.x, from.y - offset.y, from.z - offset.z)
+            val end = Vec3f(to.x - offset.x, to.y - offset.y, to.z - offset.z)
+            (if (width < 0.0f) top else mesh).drawLine(start, end, kotlin.math.abs(width) * PIXEL, RGBAColor(color ushr 16 and 0xFF, color ushr 8 and 0xFF, color and 0xFF, color ushr 24))
         }
-
-        mesh.drawOuterChunkLines(chunkPosition, offset, dimension)
 
         this.chunkPosition = chunkPosition
         this.sectionHeight = sectionHeight
         this.offset = offset
         this.nextMesh = mesh.bake()
+        this.nextTop = top.bake()
     }
 
-    private fun LineMeshBuilder.drawOuterChunkLines(chunkPosition: ChunkPosition, offset: BlockPosition, dimension: DimensionProperties) {
-        for (x in -OUTER_CHUNK_SIZE..OUTER_CHUNK_SIZE + 1) {
-            for (z in -OUTER_CHUNK_SIZE..OUTER_CHUNK_SIZE + 1) {
-                if ((x == 0 || x == 1) && (z == 0 || z == 1)) {
-                    continue
-                }
-                val chunkBase = (chunkPosition + ChunkPosition(x, z)) * ChunkSize.SECTION_WIDTH_X - ChunkPosition(offset.x, offset.z)
-                drawLine(Vec3f(chunkBase.x + 0, dimension.minY - offset.y, chunkBase.z), Vec3f(chunkBase.x + 0, dimension.maxY - offset.y + 1, chunkBase.z), OUTER_CHUNK_LINE_WIDTH, OUTER_CHUNK_COLOR)
-            }
+    override fun postPrepareDraw() {
+        super<MeshSwapper>.postPrepareDraw()
+        if (unloadTop) {
+            top?.unload()
+            top = null
+            unloadTop = false
         }
-    }
-
-    private fun LineMeshBuilder.drawInnerChunkLines(basePosition: Vec3i, dimension: DimensionProperties) {
-        drawLine(Vec3f(basePosition.x + 0, basePosition.y + dimension.minY, basePosition.z), Vec3f(basePosition.x + 0, basePosition.y + dimension.maxY + 1, basePosition.z), INNER_CHUNK_LINE_WIDTH, INNER_CHUNK_COLOR)
-        drawLine(Vec3f(basePosition.x, basePosition.y + dimension.minY, basePosition.z + ChunkSize.SECTION_WIDTH_Z), Vec3f(basePosition.x, basePosition.y + dimension.maxY + 1, basePosition.z + ChunkSize.SECTION_WIDTH_Z), INNER_CHUNK_LINE_WIDTH, INNER_CHUNK_COLOR)
-        drawLine(Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, basePosition.y + dimension.minY, basePosition.z + 0), Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, basePosition.y + dimension.maxY + 1, basePosition.z + 0), INNER_CHUNK_LINE_WIDTH, INNER_CHUNK_COLOR)
-        drawLine(Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, basePosition.y + dimension.minY, basePosition.z + ChunkSize.SECTION_WIDTH_Z), Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, basePosition.y + dimension.maxY + 1, basePosition.z + ChunkSize.SECTION_WIDTH_Z), INNER_CHUNK_LINE_WIDTH, INNER_CHUNK_COLOR)
-
-        for (sectionHeight in dimension.minSection..dimension.maxSection) {
-            val y = basePosition.y + sectionHeight * ChunkSize.SECTION_HEIGHT_Y
-            drawLine(Vec3f(basePosition.x, y, basePosition.z), Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z), INNER_CHUNK_LINE_WIDTH, INNER_CHUNK_COLOR)
-            drawLine(Vec3f(basePosition.x, y, basePosition.z), Vec3f(basePosition.x, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), INNER_CHUNK_LINE_WIDTH, INNER_CHUNK_COLOR)
-            drawLine(Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z), INNER_CHUNK_LINE_WIDTH, INNER_CHUNK_COLOR)
-            drawLine(Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), Vec3f(basePosition.x, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), INNER_CHUNK_LINE_WIDTH, INNER_CHUNK_COLOR)
-        }
-    }
-
-    private fun LineMeshBuilder.drawSectionLines(basePosition: Vec3i) {
-        // vertical lines
-        for (x in 1..ChunkSize.SECTION_MAX_X) {
-            val color = when {
-                x % 2 == 0 -> SECTION_COLOR_1
-                else -> SECTION_COLOR_2
-            }
-
-            drawLine(Vec3f(basePosition.x + x, basePosition.y, basePosition.z), Vec3f(basePosition.x + x, basePosition.y + ChunkSize.SECTION_HEIGHT_Y, basePosition.z), SECTION_LINE_WIDTH, color)
-            drawLine(Vec3f(basePosition.x + x, basePosition.y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), Vec3f(basePosition.x + x, basePosition.y + ChunkSize.SECTION_HEIGHT_Y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), SECTION_LINE_WIDTH, color)
-        }
-
-        for (z in 1..ChunkSize.SECTION_MAX_Z) {
-            val color = when {
-                z % 2 == 0 -> SECTION_COLOR_1
-                else -> SECTION_COLOR_2
-            }
-
-            drawLine(Vec3f(basePosition.x, basePosition.y, basePosition.z + z), Vec3f(basePosition.x, basePosition.y + ChunkSize.SECTION_HEIGHT_Y, basePosition.z + z), SECTION_LINE_WIDTH, color)
-            drawLine(Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, basePosition.y, basePosition.z + z), Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, basePosition.y + ChunkSize.SECTION_HEIGHT_Y, basePosition.z + z), SECTION_LINE_WIDTH, color)
-        }
-
-        // horizontal lines
-        for (y in basePosition.y..basePosition.y + ChunkSize.SECTION_HEIGHT_Y) {
-            val borderColor = when {
-                y % 2 == 0 -> SECTION_COLOR_1
-                else -> SECTION_COLOR_2
-            }
-
-            // x/z border
-            if (y != basePosition.y && y != basePosition.y + ChunkSize.SECTION_HEIGHT_Y) {
-                drawLine(Vec3f(basePosition.x, y, basePosition.z), Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z), SECTION_LINE_WIDTH, borderColor)
-                drawLine(Vec3f(basePosition.x, y, basePosition.z), Vec3f(basePosition.x, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), SECTION_LINE_WIDTH, borderColor)
-                drawLine(Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z), SECTION_LINE_WIDTH, borderColor)
-                drawLine(Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), Vec3f(basePosition.x, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), SECTION_LINE_WIDTH, borderColor)
-            }
-
-            if (y % ChunkSize.SECTION_HEIGHT_Y != 0) {
-                continue
-            }
-
-
-            for (x in 1..ChunkSize.SECTION_MAX_X) {
-                val color = when {
-                    x % 2 == 0 -> SECTION_COLOR_1
-                    else -> SECTION_COLOR_2
-                }
-                drawLine(Vec3f(basePosition.x + x, y, basePosition.z), Vec3f(basePosition.x + x, y, basePosition.z + ChunkSize.SECTION_WIDTH_Z), SECTION_LINE_WIDTH, color)
-            }
-            for (z in 1..ChunkSize.SECTION_MAX_Z) {
-                val color = when {
-                    z % 2 == 0 -> SECTION_COLOR_1
-                    else -> SECTION_COLOR_2
-                }
-                drawLine(Vec3f(basePosition.x, y, basePosition.z + z), Vec3f(basePosition.x + ChunkSize.SECTION_WIDTH_X, y, basePosition.z + z), SECTION_LINE_WIDTH, color)
-            }
-        }
+        val next = nextTop ?: return
+        next.load()
+        top?.unload()
+        top = next
+        nextTop = null
     }
 
     private fun draw() {
         mesh?.draw()
     }
 
+    private fun drawTop() {
+        top?.draw()
+    }
+
+    data class Line(val from: Vec3i, val to: Vec3i, val width: Float, val color: Int)
+
     private object ChunkBorderLayer : RenderLayer {
         override val settings = RenderSettings(
+            blending = true,
             polygonOffset = true,
             polygonOffsetFactor = -1.0f,
             polygonOffsetUnit = -2.0f,
@@ -204,19 +141,49 @@ class ChunkBorderRenderer(
     }
 
 
+    private object ChunkBorderTopLayer : RenderLayer {
+        override val settings = RenderSettings(depthTest = false)
+        override val priority get() = 1501
+    }
+
     companion object : RendererBuilder<ChunkBorderRenderer> {
         private val CHUNK_BORDER_TOGGLE_KEY_COMBINATION = libreblock("toggle_chunk_borders")
-        private const val SECTION_LINE_WIDTH = RenderConstants.DEFAULT_LINE_WIDTH * 3
-        private const val INNER_CHUNK_LINE_WIDTH = SECTION_LINE_WIDTH * 3
-        private const val OUTER_CHUNK_LINE_WIDTH = INNER_CHUNK_LINE_WIDTH * 3
+        private const val PIXEL = RenderConstants.DEFAULT_LINE_WIDTH * 1.5f
+        private const val OUTER = 0x7FFF0000
+        private const val MAJOR = 0xFF3F3FFF.toInt()
+        private const val CYAN = 0xFF009B9B.toInt()
+        private const val YELLOW = 0xFFFFFF00.toInt()
 
-        private val SECTION_COLOR_1 = ChatColors.GREEN
-        private val SECTION_COLOR_2 = ChatColors.YELLOW
-        private val INNER_CHUNK_COLOR = ChatColors.BLUE
-        private val OUTER_CHUNK_COLOR = ChatColors.RED
+        /** Chunk border lines of spec ui/debug-overlay, Behavior 8.2, for the chunk at ([x], [z]) and the section at [y]; a negative width is drawn on top. */
+        fun lines(x: Int, y: Int, z: Int, minY: Int, maxY: Int, section: Boolean): List<Line> {
+            val lines = mutableListOf<Line>()
+            for (dx in intArrayOf(-16, 0, 16, 32)) for (dz in intArrayOf(-16, 0, 16, 32)) {
+                val current = (dx == 0 || dx == 16) && (dz == 0 || dz == 16)
+                lines += Line(Vec3i(x + dx, minY, z + dz), Vec3i(x + dx, maxY, z + dz), 4.0f, if (current) MAJOR else OUTER)
+            }
+            for (offset in 2 until 16 step 2) {
+                val color = if (offset % 4 == 0) CYAN else YELLOW
+                lines += Line(Vec3i(x + offset, minY, z), Vec3i(x + offset, maxY, z), 1.0f, color)
+                lines += Line(Vec3i(x + offset, minY, z + 16), Vec3i(x + offset, maxY, z + 16), 1.0f, color)
+                lines += Line(Vec3i(x, minY, z + offset), Vec3i(x, maxY, z + offset), 1.0f, color)
+                lines += Line(Vec3i(x + 16, minY, z + offset), Vec3i(x + 16, maxY, z + offset), 1.0f, color)
+            }
+            for (height in minY..maxY step 2) lines += loop(x, height, z, 1.0f, if (Math.floorMod(height, 8) == 0) CYAN else YELLOW)
+            for (height in minY..maxY step 16) lines += loop(x, height, z, 4.0f, MAJOR)
+            if (section) {
+                lines += loop(x, y, z, -1.0f, MAJOR)
+                lines += loop(x, y + 16, z, -1.0f, MAJOR)
+                for (dx in intArrayOf(0, 16)) for (dz in intArrayOf(0, 16)) lines += Line(Vec3i(x + dx, y, z + dz), Vec3i(x + dx, y + 16, z + dz), -1.0f, MAJOR)
+            }
+            return lines
+        }
 
-        private const val OUTER_CHUNK_SIZE = 3
-
+        private fun loop(x: Int, y: Int, z: Int, width: Float, color: Int) = listOf(
+            Line(Vec3i(x, y, z), Vec3i(x + 16, y, z), width, color),
+            Line(Vec3i(x + 16, y, z), Vec3i(x + 16, y, z + 16), width, color),
+            Line(Vec3i(x + 16, y, z + 16), Vec3i(x, y, z + 16), width, color),
+            Line(Vec3i(x, y, z + 16), Vec3i(x, y, z), width, color),
+        )
 
         override fun build(context: RenderContext): ChunkBorderRenderer {
             return ChunkBorderRenderer(context.requireSession(), context)

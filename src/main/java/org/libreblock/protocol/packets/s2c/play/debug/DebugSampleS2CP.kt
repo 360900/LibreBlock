@@ -24,6 +24,10 @@ class DebugSampleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val samples = buffer.readLongArray(buffer.readVarInt())
     val sampleType = buffer.readVarInt()
 
+    init {
+        check(sampleType != DebugSamples.TICK_TIME || samples.size <= DebugSamples.TICK_TIME_LENGTH) { "Tick time sample with ${samples.size} values" }
+    }
+
     override fun handle(session: PlaySession) {
         if (sampleType == DebugSamples.TICK_TIME) session.debugSamples.ticks += samples
     }

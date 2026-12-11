@@ -37,6 +37,9 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
 import org.libreblock.gui.rendering.entities.feature.register.EntityRenderFeatures
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.shader.ShaderManager
@@ -66,6 +69,7 @@ object EntityRendererTestUtil {
         context::light.forceSet(RenderLight(context))
         context::skeletal.forceSet(SkeletalManager(context))
         context::models.forceSet(ModelLoader(context))
+        context::debug.forceSet(DebugEntryOptions().apply { this[DebugEntries.ENTITY_HITBOXES] = DebugEntryStatus.ALWAYS_ON })
 
 
         return context

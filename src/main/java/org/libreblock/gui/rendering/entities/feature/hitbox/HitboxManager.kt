@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.entities.feature.hitbox
 
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
@@ -21,6 +20,7 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.register.FeatureRegister
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.util.KUtil.format
 
 class HitboxManager(private val renderer: EntitiesRenderer) : FeatureRegister, ObserverOwner {
@@ -28,22 +28,21 @@ class HitboxManager(private val renderer: EntitiesRenderer) : FeatureRegister, O
     val profile = renderer.profile.features.hitbox
     val shader = renderer.context.shaders.genericColorShader
 
-    var enabled = profile.enabled
+    val enabled get() = profile.enabled && renderer.context.debug.isEnabled(DebugEntries.ENTITY_HITBOXES)
 
 
     override fun init() {
-        profile::enabled.observe(this) { this.enabled = it }
         registerKeybinding()
     }
 
     private fun registerKeybinding() {
         renderer.context.input.bindings.register(TOGGLE, KeyBinding(
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
-            KeyActions.STICKY to setOf(KeyCodes.KEY_B),
-        ), pressed = enabled) {
-            profile.enabled = it
-            renderer.session.util.sendDebugMessage("Entity hit boxes: ${it.format()}")
-            enabled = it
+            KeyActions.PRESS to setOf(KeyCodes.KEY_B),
+        )) {
+            if (renderer.context.debugShortcuts?.crashSuppressing() == true) return@register
+            if (renderer.context.reducedDebugInfo) return@register
+            renderer.session.util.sendDebugMessage("Entity hit boxes: ${renderer.context.debug.toggle(DebugEntries.ENTITY_HITBOXES).format()}")
         }
     }
 

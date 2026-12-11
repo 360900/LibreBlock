@@ -12,7 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
-import de.bixilon.kutil.json.JsonUtil.asJsonObject
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -22,6 +22,10 @@ import org.libreblock.util.logging.LogMessageType
 class NbtResponseS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val transactionId: Int = buffer.readVarInt()
     val nbt: Any? = buffer.readNBT()
+
+    override fun handle(session: PlaySession) {
+        session.debugSubscriber.completeTagQuery(transactionId, nbt)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Nbt response (transactionId=$transactionId nbt=$nbt)" }

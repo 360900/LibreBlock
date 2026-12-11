@@ -158,6 +158,7 @@ class SessionUtil(
         session.world.entities.clear(session)
         session.world.clear()
         session.player.compass = CompassPosition()
+        session.debugSubscriber.clear()
     }
 
     fun respawn() {

@@ -30,7 +30,6 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
-import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
@@ -169,24 +168,24 @@ class ClientLifecycleTest {
             val context = client.context
             val session = createPlaySession()
             client.enterPlay(session)
-            val debug = context.renderer[GUIRenderer]!!.hud!![DebugHUDElement]!!
-            assertFalse(debug.enabled)
+            val debug = context.debug
+            assertFalse(debug.overlayVisible)
 
             context.rendering.runOnRenderThread {
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
-                assertFalse(debug.enabled)
+                assertFalse(debug.overlayVisible)
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
-                assertTrue(debug.enabled)
+                assertTrue(debug.overlayVisible)
 
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_G, KeyChangeTypes.PRESS))
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_G, KeyChangeTypes.RELEASE))
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
-                assertTrue(debug.enabled)
+                assertTrue(debug.overlayVisible)
 
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
-                assertFalse(debug.enabled)
+                assertFalse(debug.overlayVisible)
             }
         } finally {
             client.stop()

@@ -55,7 +55,6 @@ object DebugKeyBindings {
         val bindings = context.input.bindings
 
         bindings.registerNetwork(context.requireSession())
-        bindings.registerDebug(context, context.requireSession())
     }
 
     /** Debug feedback: a chat line with the bold [debug.prefix] in yellow, or red for warnings */

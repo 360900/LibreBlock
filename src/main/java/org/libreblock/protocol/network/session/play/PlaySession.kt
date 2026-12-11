@@ -46,6 +46,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.debug.DebugSamples
+import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.world.World
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
@@ -92,6 +93,7 @@ class PlaySession(
     val bossbarManager = BossbarManager()
     val waypoints = WaypointManager()
     val debugSamples = DebugSamples()
+    val debugSubscriber = DebugSubscriber()
     val util = SessionUtil(this)
     val ticker = SessionTicker(this)
     val channels = SessionChannelHandler(this)

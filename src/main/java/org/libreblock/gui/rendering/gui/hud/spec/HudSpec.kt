@@ -975,17 +975,26 @@ object HudSpec {
     fun debugAccent(side: DebugSide, debugWidth: Int, top: Int, height: Int): IntArray =
         if (side == DebugSide.LEFT) intArrayOf(0, top - 1, 1, top + height + 1) else intArrayOf(debugWidth - 1, top - 1, debugWidth, top + height + 1)
 
-    /** Column placement of statement 76 for groups after the priority groups; null when neither column has room. */
-    fun debugColumns(heights: List<Int>, preferences: List<DebugSide?>, previous: List<DebugSide?>, debugHeight: Int, leftStart: Int = 2, rightStart: Int = 2): List<DebugSide?> {
+    /** Column placement of statement 76 and spec ui/debug-overlay 3.5 for groups after the priority groups; [previousLeft] and [previousRight] index the groups the previous frame put in each column; null when neither column has room. */
+    fun debugColumns(heights: List<Int>, preferences: List<DebugSide?>, previousLeft: List<Int>, previousRight: List<Int>, debugHeight: Int, leftStart: Int = 2, rightStart: Int = 2): List<DebugSide?> {
+        val sides = arrayOfNulls<DebugSide>(heights.size)
+        for ((index, side) in debugPlacement(heights, preferences, previousLeft, previousRight, debugHeight, leftStart, rightStart)) sides[index] = side
+        return sides.toList()
+    }
+
+    /** The groups of [debugColumns] in the order they are placed, which is their top to bottom order in each column. */
+    fun debugPlacement(heights: List<Int>, preferences: List<DebugSide?>, previousLeft: List<Int>, previousRight: List<Int>, debugHeight: Int, leftStart: Int = 2, rightStart: Int = 2): List<Pair<Int, DebugSide>> {
+        val placed = mutableListOf<Pair<Int, DebugSide>>()
         val sides = arrayOfNulls<DebugSide>(heights.size)
         var left = leftStart
         var right = rightStart
         fun add(index: Int, side: DebugSide) {
             sides[index] = side
+            placed += index to side
             if (side == DebugSide.LEFT) left += heights[index] + 9 else right += heights[index] + 9
         }
         fun room(side: DebugSide) = (if (side == DebugSide.LEFT) left else right) < debugHeight
-        for (side in DebugSide.entries) for (index in heights.indices) if (sides[index] == null && previous.getOrNull(index) == side && room(side)) add(index, side)
+        for ((side, previous) in listOf(DebugSide.LEFT to previousLeft, DebugSide.RIGHT to previousRight)) for (index in previous) if (index in heights.indices && sides[index] == null && room(side)) add(index, side)
         for (index in heights.indices) {
             val preference = preferences[index] ?: continue
             if (sides[index] == null && room(preference)) add(index, preference)
@@ -994,26 +1003,27 @@ object HudSpec {
             if (sides[index] != null) continue
             if (left < right && room(DebugSide.LEFT)) add(index, DebugSide.LEFT) else if (room(DebugSide.RIGHT)) add(index, DebugSide.RIGHT)
         }
-        return sides.toList()
+        return placed
     }
 
-    /** Help lines of statement 75a for a release build (no environment-attribute line). */
-    fun debugHelpLines(modifier: String?, toggles: ChartToggles, integratedServer: Boolean, localServer: Boolean, lightmap: Boolean): List<String> {
+    /** Help lines of statement 75a and spec ui/debug-overlay Behavior 3.4. */
+    fun debugHelpLines(modifier: String?, toggles: ChartToggles, integratedServer: Boolean, localServer: Boolean, lightmap: Boolean, environmentAttributes: Boolean = false): List<String> {
         fun key(name: String) = "[" + (modifier?.let { "$it+" } ?: "") + name + "]"
         fun item(key: String, name: String, visible: Boolean) = "${key(key)} $name ${if (visible) "visible" else "hidden"}"
-        return listOf(
-            "Debug charts: " + item("1", "Profiler", toggles.profiler) + "; " + item("2", if (integratedServer) "fps + tps" else "fps", toggles.fps) + ";",
-            item("3", if (localServer) "Ping" else "Bandwidth + Ping", toggles.network) + "; " + item("4", "Lightmap", lightmap),
-            "To edit: press " + key("F6"),
-        )
+        return buildList {
+            add("Debug charts: " + item("1", "Profiler", toggles.profiler) + "; " + item("2", if (integratedServer) "fps + tps" else "fps", toggles.fps) + ";")
+            add(item("3", if (localServer) "Ping" else "Bandwidth + Ping", toggles.network) + "; " + item("4", "Lightmap", lightmap))
+            if (environmentAttributes) add("${key("5")} Environment attributes")
+            add("To edit: press " + key("F6"))
+        }
     }
 
-    /** The debug scale of statement 74, or 0 when the normal GUI size is used. */
-    fun debugScale(framebufferWidth: Int, framebufferHeight: Int, option: Int, normal: Int): Int {
+    /** The debug scale of statement 74 and spec ui/debug-overlay Behavior 2, or 0 when the normal GUI size is used. */
+    fun debugScale(framebufferWidth: Int, framebufferHeight: Int, option: Int, normal: Int, forcedUnicode: Boolean = false): Int {
         val scale = when {
             option < 0 -> return 0
-            option == 0 -> scale(framebufferWidth, framebufferHeight).scale / 2
-            else -> scale(framebufferWidth, framebufferHeight, option).scale
+            option == 0 -> scale(framebufferWidth, framebufferHeight, forcedUnicode = forcedUnicode).scale / 2
+            else -> scale(framebufferWidth, framebufferHeight, option, forcedUnicode = forcedUnicode).scale
         }
         return if (scale in 1 until normal) scale else 0
     }

@@ -27,6 +27,7 @@ class UnloadChunkS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val chunk = session.world.chunks.stored(position)
         session.world.chunks -= position
         session.world.lightTasks.forget(position, chunk)
+        session.debugSubscriber.unload(position)
     }
 
     override fun log(reducedLog: Boolean) {

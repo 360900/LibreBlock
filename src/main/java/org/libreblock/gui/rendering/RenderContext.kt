@@ -15,15 +15,20 @@ package org.libreblock.gui.rendering
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.loader.ModelLoader
@@ -91,6 +96,19 @@ class RenderContext(
     var profiler: StackedProfiler? = null
 
     var assetsProgress: AssetsProgress? = null
+
+    val debug = DebugEntryOptions(if (ProfileOptions.saving) (ProfileOptions.path / "debug-profile.json").toFile() else null).apply { reduced = { reducedDebugInfo } }
+
+    val gpuUtilization = DebugFormat.GpuUtilization()
+
+    @Volatile var profilerPieActive = false
+
+    @Volatile var profilerSnapshot: Map<String, Long> = emptyMap()
+
+    @Volatile var debugShortcuts: DebugShortcuts? = null
+
+    /** Reduced debug info of spec ui/debug-overlay, Behavior 7.1. */
+    val reducedDebugInfo: Boolean get() = session?.let { it.player.reducedDebugInfo || environment.profiles.gui.hud.reducedDebugInfo } ?: false
     var bootProgress: AbstractLatch? = null
 
     init {

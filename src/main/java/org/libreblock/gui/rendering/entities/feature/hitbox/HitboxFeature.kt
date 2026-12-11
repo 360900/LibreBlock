@@ -20,6 +20,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderConstants
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -42,7 +43,8 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
     override fun update(delta: Duration) {
         super.update(delta)
         val entity = renderer.entity
-        if (!manager.enabled || (entity.isInvisible && !manager.profile.showInvisible) || renderer.renderer.session.player.reducedDebugInfo) {
+        val context = renderer.renderer.context
+        if (!manager.enabled || shouldSkip(entity.isInvisible && !manager.profile.showInvisible, entity === context.session?.camera?.entity, context.camera.view.view is FirstPersonView) || renderer.renderer.session.player.reducedDebugInfo) {
             unload = true
             return
         }
@@ -112,5 +114,21 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         }
         manager.shader.use()
         super.draw(mesh)
+    }
+
+    companion object {
+        const val LOOK_LENGTH = 2.0f
+        const val WING = 0.70710677f
+        const val PASSENGER_BOX_HEIGHT = 0.0625
+        private const val FEET_POINT = 0.02
+
+        /** Entity hitbox exclusion of Behavior 8.3 and Edge case 7. */
+        fun shouldSkip(invisible: Boolean, isCameraEntity: Boolean, firstPerson: Boolean) = invisible || (isCameraEntity && firstPerson)
+
+        /** Yellow passenger riding box of Behavior 8.3. */
+        fun passengerBox(x: Double, y: Double, z: Double, vehicleWidth: Double, riderWidth: Double): AABB {
+            val half = minOf(vehicleWidth, riderWidth) / 2.0
+            return AABB(Vec3d(x - half, y, z - half), Vec3d(x + half, y + PASSENGER_BOX_HEIGHT, z + half))
+        }
     }
 }

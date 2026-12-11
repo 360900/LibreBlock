@@ -1,0 +1,189 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud.elements.other.debug
+
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/** Text of the debug entries of spec ui/debug-overlay, Behavior 4 and Constants and formulas. */
+object DebugFormat {
+    private const val MIB = 1048576L
+    private val DIRECTIONS = arrayOf("south" to "Towards positive Z", "west" to "Towards negative X", "north" to "Towards negative Z", "east" to "Towards positive X")
+
+    fun format(format: String, vararg values: Any?) = String.format(Locale.ROOT, format, *values)
+
+    fun position(x: Double, y: Double, z: Double) = format("%.3f / %.5f / %.3f", x, y, z)
+
+    fun block(x: Int, y: Int, z: Int) = "$x $y $z"
+
+    fun chunk(x: Int, y: Int, z: Int): String {
+        val chunkX = x shr 4
+        val chunkZ = z shr 4
+        return "$chunkX ${y shr 4} $chunkZ [${chunkX and 31} ${chunkZ and 31} in r.${chunkX shr 5}.${chunkZ shr 5}.mca]"
+    }
+
+    fun sectionRelative(x: Int, y: Int, z: Int) = format("%02d %02d %02d", x and 15, y and 15, z and 15)
+
+    fun wrap(angle: Float): Float {
+        val wrapped = angle % 360.0f
+        return when {
+            wrapped >= 180.0f -> wrapped - 360.0f
+            wrapped < -180.0f -> wrapped + 360.0f
+            else -> wrapped
+        }
+    }
+
+    fun facing(yaw: Float, pitch: Float): String {
+        val (direction, axis) = DIRECTIONS[floor(yaw / 90.0 + 0.5).toInt() and 3]
+        return "$direction ($axis) (${format("%.1f", wrap(yaw))} / ${format("%.1f", wrap(pitch))})"
+    }
+
+    fun speed(x: Double, y: Double, z: Double) = format("%.3f blocks/tick", kotlin.math.sqrt(x * x + y * y + z * z))
+
+    fun memoryUsed(used: Long, max: Long) = format("%2d%% %03d/%03dMiB", used * 100 / max, used / MIB, max / MIB)
+
+    fun memoryAllocated(total: Long, max: Long) = format("%2d%% %03dMiB", total * 100 / max, total / MIB)
+
+    fun allocationRate(bytesPerSecond: Long) = format("%03dMiB/s", bytesPerSecond / MIB)
+
+    fun detailedMemory(init: Long, used: Long, committed: Long, max: Long) = format("i=%03dMiB u=%03dMiB c=%03dMiB m=%03dMiB", init / MIB, used / MIB, committed / MIB, max / MIB)
+
+    fun soundCache(count: Int, bytes: Long) = "$count buffers, ${ceil(bytes / 1048576.0).toLong()} MiB"
+
+    fun light(sky: Int, block: Int) = "${maxOf(sky, block)} ($sky sky, $block block)"
+
+    fun packets(sent: Float, received: Float) = format("%.0f tx, %.0f rx", sent, received)
+
+    /** Exponential moving average of Constants and formulas, updated every 20 ticks. */
+    fun average(count: Int, previous: Float) = 0.25f * count + 0.75f * previous
+
+    fun fps(fps: Int, limit: Int, presentMode: String, refresh: Int) = "$fps fps T: ${if (limit == 260) "inf" else limit}$presentMode @${refresh}Hz"
+
+    fun gpuUtilization(utilization: Double) = if (utilization > 100.0) "100%" else "${utilization.roundToInt()}%"
+
+    fun heightmap(client: Int, server: Int?) = if (server != null && server != client) "$client (client), $server (server)" else "$client"
+
+    /** Effective regional difficulty and special multiplier ([difficulty] is the difficulty id, 0 for peaceful). */
+    fun localDifficulty(difficulty: Int, time: Long, inhabited: Long, moon: Float): Pair<Float, Float> {
+        if (difficulty == 0) return Pair(0.0f, 0.0f)
+        val global = ((time - 72000.0f) / 1440000.0f).coerceIn(0.0f, 1.0f) * 0.25f
+        var local = (inhabited / 3600000.0f).coerceIn(0.0f, 1.0f) * (if (difficulty == 3) 1.0f else 0.75f) + (moon * 0.25f).coerceIn(0.0f, global)
+        if (difficulty == 1) local *= 0.5f
+        val effective = difficulty * (0.75f + global + local)
+        val special = when {
+            effective < 2.0f -> 0.0f
+            effective > 4.0f -> 1.0f
+            else -> (effective - 2.0f) / 2.0f
+        }
+        return Pair(effective, special)
+    }
+
+    fun localDifficulty(values: Pair<Float, Float>) = format("%.2f // %.2f", values.first, values.second)
+
+    fun copyLocation(dimension: String, x: Double, y: Double, z: Double, yaw: Float, pitch: Float) = format("/execute in %s run tp @s %.2f %.2f %.2f %.2f %.2f", dimension, x, y, z, yaw, pitch)
+
+    /** Float colour channel to 8 bit (Behavior 8). */
+    fun channel(value: Float) = floor(value * 255.0f).toInt()
+
+    /** Arrow tip wing length of Behavior 8. */
+    fun arrowTip(length: Float) = (length * 0.1f).coerceIn(0.1f, 1.0f)
+
+    fun mood(moodiness: Float) = format("%.2f%%", moodiness * 100.0f)
+
+    fun filtering(mode: String, maxAnisotropy: Int = 1) = if (maxAnisotropy > 1) "$mode ${maxAnisotropy}x" else mode
+
+    /** Truncates [text] at [limit] Unicode code points, appending `...` when exceeded (Behavior 4.32). */
+    fun truncateCodePoints(text: String, limit: Int = 100): String {
+        val count = text.codePointCount(0, text.length)
+        if (count <= limit) return text
+        val end = text.offsetByCodePoints(0, limit)
+        return text.substring(0, end) + "..."
+    }
+
+    /** Side length in pixels of the `minecraft:chunk_section_status` grid (Behavior 4.15). */
+    fun chunkSectionGridSide(radius: Int) = (2 * radius + 1) * 5 - 2
+
+    /** Cell fill ARGB for `minecraft:chunk_section_status` (Behavior 4.15). */
+    fun chunkSectionCellColor(compiled: Boolean, queued: Boolean, missingOrEmpty: Boolean, lightingEnabled: Boolean): Int = when {
+        compiled -> 0xFF00FF00.toInt()
+        queued -> 0xFFFFFF00.toInt()
+        missingOrEmpty -> 0xFFFF0000.toInt()
+        !lightingEnabled -> 0xFFFFCCCC.toInt()
+        else -> 0xFF000000.toInt()
+    }
+
+    /** Formats `/setblock` for F3+I (Behavior 6.5). */
+    fun setblockCommand(x: Int, y: Int, z: Int, id: String, properties: Map<String, String> = emptyMap(), nbt: String? = null): String {
+        val props = if (properties.isEmpty()) "" else properties.entries.joinToString(",", "[", "]") { "${it.key}=${it.value}" }
+        val tag = nbt?.takeIf { it.isNotEmpty() } ?: ""
+        return "/setblock $x $y $z $id$props$tag"
+    }
+
+    /** Formats `/summon` for F3+I (Behavior 6.5). */
+    fun summonCommand(id: String, x: Double, y: Double, z: Double, nbt: String? = null): String {
+        val base = format("/summon %s %.2f %.2f %.2f", id, x, y, z)
+        return if (nbt.isNullOrEmpty()) base else "$base $nbt"
+    }
+
+    /** Removes `UUID` and `Pos` tags from copied entity NBT (Behavior 6.5). */
+    fun stripEntityNbt(nbt: Map<String, Any?>): Map<String, Any?> = nbt.filterKeys { it != "UUID" && it != "Pos" }
+
+    /** Rolling 3-frame GPU utilization tracker (Behavior 4.30). */
+    class GpuUtilization {
+        private val samples = LongArray(3)
+        private var count = 0
+        private var cursor = 0
+        var value = 0.0
+            private set
+
+        fun record(gpuNanos: Long, cpuNanos: Long, active: Boolean) {
+            if (!active) {
+                value = 0.0
+                return
+            }
+            samples[cursor] = gpuNanos
+            cursor = (cursor + 1) % samples.size
+            if (count < samples.size) count++
+            val mean = (0 until count).sumOf { samples[it] }.toDouble() / count
+            value = if (cpuNanos > 0L) mean / cpuNanos * 100.0 else 0.0
+        }
+
+        fun reset() {
+            count = 0
+            cursor = 0
+            value = 0.0
+        }
+    }
+
+    fun hsvToArgb(hue: Float, saturation: Float, value: Float): Int {
+        val h = ((hue % 1.0f) + 1.0f) % 1.0f * 6.0f
+        val sector = h.toInt()
+        val f = h - sector
+        val p = value * (1.0f - saturation)
+        val q = value * (1.0f - f * saturation)
+        val t = value * (1.0f - (1.0f - f) * saturation)
+        val (r, g, b) = when (sector % 6) {
+            0 -> Triple(value, t, p)
+            1 -> Triple(q, value, p)
+            2 -> Triple(p, value, t)
+            3 -> Triple(p, q, value)
+            4 -> Triple(t, p, value)
+            else -> Triple(value, p, q)
+        }
+        return (0xFF shl 24) or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
+    }
+}

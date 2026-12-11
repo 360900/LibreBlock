@@ -70,7 +70,23 @@ class OpenALBackend(
     private val buffers: MutableMap<ResourceLocation, CompletableFuture<StaticBuffer?>> = HashMap()
     private val decoder = Executors.newSingleThreadExecutor { Thread(it, "Sound decoding").apply { isDaemon = true } }
 
+    val staticCount: Int get() = static.get()
+    val staticCapacity: Int get() = staticLimit
+    val streamingCount: Int get() = streaming.get()
+    val streamingCapacity: Int get() = streamingLimit
+
     val debug: String get() = "${static.get()}/$staticLimit + ${streaming.get()}/$streamingLimit"
+
+    fun cacheStats(): Pair<Int, Long> = synchronized(buffers) {
+        var count = 0
+        var bytes = 0L
+        for (future in buffers.values) {
+            val buffer = future.getNow(null) ?: continue
+            count++
+            bytes += buffer.bytes
+        }
+        count to bytes
+    }
 
     /** Opens the preferred device, else the system default, else any; must run on the audio thread (sound/engine 12.5). */
     fun open() {
@@ -245,6 +261,7 @@ class OpenALBackend(
     }
 
     private class StaticBuffer(val channels: Int, val rate: Int, val data: ByteBuffer) {
+        val bytes: Long = data.capacity().toLong()
         var buffer = 0
 
         /** Creates the OpenAL buffer on first use; fails for more than 2 channels (sound/engine 9.1). */

@@ -27,6 +27,7 @@ import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.bossbar.BossbarManager
 import org.libreblock.data.chat.SessionChat
 import org.libreblock.data.debug.DebugSamples
+import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
@@ -73,6 +74,7 @@ object SessionTestUtil {
     private val TAB_LIST = PlaySession::tabList.field
     private val WAYPOINTS = PlaySession::waypoints.field
     private val DEBUG_SAMPLES = PlaySession::debugSamples.field
+    private val DEBUG_SUBSCRIBER = PlaySession::debugSubscriber.field
     private val BOSSBARS = PlaySession::bossbarManager.field
     private val CHAT = PlaySession::chat.field
 
@@ -106,6 +108,7 @@ object SessionTestUtil {
         TAB_LIST.set(session, TabList())
         WAYPOINTS.set(session, WaypointManager())
         DEBUG_SAMPLES.set(session, DebugSamples())
+        DEBUG_SUBSCRIBER.set(session, DebugSubscriber())
         BOSSBARS.set(session, BossbarManager())
         CHAT.set(session, SessionChat(session))
 

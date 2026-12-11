@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
 import org.libreblock.gui.rendering.chunk.breaking.BlockBreakRenderer
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
+import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.particle.ParticleRenderer
@@ -47,6 +48,7 @@ object DefaultRenderer {
         CloudRenderer,
         WeatherRenderer,
         ChunkBorderRenderer,
+        WorldDebugRenderer,
         WorldBorderRenderer,
         ArmRenderer,
     )

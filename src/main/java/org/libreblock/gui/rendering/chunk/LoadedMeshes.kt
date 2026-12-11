@@ -33,6 +33,9 @@ class LoadedMeshes(
 
 
     val size get() = meshes.size
+    val sections get() = lock.acquired { meshes.values.sumOf { it.size } }
+
+    fun hasColumn(position: ChunkPosition) = lock.acquired { meshes[position]?.isNotEmpty() == true }
 
     operator fun get(position: SectionPosition) = lock.acquired { meshes[position.chunkPosition]?.get(position.y) }
     operator fun plusAssign(mesh: ChunkMeshes) {

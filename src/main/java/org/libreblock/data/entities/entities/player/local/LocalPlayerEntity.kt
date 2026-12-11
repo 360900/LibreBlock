@@ -53,7 +53,6 @@ class LocalPlayerEntity(
 ) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional(account.username, ping = 0, properties = account.properties)), EntityModelFactory<LocalPlayerEntity> {
     var healthCondition by observed(HealthCondition())
     var healthReceived = false
-    var reducedDebugInfo = false
     val distortion = ScreenDistortion()
     val hands = HandState()
     var experienceCondition by observed(ExperienceCondition())
@@ -64,6 +63,7 @@ class LocalPlayerEntity(
     var previousGamemode: Gamemodes? = null
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
+    var reducedDebugInfo by observed(false)
 
 
     val items = PlayerItemManager(this)

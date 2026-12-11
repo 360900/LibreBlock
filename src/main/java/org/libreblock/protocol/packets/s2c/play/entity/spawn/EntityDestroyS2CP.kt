@@ -31,6 +31,7 @@ class EntityDestroyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             }
 
             session.world.entities.remove(entityId)
+            session.debugSubscriber.remove(entityId)
         }
     }
 

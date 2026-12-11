@@ -20,6 +20,8 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.event.events.damage.*
+import org.libreblock.data.entities.event.events.player.DebugScreenEvent
+import org.libreblock.data.entities.event.events.player.OpPermissionEvent
 import org.libreblock.data.registries.entities.DefaultEntityFactories
 import org.libreblock.data.registries.factory.DefaultFactory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -39,6 +41,13 @@ object EntityEvents : DefaultFactory<EntityEvent<*>>(
     DrowningDamageEvent,
     SweetBerryBushDamageEvent,
     FreezeDamageEvent,
+    DebugScreenEvent.Reduced,
+    DebugScreenEvent.Extended,
+    OpPermissionEvent.Level0,
+    OpPermissionEvent.Level1,
+    OpPermissionEvent.Level2,
+    OpPermissionEvent.Level3,
+    OpPermissionEvent.Level4,
 ) {
     private val FILE = libreblock("mapping/entity_events.json")
     private val EVENTS: MutableMap<Class<*>, Int2ObjectOpenHashMap<EntityEvent<*>>> = mutableMapOf()

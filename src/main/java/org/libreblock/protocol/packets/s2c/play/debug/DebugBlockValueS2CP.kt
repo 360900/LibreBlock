@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.debug
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readDebugSubscriptionUpdate
@@ -22,6 +23,10 @@ import org.libreblock.util.logging.LogMessageType
 class DebugBlockValueS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readBlockPosition()
     val update = buffer.readDebugSubscriptionUpdate()
+
+    override fun handle(session: PlaySession) {
+        session.debugSubscriber.block(update.type, position, update.data)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Debug block value (position=$position, update=$update)" }

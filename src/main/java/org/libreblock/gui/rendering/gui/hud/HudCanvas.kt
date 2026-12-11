@@ -28,6 +28,8 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 
 /** Draws HUD sprites, fills and text at absolute GUI pixel positions; colours are 0xAARRGGBB as in spec ui/hud. */
 class HudCanvas(
@@ -74,6 +76,24 @@ class HudCanvas(
         val white = gui.context.textures.whiteTexture
         consumer.addQuad(Vec2f(offset.x + minOf(x0, x1) * scale, offset.y + minOf(y0, y1) * scale), Vec2f(offset.x + maxOf(x0, x1) * scale, offset.y + maxOf(y0, y1) * scale), white, argb(color), options)
     }
+
+    fun quad(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float, color: Int) {
+        if (color ushr 24 == 0) return
+        val white = gui.context.textures.whiteTexture
+        val uv = PackedUV(white.uvStart)
+        val uvs = PackedUVArray(floatArrayOf(uv.raw, uv.raw, uv.raw, uv.raw))
+        consumer.addQuad(
+            floatArrayOf(
+                offset.x + x0 * scale, offset.y + y0 * scale,
+                offset.x + x1 * scale, offset.y + y1 * scale,
+                offset.x + x2 * scale, offset.y + y2 * scale,
+                offset.x + x3 * scale, offset.y + y3 * scale,
+            ),
+            uvs, white.texture, argb(color), options,
+        )
+    }
+
+    fun triangle(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, color: Int) = quad(x0, y0, x1, y1, x2, y2, x2, y2, color)
 
     fun text(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true, scale: Float = 1.0f) {
         if (color ushr 24 == 0) return

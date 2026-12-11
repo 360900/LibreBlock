@@ -1,0 +1,477 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud.elements.other.debug
+
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.DebugSide
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Behavior and test vectors of spec ui/debug-overlay. */
+class DebugOverlayTest {
+
+    @Test
+    fun `51 entries, 14 allowed under reduced debug info`() {
+        assertEquals(51, DebugEntries.ALL.size)
+        assertEquals(51, DebugEntries.ALL.toSet().size)
+        assertEquals(14, DebugEntries.REDUCED.size)
+        assertEquals(16, DebugEntries.RENDERERS.size)
+        assertEquals(DebugEntries.ALL.sortedBy { it.toString() }, DebugEntries.ALL)
+    }
+
+    @Test
+    fun `default preset and enabled order`() {
+        val options = DebugEntryOptions()
+        assertEquals("default", options.profile)
+        assertTrue(options.enabled().isEmpty())
+        options.overlayVisible = true
+        assertEquals(listOf("3d_crosshair", "fps", "game_version", "memory", "player_position", "player_section_position", "simple_performance_impactors", "system_specs", "tps").map { minecraft(it) }, options.enabled())
+        options.load("performance")
+        options.overlayVisible = false
+        assertEquals(listOf(DebugEntries.FPS), options.enabled())
+        options.overlayVisible = true
+        assertEquals(listOf("fps", "gpu_utilization", "memory", "simple_performance_impactors", "tps").map { minecraft(it) }, options.enabled())
+    }
+
+    @Test
+    fun `toggle in overlay while hidden and visible`() {
+        val hidden = DebugEntryOptions()
+        hidden[DebugEntries.CHUNK_BORDERS] = DebugEntryStatus.IN_OVERLAY
+        hidden.load("default")
+        assertEquals("default", hidden.profile)
+        hidden[DebugEntries.CHUNK_BORDERS] = DebugEntryStatus.IN_OVERLAY
+        assertNull(hidden.profile)
+        hidden.load("default")
+        hidden.statuses().let { assertNull(it[DebugEntries.CHUNK_BORDERS]) }
+        hidden[DebugEntries.CHUNK_BORDERS] = DebugEntryStatus.IN_OVERLAY
+        assertTrue(hidden.toggle(DebugEntries.CHUNK_BORDERS))
+        assertEquals(DebugEntryStatus.ALWAYS_ON, hidden[DebugEntries.CHUNK_BORDERS])
+        assertNull(hidden.profile)
+
+        val visible = DebugEntryOptions()
+        visible.overlayVisible = true
+        visible[DebugEntries.CHUNK_BORDERS] = DebugEntryStatus.IN_OVERLAY
+        assertFalse(visible.toggle(DebugEntries.CHUNK_BORDERS))
+        assertEquals(DebugEntryStatus.NEVER, visible[DebugEntries.CHUNK_BORDERS])
+        assertNull(visible.profile)
+    }
+
+    @Test
+    fun `toggle always on, never and absent`() {
+        val options = DebugEntryOptions()
+        assertNull(options[DebugEntries.ENTITY_HITBOXES])
+        assertTrue(options.toggle(DebugEntries.ENTITY_HITBOXES))
+        assertEquals(DebugEntryStatus.ALWAYS_ON, options[DebugEntries.ENTITY_HITBOXES])
+        assertFalse(options.toggle(DebugEntries.ENTITY_HITBOXES))
+        assertEquals(DebugEntryStatus.NEVER, options[DebugEntries.ENTITY_HITBOXES])
+        assertTrue(options.toggle(DebugEntries.ENTITY_HITBOXES))
+        assertEquals(DebugEntryStatus.ALWAYS_ON, options[DebugEntries.ENTITY_HITBOXES])
+        options[DebugEntries.ENTITY_HITBOXES] = DebugEntryStatus.NEVER
+        options.overlayVisible = true
+        assertTrue(options.toggle(DebugEntries.ENTITY_HITBOXES))
+        assertEquals(DebugEntryStatus.IN_OVERLAY, options[DebugEntries.ENTITY_HITBOXES])
+    }
+
+    @Test
+    fun `lightmap shortcut`() {
+        val always = DebugEntryOptions()
+        always[DebugEntries.LIGHTMAP_TEXTURE] = DebugEntryStatus.ALWAYS_ON
+        always.toggleLightmap()
+        assertEquals(DebugEntryStatus.NEVER, always[DebugEntries.LIGHTMAP_TEXTURE])
+        assertNull(always.profile)
+        assertFalse(always.overlayVisible)
+
+        val never = DebugEntryOptions()
+        never[DebugEntries.LIGHTMAP_TEXTURE] = DebugEntryStatus.NEVER
+        never.toggleLightmap()
+        assertEquals(DebugEntryStatus.IN_OVERLAY, never[DebugEntries.LIGHTMAP_TEXTURE])
+        assertNull(never.profile)
+        assertTrue(never.overlayVisible)
+    }
+
+    @Test
+    fun `reduced debug info keeps only the 14 allowed entries`() {
+        val options = DebugEntryOptions()
+        for (entry in DebugEntries.ALL) options[entry] = DebugEntryStatus.ALWAYS_ON
+        options.restricted = true
+        assertEquals(51, options.enabled().size)
+        options.reduced = { true }
+        assertEquals(DebugEntries.REDUCED, options.enabled().toSet())
+        options.reduced = { false }
+        options.restricted = false
+        assertEquals(49, options.enabled().size)
+    }
+
+    @Test
+    fun `debug profile json`(@TempDir directory: File) {
+        val file = File(directory, "debug-profile.json")
+        val options = DebugEntryOptions(file)
+        options.load("performance")
+        assertEquals(mapOf("profile" to "performance"), options.json())
+        assertEquals("performance", DebugEntryOptions(file).profile)
+
+        options[DebugEntries.FPS] = DebugEntryStatus.NEVER
+        val json = options.json()
+        assertNull(json["profile"])
+        assertEquals("never", (json["custom"] as Map<*, *>)["minecraft:fps"])
+        val loaded = DebugEntryOptions(file)
+        assertNull(loaded.profile)
+        assertEquals(DebugEntryStatus.NEVER, loaded[DebugEntries.FPS])
+        assertEquals(DebugEntryStatus.IN_OVERLAY, loaded[DebugEntries.TPS])
+
+        val both = DebugEntryOptions()
+        both.read(mapOf("profile" to "default", "custom" to mapOf("minecraft:fps" to "never")))
+        assertEquals("default", both.profile)
+        assertEquals(DebugEntryStatus.IN_OVERLAY, both[DebugEntries.FPS])
+    }
+
+    @Test
+    fun `debug scale`() {
+        assertEquals(2, HudSpec.debugScale(1920, 1080, 0, 4))
+        assertEquals(Triple(0.5f, 960, 540), DebugHUDElement.viewport(1920, 1080, 0, 4))
+        assertEquals(0, HudSpec.debugScale(1920, 1080, 0, 2))
+        assertNull(DebugHUDElement.viewport(1920, 1080, 0, 2))
+        assertNull(DebugHUDElement.viewport(1920, 1080, -1, 4))
+        assertEquals(Triple(0.25f, 1920, 1080), DebugHUDElement.viewport(1920, 1080, 1, 4))
+        assertEquals(Triple(0.75f, 640, 360), DebugHUDElement.viewport(1920, 1080, 3, 4))
+        assertNull(DebugHUDElement.viewport(1920, 1080, 9, 4))
+    }
+
+    @Test
+    fun `priority lines balance, miscellaneous last, help appended`() {
+        val builder = DebugGroupBuilder()
+        builder.priority("a")
+        builder.priority("b")
+        builder.priority("c")
+        assertEquals(listOf("a", "c"), builder.left.lines.map { it.message })
+        assertEquals(listOf("b"), builder.right.lines.map { it.message })
+        builder.line("misc")
+        builder.fact(DebugGroups.POSITION, "XYZ", "1")
+        builder.fact(DebugGroups.MEMORY, "Used", "2")
+        val groups = builder.build(listOf("help"))
+        assertEquals(listOf(DebugGroups.POSITION, DebugGroups.MEMORY, DebugGroups.MISCELLANEOUS, DebugGroups.HELP), groups.map { it.type })
+        assertEquals(18, groups[0].height)
+        assertEquals(9, groups[2].height)
+        assertEquals(listOf(DebugGroups.POSITION, DebugGroups.MEMORY, DebugGroups.MISCELLANEOUS), builder.build(null).map { it.type })
+    }
+
+    @Test
+    fun `group height excludes the facts to lines gap and adds custom renderers`() {
+        val group = DebugGroup(DebugGroups.LIGHT)
+        group.facts += DebugFact("a", org.libreblock.data.text.TextComponent("b"))
+        group.lines += org.libreblock.data.text.TextComponent("c")
+        group.custom += object : DebugCustomRenderer {
+            override val height = 64
+            override fun width(width: Int) = 64
+            override fun render(canvas: org.libreblock.gui.rendering.gui.hud.HudCanvas, x: Int, y: Int) = Unit
+        }
+        assertEquals(9 + 18 + 64, group.height)
+    }
+
+    @Test
+    fun `column placement keeps groups in their previous column`() {
+        val heights = listOf(100, 50, 10)
+        val preferences = listOf(DebugSide.LEFT, DebugSide.RIGHT, null)
+        assertEquals(listOf(0 to DebugSide.LEFT, 1 to DebugSide.RIGHT, 2 to DebugSide.RIGHT), HudSpec.debugPlacement(heights, preferences, emptyList(), emptyList(), 540))
+        assertEquals(listOf(2 to DebugSide.LEFT, 1 to DebugSide.LEFT, 0 to DebugSide.RIGHT), HudSpec.debugPlacement(heights, preferences, listOf(2, 1), listOf(0), 540))
+        assertEquals(listOf(0 to DebugSide.LEFT, 1 to DebugSide.RIGHT), HudSpec.debugPlacement(listOf(600, 600, 10), listOf(DebugSide.LEFT, null, null), emptyList(), emptyList(), 540))
+        assertEquals(listOf(0 to DebugSide.RIGHT, 1 to DebugSide.RIGHT, 2 to DebugSide.RIGHT, 3 to DebugSide.LEFT), HudSpec.debugPlacement(listOf(10, 10, 10, 10), listOf(null, null, null, null), emptyList(), emptyList(), 540, leftStart = 50))
+    }
+
+    @Test
+    fun `position and section relative`() {
+        val block = listOf(-0.25, -1.0, 32.5).map { kotlin.math.floor(it).toInt() }
+        assertEquals("-0.250 / -1.00000 / 32.500", DebugFormat.position(-0.25, -1.0, 32.5))
+        assertEquals("-1 -1 32", DebugFormat.block(block[0], block[1], block[2]))
+        assertEquals("-1 -1 2 [31 2 in r.-1.0.mca]", DebugFormat.chunk(-1, -1, 32))
+        assertEquals("15 15 00", DebugFormat.sectionRelative(-1, -1, 32))
+    }
+
+    @Test
+    fun facing() {
+        assertEquals("east (Towards positive X) (-135.0 / -30.0)", DebugFormat.facing(225.0f, -30.0f))
+        assertEquals("north (Towards negative Z) (-180.0 / 0.0)", DebugFormat.facing(180.0f, 0.0f))
+        assertEquals("south (Towards positive Z) (0.0 / 90.0)", DebugFormat.facing(0.0f, 90.0f))
+        assertEquals("west (Towards negative X) (90.0 / 0.0)", DebugFormat.facing(90.0f, 0.0f))
+        assertEquals(-180.0f, DebugFormat.wrap(-540.0f))
+    }
+
+    @Test
+    fun memory() {
+        assertEquals(" 7% 150/2048MiB", DebugFormat.memoryUsed(157286400, 2147483648))
+        assertEquals("25% 512MiB", DebugFormat.memoryAllocated(536870912, 2147483648))
+        assertEquals("i=000MiB u=001MiB c=002MiB m=000MiB", DebugFormat.detailedMemory(-1, 1048576, 2097152, -1))
+    }
+
+    @Test
+    fun `allocation rate`() {
+        val rate = AllocationRate()
+        rate.sample(1000, 100, 3)
+        rate.sample(1499, 52428900, 3)
+        assertEquals(0, rate.bytesPerSecond)
+        rate.sample(1500, 52428900, 3)
+        assertEquals(104857600, rate.bytesPerSecond)
+        assertEquals("100MiB/s", DebugFormat.allocationRate(rate.bytesPerSecond))
+        rate.sample(2000, 100, 4)
+        assertEquals(104857600, rate.bytesPerSecond)
+    }
+
+    @Test
+    fun `sound cache, light and packets`() {
+        assertEquals("1 buffers, 1 MiB", DebugFormat.soundCache(1, 1))
+        assertEquals("12 (12 sky, 3 block)", DebugFormat.light(12, 3))
+        assertEquals(2.5f, DebugFormat.average(10, 0.0f))
+        assertEquals("3 tx, 2 rx", DebugFormat.packets(2.5f, 1.875f))
+        assertEquals("60 fps T: inf (fifo) @0Hz", DebugFormat.fps(60, 260, " (fifo)", 0))
+        assertEquals("60 fps T: 120 @144Hz", DebugFormat.fps(60, 120, "", 144))
+        assertEquals("100%", DebugFormat.gpuUtilization(100.5))
+        assertEquals("43%", DebugFormat.gpuUtilization(42.5))
+        assertEquals("64 (client), 70 (server)", DebugFormat.heightmap(64, 70))
+        assertEquals("64", DebugFormat.heightmap(64, 64))
+    }
+
+    @Test
+    fun `local difficulty`() {
+        assertEquals("4.00 // 1.00", DebugFormat.localDifficulty(DebugFormat.localDifficulty(2, 1512000, 3600000, 1.0f)))
+        assertEquals("3.00 // 0.50", DebugFormat.localDifficulty(DebugFormat.localDifficulty(3, 0, 900000, 1.0f)))
+        assertEquals("0.00 // 0.00", DebugFormat.localDifficulty(DebugFormat.localDifficulty(0, 1512000, 3600000, 1.0f)))
+    }
+
+    @Test
+    fun charts() {
+        assertEquals(30, HudSpec.fpsSampleHeight(16666667 / 1_000_000.0))
+        assertEquals(50, HudSpec.fpsSampleHeight(28.0))
+        assertEquals(0xFFFFFF00.toInt(), HudSpec.fpsSampleColor(28.0f))
+        assertEquals(48, HudSpec.tpsSampleHeight(40.0, 50.0))
+        assertEquals(0xFF00FF00.toInt(), HudSpec.tpsSampleColor(40.0f, 50.0f))
+        assertEquals(30, HudSpec.tpsSampleHeight(25.0, 50.0))
+        assertEquals(6, HudSpec.tpsSampleHeight(5.0, 50.0))
+        assertEquals(0, HudSpec.tpsSampleHeight(40.0 - 10.0 - 25.0 - 5.0, 50.0))
+        assertEquals(40, HudSpec.bandwidthSampleHeight(512))
+        assertEquals("10.0 KiB/s", HudSpec.bandwidthLabel(512 * 20.0))
+        assertEquals(30, HudSpec.pingSampleHeight(250.0))
+        assertEquals(0xFFFFFF00.toInt(), HudSpec.pingSampleColor(250.0f))
+        assertEquals(0x0036519D, "tick".hashCode())
+        assertEquals(0xFF6644CC.toInt(), HudSpec.profilerColor("tick"))
+    }
+
+    @Test
+    fun gizmos() {
+        assertEquals(listOf(0x7F, 0x3F, 0x26), listOf(0.5f, 0.25f, 0.15f).map { DebugFormat.channel(it) })
+        assertEquals(listOf(0.1f, 0.2f, 1.0f), listOf(0.5f, 2.0f, 15.0f).map { DebugFormat.arrowTip(it) })
+    }
+
+    @Test
+    fun `copy location`() {
+        assertEquals("/execute in minecraft:overworld run tp @s 1.00 -2.50 3.13 450.00 -12.35", DebugFormat.copyLocation("minecraft:overworld", 1.0, -2.5, 3.125, 450.0f, -12.345f))
+    }
+
+    @Test
+    fun `crash hold`() {
+        val hold = DebugCrashHold()
+        hold.press(0)
+        assertFalse(hold.suppressing(100))
+        assertTrue(hold.suppressing(101))
+        assertNull(hold.tick(999))
+        assertEquals(DebugCrashHold.Action.Warning, hold.tick(1000))
+        assertNull(hold.tick(1500))
+        assertEquals(DebugCrashHold.Action.Countdown(8), hold.tick(2000))
+        assertEquals(DebugCrashHold.Action.Countdown(7), hold.tick(3050))
+        assertEquals(DebugCrashHold.Action.Countdown(0), hold.tick(10000))
+        assertEquals(DebugCrashHold.Action.Crash, hold.tick(10001))
+        assertNull(hold.tick(10002))
+        hold.press(0)
+        hold.release()
+        assertNull(hold.tick(20000))
+    }
+
+    @Test
+    fun `chunk borders`() {
+        val lines = org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer.lines(16, 64, 32, -64, 320, true)
+        val posts = lines.filter { it.width == 4.0f && it.from.y == -64 && it.to.y == 320 }
+        assertEquals(16, posts.size)
+        assertEquals(12, posts.count { it.color == 0x7FFF0000 })
+        assertEquals(setOf(16, 32), posts.filter { it.color == 0xFF3F3FFF.toInt() }.map { it.from.x }.toSet())
+        val faces = lines.filter { it.width == 1.0f && it.from.y == -64 && it.to.y == 320 }
+        assertEquals(28, faces.size)
+        assertEquals(0xFF009B9B.toInt(), faces.first { it.from.x == 16 + 4 }.color)
+        assertEquals(0xFFFFFF00.toInt(), faces.first { it.from.x == 16 + 2 }.color)
+        val loops = lines.filter { it.width == 1.0f && it.from.y == it.to.y }
+        assertEquals(193 * 4, loops.size)
+        assertEquals(0xFF009B9B.toInt(), loops.first { it.from.y == 0 }.color)
+        assertEquals(0xFFFFFF00.toInt(), loops.first { it.from.y == 2 }.color)
+        assertEquals(25 * 4, lines.count { it.width == 4.0f && it.from.y == it.to.y })
+        assertEquals(12, lines.count { it.width < 0.0f })
+        assertEquals(0, org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer.lines(16, 400, 32, -64, 320, false).count { it.width < 0.0f })
+    }
+
+    @Test
+    fun `debug subscriber expiry and lifecycle`() {
+        val subscriber = org.libreblock.data.debug.DebugSubscriber()
+        val position = org.libreblock.data.world.positions.BlockPosition(17, 0, 1)
+        val chunk = position.chunkPosition
+        val data = org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData.EntityBlockIntersection(1)
+        subscriber.block(6, position, data)
+        subscriber.block(10, position, org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData.Empty)
+        subscriber.entity(6, 5, data)
+        subscriber.event(15, org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData.GameEvent(1, 0.0, 0.0, 0.0))
+        repeat(59) { subscriber.tick() }
+        assertEquals(1, subscriber.events(15).size)
+        subscriber.tick()
+        assertTrue(subscriber.events(15).isEmpty())
+        repeat(39) { subscriber.tick() }
+        assertEquals(data, subscriber[6, position])
+        subscriber.tick()
+        assertNull(subscriber[6, position])
+        assertNull(subscriber[6, 5])
+        repeat(1000) { subscriber.tick() }
+        assertEquals(org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData.Empty, subscriber[10, position])
+        subscriber.unload(chunk)
+        assertNull(subscriber[10, position])
+        subscriber.chunk(10, chunk, org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData.Empty)
+        subscriber.chunk(10, chunk, null)
+        assertNull(subscriber[10, chunk])
+        subscriber.entity(1, 7, data)
+        subscriber.remove(7)
+        assertNull(subscriber[1, 7])
+        subscriber.entity(1, 7, data)
+        subscriber.clear()
+        assertNull(subscriber[1, 7])
+    }
+
+    @Test
+    fun `debug scale forced unicode and help lines`() {
+        assertEquals(2, HudSpec.debugScale(1920, 1080, 0, 4, forcedUnicode = true))
+        val toggles = HudSpec.ChartToggles()
+        val withEnv = HudSpec.debugHelpLines("F3", toggles, integratedServer = false, localServer = false, lightmap = false, environmentAttributes = true)
+        assertEquals(4, withEnv.size)
+        assertEquals("[F3+5] Environment attributes", withEnv[2])
+        assertEquals("To edit: press [F3+F6]", withEnv[3])
+        val unbound = HudSpec.debugHelpLines(null, toggles, integratedServer = false, localServer = true, lightmap = true, environmentAttributes = true)
+        assertEquals("[5] Environment attributes", unbound[2])
+        assertTrue(unbound[1].contains("[3] Ping hidden; [4] Lightmap visible"))
+    }
+
+    @Test
+    fun `chunk section status, gpu utilization, mood, filtering and truncation`() {
+        assertEquals(53, DebugFormat.chunkSectionGridSide(5))
+        assertEquals(0xFF00FF00.toInt(), DebugFormat.chunkSectionCellColor(compiled = true, queued = true, missingOrEmpty = true, lightingEnabled = false))
+        assertEquals(0xFFFFFF00.toInt(), DebugFormat.chunkSectionCellColor(compiled = false, queued = true, missingOrEmpty = true, lightingEnabled = false))
+        assertEquals(0xFFFF0000.toInt(), DebugFormat.chunkSectionCellColor(compiled = false, queued = false, missingOrEmpty = true, lightingEnabled = false))
+        assertEquals(0xFFFFCCCC.toInt(), DebugFormat.chunkSectionCellColor(compiled = false, queued = false, missingOrEmpty = false, lightingEnabled = false))
+        assertEquals(0xFF000000.toInt(), DebugFormat.chunkSectionCellColor(compiled = false, queued = false, missingOrEmpty = false, lightingEnabled = true))
+
+        val gpu = DebugFormat.GpuUtilization()
+        gpu.record(50, 100, active = true)
+        assertEquals(50.0, gpu.value)
+        gpu.record(80, 100, active = true)
+        assertEquals(65.0, gpu.value)
+        gpu.record(110, 100, active = true)
+        assertEquals(80.0, gpu.value)
+        gpu.record(110, 100, active = true)
+        assertEquals(100.0, gpu.value)
+        gpu.record(50, 100, active = false)
+        assertEquals(0.0, gpu.value)
+
+        assertEquals("42.50%", DebugFormat.mood(0.425f))
+        assertEquals("None", DebugFormat.filtering("None", 1))
+        assertEquals("Anisotropic 16x", DebugFormat.filtering("Anisotropic", 16))
+        val exact = "a".repeat(100)
+        assertEquals(exact, DebugFormat.truncateCodePoints(exact))
+        assertEquals(exact + "...", DebugFormat.truncateCodePoints(exact + "b"))
+        val emoji = "\uD83D\uDE00".repeat(101)
+        assertEquals("\uD83D\uDE00".repeat(100) + "...", DebugFormat.truncateCodePoints(emoji))
+    }
+
+    @Test
+    fun `overlay toggle, inspect formatting, gamemode switcher and debug options`() {
+        val sameKey = DebugOverlayToggle(org.libreblock.config.key.KeyCodes.KEY_F3, org.libreblock.config.key.KeyCodes.KEY_F3)
+        assertFalse(sameKey.onKey(org.libreblock.config.key.KeyCodes.KEY_F3, true))
+        assertTrue(sameKey.onKey(org.libreblock.config.key.KeyCodes.KEY_F3, false))
+        assertFalse(sameKey.onKey(org.libreblock.config.key.KeyCodes.KEY_F3, true))
+        sameKey.markChord()
+        assertFalse(sameKey.onKey(org.libreblock.config.key.KeyCodes.KEY_F3, false))
+
+        val splitKey = DebugOverlayToggle(org.libreblock.config.key.KeyCodes.KEY_F4, org.libreblock.config.key.KeyCodes.KEY_F3)
+        assertTrue(splitKey.onKey(org.libreblock.config.key.KeyCodes.KEY_F3, true))
+        assertFalse(splitKey.onKey(org.libreblock.config.key.KeyCodes.KEY_F3, false))
+
+        assertEquals("/setblock 1 2 3 minecraft:oak_stairs[facing=north,half=top]", DebugFormat.setblockCommand(1, 2, 3, "minecraft:oak_stairs", linkedMapOf("facing" to "north", "half" to "top")))
+        assertEquals("/summon minecraft:pig 1.50 64.00 -3.25 {\"Health\":10}", DebugFormat.summonCommand("minecraft:pig", 1.5, 64.0, -3.25, "{\"Health\":10}"))
+        assertEquals(mapOf("Health" to 10), DebugFormat.stripEntityNbt(mapOf("UUID" to intArrayOf(1, 2, 3, 4), "Pos" to listOf(0.0, 0.0, 0.0), "Health" to 10)))
+
+        assertEquals(org.libreblock.data.abilities.Gamemodes.SURVIVAL, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen.defaultSelection(org.libreblock.data.abilities.Gamemodes.CREATIVE, null))
+        assertEquals(org.libreblock.data.abilities.Gamemodes.CREATIVE, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen.defaultSelection(org.libreblock.data.abilities.Gamemodes.SURVIVAL, null))
+        assertEquals(org.libreblock.data.abilities.Gamemodes.ADVENTURE, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen.defaultSelection(org.libreblock.data.abilities.Gamemodes.CREATIVE, org.libreblock.data.abilities.Gamemodes.ADVENTURE))
+        assertEquals(org.libreblock.data.abilities.Gamemodes.SURVIVAL, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen.nextMode(org.libreblock.data.abilities.Gamemodes.CREATIVE))
+        assertEquals(org.libreblock.data.abilities.Gamemodes.CREATIVE, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen.nextMode(org.libreblock.data.abilities.Gamemodes.SPECTATOR))
+
+        assertEquals(49, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = false, query = "").size)
+        assertEquals(51, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = true, query = "").size)
+        assertTrue(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.visibleEntries(restricted = false, query = "fps").contains(DebugEntries.FPS))
+        assertEquals(DebugEntryStatus.IN_OVERLAY, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.cycleStatus(null))
+        assertEquals(DebugEntryStatus.ALWAYS_ON, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.cycleStatus(DebugEntryStatus.IN_OVERLAY))
+        assertEquals(DebugEntryStatus.NEVER, org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.cycleStatus(DebugEntryStatus.ALWAYS_ON))
+        assertFalse(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.isDimmed(DebugEntries.FPS, reduced = true))
+        assertTrue(org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen.isDimmed(DebugEntries.PLAYER_POSITION, reduced = true))
+    }
+
+    @Test
+    fun `profiler digits, 3d crosshair, hitboxes, world visualizers and game test highlights`() {
+        assertEquals(0, DebugChartsElement.digit(org.libreblock.config.key.KeyCodes.KEY_0))
+        assertEquals(0, DebugChartsElement.digit(org.libreblock.config.key.KeyCodes.KEY_KP_0))
+        assertEquals(9, DebugChartsElement.digit(org.libreblock.config.key.KeyCodes.KEY_KP_9))
+        assertNull(DebugChartsElement.digit(org.libreblock.config.key.KeyCodes.KEY_A))
+
+        val axes = org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement.projectAxes(0.0f, 0.0f, 10.0f)
+        val xAxis = axes.first { it.color == org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement.COLOR_X }
+        val yAxis = axes.first { it.color == org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement.COLOR_Y }
+        val zAxis = axes.first { it.color == org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement.COLOR_Z }
+        assertEquals(-10.0f, xAxis.dx, 0.01f)
+        assertEquals(-10.0f, yAxis.dy, 0.01f)
+        assertEquals(1.0f, zAxis.depth, 0.01f)
+
+        assertTrue(org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature.shouldSkip(invisible = true, isCameraEntity = false, firstPerson = false))
+        assertTrue(org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature.shouldSkip(invisible = false, isCameraEntity = true, firstPerson = true))
+        assertFalse(org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature.shouldSkip(invisible = false, isCameraEntity = true, firstPerson = false))
+        val pBox = org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature.passengerBox(1.0, 2.0, 3.0, vehicleWidth = 1.4, riderWidth = 0.6)
+        assertEquals(0.7, pBox.min.x, 1e-6)
+        assertEquals(1.3, pBox.max.x, 1e-6)
+        assertEquals(2.0625, pBox.max.y, 1e-6)
+
+        val water = org.libreblock.gui.rendering.debug.WorldDebugRenderer.waterLevelBox(4, 60, -2, 0.875)
+        assertEquals(4.01, water.min.x, 1e-6)
+        assertEquals(60.875, water.max.y, 1e-6)
+        val hm = org.libreblock.gui.rendering.debug.WorldDebugRenderer.heightmapBox(0, 64, 0, 2)
+        assertEquals(64.0 + 2 * 0.09375, hm.min.y, 1e-6)
+        assertEquals(0xFFFF00FF.toInt(), org.libreblock.gui.rendering.debug.WorldDebugRenderer.HEIGHTMAP_COLORS[2])
+        assertEquals(0x6000FF00, org.libreblock.gui.rendering.debug.WorldDebugRenderer.intersectionColor(0))
+        assertEquals(0x600000FF, org.libreblock.gui.rendering.debug.WorldDebugRenderer.intersectionColor(1))
+        assertEquals(0x60333333, org.libreblock.gui.rendering.debug.WorldDebugRenderer.intersectionColor(2))
+
+        val subscriber = org.libreblock.data.debug.DebugSubscriber()
+        val abs = org.libreblock.data.world.positions.BlockPosition(10, 64, 20)
+        val rel = org.libreblock.data.world.positions.BlockPosition(1, 2, 3)
+        subscriber.highlight(abs, rel, now = 1000L)
+        assertEquals(1, subscriber.highlights(now = 11000L).size)
+        assertTrue(subscriber.highlights(now = 11001L).isEmpty())
+    }
+}

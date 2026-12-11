@@ -15,6 +15,7 @@ package org.libreblock.protocol.network.network.client.netty.packet.sender
 
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.protocol.network.network.client.ClientNetwork
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.C2SPacket
 
 class PacketSender(
@@ -44,6 +45,7 @@ class PacketSender(
         if (!network.connection.active) return
         val discard = notify(packet)
         if (discard) return
+        (network.receiver.session as? PlaySession)?.debugSamples?.sentPackets?.incrementAndGet()
 
         if (paused) {
             queue += packet

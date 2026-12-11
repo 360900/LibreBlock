@@ -11,10 +11,11 @@
       "9": "minecraft:consume_item",
       "22": "minecraft:reduced_debug_screen",
       "23": "minecraft:extended_debug_screen",
-      "24": "minecraft:op_permission_level_1",
-      "25": "minecraft:op_permission_level_2",
-      "26": "minecraft:op_permission_level_3",
-      "27": "minecraft:op_permission_level_4",
+      "24": "minecraft:op_permission_level_0",
+      "25": "minecraft:op_permission_level_1",
+      "26": "minecraft:op_permission_level_2",
+      "27": "minecraft:op_permission_level_3",
+      "28": "minecraft:op_permission_level_4",
       "43": "minecraft:cloud_particles"
     }
   },

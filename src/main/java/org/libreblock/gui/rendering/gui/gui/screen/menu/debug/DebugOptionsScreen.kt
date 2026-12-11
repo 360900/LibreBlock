@@ -1,0 +1,202 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.menu.debug
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.GUIBuilder
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import kotlin.math.roundToInt
+
+/** Debug Options screen (F3+F6) of spec ui/debug-overlay, Behavior 1.2, 6.5 and 7.3. */
+class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
+    private val debug = guiRenderer.context.debug
+    private val hud = guiRenderer.context.environment.profiles.gui.hud
+    private val search: TextBoxElement
+    private val list = ScrollListElement(guiRenderer, ROW_HEIGHT)
+    private val scaleSlider: SliderElement
+
+    init {
+        this += TextElement(guiRenderer, "Debug Options", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        search = TextBoxElement(guiRenderer, placeholder = "Search...", onChangeCallback = { rebuild() })
+        this += search
+        add(
+            ButtonElement(guiRenderer, "Profile: Default") { debug.load("default"); rebuild() },
+            ButtonElement(guiRenderer, "Profile: Performance") { debug.load("performance"); rebuild() },
+        )
+        val framebuffer = Vec2f(guiRenderer.context.window.size) / guiRenderer.context.window.systemScale
+        val maxScale = HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt()).scale.coerceAtLeast(1)
+        scaleSlider = SliderElement(guiRenderer, "Debug GUI Scale", -1.0f, maxScale.toFloat(), hud.debugScale.toFloat()) { value ->
+            hud.debugScale = value.roundToInt()
+            updateScaleLabel()
+        }
+        updateScaleLabel()
+        this += scaleSlider
+        this += list
+        this += ButtonElement(guiRenderer, "Done") { guiRenderer.gui.pop() }
+        rebuild()
+    }
+
+    private fun updateScaleLabel() {
+        val label = when (hud.debugScale) {
+            -1 -> "Unchanged"
+            0 -> "Auto"
+            else -> hud.debugScale.toString()
+        }
+        scaleSlider.textElement.text = "Debug GUI Scale: $label"
+        scaleSlider.textElement.silentApply()
+    }
+
+    override fun onOpen() {
+        super.onOpen()
+        rebuild()
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (key == KeyCodes.KEY_F6 && type == KeyChangeTypes.PRESS && guiRenderer.context.input.isKeyDown(KeyCodes.KEY_F3)) {
+            guiRenderer.gui.pop()
+            return true
+        }
+        return super.onKey(key, type)
+    }
+
+    private fun rebuild() {
+        val reduced = guiRenderer.context.reducedDebugInfo
+        val entries = visibleEntries(debug.restricted, search.value)
+        list.items = entries.map { entry -> EntryRow(entry, reduced) }
+    }
+
+    private inner class EntryRow(
+        private val entry: ResourceLocation,
+        private val reduced: Boolean,
+    ) : Element(guiRenderer) {
+        private val dimmed = isDimmed(entry, reduced)
+        private val button = ButtonElement(guiRenderer, label()) {
+            debug[entry] = cycleStatus(debug[entry])
+            updateLabel()
+        }
+        private var popper: TextPopper? = null
+
+        override var size: Vec2f
+            get() = super.size
+            set(value) {
+                super.size = value
+                button.size = Vec2f(value.x, ROW_HEIGHT - 2.0f)
+                button.forceSilentApply()
+            }
+
+        init {
+            button.parent = this
+            size = Vec2f(PREFERRED_WIDTH, ROW_HEIGHT)
+        }
+
+        private fun statusLabel(status: DebugEntryStatus?): String = when (status ?: DebugEntryStatus.NEVER) {
+            DebugEntryStatus.ALWAYS_ON -> "Always On"
+            DebugEntryStatus.IN_OVERLAY -> "In Overlay"
+            DebugEntryStatus.NEVER -> "Never"
+        }
+
+        private fun label(): ChatComponent {
+            val text = "${entry.path}: ${statusLabel(debug[entry])}"
+            if (!dimmed) return TextComponent(text)
+            return BaseComponent(TextComponent(text, color = DIMMED_COLOR.rgba()).italic())
+        }
+
+        private fun updateLabel() {
+            button.textElement.text = label()
+            button.textElement.silentApply()
+            cacheUpToDate = false
+        }
+
+        override fun forceSilentApply() {
+            button.size = Vec2f(size.x, ROW_HEIGHT - 2.0f)
+            button.forceSilentApply()
+        }
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            button.render(offset + Vec2f(0.0f, 1.0f), consumer, options)
+        }
+
+        override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+            if (dimmed && popper == null) {
+                popper = TextPopper(guiRenderer, absolute, TextComponent(REDUCED_TOOLTIP)).also { guiRenderer.popper.add(it) }
+            }
+            return button.onMouseEnter(position, absolute)
+        }
+
+        override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+            popper?.position = absolute
+            return button.onMouseMove(position, absolute)
+        }
+
+        override fun onMouseLeave(): Boolean {
+            popper?.let { guiRenderer.popper.remove(it); popper = null }
+            return button.onMouseLeave()
+        }
+
+        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+            return this.button.onMouseAction(position, button, action, count)
+        }
+    }
+
+    companion object : GUIBuilder<LayoutedGUIElement<DebugOptionsScreen>> {
+        private const val PREFERRED_WIDTH = 280.0f
+        private const val ROW_HEIGHT = 22.0f
+        val DIMMED_COLOR = RGBColor(0x808080)
+        const val REDUCED_TOOLTIP = "Hidden by reduced debug info"
+
+        fun visibleEntries(restricted: Boolean, query: String): List<ResourceLocation> {
+            val needle = query.trim().lowercase()
+            return DebugEntries.ALL.filter { entry ->
+                (restricted || entry !in DebugEntries.RESTRICTED) && (needle.isEmpty() || entry.toString().lowercase().contains(needle))
+            }
+        }
+
+        fun cycleStatus(status: DebugEntryStatus?): DebugEntryStatus = when (status ?: DebugEntryStatus.NEVER) {
+            DebugEntryStatus.NEVER -> DebugEntryStatus.IN_OVERLAY
+            DebugEntryStatus.IN_OVERLAY -> DebugEntryStatus.ALWAYS_ON
+            DebugEntryStatus.ALWAYS_ON -> DebugEntryStatus.NEVER
+        }
+
+        fun isDimmed(entry: ResourceLocation, reduced: Boolean): Boolean = reduced && entry !in DebugEntries.REDUCED
+
+        override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<DebugOptionsScreen> {
+            return LayoutedGUIElement(DebugOptionsScreen(guiRenderer))
+        }
+    }
+}

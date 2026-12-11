@@ -13,29 +13,27 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
-import de.bixilon.kutil.concurrent.schedule.RepeatedTask
-import de.bixilon.kutil.concurrent.schedule.TaskScheduler
-import de.bixilon.kutil.unit.Bytes.Companion.bytes
-import kotlin.time.Duration.Companion.seconds
+import java.lang.management.ManagementFactory
+import kotlin.math.roundToLong
 
-object AllocationRate {
-    private val RUNTIME = Runtime.getRuntime()
-    var allocationRate = 0.bytes
+/** Allocation rate of spec ui/debug-overlay, Behavior 4.4. */
+class AllocationRate {
+    var bytesPerSecond = 0L
         private set
-    private var previous = 0.bytes
+    private var time = -1L
+    private var used = 0L
+    private var collections = 0L
 
-    init {
-        TaskScheduler += RepeatedTask(1.seconds) { tick() }
+    fun sample(now: Long, used: Long, collections: Long) {
+        if (time >= 0 && now - time < 500) return
+        if (time >= 0 && collections == this.collections) bytesPerSecond = ((used - this.used) * 1000.0 / (now - time)).roundToLong()
+        time = now
+        this.used = used
+        this.collections = collections
     }
 
-    private fun tick() {
-        val previous = this.previous
-        val allocated = RUNTIME.totalMemory().bytes - RUNTIME.freeMemory().bytes
-        this.previous = allocated
-        if (allocated.bytes < previous.bytes) {
-            // gc was active
-            return
-        }
-        this.allocationRate = allocated - previous
+    fun sample() {
+        val runtime = Runtime.getRuntime()
+        sample(System.currentTimeMillis(), runtime.totalMemory() - runtime.freeMemory(), ManagementFactory.getGarbageCollectorMXBeans().sumOf { it.collectionCount.coerceAtLeast(0) })
     }
 }

@@ -87,8 +87,24 @@ class ItemInfoPopper(
                 text.parts.removeAt(text.parts.size - 1)
             }
         }
-        text += "\n\n"
-        text += TextComponent(stack.item.identifier, color = ChatColors.DARK_GRAY)
+        val advanced = context.environment.profiles.gui.hud.advancedItemTooltips
+        if (advanced) {
+            stack.durability?.durability?.let {
+                if (stack.item !is DurableItem) return@let
+                val max = stack.item.maxDurability
+                if (it in 0 until max) {
+                    text += "\n"
+                    text += TextComponent("Durability: ${max - it} / $max", color = ChatColors.WHITE)
+                }
+            }
+            text += "\n"
+            text += TextComponent(stack.item.identifier, color = ChatColors.DARK_GRAY)
+            val components = stack.toNbt(context.requireSession().version, context.requireSession().registries).size
+            if (components > 0) {
+                text += "\n"
+                text += TextComponent("$components component(s)", color = ChatColors.DARK_GRAY)
+            }
+        }
         textElement._chatComponent = text
         textElement.forceSilentApply()
         recalculateSize()

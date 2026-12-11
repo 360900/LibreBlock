@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.debug
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readDebugSubscriptionEvent
@@ -21,6 +22,10 @@ import org.libreblock.util.logging.LogMessageType
 
 class DebugEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val event = buffer.readDebugSubscriptionEvent()
+
+    override fun handle(session: PlaySession) {
+        session.debugSubscriber.event(event.type, event.data)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Debug event (event=$event)" }

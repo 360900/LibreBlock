@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.debug
 
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readDebugSubscriptionUpdate
@@ -25,6 +26,10 @@ class DebugChunkValueS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val x = buffer.readInt()
     val position = ChunkPosition(x, z)
     val update = buffer.readDebugSubscriptionUpdate()
+
+    override fun handle(session: PlaySession) {
+        session.debugSubscriber.chunk(update.type, position, update.data)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Debug chunk value (position=$position, update=$update)" }

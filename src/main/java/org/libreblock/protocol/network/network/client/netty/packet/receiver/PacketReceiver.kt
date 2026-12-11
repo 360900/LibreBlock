@@ -95,6 +95,7 @@ class PacketReceiver(
     fun onReceive(type: PacketType, packet: S2CPacket) {
         if (network.detached) return
         if (!network.connection.active) return
+        (session as? PlaySession)?.debugSamples?.receivedPackets?.incrementAndGet()
         if (bundles.receive(type, packet)) return
         deliver(type, packet)
     }
