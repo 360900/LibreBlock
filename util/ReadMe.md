@@ -16,6 +16,14 @@ The script asks you for a version of minecraft, you enter it (can be a snapshot)
 Adds a release to the `assets_properties.json` resource: `python3 util/assets_properties_generator.py <version>`.
 It reads the hashes from Mojang's version manifest and runs the `assetsProperties` Gradle task to compute the jar assets hash.
 
+## Data Tables
+
+The client's own tables of the game's data are generated from the reviewed specs (`$LIBREBLOCK_SPECS`, default `$XDG_DATA_HOME/libreblock-specs`, or `--specs <dir>`) into `src/main/resources/assets/libreblock/data`, one script and one file per spec:
+
+- `python3 util/data/builtin_registries.py`: `builtin_registries.json`, the built-in registries in protocol id order, from `data/builtin-registries`.
+
+Test with `python3 util/data/test_generate.py`.
+
 ## Fonts
 
 Galmuri7: `python3 util/fonts/generate_galmuri7.py` builds the integrated bitmap sheets and `default.json`.

@@ -17,6 +17,7 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderSet
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.tags.MinecraftTagTypes
@@ -100,18 +101,11 @@ fun PlayOutByteBuffer.writeItemComponents(components: ItemComponents, lengthPref
 
 /** `ID Set` of items: a tag (wire 0) or direct item ids. Tags must be in the client's item tags. */
 fun PlayInByteBuffer.readItemIdSet(allowEmpty: Boolean): Codecs.IdSet {
-    val type = readVarInt()
-    if (type == 0) {
-        val tag = readResourceLocation()
-        check(session.tags[MinecraftTagTypes.ITEM]?.get(tag) != null) { "Unknown item tag $tag" }
-        return Codecs.IdSet(tag.toString(), null)
-    }
-    val count = type - 1
-    check(count >= 0) { "Negative item id count: $count" }
-    val ids = IntArray(count) { readVarInt() }
-    if (!allowEmpty) {
+    val set = readHolderSet(session.registries.item) { session.tags.bound(MinecraftTagTypes.ITEM, it) }
+    val ids = set.ids
+    if (ids != null && !allowEmpty) {
         check(ids.isNotEmpty()) { "Empty item id set" }
         check(ids.none { it == 0 }) { "Air in item id set" }
     }
-    return Codecs.IdSet(null, ids)
+    return set
 }

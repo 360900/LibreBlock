@@ -13,7 +13,10 @@
  */
 package org.libreblock.protocol.protocol.buffers.play
 
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderId
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValueId
 
 data class DebugSubscriptionUpdate(
     val type: Int,
@@ -198,7 +201,7 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
 
         6 -> DebugSubscriptionData.EntityBlockIntersection(readVarInt().also { check(it in 0..MAX_ENTITY_BLOCK_INTERSECTION) { "Entity block intersection $it outside 0..$MAX_ENTITY_BLOCK_INTERSECTION" } })
         7 -> DebugSubscriptionData.BeeHive(
-            type = readVarInt(),
+            type = session.registries.block.let { readValueId(it, it[BuiltinRegistries["block"].default!!]?.let(it::getId)) },
             occupantCount = readVarInt(),
             honeyLevel = readVarInt(),
             sedated = readBoolean(),
@@ -206,7 +209,7 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
 
         8 -> DebugSubscriptionData.Poi(
             position = readBlockPosition(),
-            type = readVarInt(),
+            type = readHolderId(BuiltinRegistries["point_of_interest_type"].registry!!),
             freeTicketCount = readVarInt(),
         )
 
@@ -217,7 +220,7 @@ private fun PlayInByteBuffer.readDebugSubscriptionData(type: Int): DebugSubscrip
         13 -> DebugSubscriptionData.GameEventListener(readVarInt())
         14 -> DebugSubscriptionData.NeighborUpdate(readBlockPosition())
         15 -> DebugSubscriptionData.GameEvent(
-            event = readVarInt(),
+            event = readHolderId(BuiltinRegistries["game_event"].registry!!),
             x = readDouble(),
             y = readDouble(),
             z = readDouble(),

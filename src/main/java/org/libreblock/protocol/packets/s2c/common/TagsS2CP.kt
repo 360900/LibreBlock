@@ -13,16 +13,19 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.tagIds
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.MinecraftTagTypes.BLOCK
@@ -69,7 +72,11 @@ class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 else -> build(entries, Registry())
             }
         }
-        this.tags = TagManager(tags.unsafeCast(), raw)
+        val ids = raw.mapValues { (identifier, entries) ->
+            val registry = if (identifier.namespace == Namespaces.MINECRAFT && identifier.path in BuiltinRegistries.names) buffer.session.registries[identifier] else null
+            if (registry == null) entries else entries.mapValues { registry.tagIds(it.value) }
+        }
+        this.tags = TagManager(tags.unsafeCast(), ids)
     }
 
     fun write(buffer: PlayOutByteBuffer) {

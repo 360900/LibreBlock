@@ -43,6 +43,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.sound.PlayedSound
 import org.libreblock.protocol.protocol.ProtocolDefinition.VELOCITY_NETWORK_DIVIDER
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValue
 import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
 import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.recipes.Ingredient
@@ -239,6 +240,9 @@ class PlayInByteBuffer : InByteBuffer {
     fun <T> readRegistryItem(registry: AbstractRegistry<T>): T {
         return registry[readVarInt()]
     }
+
+    /** Direct value lookup of a registry with a default: an id out of range reads as [default]. */
+    fun <T> readRegistryItem(registry: AbstractRegistry<T>, default: T?): T = readValue(registry, default)
 
     fun <T> readRegistryItemOrNull(registry: AbstractRegistry<T>): T? {
         return registry.getOrNull(readVarInt())

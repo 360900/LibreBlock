@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity.spawn
 
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.world.audio.BeeSound
 import org.libreblock.data.world.audio.MinecartRollingSound
 import org.libreblock.data.entities.entities.animal.Bee
@@ -46,19 +47,12 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val headYaw = buffer.readAngle()
         val data = buffer.readVarInt()
 
-        val entityType = buffer.session.registries.entityType.getOrNull(type)
-        entity = if (entityType == null) {
-            if (unknownTypes.add(type)) {
-                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Unknown entity type $type, skipping" }
-            }
-            null
-        } else {
-            entityType.build(buffer.session, position, rotation, null, entityUUID)?.also {
-                it.startInit()
-                it.setObjectData(data)
-                it.setVelocityFromPacket(velocity)
-                it.onSpawn(headYaw)
-            }
+        val entityType = buffer.session.registries.entityType.let { it.getOrNull(type) ?: it[BuiltinRegistries["entity_type"].default!!] } // direct value lookup
+        entity = entityType?.build(buffer.session, position, rotation, null, entityUUID)?.also {
+            it.startInit()
+            it.setObjectData(data)
+            it.setVelocityFromPacket(velocity)
+            it.onSpawn(headYaw)
         }
     }
 
@@ -75,9 +69,5 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity object spawn (entityId=$entityId, entityUUID=$entityUUID, entity=$entity, velocity=$velocity)" }
-    }
-
-    companion object {
-        private val unknownTypes = Collections.synchronizedSet(HashSet<Int>())
     }
 }
