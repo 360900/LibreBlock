@@ -58,7 +58,7 @@ abstract class Entity(
     private var initialied = false
     private val lock = Lock.lock()
     private var flags: Int by data(FLAGS_DATA, 0x00) { it.toInt() }
-    protected val random = Random()
+    val random = Random()
     var _id: Int? = null
     var _uuid: UUID? = null
     open val id: Int?

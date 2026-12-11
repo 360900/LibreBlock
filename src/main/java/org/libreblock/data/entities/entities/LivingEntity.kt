@@ -88,7 +88,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     override val canRaycast: Boolean get() = super.canRaycast && health > 0.0
     override val name: ChatComponent? get() = super.name
 
-    private var flags by data(FLAGS_DATA, 0x00) { it.toInt() }
+    private var flags by data(LIVING_FLAGS_DATA, 0x00) { it.toInt() }
     private fun getLivingEntityFlag(bitMask: Int): Boolean {
         return flags.isBitMask(bitMask)
     }
@@ -152,6 +152,8 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     var deathTime = 0
         private set
 
+    var lastKineticHit = -1000
+
     override fun tick() {
         super.tick()
         effects.tick()
@@ -190,7 +192,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private val SHULKER = org.libreblock.data.registries.identified.Namespaces.minecraft("shulker")
         private val HAPPY_GHAST = org.libreblock.data.registries.identified.Namespaces.minecraft("happy_ghast")
         private val ENDER_DRAGON = org.libreblock.data.registries.identified.Namespaces.minecraft("ender_dragon")
-        private val FLAGS_DATA = EntityDataField("LIVING_ENTITY_FLAGS")
+        val LIVING_FLAGS_DATA = EntityDataField("LIVING_ENTITY_FLAGS")
         private val HEALTH_DATA = EntityDataField("LIVING_ENTITY_HEALTH")
         private val EFFECT_COLOR_DATA = EntityDataField("LIVING_ENTITY_EFFECT_COLOR")
         private val EFFECT_AMBIENT_DATA = EntityDataField("LIVING_ENTITY_EFFECT_AMBIENCE")

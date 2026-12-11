@@ -31,6 +31,7 @@ class BlockTarget(
     val entity: BlockEntity?,
     val blockPosition: BlockPosition,
     val inside: Boolean = false,
+    val worldBorder: Boolean = false,
 ) : GenericTarget(position, distance, direction), TextFormattable {
     val cursor = position - blockPosition
 

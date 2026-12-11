@@ -18,6 +18,8 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.container.equipment.EntityEquipment
 import org.libreblock.data.entities.EntityRotation
@@ -108,8 +110,23 @@ class LocalPlayerEntity(
     override val isSneaking: Boolean
         get() = input.sneak
 
-    val reachDistance: Double
-        get() = if (gamemode == Gamemodes.CREATIVE) 5.0 else 4.5
+    val reachDistance: Double get() = attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE]
+
+    var attackCounter = 0
+    var swapCounter = 0
+    private var lastMainHand: Item? = null
+
+    /** combat/interaction statement 31: ticks until full attack strength. */
+    val attackDelay: Float get() = (20.0 * (1.0 / attributes[MinecraftAttributes.ATTACK_SPEED])).toFloat()
+
+    fun attackStrength(partial: Float) = ((attackCounter + partial) / attackDelay).coerceIn(0.0f, 1.0f)
+    fun swapStrength(partial: Float) = ((swapCounter + partial) / attackDelay).coerceIn(0.0f, 1.0f)
+
+    fun resetAttackStrength() {
+        attackCounter = 0
+        swapCounter = 0
+        hands.resetSwap()
+    }
 
     override fun preTick() {
         if (health > 0.0 && items.opened?.type?.identifier in EXPERIENCE_SCREENS) experienceDisplayStart = age
@@ -117,10 +134,18 @@ class LocalPlayerEntity(
     }
 
     override fun tick() {
+        session.camera.interactions.tick()
         if (session.world.chunks[physics.positionInfo.chunkPosition] == null) { // TODO: Optimize
             // chunk not loaded, so we don't tick?
             return
         }
+        attackCounter++
+        swapCounter++
+        val item = items.inventory[EquipmentSlots.MAIN_HAND]?.item
+        if (item != lastMainHand) resetAttackStrength()
+        lastMainHand = item
+        items.cooldown.tick()
+        session.camera.interactions.use.tickUsing()
         super.tick()
         sounds.tick()
         tickDistortion()

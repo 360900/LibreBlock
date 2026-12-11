@@ -35,6 +35,8 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     private val flags = buffer.readInt()
 
     override fun handle(session: PlaySession) {
+        session.predictions.teleport()
+        session.camera.interactions.breaking.stop()
         val entity = session.player
         val physics = entity.physics
         val position = relativePosition(physics.position, this.position, flags)

@@ -22,4 +22,6 @@ data class Abilities(
     val flyingSpeed: Float = 0.05f,
     @Deprecated("unused")
     val walkingSpeed: Float = 0.1f,
-)
+) {
+    val instantBreak: Boolean get() = infiniteMaterials
+}

@@ -12,10 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.input.interaction.breaking.executor.SequencedExecutor
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -36,10 +34,8 @@ class BlockS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
+        if (session.predictions.intercept(position, state)) return
         session.world[position] = state
-        if (state != null) {
-            session.camera.interactions.breaking.executor.nullCast<SequencedExecutor>()?.abort(position, state)
-        }
     }
 
     override fun log(reducedLog: Boolean) {

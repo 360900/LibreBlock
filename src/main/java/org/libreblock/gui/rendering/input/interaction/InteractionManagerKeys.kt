@@ -26,6 +26,8 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.gui.gui.screen.container.creative.CreativeInventoryScreen
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.input.controls.ScrollInput
 import org.libreblock.input.interaction.InteractionManager
@@ -40,26 +42,32 @@ class InteractionManagerKeys(
     private fun registerAttack() {
         input.bindings.register(ATTACK, KeyBinding(
             KeyActions.CHANGE to setOf(KeyCodes.MOUSE_BUTTON_LEFT),
-        )) { interactions.tryAttack(it) }
+        )) {
+            interactions.attackDown = it
+            if (it) interactions.press(InteractionManager.Keys.ATTACK)
+        }
     }
 
     private fun registerInteraction() {
         input.bindings.register(USE_ITEM, KeyBinding(
             KeyActions.CHANGE to setOf(KeyCodes.MOUSE_BUTTON_RIGHT),
-        )) { if (it) interactions.use.press() else interactions.use.release() }
+        )) {
+            interactions.useDown = it
+            if (it) interactions.press(InteractionManager.Keys.USE)
+        }
     }
 
     private fun registerPick() {
         input.bindings.register(PICK, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.MOUSE_BUTTON_MIDDLE),
         )
-        ) { interactions.pick.pickItem(false) } // ToDo: Combination for not copying nbt
+        ) { interactions.press(InteractionManager.Keys.PICK) }
     }
 
     private fun registerDrop() {
         input.bindings.register(DROP_ITEM, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_Q),
-        )) { interactions.drop.dropItem(input.isKeyDown(KeyCodes.KEY_LEFT_CONTROL, KeyCodes.KEY_RIGHT_CONTROL)) }
+        )) { interactions.press(if (input.isKeyDown(KeyCodes.KEY_LEFT_CONTROL, KeyCodes.KEY_RIGHT_CONTROL)) InteractionManager.Keys.DROP_STACK else InteractionManager.Keys.DROP) }
     }
 
     private fun registerSpectate() {
@@ -97,7 +105,7 @@ class InteractionManagerKeys(
 
         input.bindings.register(SWAP, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_F),
-        )) { interactions.hotbar.trySwap() }
+        )) { interactions.press(InteractionManager.Keys.SWAP) }
     }
 
 
@@ -119,6 +127,9 @@ class InteractionManagerKeys(
     }
 
     fun register() {
+        interactions.screen = { input.handler.handler != null }
+        interactions.mouseGrabbed = { input.context.window.cursorMode == CursorModes.DISABLED }
+        interactions.control = { input.isKeyDown(ModifierKeys.CONTROL) }
         registerAttack()
         registerInteraction()
         registerDrop()
@@ -127,8 +138,12 @@ class InteractionManagerKeys(
         registerSpectate()
     }
 
+    private var grabbed = false
+
     fun draw() {
-        interactions.draw()
+        val grabbed = interactions.mouseGrabbed()
+        if (grabbed && !this.grabbed) interactions.missTime = 10000
+        this.grabbed = grabbed
     }
 
     companion object {

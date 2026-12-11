@@ -49,7 +49,6 @@ import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import java.util.Random
 import java.util.UUID
-import kotlin.time.TimeSource
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -377,9 +376,8 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val model = stack.item.getModel(session)
         if (model != null) model.render(guiRenderer, position, canvas.consumer, canvas.options, ITEM_SIZE, stack, context.tints.getItemTint(stack))
 
-        val cooldown = player.items.cooldown[stack.item]?.takeUnless { it.ended }
-        if (cooldown != null) {
-            val fraction = ((cooldown.end - TimeSource.Monotonic.markNow()) / cooldown.ticks.duration).toFloat().coerceIn(0.0f, 1.0f)
+        val fraction = player.items.cooldown.fraction(stack)
+        if (fraction > 0.0f) {
             HudSpec.cooldownOverlay(y, fraction)?.let { (top, bottom) -> canvas.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
         }
         if (stack.count != 1) {

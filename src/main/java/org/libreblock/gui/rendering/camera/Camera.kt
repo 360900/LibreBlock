@@ -60,9 +60,8 @@ class Camera(
         matrix.updateFov()
         view.draw()
         matrix.draw()
-        val latch = SimpleLatch(2)
+        val latch = SimpleLatch(1)
         context.profiler("occlusion") { context.runAsync { occlusion.draw(); latch.dec() } }
-        context.profiler("target") { context.runAsync { context.requireSession().camera.target.update(); latch.dec() } }
         fog.draw()
         context.profiler("await") { latch.await() }
     }

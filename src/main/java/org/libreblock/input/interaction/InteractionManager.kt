@@ -13,100 +13,96 @@
 
 package org.libreblock.input.interaction
 
-import de.bixilon.kutil.rate.RateLimiter
-import de.bixilon.kutil.time.TimeUtil
-import de.bixilon.kutil.time.TimeUtil.now
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.camera.SessionCamera
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.camera.target.targets.EntityTarget
-import org.libreblock.data.Tickable
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.swing.SwingTypes
-import org.libreblock.data.registries.item.items.Item
-import org.libreblock.input.interaction.InteractionUtil.canInteract
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.input.interaction.breaking.BreakHandler
 import org.libreblock.input.interaction.use.UseHandler
-import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
+import java.util.concurrent.ConcurrentLinkedQueue
 
-class InteractionManager(val camera: SessionCamera) : Tickable {
+/** The client's interaction tick (combat/interaction, Tick order). Keys are queued by the input and processed each tick. */
+class InteractionManager(val camera: SessionCamera) {
     val session = camera.session
     val hotbar = HotbarHandler(this)
     val pick = ItemPickHandler(this)
     val attack = AttackHandler(this)
     val breaking = BreakHandler(this)
     val use = UseHandler(this)
-    val drop = DropHandler(this)
     val spectate = SpectateHandler(this)
 
-    private var lastTick = TimeUtil.NULL
+    enum class Keys { ATTACK, USE, PICK, DROP, DROP_STACK, SWAP }
 
-    private val swingArmRateLimiter = RateLimiter()
+    private val queue = ConcurrentLinkedQueue<Keys>()
+    @Volatile var attackDown = false
+    @Volatile var useDown = false
 
+    /** Set by the renderer: whether a screen or an overlay is open, the mouse is grabbed and Control is down. */
+    var screen: () -> Boolean = { false }
+    var overlay: () -> Boolean = { false }
+    var mouseGrabbed: () -> Boolean = { true }
+    var control: () -> Boolean = { false }
+
+    var missTime = 0
 
     fun init() {
         spectate.init()
+        use.init()
+        session.player.additional::gamemode.observe(this) { session.player.abilities = session.player.abilities.copy(infiniteMaterials = it == Gamemodes.CREATIVE) }
     }
 
-    @Deprecated("align with ticks and instant shots")
-    fun draw() {
-        tryTick()
-
-        hotbar.draw()
-        pick.draw()
-        drop.draw()
-        spectate.draw()
-
-        swingArmRateLimiter.work()
+    fun press(key: Keys) {
+        queue += key
     }
 
-    private fun tryTick() {
-        val time = now()
-        if (time - lastTick < TickUtil.INTERVAL) {
-            return
-        }
-        tick()
-        lastTick = time
-    }
-
-    override fun tick() {
-        attack.tick()
-    }
-
-    fun swingHand(hand: Hands, attack: Boolean = true) {
-        swingArmRateLimiter += {
-            session.connection.send(PunchC2SP())
-            val (type, duration) = SwingTypes.of(session.player.items.inventory[hand], attack)
-            session.player.startSwing(hand, type, duration)
-            session.player.swingHand(hand)
+    fun tick() = synchronized(this) {
+        use.tickDelay()
+        hotbar.sync()
+        camera.target.update()
+        val screen = screen()
+        if (screen) missTime = 10000
+        if (!screen && !overlay()) {
+            handleKeys()
+            if (missTime > 0) missTime--
+        } else {
+            queue.clear()
         }
     }
 
-    fun isCoolingDown(item: Item): Boolean {
-        val cooldown = session.player.items.cooldown[item] ?: return false
-        if (cooldown.ended) {
-            session.player.items.cooldown -= item
-            return false
+    private fun handleKeys() {
+        val keys = ArrayList<Keys>()
+        while (true) keys += queue.poll() ?: break
+        for (key in keys) when (key) {
+            Keys.SWAP -> hotbar.swap()
+            Keys.DROP -> hotbar.drop(false)
+            Keys.DROP_STACK -> hotbar.drop(true)
+            else -> Unit
         }
-        return true
+        val using = session.player.using != null
+        if (using) use.checkRelease()
+        var instant = false
+        if (!using) {
+            for (key in keys) if (key == Keys.ATTACK) instant = attack.start() or instant
+        }
+        attack.continueAttack(!screen() && !instant && attackDown && mouseGrabbed())
+        if (!using) {
+            for (key in keys) if (key == Keys.USE) use.start()
+            if (useDown && use.delay == 0 && session.player.using == null) use.start()
+            for (key in keys) if (key == Keys.PICK) pick.pick(control())
+        }
     }
 
-    fun tryAttack(pressed: Boolean) {
-        if (!pressed || use.long.isUsing || !session.player.canInteract()) {
-            breaking.release()
-            return
-        }
-        when (val target = camera.target.target) {
-            is EntityTarget -> {
-                breaking.release()
-                attack.tryAttack(target)
-            }
+    fun swing(hand: Hands, animation: ResourceLocation, stack: ItemStack?) {
+        val (type, duration) = InteractionComponents.animation(stack, animation)
+        session.player.startSwing(hand, SwingTypes[type], duration)
+        if (type != 0) session.player.swingHand(hand)
+    }
 
-            is BlockTarget -> breaking.press()
-            else -> {
-                session.player.hands.resetSwap()
-                swingHand(Hands.MAIN)
-            }
-        }
+    fun punch() {
+        session.connection.send(PunchC2SP())
     }
 }

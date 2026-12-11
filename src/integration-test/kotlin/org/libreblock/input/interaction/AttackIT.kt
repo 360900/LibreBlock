@@ -1,0 +1,199 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.input.interaction
+
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.swing.Swing
+import org.libreblock.data.entities.entities.swing.SwingTypes
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.mining.MiningEffect
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionManager.Keys
+import org.libreblock.input.interaction.InteractionSpecUtil.action
+import org.libreblock.input.interaction.InteractionSpecUtil.bytes
+import org.libreblock.input.interaction.InteractionSpecUtil.clientTick
+import org.libreblock.input.interaction.InteractionSpecUtil.create
+import org.libreblock.input.interaction.InteractionSpecUtil.encode
+import org.libreblock.input.interaction.InteractionSpecUtil.entity
+import org.libreblock.input.interaction.InteractionSpecUtil.hold
+import org.libreblock.input.interaction.InteractionSpecUtil.modify
+import org.libreblock.input.interaction.InteractionSpecUtil.press
+import org.libreblock.input.interaction.InteractionSpecUtil.stone
+import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
+import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP.Actions
+import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** combat/interaction, Attack key, Attack strength and Swing: test vectors. */
+@Test(groups = ["interaction"])
+class AttackIT {
+
+    private fun LocalPlayerEntity.speed(modifier: Float) = modify(MinecraftAttributes.ATTACK_SPEED, modifier.toDouble())
+
+    private fun LocalPlayerEntity.full(): Int {
+        for (counter in 0..100) {
+            attackCounter = counter
+            if (attackStrength(0.0f) == 1.0f) return counter
+        }
+        return -1
+    }
+
+    fun `empty hand strength`() {
+        val player = create()
+        assertEquals(player.attackDelay, 5.0f)
+        val expected = floatArrayOf(0.0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f)
+        for (counter in 0..5) {
+            player.attackCounter = counter
+            assertEquals(player.attackStrength(0.0f), expected[counter])
+        }
+    }
+
+    fun `sword strength`() {
+        val player = create()
+        player.speed(-2.4f)
+        assertEquals(player.attributes[MinecraftAttributes.ATTACK_SPEED], 1.5999999046325684)
+        assertEquals(player.attackDelay.toDouble(), 12.500000953674316)
+        player.attackCounter = 12
+        assertEquals(player.attackStrength(0.0f).toDouble(), 0.95999991893768310546875)
+        assertEquals(player.attackStrength(0.5f), 0.99999994f)
+        player.attackCounter = 13
+        assertEquals(player.attackStrength(0.0f), 1.0f)
+    }
+
+    fun `first counter at full strength`() {
+        val modifiers = floatArrayOf(-2.8f, -3.0f, -3.1f, -3.4f)
+        val expected = intArrayOf(17, 20, 23, 34)
+        for ((index, modifier) in modifiers.withIndex()) {
+            val player = create()
+            player.speed(modifier)
+            assertEquals(player.full(), expected[index])
+        }
+    }
+
+    fun `iron spear needs full charge then stabs`() {
+        val player = create()
+        player.hold("iron_spear")
+        player.speed((1.0f / 0.95f) - 4.0f)
+        assertEquals(player.attackDelay, 19.0f)
+        player.clientTick()
+        player.attackCounter = 18
+        player.press(Keys.ATTACK)
+        assertEquals(player.clientTick(), emptyList<Any>())
+
+        player.attackCounter = 19
+        player.press(Keys.ATTACK)
+        val packets = player.clientTick()
+        assertEquals(packets.size, 1)
+        assertEquals(action(packets[0]), action(Actions.STAB, BlockPosition(0, 0, 0), Directions.DOWN, 0))
+        assertEquals(player.swing.active!!.type, SwingTypes.STAB)
+        assertEquals(player.attackCounter, 1)
+    }
+
+    fun `attack an entity`() {
+        val player = create(floor = true)
+        val session = player.session
+        session.entity(AABB(0.0, 65.0, 2.0, 1.0, 66.0, 2.5), id = 5)
+        player.press(Keys.ATTACK)
+        val packets = player.clientTick()
+        assertEquals(packets.size, 2)
+        assertEquals(session.encode(packets[0] as AttackC2SP), bytes(0x01, 0x05))
+        assertEquals(session.encode(packets[1] as PunchC2SP), bytes(0x2E))
+        assertEquals(player.attackCounter, 1)
+        player.clientTick()
+        assertEquals(player.attackCounter, 2)
+    }
+
+    fun `main hand change resets after the increase`() {
+        val player = create(floor = true)
+        player.hold("iron_sword")
+        player.clientTick()
+        player.clientTick()
+        assertEquals(player.attackCounter, 1)
+        player.hold("iron_pickaxe")
+        player.clientTick()
+        assertEquals(player.attackCounter, 0)
+        assertEquals(player.swapCounter, 0)
+    }
+
+    fun `miss timer`() {
+        val player = create(floor = true)
+        player.press(Keys.ATTACK)
+        assertTrue(player.clientTick().single() is PunchC2SP)
+        for (tick in 1..9) {
+            player.press(Keys.ATTACK)
+            assertEquals(player.clientTick(), emptyList<Any>(), "tick $tick")
+        }
+        player.press(Keys.ATTACK)
+        assertTrue(player.clientTick().single() is PunchC2SP)
+
+        player.session.camera.interactions.attackDown = false
+        player.clientTick()
+        player.press(Keys.ATTACK)
+        assertTrue(player.clientTick().single() is PunchC2SP)
+    }
+
+    fun `creative miss sets no timer`() {
+        val player = create(floor = true)
+        player.additional.gamemode = org.libreblock.data.abilities.Gamemodes.CREATIVE
+        player.press(Keys.ATTACK)
+        assertTrue(player.clientTick().single() is PunchC2SP)
+        player.press(Keys.ATTACK)
+        assertTrue(player.clientTick().single() is PunchC2SP)
+    }
+
+    fun `swing restarts every 4 ticks while breaking`() {
+        val player = create(floor = true)
+        player.session.world[BlockPosition(0, 65, 2)] = stone(player.session)
+        player.press(Keys.ATTACK)
+        val starts = ArrayList<Int>()
+        val progress = ArrayList<Float>()
+        for (tick in 0..9) {
+            player.clientTick()
+            if (player.swing.ticks == 1) starts += tick
+            if (tick < 4) progress += player.swing.value
+        }
+        assertEquals(starts, listOf(0, 4, 8))
+        assertEquals(progress, listOf(0.0f, 1.0f / 6.0f, 2.0f / 6.0f, 3.0f / 6.0f))
+        assertEquals(player.swing.active!!.hand, Hands.MAIN)
+    }
+
+    fun `restart keeps the progress`() {
+        val player = create()
+        player.startSwing(Hands.MAIN, SwingTypes.WHACK, 6)
+        repeat(4) { player.swing.tick() }
+        val progress = player.swing.value
+        player.startSwing(Hands.MAIN, SwingTypes.WHACK, 6)
+        assertEquals(player.swing.value, progress)
+        player.startSwing(Hands.OFF, SwingTypes.WHACK, 6)
+        assertEquals(player.swing.value, 0.0f)
+    }
+
+    fun `swing duration with effects`() {
+        val haste = create()
+        haste.effects += StatusEffectInstance(MiningEffect.Haste, 1, 1000.ticks)
+        haste.startSwing(Hands.MAIN, SwingTypes.WHACK, 6)
+        assertEquals(haste.swing.active!!.adjusted, 4)
+        val fatigue = create()
+        fatigue.effects += StatusEffectInstance(MiningEffect.MiningFatigue, 0, 1000.ticks)
+        fatigue.startSwing(Hands.MAIN, SwingTypes.WHACK, 6)
+        assertEquals(fatigue.swing.active!!.adjusted, 8)
+    }
+}

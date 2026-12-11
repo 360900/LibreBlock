@@ -100,6 +100,6 @@ class TargetHandlerTest {
         target as BlockTarget
         assertEquals(target.blockPosition, BlockPosition(9, 70, 2))
         assertEquals(target.state, IT.BLOCK_1)
-        assertEquals(target.direction, Directions.WEST)
+        assertEquals(target.direction, Directions.EAST) // combat/interaction statement 15: an inside hit faces opposite to the ray
     }
 }

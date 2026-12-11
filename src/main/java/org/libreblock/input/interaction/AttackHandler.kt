@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,95 +13,169 @@
 
 package org.libreblock.input.interaction
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.rate.RateLimiter
+import org.libreblock.camera.target.TargetHandler
+import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
-import org.libreblock.data.Tickable
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
-import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.InteractionEntity
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.Hands
-import org.libreblock.data.registries.effects.vision.VisionEffect
-import org.libreblock.data.registries.enchantment.tool.weapon.WeaponEnchantment
-import org.libreblock.data.registries.fluid.fluids.WaterFluid
-import org.libreblock.gui.rendering.particle.types.norender.emitter.EntityEmitterParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.damage.CritParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.damage.EnchantedHitParticle
-import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.input.interaction.InteractionUtil.canInteract
+import org.libreblock.input.interaction.breaking.BreakHandler
+import org.libreblock.protocol.packets.c2s.play.entity.SpectatorActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
+import org.libreblock.util.math.SineTable
+import kotlin.math.sqrt
 
+/** The attack key (combat/interaction, Attack key). */
 class AttackHandler(
-    val interactions: InteractionManager,
-) : Tickable {
-    private val player = interactions.session.player
-    private val rateLimiter = RateLimiter()
-    private var cooldown = 0
+    private val interactions: InteractionManager,
+) {
+    private val session = interactions.session
+    private val player = session.player
 
-    fun tryAttack(target: EntityTarget? = interactions.camera.target.target?.nullCast()) {
-        if (target == null) return
-        rateLimiter.perform { attack(target) }
-    }
-
-    private fun setCooldown() {
-        if (player.gamemode == Gamemodes.CREATIVE) {
-            return
+    /** Statement 23, returns the instant flag. */
+    fun start(): Boolean {
+        if (interactions.missTime > 0) return false
+        val target = interactions.camera.target.result
+        if (target == null) {
+            if (player.gamemode != Gamemodes.CREATIVE) interactions.missTime = MISS_TIME
+            return false
         }
-        cooldown = COOLDOWN
-    }
-
-    private fun forceAttack(target: EntityTarget) {
-        if (cooldown > 0) {
-            return
-        }
-
-        if (target.distance >= ATTACK_DISTANCE) {
-            setCooldown()
-            return
-        }
-
-        val entity = target.entity
-        if (!entity.onAttack(player)) {
-            return
-        }
-
-        interactions.session.connection.send(AttackC2SP(target.entity.id ?: return))
+        if (!player.canInteract()) return false
         if (player.gamemode == Gamemodes.SPECTATOR) {
+            session.connection.send(SpectatorActionC2SP((target as? EntityTarget)?.entity?.id))
+            return true
+        }
+        val stack = player.items.inventory[EquipmentSlots.MAIN_HAND]
+        val charge = InteractionComponents[stack, InteractionComponents.MINIMUM_ATTACK_CHARGE] as Float?
+        if (charge != null && charge > 0.0f && player.attackCounter / player.attackDelay < charge) return false
+        if (InteractionComponents.has(stack, InteractionComponents.PIERCING_WEAPON)) {
+            stab()
+            return true
+        }
+        var instant = false
+        when {
+            target is EntityTarget -> if (inRange(target)) attack(target.entity)
+            target is BlockTarget && !BreakHandler.isAir(target.state) -> {
+                interactions.breaking.start(target.blockPosition, target.direction)
+                instant = session.world[target.blockPosition] == null
+            }
+
+            else -> {
+                if (player.gamemode != Gamemodes.CREATIVE) interactions.missTime = MISS_TIME
+                player.resetAttackStrength()
+            }
+        }
+        interactions.swing(Hands.MAIN, InteractionComponents.ATTACK_ANIMATION, stack)
+        interactions.punch()
+        return instant
+    }
+
+    private fun inRange(target: EntityTarget): Boolean {
+        val stack = player.items.inventory[EquipmentSlots.MAIN_HAND]
+        val range = InteractionComponents.map(stack, InteractionComponents.ATTACK_RANGE) ?: return true
+        val (min, max) = interactions.camera.target.reach(player, range)
+        val margin = (range["hitbox_margin"] as Float).toDouble()
+        val distance = sqrt(TargetHandler.distance2(interactions.camera.target.eye(player), target.position))
+        return distance >= min - margin && distance <= max + margin
+    }
+
+    /** Statement 24. */
+    fun continueAttack(held: Boolean) {
+        val piercing = InteractionComponents.has(player.items.inventory[EquipmentSlots.MAIN_HAND], InteractionComponents.PIERCING_WEAPON)
+        if (!held) {
+            interactions.missTime = 0
+            if (player.using == null && !piercing) interactions.breaking.stop()
             return
         }
+        if (interactions.missTime > 0 || player.using != null || piercing) return
+        when (val target = interactions.camera.target.result) {
+            is BlockTarget -> {
+                if (BreakHandler.isAir(target.state)) return
+                if (interactions.breaking.continueBreaking(target.blockPosition, target.direction)) {
+                    interactions.swing(Hands.MAIN, InteractionComponents.ATTACK_ANIMATION, player.items.inventory[EquipmentSlots.MAIN_HAND])
+                    interactions.punch()
+                }
+            }
 
-        val sharpnessLevel = player.equipment[EquipmentSlots.MAIN_HAND]?.enchanting?.enchantments?.get(WeaponEnchantment.Sharpness) ?: 0
-
-        val critical = (cooldown / COOLDOWN.toFloat()) > 0.9f && player.physics.fallDistance != 0.0f && !player.physics.onGround && !player.physics().isClimbing() && (player.physics.submersion[WaterFluid]) <= 0.0f && player.effects[VisionEffect.Blindness] == null && player.attachment.vehicle == null && entity is LivingEntity
-        // TODO: use attack speed entity attribute
-
-        val particle = interactions.session.world.particle ?: return
-
-        if (critical) {
-            particle += EntityEmitterParticle(interactions.session, entity, CritParticle)
-        }
-
-        if (sharpnessLevel > 0) {
-            // ToDo: Entity animations
-            particle += EntityEmitterParticle(interactions.session, entity, EnchantedHitParticle)
+            else -> interactions.breaking.stop()
         }
     }
 
-
-    private fun attack(target: EntityTarget) {
-        if (player.activelyRiding || interactions.breaking.digging.status != null || interactions.use.long.isUsing) {
-            return
-        }
-        forceAttack(target)
-        player.hands.resetSwap()
-        interactions.swingHand(Hands.MAIN)
+    /** Statement 25. */
+    fun attack(entity: Entity) {
+        interactions.hotbar.sync()
+        session.connection.send(AttackC2SP(entity.id ?: return))
+        localAttack(entity)
+        player.resetAttackStrength()
+        if (player.abilities.instantBreak) interactions.breaking.delay = BreakHandler.DELAY
     }
 
-    override fun tick() {
-        cooldown--
+    private fun mayInteract(entity: Entity): Boolean {
+        val position = entity.physics.position
+        return session.world.border.isInside(TargetHandler.block(position))
+    }
+
+    /** Statement 26. */
+    fun localAttack(entity: Entity) {
+        val identifier = entity.type.identifier
+        if (identifier in UNATTACKABLE || (identifier in ARROWS && !TargetHandler.redirectable(entity))) return
+        if (entity is ArmorStand && !mayInteract(entity)) return
+        if (entity is InteractionEntity && !entity.isResponsive) return
+        if (identifier in ATTACHED && (!mayInteract(entity) || accepts(entity))) return
+        player.attackCounter = 0
+        if (identifier !in ARROWS && TargetHandler.redirectable(entity)) return
+        val strength = player.attackStrength(0.5f)
+        val damage = player.attributes[MinecraftAttributes.ATTACK_DAMAGE] * (0.2f + strength * strength * 0.8f)
+        if (damage <= 0.0 || !accepts(entity)) return
+        var knockback = player.attributes[MinecraftAttributes.ATTACK_KNOCKBACK].toFloat() / 2.0f
+        if (player.isSprinting && strength > 0.9f) knockback += 0.5f
+        if (knockback <= 0.0f) return
+        val yaw = (player.physics.rotation.yaw * InteractionMath.RADIANS).toDouble()
+        val velocity = entity.physics.velocity
+        velocity.x += (-SineTable.sin(yaw) * knockback).toDouble()
+        velocity.y += 0.1
+        velocity.z += (SineTable.cos(yaw) * knockback).toDouble()
+        player.physics.velocity.x *= 0.6
+        player.physics.velocity.z *= 0.6
+        player.isSprinting = false
+    }
+
+    private fun accepts(entity: Entity): Boolean {
+        val identifier = entity.type.identifier
+        val path = identifier.path
+        return when {
+            path.endsWith("boat") || path.endsWith("raft") || path.endsWith("minecart") || identifier == SHULKER_BULLET -> true
+            identifier == END_CRYSTAL -> true
+            identifier == CUSHION -> player.gamemode.canBuild
+            identifier in ATTACHED -> true
+            else -> false
+        }
+    }
+
+    /** Statement 27. */
+    fun stab() {
+        interactions.hotbar.sync()
+        session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.STAB, sequence = 0))
+        player.attackCounter = 0
+        val stack = player.items.inventory[EquipmentSlots.MAIN_HAND]
+        interactions.swing(Hands.MAIN, InteractionComponents.ATTACK_ANIMATION, stack)
+        InteractionComponents.map(stack, InteractionComponents.PIERCING_WEAPON)?.get("sound")?.let { interactions.use.playSound(it, player.physics.position) }
     }
 
     companion object {
-        const val ATTACK_DISTANCE = 3.0
-        const val COOLDOWN = 10
+        const val MISS_TIME = 10
+        private val SHULKER_BULLET = minecraft("shulker_bullet")
+        private val END_CRYSTAL = minecraft("end_crystal")
+        private val CUSHION = minecraft("cushion")
+        private val UNATTACKABLE = setOf("item", "experience_orb", "falling_block", "eye_of_ender", "firework_rocket").map { minecraft(it) }.toSet()
+        private val ARROWS = setOf("arrow", "spectral_arrow", "trident").map { minecraft(it) }.toSet()
+        private val ATTACHED = setOf("painting", "item_frame", "glow_item_frame", "leash_knot", "cushion").map { minecraft(it) }.toSet()
     }
 }

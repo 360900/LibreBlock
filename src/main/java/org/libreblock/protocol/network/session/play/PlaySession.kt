@@ -24,6 +24,7 @@ import de.bixilon.kutil.latch.AbstractLatch.Companion.child
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.input.interaction.BlockPredictions
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
@@ -76,7 +77,6 @@ import org.libreblock.util.KUtil.startInit
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.util.concurrent.atomic.AtomicInteger
 
 
 class PlaySession(
@@ -99,7 +99,7 @@ class PlaySession(
     val ticker = SessionTicker(this)
     val channels = SessionChannelHandler(this)
     val serverInfo = ServerInfo()
-    val sequence = AtomicInteger(1)
+    val predictions = BlockPredictions(this)
 
 
     lateinit var assets: SessionAssetsManager

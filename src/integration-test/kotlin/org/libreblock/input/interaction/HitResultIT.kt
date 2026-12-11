@@ -1,0 +1,177 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.input.interaction
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.camera.target.TargetHandler
+import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.camera.target.targets.EntityTarget
+import org.libreblock.camera.target.targets.MissTarget
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionSpecUtil.create
+import org.libreblock.input.interaction.InteractionSpecUtil.creative
+import org.libreblock.input.interaction.InteractionSpecUtil.entity
+import org.libreblock.input.interaction.InteractionSpecUtil.hold
+import org.libreblock.input.interaction.InteractionSpecUtil.stone
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** combat/interaction, Hit result: test vectors. */
+@Test(groups = ["interaction"])
+class HitResultIT {
+    private val eye = 65.62000000476837
+
+    fun `stone below at pitch 90`() {
+        val player = create(pitch = 90.0f)
+        player.session.world[BlockPosition(0, 63, 0)] = stone(player.session)
+        player.session.camera.target.update()
+        val target = player.session.camera.target.target as BlockTarget
+        assertEquals(target.blockPosition, BlockPosition(0, 63, 0))
+        assertEquals(target.direction, Directions.UP)
+        assertEquals(target.position, Vec3d(0.5, 64.0, 0.5))
+        assertFalse(target.inside)
+    }
+
+    fun `stone in front at pitch 0`() {
+        val player = create()
+        player.session.world[BlockPosition(0, 65, 4)] = stone(player.session)
+        player.session.camera.target.update()
+        val target = player.session.camera.target.target as BlockTarget
+        assertEquals(target.blockPosition, BlockPosition(0, 65, 4))
+        assertEquals(target.direction, Directions.NORTH)
+        assertEquals(target.position, Vec3d(0.5, eye, 4.0))
+    }
+
+    fun `entity nearer than the block but outside the entity range is a miss`() {
+        val player = create()
+        player.session.world[BlockPosition(0, 65, 4)] = stone(player.session)
+        player.session.entity(AABB(0.0, 65.0, 3.7, 1.0, 66.0, 3.9))
+        player.session.camera.target.update()
+        assertNull(player.session.camera.target.target)
+        val miss = player.session.camera.target.result as MissTarget
+        assertEquals(miss.position, Vec3d(0.5, eye, 3.7))
+        assertEquals(miss.direction, Directions.SOUTH)
+        assertEquals(miss.blockPosition, BlockPosition(0, 65, 3))
+    }
+
+    fun `creative entity range reaches the entity`() {
+        val player = create()
+        player.creative()
+        player.session.world[BlockPosition(0, 65, 4)] = stone(player.session)
+        val entity = player.session.entity(AABB(0.0, 65.0, 3.7, 1.0, 66.0, 3.9))
+        player.session.camera.target.update()
+        val target = player.session.camera.target.target as EntityTarget
+        assertSame(target.entity, entity)
+        assertEquals(target.position, Vec3d(0.5, eye, 3.7))
+    }
+
+    fun `iron spear attack range ray`() {
+        val player = create()
+        val entity = player.session.entity(AABB(0.0, 65.0, 4.0, 1.0, 66.0, 4.4))
+        player.session.camera.target.update()
+        assertTrue(player.session.camera.target.result is MissTarget)
+
+        player.hold("iron_spear")
+        player.session.camera.target.update()
+        val target = player.session.camera.target.target as EntityTarget
+        assertSame(target.entity, entity)
+        assertEquals(target.position, Vec3d(0.5, eye, 4.0))
+    }
+
+    fun `inside hit`() {
+        val player = create()
+        player.session.world[BlockPosition(0, 65, 0)] = stone(player.session)
+        player.session.camera.target.update()
+        val target = player.session.camera.target.target as BlockTarget
+        assertEquals(target.position, Vec3d(0.5, eye, 0.5045))
+        assertEquals(target.direction, Directions.NORTH)
+        assertTrue(target.inside)
+    }
+
+    fun `miss at the range is filtered`() {
+        val player = create(pitch = -90.0f)
+        player.session.camera.target.update()
+        val miss = player.session.camera.target.result as MissTarget
+        assertEquals(miss.position, Vec3d(0.5, 70.12000000476837, 0.5))
+        assertEquals(miss.direction, Directions.UP)
+        assertEquals(miss.blockPosition, BlockPosition(0, 70, 0))
+    }
+
+    fun `unfiltered ray miss faces the start`() {
+        val player = create(pitch = -90.0f)
+        val ray = player.session.camera.target.blockRay(Vec3d(0.5, eye, 0.5), Vec3d(0.5, 70.12000000476837, 0.5)).target as MissTarget
+        assertEquals(ray.direction, Directions.DOWN)
+    }
+
+    fun `traversal tie and corner hit`() {
+        val player = create()
+        player.session.world[BlockPosition(1, 1, 0)] = stone(player.session)
+        val target = player.session.camera.target.blockRay(Vec3d(0.5, 0.5, 0.5), Vec3d(2.5, 2.5, 0.5)).target as BlockTarget
+        assertEquals(target.blockPosition, BlockPosition(1, 1, 0))
+        assertEquals(target.position, Vec3d(1.0, 1.0, 0.5))
+        assertEquals(target.direction, Directions.WEST)
+    }
+
+    fun `traversal visits y before x on a tie`() {
+        val player = create()
+        player.session.world[BlockPosition(1, 0, 0)] = stone(player.session)
+        player.session.world[BlockPosition(0, 1, 0)] = stone(player.session)
+        val target = player.session.camera.target.blockRay(Vec3d(0.5, 0.5, 0.5), Vec3d(2.5, 2.5, 0.5)).target as BlockTarget
+        assertEquals(target.blockPosition, BlockPosition(0, 1, 0))
+    }
+
+    fun `fluids are ignored by the tick ray and found by item rays`() {
+        val player = create()
+        val session = player.session
+        session.world[BlockPosition(0, 65, 2)] = InteractionSpecUtil.state(session, "water")
+        session.world[BlockPosition(0, 65, 3)] = InteractionSpecUtil.state(session, "water").withProperties(BlockProperties.FLUID_LEVEL to 1)
+        session.camera.target.update()
+        assertTrue(session.camera.target.result is MissTarget)
+        assertTrue(session.camera.target.fluidRay(TargetHandler.FluidModes.NONE) is MissTarget)
+        val source = session.camera.target.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) as BlockTarget
+        assertEquals(source.blockPosition, BlockPosition(0, 65, 2))
+        assertEquals(source.direction, Directions.NORTH)
+
+        session.world[BlockPosition(0, 65, 2)] = null
+        assertTrue(session.camera.target.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) is MissTarget)
+        assertEquals((session.camera.target.fluidRay(TargetHandler.FluidModes.ANY) as BlockTarget).blockPosition, BlockPosition(0, 65, 3))
+    }
+
+    fun `fluid modes`() {
+        val player = create()
+        val session = player.session
+        assertEquals(TargetHandler.fluidMode(org.libreblock.data.container.stack.ItemStack(InteractionSpecUtil.item(session, "bucket"))), TargetHandler.FluidModes.SOURCE_ONLY)
+        assertEquals(TargetHandler.fluidMode(org.libreblock.data.container.stack.ItemStack(InteractionSpecUtil.item(session, "water_bucket"))), TargetHandler.FluidModes.NONE)
+        assertEquals(TargetHandler.fluidMode(org.libreblock.data.container.stack.ItemStack(InteractionSpecUtil.item(session, "oak_boat"))), TargetHandler.FluidModes.ANY)
+        assertEquals(TargetHandler.fluidMode(org.libreblock.data.container.stack.ItemStack(InteractionSpecUtil.item(session, "pig_spawn_egg"))), TargetHandler.FluidModes.SOURCE_ONLY)
+    }
+
+    fun `border hit on air`() {
+        val player = create()
+        player.session.world.border.center = de.bixilon.kmath.vec.vec2.d.Vec2d(0.0, 0.0)
+        player.session.world.border.setSize(4.0)
+        val ray = player.session.camera.target.blockRay(Vec3d(0.5, eye, 0.5), Vec3d(0.5, eye, 4.5), true).target as BlockTarget
+        assertTrue(ray.worldBorder)
+        assertEquals(ray.position, Vec3d(0.5, eye, 2.0 - 0.000009999999747378752))
+        assertEquals(ray.blockPosition, BlockPosition(0, 65, 1))
+        assertEquals(ray.direction, Directions.SOUTH)
+    }
+}

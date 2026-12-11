@@ -13,7 +13,7 @@
 
 package org.libreblock.protocol.packets.c2s.play
 
-import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.data.chat.signature.LastSeenMessageList
 import org.libreblock.data.chat.signature.lastSeen.MessageSignatureData
@@ -126,13 +126,13 @@ class PlayServerboundPacketsTest {
     }
 
     fun `interact not a number offset`() {
-        val packet = EntityInteractPositionC2SP(5, Vec3f(Float.NaN, 1.0f, 0.0f), Hands.MAIN, false)
+        val packet = EntityInteractPositionC2SP(5, Vec3d(Double.NaN, 1.0, 0.0), Hands.MAIN, false)
 
         assertEquals(session.bytes(packet), bytes(0x05, 0x00, 0xF9, 0xFF, 0x7F, 0xFF, 0xFF, 0xF9, 0x00))
     }
 
     fun `interact infinite offset`() {
-        val packet = EntityInteractPositionC2SP(5, Vec3f(Float.POSITIVE_INFINITY, 0.0f, 0.0f), Hands.MAIN, false)
+        val packet = EntityInteractPositionC2SP(5, Vec3d(Double.POSITIVE_INFINITY, 0.0, 0.0), Hands.MAIN, false)
 
         assertEquals(session.bytes(packet), bytes(0x05, 0x00, 0xF7, 0xFF, 0x7F, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0x00))
     }

@@ -19,11 +19,12 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import org.libreblock.input.interaction.breaking.survival.BlockBreakProductivity
+import org.libreblock.input.interaction.InteractionComponents
 
 class WawlaBreakProgressElement(block: BlockWawlaElement) : Element(block.guiRenderer) {
-    private val breaking = context.requireSession().camera.interactions.breaking
-    private val status = breaking.digging.status
+    private val session = context.requireSession()
+    private val breaking = session.camera.interactions.breaking
+    private val state = if (breaking.destroying) session.world[breaking.position] else null
 
     init {
         parent = block
@@ -31,25 +32,21 @@ class WawlaBreakProgressElement(block: BlockWawlaElement) : Element(block.guiRen
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (status == null) {
-            return
-        }
+        val state = state ?: return
         val maxWidth = parent?.size?.x ?: 0.0f
-        if (status.productivity == BlockBreakProductivity.USELESS) {
+        if (breaking.progress(state) <= 0.0f) {
             ColorElement(guiRenderer, Vec2f(maxWidth, size.y), color = ChatColors.RED).forceRender(offset, consumer, options)
             return
         }
-        val width = (status.progress * (maxWidth - 1.0f)) + 1.0f // bar is always 1 pixel wide
+        val width = (breaking.progress * (maxWidth - 1.0f)) + 1.0f // bar is always 1 pixel wide
 
-        val color = when (status.productivity) {
-            BlockBreakProductivity.INEFFECTIVE -> ChatColors.YELLOW
-            else -> ChatColors.GREEN
-        }
+        val (speed, correct) = InteractionComponents.tool(session, session.player.items.inventory.getHotbarSlot(), state)
+        val color = if (speed <= 1.0f || (state.block.base.toolRequired && !correct)) ChatColors.YELLOW else ChatColors.GREEN
 
         ColorElement(guiRenderer, Vec2f(width, size.y), color).render(offset, consumer, options)
     }
 
     override fun forceSilentApply() {
-        this.size = if (status == null) Vec2f.EMPTY else Vec2f(-1, 3)
+        this.size = if (state == null) Vec2f.EMPTY else Vec2f(-1, 3)
     }
 }

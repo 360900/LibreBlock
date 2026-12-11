@@ -45,7 +45,8 @@ class ThirdPersonView(
         val size = context.window.size
         val fov = maxOf(camera.matrix.fov, context.environment.profiles.rendering.camera.fov).toDouble()
         val target = context.requireSession().camera.target
-        val distance = CameraPlacement.collide(position, rotation, distance(), fov, size.x.toDouble() / maxOf(size.y, 1)) { start, direction -> target.raycastBlock(start, direction).first?.distance }
+        val maxDistance = distance()
+        val distance = CameraPlacement.collide(position, rotation, maxDistance, fov, size.x.toDouble() / maxOf(size.y, 1)) { start, direction -> target.raycastBlock(start, direction, maxDistance.toDouble()).first?.distance }
 
         this.rotation = rotation
         this.eyePosition = CameraPlacement.detach(position, rotation, distance)

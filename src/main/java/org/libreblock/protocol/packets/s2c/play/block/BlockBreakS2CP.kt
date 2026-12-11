@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -20,6 +21,10 @@ import org.libreblock.util.logging.LogMessageType
 
 class BlockBreakS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val sequence = buffer.readVarInt()
+
+    override fun handle(session: PlaySession) {
+        session.predictions.acknowledge(sequence)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Block break (sequence=$sequence)" }

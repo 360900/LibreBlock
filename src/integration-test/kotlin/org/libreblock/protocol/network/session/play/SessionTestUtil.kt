@@ -16,7 +16,6 @@ package org.libreblock.protocol.network.session.play
 import de.bixilon.kmath.number.IntUtil.pow
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.field
-import java.util.concurrent.atomic.AtomicInteger
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
@@ -39,6 +38,7 @@ import org.libreblock.data.world.WorldTestUtil.createWorld
 import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.master.EventMaster
+import org.libreblock.input.interaction.BlockPredictions
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.versions.Versions
@@ -54,7 +54,7 @@ object SessionTestUtil {
     private val profiles = createProfiles()
 
     private val LANGUAGE = PlaySession::language.field
-    private val SEQUENCE = PlaySession::sequence.field
+    private val PREDICTIONS = PlaySession::predictions.field
     private val ACCOUNT = PlaySession::account.field
     private val VERSION = PlaySession::version.field
     private val REGISTRIES = PlaySession::registries.field
@@ -86,7 +86,7 @@ object SessionTestUtil {
         val session = PlaySession::class.java.allocate()
         LANGUAGE.set(session, language)
         val version = if (version == null) IT.VERSION else Versions[version] ?: throw IllegalArgumentException("Can not find version: $version")
-        SEQUENCE.set(session, AtomicInteger(1))
+        PREDICTIONS.set(session, BlockPredictions(session))
         ACCOUNT.set(session, TestAccount)
         VERSION.set(session, version)
         REGISTRIES.set(session, Registries(version = version))

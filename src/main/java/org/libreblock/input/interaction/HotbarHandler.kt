@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,61 +13,44 @@
 
 package org.libreblock.input.interaction
 
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
-import de.bixilon.kutil.rate.RateLimiter
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 
+/** Selected-slot sync, drop and swap (combat/interaction statements 73 and 74). */
 class HotbarHandler(
     val interactions: InteractionManager,
 ) {
     private val session = interactions.session
-    val slotLimiter = RateLimiter()
-    val swapLimiter = RateLimiter(dependencies = synchronizedSetOf(slotLimiter)) // we don't want to swap wrong items
+    var sent = 0
+        private set
 
     fun selectSlot(slot: Int) {
-        if (session.player.gamemode == Gamemodes.SPECTATOR) {
-            return
-        }
-        if (session.player.items.hotbar == slot) {
-            return
-        }
+        if (session.player.gamemode == Gamemodes.SPECTATOR) return
         session.player.items.hotbar = slot
-        slotLimiter += { session.connection.send(HotbarSlotC2SP(slot)) }
     }
 
-    private fun canSwap(): Boolean {
-        return session.player.gamemode != Gamemodes.SPECTATOR
+    fun sync() {
+        val slot = session.player.items.hotbar
+        if (slot == sent) return
+        sent = slot
+        session.connection.send(HotbarSlotC2SP(slot))
     }
 
-    fun trySwap() {
-        if (!canSwap()) return
-        swapLimiter += { swapItems() }
+    fun swap() {
+        if (session.player.gamemode == Gamemodes.SPECTATOR) return
+        session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.SWAP_ITEMS_IN_HAND, sequence = 0))
     }
 
-    fun swapItems() {
-        if (!canSwap()) return
+    fun drop(stack: Boolean) {
+        if (session.player.gamemode == Gamemodes.SPECTATOR) return
         val inventory = session.player.items.inventory
-        val main = inventory[EquipmentSlots.MAIN_HAND]
-        val off = inventory[EquipmentSlots.OFF_HAND]
-
-        session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.SWAP_ITEMS_IN_HAND))
-
-        if (main == null && off == null) {
-            // both are air, we can't swap
-            return
-        }
-
-        inventory.set(
-            EquipmentSlots.MAIN_HAND to off,
-            EquipmentSlots.OFF_HAND to main,
-        )
-    }
-
-    fun draw() {
-        slotLimiter.work()
-        swapLimiter.work()
+        val slot = session.player.items.hotbar
+        val item = inventory.getHotbarSlot(slot)
+        if (item != null) inventory.setHotbarSlot(slot, item.with(count = if (stack) 0 else item.count - 1))
+        sync()
+        session.connection.send(PlayerActionC2SP(if (stack) PlayerActionC2SP.Actions.DROP_ITEM_STACK else PlayerActionC2SP.Actions.DROP_ITEM, sequence = 0))
+        if (item != null) interactions.swing(Hands.MAIN, InteractionComponents.ATTACK_ANIMATION, null)
     }
 }

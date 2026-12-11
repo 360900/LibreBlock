@@ -1,0 +1,101 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.input.interaction
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionSpecUtil.create
+import org.libreblock.input.interaction.InteractionSpecUtil.stone
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** combat/interaction, Prediction and acknowledgement: test vectors. */
+@Test(groups = ["interaction"])
+class PredictionIT {
+    private val position = BlockPosition(0, 65, 2)
+
+    fun `server update is stored until the acknowledgement`() {
+        val player = create()
+        val session = player.session
+        val predictions = session.predictions
+        session.world[position] = stone(session)
+        predictions.predict { }
+        predictions.predict { }
+        var sequence = 0
+        predictions.predict {
+            sequence = it
+            predictions.set(position, null)
+        }
+        assertEquals(sequence, 3)
+        assertNull(session.world[position])
+
+        assertTrue(predictions.intercept(position, stone(session)))
+        assertNull(session.world[position])
+
+        predictions.acknowledge(2)
+        assertNull(session.world[position])
+        predictions.acknowledge(3)
+        assertEquals(session.world[position], stone(session))
+        assertFalse(predictions.intercept(position, null))
+    }
+
+    fun `first sequence is 1 and further changes update it`() {
+        val player = create()
+        val session = player.session
+        val predictions = session.predictions
+        predictions.predict { assertEquals(it, 1); predictions.set(position, stone(session)) }
+        predictions.predict { predictions.set(position, null) }
+        assertEquals(predictions[position]!!.sequence, 2)
+        assertNull(predictions[position]!!.state)
+        predictions.acknowledge(1)
+        assertTrue(predictions[position] != null)
+        predictions.acknowledge(2)
+        assertNull(session.world[position])
+        assertNull(predictions[position])
+    }
+
+    fun `changes outside a prediction are not recorded`() {
+        val player = create()
+        val session = player.session
+        session.predictions.set(position, stone(session))
+        assertNull(session.predictions[position])
+    }
+
+    fun `acknowledged state colliding with the player moves the player back`() {
+        val player = create()
+        val session = player.session
+        val feet = BlockPosition(0, 64, 0)
+        session.world[feet] = stone(session)
+        session.predictions.predict { session.predictions.set(feet, null) }
+        player.forceTeleport(Vec3d(0.5, 64.5, 0.5))
+        session.predictions.acknowledge(1)
+        assertEquals(session.world[feet], stone(session))
+        assertEquals(player.physics.position, Vec3d(0.5, 64.0, 0.5))
+    }
+
+    fun `teleport after the prediction keeps the position`() {
+        val player = create()
+        val session = player.session
+        val feet = BlockPosition(0, 64, 0)
+        session.world[feet] = stone(session)
+        session.predictions.predict { session.predictions.set(feet, null) }
+        player.forceTeleport(Vec3d(0.5, 64.5, 0.5))
+        session.predictions.teleport()
+        session.predictions.acknowledge(1)
+        assertEquals(player.physics.position, Vec3d(0.5, 64.5, 0.5))
+    }
+}

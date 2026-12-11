@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,7 +13,6 @@
 
 package org.libreblock.camera.target
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.camera.SessionCamera
@@ -21,147 +20,468 @@ import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.camera.target.targets.FluidTarget
 import org.libreblock.camera.target.targets.GenericTarget
+import org.libreblock.camera.target.targets.MissTarget
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
+import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.registries.shapes.shape.ShapeRaycastHit
-import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.registries.shapes.aabb.AABBList
+import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.Rendering
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.raycastDistance
+import org.libreblock.input.interaction.InteractionComponents
+import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.input.interaction.InteractionMath
+import org.libreblock.tags.MinecraftTagTypes
+import kotlin.math.floor
+import kotlin.math.sign
+import kotlin.math.sqrt
 
+/** The tick hit result of combat/interaction (Hit result). A miss is `null`. */
 class TargetHandler(
     private val camera: SessionCamera,
 ) {
     var target: GenericTarget? by observed(null)
         private set
-    var fluidTarget: FluidTarget? by observed(null)
+    var result: GenericTarget? = null
         private set
 
-
     fun update() {
-        val entity = camera.entity
-        val rendered = Rendering.current?.session === camera.session
-        val position = if (!rendered) entity.physics.position + Vec3d(0.0f, entity.eyeHeight, 0.0f) else entity.renderInfo.eyePosition
-        val front = (if (entity is LocalPlayerEntity || !rendered) entity.physics.rotation else entity.renderInfo.rotation).front.let { Vec3d(it) }
-
-        val (target, fluid) = this.raycast(position, front)
-        this.target = target
-        this.fluidTarget = fluid
+        if ((camera.entity.physics as EntityPhysics<*>?) == null) return
+        val result = pick()
+        this.result = result
+        target = result.takeUnless { it is MissTarget }
     }
 
-    fun raycast(origin: Vec3d, front: Vec3d): Pair<GenericTarget?, FluidTarget?> {
-        val (block: BlockTarget?, fluid) = raycastBlock(origin, front)
-        val entity = raycastEntity(origin, front, block?.distance ?: Double.MAX_VALUE)
+    private val session get() = camera.session
 
-        val target = when {
-            entity == null -> block
-            block == null -> entity
-            entity.distance < block.distance -> entity
-            else -> block
+    fun eye(entity: Entity): Vec3d {
+        val position = entity.physics.position
+        return Vec3d(position.x, position.y + entity.eyeHeight.toDouble(), position.z)
+    }
+
+    fun pick(entity: Entity = camera.entity): GenericTarget {
+        val player = session.player
+        val blockRange = player.attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE]
+        val entityRange = player.attributes[MinecraftAttributes.ENTITY_INTERACTION_RANGE]
+        val eye = eye(entity)
+        attackRange(entity, eye, blockRange)?.let { return it.result }
+        val rotation = entity.physics.rotation
+        return defaultRay(entity, eye, InteractionMath.view(rotation.pitch, rotation.yaw), blockRange, entityRange)
+    }
+
+    fun defaultRay(entity: Entity, eye: Vec3d, view: Vec3d, blockRange: Double, entityRange: Double): GenericTarget {
+        val range = maxOf(blockRange, entityRange)
+        val end = eye + view * range
+        val block = blockRay(eye, end)
+        val blockDistance2 = distance2(eye, block.point)
+        val length = if (block.target is BlockTarget) sqrt(blockDistance2) else range
+        val limit = if (block.target is BlockTarget) blockDistance2 else range * range
+        val aabb = entity.physics.aabb ?: AABB(eye, eye)
+        val region = aabb.extend(view * length).grow(1.0)
+        val hit = searchEntities(entity, eye, eye + view * length, region, limit)
+        if (hit != null && distance2(eye, hit.position) < blockDistance2) {
+            return filter(hit, eye, entityRange)
         }
-        return Pair(target, fluid)
+        return filter(block.target, eye, blockRange)
     }
 
-    private fun raycastEntity(origin: Vec3d, front: Vec3d, maxDistance: Double): EntityTarget? {
-        var target: EntityTarget? = null
+    private fun filter(target: GenericTarget, eye: Vec3d, range: Double): GenericTarget {
+        val distance = distance2(eye, target.position)
+        if (distance < range * range) return target
+        return miss(target.position, sqrt(distance), InteractionMath.approximate(target.position - eye))
+    }
 
-        val world = camera.session.world
+    private fun miss(point: Vec3d, distance: Double, face: Directions) = MissTarget(point, distance, face, block(point))
 
-        for (entity in world.entities) {
-            if (!entity.canRaycast) continue
-            if (Vec3dUtil.distance2(entity.renderInfo.position, origin) > MAX_ENTITY_DISTANCE) {
-                continue
+    class Ray(val target: GenericTarget) {
+        val point get() = target.position
+    }
+
+    enum class FluidModes { NONE, SOURCE_ONLY, ANY }
+
+    /** Statement 21: the ray an item use casts, from the player's current eye, length B, with [mode]. */
+    fun fluidRay(mode: FluidModes): GenericTarget {
+        val player = session.player
+        val eye = eye(player)
+        val rotation = player.physics.rotation
+        val end = eye + InteractionMath.view(rotation.pitch, rotation.yaw) * player.attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE]
+        return traverse(eye, end, mode).target
+    }
+
+    /** Statement 14: traverses the cells from [start] to [end] and tests outline shapes (no fluids). */
+    fun blockRay(start: Vec3d, end: Vec3d, border: Boolean = false): Ray {
+        val ray = traverse(start, end, FluidModes.NONE)
+        if (!border) return ray
+        val world = session.world.border
+        if (!world.isInside(start.x, start.z) || world.isInside(ray.point.x, ray.point.z)) return ray
+        val point = Vec3d(ray.point.x.coerceIn(world.minX(), world.maxX() - BORDER_INSET), ray.point.y, ray.point.z.coerceIn(world.minZ(), world.maxZ() - BORDER_INSET))
+        val position = block(point)
+        val state = session.world[position] ?: session.registries.block[AIR]?.states?.default ?: return ray
+        return Ray(BlockTarget(point, sqrt(distance2(start, point)), InteractionMath.approximate(ray.point - start), state, session.world.getBlockEntity(position), position, false, true))
+    }
+
+    fun raycastBlock(origin: Vec3d, front: Vec3d, maxDistance: Double = 20.0): Pair<BlockTarget?, FluidTarget?> {
+        val end = origin + front * maxDistance
+        val block = traverse(origin, end, FluidModes.NONE).target as? BlockTarget
+        val any = traverse(origin, end, FluidModes.ANY).target as? BlockTarget
+        val fluid = any?.let { hit ->
+            val fluid = when {
+                BlockStateFlags.WATERLOGGED in hit.state.flags -> session.registries.fluid[WaterFluid]
+                BlockStateFlags.FLUID in hit.state.flags && hit.state.block is FluidHolder -> hit.state.block.fluid
+                else -> null
+            } ?: return@let null
+            FluidTarget(hit.position, hit.distance, hit.direction, hit.state, hit.blockPosition, fluid)
+        }
+        return Pair(block, fluid)
+    }
+
+    private fun traverse(start: Vec3d, end: Vec3d, mode: FluidModes): Ray {
+        val miss = Ray(miss(end, sqrt(distance2(start, end)), InteractionMath.approximate(start - end)))
+        if (start == end) return miss
+        val ex = end.x + -1.0E-7 * (start.x - end.x)
+        val ey = end.y + -1.0E-7 * (start.y - end.y)
+        val ez = end.z + -1.0E-7 * (start.z - end.z)
+        val sx = start.x + -1.0E-7 * (end.x - start.x)
+        val sy = start.y + -1.0E-7 * (end.y - start.y)
+        val sz = start.z + -1.0E-7 * (end.z - start.z)
+        var x = floor(sx).toInt()
+        var y = floor(sy).toInt()
+        var z = floor(sz).toInt()
+        test(start, end, x, y, z, mode)?.let { return Ray(it) }
+        val dx = ex - sx
+        val dy = ey - sy
+        val dz = ez - sz
+        val stepX = sign(dx).toInt()
+        val stepY = sign(dy).toInt()
+        val stepZ = sign(dz).toInt()
+        val deltaX = if (stepX == 0) Double.MAX_VALUE else stepX / dx
+        val deltaY = if (stepY == 0) Double.MAX_VALUE else stepY / dy
+        val deltaZ = if (stepZ == 0) Double.MAX_VALUE else stepZ / dz
+        var tx = deltaX * if (stepX > 0) 1.0 - frac(sx) else frac(sx)
+        var ty = deltaY * if (stepY > 0) 1.0 - frac(sy) else frac(sy)
+        var tz = deltaZ * if (stepZ > 0) 1.0 - frac(sz) else frac(sz)
+        while (tx <= 1.0 || ty <= 1.0 || tz <= 1.0) {
+            if (tx < ty) {
+                if (tx < tz) {
+                    x += stepX; tx += deltaX
+                } else {
+                    z += stepZ; tz += deltaZ
+                }
+            } else if (ty < tz) {
+                y += stepY; ty += deltaY
+            } else {
+                z += stepZ; tz += deltaZ
             }
-            val aabb = entity.renderInfo.cameraAABB ?: continue
-            val (distance, direction) = aabb.raycast(origin, front) ?: continue
-
-            if (distance > maxDistance) continue // other target is already closer
-
-            if (target != null && target.distance <= distance) continue // previous target is closer
-
-            target = EntityTarget(origin + front * distance, distance, direction, entity)
+            test(start, end, x, y, z, mode)?.let { return Ray(it) }
         }
-
-        return target
+        return miss
     }
 
-    private fun raycast(origin: Vec3d, front: Vec3d, state: BlockState, position: BlockPosition): ShapeRaycastHit? {
-        val block = state.block
-        if (BlockStateFlags.OUTLINE !in state.flags || block !is OutlinedBlock) {
-            // no block, continue going into that direction
-            return null
+    private fun test(start: Vec3d, end: Vec3d, x: Int, y: Int, z: Int, mode: FluidModes): BlockTarget? {
+        val dimension = session.world.dimension
+        if (y < dimension.minY || y > dimension.maxY || x !in -BlockPosition.MAX_X..BlockPosition.MAX_X || z !in -BlockPosition.MAX_Z..BlockPosition.MAX_Z) return null
+        val position = BlockPosition(x, y, z)
+        val state = session.world[position] ?: return null
+        var hit = outline(state, position)?.let { clip(it, start, end) }
+        val face = hit?.let { interaction(state, position, start, end, it) ?: it.face }
+        if (hit != null && face != hit.face) hit = Hit(hit.point, face!!, hit.inside)
+        val fluid = fluid(state, position, mode)?.let { clip(it, start, end) }
+        if (fluid != null && (hit == null || distance2(start, fluid.point) < distance2(start, hit.point))) hit = fluid
+        hit ?: return null
+        return BlockTarget(hit.point, sqrt(distance2(start, hit.point)), hit.face, state, session.world.getBlockEntity(position), position, hit.inside)
+    }
+
+    private val fluidHeights: MutableMap<Pair<Fluid, Int>, Float> = HashMap()
+
+    private fun fluid(state: BlockState, position: BlockPosition, mode: FluidModes): Shape? {
+        if (mode == FluidModes.NONE) return null
+        val waterlogged = BlockStateFlags.WATERLOGGED in state.flags
+        val fluid = when {
+            waterlogged -> session.registries.fluid[WaterFluid] ?: return null
+            BlockStateFlags.FLUID in state.flags && state.block is FluidHolder -> state.block.fluid
+            else -> return null
         }
+        val level = if (waterlogged) 0 else state.properties[BlockProperties.FLUID_LEVEL] as Int? ?: 0
+        if (mode == FluidModes.SOURCE_ONLY && level != 0) return null
+        val height = synchronized(fluidHeights) {
+            fluidHeights.getOrPut(Pair(fluid, level)) { if (fluid.matches(session.world[position + Directions.UP])) 1.0f else fluid.getHeight(state) }
+        }
+        return AABB(0.0, 0.0, 0.0, 1.0, height.toDouble(), 1.0) + position
+    }
+
+    private fun interaction(state: BlockState, position: BlockPosition, start: Vec3d, end: Vec3d, hit: Hit): Directions? {
+        if (hit.inside) return null
+        val shape = BlockShapes[state.block.identifier]?.interaction(state.shapeProperties(), position)?.plus(position) ?: return null
+        val interaction = clip(shape, start, end) ?: return null
+        return if (distance2(start, interaction.point) < distance2(start, hit.point)) interaction.face else null
+    }
+
+    private fun outline(state: BlockState, position: BlockPosition): Shape? {
+        val block = state.block
+        if (block is FluidBlock || BlockStateFlags.OUTLINE !in state.flags || block !is OutlinedBlock) return null
         var shape = when {
             BlockStateFlags.FULL_OUTLINE in state.flags -> AABB.BLOCK
             else -> block.outlineShape ?: block.getOutlineShape(state)
-                ?: camera.session.world.getBlockEntity(position)?.let { block.getOutlineShape(camera.session, position, state, it) }
-                ?: block.getOutlineShape(camera.session, position, state)
-        }
-        if (shape == null) return null
+                ?: session.world.getBlockEntity(position)?.let { block.getOutlineShape(session, position, state, it) }
+                ?: block.getOutlineShape(session, position, state)
+        } ?: return null
         if (BlockStateFlags.OFFSET in state.flags && block is OffsetBlock) {
             shape += block.getShapeOffset(position)
         }
-
-        shape += position
-
-        val hit = shape.raycast(origin, front) ?: return null
-        val interaction = BlockShapes[block.identifier]?.interaction(state.shapeProperties(), position)?.plus(position)
-        val interactionHit = interaction?.raycast(origin, front)
-        return if (interactionHit != null && interactionHit.distance < hit.distance) hit.copy(direction = interactionHit.direction) else hit
+        return shape + position
     }
 
-    fun raycastBlock(origin: Vec3d, front: Vec3d): Pair<BlockTarget?, FluidTarget?> {
-        val position = MVec3d(origin)
-        var chunk: Chunk? = camera.entity.physics.positionInfo.chunk
+    class Hit(val point: Vec3d, val face: Directions, val inside: Boolean)
 
-        var fluid: FluidTarget? = null
-
-
-
-        for (step in 0..MAX_STEPS) {
-            if (step > 0) {
-                val distance = position.raycastDistance(front) // TODO 2 steps if diagonal
-                position.x += front.x * distance; position.y += front.y * distance; position.z += front.z * distance
-            }
-
-            val blockPosition = position.blockPosition
-            val chunkPosition = blockPosition.chunkPosition
-            if (chunk == null) {
-                chunk = camera.session.world.chunks[chunkPosition] ?: break
-            } else if (chunk.position != chunkPosition) {
-                chunk = chunk.neighbours.traceChunk(chunkPosition - chunk.position) ?: break
-            }
-            val state = chunk[blockPosition.inChunkPosition] ?: continue
-
-            if (state.block is FluidBlock) {
-                if (fluid == null) {
-                    val hit = raycast(origin, front, state, blockPosition)
-                    if (hit != null) {
-                        fluid = FluidTarget(origin + front * hit.distance, hit.distance, hit.direction, state, blockPosition, state.block.fluid)
+    private fun searchEntities(camera: Entity, eye: Vec3d, end: Vec3d, region: AABB, limit: Double): EntityTarget? {
+        var best = limit
+        var result: Entity? = null
+        var point: Vec3d? = null
+        val root = camera.attachment.getRootVehicle() ?: camera
+        for (entity in candidates(camera, region)) {
+            val box = entity.physics.aabb!!.grow(pickRadius(entity))
+            val entry = entry(box, eye, end)
+            if (contains(box, eye) && canPickFromInside(entity)) {
+                result = entity
+                point = entry ?: eye
+                best = 0.0
+            } else if (entry != null) {
+                val distance = distance2(eye, entry)
+                if (distance < best || best == 0.0) {
+                    if ((entity.attachment.getRootVehicle() ?: entity) === root) {
+                        if (best == 0.0) {
+                            result = entity
+                            point = entry
+                        }
+                    } else {
+                        result = entity
+                        point = entry
+                        best = distance
                     }
                 }
-                continue
             }
-            val hit = raycast(origin, front, state, blockPosition) ?: continue
-            val entity = chunk.getBlockEntity(blockPosition.inChunkPosition)
-            val target = BlockTarget(origin + front * hit.distance, hit.distance, hit.direction, state, entity, blockPosition, hit.inside)
-            return Pair(target, fluid)
         }
+        if (result == null || point == null) return null
+        return EntityTarget(point, sqrt(distance2(eye, point)), InteractionMath.approximate(point - eye), result)
+    }
 
-        return Pair(null, fluid)
+    private fun candidates(camera: Entity, region: AABB): List<Entity> {
+        val list = ArrayList<Entity>()
+        for (entity in session.world.entities) {
+            if (entity === camera || !canPick(entity)) continue
+            val aabb = entity.physics.aabb ?: continue
+            if (!aabb.intersects(region)) continue
+            list += entity
+        }
+        return list
+    }
+
+    class AttackRangeResult(val result: GenericTarget)
+
+    /** Statement 19, `null` when the active item has no attack range or the default ray replaces the result. */
+    fun attackRange(entity: Entity, eye: Vec3d, blockRange: Double): AttackRangeResult? {
+        val player = session.player
+        val stack = when {
+            player.gamemode == Gamemodes.SPECTATOR -> null
+            player.using != null -> player.using!!.stack
+            else -> player.items.inventory[EquipmentSlots.MAIN_HAND]
+        }
+        val range = InteractionComponents.map(stack, InteractionComponents.ATTACK_RANGE) ?: return null
+        val reach = reach(entity, range)
+        val margin = (range["hitbox_margin"] as Float).toDouble()
+        val yaw = if (entity is LocalPlayerEntity) entity.physics.rotation.yaw else entity.physics.headYaw
+        val view = InteractionMath.view(entity.physics.rotation.pitch, yaw)
+        val velocity = entity.physics.velocity
+        val near = eye + view * reach.first
+        var far = eye + view * (reach.second + maxOf(0.0, velocity.x * view.x + velocity.y * view.y + velocity.z * view.z))
+        val block = blockRay(eye, far, true)
+        if (block.target is BlockTarget) {
+            far = block.target.position
+            if (distance2(eye, far) < distance2(eye, near)) return filtered(block.target, eye, blockRange)
+        }
+        var best: Entity? = null
+        var point: Vec3d? = null
+        var bestDistance = Double.MAX_VALUE
+        val region = AABB(near - margin / 2.0, near + margin / 2.0).extend(far - near).grow(1.0)
+        for (candidate in candidates(entity, region)) {
+            val hit = rangeHit(candidate.physics.aabb!!, near, far, margin) ?: continue
+            val distance = distance2(eye, hit)
+            if (distance < bestDistance) {
+                best = candidate
+                point = hit
+                bestDistance = distance
+            }
+        }
+        if (best != null && point != null) {
+            return AttackRangeResult(EntityTarget(point, sqrt(bestDistance), InteractionMath.approximate(point - eye), best))
+        }
+        return filtered(block.target, eye, blockRange)
+    }
+
+    private fun filtered(target: GenericTarget, eye: Vec3d, range: Double): AttackRangeResult? {
+        return filter(target, eye, range).takeUnless { it is MissTarget }?.let { AttackRangeResult(it) }
+    }
+
+    fun reach(entity: Entity, range: Map<String, Any?>): Pair<Double, Double> {
+        if (entity is PlayerEntity) {
+            return if (entity.gamemode == Gamemodes.CREATIVE) Pair((range["min_creative_reach"] as Float).toDouble(), (range["max_creative_reach"] as Float).toDouble())
+            else Pair((range["min_reach"] as Float).toDouble(), (range["max_reach"] as Float).toDouble())
+        }
+        val factor = range["mob_factor"] as Float
+        return Pair((range["min_reach"] as Float * factor).toDouble(), (range["max_reach"] as Float * factor).toDouble())
+    }
+
+    private fun rangeHit(box: AABB, near: Vec3d, far: Vec3d, margin: Double): Vec3d? {
+        if (contains(box, near)) return near
+        entry(box, near, far)?.let { return it }
+        if (margin <= 0.0) return null
+        val outer = entry(box.grow(margin), near, far) ?: return null
+        val center = box.center
+        val stop = blockRay(outer, center, true).target.takeIf { it is BlockTarget }?.position ?: center
+        return entry(box, outer, stop)
     }
 
     companion object {
-        private const val MAX_STEPS = 100
-        private const val MAX_ENTITY_DISTANCE = 30.0f * 30.0f // length2 is not doing square root
+        private val SOURCE_ONLY = setOf("bucket", "glass_bottle", "lily_pad", "frogspawn").map { minecraft(it) }.toSet()
+
+        fun fluidMode(stack: ItemStack?): FluidModes {
+            val identifier = stack?.item?.identifier ?: return FluidModes.NONE
+            return when {
+                identifier in SOURCE_ONLY || identifier.path.endsWith("_spawn_egg") -> FluidModes.SOURCE_ONLY
+                identifier.path.endsWith("boat") || identifier.path.endsWith("raft") -> FluidModes.ANY
+                else -> FluidModes.NONE
+            }
+        }
+
+        private val AIR = minecraft("air")
+        private val REDIRECTABLE = minecraft("redirectable_projectile")
+        private val DEFAULT_REDIRECTABLE = setOf(minecraft("fireball"), minecraft("wind_charge"), minecraft("breeze_wind_charge"))
+        private val PICKABLE = setOf(
+            "minecart", "chest_minecart", "command_block_minecart", "furnace_minecart", "hopper_minecart", "spawner_minecart", "tnt_minecart",
+            "tnt", "falling_block", "end_crystal", "interaction", "shulker_bullet", "painting", "item_frame", "glow_item_frame", "leash_knot", "cushion",
+        ).map { minecraft(it) }.toSet()
+        const val BORDER_INSET = 0.000009999999747378752
+
+        private fun frac(value: Double) = value - floor(value)
+
+        /** The block position of a point (statement 5), clamped into the representable range. */
+        fun block(point: Vec3d) = BlockPosition(
+            floor(point.x).toInt().coerceIn(-BlockPosition.MAX_X, BlockPosition.MAX_X),
+            floor(point.y).toInt().coerceIn(BlockPosition.MIN_Y, BlockPosition.MAX_Y),
+            floor(point.z).toInt().coerceIn(-BlockPosition.MAX_Z, BlockPosition.MAX_Z),
+        )
+
+        fun distance2(a: Vec3d, b: Vec3d): Double {
+            val x = a.x - b.x
+            val y = a.y - b.y
+            val z = a.z - b.z
+            return x * x + y * y + z * z
+        }
+
+        fun contains(box: AABB, point: Vec3d): Boolean {
+            return point.x >= box.min.x && point.x < box.max.x && point.y >= box.min.y && point.y < box.max.y && point.z >= box.min.z && point.z < box.max.z
+        }
+
+        fun redirectable(entity: Entity): Boolean {
+            val tags = entity.session.tags[MinecraftTagTypes.ENTITY_TYPE]
+            if (tags?.get(REDIRECTABLE) == null) return entity.type.identifier in DEFAULT_REDIRECTABLE
+            return tags.isIn(REDIRECTABLE, entity.type)
+        }
+
+        fun canPick(entity: Entity): Boolean {
+            if (entity is LocalPlayerEntity) return false
+            val identifier = entity.type.identifier
+            if (entity is LivingEntity) {
+                if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) return false
+                if (entity is ArmorStand && entity.isMarker) return false
+                return identifier != minecraft("ender_dragon")
+            }
+            if (identifier in PICKABLE || identifier.path.endsWith("boat") || identifier.path.endsWith("raft")) return true
+            return redirectable(entity)
+        }
+
+        fun pickRadius(entity: Entity) = if (entity !is LivingEntity && entity.type.identifier !in PICKABLE && redirectable(entity)) 1.0 else 0.0
+
+        fun canPickFromInside(entity: Entity) = entity.type.identifier != minecraft("sulfur_cube") || (entity as? LivingEntity)?.equipment?.get(EquipmentSlots.BODY) == null
+
+        /** Statement 15 for a single box: the entry point of the segment into [box], if any. */
+        fun entry(box: AABB, start: Vec3d, end: Vec3d): Vec3d? {
+            val hit = clip(box, start, end, false) ?: return null
+            return hit.point
+        }
+
+        /** Statement 15: the shape test of one cell. */
+        fun clip(shape: Shape, start: Vec3d, end: Vec3d, inside: Boolean = true): Hit? {
+            val boxes: Iterable<AABB> = when (shape) {
+                is AABB -> listOf(shape)
+                is AABBList -> shape
+                else -> return null
+            }
+            val dx = end.x - start.x
+            val dy = end.y - start.y
+            val dz = end.z - start.z
+            if (inside) {
+                if (dx * dx + dy * dy + dz * dz < 1.0E-7) return null
+                val probe = Vec3d(start.x + 0.001 * dx, start.y + 0.001 * dy, start.z + 0.001 * dz)
+                if (boxes.any { contains(it, probe) }) return Hit(probe, InteractionMath.approximate(dx, dy, dz).inverted, true)
+            }
+            val best = doubleArrayOf(1.0)
+            var face: Directions? = null
+            for (box in boxes) {
+                face = clip(box, start, dx, dy, dz, best) ?: face
+            }
+            face ?: return null
+            return Hit(Vec3d(start.x + best[0] * dx, start.y + best[0] * dy, start.z + best[0] * dz), face, false)
+        }
+
+        private fun clip(box: AABB, s: Vec3d, dx: Double, dy: Double, dz: Double, best: DoubleArray): Directions? {
+            var face: Directions? = null
+            if (dx > 1.0E-7) {
+                face = plane(best, dx, dy, dz, box.min.x, box.min.y, box.max.y, box.min.z, box.max.z, Directions.WEST, s.x, s.y, s.z) ?: face
+            } else if (dx < -1.0E-7) {
+                face = plane(best, dx, dy, dz, box.max.x, box.min.y, box.max.y, box.min.z, box.max.z, Directions.EAST, s.x, s.y, s.z) ?: face
+            }
+            if (dy > 1.0E-7) {
+                face = plane(best, dy, dz, dx, box.min.y, box.min.z, box.max.z, box.min.x, box.max.x, Directions.DOWN, s.y, s.z, s.x) ?: face
+            } else if (dy < -1.0E-7) {
+                face = plane(best, dy, dz, dx, box.max.y, box.min.z, box.max.z, box.min.x, box.max.x, Directions.UP, s.y, s.z, s.x) ?: face
+            }
+            if (dz > 1.0E-7) {
+                face = plane(best, dz, dx, dy, box.min.z, box.min.x, box.max.x, box.min.y, box.max.y, Directions.NORTH, s.z, s.x, s.y) ?: face
+            } else if (dz < -1.0E-7) {
+                face = plane(best, dz, dx, dy, box.max.z, box.min.x, box.max.x, box.min.y, box.max.y, Directions.SOUTH, s.z, s.x, s.y) ?: face
+            }
+            return face
+        }
+
+        private fun plane(best: DoubleArray, d: Double, d1: Double, d2: Double, plane: Double, min1: Double, max1: Double, min2: Double, max2: Double, face: Directions, s: Double, s1: Double, s2: Double): Directions? {
+            val k = (plane - s) / d
+            val a = s1 + k * d1
+            val b = s2 + k * d2
+            if (k > 0.0 && k < best[0] && min1 - 1.0E-7 < a && a < max1 + 1.0E-7 && min2 - 1.0E-7 < b && b < max2 + 1.0E-7) {
+                best[0] = k
+                return face
+            }
+            return null
+        }
     }
 }

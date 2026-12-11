@@ -13,9 +13,13 @@
 
 package org.libreblock.physics
 
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 
-data class ItemUsing(
+class ItemUsing(
     val hand: Hands,
-    var tick: Int = 0,
-)
+    val stack: ItemStack,
+    var remaining: Int,
+) {
+    var tick = 0
+}

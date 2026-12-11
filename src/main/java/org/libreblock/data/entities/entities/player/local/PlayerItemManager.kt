@@ -14,17 +14,15 @@
 package org.libreblock.data.entities.entities.player.local
 
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedBiMapOf
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
 import de.bixilon.kutil.collections.map.bi.SynchronizedBiMap
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
-import org.libreblock.data.abilities.ItemCooldown
+import org.libreblock.data.abilities.ItemCooldowns
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.creative.CreativeInventory
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
-import org.libreblock.data.registries.item.items.Item
 
 class PlayerItemManager(private val player: LocalPlayerEntity) {
     val inventory = PlayerInventory(this, player.session)
@@ -45,7 +43,7 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
 
     var opened: Container? by observed(null)
 
-    val cooldown: MutableMap<Item, ItemCooldown> = synchronizedMapOf()
+    val cooldown = ItemCooldowns()
 
 
     fun reset() {

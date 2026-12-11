@@ -12,8 +12,6 @@
  */
 package org.libreblock.protocol.packets.s2c.play.item
 
-import de.bixilon.kutil.time.TimeUtil.now
-import org.libreblock.data.abilities.ItemCooldown
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.Ticks
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -27,8 +25,7 @@ class ItemCooldownS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val time = Ticks(buffer.readVarInt())
 
     override fun handle(session: PlaySession) {
-        val item = session.registries.item[group] ?: return
-        session.player.items.cooldown[item] = ItemCooldown(now(), time)
+        session.player.items.cooldown[group] = time.ticks
     }
 
     override fun log(reducedLog: Boolean) {

@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,80 +13,181 @@
 
 package org.libreblock.input.interaction.breaking
 
-import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.handler.entity.BlockBreakHandler
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.mining.MiningEffect
+import org.libreblock.data.registries.effects.other.OtherEffect
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.misc.event.world.LevelEventHandler
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionManager
-import org.libreblock.input.interaction.KeyHandler
-import org.libreblock.input.interaction.breaking.creative.CreativeBreaker
-import org.libreblock.input.interaction.breaking.executor.BreakingExecutor
-import org.libreblock.input.interaction.breaking.survival.SurvivalDigger
+import org.libreblock.modding.event.events.BlockBreakAnimationEvent
+import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
+import kotlin.math.floor
+import kotlin.math.pow
 
-// TODO: this is actually 100% tick aligned
-// I suggest that we start at any time, but stop (or restart) only after a delay of 50ms
+/** Block breaking (combat/interaction, Breaking blocks). */
 class BreakHandler(
     val interactions: InteractionManager,
-) : KeyHandler() {
-    private var cooldown = -1
+) {
     private val session = interactions.session
-    val executor = BreakingExecutor.create(this)
+    private val player = session.player
 
-    val creative = CreativeBreaker(this)
-    val digging = SurvivalDigger(this)
+    var destroying = false
+        private set
+    var position = BlockPosition(-1, -1, -1)
+        private set
+    var face: Directions? = null
+        private set
+    private var item: ItemStack? = null
+    var progress = 0.0f
+        private set
+    var delay = 0
 
+    private val mainHand get() = player.items.inventory[EquipmentSlots.MAIN_HAND]
 
-    private fun validateTarget(): BlockTarget? {
-        if (!session.player.gamemode.canBreak) return null
-
-        val target = interactions.camera.target.target ?: return null
-
-
-        if (target !is BlockTarget) return null
-        if (!session.world.isPositionChangeable(target.blockPosition)) return null
-        if (target.distance >= session.player.reachDistance) return null
-
-
-        return target
+    /** Statement 38. */
+    fun progress(state: BlockState): Float {
+        val time = state.block.base.destroyTime
+        if (time == -1.0f) return 0.0f
+        val stack = mainHand
+        val (tool, correct) = InteractionComponents.tool(session, stack, state)
+        var speed = tool
+        if (speed > 1.0f) speed += player.attributes[MinecraftAttributes.MINING_EFFICIENCY].toFloat()
+        val haste = player.effects[MiningEffect.Haste]
+        val conduit = player.effects[OtherEffect.ConduitPower]
+        if (haste != null || conduit != null) speed *= 1.0f + (maxOf(haste?.amplifier ?: 0, conduit?.amplifier ?: 0) + 1) * 0.2f
+        player.effects[MiningEffect.MiningFatigue]?.let { speed *= 0.3.pow(it.amplifier + 1).toFloat() }
+        speed *= player.attributes[MinecraftAttributes.BLOCK_BREAK_SPEED].toFloat()
+        if (player.physics().eyeInWater) speed *= player.attributes[MinecraftAttributes.SUBMERGED_MINING_SPEED].toFloat()
+        if (!player.physics.onGround) speed /= 5.0f
+        val divisor = if (!state.block.base.toolRequired || correct) 30 else 100
+        return speed / time / divisor
     }
 
-    override fun onPress() {
-        if (cooldown-- >= 0) {
-            interactions.swingHand(Hands.MAIN)
-            return
+    /** Statement 9. */
+    fun restricted(state: BlockState?) = when (player.gamemode) {
+        Gamemodes.SPECTATOR -> true
+        Gamemodes.ADVENTURE -> !InteractionComponents.predicate(session, mainHand, InteractionComponents.CAN_BREAK, state)
+        else -> false
+    }
+
+    private fun same(position: BlockPosition): Boolean {
+        val stack = mainHand
+        val item = item
+        return position == this.position && (stack == item || (stack != null && stack.matches(item) && stack.components == item?.components))
+    }
+
+    private fun send(action: PlayerActionC2SP.Actions, position: BlockPosition, face: Directions?, sequence: Int) {
+        session.connection.send(PlayerActionC2SP(action, position, face ?: Directions.DOWN, sequence))
+    }
+
+    /** Statement 40. */
+    fun start(position: BlockPosition, face: Directions): Boolean {
+        if (restricted(session.world[position]) || !session.world.border.isInside(position)) return false
+        if (player.abilities.instantBreak) {
+            session.predictions.predict { destroy(position); send(PlayerActionC2SP.Actions.START_DIGGING, position, face, it) }
+            delay = DELAY
+            return true
         }
-        val swung = tickBreaking()
-        if (!swung) interactions.swingHand(Hands.MAIN)
-    }
-
-    override fun onRelease() {
-        if (digging.status != null) session.player.hands.resetSwap()
-        digging.tryCancel()
-        cooldown = -1 // TODO: vanilla does not reset it when in survival, it still counts down
-    }
-
-    override fun onTick() {
-        if (cooldown-- >= 0) {
-            return
+        if (destroying && same(position)) return true
+        if (destroying) send(PlayerActionC2SP.Actions.CANCELLED_DIGGING, this.position, face, 0)
+        session.predictions.predict {
+            val state = session.world[position]
+            if (state != null && progress(state) >= 1.0f) {
+                destroy(position)
+            } else {
+                destroying = true
+                this.position = position
+                this.face = face
+                this.item = mainHand
+                this.progress = 0.0f
+                display(null)
+                if (state != null) LevelEventHandler.handle(session, 2020, position, face.ordinal, false)
+            }
+            send(PlayerActionC2SP.Actions.START_DIGGING, position, face, it)
         }
-        tickBreaking()
+        return true
     }
 
-    private fun tickBreaking(): Boolean {
-        val gamemode = session.player.gamemode
-        val target = validateTarget()
-
-        if (gamemode == Gamemodes.CREATIVE) {
-            digging.tryCancel()
-            return creative.breakBlock(target)
+    /** Statement 41. */
+    fun continueBreaking(position: BlockPosition, face: Directions): Boolean {
+        interactions.hotbar.sync()
+        if (delay > 0) {
+            delay--
+            return true
         }
-        return this.digging.dig(target)
+        if (player.abilities.instantBreak && session.world.border.isInside(position)) {
+            delay = DELAY
+            session.predictions.predict { destroy(position); send(PlayerActionC2SP.Actions.START_DIGGING, position, face, it) }
+            return true
+        }
+        if (!same(position)) return start(position, face)
+        val state = session.world[position]
+        if (state == null) {
+            destroying = false
+            return false
+        }
+        progress += progress(state)
+        if (progress >= 1.0f) {
+            destroying = false
+            session.predictions.predict { destroy(position); send(PlayerActionC2SP.Actions.FINISHED_DIGGING, position, face, it) }
+            this.face = null
+            progress = 0.0f
+            delay = DELAY
+        } else if (face != this.face) {
+            this.face = face
+            send(PlayerActionC2SP.Actions.CHANGE_FACE, position, face, 0)
+        }
+        display(position)
+        return true
     }
 
-    fun addCooldown() {
-        cooldown = COOLDOWN
+    /** Statement 44. */
+    fun stop() {
+        if (!destroying) return
+        send(PlayerActionC2SP.Actions.CANCELLED_DIGGING, position, Directions.DOWN, 0)
+        destroying = false
+        progress = 0.0f
+        display(null)
+        player.resetAttackStrength()
+    }
+
+    /** Statement 45. */
+    private fun display(position: BlockPosition?) {
+        val stage = if (position != null && progress > 0.0f) floor(progress * 10.0f).toInt() else -1
+        session.events.fire(BlockBreakAnimationEvent(session, player.id, position ?: this.position, if (stage < 0) null else stage / 9.0f))
+    }
+
+    /** Statement 43. */
+    fun destroy(position: BlockPosition): Boolean {
+        val state = session.world[position] ?: return false
+        if (restricted(state)) return false
+        val stack = mainHand
+        if (stack?.item?.identifier == DEBUG_STICK || (player.abilities.instantBreak && !InteractionComponents.canDestroyInCreative(stack))) return false
+        if (state.block.identifier in GAME_MASTER && !(player.abilities.instantBreak && player.permissionLevel >= 2)) return false
+        if (isAir(state)) return false
+        LevelEventHandler.handle(session, 2001, position, session.registries.blockState.getId(state), false)
+        val replacement = if (state.properties[BlockProperties.WATERLOGGED] == true) session.registries.block[WATER]?.states?.default else null
+        if (session.predictions.set(position, replacement) && state.block is BlockBreakHandler) {
+            state.block.onBreak(session, position, state, null)
+        }
+        return true
     }
 
     companion object {
-        const val COOLDOWN = 5
+        const val DELAY = 5
+        private val DEBUG_STICK = minecraft("debug_stick")
+        private val WATER = minecraft("water")
+        private val GAME_MASTER = setOf("command_block", "chain_command_block", "repeating_command_block", "structure_block", "jigsaw", "test_block", "test_instance_block").map { minecraft(it) }.toSet()
+
+        fun isAir(state: BlockState?) = state == null || state.block.base.air
     }
 }

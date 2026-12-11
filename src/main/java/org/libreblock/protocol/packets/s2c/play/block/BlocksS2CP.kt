@@ -18,6 +18,7 @@ import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -51,7 +52,8 @@ class BlocksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val chunk = session.world.chunks[chunkPosition] ?: return
-        chunk.apply(*this.updates)
+        val updates = this.updates.filterNot { !it.unknown && session.predictions.intercept(BlockPosition.of(chunkPosition, it.position), it.state) }
+        chunk.apply(*updates.toTypedArray())
     }
 
     override fun log(reducedLog: Boolean) {

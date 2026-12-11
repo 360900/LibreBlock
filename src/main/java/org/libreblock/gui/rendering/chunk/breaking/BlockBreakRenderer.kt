@@ -18,7 +18,6 @@ import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
@@ -98,13 +97,6 @@ class BlockBreakRenderer(
             }
             update(it.id, it.position, it.progress)
         }
-        context.requireSession().camera.interactions.breaking.digging::status.observe(this) {
-            if (it == null) {
-                unload(SELF_ID)
-                return@observe
-            }
-            it::progress.observe(this, true) { progress -> update(SELF_ID, it.position, progress) }
-        }
     }
 
     override fun registerLayers() {
@@ -144,7 +136,6 @@ class BlockBreakRenderer(
     companion object : RendererBuilder<BlockBreakRenderer> {
         const val MAX_DISTANCE = 64 * 64
         const val MAX_INSTANCES = 64
-        const val SELF_ID = -1
 
         override fun build(context: RenderContext): BlockBreakRenderer? {
             val animation = ignoreAll { BreakAnimation.load(context.textures, context.environment.assets) } ?: return null

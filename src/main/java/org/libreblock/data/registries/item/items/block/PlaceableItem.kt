@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -13,88 +13,99 @@
 
 package org.libreblock.data.registries.item.items.block
 
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.handler.entity.BlockPlaceHandler
 import org.libreblock.data.registries.blocks.shapes.collision.context.PlacementCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.aabb.AABBList
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.PlaySession
 
+/** Block item placement (combat/interaction, Placing blocks). */
 interface PlaceableItem : ItemInteractBlockHandler {
 
     fun canPlace(session: PlaySession, target: BlockTarget, stack: ItemStack): Boolean = true
-    fun getPlacementState(session: PlaySession, target: BlockTarget, stack: ItemStack): BlockState
-
+    fun getPlacementState(session: PlaySession, target: BlockTarget, stack: ItemStack): BlockState?
 
     fun place(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {
-        if (!player.gamemode.canBuild) {
-            return InteractionResults.INVALID
-        }
-        if (target.inside) {
-            // TODO: scaffolding
-            return InteractionResults.INVALID // This is not valid with vanilla. Vanilla just inverts the direction and places a block.
-        }
         val session = player.session
         val world = session.world
+        val replacing = replaceable(session, world[target.blockPosition], target.blockPosition)
+        val position = if (replacing) target.blockPosition else target.blockPosition + target.direction
+        if (!replacing && !replaceable(session, world[position], position)) return InteractionResults.FAILED
+        if (!canPlace(session, target, stack)) return InteractionResults.FAILED
+        val state = getPlacementState(session, target, stack) ?: return InteractionResults.FAILED
+        if (obstructed(player, state, position, stack)) return InteractionResults.FAILED
+        if (!session.predictions.set(position, state)) return InteractionResults.FAILED
 
-        var placePosition = target.blockPosition
-        if (target.state.block !is ReplaceableBlock || !target.state.block.canReplace(session, target.state, target.blockPosition)) {
-            placePosition += target.direction
-
-            val targetBlock = session.world[placePosition]
-            if (targetBlock != null && (targetBlock.block !is ReplaceableBlock || !targetBlock.block.canReplace(session, targetBlock, placePosition))) {
-                return InteractionResults.IGNORED
-            }
+        if (world[position]?.block == state.block && state.block is BlockPlaceHandler) {
+            state.block.onPlace(session, position, state, world.getBlockEntity(position))
         }
-
-
-        if (!session.world.isPositionChangeable(placePosition)) {
-            return InteractionResults.INVALID
-        }
-
-        if (world.getBlockEntity(placePosition) != null && !player.isSneaking) {
-            return InteractionResults.IGNORED
-        }
-
-
-        val state: BlockState = getPlacementState(session, target, stack)
-        if (state.block is CollidableBlock) {
-            val aabb = player.physics.aabb
-            val context = aabb?.let { PlacementCollisionContext(it, player.isSneaking, stack.item.identifier) }
-            val shape = context?.let { state.block.getCollisionShape(session, it, placePosition, state)?.plus(placePosition) } // TODO: block entity
-            if (shape != null && session.world.entities.isEntityIn(shape, true)) {
-                return InteractionResults.INVALID
-            }
-        }
-
-
-        if (player.gamemode != Gamemodes.CREATIVE) {
-            player.items.inventory[hand] = stack.with(count = stack.count - 1)
-        }
-        DefaultThreadPool += {
-            world[placePosition] = state
-            if (state.block is BlockPlaceHandler) {
-                state.block.onPlace(session, placePosition, state, null) // TODO: block entity
-            }
-            // TODO: handle ReplaceableBlock::onDestroy
-        }
-
         state.block.soundGroup?.let { group ->
-            group.place?.let { world.audio?.play(it, placePosition, group.volume, group.pitch) }
+            group.place?.let { world.audio?.play(it, position, (group.volume + 1.0f) / 2.0f, group.pitch * 0.8f) }
+        }
+        if (!player.abilities.instantBreak) {
+            player.items.inventory[hand] = stack.with(count = stack.count - 1)
         }
         return InteractionResults.SUCCESS
     }
 
+    private fun obstructed(player: LocalPlayerEntity, state: BlockState, position: BlockPosition, stack: ItemStack): Boolean {
+        val block = state.block as? CollidableBlock ?: return false
+        val aabb = player.physics.aabb ?: return false
+        val shape = block.getCollisionShape(player.session, PlacementCollisionContext(aabb, player.isSneaking, stack.item.identifier), position, state) ?: return false
+        val boxes = when (shape) {
+            is AABB -> listOf(shape)
+            is AABBList -> shape.toList()
+            else -> return false
+        }.map { it + position }
+        val entities = player.session.world.entities
+        entities.lock.acquire()
+        try {
+            for (entity in entities) {
+                if (!blocksBuilding(entity)) continue
+                val box = entity.physics.aabb ?: continue
+                if (boxes.any { it.intersects(box) }) return true
+            }
+        } finally {
+            entities.lock.release()
+        }
+        return false
+    }
 
     override fun interactBlock(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {
         return place(player, target, hand, stack)
+    }
+
+    companion object {
+        private val BLOCKING = setOf("falling_block", "tnt", "end_crystal").map { minecraft(it) }.toSet()
+
+        fun replaceable(session: PlaySession, state: BlockState?, position: BlockPosition): Boolean {
+            if (state == null || state.block.base.replaceable) return true
+            val block = state.block
+            return block is ReplaceableBlock && block.canReplace(session, state, position)
+        }
+
+        fun blocksBuilding(entity: Entity): Boolean {
+            if (entity is ArmorStand) return !entity.isMarker
+            if (entity is PlayerEntity) return entity.gamemode != Gamemodes.SPECTATOR
+            if (entity is LivingEntity) return true
+            val identifier = entity.type.identifier
+            return identifier in BLOCKING || identifier.path.endsWith("boat") || identifier.path.endsWith("raft") || identifier.path.endsWith("minecart")
+        }
     }
 }

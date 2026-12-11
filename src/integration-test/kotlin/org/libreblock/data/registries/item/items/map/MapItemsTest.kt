@@ -21,7 +21,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionResults
-import org.libreblock.input.interaction.InteractionTestUtil
+import org.libreblock.input.interaction.InteractionSpecUtil
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -41,14 +41,14 @@ class MapItemsTest {
     }
 
     fun `empty map use succeeds without local change`() {
-        val session = InteractionTestUtil.createSession()
+        val session = InteractionSpecUtil.create().session
         val stack = ItemStack(EmptyMapItem())
         assertEquals(EmptyMapItem().useItem(session.player, Hands.MAIN, stack), InteractionResults.SUCCESS)
         assertEquals(stack.item.identifier, minecraft("map"))
     }
 
     fun `map item on banner succeeds and on other blocks uses the default`() {
-        val session = InteractionTestUtil.createSession()
+        val session = InteractionSpecUtil.create().session
         val item = MapItem(minecraft("filled_map"))
         val stack = ItemStack(item)
         val banner = BlockTarget(Vec3d.EMPTY, 1.0, Directions.UP, IT.BLOCK_1, null, BlockPosition.EMPTY)

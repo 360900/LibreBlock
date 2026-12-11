@@ -33,6 +33,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
     private val rows: MutableMap<Pause.Row, List<Element>> = LinkedHashMap()
 
     init {
+        guiRenderer.context.session?.camera?.interactions?.use?.cancel()
         if (showMenu) {
             rows[Pause.Row.BACK] = listOf(button(tr("menu.returnToGame"), 204) { guiRenderer.gui.pop() })
             rows[Pause.Row.ADVANCEMENTS] = listOf(
