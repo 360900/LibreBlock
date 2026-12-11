@@ -13,3 +13,4 @@ Rules:
 - Other agents run servers, displays and clients on this machine. Stop only the processes you started, by the PIDs you saved when starting them; never kill a process you found through ps, pgrep or a name pattern, and never use pkill or killall.
 - The product is LibreBlock, not Minecraft. Never draw, load or name Minecraft or Mojang branding (logos, "Java Edition", the Mojang Studios loading screen and its red background colour, Mojang's splash texts and panorama, copyright lines, "Minecraft" as the program's name), even where a spec describes it: use LibreBlock's own branding, or leave it out and say so in your report.
 - Never ship the game's creative text (word or name lists, splash or credits lines, poems), even where a spec quotes it: write LibreBlock's own.
+- Never add sound or music files: others make LibreBlock's audio. Wire code to sound events and leave the files out.
