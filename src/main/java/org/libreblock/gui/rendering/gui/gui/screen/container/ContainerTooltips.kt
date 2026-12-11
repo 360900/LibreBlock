@@ -594,7 +594,7 @@ object ContainerTooltips {
     private fun effectKey(effect: StatusEffectInstance) = HudSpec.EffectKey(
         effect.ambient,
         effect.infinite,
-        if (effect.infinite) -1 else effect.remaining.ticks,
+        if (effect.infinite) -1 else effect.remaining,
         (effect.type as? Colored)?.color?.rgb ?: 0,
     )
 

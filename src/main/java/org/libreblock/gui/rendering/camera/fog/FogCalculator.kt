@@ -138,7 +138,7 @@ object FogCalculator {
     }
 
     fun blindnessDistance(remaining: Int, render: Float): Float {
-        if (remaining < 0) return 5.0f
+        if (remaining == -1) return 5.0f
         val t = (remaining / 20.0f).coerceIn(0.0f, 1.0f)
         return render + t * (5.0f - render)
     }
@@ -171,7 +171,7 @@ object FogCalculator {
         }
         var darkness = voidDarkness(input.cameraY, input.minY, input.superflat)
         if (input.blindness != null) {
-            darkness = if (input.blindness in 0..19) maxOf(darkness, input.blindness / 20.0f) else 1.0f
+            darkness = if (input.blindness != -1 && input.blindness <= 19) maxOf(darkness, input.blindness / 20.0f) else 1.0f
         } else if (input.darkness != null) {
             darkness = maxOf(darkness, input.darkness)
         }
@@ -205,7 +205,7 @@ object FogCalculator {
 
     /** Night vision scale (rule 38); [remaining] is -1 when infinite. */
     fun nightVision(remaining: Int, partial: Float): Float {
-        if (remaining < 0 || remaining > 200) return 1.0f
+        if (remaining == -1 || remaining > 200) return 1.0f
         return 0.7f + 0.3f * SineTable.sin((remaining - partial) * PI * 0.2)
     }
 

@@ -63,8 +63,7 @@ class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         val slots = HudSpec.effectSlots(canvas.width, false, effects.map { (it.type as? CategorizedEffect)?.category == StatusEffectCategories.BENEFICIAL })
         for ((effect, slot) in effects.zip(slots)) {
             canvas.sprite(if (effect.ambient) "hud/effect_background_ambient" else "hud/effect_background", slot.x, slot.y, 24, 24)
-            val remaining = effect.remaining.ticks
-            val alpha = if (!effect.ambient && !effect.infinite && remaining <= 200) HudSpec.effectIconAlpha(remaining) else 1.0f
+            val alpha = HudSpec.effectIconAlpha(effect.ambient, effect.remaining)
             val icon = icon((effect.type as? Identified)?.identifier ?: continue)
             if (icon.state == DynamicTextureState.LOADED) canvas.texture(icon, slot.x + 3, slot.y + 3, ICON, ICON, ICON / RESOLUTION, ICON / RESOLUTION, HudCanvas.alpha((alpha * 255.0f).toInt()))
         }
@@ -80,7 +79,7 @@ class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         return false
     }
 
-    private fun key(effect: StatusEffectInstance) = HudSpec.EffectKey(effect.ambient, effect.infinite, if (effect.infinite) -1 else effect.remaining.ticks, (effect.type as? Colored)?.color?.rgb ?: 0)
+    private fun key(effect: StatusEffectInstance) = HudSpec.EffectKey(effect.ambient, effect.infinite, effect.remaining, (effect.type as? Colored)?.color?.rgb ?: 0)
 
     companion object : HUDBuilder<LayoutedGUIElement<EffectsElement>> {
         override val identifier = libreblock("effects")

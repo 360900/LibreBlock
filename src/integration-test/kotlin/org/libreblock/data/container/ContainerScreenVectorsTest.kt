@@ -774,6 +774,6 @@ class ContainerScreenVectorsTest {
 
         // Vector 875: durations 200 and 100, natural order
         val sorted = ContainerScreen.sortedEffects(listOf(StatusEffectInstance(MovementEffect.Speed, 0, 200.ticks), StatusEffectInstance(MovementEffect.Slowness, 0, 100.ticks)))
-        assertEquals(sorted.map { it.remaining.ticks }, listOf(100, 200))
+        assertEquals(sorted.map { it.remaining }, listOf(100, 200))
     }
 }

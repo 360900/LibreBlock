@@ -113,7 +113,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun addEffect(effect: LocalStatusEffect) {
             val type = session.registries.statusEffect[effect.effectId] ?: return
-            player.effects += StatusEffectInstance(type, effect.amplifier, Ticks(effect.duration), effect.ambient, effect.showIcon)
+            player.effects += StatusEffectInstance(type, effect.amplifier, Ticks(effect.duration), effect.ambient, effect.showIcon, effect.visible)
         }
 
         override fun addCooldown(group: ResourceLocation, ticks: Int) {

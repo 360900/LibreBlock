@@ -18,8 +18,11 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.registries.effects.vision.VisionEffect
+import org.libreblock.protocol.network.session.play.tick.Ticks
 
-/** Spec rendering/camera rules 34 to 36. */
+/** Spec rendering/camera rules 34 to 36; the nausea factor is the effect blend of entity/effects 12 to 16. */
 class ScreenDistortionTest {
 
     @Test
@@ -50,15 +53,20 @@ class ScreenDistortionTest {
 
     @Test
     fun nausea() {
+        val rising = StatusEffectInstance(VisionEffect.Nausea, 0, Ticks(200)).apply { start(true, null) }
+        rising.tick()
+        assertEquals(1.0f / 150.0f, rising.blend, 1.0E-7f)
+        val nausea = StatusEffectInstance(VisionEffect.Nausea, 0, Ticks(-1)).apply { start(true, null) }
+        repeat(200) { nausea.tick() }
+        assertEquals(1.0f, nausea.blend)
+        val fading = StatusEffectInstance(VisionEffect.Nausea, 0, Ticks(61)).apply { start(false, null) }
+        fading.tick()
+        assertEquals(0.95f, fading.blend, 1.0E-6f)
+        assertEquals(0.975f, fading.blend(0.5f), 1.0E-6f)
         val distortion = ScreenDistortion()
-        distortion.tickNausea(200)
-        assertEquals(1.0f / 150.0f, distortion.nausea, 1.0E-7f)
-        repeat(200) { distortion.tickNausea(-1) }
-        assertEquals(1.0f, distortion.nausea)
-        distortion.tickNausea(60)
-        assertEquals(0.95f, distortion.nausea, 1.0E-6f)
-        assertEquals(0.975f, distortion.nausea(0.5f), 1.0E-6f)
-        distortion.tickNausea(null)
+        distortion.tickSpin(fading.blend)
+        assertEquals(fading.blend, distortion.nausea)
+        distortion.tickSpin(0.0f)
         assertEquals(0.0f, distortion.nausea)
     }
 
@@ -72,8 +80,7 @@ class ScreenDistortionTest {
         assertEquals(20.0f, distortion.spin)
         assertEquals(30.0f, distortion.angle(0.5f))
         distortion.tickPortal(false)
-        distortion.tickNausea(200)
-        distortion.tickSpin()
+        distortion.tickSpin(1.0f / 150.0f)
         assertEquals(27.0f, distortion.spin, 1.0E-5f)
     }
 }

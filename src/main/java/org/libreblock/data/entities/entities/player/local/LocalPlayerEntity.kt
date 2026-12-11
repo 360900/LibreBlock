@@ -172,8 +172,7 @@ class LocalPlayerEntity(
 
     private fun tickDistortion() {
         if (distortion.tickPortal()) session.world.audio?.play(PORTAL_TRIGGER, null as Vec3d?, 0.25f, 0.8f + 0.4f * random.nextFloat(), SoundCategories.AMBIENT)
-        distortion.tickNausea(effects[VisionEffect.Nausea]?.let { if (it.infinite) -1 else it.remaining.ticks })
-        distortion.tickSpin()
+        distortion.tickSpin(effectBlend(VisionEffect.Nausea, 1.0f))
     }
 
     override fun draw(time: ValueTimeMark) = Unit

@@ -16,4 +16,9 @@ import org.libreblock.data.registries.registries.registry.RegistryItem
 
 abstract class StatusEffectType : RegistryItem() {
     override val injectable: Boolean get() = false
+
+    /** Blend-in, blend-out and blend-out advance ticks (entity/effects 12). */
+    open val blendIn: Int get() = 0
+    open val blendOut: Int get() = 0
+    open val blendOutAdvance: Int get() = 0
 }

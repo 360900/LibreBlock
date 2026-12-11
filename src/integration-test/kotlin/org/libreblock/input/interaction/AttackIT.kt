@@ -21,6 +21,7 @@ import org.libreblock.data.entities.entities.swing.Swing
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.mining.MiningEffect
+import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionManager.Keys
@@ -195,5 +196,10 @@ class AttackIT {
         fatigue.effects += StatusEffectInstance(MiningEffect.MiningFatigue, 0, 1000.ticks)
         fatigue.startSwing(Hands.MAIN, SwingTypes.WHACK, 6)
         assertEquals(fatigue.swing.active!!.adjusted, 8)
+        val both = create()
+        both.effects += StatusEffectInstance(OtherEffect.ConduitPower, 0, 1000.ticks)
+        both.effects += StatusEffectInstance(MiningEffect.MiningFatigue, 2, 1000.ticks)
+        both.startSwing(Hands.MAIN, SwingTypes.WHACK, 6)
+        assertEquals(both.swing.active!!.adjusted, 5)
     }
 }

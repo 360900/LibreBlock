@@ -22,20 +22,19 @@ import org.libreblock.data.registries.effects.StatusEffectType
 class StatusEffectProperty : Tickable {
     private val effects: LockMap<StatusEffectType, StatusEffectInstance> = lockMapOf()
 
+    /** Countdown and blend update; entries are never removed here (entity/effects 9). */
     override fun tick() {
-        effects.lock.lock()
-        val iterator = effects.unsafe.iterator()
-        for ((effect, instance) in iterator) {
-            instance.tick()
-            if (instance.expired) {
-                iterator.remove()
-            }
-        }
-        effects.lock.unlock()
+        effects.lock.acquire()
+        for (instance in effects.unsafe.values) instance.tick()
+        effects.lock.release()
     }
 
-    fun add(instance: StatusEffectInstance) {
-        this.effects[instance.type] = instance
+    /** Adds or replaces an entry; a replaced entry hands over its blend factor (entity/effects 6). */
+    fun add(instance: StatusEffectInstance, blend: Boolean = false) {
+        effects.lock.lock()
+        instance.start(blend, effects.unsafe[instance.type])
+        effects.unsafe[instance.type] = instance
+        effects.lock.unlock()
     }
 
     operator fun plusAssign(instance: StatusEffectInstance) = add(instance)
@@ -47,6 +46,8 @@ class StatusEffectProperty : Tickable {
     operator fun minusAssign(effect: StatusEffectType) {
         remove(effect)
     }
+
+    fun clear() = effects.clear()
 
     fun values(): List<StatusEffectInstance> = effects.values.toList()
 

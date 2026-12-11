@@ -20,6 +20,7 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.mining.MiningEffect
+import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionManager.Keys
@@ -84,6 +85,7 @@ class BreakingIT {
 
     private fun LocalPlayerEntity.haste(amplifier: Int) = run { effects += StatusEffectInstance(MiningEffect.Haste, amplifier, 100000.ticks) }
     private fun LocalPlayerEntity.fatigue(amplifier: Int) = run { effects += StatusEffectInstance(MiningEffect.MiningFatigue, amplifier, 100000.ticks) }
+    private fun LocalPlayerEntity.conduit(amplifier: Int) = run { effects += StatusEffectInstance(OtherEffect.ConduitPower, amplifier, 100000.ticks) }
     private fun LocalPlayerEntity.water() = physics.submersion::eye.forceSet(session.registries.fluid[WaterFluid])
 
     fun `stone by hand`() {
@@ -125,6 +127,25 @@ class BreakingIT {
         player.hold("netherite_pickaxe")
         assertEquals(player.progress("stone"), 49.0f / 1.5f / 30.0f)
         assertTrue(player.progress("stone") >= 1.0f)
+    }
+
+    /** Spec entity/effects 23 and its test vectors. */
+    fun `haste, conduit power and mining fatigue factors`() {
+        val haste = player().apply { haste(1) }
+        assertEquals(haste.progress("stone"), 1.0f * (1.0f + 2 * 0.2f) / 1.5f / 100)
+        assertEquals(haste.progress("stone"), 0.0093333f, 1.0E-7f)
+        val conduit = player().apply { haste(0); conduit(2) }
+        assertEquals(conduit.progress("stone"), 1.0f * (1.0f + 3 * 0.2f) / 1.5f / 100)
+        assertEquals(player().apply { conduit(0) }.progress("stone"), 1.0f * (1.0f + 1 * 0.2f) / 1.5f / 100)
+        assertEquals(player().apply { haste(255) }.progress("stone"), (1.0f + 256 * 0.2f) / 1.5f / 100)
+        for ((amplifier, factor) in listOf(0 to 0.3f, 1 to 0.09f, 2 to 0.027f)) {
+            val progress = player().apply { fatigue(amplifier) }.progress("stone")
+            assertEquals(progress, Math.pow(0.3, amplifier + 1.0).toFloat() / 1.5f / 100)
+            assertEquals(progress * 150, factor, 1.0E-6f)
+        }
+        assertEquals(player().apply { fatigue(255) }.progress("stone"), 0.0f)
+        val both = player().apply { haste(1); fatigue(0) }
+        assertEquals(both.progress("stone"), 1.0f * (1.0f + 2 * 0.2f) * 0.3f / 1.5f / 100)
     }
 
     fun `stone not on ground`() {

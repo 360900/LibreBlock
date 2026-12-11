@@ -27,12 +27,12 @@ interface OtherEffect {
 
     object WaterBreathing : StatusEffectType(), OtherEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("water_breathing")
-        override val color = 0x2E5299.rgb()
+        override val color = 0x98DAC0.rgb()
     }
 
     object Invisibility : StatusEffectType(), OtherEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("invisibility")
-        override val color = 0x7F8392.rgb()
+        override val color = 0xF6F6F6.rgb()
     }
 
     object Hunger : StatusEffectType(), OtherEffect, Identified, Colored, HarmfulEffect {
@@ -52,7 +52,7 @@ interface OtherEffect {
 
     object Luck : StatusEffectType(), OtherEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("luck")
-        override val color = 0x339900.rgb()
+        override val color = 0x59C106.rgb()
     }
 
     object Unluck : StatusEffectType(), OtherEffect, Identified, Colored, HarmfulEffect {
@@ -73,5 +73,40 @@ interface OtherEffect {
     object HeroOfTheVillage : StatusEffectType(), OtherEffect, Identified, Colored, BeneficalEffect {
         override val identifier = minecraft("hero_of_the_village")
         override val color = 0x44FF44.rgb()
+    }
+
+    object TrialOmen : StatusEffectType(), OtherEffect, Identified, Colored, NeutralEffect {
+        override val identifier = minecraft("trial_omen")
+        override val color = 0x16A6A6.rgb()
+    }
+
+    object RaidOmen : StatusEffectType(), OtherEffect, Identified, Colored, NeutralEffect {
+        override val identifier = minecraft("raid_omen")
+        override val color = 0xDE4058.rgb()
+    }
+
+    object WindCharged : StatusEffectType(), OtherEffect, Identified, Colored, HarmfulEffect {
+        override val identifier = minecraft("wind_charged")
+        override val color = 0xBDC9FF.rgb()
+    }
+
+    object Oozing : StatusEffectType(), OtherEffect, Identified, Colored, HarmfulEffect {
+        override val identifier = minecraft("oozing")
+        override val color = 0x99FFA3.rgb()
+    }
+
+    object Infested : StatusEffectType(), OtherEffect, Identified, Colored, HarmfulEffect {
+        override val identifier = minecraft("infested")
+        override val color = 0x8C9B8C.rgb()
+    }
+
+    object BreathOfTheNautilus : StatusEffectType(), OtherEffect, Identified, Colored, BeneficalEffect {
+        override val identifier = minecraft("breath_of_the_nautilus")
+        override val color = 0x00FFEE.rgb()
+    }
+
+    object Freezing : StatusEffectType(), OtherEffect, Identified, Colored, HarmfulEffect {
+        override val identifier = minecraft("freezing")
+        override val color = 0x9EEEEE.rgb()
     }
 }
