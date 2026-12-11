@@ -31,7 +31,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** The client sound engine: start attempts, ticks, gains, captions and stopping (sound/engine sections 3 to 5, 10 to 12). */
+/** The client sound engine: start attempts, ticks, gains, captions and stopping (sound/engine sections 3 to 5, 10 to 12). [events] are the built-in sound events in id order. */
 class SoundEngine(
     val definitions: SoundManager,
     var backend: SoundBackend,
@@ -40,6 +40,8 @@ class SoundEngine(
     private val subtitles: () -> Boolean = { false },
     private val time: () -> Long = System::currentTimeMillis,
     private val enabled: () -> Boolean = { true },
+    private val events: () -> List<ResourceLocation> = { emptyList() },
+    private val warn: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.WARN, it) },
 ) {
     private class Channel(val variant: ResolvedSound, val voice: SoundVoice, val removeAt: Int)
 
@@ -90,7 +92,7 @@ class SoundEngine(
         if (!sound.canPlay()) return StartResult.NOT_STARTED
         val variant = definitions.select(sound.sound, sound.random)
         if (variant == null) {
-            if (warned.add(sound.sound)) Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Unable to play sound ${sound.sound}" }
+            if (warned.add(sound.sound)) warn("Unable to play sound ${sound.sound}")
             return StartResult.NOT_STARTED
         }
         caption(sound, volume(sound, variant), variant)
@@ -253,7 +255,17 @@ class SoundEngine(
     fun restart(click: Boolean = false) {
         stopAll()
         backend.restart()
+        reload()
         if (click) play(SoundInstance.ui(SoundInstance.CLICK))
+    }
+
+    /** Every engine start: warns again, once, about each built-in sound event without a definition (data/sound-events rule 4). */
+    @Synchronized
+    fun reload() {
+        warned.clear()
+        for (sound in events()) {
+            if (definitions[sound] == null && warned.add(sound)) warn("Missing sound for event $sound")
+        }
     }
 
     /** Listener from the camera (sound/engine 4.6 and 5.6). */

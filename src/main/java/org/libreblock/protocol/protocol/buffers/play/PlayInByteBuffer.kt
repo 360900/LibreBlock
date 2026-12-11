@@ -43,6 +43,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.sound.PlayedSound
 import org.libreblock.protocol.protocol.ProtocolDefinition.VELOCITY_NETWORK_DIVIDER
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderOr
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValue
 import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
 import org.libreblock.protocol.protocol.encryption.CryptManager
@@ -321,12 +322,10 @@ class PlayInByteBuffer : InByteBuffer {
         return VibrationSources.read(this)
     }
 
+    /** `ID or Sound Event` (spec `data/sound-events`, rule 5). */
     fun readSound(): PlayedSound {
-        val id = readVarInt()
-        if (id != 0) {
-            return PlayedSound(session.registries.soundEvent[id - 1])
-        }
-        return readNamedSound()
+        val sounds = session.registries.soundEvent
+        return readHolderOr(sounds) { readNamedSound() }.let { it.value ?: PlayedSound(sounds[it.id]) }
     }
 
     fun readNamedSound(): PlayedSound {

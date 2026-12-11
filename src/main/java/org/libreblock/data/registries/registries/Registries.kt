@@ -23,6 +23,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.UnitFormatter.format
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityAnimations
 import org.libreblock.data.entities.data.EntityDataField
@@ -49,6 +50,7 @@ import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.entities.villagers.VillagerProfession
 import org.libreblock.data.registries.fluid.FluidRegistry
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.ItemRegistry
 import org.libreblock.data.registries.jukebox.JukeboxSongRegistry
@@ -284,11 +286,14 @@ class Registries(
         syncedData[id] = entries.toMap()
     }
 
+    /** Registry data of the server; a built-in registry is never replaced (spec `data/sound-events`, rule 1). */
     fun updateNbt(version: Version, data: JsonObject) {
         // TODO: Clear them first?
         revision++
         for ((name, value) in data) {
-            val fixedName = name.toResourceLocation().fixRegistry()
+            val identifier = name.toResourceLocation()
+            if (identifier.namespace == Namespaces.MINECRAFT && identifier.path in BuiltinRegistries.names) continue
+            val fixedName = identifier.fixRegistry()
             val values: List<JsonObject> = if (value is List<*>) value.unsafeCast() else value.asJsonObject()["value"].unsafeCast()
             synced[fixedName] = values.map { (it["name"] ?: it["key"]).toString().toResourceLocation() to it["element"]?.toJsonObject() }
             val registry = this[fixedName]

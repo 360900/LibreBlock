@@ -18,10 +18,10 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.ResourceLocationRegistry
 
-/** The built-in registries whose ids are on the wire in 26.4 (spec `data/builtin-registries`); the server never sends them. */
+/** The built-in registries whose ids are on the wire in 26.4 (specs `data/builtin-registries`, `data/sound-events`); the server never sends them. */
 object BuiltinRegistries {
     /** Tables of registry -> `default` and `entries`; a later one adds to the registries of the earlier ones. */
-    private val TABLES = listOf("builtin_registries")
+    private val TABLES = listOf("builtin_registries", "sound_events")
 
     private val REGISTRIES: Map<String, BuiltinRegistry> by lazy {
         val registries = LinkedHashMap<String, Map<String, Any>>()

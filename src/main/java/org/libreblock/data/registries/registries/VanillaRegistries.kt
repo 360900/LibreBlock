@@ -57,7 +57,7 @@ object VanillaRegistries {
             "blocks" to blocks(),
             "items" to items(),
             "entities" to entities(),
-            "sound_events" to registries["minecraft:sound_event"]!!.mapValues { mapOf("id" to it.value) },
+            "sound_events" to ids("sound_event"),
             "particles" to ids("particle_type"),
             "status_effects" to ids("mob_effect"),
             "fluids" to ids("fluid"),

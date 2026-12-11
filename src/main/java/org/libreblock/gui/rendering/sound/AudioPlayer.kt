@@ -19,6 +19,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.SoundAttenuation
@@ -48,7 +49,7 @@ class AudioPlayer(
     val definitions = SoundManager()
     val captions = SoundCaptions<ResourceLocation>()
     val backend = OpenALBackend(session.assets, queue, { profile.directional }, { profile.device.ifEmpty { null } })
-    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled })
+    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries })
     var initialized = false
         private set
 
@@ -73,6 +74,7 @@ class AudioPlayer(
         val preload = definitions.preload()
         backend.open()
         backend.preload(preload)
+        engine.reload()
 
         for (category in SoundCategories.VALUES) {
             profile.volume.property(category).observe(this, false) { engine.updateVolume(category) }

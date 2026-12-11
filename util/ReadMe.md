@@ -21,6 +21,7 @@ It reads the hashes from Mojang's version manifest and runs the `assetsPropertie
 The client's own tables of the game's data are generated from the reviewed specs (`$LIBREBLOCK_SPECS`, default `$XDG_DATA_HOME/libreblock-specs`, or `--specs <dir>`) into `src/main/resources/assets/libreblock/data`, one script and one file per spec:
 
 - `python3 util/data/builtin_registries.py`: `builtin_registries.json`, the built-in registries in protocol id order, from `data/builtin-registries`.
+- `python3 util/data/sound_events.py`: `sound_events.json`, the `sound_event` registry in protocol id order, from `data/sound-events`.
 
 Test with `python3 util/data/test_generate.py`.
 
