@@ -21,6 +21,9 @@ import org.libreblock.gui.rendering.title.Panorama
 import java.time.LocalDate
 import javax.imageio.ImageIO
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -147,21 +150,48 @@ class ScreenSpecTest {
     }
 
     @Test
-    fun `splash anchor on the wordmark`() {
+    fun `splash beside the wordmark`() {
         val brand = ScreenSpec.Title.brandLogo(427, 240, 162)
-        val (anchorX, anchorY) = ScreenSpec.Title.splashAnchor(427, 240, brand, 100)
-        assertEquals(324.0f, anchorX)
-        assertEquals(74.0f + 4.0f * 100.0f / 132.0f * 1.8f, anchorY, 1.0e-4f)
+        val (rightX, rightY) = ScreenSpec.Title.splashAnchor(427, 240, brand, 20)
+        assertEquals(365.9991f, rightX, 1.0e-3f)
+        assertEquals(73.5456f, rightY, 1.0e-3f)
+        val (belowX, belowY) = ScreenSpec.Title.splashAnchor(427, 240, brand, 100)
+        assertEquals(360.4637f, belowX, 1.0e-3f)
+        assertEquals(72.3375f, belowY, 1.0e-3f)
         val lines = ScreenSpec.Title.splashLines(javaClass.getResourceAsStream("/assets/libreblock/texts/splashes/en_us.txt")!!.bufferedReader().use { it.readText() })
         val longest = (lines + listOf("OOoooOOOoooo! Spooky!", "ABCDEFGHIJKLMNOP IS YOU")).maxOf { it.length } * 7 + 1
-        for ((width, height) in screens) for (textWidth in listOf(1, 40, 100, longest, 1000, 10000)) {
+        for ((width, height) in screens + (1920 to 1080)) for (textWidth in (1..longest) + listOf(1000, 10000)) {
             val logo = ScreenSpec.Title.brandLogo(width, height, 162)
             val (x, y) = ScreenSpec.Title.splashAnchor(width, height, logo, textWidth)
             val (minX, minY, maxX, maxY) = ScreenSpec.Title.splashBounds(textWidth).toList()
             assertTrue(x + minX >= 0.0f && x + maxX <= width && y + minY >= 0.0f, "$width x $height, $textWidth: on screen")
             assertTrue(y + maxY < ScreenSpec.Title.top(height), "$width x $height, $textWidth: above the buttons")
             if (textWidth > longest) continue
-            assertTrue(x > logo.text.x && x <= logo.right && y > logo.text.y && y <= logo.baseline + 4.0f * ScreenSpec.Title.splashScale(0, textWidth), "$width x $height, $textWidth: on the wordmark")
+            val splash = splashCorners(x, y, textWidth)
+            assertFalse(overlaps(splash, logo.icon), "$width x $height, $textWidth: clear of the icon")
+            if (width == 320 && textWidth > 7) continue
+            val glyphs = ScreenSpec.Rect(logo.text.x, logo.text.y, logo.right - logo.text.x, logo.baseline - logo.text.y)
+            assertFalse(overlaps(splash, glyphs), "$width x $height, $textWidth: clear of the wordmark")
+        }
+    }
+
+    private fun splashCorners(x: Float, y: Float, textWidth: Int): List<Pair<Float, Float>> {
+        val scale = ScreenSpec.Title.splashScale(0, textWidth)
+        val radians = Math.toRadians(ScreenSpec.Title.SPLASH_ANGLE.toDouble())
+        val cos = cos(radians).toFloat()
+        val sin = sin(radians).toFloat()
+        return listOf(-textWidth / 2.0f to -8.0f, textWidth / 2.0f to -8.0f, textWidth / 2.0f to 1.0f, -textWidth / 2.0f to 1.0f)
+            .map { (dx, dy) -> x + scale * (dx * cos - dy * sin) to y + scale * (dx * sin + dy * cos) }
+    }
+
+    /** Whether the convex [polygon] and [rect] share area, by separating axes (touching edges do not overlap). */
+    private fun overlaps(polygon: List<Pair<Float, Float>>, rect: ScreenSpec.Rect): Boolean {
+        val box = listOf(rect.x to rect.y, rect.x + rect.width to rect.y, rect.x + rect.width to rect.y + rect.height, rect.x to rect.y + rect.height).map { (x, y) -> x.toFloat() to y.toFloat() }
+        val axes = listOf(1.0f to 0.0f, 0.0f to 1.0f) + polygon.zipWithNext().map { (a, b) -> hypot(b.first - a.first, b.second - a.second).let { (b.second - a.second) / it to (a.first - b.first) / it } }
+        return axes.all { (ax, ay) ->
+            val a = polygon.map { it.first * ax + it.second * ay }
+            val b = box.map { it.first * ax + it.second * ay }
+            a.max() > b.min() + 1.0e-3f && b.max() > a.min() + 1.0e-3f
         }
     }
 

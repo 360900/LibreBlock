@@ -157,14 +157,24 @@ object ScreenSpec {
         }
 
         /**
-         * The splash anchor at the wordmark's right end, low enough that the splash's middle line crosses the wordmark's lower-right corner,
-         * pulled in so the splash stays on screen and above the buttons.
+         * The splash anchor: the splash's bounds start at the wordmark's right edge with the middle of its left end on the baseline. A splash
+         * too wide for that sits against the right screen margin with its top edge on the line through the wordmark's lower-right corner,
+         * below-right of the glyphs. Either way it is pulled in to stay on screen and above the buttons.
          */
         fun splashAnchor(width: Int, height: Int, logo: BrandLogo, textWidth: Int): Pair<Float, Float> {
             val (minX, minY, maxX, maxY) = splashBounds(textWidth).toList()
-            val x = min(logo.right.toFloat(), width - SPLASH_MARGIN - maxX).coerceAtLeast(SPLASH_MARGIN - minX)
-            val y = min(logo.baseline + 4.0f * splashScale(0L, textWidth), top(height) - SPLASH_MARGIN - maxY).coerceAtLeast(SPLASH_MARGIN - minY)
-            return Pair(x, y)
+            val scale = splashScale(0L, textWidth)
+            val radians = -SPLASH_ANGLE * PI.toFloat() / 180.0f
+            val cos = cos(radians)
+            val sin = sin(radians)
+            val limit = width - SPLASH_MARGIN - maxX
+            var x = logo.right - minX
+            var y = logo.baseline - scale * (sin * textWidth / 2.0f - 3.5f * cos)
+            if (x > limit) {
+                x = limit
+                y = logo.baseline + (8.0f * scale - sin * (x - logo.right)) / cos
+            }
+            return Pair(x.coerceAtLeast(SPLASH_MARGIN - minX), min(y, top(height) - SPLASH_MARGIN - maxY).coerceAtLeast(SPLASH_MARGIN - minY))
         }
 
         fun version(height: Int) = Point(2, height - 10)
