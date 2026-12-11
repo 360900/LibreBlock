@@ -42,7 +42,7 @@ import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.gui.rendering.particle.types.Particle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.NoteParticle
+import org.libreblock.gui.rendering.particle.types.NoteParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
@@ -117,9 +117,9 @@ class BlockEventSpecTest {
         override val random = Random()
         val particles = mutableListOf<Particle>()
         val spawns = mutableListOf<Pair<Vec3d, de.bixilon.kmath.vec.vec3.d.MVec3d>>()
-        override fun spawn(session: PlaySession, type: org.libreblock.data.registries.particle.ParticleType, position: Vec3d, velocity: de.bixilon.kmath.vec.vec3.d.MVec3d, data: org.libreblock.data.registries.particle.data.ParticleData): Particle? {
+        override fun spawn(session: PlaySession, type: org.libreblock.data.registries.particle.ParticleType, position: Vec3d, velocity: de.bixilon.kmath.vec.vec3.d.MVec3d, data: org.libreblock.data.registries.particle.data.ParticleData, configure: ((Particle) -> Unit)?): Particle? {
             spawns += position to velocity
-            return super.spawn(session, type, position, velocity, data)
+            return super.spawn(session, type, position, velocity, data, configure)
         }
 
         override fun add(particle: Particle) {

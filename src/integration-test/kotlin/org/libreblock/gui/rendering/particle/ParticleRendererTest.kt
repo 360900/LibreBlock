@@ -13,29 +13,26 @@
 
 package org.libreblock.gui.rendering.particle
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.particle.ParticleType
-import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.light.RenderLight
-import org.libreblock.gui.rendering.particle.mesh.ParticleMeshBuilder
-import org.libreblock.gui.rendering.particle.types.Particle
+import org.libreblock.gui.rendering.particle.mesh.ParticleConsumer
+import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 @Test(groups = ["particle"])
 class ParticleRendererTest {
@@ -51,7 +48,7 @@ class ParticleRendererTest {
         context::camera.forceSet(Camera(context))
         val renderer = ParticleRenderer(context.requireSession(), context)
         context::thread.forceSet(Thread.currentThread())
-
+        context.requireSession().state = PlaySessionStates.PLAYING
 
         return renderer
     }
@@ -62,104 +59,102 @@ class ParticleRendererTest {
         postPrepareDraw()
     }
 
-
     fun setup() {
         create()
     }
 
-    fun `draw once`() {
+    fun `queued until the next tick`() {
         val renderer = create()
-        assertEquals(renderer.size, 0)
         val particle = TestParticle(renderer.context.requireSession())
         renderer += particle
-        renderer.draw()
-        assertEquals(particle.vertices, 1)
-        assertEquals(particle.tryTicks, 1)
-        assertFalse(particle.dead)
+        assertEquals(renderer.size, 0)
+        renderer.tick()
+        assertEquals(renderer.size, 1)
+        assertEquals(particle.ticks, 0)
+    }
+
+    fun `ticked once per engine tick`() {
+        val renderer = create()
+        val particle = TestParticle(renderer.context.requireSession())
+        renderer += particle
+        renderer.tick(); renderer.tick(); renderer.tick()
+        assertEquals(particle.ticks, 2)
         assertEquals(renderer.size, 1)
     }
 
-    fun `draw twice`() {
+    fun `drawing does not tick`() {
         val renderer = create()
         val particle = TestParticle(renderer.context.requireSession())
         renderer += particle
+        renderer.tick()
         renderer.draw(); renderer.draw()
-        assertEquals(particle.vertices, 2)
-        assertEquals(particle.tryTicks, 2)
-        assertEquals(renderer.size, 1)
+        assertEquals(particle.ticks, 0)
+        assertEquals(particle.renders, 2)
     }
 
-    fun kill() {
+    fun `removed particles leave their group`() {
         val renderer = create()
         val particle = TestParticle(renderer.context.requireSession())
         renderer += particle
-        renderer.draw(); renderer.draw()
-        particle.dead = true
-        renderer.draw()
-        assertEquals(particle.vertices, 2)
-        assertEquals(particle.tryTicks, 2)
+        renderer.tick(); renderer.tick()
+        particle.remove()
+        renderer.tick()
+        assertEquals(particle.ticks, 1)
         assertEquals(renderer.size, 0)
+        renderer.draw()
+        assertEquals(particle.renders, 0)
     }
 
     fun `add 2 particles`() {
         val renderer = create()
-        assertEquals(renderer.size, 0)
         val a = TestParticle(renderer.context.requireSession())
         val b = TestParticle(renderer.context.requireSession())
         renderer += a; renderer += b
-        assertEquals(renderer.size, 0) // queue not updated yet
-        renderer.draw()
+        assertEquals(renderer.size, 0)
+        renderer.tick()
         assertEquals(renderer.size, 2)
-        assertEquals(a.vertices, 1); assertEquals(a.tryTicks, 1)
-        assertEquals(b.vertices, 1); assertEquals(b.tryTicks, 1)
+        renderer.draw()
+        assertEquals(a.renders, 1); assertEquals(b.renders, 1)
     }
 
     fun `discard above render group cap`() {
         val renderer = create()
-        ParticleRenderer::class.java.getDeclaredField("random").apply { isAccessible = true }.set(renderer, object : java.util.Random() {
-            override fun nextFloat() = 0.0f
-        })
-        repeat(ParticleQueue.MAX_GROUP_SIZE + 1) { renderer += TestParticle(renderer.context.requireSession()) }
-        renderer.draw()
-        assertEquals(renderer.size, ParticleQueue.MAX_GROUP_SIZE)
+        ParticleEngine::class.java.getDeclaredField("random").apply { isAccessible = true }.set(renderer.engine, ParticleTestUtil.Constant(0.0))
+        repeat(ParticleEngine.MAX_GROUP_SIZE + 1) { renderer += TestParticle(renderer.context.requireSession()) }
+        renderer.tick()
+        assertEquals(renderer.size, ParticleEngine.MAX_GROUP_SIZE)
     }
 
-    fun `discard with maxAmount`() {
+    fun `disabled renderer drops and clears`() {
         val renderer = create()
+        val particle = TestParticle(renderer.context.requireSession())
+        renderer += particle
+        renderer.tick()
+        renderer.enabled = false
+        assertTrue(particle.removed)
         assertEquals(renderer.size, 0)
-        renderer.maxAmount = 1
-        val a = TestParticle(renderer.context.requireSession())
-        val b = TestParticle(renderer.context.requireSession())
-        renderer += a; renderer += b
-        assertEquals(renderer.size, 0) // queue not updated yet
-        renderer.draw()
-        assertEquals(renderer.size, 1)
-        assertEquals(a.vertices, 1); assertEquals(a.tryTicks, 1)
-        assertEquals(b.vertices, 0); assertEquals(b.tryTicks, 0)
+        val next = TestParticle(renderer.context.requireSession())
+        renderer += next
+        renderer.enabled = true
+        renderer.tick()
+        assertEquals(renderer.size, 0)
+        assertFalse(next.removed)
     }
 
-
-    // TODO: auto ticking (task registering)
-
-    private class TestParticle(session: PlaySession) : Particle(session, Vec3d.EMPTY, MVec3d.EMPTY, DATA) {
-        var vertices = 0
-        var tryTicks = 0
+    private class TestParticle(session: PlaySession) : BillboardParticle(session, 0.0, 0.0, 0.0, Vec3d.EMPTY, ParticleTestUtil.Scripted()) {
+        var ticks = 0
+        var renders = 0
 
         init {
-            maxAge = 10
+            lifetime = 10
         }
 
-        override fun tryTick(time: ValueTimeMark) {
-            tryTicks++
+        override fun tick() {
+            ticks++
         }
 
-        override fun addVertex(mesh: ParticleMeshBuilder, translucentMesh: ParticleMeshBuilder, time: ValueTimeMark) {
-            vertices++
-        }
-
-
-        companion object {
-            val DATA = ParticleData(ParticleType(libreblock("test"), false, null))
+        override fun render(consumer: ParticleConsumer, partial: Float) {
+            renders++
         }
     }
 }

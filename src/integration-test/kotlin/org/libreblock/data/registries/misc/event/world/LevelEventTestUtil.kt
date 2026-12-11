@@ -57,7 +57,7 @@ object LevelEventTestUtil {
 
         override fun add(particle: Particle) = Unit
 
-        override fun spawn(session: PlaySession, type: ParticleType, position: Vec3d, velocity: MVec3d, data: ParticleData): Particle? {
+        override fun spawn(session: PlaySession, type: ParticleType, position: Vec3d, velocity: MVec3d, data: ParticleData, configure: ((Particle) -> Unit)?): Particle? {
             counts[type.identifier] = (counts[type.identifier] ?: 0) + 1
             if (spawns.size < recordLimit) spawns += Spawn(type.identifier, position, Vec3d(velocity.x, velocity.y, velocity.z), data)
             return null

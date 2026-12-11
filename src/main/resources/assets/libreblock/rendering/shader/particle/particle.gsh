@@ -17,19 +17,18 @@ layout (points) in;
 layout (triangle_strip, max_vertices = 4) out;
 
 uniform mat4 uViewProjectionMatrix;
-uniform vec3 uCameraRight;
-uniform vec3 uCameraUp;
 
 out vec4 finTintColor;
 out vec3 finFragmentPosition;
 
 in Vertex
 {
+    vec3 right;
+    vec3 up;
     vec2 minUV;
     vec2 maxUV;
     flat uint array; flat float layer;
 
-    float scale;
     vec4 tintColor;
 } ginVertex[];
 
@@ -38,9 +37,8 @@ in Vertex
 #include "libreblock:animation"
 
 
-void emit(vec3 offset, vec2 uv) {
-    vec3 pointPosition = gl_in[0].gl_Position.xyz;
-    finFragmentPosition = pointPosition + (offset * ginVertex[0].scale);
+void emit(float a, float b, vec2 uv) {
+    finFragmentPosition = gl_in[0].gl_Position.xyz + ginVertex[0].right * a + ginVertex[0].up * b;
 
     gl_Position = uViewProjectionMatrix * vec4(finFragmentPosition, 1.0f);
     finTextureUV = uv;
@@ -53,11 +51,13 @@ void main() {
     finTextureArray = ginVertex[0].array;
     finTextureLayer = ginVertex[0].layer;
 
+    vec2 minUV = ginVertex[0].minUV;
+    vec2 maxUV = ginVertex[0].maxUV;
 
-    emit(-(uCameraRight - uCameraUp), vec2(ginVertex[0].minUV.x, ginVertex[0].minUV.y));
-    emit(-(uCameraRight + uCameraUp), vec2(ginVertex[0].minUV.x, ginVertex[0].maxUV.y));
-    emit(uCameraRight + uCameraUp, vec2(ginVertex[0].maxUV.x, ginVertex[0].minUV.y));
-    emit(uCameraRight - uCameraUp, vec2(ginVertex[0].maxUV.x, ginVertex[0].maxUV.y));
+    emit(1.0f, -1.0f, vec2(maxUV.x, maxUV.y));
+    emit(1.0f, 1.0f, vec2(maxUV.x, minUV.y));
+    emit(-1.0f, -1.0f, vec2(minUV.x, maxUV.y));
+    emit(-1.0f, 1.0f, vec2(minUV.x, minUV.y));
 
     EndPrimitive();
 }

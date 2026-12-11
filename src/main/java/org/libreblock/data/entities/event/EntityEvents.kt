@@ -19,6 +19,8 @@ import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.event.events.FireworkExplosionEvent
+import org.libreblock.data.entities.event.events.TotemParticleEvent
 import org.libreblock.data.entities.event.events.damage.*
 import org.libreblock.data.entities.event.events.player.DebugScreenEvent
 import org.libreblock.data.entities.event.events.player.OpPermissionEvent
@@ -48,6 +50,8 @@ object EntityEvents : DefaultFactory<EntityEvent<*>>(
     OpPermissionEvent.Level2,
     OpPermissionEvent.Level3,
     OpPermissionEvent.Level4,
+    FireworkExplosionEvent,
+    TotemParticleEvent,
 ) {
     private val FILE = libreblock("mapping/entity_events.json")
     private val EVENTS: MutableMap<Class<*>, Int2ObjectOpenHashMap<EntityEvent<*>>> = mutableMapOf()

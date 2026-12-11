@@ -13,7 +13,6 @@
 
 package org.libreblock.data.entities.block.sulfur
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.abilities.Gamemodes
@@ -30,9 +29,10 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
+
+private val SMOKE = minecraft("smoke")
 
 class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
     var countdown = -1
@@ -86,7 +86,7 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
         val gameTime = world.time.age
         if (state == "wet" || state == "dormant") {
             if (gameTime % 20L == 0L && source != null && particle != null) {
-                particle += SmokeParticle(session, Vec3d(position.x + 0.5, source.y + 0.5, position.z + 0.5), MVec3d.EMPTY)
+                particle.insert(session, SMOKE, Vec3d(position.x + 0.5, source.y + 0.5, position.z + 0.5))
             }
             return
         }
@@ -95,7 +95,7 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
         val e = gameTime - start
         if (source != null) {
             if (e % 20L == 0L && particle != null) {
-                particle += SmokeParticle(session, Vec3d(position.x + 0.5, source.y.toDouble(), position.z + 0.5), MVec3d.EMPTY)
+                particle.insert(session, SMOKE, Vec3d(position.x + 0.5, source.y.toDouble(), position.z + 0.5))
             }
             if (e % 40L == 0L) world.audio?.play(if (state == "erupting") ERUPTION_ACTIVE else CONTINUOUS_ACTIVE, Vec3d(position.x + 0.5, source.y.toDouble(), position.z + 0.5), 1.0f, 1.0f)
         }

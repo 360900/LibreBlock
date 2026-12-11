@@ -23,7 +23,6 @@ import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
-import org.libreblock.gui.rendering.system.base.shader.ShaderUniforms
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 class ParticleShader(
@@ -34,7 +33,4 @@ class ParticleShader(
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var fog: FogManager by fog()
     override var cameraPosition: Vec3f by cameraPosition()
-
-    var cameraRight by uniform(ShaderUniforms.CAMERA_RIGHT, Vec3f(), NativeShader::setVec3f)
-    var cameraUp by uniform(ShaderUniforms.CAMERA_UP, Vec3f(), NativeShader::setVec3f)
 }

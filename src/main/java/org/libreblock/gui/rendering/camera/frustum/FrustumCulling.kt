@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.camera.frustum
 
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.primitive.f
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.World
@@ -108,6 +109,15 @@ class FrustumCulling(
         ) >= FrustumResults.PARTLY_INSIDE
     }
 
+    private fun containsPoint(point: Vec3d): Boolean {
+        val offset = camera.offset.offset
+        val x = (point.x - offset.x).toFloat()
+        val y = (point.y - offset.y).toFloat()
+        val z = (point.z - offset.z).toFloat()
+        return containsRegion(x, y, z, x, y, z, false) >= FrustumResults.PARTLY_INSIDE
+    }
+
+    operator fun contains(point: Vec3d) = containsPoint(point)
     operator fun contains(aabb: AABB) = containsAABB(aabb)
     operator fun contains(position: ChunkPosition) = containsChunk(position)
     operator fun contains(position: SectionPosition) = containsChunkSection(position, full = false) >= FrustumResults.PARTLY_INSIDE

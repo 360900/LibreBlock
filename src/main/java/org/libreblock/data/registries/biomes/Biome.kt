@@ -72,7 +72,8 @@ data class Biome(
                 fogColor = fogColor,
                 waterColor = waterColor,
                 waterFogColor = waterFogColor,
-                precipitation = data["precipitation"]?.let { if (it is Int) BiomePrecipitation.getOrNull(it - 1) else if (it.toString().lowercase() == "none") null else BiomePrecipitation[it] },
+                precipitation = data["precipitation"]?.let { if (it is Int) BiomePrecipitation.getOrNull(it - 1) else if (it.toString().lowercase() == "none") null else BiomePrecipitation[it] }
+                    ?: data["has_precipitation"]?.toBoolean()?.takeIf { it }?.let { if ((data["temperature"]?.toFloat() ?: 0.0f) >= 0.15f) BiomePrecipitation.RAIN else BiomePrecipitation.SNOW },
                 waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
                 defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.toString()?.toResourceLocation(),
                 attributes = if (attributes != null) AttributeModifier.parseMap(attributes) else ShippedBiomes[identifier] + legacyAttributes(skyColor, fogColor, waterFogColor),

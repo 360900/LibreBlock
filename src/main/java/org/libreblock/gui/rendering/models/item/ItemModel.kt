@@ -43,7 +43,7 @@ class ItemModel(
         layers.sortBy { it.index }
         val array = layers.map { it.value }.toTypedArray()
 
-        return ItemModelPrototype(array, particle, display)
+        return ItemModelPrototype(array, particle ?: array.first(), display)
     }
 
     companion object {

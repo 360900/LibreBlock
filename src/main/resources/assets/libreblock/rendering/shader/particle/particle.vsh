@@ -14,13 +14,13 @@
 #version 330 core
 
 layout (location = 0) in vec3 vinPosition;
-layout (location = 1) in float vinMinUV;
-layout (location = 2) in float vinMaxUV;
-layout (location = 3) in float vinTexture;
-
-layout (location = 4) in float vinScale;
-layout (location = 5) in float vinTintColor;
-layout (location = 6) in float vinLight;
+layout (location = 1) in vec3 vinRight;
+layout (location = 2) in vec3 vinUp;
+layout (location = 3) in float vinMinUV;
+layout (location = 4) in float vinMaxUV;
+layout (location = 5) in float vinTexture;
+layout (location = 6) in float vinTintColor;
+layout (location = 7) in float vinLight;
 
 
 #include "libreblock:vsh"
@@ -29,25 +29,47 @@ layout (location = 6) in float vinLight;
 
 out Vertex
 {
+    vec3 right;
+    vec3 up;
     vec2 minUV;
     vec2 maxUV;
     flat uint array; flat float layer;
 
-    float scale;
     vec4 tintColor;
 } ginVertex;
 
 #include "libreblock:color"
 #include "libreblock:animation"
 
+float lightCoordinate(uint value) {
+    return clamp(float(value) / 255.0f + 1.0f / 32.0f, 1.0f / 32.0f, 31.0f / 32.0f) * 16.0f - 0.5f;
+}
+
+vec4 lightmapTexel(int block, int sky) {
+    return uLightMap[(clamp(sky, 0, 15) << 4) | clamp(block, 0, 15)];
+}
+
+vec4 getPackedLight(uint light) {
+    float block = lightCoordinate(light & 0xFFFFu);
+    float sky = lightCoordinate((light >> 16u) & 0xFFFFu);
+    int block0 = int(floor(block));
+    int sky0 = int(floor(sky));
+    float blockF = block - float(block0);
+    float skyF = sky - float(sky0);
+    vec4 low = mix(lightmapTexel(block0, sky0), lightmapTexel(block0 + 1, sky0), blockF);
+    vec4 high = mix(lightmapTexel(block0, sky0 + 1), lightmapTexel(block0 + 1, sky0 + 1), blockF);
+    return vec4(mix(low, high, skyF).rgb, 1.0f);
+}
+
 void main() {
     gl_Position = vec4(vinPosition, 1.0f);
+    ginVertex.right = vinRight;
+    ginVertex.up = vinUp;
 
     ginVertex.maxUV = uv_unpack(floatBitsToUint(vinMaxUV));
     ginVertex.minUV = uv_unpack(floatBitsToUint(vinMinUV));
 
-    ginVertex.scale = vinScale;
-    ginVertex.tintColor = getRGBAColor(floatBitsToUint(vinTintColor)) * getLight(floatBitsToUint(vinLight) & 0xFFu);
+    ginVertex.tintColor = getRGBAColor(floatBitsToUint(vinTintColor)) * getPackedLight(floatBitsToUint(vinLight));
 
     setTexture(vinTexture);
     ginVertex.array = textureArray;

@@ -183,6 +183,7 @@ class BlockEntitySpecTest {
     fun `41 end gateway display tick`() {
         val session = session()
         val position = BlockPosition(0, 64, 0)
+        session.player.forceTeleport(de.bixilon.kmath.vec.vec3.d.Vec3d(0.0, 64.0, 0.0))
         session.block(position, state("end_gateway"))
         val entity = session.world.getBlockEntity(position) as EndGatewayBlockEntity
         val particles = object : org.libreblock.data.world.particle.AbstractParticleRenderer {

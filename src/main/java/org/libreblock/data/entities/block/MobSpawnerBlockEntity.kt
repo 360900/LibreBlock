@@ -13,7 +13,6 @@
 
 package org.libreblock.data.entities.block
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
@@ -26,10 +25,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.slowing.FlameParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.time.Duration.Companion.milliseconds
+
+private val SMOKE = minecraft("smoke")
+private val FLAME = minecraft("flame")
 
 class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
     data class SpawnData(val entityId: String?, val raw: JsonObject?)
@@ -160,8 +160,8 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
         val particle = session.world.particle ?: return
         val random = session.world.random
         val point = Vec3d(position.x + random.nextDouble(), position.y + random.nextDouble(), position.z + random.nextDouble())
-        particle += SmokeParticle(session, point, MVec3d.EMPTY)
-        particle += FlameParticle(session, point, MVec3d.EMPTY)
+        particle.insert(session, SMOKE, point)
+        particle.insert(session, FLAME, point)
     }
 
     fun drawnRotation(partial: Float): Float = ((previousSpin + (spin - previousSpin) * partial).toFloat() * 10.0f)

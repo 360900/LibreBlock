@@ -21,21 +21,16 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.isLit
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.LitBlock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.campfire.CampfireSmokeParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
 import org.libreblock.gui.rendering.util.VecUtil.noised
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
 open class CampfireBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<CampfireBlockEntity>(identifier, registries, data), LitBlock {
     val lavaParticles = data["lava_particles"]?.toBoolean() ?: true
-
-    private val cosySmokeParticle = registries.particleType[CampfireSmokeParticle.CosyFactory]!!
-    private val signalSmokeParticle = registries.particleType[CampfireSmokeParticle.SignalFactory]!!
-    private val smokeParticle = registries.particleType[SmokeParticle]!!
 
     private fun extinguish(session: PlaySession, blockState: BlockState, blockPosition: BlockPosition, random: Random) {
         for (i in 0 until 20) {
@@ -53,9 +48,7 @@ open class CampfireBlock(identifier: ResourceLocation, registries: Registries, d
 
         val isSignal = isSignal(blockState)
 
-        val particleType = if (isSignal) signalSmokeParticle else cosySmokeParticle
-
-        particle += CampfireSmokeParticle(session, position, SMOKE_VELOCITY.mutable(), particleType.default(), isSignal)
+        particle.insert(session, minecraft(if (isSignal) "campfire_signal_smoke" else "campfire_cosy_smoke"), position, SMOKE_VELOCITY.mutable(), alwaysVisible = true, override = true)
 
         if (extinguished) {
             val position = Vec3d(
@@ -63,7 +56,7 @@ open class CampfireBlock(identifier: ResourceLocation, registries: Registries, d
                 blockPosition.y + 0.5,
                 blockPosition.z + 0.5 + 4.0.noised(random),
             )
-            particle += SmokeParticle(session, position, EXTINGUISHED_VELOCITY.mutable(), smokeParticle.default())
+            particle.insert(session, minecraft("smoke"), position, EXTINGUISHED_VELOCITY.mutable())
         }
     }
 

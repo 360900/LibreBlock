@@ -23,12 +23,13 @@ import org.libreblock.data.entities.block.BlockEntityNbt.long
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.PortalParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.floor
+
+private val PORTAL = minecraft("portal")
 
 class EndGatewayBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
     var age = 0L
@@ -97,7 +98,7 @@ class EndGatewayBlockEntity(session: PlaySession, position: BlockPosition, state
             // The x motion replaces the z motion above in the game; keep the fresh draw order.
             raycastMotionX = random.nextFloat() * 2.0f * flip
         }
-        particle += PortalParticle(session, Vec3d(x, y, z), MVec3d(if (alongZ) mx else raycastMotionX.toDouble(), my, mz))
+        particle.insert(session, PORTAL, Vec3d(x, y, z), MVec3d(if (alongZ) mx else raycastMotionX.toDouble(), my, mz))
     }
 
     private var raycastMotionX = 0.0f

@@ -22,7 +22,6 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
 import org.libreblock.physics.entities.item.PrimedTNTPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 

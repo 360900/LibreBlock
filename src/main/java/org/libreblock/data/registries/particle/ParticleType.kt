@@ -12,23 +12,17 @@
  */
 package org.libreblock.data.registries.particle
 
-import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
-import org.libreblock.gui.rendering.particle.DefaultParticleFactory
-import org.libreblock.gui.rendering.particle.ParticleFactory
-import org.libreblock.gui.rendering.particle.types.Particle
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
 data class ParticleType(
     override val identifier: ResourceLocation,
-    val overrideLimiter: Boolean = false,
-    val factory: ParticleFactory<out Particle>? = null,
+    val overrideLimiter: Boolean = identifier in LIMITER_OVERRIDING,
 ) : RegistryItem() {
-    var loadedTextures: Array<Texture> = emptyArray()
 
     fun default(): ParticleData {
         return ParticleData(this)
@@ -37,14 +31,14 @@ data class ParticleType(
     override fun toString() = identifier.toString()
 
     companion object : IdentifierCodec<ParticleType> {
+        /** The limiter-overriding types of spec `rendering/particles`, Data and identifiers; the list is exhaustive. */
+        val LIMITER_OVERRIDING = setOf(
+            "block_marker", "damage_indicator", "elder_guardian", "geyser", "geyser_base", "geyser_poof", "geyser_plume", "explosion_emitter",
+            "explosion", "gust", "gust_emitter_large", "gust_emitter_small", "sonic_boom", "sculk_charge", "sculk_charge_pop", "vibration", "poof",
+            "glow_squid_ink", "glow", "wax_on", "wax_off", "electric_spark", "scrape", "spit", "squid_ink", "sweep_attack", "trial_spawner_detection",
+            "trial_spawner_detection_ominous", "vault_connection", "ominous_spawning", "campfire_cosy_smoke", "campfire_signal_smoke",
+        ).map { minecraft(it) }.toSet()
 
-        override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): ParticleType {
-            val factory = DefaultParticleFactory[identifier]
-            return ParticleType(
-                identifier = identifier,
-                overrideLimiter = data["override_limiter"]?.toBoolean() ?: false,
-                factory = factory,
-            )
-        }
+        override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>) = ParticleType(identifier)
     }
 }

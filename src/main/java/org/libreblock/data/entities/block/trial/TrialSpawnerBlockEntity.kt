@@ -13,7 +13,6 @@
 
 package org.libreblock.data.entities.block.trial
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
@@ -30,12 +29,13 @@ import org.libreblock.data.registries.blocks.properties.TrialSpawnerStates
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.slowing.FlameParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.slowing.SmallFlameParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.slowing.SoulFireFlameParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.UUID
+
+private val SMOKE = minecraft("smoke")
+private val FLAME = minecraft("flame")
+private val SMALL_FLAME = minecraft("small_flame")
+private val SOUL_FIRE_FLAME = minecraft("soul_fire_flame")
 
 class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     data class SpawnData(val entityId: String?, val raw: JsonObject?)
@@ -206,22 +206,22 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
         )
         when (state) {
             TrialSpawnerStates.WAITING_FOR_PLAYERS, TrialSpawnerStates.WAITING_FOR_REWARD_EJECTION, TrialSpawnerStates.EJECTING_REWARD -> {
-                if (random.nextInt(2) == 0) particle += if (ominous) SoulFireFlameParticle(session, jitter(0.9f), MVec3d.EMPTY) else SmallFlameParticle(session, jitter(0.9f), MVec3d.EMPTY)
+                if (random.nextInt(2) == 0) particle.insert(session, if (ominous) SOUL_FIRE_FLAME else SMALL_FLAME, jitter(0.9f))
             }
 
             TrialSpawnerStates.ACTIVE -> {
                 val point = jitter(1.0f)
-                if (ominous) SoulFireFlameParticle(session, point, MVec3d.EMPTY) else FlameParticle(session, point, MVec3d.EMPTY)
-                particle += SmokeParticle(session, point, MVec3d.EMPTY)
+                particle.insert(session, if (ominous) SOUL_FIRE_FLAME else FLAME, point)
+                particle.insert(session, SMOKE, point)
             }
 
             TrialSpawnerStates.COOLDOWN -> {
                 val point = jitter(0.9f)
-                if (random.nextInt(3) == 0) particle += SmokeParticle(session, point, MVec3d.EMPTY)
+                if (random.nextInt(3) == 0) particle.insert(session, SMOKE, point)
                 if (session.world.time.age % 20L == 0L) {
                     val count = 20 + random.nextInt(4)
                     val base = Vec3d(position.x + 0.5, position.y + 1.0, position.z + 0.5)
-                    repeat(count) { particle += SmokeParticle(session, base, MVec3d.EMPTY) }
+                    repeat(count) { particle.insert(session, SMOKE, base) }
                 }
             }
 

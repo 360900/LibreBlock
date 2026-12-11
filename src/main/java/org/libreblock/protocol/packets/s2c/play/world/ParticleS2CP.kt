@@ -12,17 +12,20 @@
  */
 package org.libreblock.protocol.packets.s2c.play.world
 
+import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.enums.ValuesEnum
 import de.bixilon.kutil.enums.ValuesEnum.Companion.names
 import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.gui.rendering.particle.ParticleRandom
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.*
 
 class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val type = buffer.readRegistryItem(buffer.session.registries.particleType)
@@ -42,19 +45,33 @@ class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
         val renderer = session.world.particle ?: return
 
-        fun spawn(position: Vec3d, velocity: Vec3d) {
-            val factory = data.type.factory ?: return
-            renderer += factory.build(session, position, velocity.mutable(), data) ?: return
+        fun insert(x: Double, y: Double, z: Double, velocityX: Double, velocityY: Double, velocityZ: Double) {
+            renderer.insert(session, type, Vec3d(x, y, z), MVec3d(velocityX, velocityY, velocityZ), data, alwaysVisible, overrideLimiter)
         }
 
-        if (count <= 1) {
-            return spawn(position, Vec3d(distance.x * maxSpeed.x, distance.y * maxSpeed.y, distance.z * maxSpeed.z))
+        if (count == 0) {
+            return insert(position.x, position.y, position.z, (maxSpeed.x * distance.x).toDouble(), (maxSpeed.y * distance.y).toDouble(), (maxSpeed.z * distance.z).toDouble())
         }
-        for (i in 0 until count) {
-            val offset = Vec3d(distance.x * renderer.random.nextGaussian(), distance.y * renderer.random.nextGaussian(), distance.z * renderer.random.nextGaussian())
-            val velocity = Vec3d(maxSpeed.x * renderer.random.nextGaussian(), maxSpeed.y * renderer.random.nextGaussian(), maxSpeed.z * renderer.random.nextGaussian())
-
-            spawn(position + offset, velocity)
+        try {
+            for (i in 0 until count) {
+                if (randomizationType == RandomizationTypes.DEFAULT) {
+                    val x = position.x + RANDOM.nextGaussian() * distance.x
+                    val y = position.y + RANDOM.nextGaussian() * distance.y
+                    val z = position.z + RANDOM.nextGaussian() * distance.z
+                    insert(x, y, z, RANDOM.nextGaussian() * maxSpeed.x, RANDOM.nextGaussian() * maxSpeed.y, RANDOM.nextGaussian() * maxSpeed.z)
+                    continue
+                }
+                val x = position.x + RANDOM.nextDouble() * distance.x
+                val y = position.y + RANDOM.nextDouble() * distance.y
+                val z = position.z + RANDOM.nextDouble() * distance.z
+                if (randomizationType == RandomizationTypes.ALTERNATIVE) {
+                    insert(x, y, z, maxSpeed.x.toDouble(), maxSpeed.y.toDouble(), maxSpeed.z.toDouble())
+                } else {
+                    insert(x, y, z, maxSpeed.x * RANDOM.nextDouble(), maxSpeed.y * RANDOM.nextDouble(), maxSpeed.z * RANDOM.nextDouble())
+                }
+            }
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Particle insertion failed, skipping the rest of the packet: $error" }
         }
     }
 
@@ -68,6 +85,11 @@ class ParticleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             override val VALUES = values()
             override val NAME_MAP = names()
         }
+    }
+
+    companion object {
+        /** The packet handler's own scatter source, spec `rendering/particles` rule 2. */
+        val RANDOM: Random = ParticleRandom()
     }
 
     override fun log(reducedLog: Boolean) {

@@ -33,8 +33,11 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.pixlyzer.entity.CampfireBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
 import org.libreblock.protocol.network.session.play.PlaySession
+
+private val SMOKE = minecraft("smoke")
+private val COSY_SMOKE = minecraft("campfire_cosy_smoke")
+private val SIGNAL_SMOKE = minecraft("campfire_signal_smoke")
 
 class CampfireBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     val items: Array<ItemStack?> = arrayOfNulls(4)
@@ -68,10 +71,11 @@ class CampfireBlockEntity(session: PlaySession, position: BlockPosition, state: 
         if (state.getOrNull(BlockProperties.LIT) != true) return
         val random = session.world.random
         if (random.nextFloat() < 0.11f) {
+            val smoke = if (state.getOrNull(BlockProperties.CAMPFIRE_SIGNAL_FIRE) == true) SIGNAL_SMOKE else COSY_SMOKE
             var made = 0
             while (made < random.nextInt(2) + 2) {
                 made++
-                particle += SmokeParticle(session, burstPosition(random), MVec3d(0.0, 0.07, 0.0))
+                particle.insert(session, smoke, burstPosition(random), MVec3d(0.0, 0.07, 0.0), alwaysVisible = true, override = true)
             }
         }
 
@@ -86,7 +90,7 @@ class CampfireBlockEntity(session: PlaySession, position: BlockPosition, state: 
                 position.y + 0.5,
                 position.z + 0.5 - direction.vector.z * DIRECTION_OFFSET + clockwise.vector.z * DIRECTION_OFFSET,
             )
-            repeat(4) { particle += SmokeParticle(session, position, MVec3d(0.0, 5.0E-4, 0.0)) }
+            repeat(4) { particle.insert(session, SMOKE, position, MVec3d(0.0, 5.0E-4, 0.0)) }
         }
     }
 

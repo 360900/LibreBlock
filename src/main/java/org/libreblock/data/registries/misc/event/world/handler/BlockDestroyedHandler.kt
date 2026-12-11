@@ -26,7 +26,6 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.particle.types.render.texture.advanced.block.BlockDustParticle
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.ceil
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.min
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3iUtil.max
@@ -34,6 +33,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 object BlockDestroyedHandler : WorldEventHandler {
     override val identifier = minecraft("block_destroyed")
+    private val BLOCK = minecraft("block")
 
     override fun handle(session: PlaySession, position: BlockPosition, data: Int, isGlobal: Boolean) {
         val state = session.registries.blockState.getOrNull(data) ?: return
@@ -63,7 +63,7 @@ object BlockDestroyedHandler : WorldEventHandler {
 
     private fun addBlockBreakParticles(session: PlaySession, position: BlockPosition, state: BlockState) {
         val particleRenderer = session.world.particle ?: return
-        val type = session.registries.particleType[BlockDustParticle] ?: return
+        val type = session.registries.particleType[BLOCK] ?: return
         if (BlockStateFlags.OUTLINE !in state.flags || state.block !is OutlinedBlock) return
         val shape = state.block.getOutlineShape(session, position, state) ?: return // TODO: block entity
         val particleData = BlockParticleData(state, type)
@@ -79,7 +79,7 @@ object BlockDestroyedHandler : WorldEventHandler {
                         particlePosition *= delta
                         particlePosition += aabb.min
 
-                        particleRenderer += BlockDustParticle(session, particlePosition.unsafe + position, particlePosition - 0.5, particleData)
+                        particleRenderer.spawn(session, type, particlePosition.unsafe + position, particlePosition - 0.5, particleData)
                     }
                 }
             }

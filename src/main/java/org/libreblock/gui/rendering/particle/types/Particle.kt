@@ -15,230 +15,229 @@ package org.libreblock.gui.rendering.particle.types
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.time.TimeUtil
-import de.bixilon.kutil.time.TimeUtil.now
-import org.libreblock.data.physics.PhysicsEntity
-import org.libreblock.data.registries.blocks.shapes.collision.context.ParticleCollisionContext
+import org.libreblock.data.Axes
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.data.registries.blocks.shapes.collision.context.ParticleCollisionContext
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.collision.CollisionShape
-import org.libreblock.data.world.chunk.chunk.Chunk
-import org.libreblock.gui.rendering.particle.ParticleFactory
-import org.libreblock.gui.rendering.particle.mesh.ParticleMeshBuilder
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.interpolateLinear
-import org.libreblock.physics.parts.CollisionMovementPhysics.collide
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.particle.ParticleGroups
+import org.libreblock.gui.rendering.particle.ParticleRandom
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.network.session.play.tick.TickUtil
 import java.util.*
 import kotlin.math.abs
-import kotlin.reflect.full.companionObjectInstance
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
+import kotlin.math.floor
+import kotlin.math.sqrt
 
+/** A client particle of spec `rendering/particles`, rules 9 to 14. */
 abstract class Particle(
-    protected val session: PlaySession,
-    override var position: Vec3d,
-    override val velocity: MVec3d = MVec3d(),
-    data: ParticleData? = null,
-) : PhysicsEntity {
-    protected val data: ParticleData by lazy {
-        data ?: let {
-            val identifier = this::class.companionObjectInstance as ParticleFactory<*>
-            session.registries.particleType[identifier]!!.default()
-        }
-    }
-    var chunkPosition = position.blockPosition.chunkPosition
-        private set
-    protected val random = Random()
-    private var lastTickTime = TimeUtil.NULL
+    val session: PlaySession,
+    x: Double, y: Double, z: Double,
+    velocity: Vec3d? = null,
+    val random: Random = ParticleRandom(),
+) {
+    var x = x
+    var y = y
+    var z = z
+    var previousX = x
+    var previousY = y
+    var previousZ = z
+    var velocityX = 0.0
+    var velocityY = 0.0
+    var velocityZ = 0.0
 
-    private var chunk: Chunk? = null
-    private var chunkRevision = -1
+    var minX = 0.0; private set
+    var minY = 0.0; private set
+    var minZ = 0.0; private set
+    var maxX = 0.0; private set
+    var maxY = 0.0; private set
+    var maxZ = 0.0; private set
+    var width = 0.6f; private set
+    var height = 1.8f; private set
 
-    // ageing
-    var dead = false
-    var age: Int = 0
-        protected set
-    val floatAge: Float
-        get() = age.toFloat()
-    var maxAge: Int = (4.0f / (random.nextFloat() * 0.9f + 0.1f)).toInt()
-
-    // moving
-    val cameraPosition: Vec3d
-        get() = getCameraPosition(now())
-
-    var previousPosition = position
-    var movement: Boolean = true
-    var physics: Boolean = true
+    var age = 0
+    var lifetime = 0
+    var gravity = 0.0f
     var friction = 0.98f
-    var gravityStrength = 0.0f
+    var physics = true
+    var speedUp = false
+    var onGround = false
+    var stopped = false
+    var removed = false
+        private set
+    var counted = false
 
-    // collisions
-    override var onGround: Boolean = true
-    var alreadyCollided = false
-    var accelerateIfYBlocked = false
-    var spacing: Vec3f = Vec3f.EMPTY
+    open val group get() = ParticleGroups.BILLBOARD
 
-    val aabb: AABB
-        get() {
-            val spacing = spacing
-            val position = position
-
-
-            return AABB(Vec3d(position.x - spacing.x, position.y - spacing.y, position.z - spacing.z), Vec3d(position.x + spacing.x, position.y + spacing.y, position.z + spacing.z))
-        }
-
-    protected fun getChunk(): Chunk? {
-        val revision = session.world.chunks.revision
-        var chunk = this.chunk
-
-        if (chunk != null) {
-            if (chunk.position == this.chunkPosition) return chunk
-            chunk = chunk.neighbours.traceChunk(chunkPosition - chunk.position)
-        }
-        if (chunk == null && revision != this.chunkRevision) {
-            chunk = session.world.chunks[chunkPosition]
-            this.chunk = chunk
-            this.chunkRevision = revision
-        }
-
-        return chunk
-    }
-
+    val position get() = Vec3d(x, y, z)
+    val velocity get() = Vec3d(velocityX, velocityY, velocityZ)
+    val aabb get() = AABB(minX, minY, minZ, maxX, maxY, maxZ)
 
     init {
-        this.velocity.x += (random.nextDouble() * 2.0 - 1.0) * MAGIC_VELOCITY_CONSTANT
-        this.velocity.y += (random.nextDouble() * 2.0 - 1.0) * MAGIC_VELOCITY_CONSTANT
-        this.velocity.z += (random.nextDouble() * 2.0 - 1.0) * MAGIC_VELOCITY_CONSTANT
-        val modifier = (random.nextFloat() + random.nextFloat() + 1.0f) * 0.15
-        val divider = this.velocity.length()
-
-        this.velocity(this.velocity / divider * modifier * MAGIC_VELOCITY_CONSTANTf)
-        this.velocity.y += 0.1
-
-        spacing = DEFAULT_SPACING
-    }
-
-    fun getCameraPosition(time: ValueTimeMark): Vec3d {
-        return interpolateLinear((time - lastTickTime) / TickUtil.TIME_PER_TICK, previousPosition, position)
-    }
-
-    open fun forceMove(delta: Vec3d = this.velocity.unsafe) {
-        this.previousPosition = position
-        position += delta
-    }
-
-    fun forceMove(move: () -> Double) {
-        forceMove(Vec3d(move()))
-    }
-
-    private fun collide(movement: Vec3d): Vec3d {
-        val aabb = aabb + movement
-
-        val context = ParticleCollisionContext(this)
-        val collisions = CollisionShape(session.world, context, aabb, movement, getChunk())
-        val adjusted = collide(movement, aabb, collisions)
-        if (adjusted.y != movement.y) {
-            onGround = true
-            adjusted.y = 0.0
-        }
-        if (adjusted.x != movement.x) {
-            adjusted.x = 0.0
-        }
-        if (adjusted.z != movement.z) {
-            adjusted.z = 0.0
-        }
-
-
-        return adjusted.unsafe
-    }
-
-    open fun move(velocity: Vec3d = this.velocity.unsafe) {
-        if (alreadyCollided) {
-            this.previousPosition = position
-            return
-        }
-        val previousY = velocity.y
-        if (this.physics && velocity != Vec3d.EMPTY) {
-            velocity(collide(velocity))
-        }
-
-        forceMove(velocity)
-
-        if (abs(velocity.y) >= Y_VELOCITY_TO_CHECK && abs(previousY) < Y_VELOCITY_TO_CHECK) {
-            this.alreadyCollided = true
+        setSize(0.2f, 0.2f)
+        setPosition(x, y, z)
+        lifetime = (4.0f / (random.nextFloat() * 0.9f + 0.1f)).toInt()
+        if (velocity != null) {
+            val px = velocity.x + (random.nextFloat() * 2.0f - 1.0f) * JITTER
+            val py = velocity.y + (random.nextFloat() * 2.0f - 1.0f) * JITTER
+            val pz = velocity.z + (random.nextFloat() * 2.0f - 1.0f) * JITTER
+            val speed = (random.nextFloat() + random.nextFloat() + 1.0f) * 0.15f
+            val length = sqrt(px * px + py * py + pz * pz)
+            velocityX = px / length * speed * JITTER
+            velocityY = py / length * speed * JITTER + 0.1
+            velocityZ = pz / length * speed * JITTER
         }
     }
 
-    private fun tryMove() {
-        if (!movement) {
-            return
-        }
-
-        forceMove()
+    fun setVelocity(x: Double, y: Double, z: Double) {
+        velocityX = x; velocityY = y; velocityZ = z
     }
 
-    open fun tryTick(time: ValueTimeMark) {
-        if (dead) {
-            return
-        }
-
-        if (lastTickTime == TimeUtil.NULL) {
-            lastTickTime = time
-            return
-        }
-        if (time - lastTickTime < TickUtil.INTERVAL) return
-        tick()
-        chunkPosition = position.blockPosition.chunkPosition
-
-        if (dead) {
-            return
-        }
-
-        tryMove()
-        postTick()
-        lastTickTime = time
+    fun setPosition(x: Double, y: Double, z: Double) {
+        this.x = x; this.y = y; this.z = z
+        val half = width / 2.0f
+        setBox(x - half, y, z - half, x + half, y + height, z + half)
     }
 
-    protected fun age() {
-        if (++age >= maxAge) {
-            dead = true
+    fun setSize(width: Float, height: Float) {
+        if (width == this.width && height == this.height) return
+        this.width = width
+        this.height = height
+        val centerX = (minX + maxX) / 2.0
+        val centerZ = (minZ + maxZ) / 2.0
+        val half = width / 2.0f
+        setBox(centerX - half, minY, centerZ - half, centerX + half, minY + height, centerZ + half)
+    }
+
+    private fun setBox(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) {
+        this.minX = minX; this.minY = minY; this.minZ = minZ
+        this.maxX = maxX; this.maxY = maxY; this.maxZ = maxZ
+    }
+
+    protected fun moveBox(x: Double, y: Double, z: Double) {
+        setBox(minX + x, minY + y, minZ + z, maxX + x, maxY + y, maxZ + z)
+        this.x = (minX + maxX) / 2.0
+        this.y = minY
+        this.z = (minZ + maxZ) / 2.0
+    }
+
+    /** Applies the per-axis power of a seven-value spawn: x and z scaled, y scaled around 0.1. */
+    fun power(power: Float) {
+        velocityX *= power
+        velocityY = (velocityY - SINGLE_0_1) * power + SINGLE_0_1
+        velocityZ *= power
+    }
+
+    fun scale(scale: Float) {
+        setSize(0.2f * scale, 0.2f * scale)
+    }
+
+    fun remove() {
+        if (removed) return
+        removed = true
+        if (counted) {
+            session.world.particle?.release(this)
+            counted = false
         }
     }
 
-    open fun postTick() = Unit
+    protected fun savePrevious() {
+        previousX = x; previousY = y; previousZ = z
+    }
+
+    /** Rule 12 lifetime step: removes on a tick that begins at or past the lifetime, otherwise ages by one. */
+    protected fun ageOrRemove(): Boolean {
+        if (age >= lifetime) {
+            remove()
+            return false
+        }
+        age++
+        return true
+    }
+
+    /** The counter-style lifetime step: removes when no life is left, otherwise decrements it. */
+    protected fun countDownOrRemove(): Boolean {
+        if (lifetime <= 0) {
+            remove()
+            return false
+        }
+        lifetime--
+        return true
+    }
 
     open fun tick() {
-        age()
-        if (dead) {
-            return
+        savePrevious()
+        if (!ageOrRemove()) return
+        velocityY -= 0.04 * gravity
+        move(velocityX, velocityY, velocityZ)
+        if (speedUp && y == previousY) {
+            velocityX *= 1.1
+            velocityZ *= 1.1
         }
-        if (!movement) {
-            return
-        }
-
-        velocity.y -= 0.04f * gravityStrength
-
-        if (accelerateIfYBlocked && position.y == previousPosition.y) {
-            velocity.x *= 1.1f
-            velocity.z *= 1.1f
-        }
-
-        velocity *= friction
-
+        velocityX *= friction
+        velocityY *= friction
+        velocityZ *= friction
         if (onGround) {
-            velocity.x *= 0.699999988079071f
-            velocity.z *= 0.699999988079071f
+            velocityX *= 0.7
+            velocityZ *= 0.7
         }
     }
 
-    abstract fun addVertex(mesh: ParticleMeshBuilder, translucentMesh: ParticleMeshBuilder, time: ValueTimeMark)
+    open fun move(x: Double, y: Double, z: Double) {
+        if (stopped) return
+        var dx = x
+        var dy = y
+        var dz = z
+        if (physics && (x != 0.0 || y != 0.0 || z != 0.0) && x * x + y * y + z * z < MAX_COLLISION_SPEED) {
+            val collided = collide(x, y, z)
+            dx = collided[0]; dy = collided[1]; dz = collided[2]
+        }
+        if (dx != 0.0 || dy != 0.0 || dz != 0.0) moveBox(dx, dy, dz)
+        if (!physics) return
+        if (abs(y) >= STOP_THRESHOLD && abs(dy) < STOP_THRESHOLD) stopped = true
+        onGround = y != dy && y < 0.0
+        if (x != dx) velocityX = 0.0
+        if (z != dz) velocityZ = 0.0
+    }
+
+    private fun collide(x: Double, y: Double, z: Double): DoubleArray {
+        val box = aabb
+        val shape = CollisionShape(session.world, ParticleCollisionContext(this, box), box, Vec3d(x, y, z), null)
+        try {
+            val offset = MVec3d()
+            val result = DoubleArray(3)
+            result[1] = if (y == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, y, Axes.Y)
+            offset.y = result[1]
+            if (abs(x) < abs(z)) {
+                result[2] = if (z == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, z, Axes.Z)
+                offset.z = result[2]
+                result[0] = if (x == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, x, Axes.X)
+            } else {
+                result[0] = if (x == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, x, Axes.X)
+                offset.x = result[0]
+                result[2] = if (z == 0.0) 0.0 else shape.calculateMaxDistance(box, offset.unsafe, z, Axes.Z)
+            }
+            return result
+        } finally {
+            shape.free()
+        }
+    }
+
+    /** Inserts a child particle through the world insertion routine of rule 3. */
+    fun insert(id: ResourceLocation, x: Double, y: Double, z: Double, velocityX: Double = 0.0, velocityY: Double = 0.0, velocityZ: Double = 0.0, alwaysVisible: Boolean = false, override: Boolean? = null, data: ((ParticleType) -> ParticleData)? = null): Particle? {
+        val renderer = session.world.particle ?: return null
+        val type = session.registries.particleType[id] ?: return null
+        return renderer.insert(session, type, Vec3d(x, y, z), MVec3d(velocityX, velocityY, velocityZ), data?.invoke(type) ?: type.default(), alwaysVisible, override)
+    }
+
+    val blockPosition get() = BlockPosition(floor(x).toInt(), floor(y).toInt(), floor(z).toInt())
 
     companion object {
-        private const val MAGIC_VELOCITY_CONSTANT = 0.4
-        private const val MAGIC_VELOCITY_CONSTANTf = MAGIC_VELOCITY_CONSTANT.toFloat()
-        private const val Y_VELOCITY_TO_CHECK = 9.999999747378752E-6f
-        private val DEFAULT_SPACING = Vec3f(0.2f)
+        const val JITTER = 0.4f
+        const val SINGLE_0_1 = 0.1f
+        const val MAX_COLLISION_SPEED = 10000.0
+        const val STOP_THRESHOLD = 1.0E-5
     }
 }

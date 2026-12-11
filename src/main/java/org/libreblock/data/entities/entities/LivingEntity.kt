@@ -54,8 +54,6 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.spell.AmbientEntityEffectParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.spell.EntityEffectParticle
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.PI
@@ -66,8 +64,6 @@ import kotlin.math.sign
 import kotlin.math.sqrt
 
 abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), DamageListener {
-    private val entityEffectParticle = session.registries.particleType[EntityEffectParticle]
-    private val ambientEntityEffectParticle = session.registries.particleType[AmbientEntityEffectParticle]
 
     open val equipment = EntityEquipment(this)
     val effects = StatusEffectProperty()

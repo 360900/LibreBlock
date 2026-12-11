@@ -13,11 +13,8 @@
 
 package org.libreblock.gui.rendering.particle.mesh
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.collections.primitive.floats.FloatList
-import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
@@ -30,38 +27,21 @@ import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 class ParticleMeshBuilder(context: RenderContext, data: FloatList) : MeshBuilder(context, ParticleMeshStruct, PrimitiveTypes.POINT, -1, data = data) {
     override val reused get() = true
 
-    inline fun addVertex(x: Float, y: Float, z: Float, minUV: PackedUV, maxUV: PackedUV, texture: ShaderTexture, scale: Float, tint: RGBAColor, light: Int) = data.add(
-        x, y, z,
-        minUV.raw, maxUV.raw,
-        texture.shaderId.buffer(),
-        scale,
-        tint.rgba.buffer(),
-        light.buffer(),
-    )
-
-
-    fun addVertex(position: Vec3d, scale: Float, texture: ShaderTexture, tint: RGBAColor, uvMin: Vec2f? = null, uvMax: Vec2f? = null, light: Int) {
-        val minTransformedUV = if (uvMin == null) texture.transformUV(PackedUV.ZERO) else texture.transformUV(PackedUV(uvMin))
-        val maxTransformedUV = if (uvMax == null) texture.transformUV(PackedUV.ONE) else texture.transformUV(PackedUV(uvMax))
-        val offset = context.camera.offset.offset
-
-        addVertex(
-            (position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat(),
-            minTransformedUV, maxTransformedUV,
-            texture,
-            scale,
-            tint,
-            light,
-        )
+    fun addVertex(x: Float, y: Float, z: Float, rightX: Float, rightY: Float, rightZ: Float, upX: Float, upY: Float, upZ: Float, minUV: PackedUV, maxUV: PackedUV, texture: ShaderTexture, color: Int, light: Int) {
+        data.add(x, y, z)
+        data.add(rightX, rightY, rightZ)
+        data.add(upX, upY, upZ)
+        data.add(minUV.raw, maxUV.raw)
+        data.add(texture.shaderId.buffer(), color.buffer(), light.buffer())
     }
-
 
     data class ParticleMeshStruct(
         val position: Vec3f,
+        val right: Vec3f,
+        val up: Vec3f,
         val minUV: PackedUV,
         val maxUV: PackedUV,
         val texture: ShaderTexture,
-        val scale: Float,
         val tint: RGBColor,
         val light: Int,
     ) {

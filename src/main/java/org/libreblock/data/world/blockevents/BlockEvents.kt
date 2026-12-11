@@ -37,7 +37,6 @@ import org.libreblock.data.registries.materials.PushReactions
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.NoteParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.pow
 
@@ -95,7 +94,7 @@ object BlockEvents {
             else -> {
                 val note = state.getOrNull(BlockProperties.NOTE) ?: 0
                 pitch = 2.0.pow((note - 12) / 12.0).toFloat()
-                session.registries.particleType[NoteParticle]?.let { LevelEventHandler.insertParticle(session, it, Vec3d(position.x + 0.5, position.y + 1.2, position.z + 0.5), MVec3d(note / 24.0, 0.0, 0.0)) }
+                session.registries.particleType[minecraft("note")]?.let { LevelEventHandler.insertParticle(session, it, Vec3d(position.x + 0.5, position.y + 1.2, position.z + 0.5), MVec3d(note / 24.0, 0.0, 0.0)) }
                 minecraft("block.note_block.${instrument.names.firstOrNull() ?: instrument.name.lowercase()}")
             }
         }

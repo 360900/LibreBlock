@@ -27,7 +27,6 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.bell.BellBlockEntityRenderer
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.spell.EntityEffectParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.util.math.SineTable
@@ -132,7 +131,7 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             val z = (position.z + 0.5f).toDouble() + (1.0 / d) * dz
             repeat(k) {
                 color += 5
-                particle += EntityEffectParticle(session, Vec3d(x, y, z), org.libreblock.data.text.formatting.color.RGBAColor(color))
+                particle.insert(session, ENTITY_EFFECT, x, y, z, values = mapOf("color" to color))
             }
         }
     }
@@ -155,6 +154,7 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     companion object : BlockEntityFactory<BellBlockEntity> {
         override val identifier = minecraft("bell")
         private val RAIDERS = minecraft("raiders")
+        private val ENTITY_EFFECT = minecraft("entity_effect")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = BellBlockEntity(session, position, state)
     }

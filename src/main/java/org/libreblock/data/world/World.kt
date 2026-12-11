@@ -43,6 +43,7 @@ import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.map.WorldMaps
 import org.libreblock.data.world.particle.AbstractParticleRenderer
+import org.libreblock.gui.rendering.particle.ParticleRandom
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.time.TickRateManager
@@ -63,7 +64,7 @@ class World(
     val session: PlaySession,
 ) : Tickable {
     val lock = RWLock.rwlock()
-    val random = Random()
+    val random: Random = ParticleRandom()
     val biomes = WorldBiomes(this)
     val chunks = ChunkManager(this, 1000)
     val lightTasks = LightTaskQueue(this)

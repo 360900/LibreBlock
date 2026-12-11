@@ -27,23 +27,13 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
-import org.libreblock.gui.rendering.particle.ParticleFactory
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.fire.SmokeParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.slowing.FlameParticle
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.slowing.SoulFireFlameParticle
 import org.libreblock.protocol.versions.Version
 import java.util.*
 
 abstract class TorchBlock(identifier: ResourceLocation, registries: Registries, settings: BlockSettings) : AbstractTorchBlock(identifier, settings), ModelChooser {
-    protected val smokeParticle = registries.particleType[SmokeParticle]
-    protected val flameParticle = registries.particleType[flameParticleType]
-
-    protected abstract val flameParticleType: ParticleFactory<*>?
-
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
 
     abstract class NormalTorchBlock(identifier: ResourceLocation, registries: Registries, settings: BlockSettings) : TorchBlock(identifier, registries, settings) {
-        override val flameParticleType get() = FlameParticle
         override val item: Item = this::item.inject(Standing.identifier)
         override fun buildState(version: Version, settings: BlockStateBuilder) = settings.build(this, luminance = 14)
 
@@ -72,7 +62,6 @@ abstract class TorchBlock(identifier: ResourceLocation, registries: Registries, 
     }
 
     abstract class SoulTorchBlock(identifier: ResourceLocation, registries: Registries, settings: BlockSettings) : TorchBlock(identifier, registries, settings) {
-        override val flameParticleType get() = SoulFireFlameParticle
         override val item: Item = this::item.inject(Standing.identifier)
         override fun buildState(version: Version, settings: BlockStateBuilder) = settings.build(this, luminance = 10)
 

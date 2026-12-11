@@ -13,40 +13,45 @@
 
 package org.libreblock.gui.rendering.particle
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
-import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.world.chunk.ChunkUtil.isInViewDistance
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
+import org.libreblock.gui.rendering.particle.mesh.ParticleConsumer
 import org.libreblock.gui.rendering.particle.mesh.ParticleMeshBuilder
+import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.particle.types.Particle
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
+import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.util.collections.floats.FloatListUtil
-import org.libreblock.util.nbt.tag.NBTUtil.listCast
+import de.bixilon.kutil.primitive.FloatUtil.rad
 import java.util.*
-
+import kotlin.math.cos
+import kotlin.math.sin
 
 class ParticleRenderer(
     private val session: PlaySession,
     override val context: RenderContext,
 ) : WorldRenderer, AsyncRenderer, AbstractParticleRenderer, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    override val random = Random()
+    override val random: Random = ParticleRandom()
     override val layers = LayerSettings()
     private val profile = context.environment.profiles.particle
     private val shader = context.system.shader.create(libreblock("particle")) { ParticleShader(it) }
@@ -56,93 +61,57 @@ class ParticleRenderer(
     var mesh: Mesh? = null
     var translucentMesh: Mesh? = null
 
-    val particles = ParticleList(profile.maxAmount)
-    val queue = ParticleQueue(this)
-    val ticker = ParticleTicker(this)
-    private var matrixUpdate = true
-
+    val engine = ParticleEngine(random)
+    private val sprites: MutableMap<ResourceLocation, Texture> = HashMap()
+    @Volatile private var lastTick = System.nanoTime()
 
     override val skip get() = !enabled
 
-
     var enabled = true
         set(value) {
-            if (!value) {
-                particles.clear()
-                queue.clear()
-            }
-            field = value
-        }
-    var maxAmount = MAXIMUM_AMOUNT
-        set(value) {
-            if (value < 0) throw IllegalStateException("Can not set negative amount of particles!")
-            if (value < field) {
-                removeAll()
-            }
+            if (!value) removeAll()
             field = value
         }
 
-    val size: Int
-        get() = particles.size
+    val size: Int get() = engine.size
 
     override fun registerLayers() {
-        layers.register(OpaqueLayer, shader, renderer = { mesh?.draw() }, skip = { mesh != null })
-        layers.register(TranslucentLayer, shader, renderer = { translucentMesh?.draw() }, skip = { translucentMesh != null })
-    }
-
-    private fun loadTextures() {
-        for (particle in session.registries.particleType) {
-            val textures = context.environment.assets.getOrNull(particle.identifier.prefix("particles/").suffix(".json"))?.readJsonObject()?.get("textures")?.listCast<String>() ?: continue
-            particle.loadedTextures = textures.map { context.textures.static.create(it.toResourceLocation().prefix("particle/").texture()) }.toTypedArray()
-        }
+        layers.register(OpaqueLayer, shader, renderer = { mesh?.draw() }, skip = { mesh == null })
+        layers.register(PARTICLE_TRANSLUCENT, shader, renderer = { translucentMesh?.draw() }, skip = { translucentMesh == null })
     }
 
     override fun init(latch: AbstractLatch) {
-        profile::maxAmount.observe(this, true) { maxAmount = minOf(it, MAXIMUM_AMOUNT) }
         profile::enabled.observe(this, true) { enabled = it }
-
-        // TODO: unload particles when renderer is paused
-
-        context.events.listen<CameraMatrixChangeEvent> { matrixUpdate = true }
-
-
-        loadTextures()
+        for (set in ParticleSprites.ALL) {
+            for (name in set.names) sprites.getOrPut(name) { context.textures.static.create(name.prefix("particle/").texture()) }
+        }
         DefaultParticleBehavior.register(session, this)
     }
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
-        ticker.init()
-
+        session.ticker += { tick() }
         session.world.particle = this
     }
 
+    fun tick() {
+        if (session.state != PlaySessionStates.PLAYING || !enabled || !context.state.running || !session.world.runsNormally) return
+        engine.tick()
+        lastTick = System.nanoTime()
+    }
+
+    override val camera: Vec3d? get() = context.camera.view.view.eyePosition
+
     override fun add(particle: Particle) {
-        if (!context.state.running || !enabled) {
-            return
-        }
-        if (!particle.chunkPosition.isInViewDistance(session.world.view.particleViewDistance, session.player.physics.positionInfo.chunkPosition)) {
-            particle.dead = true
-            return
-        }
-
-        queue += particle
+        if (!context.state.running || !enabled) return
+        engine.add(particle)
     }
 
-    private fun updateShader() {
-        val matrix = context.camera.matrix.viewProjectionMatrix
-        shader.cameraRight = Vec3f(matrix[0, 0], matrix[0, 1], matrix[0, 2])
-        shader.cameraUp = Vec3f(matrix[1, 0], matrix[1, 1], matrix[1, 2])
-    }
+    override fun release(particle: Particle) = engine.release(particle)
 
     override fun prePrepareDraw() {
-        if (matrixUpdate) {
-            updateShader()
-            matrixUpdate = false
-        }
         mesh?.unload()
         translucentMesh?.unload()
-
         this.mesh = null
         this.translucentMesh = null
     }
@@ -153,11 +122,27 @@ class ParticleRenderer(
 
         val mesh = ParticleMeshBuilder(context, this.meshData)
         val translucent = ParticleMeshBuilder(context, this.translucentData)
+        val partial = ((System.nanoTime() - lastTick) / TICK_NANOS).toFloat().coerceIn(0.0f, 1.0f)
 
-        ticker.tick(mesh, translucent)
+        val view = context.camera.view.view
+        val (right, up, yawRight) = vectors(view.front, view.rotation.yaw)
+        val consumer = context.camera.offset.offset.let { Vec3d(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }.let { offset -> ParticleConsumer(mesh, translucent, offset, right, up, yawRight, UP) { set, index -> sprites[set.names[index]] } }
+        val frustum = context.camera.frustum
+
+        engine.lock.lock()
+        try {
+            for (particle in engine[ParticleGroups.BILLBOARD]) {
+                if (particle !is BillboardParticle || particle.removed) continue
+                val center = Vec3d(particle.interpolatedX(partial), particle.interpolatedY(partial), particle.interpolatedZ(partial))
+                if (center !in frustum) continue
+                particle.render(consumer, partial)
+            }
+        } finally {
+            engine.lock.unlock()
+        }
 
         mesh._data?.takeIf { !it.isEmpty }?.let { this.mesh = mesh.bake() }
-        translucent._data?.takeIf { !it.isEmpty }?.let { this.translucentMesh = mesh.bake() }
+        translucent._data?.takeIf { !it.isEmpty }?.let { this.translucentMesh = translucent.bake() }
     }
 
     override fun postPrepareDraw() {
@@ -165,10 +150,7 @@ class ParticleRenderer(
         translucentMesh?.load()
     }
 
-    override fun removeAll() {
-        particles.clear()
-        queue.clear()
-    }
+    override fun removeAll() = engine.clear()
 
     override fun unload() {
         meshData.free()
@@ -177,6 +159,28 @@ class ParticleRenderer(
 
     companion object : RendererBuilder<ParticleRenderer> {
         const val MAXIMUM_AMOUNT = 50000
+        private const val TICK_NANOS = 50_000_000.0
+        val UP = Vec3f(0.0f, 1.0f, 0.0f)
+
+        val PARTICLE_TRANSLUCENT = object : RenderLayer {
+            override val settings = RenderSettings(
+                blending = true,
+                sourceRGB = BlendingFunctions.SOURCE_ALPHA,
+                destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
+                sourceAlpha = BlendingFunctions.ONE,
+                destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
+            )
+            override val priority get() = TranslucentLayer.priority
+        }
+
+        /** The camera-facing right and up vectors and the yaw-only right vector for a camera [front], rule 140. */
+        fun vectors(front: Vec3f, yaw: Float = 0.0f): Triple<Vec3f, Vec3f, Vec3f> {
+            val raw = front cross UP
+            val right = if (raw.length2() < 1.0E-12f) Vec3f(-cos(yaw.rad), 0.0f, -sin(yaw.rad)) else raw.normalize()
+            val horizontal = Vec3f(front.x, 0.0f, front.z)
+            val yawRight = if (horizontal.length2() < 1.0E-12f) right else horizontal.normalize() cross UP
+            return Triple(right, (right cross front).normalize(), yawRight)
+        }
 
         override fun build(context: RenderContext): ParticleRenderer? {
             if (context.environment.profiles.particle.skipLoading) {

@@ -55,9 +55,10 @@ import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.data.world.positions.BlockPositionUtil.entityPosition
 import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.gui.rendering.sound.SoundEngine
+import org.libreblock.gui.rendering.particle.types.BillboardParticle
+import org.libreblock.gui.rendering.particle.types.Particle
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.math.SineTable
@@ -107,8 +108,8 @@ object LevelEventHandler {
     private val POOF = minecraft("poof")
 
     private val DOWN_SPELEOTHEMS = setOf(minecraft("icicle"), minecraft("pointed_dripstone"), minecraft("sulfur_spike"))
-    private val NO_TERRAIN = setOf(minecraft("fire"), minecraft("soul_fire"), minecraft("barrier"), minecraft("structure_void"))
-    private val INVISIBLE_RENDER = setOf(
+    val NO_TERRAIN = setOf(minecraft("fire"), minecraft("soul_fire"), minecraft("barrier"), minecraft("structure_void"))
+    val INVISIBLE_RENDER = setOf(
         minecraft("air"), minecraft("cave_air"), minecraft("void_air"), minecraft("barrier"), minecraft("bubble_column"),
         minecraft("end_gateway"), minecraft("end_portal"), minecraft("light"), minecraft("water"), minecraft("lava"),
         minecraft("structure_void"), minecraft("moving_piston"),
@@ -129,12 +130,6 @@ object LevelEventHandler {
         "cave_vines", "cave_vines_plant",
     ).map { minecraft(it) }.toSet()
     private val GROWING_BELOW = setOf(minecraft("mangrove_leaves"), minecraft("rooted_dirt"))
-    private val LIMITER_OVERRIDING = setOf(
-        minecraft("explosion"), minecraft("explosion_emitter"), minecraft("electric_spark"), minecraft("wax_on"),
-        minecraft("wax_off"), minecraft("scrape"), minecraft("sculk_charge"), minecraft("sculk_charge_pop"),
-        minecraft("trial_spawner_detection"), minecraft("trial_spawner_detection_ominous"), minecraft("vault_connection"),
-        minecraft("poof"),
-    )
 
     private data class SoundEntry(
         val sound: ResourceLocation,
@@ -702,9 +697,17 @@ object LevelEventHandler {
         if (event == 2020) {
             group?.hit?.let { playSound(session, it, SoundCategories.BLOCK, position.center, (group.volume + 1.0f) / 8.0f, group.pitch * 0.5f) }
         }
+        terrainFace(session, position, state, direction, true)
+    }
+
+    /** The single terrain particle of levels events 2019 and 2020 and of the local breaking start, spec `rendering/particles` rule 7. */
+    fun terrainFace(session: PlaySession, position: BlockPosition, state: BlockState, direction: Directions, event: Boolean = false) {
         if (state.block.identifier in INVISIBLE_RENDER || state.block.identifier in NO_TERRAIN) return
         val boxes = boxes(outline(session, position, state))
-        if (boxes.isEmpty()) throw IllegalStateException("Cannot spawn level event block particles: empty shape at $position")
+        if (boxes.isEmpty()) {
+            if (event) throw IllegalStateException("Cannot spawn level event block particles: empty shape at $position")
+            return
+        }
         val min = Vec3d(boxes.minOf { it.min.x }, boxes.minOf { it.min.y }, boxes.minOf { it.min.z })
         val max = Vec3d(boxes.maxOf { it.max.x }, boxes.maxOf { it.max.y }, boxes.maxOf { it.max.z })
         val random = session.world.random
@@ -732,12 +735,17 @@ object LevelEventHandler {
             }
         }
         val type = type(session, minecraft("block")) ?: return
-        insert(session, type, Vec3d(x, y, z), MVec3d(), BlockParticleData(state, type), direct = true)
+        insert(session, type, Vec3d(x, y, z), MVec3d(), BlockParticleData(state, type), direct = true) {
+            if (it !is BillboardParticle) return@insert
+            it.power(0.2f)
+            it.quadSize *= 0.6f
+            it.scale(0.6f)
+        }
     }
 
     private fun endGateway(session: PlaySession, position: BlockPosition) {
         val type = type(session, EXPLOSION_EMITTER) ?: return
-        insert(session, type, position.center, MVec3d(), alwaysVisible = true)
+        insert(session, type, position.center, MVec3d(), alwaysVisible = true, override = true)
         playSound(session, SOUNDS[3000]!!, position.center)
     }
 
@@ -1123,21 +1131,12 @@ object LevelEventHandler {
         alwaysVisible: Boolean = false,
         direct: Boolean = false,
         create: Boolean = true,
-    ) {
-        val renderer = session.world.particle ?: return
-        if (!direct) {
-            val random = session.world.random
-            var setting = session.profiles.particle.status
-            if (alwaysVisible && setting == ParticleStatuses.MINIMAL && random.nextInt(10) == 0) setting = ParticleStatuses.DECREASED
-            if (setting == ParticleStatuses.DECREASED && random.nextInt(3) == 0) setting = ParticleStatuses.MINIMAL
-            val override = type.overrideLimiter || type.identifier in LIMITER_OVERRIDING
-            if (!override) {
-                if (setting == ParticleStatuses.MINIMAL) return
-                val camera = camera(session)
-                if (camera != null && Vec3dUtil.distance2(position, camera) > 1024.0) return
-            }
-        }
-        if (create) renderer.spawn(session, type, position, velocity, data)
+        override: Boolean? = null,
+        configure: ((Particle) -> Unit)? = null,
+    ): Particle? {
+        val renderer = session.world.particle ?: return null
+        if (!direct && !AbstractParticleRenderer.admit(session, type, position, alwaysVisible, override == true, !alwaysVisible || override != null)) return null
+        return if (create) renderer.spawn(session, type, position, velocity, data, configure) else null
     }
 
     internal fun type(session: PlaySession, identifier: ResourceLocation): ParticleType? = session.registries.particleType[identifier]

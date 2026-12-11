@@ -17,7 +17,8 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
-class DustParticleData(val color: RGBAColor, val scale: Float, type: ParticleType) : ParticleData(type) {
+class DustParticleData(val color: RGBAColor, scale: Float, type: ParticleType) : ParticleData(type) {
+    val scale = scale.coerceIn(0.01f, 4.0f)
 
     override fun toString(): String {
         return "$type (scale=$scale, color=$color)"

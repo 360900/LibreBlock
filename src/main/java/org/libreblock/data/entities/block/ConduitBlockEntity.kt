@@ -25,11 +25,12 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.conduit.ConduitBlockEntityRenderer
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.enchant.NautilusParticle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.util.math.SineTable
+
+private val NAUTILUS = minecraft("nautilus")
 
 class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     var target: String? = null
@@ -94,7 +95,7 @@ class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: B
             val x = ((-0.5f + random.nextFloat()) + ox)
             val y = ((-2.0f + random.nextFloat()) + oy)
             val z = ((-0.5f + random.nextFloat()) + oz)
-            particle += NautilusParticle(session, end, MVec3d(x.toDouble(), y.toDouble(), z.toDouble()))
+            particle.insert(session, NAUTILUS, end, MVec3d(x.toDouble(), y.toDouble(), z.toDouble()))
         }
     }
 

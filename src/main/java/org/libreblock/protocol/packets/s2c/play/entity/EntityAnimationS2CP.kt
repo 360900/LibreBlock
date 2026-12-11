@@ -13,6 +13,8 @@
 package org.libreblock.protocol.packets.s2c.play.entity
 
 import org.libreblock.data.entities.EntityAnimations
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.particle.types.TrackingEmitter
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -36,6 +38,17 @@ class EntityAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
-        entity.handleAnimation(animation ?: return)
+        val animation = animation ?: return
+        when (animation) {
+            EntityAnimations.CRITICAL_HIT -> session.world.particle?.add(TrackingEmitter(session, entity, CRIT))
+            EntityAnimations.ENCHANTED_HIT -> session.world.particle?.add(TrackingEmitter(session, entity, ENCHANTED_HIT))
+            else -> Unit
+        }
+        entity.handleAnimation(animation)
+    }
+
+    private companion object {
+        val CRIT = minecraft("crit")
+        val ENCHANTED_HIT = minecraft("enchanted_hit")
     }
 }

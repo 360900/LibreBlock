@@ -6,6 +6,11 @@
       "53": "minecraft:honey_block_particles"
     }
   },
+  "minecraft:firework_rocket": {
+    "events": {
+      "17": "minecraft:firework_explosion"
+    }
+  },
   "minecraft:player": {
     "events": {
       "9": "minecraft:consume_item",
