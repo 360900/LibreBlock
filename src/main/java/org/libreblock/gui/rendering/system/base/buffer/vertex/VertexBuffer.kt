@@ -24,4 +24,7 @@ interface VertexBuffer : GpuBuffer {
     fun draw()
 
     fun drop()
+
+    /** Replaces the index buffer of an uploaded buffer */
+    fun updateIndex(index: IntArray) = Unit
 }

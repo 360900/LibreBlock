@@ -13,12 +13,12 @@
 
 package org.libreblock.data.registries.blocks.flags
 
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.StateProperties
 import org.libreblock.data.registries.blocks.shapes.bool
 import org.libreblock.data.registries.blocks.shapes.int
 import org.libreblock.data.registries.blocks.shapes.str
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -98,7 +98,7 @@ class StateFlags(
             else -> emptyList()
         }
 
-        private fun bounds(shape: Shape?): AABB? {
+        fun bounds(shape: Shape?): AABB? {
             val boxes = boxes(shape)
             if (boxes.isEmpty()) return null
             return AABB(

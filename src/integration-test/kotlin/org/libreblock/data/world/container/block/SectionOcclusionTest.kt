@@ -17,6 +17,8 @@ import de.bixilon.kutil.benchmark.BenchmarkUtil
 import de.bixilon.kutil.bit.set.ArrayBitSet
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.cube.CubeDirections
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.world.chunk.ChunkSize
@@ -120,6 +122,17 @@ class SectionOcclusionTest {
         val expected = booleanArrayOf(true, true, true, true, true, false, false, false, false, false, false, false, false, false, false)
 
         assertEquals(occlusion.occlusion, expected)
+    }
+
+    fun `winding tunnel connects its faces`() {
+        val occlusion = create()
+        occlusion[0, 0, 0, 15, 15, 15] = TestBlockStates.OPAQUE1
+        occlusion[0, 2, 8, 10, 2, 8] = null
+        occlusion[10, 2, 8, 10, 10, 8] = null
+        occlusion[5, 10, 8, 10, 10, 8] = null
+        occlusion[5, 10, 8, 5, 15, 8] = null
+        val visible = CubeDirections.getIndex(Directions.UP, Directions.WEST)
+        assertEquals(occlusion.occlusion, BooleanArray(15) { it != visible })
     }
 
     /*

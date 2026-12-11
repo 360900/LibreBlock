@@ -69,6 +69,12 @@ vec3 fog_background(vec3 direction) {
     return color;
 }
 
+// what a fading terrain fragment blends towards: the background with improved fog, else the fog color
+vec3 fog_fade_background() {
+    if ((uFogFlags & FOG_IMPROVED) == 0u) return uFogColor.rgb;
+    return fog_background(normalize(finFragmentPosition - uCameraPosition));
+}
+
 void fog_set() {
     if ((uFogFlags & FOG_ENABLE) == 0u) return;
     float environmental = fog_environmental();

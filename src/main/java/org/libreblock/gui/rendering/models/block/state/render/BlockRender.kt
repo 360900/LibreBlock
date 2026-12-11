@@ -38,6 +38,9 @@ interface BlockRender : ItemRender {
     fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean
     fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?)
 
+    /** Renders the parts chosen with [random], which must be seeded with the position seed */
+    fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?, random: Random?) = render(consumer, state, tints, offset, light)
+
 
     override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) {
         val consumer = BlockGUIConsumer(gui, offset, consumer, options, getDisplay(DisplayPositions.GUI) ?: ModelDisplay.DEFAULT, size)
@@ -46,6 +49,12 @@ interface BlockRender : ItemRender {
     }
 
     fun getProperties(direction: Directions): SideProperties? = null
+
+    /** If any quad of any entry is translucent */
+    val translucent: Boolean get() = false
+
+    /** If smooth lighting is allowed (the first part decides) */
+    val ambientOcclusion: Boolean get() = true
 
 
     fun matches(state: BlockState, other: BlockState?): Boolean = false

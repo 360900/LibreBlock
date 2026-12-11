@@ -41,8 +41,6 @@ class BuilderBlockModel(
             applies += apply
         }
 
-        if (applies.isEmpty()) return null
-
         return this.cache.getOrPut(applies) { BuilderApply(applies) }
     }
 
@@ -62,18 +60,16 @@ class BuilderBlockModel(
 
     companion object {
 
-        fun deserialize(loader: BlockLoader, block: Block, data: List<JsonObject>): BuilderBlockModel? {
+        fun deserialize(loader: BlockLoader, block: Block, data: List<JsonObject>): BuilderBlockModel {
+            if (data.isEmpty()) throw IllegalArgumentException("Empty multipart of $block")
             val parts: MutableList<Apply> = ArrayList(data.size)
 
             for (entry in data) {
-                val apply = entry["apply"]?.let { BlockStateApply.deserialize(loader, it) } ?: continue
-
                 val condition = entry["when"]?.asJsonObject()?.let { AndCondition.deserialize(block, it) } ?: NoCondition
+                val apply = entry["apply"]?.let { BlockStateApply.deserialize(loader, it) } ?: continue
 
                 parts += Apply(condition, apply)
             }
-
-            if (parts.isEmpty()) return null
 
             return BuilderBlockModel(parts)
         }

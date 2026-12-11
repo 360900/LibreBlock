@@ -25,16 +25,19 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.TintProviderFlags
+import kotlin.math.floor
 
 object RedstoneWireTintCalculator : TintProvider {
     override val flags get() = IntInlineEnumSet<TintProviderFlags>()
 
-    private val COLORS = RGBArray(16) {
-        val level = it / 15.0f
-        val red = level * 0.6f + (if (it > 0) 0.4f else 0.3f)
+    private val COLORS = RGBArray(16) { color(it) }
+
+    fun color(power: Int): RGBColor {
+        val level = power / 15.0f
+        val red = level * 0.6f + (if (power > 0) 0.4f else 0.3f)
         val green = (level * level * 0.7f - 0.5f).clamp(0.0f, 1.0f)
         val blue = (level * level * 0.6f - 0.7f).clamp(0.0f, 1.0f)
-        return@RGBArray RGBColor(red, green, blue)
+        return RGBColor(floor(red * 255.0f).toInt(), floor(green * 255.0f).toInt(), floor(blue * 255.0f).toInt())
     }
 
 

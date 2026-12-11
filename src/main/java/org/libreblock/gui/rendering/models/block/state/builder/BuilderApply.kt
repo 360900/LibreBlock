@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.models.block.state.builder
 
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.direction.Directions
 import org.libreblock.gui.rendering.models.block.state.apply.BlockStateApply
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
@@ -29,7 +30,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 class BuilderApply(
     val applies: List<BlockStateApply>
 ) : BlockStateApply {
-    private var cache: BuiltModel? = null
+    private var cache: BlockRender? = null
 
     override fun load(textures: TextureManager) {
         for (apply in applies) {
@@ -39,26 +40,16 @@ class BuilderApply(
 
     override fun bake(): BlockRender? {
         this.cache?.let { return it }
-        val static: MutableList<BakedModel> = mutableListOf()
-        val dynamic: MutableList<BlockRender> = mutableListOf()
+        val parts: MutableList<BlockRender> = mutableListOf()
 
         for (apply in this.applies) {
-            val baked = apply.bake() ?: continue
-            if (baked is BakedModel) {
-                static += baked
-            } else {
-                dynamic += baked
-            }
+            parts += apply.bake() ?: continue
         }
 
-        if (static.isEmpty() && dynamic.isEmpty()) return null
+        if (parts.isEmpty()) return null
+        if (parts.all { it is BakedModel }) return parts.unsafeCast<List<BakedModel>>().combine()
 
-        val combined = static.combine()
-
-        if (dynamic.isEmpty()) return combined
-
-
-        val built = BuiltModel(combined, dynamic.toTypedArray())
+        val built = BuiltModel(parts.toTypedArray())
         this.cache = built
         return built
     }
@@ -67,12 +58,14 @@ class BuilderApply(
     private fun List<BakedModel>.combine(): BakedModel {
         val faces: Array<MutableList<BakedFace>> = Array(Directions.SIZE) { mutableListOf() }
         val properties: Array<MutableList<FaceProperties>> = Array(Directions.SIZE) { mutableListOf() }
+        val culled: MutableList<Array<BakedFace>> = mutableListOf()
         var particle: Texture? = null
         var display: Map<DisplayPositions, ModelDisplay>? = null
 
         for (model in this) {
             if (particle == null) particle = model.particle
             if (display == null) display = model.display
+            culled += model.culled
 
             for (direction in Directions) {
                 faces[direction.ordinal] += model.faces[direction.ordinal]
@@ -80,6 +73,6 @@ class BuilderApply(
             }
         }
 
-        return BakedModel(faces.compact(), properties.compactProperties(), display, particle)
+        return BakedModel(faces.compact(), properties.compactProperties(), display, particle, first().ambientOcclusion, culled = culled.toTypedArray())
     }
 }

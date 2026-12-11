@@ -13,12 +13,10 @@
 
 package org.libreblock.gui.rendering.models.block.state.builder.condition
 
-import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.blocks.properties.BlockProperty
-import org.libreblock.data.registries.blocks.types.Block
 
 class OrCondition(
-    val conditions: Set<BuilderCondition>,
+    val conditions: List<BuilderCondition>,
 ) : BuilderCondition {
 
     override fun matches(properties: Map<BlockProperty<*>, Any>): Boolean {
@@ -28,21 +26,9 @@ class OrCondition(
         return false
     }
 
-    override fun toString() = conditions.joinToString(" && ")
+    override fun toString() = conditions.joinToString(" || ")
 
     companion object {
         const val KEY = "OR"
-
-        fun deserialize(block: Block, data: List<JsonObject>): OrCondition? {
-            val conditions: MutableSet<BuilderCondition> = mutableSetOf()
-
-            for (entry in data) {
-                conditions += AndCondition.deserialize(block, entry) ?: continue
-            }
-
-            if (conditions.isEmpty()) return null
-
-            return OrCondition(conditions)
-        }
     }
 }

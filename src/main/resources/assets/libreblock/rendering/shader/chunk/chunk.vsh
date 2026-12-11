@@ -14,13 +14,17 @@
 #version 330 core
 
 layout (location = 0) in vec3 vinPosition;
-layout (location = 1) in float vinAmbientUV;
+layout (location = 1) in float vinAmbientUV; // Block light (0xFF000000); packed uv
 layout (location = 2) in float vinTexture;
-layout (location = 3) in float vinLightTint; // Light (0xFF000000); 3 bytes color (0x00FFFFFF)
+layout (location = 3) in float vinLightTint; // Sky light (0xFF000000); 3 bytes color (0x00FFFFFF)
 
 out vec3 finFragmentPosition;
 
 uniform mat4 uViewProjectionMatrix;
+
+uniform vec3 uCameraPosition;
+uniform float uSectionVisibility = 1.0f;
+out float finFade;
 
 #include "libreblock:vsh"
 #include "libreblock:tint"
@@ -28,35 +32,13 @@ uniform mat4 uViewProjectionMatrix;
 #include "libreblock:light"
 #include "libreblock:animation"
 
-// #define DEBUG
-
-#ifdef DEBUG
-const vec3 AMBIENT_OCCLUSION[4] = vec3[4](
-vec3(1.0f),
-vec3(2.0f, 0.0f, 0.0f),
-vec3(0.0f, 2.0f, 0.0f),
-vec3(0.0f, 0.0f, 2.0f)
-);
-#else
-const vec3 AMBIENT_OCCLUSION[4] = vec3[4](
-vec3(1.0f),
-vec3(0.85f),
-vec3(0.75f),
-vec3(0.60f)
-);
-#endif
-
-
-
 void main() {
     gl_Position = uViewProjectionMatrix * vec4(vinPosition, 1.0f);
     uint lightTint = floatBitsToUint(vinLightTint);
-    finTintColor = getRGBColor(lightTint & 0xFFFFFFu) * getLight(lightTint >> 24u);
-    finFragmentPosition = vinPosition;
-
-
     uint ambientUV = floatBitsToUint(vinAmbientUV);
-    finTintColor.rgb *= AMBIENT_OCCLUSION[(ambientUV >> 24u) & 0x3u];
+    finTintColor = getRGBColor(lightTint & 0xFFFFFFu) * getLight(float(ambientUV >> 24u), float(lightTint >> 24u));
+    finFragmentPosition = vinPosition;
+    finFade = mix(1.0f, uSectionVisibility, clamp((length(vinPosition - uCameraPosition) - 16.0f) / 16.0f, 0.0f, 1.0f));
 
     vec2 uv = uv_unpack(ambientUV);
 

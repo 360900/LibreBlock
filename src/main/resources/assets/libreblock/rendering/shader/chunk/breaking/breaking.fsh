@@ -17,6 +17,7 @@
 
 out lowp vec4 foutColor;
 
+in vec2 finDecal;
 
 #include "libreblock:tint"
 #include "libreblock:texture"
@@ -27,8 +28,8 @@ out lowp vec4 foutColor;
 void main() {
     applyDefaults();
     applyTint();
-    applyTexel();
+    foutColor *= getTexture(finTextureArray, vec3(fract(finDecal), finTextureLayer));
 
     if (foutColor.a < 0.1f) discard;
-    foutColor.a *= 0.5f;
+    fog_set();
 }

@@ -15,7 +15,10 @@ package org.libreblock.gui.rendering.chunk.mesh
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.builder.VertexConsumer
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -23,5 +26,9 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 interface BlockVertexConsumer : VertexConsumer {
 
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray)
+
+    fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, transparency: TextureTransparencies, light: IntArray, color: IntArray) {
+        addQuad(offset, positions, uv, texture, LightLevel((light[0] and 0xFF) shr 4, (light[0] shr 20) and 0x0F).index, RGBColor(color[0]), AmbientOcclusionUtil.EMPTY)
+    }
 }
 

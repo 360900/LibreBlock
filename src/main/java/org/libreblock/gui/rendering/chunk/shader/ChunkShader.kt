@@ -34,4 +34,5 @@ class ChunkShader(
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     override var cameraPosition: Vec3f by cameraPosition()
     override var fog: FogManager by fog()
+    var sectionVisibility by uniform("uSectionVisibility", 1.0f)
 }

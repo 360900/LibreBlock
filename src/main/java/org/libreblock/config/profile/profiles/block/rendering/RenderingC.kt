@@ -14,6 +14,7 @@
 package org.libreblock.config.profile.profiles.block.rendering
 
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.primitive.FloatDelegate
 import org.libreblock.config.profile.profiles.block.BlockProfile
 import org.libreblock.config.profile.profiles.block.rendering.entities.EntitiesC
 
@@ -24,6 +25,16 @@ class RenderingC(profile: BlockProfile) {
      * If set position based random block models are enabled
      */
     var antiMoirePattern by BooleanDelegate(profile, true)
+
+    /**
+     * Draws leaves with transparent pixels; if off, leaves are drawn in the solid layer
+     */
+    var cutoutLeaves by BooleanDelegate(profile, true)
+
+    /**
+     * Seconds a newly meshed section takes to fade in (0 disables the fade)
+     */
+    var chunkFade by FloatDelegate(profile, 0.75f, arrayOf(0.0f..2.0f))
 
     val entities = EntitiesC(profile)
 }

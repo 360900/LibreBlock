@@ -16,7 +16,10 @@ package org.libreblock.gui.rendering.entities.visibility
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.events.VisibilityGraphChangeEvent
@@ -31,6 +34,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     private val frustum = renderer.context.camera.frustum
     private var renderDistance = 0
     private var viewScale = 1.0
+    private var chunks: ChunkRenderer? = null
     private var eyePosition = renderer.session.camera.entity.physics.positionInfo.eyePosition
 
     fun init() {
@@ -55,12 +59,21 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         eyePosition = renderer.session.camera.entity.physics.positionInfo.eyePosition
     }
 
+    /** Entities in a section that is still fading in are hidden, except outside of the build height */
+    private fun isFading(y: Double, position: BlockPosition): Boolean {
+        val dimension = renderer.session.world.dimension
+        if (y < dimension.minY || y >= dimension.maxY + 1) return false
+        val chunks = chunks ?: renderer.context.renderer[ChunkRenderer]?.also { chunks = it } ?: return false
+        return chunks.getSectionVisibility(position) < ChunkFade.ENTITY_VISIBILITY
+    }
+
     fun getVisibilityLevel(renderer: EntityRenderer<*>): EntityVisibilityLevels {
         val distance = Vec3iUtil.distance2(renderer.entity.physics.positionInfo.eyePosition, eyePosition).toDouble()
         if (distance >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
 
         val entity = renderer.entity
         if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, this.renderer.session.camera.entity.renderInfo.eyePosition), viewScale)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
+        if (isFading(entity.physics.position.y, entity.physics.positionInfo.position)) return EntityVisibilityLevels.OUT_OF_FRUSTUM
         val aabb = if (!renderer.isVisible()) entity.physics.aabb else entity.renderInfo.cameraAABB // cameraAABB is only updated if entity is visible
 
         return when {

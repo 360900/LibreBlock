@@ -64,23 +64,31 @@ object BakedModelTestUtil {
         return map
     }
 
+    /** Corner of the expected arrays that is the quad's own corner 0 (the expected arrays start at the lowest corner of each face) */
+    private val FIRST = intArrayOf(1, 0, 2, 1, 1, 2)
+
+    /**
+     * The expected arrays list the corners starting at a fixed corner of each direction; the baked quad starts at its own corner 0 (rendering/terrain rule 21).
+     */
     fun BakedModel.assertFace(direction: Directions, vertices: FloatArray? = null, uv: FloatArray? = null, shade: Float? = null, texture: String? = null) {
         val faces = this.faces[direction.ordinal]
         if (faces.size != 1) throw IllegalArgumentException("Model has more/less than once face: ${faces.size}!")
         val face = faces.first()
+        val shift = FIRST[direction.ordinal]
 
-        vertices?.let { assertMatches(face.positions, it, "Vertices mismatch") }
-        uv?.let { if (!face.uv.raw.contentEquals(it)) throw AssertionError("UV mismatch, expected [${uv[0]}|${uv[1]}], but got [${face.uv.raw[0]}|${face.uv.raw[1]}]") } // printing the first element is fine, it is always clockwise
+        vertices?.let { if (!matches(face.positions, it, 3, shift)) throw AssertionError("Vertices mismatch: expected ${it.contentToString()}, but got ${face.positions.contentToString()}") }
+        uv?.let { if (!matches(face.uv.raw, it, 2, shift)) throw AssertionError("UV mismatch, expected ${it.contentToString()}, but got ${face.uv.raw.contentToString()}") }
         shade?.let { Assert.assertEquals(face.shade.shade, it, "Shade mismatch") }
         texture?.toResourceLocation()?.texture()?.let { Assert.assertEquals(face.texture, it, "Texture mismatch") }
     }
 
-    private fun assertMatches(actual: FloatArray, expected: FloatArray, message: String) {
-        if (actual.size != expected.size) throw AssertionError("Size mismatch!")
-
+    private fun matches(actual: FloatArray, expected: FloatArray, components: Int, shift: Int): Boolean {
+        if (actual.size != expected.size) return false
         for (i in actual.indices) {
-            val delta = abs(actual[i] - expected[i])
-            if (delta > 0.01f) throw AssertionError("$message: Delta is too high at index $i: ${actual[i]}, expected ${expected[i]}")
+            val other = (i + shift * components) % expected.size
+            if (abs(actual[i] - expected[other]) > 0.01f) return false
         }
+        return true
     }
+
 }

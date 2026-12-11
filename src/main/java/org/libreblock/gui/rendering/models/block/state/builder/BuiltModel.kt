@@ -33,16 +33,19 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import java.util.*
 
 class BuiltModel(
-    // TODO: this fucks up the rendering order, because it mixes static models with dynamic ones
-    val model: BakedModel,
-    val dynamic: Array<BlockRender>,
+    val parts: Array<BlockRender>,
 ) : BlockRender {
+    override val translucent = parts.any { it.translucent }
+    override val ambientOcclusion get() = parts.first().ambientOcclusion
 
     override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
-        var rendered = model.render(props, position, state, entity, tints)
+        val random = props.random
+        val seed = random?.nextLong() ?: 0L
+        var rendered = false
 
-        for (dynamic in this.dynamic) {
-            if (dynamic.render(props, position, state, entity, tints)) {
+        for (part in this.parts) {
+            random?.setSeed(seed)
+            if (part.render(props, position, state, entity, tints)) {
                 rendered = true
             }
         }
@@ -51,33 +54,37 @@ class BuiltModel(
     }
 
     override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) {
-        model.render(gui, offset, consumer, options, size, stack, tints)
+        for (part in this.parts) {
+            part.render(gui, offset, consumer, options, size, stack, tints)
+        }
+    }
 
-        for (dynamic in this.dynamic) {
-            dynamic.render(gui, offset, consumer, options, size, stack, tints)
+    override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?, random: Random?) {
+        val seed = random?.nextLong() ?: 0L
+        for (part in this.parts) {
+            random?.setSeed(seed)
+            part.render(consumer, state, tints, offset, light, random)
         }
     }
 
     override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?) {
-        model.render(consumer, state, tints, offset, light)
-        for (dynamic in this.dynamic) {
-            dynamic.render(consumer, state, tints, offset, light)
+        for (part in this.parts) {
+            part.render(consumer, state, tints, offset, light)
         }
     }
 
     override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) {
-        model.render(offset, consumer, stack, tints)
-        for (dynamic in this.dynamic) {
-            dynamic.render(offset, consumer, stack, tints)
+        for (part in this.parts) {
+            part.render(offset, consumer, stack, tints)
         }
     }
 
     override fun getProperties(direction: Directions): SideProperties? {
-        return model.getProperties(direction) // TODO: dynamic?
+        return parts.first().getProperties(direction)
     }
 
     override fun getParticleTexture(random: Random?, position: BlockPosition): Texture? {
-        return model.getParticleTexture(random, position)
+        return parts.first().getParticleTexture(random, position)
     }
 
     override fun matches(state: BlockState, other: BlockState?): Boolean {

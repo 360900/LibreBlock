@@ -19,33 +19,65 @@ import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.SolidSectionMesher.Companion.SELF_LIGHT_INDEX
+import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
-import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.tint.TintUtil
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 
+/**
+ * A baked quad. [positions] and [uv] are in emission order (corners 0, 3, 2, 1 of the quad's own winding), see [corner].
+ */
 class BakedFace(
     val positions: FaceVertexData,
     val uv: UnpackedUVArray,
     val shade: Shades,
     val tintIndex: Int,
-    cull: Directions?,
+    val cull: Directions?,
     val texture: Texture,
     val properties: FaceProperties? = null,
+    val direction: Directions = Directions.UP,
+    val shadeDirection: Directions? = direction,
+    val lightEmission: Int = 0,
+    val transparency: TextureTransparencies = texture.transparency,
 ) {
     val packedUV = uv.pack()
-    private val lightIndex = cull?.ordinal ?: SELF_LIGHT_INDEX
+    private val lightIndex = (cull ?: direction.takeIf { properties != null })?.ordinal ?: SELF_LIGHT_INDEX
 
-
-    constructor(positions: FaceVertexData, uv: UnpackedUVArray, shade: Boolean, tintIndex: Int, texture: Texture, direction: Directions, properties: FaceProperties?) : this(positions, uv, if (shade) direction.shade else Shades.NONE, tintIndex, if (properties == null) null else direction, texture, properties)
+    /** The corners in the quad's own order */
+    val corners = FloatArray(12).apply { for (index in 0 until 4) positions.copyInto(this, index * 3, corner(index) * 3, corner(index) * 3 + 3) }
 
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, light: ByteArray?, ao: IntArray?) {
         val tint = if (tints != null && tintIndex in 0 until tints.size) TintUtil.calculateTint(tints[tintIndex], shade) else shade.color
         val light = light?.get(lightIndex)?.toInt() ?: LightLevel.MAX_LEVEL
 
         consumer.addQuad(offset, this.positions, packedUV, texture, light, tint, ao ?: AmbientOcclusionUtil.EMPTY)
+    }
+
+    fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, lighting: TerrainLighting, transparency: TextureTransparencies, light: IntArray, color: IntArray) {
+        lighting.light(corners, direction, cull, shadeDirection, lightEmission)
+        val tint = if (tints != null && tintIndex in 0 until tints.size) tints[tintIndex].rgb else 0xFFFFFF
+        for (index in 0 until 4) {
+            val corner = corner(index)
+            light[index] = lighting.light[corner]
+            color[index] = color(tint, lighting.brightness[corner])
+        }
+        consumer.addQuad(offset, positions, packedUV, texture, transparency, light, color)
+    }
+
+    companion object {
+
+        /** Maps an emission index to the corner of the quad's own order (and back) */
+        fun corner(index: Int) = (4 - index) and 0x03
+
+        fun color(tint: Int, brightness: Int): Int {
+            val red = ((tint shr 16) and 0xFF) * brightness / 255
+            val green = ((tint shr 8) and 0xFF) * brightness / 255
+            val blue = (tint and 0xFF) * brightness / 255
+            return (red shl 16) or (green shl 8) or blue
+        }
     }
 }

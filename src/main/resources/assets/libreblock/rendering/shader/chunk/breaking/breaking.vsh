@@ -14,30 +14,25 @@
 #version 330 core
 
 layout (location = 0) in vec3 vinPosition;
-layout (location = 1) in float vinUV;
-layout (location = 3) in float vinLight;
+layout (location = 1) in vec2 vinUV;
 
 out vec3 finFragmentPosition;
+out vec2 finDecal;
 
 uniform mat4 uViewProjectionMatrix;
 uniform uint uTexture;
 
 #include "libreblock:vsh"
 #include "libreblock:tint"
-#include "libreblock:color"
 #include "libreblock:light"
 #include "libreblock:animation"
 
 
-
 void main() {
     gl_Position = uViewProjectionMatrix * vec4(vinPosition, 1.0f);
-    uint light = floatBitsToUint(vinLight);
-    finTintColor = getLight(light);
+    finTintColor = getLight(0xFFu); // white, full light
     finFragmentPosition = vinPosition;
+    finDecal = vinUV;
 
-
-    vec2 uv = uv_unpack(floatBitsToUint(vinUV));
-
-    setTexture(uv, uTexture);
+    setTexture(vec2(0.0f), uTexture);
 }

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.chunk
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.RWLock
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.camera.frustum.FrustumResults
@@ -23,7 +24,6 @@ import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
 import org.libreblock.gui.rendering.chunk.queue.meshing.ChunkMeshingCause
 import org.libreblock.gui.rendering.chunk.visible.VisibilityGraphInvalidReason
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 
 class LoadedMeshes(
     private val renderer: ChunkRenderer,
@@ -44,6 +44,7 @@ class LoadedMeshes(
 
         val previous = chunk.put(mesh.position.y, mesh)
         lock.unlock()
+        mesh.fadeStart = previous?.fadeStart ?: System.currentTimeMillis()
         val meshes = renderer.visibility.meshes
 
         if (previous != null) {

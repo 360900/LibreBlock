@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.models.block.state.render
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
@@ -26,14 +25,14 @@ import java.util.*
 
 @Test(groups = ["rendering"])
 class WeightedBlockRenderTest {
-    private val getModel = WeightedBlockRender::class.java.declaredMethods.find { it.name.startsWith("getModel") && it.parameterCount == 2 && it.parameters.first().type == Random::class.java }!!.apply { setUnsafeAccessible() }
     private val modelA = BakedModel::class.java.allocate().apply { this::properties.forceSet(arrayOfNulls(Directions.SIZE)) }
     private val modelB = BakedModel::class.java.allocate().apply { this::properties.forceSet(arrayOfNulls(Directions.SIZE)) }
 
     private val position = BlockPosition(1, 2, 3)
 
     private fun WeightedBlockRender.getModel(random: Random?, position: BlockPosition): BakedModel {
-        return getModel.invoke(this, random, position.raw) as BakedModel
+        random?.setSeed(position.hash)
+        return getModel(random)
     }
 
     private fun create(models: Array<WeightedEntry>): WeightedBlockRender {
@@ -79,7 +78,7 @@ class WeightedBlockRenderTest {
     fun `two models high weight random 2`() {
         val render = create(arrayOf(WeightedEntry(100, modelA), WeightedEntry(100, modelB)))
 
-        assertSame(render.getModel(Random(0L), BlockPosition(1, 1, 1)), modelA)
+        assertSame(render.getModel(Random(0L), BlockPosition(1, 1, 1)), modelB) // bounded draw below 200 gives 188
     }
 
     /*    fun `benchmark models random`() {

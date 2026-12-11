@@ -36,7 +36,8 @@ class ChunkMeshesBuilder(
     val details: IntInlineSet,
 ) : BlockVertexConsumer { // TODO: Don't inherit
     var opaque = ChunkMeshBuilder(context, section.blocks.count.opaqueCount())
-    var translucent = ChunkMeshBuilder(context, section.blocks.count.translucentCount())
+    var cutout = ChunkMeshBuilder(context, section.blocks.count.translucentCount())
+    var translucent = ChunkMeshBuilder(context, section.blocks.count.translucentCount()).apply { sorted = true }
     var text = ChunkMeshBuilder(context, if (ChunkMeshDetails.TEXT in details && section.entities.count > 0) 128 else 0)
     var entities: ArrayList<BlockEntityRenderer> = ArrayList(if (ChunkMeshDetails.ENTITIES in details) section.entities.count else 0)
 
@@ -72,7 +73,9 @@ class ChunkMeshesBuilder(
         val meshes = ChunkMeshTypeMap()
 
         meshes[ChunkMeshTypes.OPAQUE] = opaque
+        meshes[ChunkMeshTypes.CUTOUT] = cutout
         meshes[ChunkMeshTypes.TRANSLUCENT] = translucent
+        meshes[ChunkMeshTypes.TRANSLUCENT]?.section = position
         meshes[ChunkMeshTypes.TEXT] = text
 
         val entities = entities.takeIf { it.isNotEmpty() }?.toTypedArray()
@@ -86,6 +89,7 @@ class ChunkMeshesBuilder(
 
     fun drop() {
         opaque.drop()
+        cutout.drop()
         translucent.drop()
         text.drop()
     }
@@ -95,9 +99,14 @@ class ChunkMeshesBuilder(
         mesh.addQuad(offset, positions, uv, texture, light, tint, ao)
     }
 
-    operator fun get(transparency: TextureTransparencies) = when {
-        transparency == TextureTransparencies.TRANSLUCENT -> translucent
-        else -> opaque
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, transparency: TextureTransparencies, light: IntArray, color: IntArray) {
+        this[transparency].addQuad(offset, positions, uv, texture, light, color)
+    }
+
+    operator fun get(transparency: TextureTransparencies) = when (transparency) {
+        TextureTransparencies.TRANSLUCENT -> translucent
+        TextureTransparencies.TRANSPARENT -> cutout
+        TextureTransparencies.OPAQUE -> opaque
     }
 
     companion object {

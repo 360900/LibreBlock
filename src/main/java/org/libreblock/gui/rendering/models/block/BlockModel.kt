@@ -13,14 +13,18 @@
 
 package org.libreblock.gui.rendering.models.block
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.asJsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonList
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.models.block.element.ModelElement
+import org.libreblock.gui.rendering.models.block.element.face.FaceUV
+import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.models.raw.light.GUILights
@@ -39,19 +43,37 @@ data class BlockModel(
     val elements: List<ModelElement>?,
     val textures: Map<String, Any>?, // either String or ResourceLocation
     val ambientOcclusion: Boolean = true,
+    val forcedTranslucent: Set<String> = emptySet(),
 ) {
     val loadedTextures: HashMap<String, Texture> = hashMapOf()
 
-    fun createTexture(name: String, textures: TextureManager): Texture? {
-        if (!name.startsWith("#")) {
-            return textures.model(name.toResourceLocation())
+    fun resolve(name: String): Any? {
+        if (!name.startsWith("#")) return name.toResourceLocation()
+        var slot = name.substring(1)
+        for (i in 0 until MAX_REFERENCES) {
+            val value = this.textures?.get(slot) ?: return if (slot == MISSING_SLOT) MISSING_SLOT else null
+            if (value !is String) return value
+            slot = value
         }
-        val texture = this.textures?.get(name.substring(1))
-        if (texture == null || texture !is ResourceLocation) {
-            return null
-        }
+        return null
+    }
 
-        return textures.model(texture)
+    fun isForcedTranslucent(name: String): Boolean {
+        if (forcedTranslucent.isEmpty() || !name.startsWith("#")) return false
+        var slot = name.substring(1)
+        for (i in 0 until MAX_REFERENCES) {
+            if (slot in forcedTranslucent) return true
+            slot = this.textures?.get(slot) as? String ?: return false
+        }
+        return false
+    }
+
+    fun createTexture(name: String, textures: TextureManager): Texture? {
+        return when (val texture = resolve(name)) {
+            is ResourceLocation -> textures.model(texture)
+            MISSING_SLOT -> textures.debugTexture
+            else -> null
+        }
     }
 
     fun getOrNullTexture(name: String, textures: TextureManager): Texture? {
@@ -68,6 +90,7 @@ data class BlockModel(
         val texture = getOrNullTexture(name, textures)
         if (texture == null) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find mapped texture ${name}, please check for broken resource packs!" }
+            this.loadedTextures[name] = textures.debugTexture
             return textures.debugTexture
         }
 
@@ -79,6 +102,13 @@ data class BlockModel(
     }
 
     companion object {
+
+        private const val MAX_REFERENCES = 32
+        const val MISSING_SLOT = "missing"
+        val MISSING = BlockModel(
+            elements = listOf(ModelElement(Vec3f.EMPTY, Vec3f(1.0f), Directions.VALUES.associateWithTo(EnumMap(Directions::class.java)) { ModelFace("#$MISSING_SLOT", FaceUV(0.0f, 0.0f, 1.0f, 1.0f), 0, cull = it) })),
+            textures = mapOf("particle" to MISSING_SLOT),
+        )
 
         private val unknownPositions = Collections.synchronizedSet(HashSet<String>())
 
@@ -102,16 +132,12 @@ data class BlockModel(
         }
 
 
-        private fun elements(data: List<JsonObject>): List<ModelElement>? {
-            if (data.isEmpty()) return null
-
+        private fun elements(data: List<JsonObject>): List<ModelElement> {
             val elements: MutableList<ModelElement> = ArrayList(data.size)
 
-            for (entry in data.reversed()) {
+            for (entry in data) {
                 elements += ModelElement.deserialize(entry) ?: continue
             }
-
-            if (elements.isEmpty()) return emptyList()
 
             return elements
         }
@@ -133,6 +159,14 @@ data class BlockModel(
             }
 
             return textures.resolveTextures()
+        }
+
+        private fun forcedTranslucent(data: JsonObject, parent: Set<String>?): Set<String> {
+            val forced = parent?.toMutableSet() ?: mutableSetOf()
+            for ((name, value) in data) {
+                if ((value as? Map<*, *>)?.get("force_translucent")?.toBoolean() == true) forced += name else forced -= name
+            }
+            return forced
         }
 
         private fun Map<String, Any>.resolve(value: Any, output: MutableMap<String, Any>): Any {
@@ -160,9 +194,10 @@ data class BlockModel(
             val elements = data["elements"]?.toJsonList()?.let { elements(it.unsafeCast()) } ?: parent?.elements
             val textures = data["textures"]?.toJsonObject()?.let { textures(it, parent?.textures) } ?: parent?.textures
             val ambientOcclusion = data["ambientocclusion"]?.toBoolean() ?: parent?.ambientOcclusion ?: true
+            val forced = data["textures"]?.toJsonObject()?.let { forcedTranslucent(it, parent?.forcedTranslucent) } ?: parent?.forcedTranslucent ?: emptySet()
 
 
-            return BlockModel(guiLight, display, elements, textures, ambientOcclusion)
+            return BlockModel(guiLight, display, elements, textures, ambientOcclusion, forced)
         }
     }
 }

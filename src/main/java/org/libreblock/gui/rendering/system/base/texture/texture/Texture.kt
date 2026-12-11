@@ -114,6 +114,12 @@ class Texture(
         }
     }
 
+    /** Transparency of the sprite pixels inside the uv rectangle (rendering/terrain rule 29), whole-texture for non-atlas textures */
+    fun getTransparency(u0: Float, v0: Float, u1: Float, v1: Float): TextureTransparencies {
+        val sprite = sprite ?: return transparency
+        return sprite.transparency(minOf(u0, u1), minOf(v0, v1), maxOf(u0, u1), maxOf(v0, v1)).toLegacy()
+    }
+
     override fun transformUV(uv: Vec2f) = renderData.transformUV(uv)
     override fun transformUV(u: Float, v: Float) = renderData.transformUV(u, v)
     override fun transformU(u: Float) = renderData.transformU(u)

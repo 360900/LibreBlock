@@ -15,11 +15,13 @@ package org.libreblock.gui.rendering.models.block.state.render
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.enums.inline.IntInlineSet
-import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
-import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
-import org.libreblock.gui.rendering.light.ao.AmbientOcclusion
+import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import java.util.*
 
 class WorldRenderProps(
@@ -29,5 +31,39 @@ class WorldRenderProps(
     val neighbours: Array<BlockState?>,
     val light: ByteArray,
     val details: IntInlineSet,
-    val ao: AmbientOcclusion?,
-)
+    val lighting: TerrainLighting,
+    var cutoutLeaves: Boolean = true,
+) {
+    val lightBuffer = IntArray(4)
+    val colorBuffer = IntArray(4)
+    private var visible = 0
+    private var tested = 0
+
+    /** Set when the meshed block is a leaves block and cutout leaves are off: everything goes to the solid layer */
+    var solid = false
+
+    fun reset() {
+        tested = 0
+        visible = 0
+    }
+
+    fun transparency(transparency: TextureTransparencies) = if (solid) TextureTransparencies.OPAQUE else transparency
+
+    /** The face test of [direction] for the meshed [state], evaluated once per block */
+    fun isVisible(state: BlockState, direction: Int): Boolean {
+        val mask = 1 shl direction
+        if (tested and mask != 0) return visible and mask != 0
+        tested = tested or mask
+        if (!test(state, Directions.VALUES[direction])) return false
+        visible = visible or mask
+        return true
+    }
+
+    private fun test(state: BlockState, direction: Directions): Boolean {
+        val neighbour = neighbours[direction.ordinal] ?: return true
+        val flags = state.stateFlags
+        val neighbourFlags = neighbour.stateFlags
+        if (flags != null && neighbourFlags != null) return !StateFlags.canCull(flags, neighbourFlags, direction, cutoutLeaves)
+        return BlockStateFlags.FULL_OPAQUE !in neighbour.flags
+    }
+}

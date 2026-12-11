@@ -45,6 +45,9 @@ class MatrixHandler(
     val shaking = CameraShaking(camera, profile)
 
     private var matrixPosition = Vec3f.EMPTY
+
+    /** The camera position relative to the world offset */
+    val position get() = matrixPosition
     private var previousFOV = 0.0f
 
     private var front = Vec3f.EMPTY

@@ -23,6 +23,7 @@ import org.libreblock.data.direction.Directions.Companion.O_NORTH
 import org.libreblock.data.direction.Directions.Companion.O_SOUTH
 import org.libreblock.data.direction.Directions.Companion.O_UP
 import org.libreblock.data.direction.Directions.Companion.O_WEST
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
@@ -43,7 +44,8 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
-import org.libreblock.gui.rendering.light.ao.AmbientOcclusion
+import org.libreblock.gui.rendering.chunk.mesher.light.ChunkTerrainAccess
+import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.tint.sampler.SingleTintSampler
 import java.util.*
@@ -95,16 +97,17 @@ class SolidSectionMesher(
 
         val floatOffset = MVec3f()
 
-        val ao = if (ambientOcclusion && ChunkMeshDetails.AMBIENT_OCCLUSION in details) AmbientOcclusion(section) else null
+        val smooth = ambientOcclusion && ChunkMeshDetails.AMBIENT_OCCLUSION in details
+        val lighting = TerrainLighting(ChunkTerrainAccess(chunk), chunk.world.dimension.cardinalLight)
 
-        val props = WorldRenderProps(floatOffset.unsafe, mesh, random, neighbourBlocks, light, details, ao) // TODO: really use unsafe?
+        val props = WorldRenderProps(floatOffset.unsafe, mesh, random, neighbourBlocks, light, details, lighting, profile.cutoutLeaves) // TODO: really use unsafe?
 
         val min = blocks.minPosition
         val max = blocks.maxPosition
 
-        for (y in min.y..max.y) {
-            for (x in min.x..max.x) {
-                for (z in min.z..max.z) {
+        for (z in min.z..max.z) {
+            for (y in min.y..max.y) {
+                for (x in min.x..max.x) {
                     val inSection = InSectionPosition(x, y, z)
                     val state = blocks[inSection] ?: continue
                     if (state.block is FluidBlock) continue // fluids are rendered in a different renderer
@@ -147,12 +150,15 @@ class SolidSectionMesher(
 
                     if (ChunkMeshDetails.RANDOM_OFFSET in details && BlockStateFlags.OFFSET in state.flags && state.block is OffsetBlock) {
                         val randomOffset = state.block.getModelOffset(position)
-                        floatOffset.x += randomOffset.x
-                        floatOffset.y += randomOffset.y
-                        floatOffset.z += randomOffset.z
+                        floatOffset.x += TerrainSeeds.quantize(randomOffset.x)
+                        floatOffset.y += TerrainSeeds.quantize(randomOffset.y)
+                        floatOffset.z += TerrainSeeds.quantize(randomOffset.z)
                     }
 
-                    ao?.clear()
+                    random?.setSeed(TerrainSeeds.seedPosition(state, position).hash)
+                    props.reset()
+                    props.solid = !props.cutoutLeaves && state.stateFlags?.rule == StateFlags.Rule.LEAVES
+                    lighting.begin(state, position, smooth && model?.ambientOcclusion != false)
 
 
                     val providedTints = sampler.getBlockTint(chunk, state, position, tints)

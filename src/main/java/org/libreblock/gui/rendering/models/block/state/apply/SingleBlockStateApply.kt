@@ -13,29 +13,25 @@
 
 package org.libreblock.gui.rendering.models.block.state.apply
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
-import de.bixilon.kutil.primitive.FloatUtil.toFloat
-import org.libreblock.data.Axes
-import org.libreblock.data.direction.DirectionUtil.rotateX
-import org.libreblock.data.direction.DirectionUtil.rotateY
+import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.direction.Directions
 import org.libreblock.gui.rendering.models.block.BlockModel
-import org.libreblock.gui.rendering.models.block.element.ElementRotation
-import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.block.element.ModelElement
-import org.libreblock.gui.rendering.models.block.element.VERTEX_DATA_COMPONENTS
+import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.compact
 import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.compactProperties
-import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.pushRight
+import org.libreblock.gui.rendering.models.block.state.baked.Shades
+import org.libreblock.gui.rendering.models.block.state.baked.Shades.Companion.shade
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
 import org.libreblock.gui.rendering.models.loader.BlockLoader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.libreblock.util.KUtil.toResourceLocation
@@ -45,80 +41,11 @@ data class SingleBlockStateApply(
     val uvLock: Boolean = false,
     val x: Int = 0,
     val y: Int = 0,
-    val rotation: Vec2f? = null,
+    val z: Int = 0,
 ) : BlockStateApply {
     private var particle: Texture? = null
     private var cache: BakedModel? = null
-
-    private fun FaceVertexData.rotateX(steps: Int) {
-        for (step in 0 until steps) {
-            for (index in 0 until VERTEX_DATA_COMPONENTS) {
-                val offset = index * Vec3f.LENGTH
-                val y = this[offset + 1]
-
-                this[offset + 1] = this[offset + 2]
-                this[offset + 2] = -y + 1.0f
-            }
-        }
-    }
-
-    private fun Directions.xRotations() = when {
-        axis == Axes.X -> if (negative) -this@SingleBlockStateApply.x else this@SingleBlockStateApply.x
-        axis == Axes.Y && this@SingleBlockStateApply.x != 1 -> if (negative) -1 else 1
-        axis == Axes.Z && this@SingleBlockStateApply.x != 3 -> if (negative) 1 else -1
-        else -> 0
-    }
-
-    private fun FaceVertexData.rotateX(direction: Directions): FaceVertexData {
-        if (x == 0) return this
-        rotateX(x)
-        return pushRight(3, direction.xRotations())
-    }
-
-
-    private fun FaceVertexData.rotateY(steps: Int) {
-        for (step in 0 until steps) {
-            for (index in 0 until VERTEX_DATA_COMPONENTS) {
-                val offset = index * Vec3f.LENGTH
-                val x = this[offset + 0]
-
-                this[offset + 0] = -this[offset + 2] + 1.0f // translates to origin and back; same as -(z-0.5f) + 0.5f
-                this[offset + 2] = x
-            }
-        }
-    }
-
-    private fun Directions.yRotations() = when {
-        axis == Axes.Y -> if (negative) -this@SingleBlockStateApply.y else this@SingleBlockStateApply.y
-        axis == Axes.Z && this@SingleBlockStateApply.y != 1 -> if (negative) -1 else 1
-        axis == Axes.X && this@SingleBlockStateApply.y != 3 -> if (negative) 1 else -1
-        else -> 0
-    }
-
-
-    private fun FaceVertexData.rotateY(direction: Directions): FaceVertexData {
-        if (y == 0) return this
-        rotateY(y)
-        return pushRight(Vec3f.LENGTH, direction.yRotations())
-    }
-
-    private fun rotatedY(direction: Directions): Int {
-        if (direction.axis != Axes.Y) return 0
-        return if (direction.negative) -y else y
-    }
-
-    private fun rotatedX(direction: Directions, rotated: Directions): Int {
-        if (direction.axis == Axes.X) return if (direction.negative) -x else x
-        if (direction == Directions.NORTH || rotated == Directions.NORTH) return 2
-        return 0
-    }
-
-    private fun getTextureRotation(direction: Directions, rotatedX: Directions) = when {
-        x == 0 && y == 0 -> 0
-        x == 0 -> rotatedY(direction)
-        y == 0 -> rotatedX(direction, rotatedX)
-        else -> rotatedX(direction, rotatedX) + rotatedY(rotatedX)
-    }
+    val rotation = BlockRotation(x, y, z)
 
     override fun load(textures: TextureManager) {
         if (model.elements == null) return
@@ -129,109 +56,77 @@ data class SingleBlockStateApply(
         }
     }
 
-
     override fun bake(): BakedModel? {
         cache?.let { return it }
         if (model.elements == null) return null
 
         val bakedFaces: Array<MutableList<BakedFace>> = Array(Directions.SIZE) { mutableListOf() }
         val properties: Array<MutableList<FaceProperties>> = Array(Directions.SIZE) { mutableListOf() }
+        val quads: MutableList<BakedFace> = mutableListOf()
 
         for (element in model.elements) {
-            element.bake(bakedFaces, properties)
+            for ((direction, face) in element.faces) {
+                if (!FaceBaker.shouldBake(element, direction)) continue
+                val baked = bake(element, direction, face) ?: continue
+                quads += baked
+                bakedFaces[baked.direction.ordinal] += baked
+                properties[baked.direction.ordinal] += baked.properties ?: continue
+            }
         }
 
-        val baked = BakedModel(bakedFaces.compact(), properties.compactProperties(), model.display, this.particle)
+        val baked = BakedModel(bakedFaces.compact(), properties.compactProperties(), model.display, this.particle, model.ambientOcclusion, quads.toTypedArray())
         this.cache = baked
         return baked
     }
 
-    private fun Vec2f.applyRotation(axis: Axes, data: FaceVertexData) {
-        val value = this[axis]
-        if (value == 0.0f) return
-        ElementRotation(axis = axis, angle = value).apply(data)
-    }
+    private fun bake(element: ModelElement, direction: Directions, face: ModelFace): BakedFace? {
+        val texture = model.getTexture(face.texture) ?: return null
+        val quad = FaceBaker.bake(element, direction, face, rotation, uvLock)
 
-    private fun ModelElement.bake(faces: Array<MutableList<BakedFace>>, properties: Array<MutableList<FaceProperties>>) {
-        for ((direction, face) in this.faces) {
-            val texture = model.getTexture(face.texture) ?: continue
-
-            val rotatedX = direction.rotateX(x)
-            val rotatedXY = rotatedX.rotateY(y)
-
-
-            var positions = positions(direction)
-
-            positions = positions.rotateX(direction)
-            this@SingleBlockStateApply.rotation?.applyRotation(Axes.X, positions)
-
-            positions = positions.rotateY(rotatedX)
-            this@SingleBlockStateApply.rotation?.applyRotation(Axes.Y, positions)
-
-
-            var uv = face.getUV(uvLock, from, to, direction, rotatedXY, positions, x, y).toArray(rotatedXY, face.rotation).raw
-
-            if (!uvLock) {
-                uv = uv.pushRight(2, getTextureRotation(direction, rotatedX))
-            }
-
-            val vec = MVec2f()
-
-            for (ofs in 0 until 4) {
-                vec.read(uv, ofs * Vec2f.LENGTH)
-                val transformed = texture.transformUV(vec.unsafe)
-                transformed.write(uv, ofs * Vec2f.LENGTH)
-            }
-
-
-            val faceProperties = if (rotation == null && this@SingleBlockStateApply.rotation == null) positions.properties(rotatedXY, texture) else null
-            val bakedFace = BakedFace(positions, UnpackedUVArray(uv), this.shade, face.tintIndex, texture, rotatedXY, faceProperties)
-
-            faces[rotatedXY.ordinal] += bakedFace
-            properties[rotatedXY.ordinal] += faceProperties ?: continue
+        val positions = FloatArray(12)
+        val uv = FloatArray(8)
+        for (index in 0 until 4) {
+            val corner = BakedFace.corner(index)
+            quad.positions.copyInto(positions, index * 3, corner * 3, corner * 3 + 3)
+            val transformed = texture.transformUV(Vec2f(quad.uv[corner * 2], quad.uv[corner * 2 + 1]))
+            uv[index * 2 + 0] = transformed.x
+            uv[index * 2 + 1] = transformed.y
         }
+
+        val rect = face.uv ?: ModelFace.fallbackUV(direction, element.from, element.to)
+        val transparency = if (model.isForcedTranslucent(face.texture)) TextureTransparencies.TRANSLUCENT else texture.getTransparency(rect.start.x, rect.start.y, rect.end.x, rect.end.y)
+        val properties = if (element.rotation == null) positions.properties(quad.direction, transparency) else null
+        val shade = if (element.shade) (element.shadeDirection ?: quad.direction) else null
+
+        return BakedFace(positions, UnpackedUVArray(uv), shade?.shade ?: Shades.NONE, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency)
     }
 
-    private fun FaceVertexData.properties(direction: Directions, texture: Texture): FaceProperties? {
-        val axis = direction.axis
-        val value = this[axis.ordinal]
-
-        // check if is touching
-        if (direction.negative && value != 0.0f) return null
-        if (!direction.negative && value != 1.0f) return null
+    private fun FloatArray.properties(direction: Directions, transparency: TextureTransparencies): FaceProperties? {
+        val axis = direction.axis.ordinal
+        val value = if (direction.negative) 0.0f else 1.0f
+        for (index in 0 until 4) {
+            if (this[index * 3 + axis] != value) return null
+        }
+        val first = if (axis == 0) 1 else 0
+        val second = if (axis == 2) 1 else 2
 
         return FaceProperties(
-            start = getVec2f(0 * Vec3f.LENGTH, axis),
-            end = getVec2f(2 * Vec3f.LENGTH, axis),
-            transparency = texture.transparency,
+            start = Vec2f(minOf(this[first], this[3 + first], this[6 + first], this[9 + first]), minOf(this[second], this[3 + second], this[6 + second], this[9 + second])),
+            end = Vec2f(maxOf(this[first], this[3 + first], this[6 + first], this[9 + first]), maxOf(this[second], this[3 + second], this[6 + second], this[9 + second])),
+            transparency = transparency,
         )
     }
 
-    private fun FaceVertexData.getVec2f(offset: Int, axis: Axes) = when (axis) {
-        Axes.X -> Vec2f(this[offset + 1], this[offset + 2])
-        Axes.Y -> Vec2f(this[offset + 0], this[offset + 2])
-        Axes.Z -> Vec2f(this[offset + 0], this[offset + 1])
-    }
-
     companion object {
-        const val ROTATION_STEP = 90
-
-        fun Int.rotation(): Int {
-            var rotation = this
-
-            rotation /= ROTATION_STEP
-            return rotation and 0x03
-        }
 
         fun deserialize(model: BlockModel, data: JsonObject): SingleBlockStateApply {
             val uvLock = data["uvlock"]?.toBoolean() ?: false
 
-            val x = data["x"]?.toFloat() ?: 0.0f
-            val y = data["y"]?.toFloat() ?: 0.0f
+            val x = BlockRotation.quarters(data["x"]?.toInt() ?: 0)
+            val y = BlockRotation.quarters(data["y"]?.toInt() ?: 0)
+            val z = BlockRotation.quarters(data["z"]?.toInt() ?: 0)
 
-            val rotation = Vec2f(x % ROTATION_STEP, y % ROTATION_STEP)
-
-            return SingleBlockStateApply(model, uvLock, x.toInt().rotation(), y.toInt().rotation(), rotation = if (rotation.x == 0.0f && rotation.y == 0.0f) null else rotation)
+            return SingleBlockStateApply(model, uvLock, x, y, z)
         }
 
         fun deserialize(loader: BlockLoader, data: JsonObject): SingleBlockStateApply? {

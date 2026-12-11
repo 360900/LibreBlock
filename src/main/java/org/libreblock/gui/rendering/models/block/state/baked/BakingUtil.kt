@@ -24,7 +24,7 @@ object BakingUtil {
         val array: Array<Array<T>?> = arrayOfNulls(size)
 
         for ((index, entries) in this.withIndex()) {
-            array[index] = entries.toTypedArray().reversedArray()
+            array[index] = entries.toTypedArray()
         }
 
         return array.cast()

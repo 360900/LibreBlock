@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.mesher.fluid
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.f.MVec3f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -24,23 +25,52 @@ import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
+import org.libreblock.gui.rendering.chunk.mesher.light.ChunkTerrainAccess
+import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLightUtil
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.fluid.FluidModel
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.tint.sampler.SingleTintSampler
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
 
-/** Section fluid meshing, see spec `fluid/client-rendering` rules 3 to 23. */
+/** Section fluid meshing, see specs `fluid/client-rendering` rules 3 to 23 and `rendering/terrain` rules 35 and 62 to 77. */
 class FluidSectionMesher(
     val context: RenderContext,
 ) {
     private val session = context.requireSession()
     private val water = session.registries.fluid[WaterFluid.Companion]
     private val lava = session.registries.fluid[LavaFluid.Companion]
+    private val emitted = FloatArray(12)
+    private val light = IntArray(4)
+    private val color = IntArray(4)
+
+    private fun quad(mesh: ChunkMeshesBuilder, offset: Vec3f, positions: FloatArray, uv: FloatArray, texture: Texture, transparency: TextureTransparencies, light: Int, color: Int, back: Boolean) {
+        val packed = PackedUVArray()
+        for (index in 0 until 4) {
+            val corner = BakedFace.corner(index)
+            positions.copyInto(emitted, index * 3, corner * 3, corner * 3 + 3)
+            packed[index] = texture.transformUV(PackedUV(uv[corner * 2], uv[corner * 2 + 1]))
+        }
+        this.light.fill(light)
+        this.color.fill(color)
+        mesh.addQuad(offset, emitted, packed, texture, transparency, this.light, this.color)
+        if (!back) return
+
+        val reversed = FloatArray(12)
+        val reversedUV = PackedUVArray()
+        for ((target, source) in BACK.withIndex()) {
+            emitted.copyInto(reversed, target * 3, source * 3, source * 3 + 3)
+            reversedUV[target] = packed[source]
+        }
+        mesh.addQuad(offset, reversed, reversedUV, texture, transparency, this.light, this.color)
+    }
 
     fun mesh(section: ChunkSection, builder: ChunkMeshesBuilder) {
         val blocks = section.blocks
@@ -50,14 +80,20 @@ class FluidSectionMesher(
         val brightness = IntArray(Directions.SIZE) { FluidGeometry.brightness(cardinal, Directions[it]) }
         val tags = session.tags
         val blocksFlow = { state: BlockState -> state.isIn(tags, FluidFlow.BLOCKS_FLUID_FLOW) }
+        val access = ChunkTerrainAccess(chunk)
 
         val geometry = FluidGeometry()
         val velocity = MVec3d()
         val offset = MVec3f()
         val sampler = if (ChunkMeshDetails.BIOME_SAMPLING in builder.details) context.tints.createSampler() else SingleTintSampler
 
-        for (y in blocks.minPosition.y..blocks.maxPosition.y) {
-            for (z in blocks.minPosition.z..blocks.maxPosition.z) {
+        fun light(position: BlockPosition, dy: Int): Int {
+            val y = position.y + dy
+            return TerrainLightUtil.light(access.state(position.x, y, position.z), access.light(position.x, y, position.z))
+        }
+
+        for (z in blocks.minPosition.z..blocks.maxPosition.z) {
+            for (y in blocks.minPosition.y..blocks.maxPosition.y) {
                 for (x in blocks.minPosition.x..blocks.maxPosition.x) {
                     val inSection = InSectionPosition(x, y, z)
                     val state = blocks[inSection] ?: continue
@@ -76,10 +112,10 @@ class FluidSectionMesher(
                     offset.z = (position.z - cameraOffset.z).toFloat()
 
                     val tint = sampler.getFluidTint(chunk, fluid, position).rgb
-                    val light = chunk.light[InChunkPosition(x, position.y, z)]
-                    val top = light.max(chunk.light[InChunkPosition(x, position.y + 1, z)])
-                    val bottom = light.max(chunk.light[InChunkPosition(x, position.y - 1, z)])
-                    val mesh = builder[model.transparency]
+                    val own = light(position, 0)
+                    val top = max(own, light(position, 1))
+                    val bottom = max(own, light(position, -1))
+                    val transparency = model.transparency
 
                     val meshed = geometry.mesh(state, content, model.overlay != null, neighbours, x, z, { FluidFlow.flow(content, neighbours, blocksFlow, velocity); velocity.unsafe }) { direction, sprite, positions, uv, back ->
                         val texture = when (sprite) {
@@ -87,12 +123,7 @@ class FluidSectionMesher(
                             FluidGeometry.Sprite.FLOWING -> model.flowing
                             FluidGeometry.Sprite.OVERLAY -> model.overlay ?: model.flowing
                         }
-                        val lightTint = ((if (direction == Directions.DOWN) bottom else top).index shl 24) or shade(tint, brightness[direction.ordinal])
-                        mesh.ensureSize(1)
-                        for (vertex in 0 until 4) {
-                            mesh.addVertex(offset.x + positions[vertex * 3], offset.y + positions[vertex * 3 + 1], offset.z + positions[vertex * 3 + 2], texture.transformUV(PackedUV(uv[vertex * 2], uv[vertex * 2 + 1])).raw, texture, lightTint)
-                        }
-                        mesh.addIndexQuad(back, true)
+                        quad(builder, offset.unsafe, positions, uv, texture, transparency, if (direction == Directions.DOWN) bottom else top, shade(tint, brightness[direction.ordinal]), back)
                     }
                     if (meshed) builder.addBlock(x, y, z)
 
@@ -103,13 +134,12 @@ class FluidSectionMesher(
     }
 
     companion object {
+        private val BACK = intArrayOf(0, 3, 2, 1)
+
         val FluidModel.transparency get() = maxOf(still.transparency, flowing.transparency, overlay?.transparency ?: still.transparency)
 
-        fun shade(tint: Int, brightness: Int): Int {
-            val red = (tint shr 16 and 0xFF) * brightness / 255
-            val green = (tint shr 8 and 0xFF) * brightness / 255
-            val blue = (tint and 0xFF) * brightness / 255
-            return (red shl 16) or (green shl 8) or blue
-        }
+        private fun max(a: Int, b: Int) = maxOf(a and 0xFF, b and 0xFF) or maxOf(a and 0xFF0000, b and 0xFF0000)
+
+        fun shade(tint: Int, brightness: Int) = BakedFace.color(tint, brightness)
     }
 }

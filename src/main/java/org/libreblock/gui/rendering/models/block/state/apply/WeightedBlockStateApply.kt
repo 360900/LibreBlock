@@ -58,12 +58,12 @@ data class WeightedBlockStateApply(
     companion object {
 
         fun deserialize(loader: BlockLoader, data: List<JsonObject>): WeightedBlockStateApply? {
-            if (data.isEmpty()) return null
+            if (data.isEmpty()) throw IllegalArgumentException("Empty variant list")
             val models: MutableList<WeightedApply> = ArrayList(data.size)
 
             for (entry in data) {
-                var weight = entry["weight"]?.toInt() ?: 1
-                if (weight < 0) weight = 1
+                val weight = entry["weight"]?.toInt() ?: 1
+                if (weight <= 0) throw IllegalArgumentException("Invalid weight: $weight")
                 val apply = SingleBlockStateApply.deserialize(loader, entry) ?: continue
                 models += WeightedApply(weight, apply)
             }

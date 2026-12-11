@@ -46,7 +46,7 @@ open class BlockModelPrototype(val model: DirectBlockModel) : BlockRender {
 
     open fun bake(context: RenderContext, block: Block) {
         if (block !is ModelChooser) {
-            return ModelChooser.fallback(model, block)
+            return ModelChooser.fallback(model, block, context)
         }
         block.bakeModel(context, model)
     }

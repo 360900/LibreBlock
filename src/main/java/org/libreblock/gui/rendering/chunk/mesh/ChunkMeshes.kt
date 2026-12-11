@@ -41,6 +41,13 @@ class ChunkMeshes(
     var distance = 0
     var sort = 0
 
+    /** Wall clock time (ms) the section first got a mesh */
+    var fadeStart = 0L
+        set(value) {
+            field = value
+            meshes.forEach { _, mesh -> mesh.fadeStart = value }
+        }
+
     fun load() {
         meshes.forEach { _, mesh -> mesh.load() }
         entities?.forEach { it.load() }

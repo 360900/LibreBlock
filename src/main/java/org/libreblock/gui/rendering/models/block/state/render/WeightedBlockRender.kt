@@ -33,7 +33,6 @@ import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import java.util.*
-import kotlin.math.abs
 
 class WeightedBlockRender(
     val models: Array<WeightedEntry>,
@@ -46,38 +45,41 @@ class WeightedBlockRender(
         return properties[direction.ordinal] // TODO: get random block model
     }
 
-    private fun getModel(random: Random?, position: BlockPosition): BlockRender {
+    override val translucent = models.any { it.model.translucent }
+    override val ambientOcclusion get() = models.first().model.ambientOcclusion
+
+    /** Picks an entry with one bounded draw of [random], which must already be seeded with the position seed */
+    fun getModel(random: Random?): BakedModel {
         if (random == null) return models.first().model
-        random.setSeed(position.hash)
+        var weight = random.nextInt(totalWeight)
 
-        var weightLeft = abs(random.nextLong().toInt() % totalWeight)
+        unpacked?.let { return it[weight] }
 
-        if (unpacked != null) {
-            return unpacked[weightLeft]
-        }
-
-        for ((weight, model) in models) {
-            weightLeft -= weight
-            if (weightLeft >= 0) continue
-
-            return model
+        for ((entry, model) in models) {
+            weight -= entry
+            if (weight < 0) return model
         }
 
         Broken("Could not find a model: This should never happen!")
     }
 
     override fun getParticleTexture(random: Random?, position: BlockPosition): Texture? {
-        return getModel(random, position).getParticleTexture(random, position)
+        random?.setSeed(position.hash)
+        return getModel(random).getParticleTexture(random, position)
     }
 
     override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
-        return getModel(props.random, position).render(props, position, state, entity, tints)
+        return getModel(props.random).render(props, position, state, entity, tints)
     }
 
     override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) {
         models.first().model.render(gui, offset, consumer, options, size, stack, tints)
     }
 
+
+    override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?, random: Random?) {
+        getModel(random).render(consumer, state, tints, offset, light)
+    }
 
     override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?) {
         models.first().model.render(consumer, state, tints, offset, light)

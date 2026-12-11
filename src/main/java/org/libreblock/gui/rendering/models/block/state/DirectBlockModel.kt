@@ -35,11 +35,13 @@ interface DirectBlockModel {
 
     companion object {
 
-        fun deserialize(loader: BlockLoader, block: Block, data: JsonObject): DirectBlockModel? {
-            data["variants"]?.toJsonObject()?.let { return VariantBlockModel.deserialize(loader, block, it) }
-            data["multipart"]?.asAnyList()?.let { return BuilderBlockModel.deserialize(loader, block, it.unsafeCast()) }
+        fun deserialize(loader: BlockLoader, block: Block, data: JsonObject): DirectBlockModel {
+            val variants = data["variants"]?.toJsonObject()?.let { VariantBlockModel.deserialize(loader, block, it) }
+            val multipart = data["multipart"]?.asAnyList()?.let { BuilderBlockModel.deserialize(loader, block, it.unsafeCast()) }
+            if (variants == null) return multipart ?: throw IllegalArgumentException("Block state of $block has neither variants nor multipart")
+            if (multipart == null) return variants
 
-            return null
+            return CombinedBlockModel(variants, multipart)
         }
     }
 }

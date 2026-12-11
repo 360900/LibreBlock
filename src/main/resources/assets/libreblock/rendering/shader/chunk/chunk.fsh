@@ -18,6 +18,8 @@
 
 out lowp vec4 foutColor;
 
+in float finFade;
+
 
 #include "libreblock:tint"
 #include "libreblock:texture"
@@ -29,4 +31,8 @@ void main() {
     applyDefaults();
     applyTint();
     applyTexel();
+    #ifdef ALPHA_CUTOFF
+    if (foutColor.a < ALPHA_CUTOFF) discard;
+    #endif
+    if (finFade < 1.0f) foutColor.rgb = mix(fog_fade_background(), foutColor.rgb, finFade);
 }

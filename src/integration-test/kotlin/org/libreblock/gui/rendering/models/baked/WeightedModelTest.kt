@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.models.baked
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil.createFaces
@@ -33,8 +32,6 @@ import java.util.*
 @Test(groups = ["models"])
 class WeightedModelTest {
 
-    private val getModel = WeightedBlockRender::class.java.declaredMethods.find { it.name.startsWith("getModel") && it.parameterCount == 2 && it.parameters.first().type == Random::class.java }!!.apply { setUnsafeAccessible() }
-
     fun `evenly distributed weight`() {
         val model = WeightedBlockStateApply(listOf(
             WeightedBlockStateApply.WeightedApply(1, A),
@@ -46,44 +43,45 @@ class WeightedModelTest {
         model.load(createTextureManager("block/test"))
         val baked = model.bake()!!
 
+        // rendering/terrain rules 8 to 10: one bounded draw below 4 (power of two: top 2 bits of a 31-bit draw) from the position seed
         baked.assert(BlockPosition(29, -61, 12), 1)
         baked.assert(BlockPosition(29, -61, 13), 3)
-        baked.assert(BlockPosition(29, -61, 14), 4)
-        baked.assert(BlockPosition(29, -61, 15), 3)
-        baked.assert(BlockPosition(29, -61, 16), 3)
-        baked.assert(BlockPosition(29, -61, 17), 3)
+        baked.assert(BlockPosition(29, -61, 14), 3)
+        baked.assert(BlockPosition(29, -61, 15), 2)
+        baked.assert(BlockPosition(29, -61, 16), 4)
+        baked.assert(BlockPosition(29, -61, 17), 4)
 
-        baked.assert(BlockPosition(30, -61, 12), 3)
+        baked.assert(BlockPosition(30, -61, 12), 4)
         baked.assert(BlockPosition(30, -61, 13), 2)
-        baked.assert(BlockPosition(30, -61, 14), 4)
-        baked.assert(BlockPosition(30, -61, 15), 3)
-        baked.assert(BlockPosition(30, -61, 16), 3)
-        baked.assert(BlockPosition(30, -61, 17), 4)
+        baked.assert(BlockPosition(30, -61, 14), 2)
+        baked.assert(BlockPosition(30, -61, 15), 4)
+        baked.assert(BlockPosition(30, -61, 16), 1)
+        baked.assert(BlockPosition(30, -61, 17), 3)
 
         baked.assert(BlockPosition(31, -61, 12), 3)
-        baked.assert(BlockPosition(31, -61, 13), 1)
+        baked.assert(BlockPosition(31, -61, 13), 2)
         baked.assert(BlockPosition(31, -61, 14), 4)
-        baked.assert(BlockPosition(31, -61, 15), 1)
+        baked.assert(BlockPosition(31, -61, 15), 3)
         baked.assert(BlockPosition(31, -61, 16), 3)
-        baked.assert(BlockPosition(31, -61, 17), 1)
+        baked.assert(BlockPosition(31, -61, 17), 2)
 
-        baked.assert(BlockPosition(32, -61, 12), 1)
-        baked.assert(BlockPosition(32, -61, 13), 1)
-        baked.assert(BlockPosition(32, -61, 14), 4)
-        baked.assert(BlockPosition(32, -61, 15), 4)
-        baked.assert(BlockPosition(32, -61, 16), 4)
-        baked.assert(BlockPosition(32, -61, 17), 3)
+        baked.assert(BlockPosition(32, -61, 12), 4)
+        baked.assert(BlockPosition(32, -61, 13), 3)
+        baked.assert(BlockPosition(32, -61, 14), 1)
+        baked.assert(BlockPosition(32, -61, 15), 2)
+        baked.assert(BlockPosition(32, -61, 16), 3)
+        baked.assert(BlockPosition(32, -61, 17), 2)
 
-        baked.assert(BlockPosition(33, -61, 12), 3)
-        baked.assert(BlockPosition(33, -61, 13), 2)
-        baked.assert(BlockPosition(33, -61, 14), 2)
-        baked.assert(BlockPosition(33, -61, 15), 3)
-        baked.assert(BlockPosition(33, -61, 16), 1)
-        baked.assert(BlockPosition(33, -61, 17), 2)
+        baked.assert(BlockPosition(33, -61, 12), 4)
+        baked.assert(BlockPosition(33, -61, 13), 1)
+        baked.assert(BlockPosition(33, -61, 14), 3)
+        baked.assert(BlockPosition(33, -61, 15), 4)
+        baked.assert(BlockPosition(33, -61, 16), 3)
+        baked.assert(BlockPosition(33, -61, 17), 1)
     }
 
     private fun WeightedBlockRender.assert(position: BlockPosition, entry: Int) {
-        val model = getModel.invoke(this, Random(), position.raw) as BakedModel
+        val model = getModel(Random(position.hash))
         assertEquals(model.faces[0][0].positions[0].toInt(), entry)
     }
 

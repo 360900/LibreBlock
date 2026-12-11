@@ -22,31 +22,12 @@ data class PropertyVariantBlockModel(
     val variants: Map<BlockVariant, BlockStateApply>,
 ) : VariantBlockModel {
 
-    private fun BlockVariant.matches(properties: Map<BlockProperty<*>, Any>): Boolean {
-        for ((property, value) in this) {
-            val stateProperty = properties[property] ?: return false
-            if (stateProperty == value) continue
-
-            return false
-        }
-
-        return true
-    }
-
     override fun choose(properties: Map<BlockProperty<*>, Any>, unconditional: Boolean): BlockStateApply? {
-        if (properties.isEmpty()) return null
-
-        for ((variant, apply) in this.variants) {
-            if (!unconditional && variant.isEmpty()) continue
-            if (!variant.matches(properties)) continue
-
-            return apply
-        }
-        return null
+        return variants[properties]
     }
 
     override fun load(textures: TextureManager): BlockModelPrototype {
-        for ((_, variant) in variants) {
+        for (variant in variants.values.toSet()) {
             variant.load(textures)
         }
         return super.load(textures)

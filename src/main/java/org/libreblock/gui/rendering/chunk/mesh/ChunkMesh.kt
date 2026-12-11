@@ -13,17 +13,32 @@
 
 package org.libreblock.gui.rendering.chunk.mesh
 
+import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderConstants.GPU_OCCLUSION_CULLING
+import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.query.RenderQuery
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.MeshStates
 
 class ChunkMesh(
     buffer: VertexBuffer,
     val query: RenderQuery,
+    val centres: FloatArray? = null,
+    private val triangles: Boolean = true,
 ) : Mesh(buffer), Comparable<ChunkMesh> {
     var distance: Int = 0
     var occlusion = OcclusionStates.MAYBE
+    var section = SectionPosition()
+    var pointOfView: SectionPosition? = null
+    var fadeStart = 0L
+
+    /** Sorts the translucent quads back to front for a camera at [x], [y], [z] (relative to the world offset) */
+    fun resort(x: Float, y: Float, z: Float) {
+        val centres = centres ?: return
+        if (state != MeshStates.LOADED) return
+        buffer.updateIndex(TranslucentSorting.indices(TranslucentSorting.order(centres, x, y, z), triangles))
+    }
 
     override fun compareTo(other: ChunkMesh): Int {
         if (distance < other.distance) return -1

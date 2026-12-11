@@ -25,12 +25,7 @@ class BreakAnimation(
     val frames: Array<Texture>,
 ) {
 
-    operator fun get(progress: Float): Texture? {
-        if (progress < 0.0f) return null
-        if (progress > 1.0f) return null
-
-        return this.frames[(progress * (frames.size - 1)).toInt()]
-    }
+    operator fun get(stage: Int): Texture? = frames.getOrNull(stage)
 
     companion object {
         val ANIMATION = minecraft("rendering/block_break_animation.json")

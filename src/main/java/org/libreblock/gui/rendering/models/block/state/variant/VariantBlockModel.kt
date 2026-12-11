@@ -13,12 +13,11 @@
 
 package org.libreblock.gui.rendering.models.block.state.variant
 
-import de.bixilon.kutil.json.JsonObject
-import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
 import org.libreblock.gui.rendering.models.block.state.apply.BlockStateApply
+import org.libreblock.gui.rendering.models.block.state.builder.condition.PropertyCondition
 import org.libreblock.gui.rendering.models.loader.BlockLoader
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -28,19 +27,16 @@ interface VariantBlockModel : DirectBlockModel {
 
     companion object {
 
-        private fun parseVariant(block: Block, variant: String): BlockVariant? {
+        fun parseVariant(block: Block, variant: String): BlockVariant? {
+            if (variant.isEmpty()) return emptyMap()
             val properties: MutableMap<BlockProperty<*>, Any> = mutableMapOf()
             for (pair in variant.split(',')) {
-                val equals = pair.indexOf('=')
-                if (equals <= 0) continue
-
-                val (key, rawValue) = pair.split('=', limit = 2)
-
                 try {
-                    val (property, value) = BlockProperties.parseProperty(block, key, rawValue)
-                    properties[property] = value
+                    val (key, value) = pair.split('=', limit = 2).takeIf { it.size == 2 } ?: throw IllegalArgumentException("Invalid pair $pair")
+                    val property = PropertyCondition.property(block, key)
+                    properties[property] = PropertyCondition.parse(property, value)
                 } catch (error: Throwable) {
-                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Skipping block state variant $variant: $error" }
+                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Skipping block state variant $variant of $block: $error" }
                     return null
                 }
             }
@@ -48,25 +44,34 @@ interface VariantBlockModel : DirectBlockModel {
             return properties
         }
 
-        fun deserialize(loader: BlockLoader, block: Block, data: JsonObject): VariantBlockModel? {
-            if (data.isEmpty()) return null
+        fun BlockVariant.matches(properties: Map<BlockProperty<*>, Any>): Boolean {
+            for ((property, value) in this) {
+                if (properties[property] != value) return false
+            }
+            return true
+        }
 
-            val variants: MutableMap<BlockVariant, BlockStateApply> = LinkedHashMap(data.size)
-
+        fun deserialize(loader: BlockLoader, block: Block, data: Map<String, Any>): VariantBlockModel {
+            if (data.isEmpty()) throw IllegalArgumentException("Empty variants of $block")
+            if (data.size == 1) {
+                val (variant, entry) = data.entries.first()
+                if (variant == "") return SingleVariantBlockModel(BlockStateApply.deserialize(loader, entry) ?: throw IllegalArgumentException("Invalid variant of $block"))
+            }
+            val assigned: MutableMap<BlockVariant, BlockStateApply> = HashMap()
 
             for ((variant, entry) in data) {
-                val apply = BlockStateApply.deserialize(loader, entry) ?: continue
-                if (data.size == 1 && (variant == "" || variant == "normal")) {
-                    // no further conditions
-                    return SingleVariantBlockModel(apply)
-                }
                 val parsed = parseVariant(block, variant) ?: continue
-                variants[parsed] = apply
+                val apply = BlockStateApply.deserialize(loader, entry) ?: continue
+
+                for (state in block.states) {
+                    if (!parsed.matches(state.properties)) continue
+                    if (assigned.put(state.properties, apply) == null) continue
+                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Overlapping variant $variant of $block at $state" }
+                    break
+                }
             }
 
-            if (variants.isEmpty()) return null
-
-            return PropertyVariantBlockModel(variants)
+            return PropertyVariantBlockModel(assigned)
         }
     }
 }

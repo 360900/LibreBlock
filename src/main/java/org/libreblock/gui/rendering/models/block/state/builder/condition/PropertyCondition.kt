@@ -13,74 +13,59 @@
 
 package org.libreblock.gui.rendering.models.block.state.builder.condition
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.json.JsonObject
-import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.types.Block
 
 class PropertyCondition(
-    val conditions: Map<BlockProperty<*>, Any>,
+    val conditions: Map<BlockProperty<*>, Array<Term>>,
 ) : BuilderCondition {
 
     override fun matches(properties: Map<BlockProperty<*>, Any>): Boolean {
-        for ((property, value) in this.conditions) {
-            val target = properties[property] ?: return false
-            if (value is Set<*>) {
-                if (target !in value) return false
-            } else {
-                if (value != target) return false
-            }
+        for ((property, terms) in this.conditions) {
+            val value = properties[property] ?: return false
+            if (terms.none { (it.value == value) != it.negated }) return false
         }
 
         return true
     }
 
-    override fun toString() = "($conditions)"
+    override fun toString() = "(${conditions.mapValues { it.value.toList() }})"
 
+    data class Term(val value: Any, val negated: Boolean) {
+        override fun toString() = if (negated) "!$value" else value.toString()
+    }
 
     companion object {
 
-        private fun deserializeOr(block: Block, property: String, list: List<String>): Pair<BlockProperty<*>, Any> {
-            if (list.size == 1) {
-                return BlockProperties.parseProperty(block, property, list.first())
-            }
-
-            val values: MutableSet<Any> = mutableSetOf()
-            var blockProperty: BlockProperty<*>? = null
-
-            for (entry in list) {
-                val (entryProperty, entryValue) = BlockProperties.parseProperty(block, property, entry)
-                if (blockProperty == null) {
-                    blockProperty = entryProperty
-                }
-                values += entryValue
-            }
-            if (blockProperty == null) {
-                throw IllegalStateException("List is empty!")
-            }
-
-            return Pair(blockProperty, values)
+        fun property(block: Block, name: String): BlockProperty<*> {
+            return block.states.default.properties.keys.firstOrNull { it.name == name } ?: throw IllegalArgumentException("Unknown property $name of $block")
         }
 
-        fun deserialize(block: Block, data: JsonObject): PropertyCondition? {
-            val properties: MutableMap<BlockProperty<*>, Any> = mutableMapOf()
+        fun parse(property: BlockProperty<*>, value: String): Any {
+            return try {
+                property.parse(value)
+            } catch (error: Throwable) {
+                null
+            } ?: throw IllegalArgumentException("Unknown value $value of property $property")
+        }
+
+        fun terms(property: BlockProperty<*>, value: String): Array<Term> {
+            return value.split('|').map {
+                val negated = it.startsWith('!')
+                val raw = if (negated) it.substring(1) else it
+                if (raw.isEmpty()) throw IllegalArgumentException("Empty term in $value")
+                Term(parse(property, raw), negated)
+            }.toTypedArray()
+        }
+
+        fun deserialize(block: Block, data: Map<String, Any>): PropertyCondition {
+            if (data.isEmpty()) throw IllegalArgumentException("Empty condition")
+            val properties: MutableMap<BlockProperty<*>, Array<Term>> = LinkedHashMap(data.size)
 
             for ((key, value) in data) {
-                if (key == OrCondition.KEY) continue
-                if (key == AndCondition.KEY) continue
-
-                if (value is List<*>) {
-                    val (property, values) = deserializeOr(block, key, value.unsafeCast())
-                    properties[property] = values
-                    continue
-                }
-                val split = value.toString().split('|')
-                val (property, values) = deserializeOr(block, key, split)
-                properties[property] = values
+                val property = property(block, key)
+                properties[property] = terms(property, value.toString())
             }
-
-            if (properties.isEmpty()) return null
 
             return PropertyCondition(properties)
         }

@@ -14,12 +14,11 @@
 package org.libreblock.gui.rendering.models.block.state.builder.condition
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.types.Block
 
 class AndCondition(
-    val conditions: Set<BuilderCondition>,
+    val conditions: List<BuilderCondition>,
 ) : BuilderCondition {
 
     override fun matches(properties: Map<BlockProperty<*>, Any>): Boolean {
@@ -34,29 +33,13 @@ class AndCondition(
     companion object {
         const val KEY = "AND"
 
-        fun deserialize(block: Block, data: List<JsonObject>): BuilderCondition? {
-            val conditions: MutableSet<PropertyCondition> = mutableSetOf()
-
-            for (entry in data) {
-                conditions += PropertyCondition.deserialize(block, entry) ?: continue
+        fun deserialize(block: Block, data: Map<String, Any>): BuilderCondition {
+            if (data.size == 1) {
+                data[KEY]?.let { return AndCondition(it.unsafeCast<List<Map<String, Any>>>().map { entry -> deserialize(block, entry) }) }
+                data[OrCondition.KEY]?.let { return OrCondition(it.unsafeCast<List<Map<String, Any>>>().map { entry -> deserialize(block, entry) }) }
             }
-            if (conditions.isEmpty()) return null
 
-            return AndCondition(conditions) // TODO: They can be compacted into one Property condition, could speed up memory usage and performance a bit
-        }
-
-        fun deserialize(block: Block, data: JsonObject): BuilderCondition? {
-            if (data.isEmpty()) return null
-
-            val conditions: MutableSet<BuilderCondition> = mutableSetOf()
-
-            PropertyCondition.deserialize(block, data)?.let { conditions += it }
-            data[KEY]?.let { deserialize(block, it.unsafeCast<List<JsonObject>>()) }?.let { conditions += it }
-            data[OrCondition.KEY]?.let { OrCondition.deserialize(block, it.unsafeCast()) }?.let { conditions += it }
-
-            if (conditions.isEmpty()) return null
-
-            return AndCondition(conditions)
+            return PropertyCondition.deserialize(block, data)
         }
     }
 }

@@ -71,36 +71,40 @@ class BlockModelTest {
         val start = Vec3f(0)
         val end = Vec3f(1)
 
-        assertEquals(fallbackUV(Directions.DOWN, start, end), FaceUV(0, 16, 16, 0))
-        assertEquals(fallbackUV(Directions.UP, start, end), FaceUV(0, 16, 16, 0))
-        assertEquals(fallbackUV(Directions.NORTH, start, end), FaceUV(0, 16, 16, 0))
-        assertEquals(fallbackUV(Directions.SOUTH, start, end), FaceUV(0, 16, 16, 0))
-        assertEquals(fallbackUV(Directions.WEST, start, end), FaceUV(0, 16, 16, 0))
-        assertEquals(fallbackUV(Directions.EAST, start, end), FaceUV(0, 16, 16, 0))
+        assertEquals(fallbackUV(Directions.DOWN, start, end), FaceUV(0, 0, 16, 16))
+        assertEquals(fallbackUV(Directions.UP, start, end), FaceUV(0, 0, 16, 16))
+        assertEquals(fallbackUV(Directions.NORTH, start, end), FaceUV(0, 0, 16, 16))
+        assertEquals(fallbackUV(Directions.SOUTH, start, end), FaceUV(0, 0, 16, 16))
+        assertEquals(fallbackUV(Directions.WEST, start, end), FaceUV(0, 0, 16, 16))
+        assertEquals(fallbackUV(Directions.EAST, start, end), FaceUV(0, 0, 16, 16))
     }
 
     fun fallbackUV2() {
         val start = Vec3f(block(1, 2, 3))
         val end = Vec3f(block(13, 14, 15))
 
-        assertEquals(fallbackUV(Directions.DOWN, start, end), FaceUV(1, 13, 13, 1))
-        assertEquals(fallbackUV(Directions.UP, start, end), FaceUV(1, 15, 13, 3))
-        assertEquals(fallbackUV(Directions.NORTH, start, end), FaceUV(3, 14, 15, 2))
-        assertEquals(fallbackUV(Directions.SOUTH, start, end), FaceUV(1, 14, 13, 2))
-        assertEquals(fallbackUV(Directions.WEST, start, end), FaceUV(3, 14, 15, 2))
-        assertEquals(fallbackUV(Directions.EAST, start, end), FaceUV(1, 14, 13, 2))
+        assertEquals(fallbackUV(Directions.DOWN, start, end), FaceUV(1, 1, 13, 13))
+        assertEquals(fallbackUV(Directions.UP, start, end), FaceUV(1, 3, 13, 15))
+        assertEquals(fallbackUV(Directions.NORTH, start, end), FaceUV(3, 2, 15, 14))
+        assertEquals(fallbackUV(Directions.SOUTH, start, end), FaceUV(1, 2, 13, 14))
+        assertEquals(fallbackUV(Directions.WEST, start, end), FaceUV(3, 2, 15, 14))
+        assertEquals(fallbackUV(Directions.EAST, start, end), FaceUV(1, 2, 13, 14))
+    }
+
+    fun `fallback uv of a lower half north face`() {
+        assertEquals(fallbackUV(Directions.NORTH, Vec3f(block(0, 0, 0)), Vec3f(block(16, 8, 16))), FaceUV(0, 8, 16, 16))
     }
 
     fun fallbackUV3() {
         val start = Vec3f(block(5, 3, 1))
         val end = Vec3f(block(15, 13, 11))
 
-        assertEquals(fallbackUV(Directions.DOWN, start, end), FaceUV(5, 15, 15, 5))
-        assertEquals(fallbackUV(Directions.UP, start, end), FaceUV(5, 11, 15, 1))
-        assertEquals(fallbackUV(Directions.NORTH, start, end), FaceUV(1, 13, 11, 3))
-        assertEquals(fallbackUV(Directions.SOUTH, start, end), FaceUV(5, 13, 15, 3))
-        assertEquals(fallbackUV(Directions.WEST, start, end), FaceUV(1, 13, 11, 3))
-        assertEquals(fallbackUV(Directions.EAST, start, end), FaceUV(5, 13, 15, 3))
+        assertEquals(fallbackUV(Directions.DOWN, start, end), FaceUV(5, 5, 15, 15))
+        assertEquals(fallbackUV(Directions.UP, start, end), FaceUV(5, 1, 15, 11))
+        assertEquals(fallbackUV(Directions.NORTH, start, end), FaceUV(1, 3, 11, 13))
+        assertEquals(fallbackUV(Directions.SOUTH, start, end), FaceUV(5, 3, 15, 13))
+        assertEquals(fallbackUV(Directions.WEST, start, end), FaceUV(1, 3, 11, 13))
+        assertEquals(fallbackUV(Directions.EAST, start, end), FaceUV(5, 3, 15, 13))
     }
 
     fun spriteTexture() {
@@ -119,12 +123,12 @@ class BlockModelTest {
         val model = loadModel("""{"textures":{"a":"a:b"},"elements":[{"from":[2,3,4],"to":[15,14,13],"faces":{"down": {"texture":"#a"},"up":{"texture":"#a"},"north":{"texture":"#a"},"south":{"texture":"#a"},"west": {"texture":"#a"},"east": {"texture":"#a"}}}]}""")
 
         val faces = model.elements?.firstOrNull()?.faces ?: throw NullPointerException("no models?")
-        //  assertEquals(faces[Directions.DOWN]?.uv, FaceUV(5, 15, 15, 5))
-        //   assertEquals(faces[Directions.UP]?.uv, FaceUV(4, 2, 15, 13))
-        //    assertEquals(faces[Directions.NORTH]?.uv, FaceUV(1, 13, 11, 3))
-        //    assertEquals(faces[Directions.SOUTH]?.uv, FaceUV(5, 13, 15, 3))
-        //    assertEquals(faces[Directions.WEST]?.uv, FaceUV(1, 13, 11, 3))
-        //    assertEquals(faces[Directions.EAST]?.uv, FaceUV(5, 13, 15, 3))
+        //  assertEquals(faces[Directions.DOWN]?.uv, FaceUV(5, 5, 15, 15))
+        //   assertEquals(faces[Directions.UP]?.uv, FaceUV(4, 13, 15, 2))
+        //    assertEquals(faces[Directions.NORTH]?.uv, FaceUV(1, 3, 11, 13))
+        //    assertEquals(faces[Directions.SOUTH]?.uv, FaceUV(5, 3, 15, 13))
+        //    assertEquals(faces[Directions.WEST]?.uv, FaceUV(1, 3, 11, 13))
+        //    assertEquals(faces[Directions.EAST]?.uv, FaceUV(5, 3, 15, 13))
     }
 
     companion object {
@@ -177,12 +181,12 @@ class BlockModelTest {
                     from = Vec3f(0, 0, 0),
                     to = Vec3f(1, 1, 1),
                     faces = mapOf(
-                        Directions.DOWN to ModelFace("#down", null, 0, -1),
-                        Directions.UP to ModelFace("#up", null, 0, -1),
-                        Directions.NORTH to ModelFace("#north", null, 0, -1),
-                        Directions.SOUTH to ModelFace("#south", null, 0, -1),
-                        Directions.WEST to ModelFace("#west", null, 0, -1),
-                        Directions.EAST to ModelFace("#east", null, 0, -1),
+                        Directions.DOWN to ModelFace("#down", null, 0, -1, Directions.DOWN),
+                        Directions.UP to ModelFace("#up", null, 0, -1, Directions.UP),
+                        Directions.NORTH to ModelFace("#north", null, 0, -1, Directions.NORTH),
+                        Directions.SOUTH to ModelFace("#south", null, 0, -1, Directions.SOUTH),
+                        Directions.WEST to ModelFace("#west", null, 0, -1, Directions.WEST),
+                        Directions.EAST to ModelFace("#east", null, 0, -1, Directions.EAST),
                     ),
                     shade = true,
                     rotation = null,

@@ -16,18 +16,26 @@ package org.libreblock.gui.rendering.models.loader.legacy
 import org.libreblock.data.registries.blocks.types.properties.StatedBlock
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 interface ModelChooser : StatedBlock {
 
     fun bakeModel(context: RenderContext, model: DirectBlockModel) {
-        fallback(model, this)
+        fallback(model, this, context)
     }
 
     companion object {
 
-        fun fallback(model: DirectBlockModel, block: StatedBlock) {
+        fun fallback(model: DirectBlockModel, block: StatedBlock, context: RenderContext? = null) {
             for (state in block.states) {
-                val apply = model.choose(state.properties) ?: continue
+                val apply = model.choose(state.properties)
+                if (apply == null) {
+                    Log.log(LogMessageType.LOADING, LogLevels.WARN) { "No block state model for $state" }
+                    state.model = context?.models?.block?.missing
+                    continue
+                }
                 state.model = apply.bake()
             }
         }

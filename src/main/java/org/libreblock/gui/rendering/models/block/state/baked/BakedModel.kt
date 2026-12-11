@@ -18,19 +18,15 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
-import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
-import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails.toMeshDetail
-import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
-import org.libreblock.gui.rendering.models.block.state.baked.cull.FaceCulling
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.SideProperties
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import java.util.*
 
@@ -39,7 +35,12 @@ class BakedModel(
     val properties: Array<SideProperties?>,
     val display: Map<DisplayPositions, ModelDisplay>?,
     override val particle: Texture?,
+    override val ambientOcclusion: Boolean = true,
+    quads: Array<BakedFace> = faces.flatten().toTypedArray(),
+    /** Quads grouped by cull face (direction order, the last group has no cull face), repeated for each part */
+    val culled: Array<Array<BakedFace>> = group(quads),
 ) : BlockRender {
+    override val translucent = culled.any { group -> group.any { it.transparency == TextureTransparencies.TRANSLUCENT } }
 
     init {
         if (faces.size != Directions.SIZE) throw IllegalArgumentException()
@@ -51,42 +52,15 @@ class BakedModel(
     override fun getParticleTexture(random: Random?, position: BlockPosition) = particle
 
     override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
-        val details = props.details
-        val aggressive = ChunkMeshDetails.AGGRESSIVE_CULLING in details
-        val cave = BlockStateFlags.CAVE_SURFACE in state.flags
-
-        val darkCaveSurface = ChunkMeshDetails.DARK_CAVE_SURFACE in details // TODO: only check sky light?
-
         var rendered = false
 
-        val offset = props.offset
-        val mesh = props.mesh
-        val light = props.light
-        val ao = props.ao
-        val neighbours = props.neighbours
+        for ((index, quads) in culled.withIndex()) {
+            if (quads.isEmpty()) continue
+            val cull = index % GROUPS
+            if (cull < Directions.SIZE && !props.isVisible(state, cull)) continue
 
-
-        for ((directionIndex, faces) in faces.withIndex()) {
-            val neighbour = neighbours[directionIndex]
-            val direction = Directions.VALUES[directionIndex]
-            if (direction.toMeshDetail() !in details) continue
-            val inverted = direction.inverted
-            if (cave && !darkCaveSurface && light[directionIndex] == 0.toByte() && neighbours[directionIndex] == null) continue
-
-
-            for (face in faces) {
-                if (FaceCulling.canCull(state, face.properties, inverted, neighbour, aggressive)) {
-                    continue
-                }
-
-                var aoRaw = AmbientOcclusionUtil.EMPTY
-
-                if (ao != null && face.properties != null) {
-                    aoRaw = ao.apply(direction, position.inSectionPosition)
-                }
-
-                face.render(offset, mesh, tints, light, aoRaw)
-
+            for (face in quads) {
+                face.render(props.offset, props.mesh, tints, props.lighting, props.transparency(face.transparency), props.lightBuffer, props.colorBuffer)
                 rendered = true
             }
         }
@@ -115,5 +89,11 @@ class BakedModel(
     override fun matches(state: BlockState, other: BlockState?): Boolean {
         val model = other?.model ?: return false
         return this === model
+    }
+
+    companion object {
+        const val GROUPS = Directions.SIZE + 1
+
+        fun group(quads: Array<BakedFace>): Array<Array<BakedFace>> = Array(GROUPS) { index -> quads.filter { (it.cull?.ordinal ?: Directions.SIZE) == index }.toTypedArray() }
     }
 }

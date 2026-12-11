@@ -92,6 +92,15 @@ class OpenGlVertexBuffer(
         vao.unbind()
     }
 
+    override fun updateIndex(index: IntArray) {
+        val buffer = this.index ?: return
+        check(state == GpuBufferStates.INITIALIZED) { "Vertex buffer is not uploaded: $state" }
+        vao.bind()
+        buffer.update(index)
+        vao.unbind()
+        vertices = index.size
+    }
+
     override fun drop() {
         assert(state == GpuBufferStates.PREPARING)
         data.drop()

@@ -14,10 +14,6 @@
 package org.libreblock.data.world.container.block.occlusion
 
 import de.bixilon.kutil.bit.set.ArrayBitSet
-import de.bixilon.kutil.enums.inline.IntInlineSet
-import de.bixilon.kutil.memory.allocator.ByteAllocator
-import de.bixilon.kutil.reflection.ReflectionUtil.field
-import org.libreblock.data.direction.DirectionVector
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.cube.CubeDirections
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -25,14 +21,9 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.container.block.BlockSectionDataProvider
 import org.libreblock.data.world.positions.InSectionPosition
-import java.util.*
 
 object SectionOcclusionTracer {
-    private const val EMPTY_REGION = (-1).toByte()
-    private const val INVALID_REGION = (-2).toByte()
-    private const val NO_REGION = 8
-    private const val REGION_MASK = 0x3F // 1 << Directions.SIZE - 1
-    private val ALLOCATOR = ByteAllocator()
+    private val QUEUE = ThreadLocal.withInitial { IntArray(ChunkSize.BLOCKS_PER_SECTION) }
 
     fun calculateFast(provider: BlockSectionDataProvider): BooleanArray? {
         if (provider.fullOpaqueCount < ChunkSize.SECTION_WIDTH_X * ChunkSize.SECTION_WIDTH_Z) {
@@ -44,8 +35,8 @@ object SectionOcclusionTracer {
         }
 
         val min = provider.minPosition
-        val max = provider.minPosition
-        if (min.x > 0 && min.y > 0 && min.z > 0 && max.x < ChunkSize.SECTION_MAX_X && max.y < ChunkSize.SECTION_MAX_X && max.z < ChunkSize.SECTION_MAX_X) {
+        val max = provider.maxPosition
+        if (min.x > 0 && min.y > 0 && min.z > 0 && max.x < ChunkSize.SECTION_MAX_X && max.y < ChunkSize.SECTION_MAX_Y && max.z < ChunkSize.SECTION_MAX_Z) {
             // blocks are only set in inner section, no blocking of any side possible.
             return SectionOcclusion.NOT_OCCLUDED
         }
@@ -56,81 +47,71 @@ object SectionOcclusionTracer {
     fun calculate(provider: BlockSectionDataProvider): BooleanArray {
         calculateFast(provider)?.let { return it }
 
-        val regions = ALLOCATOR.allocate(ChunkSize.BLOCKS_PER_SECTION)
-        try {
-            val sides = provider.fullOpaque.calculateSideRegions(regions)
-            return calculateOcclusion(sides)
-        } finally {
-            ALLOCATOR.free(regions)
-        }
+        return calculateOcclusion(provider.fullOpaque.trace(QUEUE.get()))
     }
 
-    private inline fun ByteArray.setIfUnset(opaque: ArrayBitSet, position: InSectionPosition, region: Byte): Boolean {
-        if (this[position.index] != EMPTY_REGION) {
-            return true
-        }
-        if (opaque[position.index]) {
-            this[position.index] = INVALID_REGION
-            return true
-        }
-        this[position.index] = region
-        return false
+    private fun faces(index: Int): Int {
+        val x = (index shr InSectionPosition.SHIFT_X) and InSectionPosition.MASK_X
+        val y = (index shr InSectionPosition.SHIFT_Y) and InSectionPosition.MASK_Y
+        val z = (index shr InSectionPosition.SHIFT_Z) and InSectionPosition.MASK_Z
+        var faces = 0
+        if (y == 0) faces = faces or (1 shl Directions.O_DOWN)
+        if (y == ChunkSize.SECTION_MAX_Y) faces = faces or (1 shl Directions.O_UP)
+        if (z == 0) faces = faces or (1 shl Directions.O_NORTH)
+        if (z == ChunkSize.SECTION_MAX_Z) faces = faces or (1 shl Directions.O_SOUTH)
+        if (x == 0) faces = faces or (1 shl Directions.O_WEST)
+        if (x == ChunkSize.SECTION_MAX_X) faces = faces or (1 shl Directions.O_EAST)
+        return faces
     }
 
-    private fun ArrayBitSet.trace(regions: ByteArray, position: InSectionPosition, region: Int): Int {
-        var set = regions[position.index]
-        if (set < 0) set = region.toByte()
+    /**
+     * Flood fills (6 neighbours) the non opaque blocks from every border block
+     * @return for each fill, the faces it touched (bit mask of direction ordinals)
+     */
+    private fun ArrayBitSet.trace(queue: IntArray): IntArray {
+        val visited = BooleanArray(ChunkSize.BLOCKS_PER_SECTION)
+        val fills = IntArray(ChunkSize.BLOCKS_PER_SECTION)
+        var count = 0
 
-        trace(regions, position, DirectionVector(), set)
-        set = regions[position.index]
-
-        return if (set < 0) NO_REGION else set.toInt()
-    }
-
-    private fun ArrayBitSet.trace(regions: ByteArray, position: InSectionPosition, direction: DirectionVector, region: Byte) {
-        if (regions.setIfUnset(this, position, region)) return
-
-        if (direction.x <= 0 && position.x > 0) trace(regions, position.minusX(), direction.with(Directions.WEST), region)
-        if (direction.x >= 0 && position.x < ChunkSize.SECTION_MAX_X) trace(regions, position.plusX(), direction.with(Directions.EAST), region)
-        if (direction.z <= 0 && position.z > 0) trace(regions, position.minusZ(), direction.with(Directions.NORTH), region)
-        if (direction.z >= 0 && position.z < ChunkSize.SECTION_MAX_Z) trace(regions, position.plusZ(), direction.with(Directions.SOUTH), region)
-        if (direction.y <= 0 && position.y > 0) trace(regions, position.minusY(), direction.with(Directions.DOWN), region)
-        if (direction.y >= 0 && position.y < ChunkSize.SECTION_MAX_Y) trace(regions, position.plusY(), direction.with(Directions.UP), region)
-    }
-
-    private fun ArrayBitSet.calculateSideRegions(array: ByteArray): IntArray {
-        // mark regions and check direct neighbours
-        Arrays.fill(array, EMPTY_REGION)
-
-        var down = IntInlineSet()
-        var up = IntInlineSet()
-        var north = IntInlineSet()
-        var south = IntInlineSet()
-        var west = IntInlineSet()
-        var east = IntInlineSet()
-
-        for (index in 0 until ChunkSize.SECTION_WIDTH_X * ChunkSize.SECTION_WIDTH_Z) {
-            down += trace(array, InSectionPosition((index shr 0) and 0x0F, 0x00, (index shr 4) and 0x0F), Directions.O_DOWN)
-            up += trace(array, InSectionPosition((index shr 0) and 0x0F, 0x0F, (index shr 4) and 0x0F), Directions.O_UP)
-
-            north += trace(array, InSectionPosition((index shr 0) and 0x0F, (index shr 4) and 0x0F, 0x00), Directions.O_NORTH)
-            south += trace(array, InSectionPosition((index shr 0) and 0x0F, (index shr 4) and 0x0F, 0x0F), Directions.O_SOUTH)
-
-            west += trace(array, InSectionPosition(0x00, (index shr 4) and 0x0F, (index shr 0) and 0x0F), Directions.O_WEST)
-            east += trace(array, InSectionPosition(0x0F, (index shr 4) and 0x0F, (index shr 0) and 0x0F), Directions.O_EAST)
-            // TODO: don't trace one side (all others should already have traced in that direction)
+        for (start in 0 until ChunkSize.BLOCKS_PER_SECTION) {
+            if (visited[start] || this[start] || faces(start) == 0) continue
+            var head = 0
+            var tail = 0
+            var touched = 0
+            visited[start] = true
+            queue[tail++] = start
+            while (head < tail) {
+                val index = queue[head++]
+                val faces = faces(index)
+                touched = touched or faces
+                for (direction in Directions.VALUES) {
+                    if (faces and (1 shl direction.ordinal) != 0) continue
+                    val neighbour = index + OFFSETS[direction.ordinal]
+                    if (visited[neighbour] || this[neighbour]) continue
+                    visited[neighbour] = true
+                    queue[tail++] = neighbour
+                }
+            }
+            fills[count++] = touched
         }
 
-        return intArrayOf(down.data and REGION_MASK, up.data and REGION_MASK, north.data and REGION_MASK, south.data and REGION_MASK, west.data and REGION_MASK, east.data and REGION_MASK)
+        return fills.copyOf(count)
     }
 
-    private fun calculateOcclusion(sides: IntArray): BooleanArray {
-        val occlusion = BooleanArray(CubeDirections.CUBE_DIRECTION_COMBINATIONS)
+    private fun calculateOcclusion(fills: IntArray): BooleanArray {
+        val occlusion = BooleanArray(CubeDirections.CUBE_DIRECTION_COMBINATIONS) { true }
         for ((index, pair) in CubeDirections.PAIRS.withIndex()) {
-            occlusion[index] = sides[pair.a.ordinal] and sides[pair.b.ordinal] == 0 // no overlapping regions
+            val mask = (1 shl pair.a.ordinal) or (1 shl pair.b.ordinal)
+            for (fill in fills) {
+                if (fill and mask != mask) continue
+                occlusion[index] = false
+                break
+            }
         }
         return occlusion
     }
+
+    private val OFFSETS = intArrayOf(-InSectionPosition.Y, InSectionPosition.Y, -InSectionPosition.Z, InSectionPosition.Z, -InSectionPosition.X, InSectionPosition.X)
 
 
     inline fun BlockState?.isFullyOpaque(): Boolean {

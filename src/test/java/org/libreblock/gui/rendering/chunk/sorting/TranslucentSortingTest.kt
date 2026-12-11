@@ -1,0 +1,66 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.sorting
+
+import org.junit.jupiter.api.Test
+import org.libreblock.data.world.positions.SectionPosition
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class TranslucentSortingTest {
+
+    @Test
+    fun `farthest quad first`() {
+        val centres = floatArrayOf(3.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f)
+        assertEquals(listOf(1, 0), TranslucentSorting.order(centres, 0.0f, 0.0f, 0.0f).toList())
+    }
+
+    @Test
+    fun `equal distances keep their order`() {
+        val centres = floatArrayOf(1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f)
+        assertEquals(listOf(0, 1, 2), TranslucentSorting.order(centres, 0.0f, 0.0f, 0.0f).toList())
+    }
+
+    @Test
+    fun `points of view`() {
+        val camera = SectionPosition(2, 4, 7)
+        val first = TranslucentSorting.pointOfView(camera, SectionPosition(2, 4, 9))
+        assertEquals(SectionPosition(0, 0, -1), first)
+        assertTrue(TranslucentSorting.isAxisAligned(first))
+
+        val second = TranslucentSorting.pointOfView(camera, SectionPosition(1, 4, 9))
+        assertEquals(SectionPosition(1, 0, -1), second)
+        assertTrue(TranslucentSorting.isAxisAligned(second))
+
+        val third = TranslucentSorting.pointOfView(camera, SectionPosition(1, 3, 9))
+        assertEquals(SectionPosition(1, 1, -1), third)
+        assertFalse(TranslucentSorting.isAxisAligned(third))
+    }
+
+    @Test
+    fun `nearby sections and budget`() {
+        val camera = SectionPosition(0, 0, 0)
+        assertTrue(TranslucentSorting.isNearby(camera, SectionPosition(2, -2, 2)))
+        assertFalse(TranslucentSorting.isNearby(camera, SectionPosition(3, 0, 0)))
+        assertEquals(15, TranslucentSorting.budget(40))
+        assertEquals(25, TranslucentSorting.budget(200))
+    }
+
+    @Test
+    fun `quads are drawn as 0 1 2 and 2 3 0 of their own corners`() {
+        // emission order is corner 0, 3, 2, 1
+        assertEquals(listOf(4, 7, 6, 6, 5, 4), TranslucentSorting.indices(intArrayOf(1), true).toList())
+    }
+}

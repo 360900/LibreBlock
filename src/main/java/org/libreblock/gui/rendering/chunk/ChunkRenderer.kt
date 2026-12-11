@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.latch.AbstractLatch
@@ -26,11 +27,13 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.chunk.Chunk
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.SectionHeight
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkCacheManager
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
@@ -40,6 +43,7 @@ import org.libreblock.gui.rendering.chunk.queue.loading.MeshLoadingQueue
 import org.libreblock.gui.rendering.chunk.queue.loading.MeshUnloadingQueue
 import org.libreblock.gui.rendering.chunk.queue.meshing.ChunkMeshingQueue
 import org.libreblock.gui.rendering.chunk.shader.ChunkShader
+import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.ChunkVisibilityManager
 import org.libreblock.gui.rendering.chunk.visible.VisibilityGraphInvalidReason
@@ -52,9 +56,11 @@ import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.floor
 
 class ChunkRenderer(
     val session: PlaySession,
@@ -64,6 +70,9 @@ class ChunkRenderer(
     override val layers = LayerSettings()
     private val profile = context.environment.profiles.block
     private val shader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
+    private val solidShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
+    private val cutoutShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
+    private val translucentShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
     private val textShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
     val world = session.world
     val visibility = ChunkVisibilityManager(this)
@@ -79,23 +88,45 @@ class ChunkRenderer(
 
 
     var limitChunkTransferTime = true
+    private var sortCamera: BlockPosition? = null
+    private var sortIndex = 0
 
     private fun registerMeshLayer(layer: RenderLayer, shader: ChunkShader, type: ChunkMeshTypes) {
         layers.register(layer, shader, {
             val meshes = visibility.meshes
-            meshes.lock.locked { meshes.meshes[type.ordinal].forEach(ChunkMesh::draw) }
+            val time = System.currentTimeMillis()
+            val fade = profile.rendering.chunkFade
+            meshes.lock.locked {
+                for (mesh in meshes.meshes[type.ordinal]) {
+                    shader.sectionVisibility = ChunkFade.visibility(time - mesh.fadeStart, fade)
+                    mesh.draw()
+                }
+            }
+            shader.sectionVisibility = 1.0f
         }) { visibility.meshes.meshes[type.ordinal].isEmpty() }
     }
 
+    /** Visibility of the section of [position], see [ChunkFade] */
+    fun getSectionVisibility(position: BlockPosition): Float {
+        val mesh = loaded[position.sectionPosition] ?: return 1.0f
+        return ChunkFade.visibility(System.currentTimeMillis() - mesh.fadeStart, profile.rendering.chunkFade)
+    }
+
     override fun registerLayers() {
-        registerMeshLayer(OpaqueLayer, shader, ChunkMeshTypes.OPAQUE)
-        registerMeshLayer(TranslucentLayer, shader, ChunkMeshTypes.TRANSLUCENT)
+        registerMeshLayer(OpaqueLayer, solidShader, ChunkMeshTypes.OPAQUE)
+        registerMeshLayer(CutoutLayer, cutoutShader, ChunkMeshTypes.CUTOUT)
+        registerMeshLayer(TranslucentLayer, translucentShader, ChunkMeshTypes.TRANSLUCENT)
         registerMeshLayer(TextLayer, textShader, ChunkMeshTypes.TEXT)
         layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities) { visibility.meshes.entities.isEmpty() }
     }
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
+        for ((shader, cutoff) in arrayOf(solidShader to null, cutoutShader to CUTOUT_THRESHOLD, translucentShader to TRANSLUCENT_THRESHOLD)) {
+            shader.native.defines["DISABLE_ALPHA_DISCARD"] = ""
+            if (cutoff != null) shader.native.defines["ALPHA_CUTOFF"] = "${cutoff}f"
+            shader.load()
+        }
         textShader.native.defines["DISABLE_MIPMAPS"] = ""
         textShader.load()
 
@@ -245,6 +276,40 @@ class ChunkRenderer(
     override fun postPrepareDraw() {
         context.profiler("unloading") { unloadingQueue.work() }
         context.profiler("loading") { loadingQueue.work() }
+        context.profiler("sorting") { resortTranslucent() }
+    }
+
+    private fun resortTranslucent() {
+        val position = context.camera.matrix.position
+        val offset = context.camera.offset.offset
+        val block = BlockPosition(floor(position.x).toInt() + offset.x, floor(position.y).toInt() + offset.y, floor(position.z).toInt() + offset.z)
+        val section = block.sectionPosition
+        val moved = block != sortCamera
+        sortCamera = block
+
+        val meshes = visibility.meshes
+        meshes.lock.locked {
+            val list = meshes.meshes[ChunkMeshTypes.TRANSLUCENT.ordinal]
+            if (list.isEmpty()) return
+            if (moved) {
+                for (mesh in list) {
+                    if (TranslucentSorting.isNearby(section, mesh.section)) resort(mesh, section, position)
+                }
+            }
+            for (i in 0 until minOf(TranslucentSorting.budget(list.size), list.size)) {
+                if (sortIndex >= list.size) sortIndex = 0
+                val mesh = list[sortIndex++]
+                val pointOfView = TranslucentSorting.pointOfView(section, mesh.section)
+                if (pointOfView != mesh.pointOfView || (moved && TranslucentSorting.isAxisAligned(pointOfView))) resort(mesh, section, position)
+            }
+        }
+    }
+
+    private fun resort(mesh: ChunkMesh, camera: SectionPosition, position: Vec3f) {
+        val pointOfView = TranslucentSorting.pointOfView(camera, mesh.section)
+        if (pointOfView == mesh.pointOfView && !TranslucentSorting.isAxisAligned(pointOfView)) return
+        mesh.pointOfView = pointOfView
+        mesh.resort(position.x, position.y, position.z)
     }
 
 
@@ -266,7 +331,9 @@ class ChunkRenderer(
         visibility.meshes.apply {
             lock.locked {
                 entities.forEach { renderer ->
-                    if (org.libreblock.data.entities.block.BlockEntityRenderGate.passes(renderer.entity, camera, distance)) renderer.draw()
+                    if (!org.libreblock.data.entities.block.BlockEntityRenderGate.passes(renderer.entity, camera, distance)) return@forEach
+                    if (getSectionVisibility(renderer.entity.position) < ChunkFade.ENTITY_VISIBILITY) return@forEach
+                    renderer.draw()
                 }
             }
         }
@@ -277,6 +344,11 @@ class ChunkRenderer(
         meshingQueue.clear()
         meshingQueue.tasks.interrupt(false)
         loadingQueue.clear()
+    }
+
+    private object CutoutLayer : RenderLayer {
+        override val settings get() = DefaultSettings.OPAQUE
+        override val priority: Int get() = 1
     }
 
     private object TextLayer : RenderLayer {
@@ -290,6 +362,8 @@ class ChunkRenderer(
     }
 
     companion object : RendererBuilder<ChunkRenderer> {
+        const val CUTOUT_THRESHOLD = 0.5f
+        const val TRANSLUCENT_THRESHOLD = 0.1f
 
         override fun build(context: RenderContext) = ChunkRenderer(context.requireSession(), context)
     }

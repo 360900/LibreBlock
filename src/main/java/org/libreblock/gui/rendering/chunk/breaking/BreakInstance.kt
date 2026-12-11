@@ -20,7 +20,7 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 class BreakInstance(
     val position: BlockPosition,
     val state: BlockState,
-    var progress: Float,
+    var stage: Int,
     val mesh: Mesh,
     var updated: Long,
 )
