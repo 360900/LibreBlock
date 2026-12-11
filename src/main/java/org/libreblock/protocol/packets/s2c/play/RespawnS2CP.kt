@@ -56,6 +56,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.util.prepareSpawn()
+        session.player.healthReceived = false
         session.player.additional.gamemode = gamemode
         session.player.abilities = gamemode.abilities
         session.player.previousGamemode = previousGamemode

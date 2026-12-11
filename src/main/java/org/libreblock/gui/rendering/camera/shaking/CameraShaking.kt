@@ -11,71 +11,121 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.camera.shaking
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
-import de.bixilon.kutil.math.Trigonometry.cos
-import de.bixilon.kutil.math.Trigonometry.sin
-import de.bixilon.kutil.math.interpolation.FloatInterpolation.interpolateLinear
-import de.bixilon.kutil.math.simple.FloatMath.clamp
 import de.bixilon.kutil.primitive.FloatUtil.rad
-import org.libreblock.config.profile.profiles.rendering.camera.shaking.ShakingC
+import org.libreblock.config.profile.profiles.rendering.camera.CameraC
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlin.time.TimeSource
 
-/** Vanilla view bobbing and hurt tilt */
+/** Damage tilt, view bobbing and screen distortion of spec rendering/camera, rules 27 to 33. */
 class CameraShaking(
     private val camera: Camera,
-    private val profile: ShakingC,
+    private val profile: CameraC,
 ) {
+    /** Post-multiplied onto the world projection. */
     var transform: Mat4f? = null
         private set
+
+    /** Post-multiplied onto the hand projection (rule 40, no distortion). */
+    var hand: Mat4f = Mat4f()
+        private set
+
     val isEmpty: Boolean get() = transform == null
 
     fun draw() {
-        val entity = camera.context.requireSession().camera.entity
-        if (!profile.enabled) {
-            transform = null
-            return
-        }
-        val delta = ((TimeSource.Monotonic.markNow() - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().clamp(0.0f, 1.0f)
+        val session = camera.context.requireSession()
+        val entity = session.camera.entity
+        val partial = ((TimeSource.Monotonic.markNow() - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
         val matrix = MMat4f()
         var shaking = false
-        if (profile.damage && entity is LivingEntity) shaking = matrix.hurt(entity, delta)
+        if (entity is LivingEntity) {
+            val death = if (entity.health <= 0.0) entity.deathTime + partial else null
+            shaking = damageTilt(matrix, entity.hurtTime - partial, LivingEntity.HURT_DURATION, entity.hurtDirection, death, profile.shaking.damageTilt)
+        }
         val physics = entity.physics
-        if (profile.walking && physics is PlayerPhysics<*>) shaking = matrix.bob(physics, delta) || shaking
+        if (profile.shaking.walking && entity is PlayerEntity && physics is PlayerPhysics<*>) {
+            bob(matrix, physics.walkDistance, physics.walkDistance0, physics.bob, physics.bob0, partial)
+            shaking = true
+        }
+        hand = matrix.unsafe
+
+        val distortion = session.player.distortion
+        val world = session.world.environment.partial
+        val scale = profile.screenEffects * profile.screenEffects
+        if (distortion(matrix, maxOf(distortion.portal(world), distortion.nausea(world)) * scale, distortion.angle(world))) shaking = true
         transform = if (shaking) matrix.unsafe else null
     }
 
-    private fun MMat4f.hurt(entity: LivingEntity, delta: Float): Boolean {
-        var shaking = false
-        if (entity.health <= 0.0) {
-            rotateZAssign((40.0f - 8000.0f / (minOf(entity.deathTime + delta, 20.0f) + 200.0f)).rad)
-            shaking = true
-        }
-        var progress = entity.hurtTime - delta
-        if (progress < 0.0f) return shaking
-        progress /= LivingEntity.HURT_DURATION
-        val tilt = sin(progress * progress * progress * progress * PI.toFloat()) * 14.0f * profile.amplifier
-        rotateYAssign(-entity.hurtDirection.rad)
-        rotateZAssign(-tilt.rad)
-        rotateYAssign(entity.hurtDirection.rad)
-        return true
-    }
+    companion object {
+        private val AXIS = (sqrt(2.0) / 2.0).toFloat()
 
-    private fun MMat4f.bob(physics: PlayerPhysics<*>, delta: Float): Boolean {
-        val bob = interpolateLinear(delta, physics.bob0, physics.bob) * profile.amplifier
-        if (bob == 0.0f) return false
-        val walked = -(physics.walkDistance + (physics.walkDistance - physics.walkDistance0) * delta) * PI.toFloat()
-        translateAssign(sin(walked) * bob * 0.5f, -abs(cos(walked) * bob), 0.0f)
-        rotateZAssign((sin(walked) * bob * 3.0f).rad)
-        rotateXAssign((abs(cos(walked - 0.2f) * bob) * 5.0f).rad)
-        return true
+        /** Spec ui/hud statement 13 with rule 28; returns whether anything was applied. */
+        fun damageTilt(matrix: MMat4f, hurt: Float, duration: Int, direction: Float, deathTicks: Float?, strength: Float): Boolean {
+            if (deathTicks != null) matrix.rotateZAssign((40.0f - 8000.0f / (minOf(deathTicks, 20.0f) + 200.0f)).rad)
+            if (hurt < 0.0f) return deathTicks != null
+            val h = hurt / duration
+            val s = SineTable.sin((h * h * h * h * PI.toFloat()).toDouble())
+            matrix.rotateYAssign((-direction).rad)
+            matrix.rotateZAssign((-s * 14.0f * strength).rad)
+            matrix.rotateYAssign(direction.rad)
+            return true
+        }
+
+        /** Rule 30. */
+        fun bob(matrix: MMat4f, walk: Float, walk0: Float, bob: Float, bob0: Float, partial: Float) {
+            val g = -(walk + (walk - walk0) * partial)
+            val b = bob0 + partial * (bob - bob0)
+            val phase = (g * PI.toFloat()).toDouble()
+            matrix.translateAssign(SineTable.sin(phase) * b * 0.5f, -abs(SineTable.cos(phase) * b), 0.0f)
+            matrix.rotateZAssign((SineTable.sin(phase) * b * 3.0f).rad)
+            matrix.rotateXAssign((abs(SineTable.cos((g * PI.toFloat() - 0.2f).toDouble()) * b) * 5.0f).rad)
+        }
+
+        /** Rule 33: the x scale divisor k for strength [v]. */
+        fun distortionScale(v: Float): Float {
+            val k = 5.0f / (v * v + 5.0f) - v * 0.04f
+            return k * k
+        }
+
+        fun distortion(matrix: MMat4f, v: Float, angle: Float): Boolean {
+            if (v <= 0.0f) return false
+            val rotation = rotation(angle.rad)
+            matrix *= rotation
+            matrix.scaleAssign(1.0f / distortionScale(v), 1.0f, 1.0f)
+            matrix *= rotation(-angle.rad)
+            return true
+        }
+
+        /** Rotation by [angle] radians about the axis (0, √2/2, √2/2). */
+        fun rotation(angle: Float): Mat4f {
+            val c = kotlin.math.cos(angle)
+            val s = kotlin.math.sin(angle)
+            val t = 1.0f - c
+            val y = AXIS
+            val z = AXIS
+            val matrix = MMat4f()
+            matrix[0, 0] = c
+            matrix[0, 1] = -z * s
+            matrix[0, 2] = y * s
+            matrix[1, 0] = z * s
+            matrix[1, 1] = t * y * y + c
+            matrix[1, 2] = t * y * z
+            matrix[2, 0] = -y * s
+            matrix[2, 1] = t * y * z
+            matrix[2, 2] = t * z * z + c
+            return matrix.unsafe
+        }
     }
 }

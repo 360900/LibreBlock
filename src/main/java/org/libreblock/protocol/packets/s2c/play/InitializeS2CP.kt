@@ -74,6 +74,8 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.chunks.setRadius(viewDistance)
         session.util.prepareSpawn()
         val playerEntity = session.player
+        playerEntity.healthReceived = false
+        playerEntity.reducedDebugInfo = reducedDebugScreen
         val previousGamemode = playerEntity.additional.gamemode
 
         if (previousGamemode != gamemode) {

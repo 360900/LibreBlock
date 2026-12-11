@@ -16,6 +16,7 @@ import org.libreblock.data.world.audio.PlayerSounds
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.container.equipment.EntityEquipment
@@ -27,7 +28,10 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.compass.CompassPosition
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
+import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -47,6 +51,10 @@ class LocalPlayerEntity(
     val keyManagement: SignatureKeyManagement,
 ) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional(account.username, ping = 0, properties = account.properties)), EntityModelFactory<LocalPlayerEntity> {
     var healthCondition by observed(HealthCondition())
+    var healthReceived = false
+    var reducedDebugInfo = false
+    val distortion = ScreenDistortion()
+    val hands = HandState()
     var experienceCondition by observed(ExperienceCondition())
     var experienceDisplayStart = HudSpec.EXPERIENCE_UNSET
     var compass by observed(CompassPosition())
@@ -109,6 +117,21 @@ class LocalPlayerEntity(
         }
         super.tick()
         sounds.tick()
+        tickDistortion()
+        tickHands()
+    }
+
+    private fun tickHands() {
+        if (session.camera.entity === this) hands.tickSway(physics.rotation.pitch, physics.rotation.yaw)
+        val vehicle = attachment.vehicle
+        val busy = vehicle is Boat && (input.forward || input.backward || input.left || input.right)
+        hands.tick(items.inventory[Hands.MAIN], items.inventory[Hands.OFF], busy, attributes[MinecraftAttributes.ATTACK_SPEED].toFloat())
+    }
+
+    private fun tickDistortion() {
+        if (distortion.tickPortal()) session.world.audio?.play(PORTAL_TRIGGER, null as Vec3d?, 0.25f, 0.8f + 0.4f * random.nextFloat(), SoundCategories.AMBIENT)
+        distortion.tickNausea(effects[VisionEffect.Nausea]?.let { if (it.infinite) -1 else it.remaining.ticks })
+        distortion.tickSpin()
     }
 
     override fun draw(time: ValueTimeMark) = Unit
@@ -135,5 +158,6 @@ class LocalPlayerEntity(
 
     private companion object {
         val EXPERIENCE_SCREENS = setOf(minecraft("anvil"), minecraft("enchantment"))
+        val PORTAL_TRIGGER = minecraft("block.portal.trigger")
     }
 }

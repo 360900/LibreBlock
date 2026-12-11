@@ -21,6 +21,7 @@ import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.Tickable
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.input.interaction.InteractionUtil.canInteract
 import org.libreblock.input.interaction.breaking.BreakHandler
@@ -72,9 +73,11 @@ class InteractionManager(val camera: SessionCamera) : Tickable {
         attack.tick()
     }
 
-    fun swingHand(hand: Hands) {
+    fun swingHand(hand: Hands, attack: Boolean = true) {
         swingArmRateLimiter += {
             session.connection.send(PunchC2SP())
+            val (type, duration) = SwingTypes.of(session.player.items.inventory[hand], attack)
+            session.player.startSwing(hand, type, duration)
             session.player.swingHand(hand)
         }
     }
@@ -100,7 +103,10 @@ class InteractionManager(val camera: SessionCamera) : Tickable {
             }
 
             is BlockTarget -> breaking.press()
-            else -> swingHand(Hands.MAIN)
+            else -> {
+                session.player.hands.resetSwap()
+                swingHand(Hands.MAIN)
+            }
         }
     }
 }

@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.camera
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 
 object CameraDefinition {
-    const val NEAR_PLANE = 0.01f
+    const val NEAR_PLANE = 0.05f
     const val FALLBACK_FAR_PLANE = 100.0f
     val CAMERA_UP_VEC3 = Vec3f(0.0f, 1.0f, 0.0f)
 }

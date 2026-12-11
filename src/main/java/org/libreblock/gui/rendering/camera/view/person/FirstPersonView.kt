@@ -50,10 +50,10 @@ class FirstPersonView(override val camera: Camera) : PersonView {
     }
 
     private fun update() {
-        val entity = context.requireSession().camera.entity
-        this.eyePosition = entity.renderInfo.eyePosition
-        this.rotation = entity.physics.rotation
-        this.front = this.rotation.front
+        val (position, rotation) = place(false)
+        this.eyePosition = position
+        this.rotation = rotation
+        this.front = rotation.front
     }
 
     override fun onAttach(previous: CameraView?) {

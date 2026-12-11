@@ -40,7 +40,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH)
         this += SpacerElement(guiRenderer, Vec2f(0f, 10f))
 
         add(
-            SliderElement(guiRenderer, translate("menu.options.fov"), 60.0f, 110.0f, renderingProfile.camera.fov) { renderingProfile.camera.fov = it },
+            SliderElement(guiRenderer, translate("menu.options.fov"), 30.0f, 110.0f, renderingProfile.camera.fov) { renderingProfile.camera.fov = Math.round(it).toFloat() },
             ButtonElement(guiRenderer, "menu.options.music".i18n()) { guiRenderer.gui.push(MusicSettingsMenu) },
         )
         vanillaSoundsButton = ButtonElement(guiRenderer, formatEnabled("menu.options.vanilla_sounds", resourcesProfile.assets.vanillaSounds)) {

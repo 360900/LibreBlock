@@ -17,14 +17,12 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.CameraView
-import org.libreblock.input.camera.MovementInputActions
-import org.libreblock.input.camera.PlayerMovementInput
-import kotlin.time.Duration
 
-// TODO: handle block changes
 class ThirdPersonView(
     override val camera: Camera,
     val inverse: Boolean,
@@ -36,37 +34,32 @@ class ThirdPersonView(
     override var rotation = EntityRotation.EMPTY
     override var front = Vec3f.EMPTY
 
-    override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {
-        super.onInput(input, actions, delta)
-        update(eyePosition, front)
-    }
-
-
     override fun onMouse(delta: Vec2f) {
-        val rotation = super.handleMouse(delta)?.update() ?: return
-        this.rotation = rotation
-        update(eyePosition, rotation.front)
+        super.handleMouse(delta) ?: return
+        update()
     }
 
     private fun update() {
-        val entity = camera.context.requireSession().camera.entity
-        rotation = entity.physics.rotation.update()
-        update(entity.renderInfo.eyePosition, rotation.front)
+        val (position, base) = place(true)
+        val rotation = if (inverse) base else CameraPlacement.front(base)
+        val size = context.window.size
+        val fov = maxOf(camera.matrix.fov, context.environment.profiles.rendering.camera.fov).toDouble()
+        val target = context.requireSession().camera.target
+        val distance = CameraPlacement.collide(position, rotation, distance(), fov, size.x.toDouble() / maxOf(size.y, 1)) { start, direction -> target.raycastBlock(start, direction).first?.distance }
+
+        this.rotation = rotation
+        this.eyePosition = CameraPlacement.detach(position, rotation, distance)
+        this.front = rotation.front
     }
 
-    private fun EntityRotation.update(): EntityRotation {
-        if (inverse) return this
-        return EntityRotation(yaw - 180.0f, -pitch)
+    private fun distance(): Float {
+        val entity = context.requireSession().camera.entity as? LivingEntity ?: return CameraPlacement.BASE_DISTANCE
+        val vehicle = entity.attachment.vehicle as? LivingEntity
+        return CameraPlacement.distance(entity.scale, entity.cameraDistance, vehicle?.scale, vehicle?.cameraDistance)
     }
 
-    private fun update(position: Vec3d, front: Vec3f) {
-        val direction = -front
-        val target = camera.context.requireSession().camera.target.raycastBlock(position, Vec3d(direction)).first
-        val distance = target?.distance?.let { minOf(it, MAX_DISTANCE) } ?: MAX_DISTANCE
-
-        this.eyePosition = if (distance <= 0.0) position else position + (direction * (distance - MIN_MARGIN))
-        this.front = front
-    }
+    private val LivingEntity.scale get() = attributes[MinecraftAttributes.SCALE].toFloat()
+    private val LivingEntity.cameraDistance get() = attributes[MinecraftAttributes.CAMERA_DISTANCE].toFloat()
 
     override fun onAttach(previous: CameraView?) {
         update()
@@ -74,10 +67,5 @@ class ThirdPersonView(
 
     override fun draw() {
         update()
-    }
-
-    companion object {
-        const val MIN_MARGIN = 0.05
-        const val MAX_DISTANCE = 3.0
     }
 }

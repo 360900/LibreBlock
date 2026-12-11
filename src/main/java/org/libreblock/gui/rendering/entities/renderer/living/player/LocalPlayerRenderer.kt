@@ -13,21 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.player
 
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 
-open class LocalPlayerRenderer(renderer: EntitiesRenderer, entity: LocalPlayerEntity) : PlayerRenderer<LocalPlayerEntity>(renderer, entity) {
-
-    init {
-        renderer.context.camera.view::view.observe(this, instant = true) { hitbox.enabled = it.renderSelf; model?.enabled = it.renderSelf }
-    }
-
-    override fun createModel(skin: SkinModel): PlayerModel? {
-        val model = super.createModel(skin) ?: return null
-        model.enabled = renderer.context.camera.view.view.renderSelf
-        return model
-    }
-}
+open class LocalPlayerRenderer(renderer: EntitiesRenderer, entity: LocalPlayerEntity) : PlayerRenderer<LocalPlayerEntity>(renderer, entity)

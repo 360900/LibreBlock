@@ -92,6 +92,7 @@ class AttackHandler(
             return
         }
         forceAttack(target)
+        player.hands.resetSwap()
         interactions.swingHand(Hands.MAIN)
     }
 

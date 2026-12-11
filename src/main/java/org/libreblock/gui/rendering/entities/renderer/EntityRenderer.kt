@@ -17,6 +17,8 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kutil.math.interpolation.Interpolator
 import de.bixilon.kutil.time.TimeUtil
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.ColorInterpolation
 import org.libreblock.data.world.chunk.light.types.LightLevel
@@ -131,7 +133,14 @@ abstract class EntityRenderer<E : Entity>(
     }
 
     open fun isVisibleTo(camera: Entity) = entity.isVisibleTo(camera)
-    open fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && display?.drawn != false && isVisibleTo(renderer.context.requireSession().camera.entity) // some features are visible through walls, TODO: optimize this case
+    open fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && display?.drawn != false && isVisibleTo(renderer.context.requireSession().camera.entity) && isCameraVisible() // some features are visible through walls, TODO: optimize this case
+
+    /** Spec rendering/camera rule 38. */
+    fun isCameraVisible(): Boolean {
+        val camera = renderer.context.requireSession().camera.entity
+        if (entity === camera) return renderer.context.camera.view.view.renderSelf || (entity is LivingEntity && entity.isSleeping)
+        return entity !is LocalPlayerEntity
+    }
 
     open fun updateVisibility(level: EntityVisibilityLevels) {
         this.visibility = level

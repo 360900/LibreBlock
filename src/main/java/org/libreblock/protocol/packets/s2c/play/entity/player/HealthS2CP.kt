@@ -30,6 +30,9 @@ class HealthS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val saturation: Float = buffer.readFloat()
 
     override fun handle(session: PlaySession) {
+        val player = session.player
+        if (player.healthReceived && hp < player.healthCondition.hp) player.hurt()
+        player.healthReceived = true
         session.player.healthCondition = HealthCondition(
             hp = maxOf(0.0f, hp),
             hunger = hunger.clamp(0, 20),

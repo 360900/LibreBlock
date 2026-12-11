@@ -14,8 +14,13 @@
 package org.libreblock.gui.rendering.camera.view.person
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
+import org.libreblock.data.registries.blocks.types.pixlyzer.entity.BedBlock
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.CameraView
 import org.libreblock.input.camera.MovementInputActions
@@ -25,12 +30,17 @@ import kotlin.time.Duration
 interface PersonView : CameraView {
     val camera: Camera
 
-    override val fovMultiplier: Float
-        get() {
-            val base = if (camera.context.requireSession().camera.entity.isSprinting) 1.3f else 1.0f
-            // TODO: item using, movement speed, ...
-            return base
-        }
+    /** Spec rendering/camera rules 9, 11 and 20: the camera entity's interpolated eye and view rotation. */
+    fun place(detached: Boolean): Pair<Vec3d, EntityRotation> {
+        val entity = camera.context.requireSession().camera.entity
+        val ticker = camera.ticker
+        val position = entity.renderInfo.position.plus(y = ticker.eye(ticker.partial).toDouble())
+        val rotation = if (entity is LocalPlayerEntity) entity.physics.rotation else entity.renderInfo.rotation
+        if (detached || entity !is LivingEntity || !entity.isSleeping) return Pair(position, rotation)
+        val bed = entity.bedPosition?.let { camera.context.requireSession().world[it] }?.takeIf { it.block is BedBlock }
+        val yaw = bed?.let { BED_YAW[it.getFacing()] }
+        return Pair(CameraPlacement.sleeping(position), CameraPlacement.sleeping(yaw))
+    }
 
     override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {
         val isCamera = camera.context.requireSession().camera.entity is LocalPlayerEntity
@@ -55,5 +65,9 @@ interface PersonView : CameraView {
         val rotation = camera.context.input.cameraInput.calculateRotation(delta, entity.physics.rotation)
         entity.physics.forceSetRotation(rotation)
         return rotation
+    }
+
+    companion object {
+        val BED_YAW = mapOf(Directions.SOUTH to 0.0f, Directions.WEST to 90.0f, Directions.NORTH to 180.0f, Directions.EAST to 270.0f)
     }
 }

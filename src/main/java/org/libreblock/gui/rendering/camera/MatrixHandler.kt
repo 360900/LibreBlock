@@ -13,26 +13,28 @@
 
 package org.libreblock.gui.rendering.camera
 
-import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.avg._float.FloatAverage
-import de.bixilon.kutil.math.simple.FloatMath.clamp
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.primitive.FloatUtil.rad
-import org.libreblock.data.world.World.Companion.MAX_VERTICAL_VIEW_DISTANCE
-import org.libreblock.data.world.chunk.ChunkSize
+import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraDefinition.NEAR_PLANE
+import org.libreblock.gui.rendering.camera.fog.FogType
+import org.libreblock.gui.rendering.camera.fov.FieldOfView
 import org.libreblock.gui.rendering.camera.shaking.CameraShaking
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
 import org.libreblock.gui.rendering.shader.types.CameraPositionShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
-import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
-import kotlin.math.sqrt
+import org.libreblock.protocol.network.session.play.tick.TickUtil
 
 class MatrixHandler(
     private val context: RenderContext,
@@ -40,11 +42,10 @@ class MatrixHandler(
 ) {
     private val session = context.requireSession()
     private val profile = context.environment.profiles.rendering.camera
-    val shaking = CameraShaking(camera, profile.shaking)
+    val shaking = CameraShaking(camera, profile)
 
     private var matrixPosition = Vec3f.EMPTY
     private var previousFOV = 0.0f
-    val fov get() = previousFOV
 
     private var front = Vec3f.EMPTY
     private var right = Vec3f(0.0f, 0.0f, -1.0f)
@@ -56,6 +57,14 @@ class MatrixHandler(
             invalidate()
         }
 
+    /** World field of view of this frame in degrees (spec rendering/camera rule 22). */
+    var fov = 0.0f
+        private set
+
+    /** Hand field of view of this frame in degrees (rule 22). */
+    var handFov = FieldOfView.HAND
+        private set
+
     private var invalid = false
     private var shaken = false
 
@@ -65,57 +74,57 @@ class MatrixHandler(
         private set
     var viewProjectionMatrix = projectionMatrix * viewMatrix
         private set
+    var cullingMatrix = viewProjectionMatrix
+        private set
 
-    private var dynamicFOV = FloatAverage(3.ticks.duration, 1.0f)
+    val far: Float
+        get() = maxOf(session.world.view.viewDistance * 64.0f, context.environment.profiles.rendering.sky.clouds.range * 16.0f)
 
-    private fun calculateFOV(): Float {
-        var fov = profile.fov
-
-        if (profile.dynamicFOV) {
-            fov *= this.dynamicFOV.avg
-        }
-
-        fov /= (zoom + 1.0f)
-
-        return fov.clamp(10.0f, 179.9f)
+    /** Rules 22 and 24, once per frame before the camera is placed. */
+    fun updateFov() {
+        val entity = session.camera.entity
+        val effects = profile.fovEffects
+        val partial = ((now() - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        val death = (entity as? LivingEntity)?.takeIf { it.health <= 0.0 }?.let { it.deathTime + partial }
+        val fluid = camera.fog.state.type == FogType.WATER || camera.fog.state.type == FogType.LAVA
+        fov = FieldOfView.world(profile.fov, camera.ticker.fov(camera.ticker.partial), effects, death, fluid) / (zoom + 1.0f)
+        handFov = FieldOfView.apply(FieldOfView.HAND, effects, death, fluid)
     }
 
+    /** Rule 23, the target of the renderer tick. */
+    fun fovTarget(): Float {
+        val entity = session.camera.entity as? LocalPlayerEntity ?: return 1.0f
+        val abilities = entity.abilities
+        val using = entity.using
+        val item = using?.let { entity.items.inventory[it.hand] }?.item?.identifier
+        val bow = if (item == BOW) using.tick else null
+        val scoping = item == SPYGLASS && camera.view.view is FirstPersonView
+        return FieldOfView.playerModifier(abilities.flying, abilities.walkingSpeed, entity.attributes[MinecraftAttributes.MOVEMENT_SPEED].toFloat(), bow, scoping, profile.fovEffects)
+    }
 
     private fun updateViewMatrix(position: Vec3f, front: Vec3f, up: Vec3f) {
-        val matrix = MMat4f()
-        if (camera.view.view.shaking) {
-            shaking.transform?.let { matrix *= it }
-        }
-        matrix *= CameraUtil.lookAt(position, position + front, up)
-
-        this.viewMatrix = matrix.unsafe
+        this.viewMatrix = CameraUtil.lookAt(position, position + front, up)
     }
 
+    fun perspective(fov: Float, screenDimensions: Vec2f = Vec2f(context.window.size)) = CameraUtil.perspective(fov.rad, screenDimensions.x / maxOf(screenDimensions.y, 1.0f), NEAR_PLANE, far)
+
     private fun calculateProjectionMatrix(fov: Float, screenDimensions: Vec2f = Vec2f(context.window.size)) {
-        val fog = camera.fog.state
-        val far = when {
-            fog.enabled -> sqrt(3.0f) * minOf(fog.end, fog.renderEnd) + 2.0f
-            else -> {
-                val viewDistance = (session.world.view.viewDistance + 1) * ChunkSize.SECTION_LENGTH
-                sqrt((viewDistance * MAX_VERTICAL_VIEW_DISTANCE * ChunkSize.SECTION_LENGTH * viewDistance).toFloat())
-            }
-        }
-        projectionMatrix = CameraUtil.perspective(fov.rad, screenDimensions.x / screenDimensions.y, NEAR_PLANE, maxOf(far, 5.0f))
+        val projection = perspective(fov, screenDimensions)
+        val shaking = if (camera.view.view.shaking) shaking.transform else null
+        projectionMatrix = if (shaking == null) projection else projection * shaking
     }
 
     fun init() {
         context.window::size.observe(this, true) {
-            calculateProjectionMatrix(calculateFOV(), Vec2f(it))
+            calculateProjectionMatrix(fov, Vec2f(it))
             invalidate()
         }
         draw() // set initial values
     }
 
     fun draw() {
-        dynamicFOV += camera.view.view.fovMultiplier
-
         shaking.draw()
-        val fov = calculateFOV()
+        val fov = this.fov
         val view = camera.view.view
         val eyePosition = view.eyePosition
         context.camera.offset.draw()
@@ -159,6 +168,7 @@ class MatrixHandler(
 
     private fun updateViewProjectionMatrix() {
         viewProjectionMatrix = projectionMatrix * viewMatrix
+        cullingMatrix = perspective(maxOf(fov, profile.fov)) * viewMatrix
     }
 
     private fun updateFront(front: Vec3f, up: Vec3f) {
@@ -180,5 +190,10 @@ class MatrixHandler(
 
     fun invalidate() {
         invalid = true
+    }
+
+    private companion object {
+        val BOW = minecraft("bow")
+        val SPYGLASS = minecraft("spyglass")
     }
 }

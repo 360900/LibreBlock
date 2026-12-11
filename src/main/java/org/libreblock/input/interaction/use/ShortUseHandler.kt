@@ -88,7 +88,9 @@ class ShortUseHandler(
         ))
 
         if (result == InteractionResults.SUCCESS) {
-            interactionHandler.interactions.swingHand(hand)
+            interactionHandler.interactions.swingHand(hand, false)
+            val player = session.player
+            if (stack != null && (player.gamemode == Gamemodes.CREATIVE || player.items.inventory[hand]?.count != stack.count)) player.hands.resetHeight(hand)
             return true
         }
         if (result == InteractionResults.IGNORED) {
@@ -133,7 +135,7 @@ class ShortUseHandler(
         }
 
         if (result == InteractionResults.SUCCESS) {
-            interactionHandler.interactions.swingHand(hand)
+            interactionHandler.interactions.swingHand(hand, false)
             return true
         }
         if (result == InteractionResults.FAILED) {
@@ -165,7 +167,8 @@ class ShortUseHandler(
         }
         interactionHandler.sendItemUse(hand, stack)
         if (result == InteractionResults.SUCCESS) {
-            interactionHandler.interactions.swingHand(hand)
+            session.player.hands.resetHeight(hand)
+            interactionHandler.interactions.swingHand(hand, false)
             return true
         }
         if (result == InteractionResults.FAILED) {

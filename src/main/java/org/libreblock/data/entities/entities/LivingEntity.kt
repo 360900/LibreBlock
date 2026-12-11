@@ -25,10 +25,14 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.properties.StatusEffectProperty
+import org.libreblock.data.entities.entities.swing.Swing
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.entities.event.events.damage.DamageEvent
 import org.libreblock.data.entities.event.events.damage.DamageListener
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.mining.MiningEffect
+import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -139,6 +143,8 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     override fun createPhysics(): LivingEntityPhysics<*> = LivingEntityPhysics(this)
 
+    val swing = Swing()
+
     var hurtTime = 0
         private set
     var hurtDirection = 0.0f
@@ -151,6 +157,17 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         effects.tick()
         if (hurtTime > 0) hurtTime--
         if (health <= 0.0) deathTime++
+        swing.tick()
+    }
+
+    /** Spec rendering/camera rules 48 and 49. */
+    fun startSwing(hand: Hands, type: SwingTypes, duration: Int): Boolean {
+        val haste = listOfNotNull(effects[MiningEffect.Haste]?.amplifier, effects[OtherEffect.ConduitPower]?.amplifier).maxOrNull()
+        return swing.start(hand, type, duration, Swing.adjust(duration, haste, effects[MiningEffect.MiningFatigue]?.amplifier))
+    }
+
+    fun hurt() {
+        hurtTime = HURT_DURATION
     }
 
     fun animateHurt(yaw: Float) {

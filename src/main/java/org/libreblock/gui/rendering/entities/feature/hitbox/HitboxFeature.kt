@@ -13,12 +13,13 @@
 
 package org.libreblock.gui.rendering.entities.feature.hitbox
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.math.interpolation.Interpolator
 import org.libreblock.data.entities.EntityRotation
-import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.text.formatting.color.ColorInterpolation
-import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -26,94 +27,69 @@ import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3fUtil
-import org.libreblock.protocol.network.session.play.tick.TickUtil
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
+/** Debug entity hitboxes of spec rendering/camera, rules 63 to 70. */
 class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer), FeatureDrawable {
     private val manager = renderer.renderer.features.hitbox
 
-    private var aabb = renderer.entity.renderInfo.cameraAABB
-    private var eyePosition = Vec3f.EMPTY
+    private var position = Vec3d.EMPTY
+    private var current = Vec3d.EMPTY
+    private var offset = Vec3d.EMPTY
     private var rotation = EntityRotation.EMPTY
-
-    private var color = Interpolator(renderer.entity.hitboxColor ?: ChatColors.WHITE, ColorInterpolation::interpolateRGBA)
-    private var velocity = Interpolator(Vec3f.EMPTY, Vec3fUtil::interpolateLinear)
-
-    // TODO: manager.profile.showInvisible
+    private var vehicle: Vec3d? = null
 
     override fun update(delta: Duration) {
         super.update(delta)
-        if (!manager.enabled) {
+        val entity = renderer.entity
+        if (!manager.enabled || (entity.isInvisible && !manager.profile.showInvisible) || renderer.renderer.session.player.reducedDebugInfo) {
             unload = true
             return
         }
-
-        val offset = renderer.renderer.context.camera.offset.offset
-
-        val update = updateRenderInfo(offset) or interpolate(delta)
-
-        if (unload || this.mesh == null || update) {
-            createMesh()
-        }
+        if (updateRenderInfo() || unload || this.mesh == null) createMesh()
     }
 
-
-    private fun updateRenderInfo(offset: BlockPosition): Boolean {
-        var changes = 0
-
-        val renderInfo = renderer.entity.renderInfo
-        val aabb = renderInfo.cameraAABB // TODO: offset?
-        val eyePosition = Vec3f(renderInfo.eyePosition - offset)
-        val rotation = renderInfo.rotation
-
-        if (aabb != this.aabb) {
-            this.aabb = aabb; changes++
-        }
-        if (eyePosition != this.eyePosition) {
-            this.eyePosition = eyePosition; changes++
-        }
-        if (rotation != this.rotation) {
-            this.rotation = rotation; changes++
-        }
-
-        return changes > 0
+    private fun updateRenderInfo(): Boolean {
+        val entity = renderer.entity
+        val info = entity.renderInfo
+        val position = info.position
+        val current = entity.physics.position
+        val offset = Vec3d(renderer.renderer.context.camera.offset.offset)
+        val rotation = info.rotation
+        val vehicle = entity.attachment.vehicle?.physics?.position
+        if (position == this.position && current == this.current && offset == this.offset && rotation == this.rotation && vehicle == this.vehicle) return false
+        this.position = position
+        this.current = current
+        this.offset = offset
+        this.rotation = rotation
+        this.vehicle = vehicle
+        return true
     }
 
-    private fun interpolate(delta: Duration): Boolean {
-        if (color.delta >= 1.0f) {
-            this.color.push(renderer.entity.hitboxColor ?: ChatColors.WHITE)
-        }
-        this.color.add((delta / 1.seconds).toFloat(), 0.3f)
+    private fun Vec3d.f() = Vec3f((x - offset.x).toFloat(), (y - offset.y).toFloat(), (z - offset.z).toFloat())
 
-        if (velocity.delta >= 1.0f) {
-            this.velocity.push(Vec3f(renderer.entity.physics.velocity))
-        }
-        this.velocity.add((delta / 1.seconds).toFloat(), (TickUtil.TIME_PER_TICK / 1.seconds).toFloat())
-
-
-        return !this.color.identical || !this.velocity.identical
-    }
+    private fun LineMeshBuilder.box(aabb: AABB, color: RGBAColor) = drawShape(AABB(aabb.min - offset, aabb.max - offset), color = color)
 
     private fun createMesh() {
-        val aabb = aabb ?: return
+        val entity = renderer.entity
+        val interpolation = position - current
+        val aabb = entity.physics.aabb?.let { it + interpolation } ?: return
         val mesh = LineMeshBuilder(renderer.renderer.context)
 
-        val color = color.value
-        if (manager.profile.lazy) {
-            mesh.drawLazyAABB(aabb, color)
-        } else {
-            mesh.drawShape(aabb, color = color)
-        }
+        mesh.box(aabb, HitboxGeometry.WHITE)
+        val point = RenderConstants.DEFAULT_LINE_WIDTH.toDouble()
+        mesh.box(AABB(position - point, position + point), HitboxGeometry.WHITE)
 
-        val center = Vec3f(aabb.center)
-        val velocity = velocity.value
-        if (velocity.length2() > 0.003f) {
-            mesh.drawLine(center, center + velocity * 5.0f, color = ChatColors.YELLOW)
+        val vehicle = entity.attachment.vehicle
+        if (vehicle != null) {
+            val riding = vehicle.physics.position.plus(y = vehicle.mountHeightOffset) + interpolation
+            mesh.box(HitboxGeometry.riding(riding, vehicle.dimensions.x.toDouble(), entity.dimensions.x.toDouble()), HitboxGeometry.YELLOW)
         }
+        if (entity is LivingEntity) mesh.box(HitboxGeometry.eye(aabb, entity.eyeHeight.toDouble()), HitboxGeometry.RED)
 
-        mesh.drawLine(eyePosition, eyePosition + rotation.front * 5.0f, color = ChatColors.BLUE)
+        for ((start, end) in HitboxGeometry.arrow(position.plus(y = entity.eyeHeight.toDouble()), Vec3d(rotation.front))) {
+            mesh.drawLine(start.f(), end.f(), color = HitboxGeometry.BLUE)
+        }
 
         this.mesh = mesh.bake()
     }
@@ -127,9 +103,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         }
     }
 
-
     override fun draw(mesh: Mesh) {
-        // TODO: update position with shader uniform
         val system = renderer.renderer.context.system
         if (manager.profile.showThroughWalls) {
             system.reset(depth = DepthFunctions.ALWAYS)

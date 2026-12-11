@@ -13,6 +13,9 @@
 package org.libreblock.protocol.packets.s2c.play.entity
 
 import org.libreblock.data.entities.EntityAnimations
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -27,8 +30,9 @@ class SwingAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val duration = buffer.readVarInt()
 
     override fun handle(session: PlaySession) {
-        if (animationType == 0) return
         val entity = session.world.entities[entityId] ?: return
+        (entity as? LivingEntity)?.startSwing(if (hand == 0) Hands.MAIN else Hands.OFF, SwingTypes[animationType], duration)
+        if (animationType == 0) return
         entity.handleAnimation(if (hand == 0) EntityAnimations.SWING_MAIN_ARM else EntityAnimations.SWING_OFF_ARM)
     }
 

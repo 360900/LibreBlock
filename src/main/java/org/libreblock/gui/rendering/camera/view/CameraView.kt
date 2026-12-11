@@ -37,8 +37,6 @@ interface CameraView {
     val rotation: EntityRotation
     val front: Vec3f
 
-    val fovMultiplier: Float get() = 1.0f
-
 
     fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) = Unit
     fun onMouse(delta: Vec2f) = Unit

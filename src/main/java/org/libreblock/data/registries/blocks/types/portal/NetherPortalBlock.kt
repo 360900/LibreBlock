@@ -18,7 +18,10 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.factory.BlockFactory
+import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.light.TransparentProperty
 import org.libreblock.data.registries.blocks.properties.EnumProperty
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
@@ -37,15 +40,20 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.PortalParticle
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 import java.util.*
 
-open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, RandomDisplayTickable, BlockWithItem<Item> {
+open class NetherPortalBlock(identifier: ResourceLocation = NetherPortalBlock.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, RandomDisplayTickable, BlockWithItem<Item>, EntityCollisionHandler {
     override val item: Item = this::item.inject(this.identifier)
     val particle: ParticleType = this::particle.inject(PortalParticle)
 
     override val lightProperties get() = TransparentProperty
+
+    override fun onEntityCollision(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
+        if (entity is LocalPlayerEntity) entity.distortion.insidePortal = true
+    }
 
     override fun registerProperties(version: Version, list: MapPropertyList) {
         super.registerProperties(version, list)

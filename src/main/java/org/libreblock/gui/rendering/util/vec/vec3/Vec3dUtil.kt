@@ -130,6 +130,7 @@ object Vec3dUtil {
     }
 
     private fun MVec3d.raycastDistance(direction: Vec3d, axis: Axes): Double {
+        if (direction[axis] == 0.0) return Double.POSITIVE_INFINITY
         val target = if (direction[axis] > 0) this[axis].floor + 1 else this[axis].ceil - 1
         return (target - this[axis]) / direction[axis]
     }

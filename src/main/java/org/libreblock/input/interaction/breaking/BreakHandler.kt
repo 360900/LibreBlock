@@ -59,6 +59,7 @@ class BreakHandler(
     }
 
     override fun onRelease() {
+        if (digging.status != null) session.player.hands.resetSwap()
         digging.tryCancel()
         cooldown = -1 // TODO: vanilla does not reset it when in survival, it still counts down
     }

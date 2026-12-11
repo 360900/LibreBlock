@@ -87,9 +87,9 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_
         }
         this += fogButton
 
-        dynamicFovButton = ButtonElement(guiRenderer, formatEnabled("menu.options.video.dynamic_fov", cameraProfile.dynamicFOV)) {
-            cameraProfile.dynamicFOV = !cameraProfile.dynamicFOV
-            dynamicFovButton.textElement.text = formatEnabled("menu.options.video.dynamic_fov", cameraProfile.dynamicFOV)
+        dynamicFovButton = ButtonElement(guiRenderer, formatEnabled("menu.options.video.dynamic_fov", cameraProfile.fovEffects > 0.0f)) {
+            cameraProfile.fovEffects = if (cameraProfile.fovEffects > 0.0f) 0.0f else 1.0f
+            dynamicFovButton.textElement.text = formatEnabled("menu.options.video.dynamic_fov", cameraProfile.fovEffects > 0.0f)
         }
         this += dynamicFovButton
 

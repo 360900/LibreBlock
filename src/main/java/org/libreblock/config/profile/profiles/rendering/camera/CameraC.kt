@@ -13,7 +13,6 @@
 
 package org.libreblock.config.profile.profiles.rendering.camera
 
-import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
 import org.libreblock.config.profile.delegate.primitive.FloatDelegate
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.config.profile.profiles.rendering.camera.shaking.ShakingC
@@ -22,13 +21,17 @@ class CameraC(profile: RenderingProfile) {
     val shaking = ShakingC(profile)
 
     /**
-     * Field of view
-     * Value must be greater than 0 and smaller than 180
+     * Field of view in degrees, 30 to 110
      */
-    var fov by FloatDelegate(profile, 70.0f, arrayOf(10.0f..179.0f))
+    var fov by FloatDelegate(profile, 70.0f, arrayOf(30.0f..110.0f))
 
     /**
-     * Changes the fov to create a speed or slowness illusion
+     * Strength of the speed, flying, item and fluid field of view changes, 0 to 1
      */
-    var dynamicFOV by BooleanDelegate(profile, true)
+    var fovEffects by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
+
+    /**
+     * Strength of the portal and nausea screen distortion, 0 to 1
+     */
+    var screenEffects by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
 }

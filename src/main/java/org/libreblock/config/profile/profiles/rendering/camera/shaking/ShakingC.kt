@@ -19,19 +19,12 @@ import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 
 class ShakingC(profile: RenderingProfile) {
     /**
-     * This enables camera shaking
-     */
-    var enabled by BooleanDelegate(profile, true)
-
-    var amplifier by FloatDelegate(profile, 1.0f, ranges = arrayOf(0.1f..2.0f))
-
-    /**
-     * Shake the camera while walking
+     * View bobbing while walking
      */
     var walking by BooleanDelegate(profile, true)
 
     /**
-     * Shake the camera when talking damage
+     * Strength of the camera tilt when taking damage, 0 to 1
      */
-    var damage by BooleanDelegate(profile, true)
+    var damageTilt by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
 }

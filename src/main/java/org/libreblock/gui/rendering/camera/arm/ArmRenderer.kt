@@ -15,41 +15,50 @@ package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.primitive.FloatUtil.rad
-import org.libreblock.data.container.equipment.EquipmentSlots
+import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
-import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
-import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.camera.CameraDefinition.FALLBACK_FAR_PLANE
-import org.libreblock.gui.rendering.camera.CameraDefinition.NEAR_PLANE
-import org.libreblock.gui.rendering.camera.CameraUtil
-import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
-import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SKIN
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SLIM
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.WIDE
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.protocol.network.session.play.tick.TickUtil
 
+/** First-person hands and held items of spec rendering/camera, rules 40 to 62. */
 class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
-    private var perspective = Mat4f()
-    private var itemPerspective = Mat4f()
     override val framebuffer get() = context.framebuffer.gui
     val shader = context.system.shader.create(libreblock("entities/player/arm")) { ArmShader(it) }
-    private val items = HeldItemRenderer(context)
+    private val itemShader = context.system.shader.create(libreblock("entities/features/block")) { HeldItemShader(it) }
+    private val meshes = arrayOfNulls<Mesh>(2)
+    private val meshStacks = arrayOfNulls<ItemStack>(2)
 
     override fun init(latch: AbstractLatch) {
         registerModels()
@@ -57,11 +66,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
-        items.load()
-        context.window::size.observe(this, true) {
-            perspective = CameraUtil.perspective(60.0f.rad, it.x.toFloat() / it.y, NEAR_PLANE, FALLBACK_FAR_PLANE)
-            itemPerspective = CameraUtil.perspective(HAND_FOV.rad, it.x.toFloat() / it.y, HAND_NEAR_PLANE, FALLBACK_FAR_PLANE)
-        }
+        itemShader.load()
     }
 
     private fun registerModels() {
@@ -75,7 +80,6 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         skeletal.register(RIGHT_ARM_SLIM, SLIM, override) { ArmMeshBuilder(context, Arms.RIGHT) }
     }
 
-
     private fun getModel(arm: Arms, model: SkinModel): BakedSkeletalModel? {
         val name = when {
             arm == Arms.LEFT && model == SkinModel.WIDE -> LEFT_ARM_WIDE
@@ -88,64 +92,212 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         return context.models.skeletal[name]
     }
 
+    /** Rule 40. */
+    private fun shouldDraw(player: LocalPlayerEntity): Boolean {
+        if (context.camera.view.view !is FirstPersonView) return false
+        val camera = context.requireSession().camera.entity
+        if (camera is LivingEntity && camera.isSleeping) return false
+        if (context.renderer[GUIRenderer]?.hud?.enabled == false) return false
+        return player.gamemode != Gamemodes.SPECTATOR
+    }
+
+    private fun light(player: LocalPlayerEntity): RGBColor {
+        val info = player.physics.positionInfo
+        var light = info.chunk?.light?.get(info.position.inChunkPosition) ?: LightLevel.MAX
+        if (player.isOnFire) light = light.with(block = LightLevel.MAX_LEVEL)
+        return context.light.map.buffer[light.index]
+    }
+
     override fun draw() {
-        if (!context.camera.view.view.renderArm) return
-        if (BlockEntityRenderSystem.of(context).scoping) return
-        val entity = context.requireSession().camera.entity.nullCast<PlayerEntity>() ?: return
-        val renderer = entity.renderer?.nullCast<PlayerRenderer<*>>() ?: return
-        val arm = entity.mainArm
-        val main = entity.equipment[EquipmentSlots.MAIN_HAND]
-        val off = entity.equipment[EquipmentSlots.OFF_HAND]
+        val player = context.requireSession().player
+        if (!shouldDraw(player)) {
+            unloadMeshes()
+            return
+        }
+        val partial = ((now() - player.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        val main = player.items.inventory[Hands.MAIN]
+        val off = player.items.inventory[Hands.OFF]
+        val using = player.using
+        if (using != null && context.camera.view.view.renderOverlays && player.items.inventory[using.hand]?.item?.identifier == UseAnimations.SPYGLASS_ITEM) return unloadMeshes()
 
         context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
 
-        val swing = renderer.model?.arm
-        if (main == null) {
-            items.clear(arm)
-            drawArm(arm, renderer)
-        } else {
-            items.draw(arm, main, itemPerspective, swing?.progress(arm) ?: 0.0f, renderer.light.value)
+        val size = Vec2f(context.window.size)
+        val projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size) * context.camera.matrix.shaking.hand
+        val hands = player.hands
+        val rotation = player.physics.rotation
+        val pose = MMat4f().apply {
+            rotateXAssign(((rotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
+            rotateYAssign(((rotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
         }
-        if (off == null) items.clear(arm.opposite) else items.draw(arm.opposite, off, itemPerspective, swing?.progress(arm.opposite) ?: 0.0f, renderer.light.value)
+        val light = light(player)
+
+        val draw = UseAnimations.hands(main, off, using?.hand)
+        for (hand in Hands.entries) {
+            if (hand !in draw) {
+                unloadMesh(hand)
+                continue
+            }
+            drawHand(player, hand, MMat4f(pose), projection, partial, light)
+        }
     }
 
-    private fun drawArm(arm: Arms, renderer: PlayerRenderer<*>) {
-        val skin = renderer.model?.type ?: return
-        val model = getModel(arm, skin) ?: return
+    private fun drawHand(player: LocalPlayerEntity, hand: Hands, matrix: MMat4f, projection: Mat4f, partial: Float, light: RGBColor) {
+        val arm = hand.getArm(player.mainArm)
+        val s = if (arm == Arms.RIGHT) 1.0f else -1.0f
+        val stack = player.hands.shown[hand.ordinal]
+        val active = player.swing.active
+        val swinging = (active?.hand ?: Hands.MAIN) == hand
+        val a = if (swinging) player.swing.value(partial) else 0.0f
+        val type = if (active != null && active.hand == hand) active.type else null
+        val v = swapScale(stack) * (1.0f - player.hands.height(hand, partial))
+
+        if (stack == null) {
+            unloadMesh(hand)
+            if (hand != Hands.MAIN || player.isInvisible) return
+            HandTransforms.arm(matrix, s, type, a, v)
+            drawArm(player, arm, matrix, projection, light)
+            return
+        }
+        pose(player, hand, stack, matrix, s, type, a, v, partial)
+        drawItem(hand, arm, stack, matrix, projection, light)
+    }
+
+    /** Rules 54 to 62. */
+    private fun pose(player: LocalPlayerEntity, hand: Hands, stack: ItemStack, matrix: MMat4f, s: Float, type: SwingTypes?, a: Float, v: Float, partial: Float) {
+        val using = player.using?.takeIf { it.hand == hand }
+        val (animation, duration) = UseAnimations.of(stack)
+        val remaining = using?.let { duration - it.tick } ?: 0
+        val time = duration - (remaining - partial + 1.0f)
+        if (stack.item.identifier == UseAnimations.CROSSBOW_ITEM) {
+            val charged = UseAnimations.isChargedCrossbow(stack)
+            HandTransforms.itemArm(matrix, s, v)
+            if (using != null && remaining > 0 && !charged) {
+                HandTransforms.crossbowCharge(matrix, s, time, UseAnimations.chargeTicks(quickCharge(stack)))
+            } else {
+                HandTransforms.itemSwing(matrix, s, type, a)
+                if (charged && a < 0.001f && hand == Hands.MAIN) HandTransforms.crossbowCharged(matrix, s)
+            }
+            return
+        }
+        if (using == null || remaining <= 0) {
+            if (player.isRiptideAttacking) return HandTransforms.spinAttack(matrix, s, v)
+            HandTransforms.itemArm(matrix, s, v)
+            HandTransforms.itemSwing(matrix, s, type, a)
+            return
+        }
+        when (animation) {
+            UseAnimations.EAT, UseAnimations.DRINK -> HandTransforms.eat(matrix, s, remaining - partial + 1.0f, duration, v)
+            UseAnimations.SPEAR -> {
+                matrix.translateAssign(s * 0.56f, -0.52f, -0.72f)
+                spearUse(stack, time)?.let { SpearAnimation.firstPersonUse(matrix, s, it, 0.0f) }
+            }
+
+            else -> {
+                HandTransforms.itemArm(matrix, s, v)
+                when (animation) {
+                    UseAnimations.BLOCK -> HandTransforms.block(matrix, s, stack.item.identifier == UseAnimations.SHIELD)
+                    UseAnimations.BOW -> HandTransforms.bow(matrix, s, time)
+                    UseAnimations.TRIDENT -> HandTransforms.trident(matrix, s, time)
+                    UseAnimations.BRUSH -> HandTransforms.brush(matrix, s > 0.0f, HandTransforms.brushAngle(remaining, partial))
+                    UseAnimations.BUNDLE -> HandTransforms.whack(matrix, s, a)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun spearUse(stack: ItemStack, time: Float): SpearAnimation.Use? {
+        if (time <= 0.0f) return null
+        val data = stack.components[KINETIC_WEAPON] as? Map<*, *>
+        fun duration(key: String) = ((data?.get(key) as? Map<*, *>)?.get("max_duration_ticks") as? Number)?.toInt() ?: 0
+        val delay = (data?.get("delay_ticks") as? Number)?.toInt() ?: 0
+        return SpearAnimation.Use(time, delay, duration("dismount_conditions"), duration("knockback_conditions"), duration("damage_conditions"))
+    }
+
+    private fun quickCharge(stack: ItemStack) = stack.enchanting.enchantments.entries.firstOrNull { it.key.identifier == QUICK_CHARGE }?.value ?: 0
+
+    private fun swapScale(stack: ItemStack?) = if (stack != null && UseAnimations.isSpear(stack)) SPEAR_SWAP_SCALE else 1.0f
+
+    private fun drawArm(player: LocalPlayerEntity, arm: Arms, matrix: MMat4f, projection: Mat4f, light: RGBColor) {
+        val skin = context.textures.skins.getSkin(player, fetch = false, async = true) ?: return
+        val texture = if (skin.texture.state == DynamicTextureState.LOADED) skin.texture else skin.default
+        val model = getModel(arm, skin.model) ?: return
 
         context.system.reset(faceCulling = true, depthTest = true, blending = true, depthMask = true)
-
         shader.use()
-        shader.skinParts = renderer.model?.skinParts ?: 0xFF
-        shader.texture = renderer.skin?.shaderId ?: context.textures.debugTexture.shaderId
-        shader.tint = ChatColors.WHITE.rgb()
+        shader.skinParts = player.skinParts.pack()
+        shader.texture = texture?.shaderId ?: context.textures.debugTexture.shaderId
+        shader.tint = light
 
-        val pivot = Vec3f((if (arm == Arms.RIGHT) 6f else -6f) / 16f, 24 / 16f, 0f)
+        val s = if (arm == Arms.RIGHT) 1.0f else -1.0f
+        matrix.translateAssign(s * -5.0f / 16.0f, 2.0f / 16.0f, 0.0f)
+        matrix.rotateZAssign(s * 0.1f)
+        matrix.translateAssign(s * 5.0f / 16.0f, -2.0f / 16.0f, 0.0f)
+        matrix *= SKELETAL
 
-        // TODO: arm animation
-        val matrix = MMat4f().apply {
-            translateAssign(Vec3f((if (arm == Arms.RIGHT) 23f / 16f else -23f / 16f), -17 / 16f, -0.7f))
-            rotateXAssign(120.0f.rad)
-            rotateYAssign((if (arm == Arms.RIGHT) -20.0f else 20.0f).rad)
-
-            translateAssign(-pivot)
-        }
-
-
-        shader.transform = perspective * matrix
-
-
+        shader.transform = projection * matrix.unsafe
         model.mesh.draw()
     }
 
+    private fun drawItem(hand: Hands, arm: Arms, stack: ItemStack, matrix: MMat4f, projection: Mat4f, light: RGBColor) {
+        val session = context.requireSession()
+        val model = stack.item.getModel(session) ?: return
+        val left = arm == Arms.LEFT
+        val display = model.getDisplay(if (left) DisplayPositions.FIRST_PERSON_LEFT_HAND else DisplayPositions.FIRST_PERSON_RIGHT_HAND)
+        if (display != null) {
+            val rotation = display.rotation
+            HandTransforms.display(matrix, left, floatArrayOf(Math.toDegrees(rotation.x.toDouble()).toFloat(), Math.toDegrees(rotation.y.toDouble()).toFloat(), Math.toDegrees(rotation.z.toDouble()).toFloat()), floatArrayOf(display.translation.x, display.translation.y, display.translation.z), floatArrayOf(display.scale.x, display.scale.y, display.scale.z))
+        } else {
+            matrix.translateAssign(-0.5f, -0.5f, -0.5f)
+        }
+
+        var mesh = meshes[hand.ordinal]
+        if (mesh == null || meshStacks[hand.ordinal] != stack) {
+            mesh?.dispose()
+            meshes[hand.ordinal] = null
+            meshStacks[hand.ordinal] = null
+            val builder = BlockMeshBuilder(context)
+            model.render(Vec3f.EMPTY, builder, stack, context.tints.getItemTint(stack))
+            if (builder.data.isEmpty) return builder.drop()
+            mesh = builder.bake()
+            mesh.load()
+            meshes[hand.ordinal] = mesh
+            meshStacks[hand.ordinal] = stack
+        }
+
+        context.system.reset(faceCulling = false, depthTest = true, blending = true, depthMask = true)
+        itemShader.use()
+        itemShader.projection = projection
+        itemShader.matrix = matrix.unsafe
+        itemShader.tint = light
+        mesh.draw()
+    }
+
+    private fun unloadMesh(hand: Hands) {
+        meshes[hand.ordinal]?.dispose()
+        meshes[hand.ordinal] = null
+        meshStacks[hand.ordinal] = null
+    }
+
+    private fun unloadMeshes() {
+        for (hand in Hands.entries) unloadMesh(hand)
+    }
 
     companion object : RendererBuilder<ArmRenderer> {
         private val LEFT_ARM_WIDE = libreblock("left_arm_wide")
         private val RIGHT_ARM_WIDE = libreblock("right_arm_wide")
         private val LEFT_ARM_SLIM = libreblock("left_arm_slim")
         private val RIGHT_ARM_SLIM = libreblock("right_arm_slim")
-        private const val HAND_FOV = 70.0f
-        private const val HAND_NEAR_PLANE = 0.05f
+        private val KINETIC_WEAPON = minecraft("kinetic_weapon")
+        private val QUICK_CHARGE = minecraft("quick_charge")
+        private const val SPEAR_SWAP_SCALE = 1.95f
+
+        /** Skeletal model space (y up from the feet) to model space (y down from the neck), see rendering/entity-models statement 30. */
+        val SKELETAL: Mat4f = MMat4f().apply {
+            rotateXAssign(180.0f.rad)
+            translateAssign(0.0f, -24.0f / 16.0f, 0.0f)
+        }.unsafe
 
         override fun build(context: RenderContext) = ArmRenderer(context)
     }
