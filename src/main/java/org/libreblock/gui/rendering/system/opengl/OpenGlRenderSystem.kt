@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.driver.DriverHacks
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
+import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGB8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.opengl.OpenGlUtil.gl
@@ -55,7 +56,6 @@ import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
 import org.lwjgl.opengl.GL43.glDebugMessageCallback
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
-import java.util.TreeSet
 
 class OpenGlRenderSystem(
     val context: RenderContext,
@@ -81,19 +81,8 @@ class OpenGlRenderSystem(
 
     var boundTexture = -1
     var nextUniformBufferIndex = 0
-    var nextTextureIndex = 0
-    private val freeTextureIndices = TreeSet<Int>()
-    val framebufferTextureIndex = nextTextureIndex++
-
-    fun allocateTextureIndex(): Int {
-        val index = freeTextureIndices.pollFirst() ?: nextTextureIndex++
-        check(index < MAX_TEXTURE_UNITS) { "Texture unit array overflow: $index >= $MAX_TEXTURE_UNITS" }
-        return index
-    }
-
-    fun releaseTextureIndex(index: Int) {
-        freeTextureIndices += index
-    }
+    override val textureUnits = TextureUnits()
+    val framebufferTextureIndex = textureUnits.allocate()
 
     override var framebuffer: Framebuffer? = null
         set(value) {
@@ -308,7 +297,7 @@ class OpenGlRenderSystem(
         }
 
     companion object {
-        const val MAX_TEXTURE_UNITS = 16
+        const val MAX_TEXTURE_UNITS = TextureUnits.MAX
 
         private val INITIALIZE = GL::class.java.getDeclaredMethod("initialize").apply { setUnsafeAccessible() }
 

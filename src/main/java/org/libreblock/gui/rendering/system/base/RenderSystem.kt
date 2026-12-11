@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.system.base.query.RenderQuery
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.shader.ShaderManagement
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import java.nio.FloatBuffer
@@ -102,6 +103,7 @@ interface RenderSystem {
 
     val vendorString: String
     val maxTextureSize: Int get() = 16384
+    val textureUnits: TextureUnits
     val version: String
     val gpuType: String
 

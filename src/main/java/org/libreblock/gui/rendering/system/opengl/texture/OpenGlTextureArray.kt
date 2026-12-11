@@ -19,6 +19,10 @@ import de.bixilon.kutil.cast.CastUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.MAX_RESOLUTION
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.RESOLUTIONS
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.LayeredArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.data.TextureData
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -30,9 +34,11 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL11.glGetInteger
+import org.lwjgl.opengl.GL11.glGetTexImage
 import org.lwjgl.opengl.GL13.*
 import org.lwjgl.opengl.GL30.GL_MAX_ARRAY_TEXTURE_LAYERS
 import org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY
+import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
 
 class OpenGlTextureArray(
@@ -40,10 +46,9 @@ class OpenGlTextureArray(
     async: Boolean,
     mipmaps: Int,
 ) : StaticTextureArray(system.context, async, mipmaps) {
-    private val handles: MutableMap<Int, Int> = mutableMapOf()
-    private val indices: MutableList<Int> = mutableListOf()
-    private val sessionIndices: MutableList<Int> = mutableListOf()
-    private val atlasIndices: MutableList<Int> = mutableListOf()
+    private val layout = TextureArrayLayout(system.textureUnits)
+    private val handles: MutableMap<LayeredArray, Int> = mutableMapOf()
+    private val allocated: MutableMap<LayeredArray, Int> = mutableMapOf()
 
     private val resolution = Array<MutableList<Texture>>(RESOLUTIONS.size) { mutableListOf() }
 
@@ -52,7 +57,7 @@ class OpenGlTextureArray(
         if (state != TextureArrayStates.UPLOADED) throw IllegalStateException("Texture array is not uploaded yet! Are you trying to load a shader in the init phase?")
     }
 
-    override fun arrayIndices(): Collection<Int> = indices
+    override fun arrayIndices(): Collection<Int> = layout.indices
 
     override fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int) {
         shader.native.setTexture("$name[$index]", textureUnit)
@@ -60,18 +65,9 @@ class OpenGlTextureArray(
 
     override fun findResolution(size: Vec2i): Vec2i {
         if (size.x >= MAX_RESOLUTION || size.y >= MAX_RESOLUTION) return Vec2i(MAX_RESOLUTION)
-        val array = findArray(size)
-        if (array < 0) return Vec2i(0, 0)
-        return Vec2i(RESOLUTIONS[array])
-    }
-
-    private fun findArray(size: Vec2i): Int {
-        for ((index, resolution) in RESOLUTIONS.withIndex()) {
-            if (size.x > resolution || size.y > resolution) continue
-            return index
-        }
-
-        return -1
+        val resolution = TextureArrayLayout.resolution(size)
+        if (resolution < 0) return Vec2i(0, 0)
+        return Vec2i(resolution)
     }
 
     private fun glUpload(texture: Texture) {
@@ -85,43 +81,39 @@ class OpenGlTextureArray(
         }
     }
 
+    private fun bind(array: LayeredArray) {
+        val handle = handles[array] ?: error("Texture array ${array.unit} is not uploaded!")
+        gl { glActiveTexture(GL_TEXTURE0 + array.unit) }
+        gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
+        system.boundTexture = handle
+    }
 
-    private fun upload(active: Int, resolution: Int, textures: List<Texture>): Int {
-        system.log { "Uploading ${resolution}x${resolution} static textures" }
-        val handle = OpenGlTextureUtil.createTextureArray(active, mipmaps)
+    private fun resize(array: LayeredArray) {
+        val previous = allocated[array] ?: 0
+        if (previous >= array.layers) return
+        val resolution = array.resolution
+        system.log { "Allocating ${array.layers} layers of ${resolution}x${resolution} static textures" }
+        if (array !in handles) handles[array] = OpenGlTextureUtil.createTextureArray(array.unit, mipmaps) else bind(array)
 
+        val copies = if (previous == 0) emptyList() else (0..mipmaps).map { level ->
+            val size = resolution shr level
+            MemoryUtil.memAlloc(size * size * 4 * previous).also { gl { glGetTexImage(GL_TEXTURE_2D_ARRAY, level, GL_RGBA, GL_UNSIGNED_BYTE, it) } }
+        }
         for (level in 0..mipmaps) {
-            gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA8, resolution shr level, resolution shr level, textures.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
+            val size = resolution shr level
+            gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA8, size, size, array.layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
         }
-
-        var textureId = 0
-        for (texture in textures) {
-            val size = texture.size
-            val uvEnd = if (size.x == resolution && size.y == resolution) null else Vec2f(size) / resolution
-            texture.renderData = OpenGlTextureData(active, textureId++, uvEnd)
-
-            glUpload(texture)
-
-            if (texture.animation == null) {
-                texture.data = TextureData.NULL
-            }
+        for ((level, copy) in copies.withIndex()) {
+            val size = resolution shr level
+            gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, 0, size, size, previous, GL_RGBA, GL_UNSIGNED_BYTE, copy) }
+            MemoryUtil.memFree(copy)
         }
-
-        return handle
+        allocated[array] = array.layers
     }
 
     override fun update(texture: Texture) {
         val data = texture.renderData.cast<OpenGlTextureData>()
-
-        val handle = handles[data.array] ?: error("Texture array ${data.array} is not uploaded!")
-        assert(handle >= 0)
-
-        gl { glActiveTexture(GL_TEXTURE0 + data.array) }
-        if (system.boundTexture != handle) {
-            gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
-            system.boundTexture = handle
-        }
-
+        bind(layout[texture]?.array ?: error("Texture array ${data.array} is not uploaded!"))
         glUpload(texture)
     }
 
@@ -135,13 +127,13 @@ class OpenGlTextureArray(
                 continue
             }
 
-            val arrayId = findArray(texture.size)
-            if (arrayId == -1) {
-                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find texture array for $arrayId" }
+            val index = RESOLUTIONS.indexOf(TextureArrayLayout.resolution(texture.size))
+            if (index == -1) {
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find texture array for $texture" }
                 continue
             }
 
-            this.resolution[arrayId] += texture
+            this.resolution[index] += texture
         }
     }
 
@@ -152,21 +144,28 @@ class OpenGlTextureArray(
         var total = 0
         for ((index, textures) in resolution.withIndex()) {
             if (textures.isEmpty()) continue
-
-            for (shard in textures.toList().chunked(maxLayers)) {
-                val active = system.allocateTextureIndex()
-                indices += active
-                if (!first) {
-                    if (shard.all { it in atlasTextures }) atlasIndices += active else sessionIndices += active
-                }
-
-                handles[active] = upload(active, RESOLUTIONS[index], shard)
-                total += shard.size
-            }
+            val resolution = RESOLUTIONS[index]
+            val slots = layout.add(resolution, textures, maxLayers)
             textures.clear()
+
+            for ((array, added) in slots.groupBy { it.array }) {
+                resize(array)
+                bind(array)
+                for (slot in added) {
+                    val texture = slot.texture
+                    val size = texture.size
+                    val uvEnd = if (size.x == resolution && size.y == resolution) null else Vec2f(size) / resolution
+                    texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd)
+                    glUpload(texture)
+                    if (texture.animation == null) {
+                        texture.data = TextureData.NULL
+                    }
+                }
+            }
+            total += slots.size
         }
 
-        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loaded ${named.size} textures containing ${animator.size} animated ones, split into $total layers!" }
+        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loaded ${named.size} textures containing ${animator.size} animated ones, uploaded $total into ${layout.size} arrays!" }
 
         if (first) {
             animator.init()
@@ -174,34 +173,19 @@ class OpenGlTextureArray(
         refreshShaders()
     }
 
-    override fun arrayCount(): Int = indices.size
+    override fun arrayCount(): Int = layout.size
 
-    override fun unloadSessionArrays() {
-        unloadArrays(sessionIndices)
-    }
-
-    override fun unloadAtlasArrays() {
-        unloadArrays(atlasIndices)
-    }
-
-    private fun unloadArrays(toUnload: MutableList<Int>) {
-        for (active in toUnload) {
-            val handle = handles.remove(active) ?: continue
+    override fun unload(textures: Collection<Texture>) {
+        for (array in layout.remove(textures)) {
+            val handle = handles.remove(array) ?: continue
+            allocated -= array
             gl { glDeleteTextures(handle) }
-            indices.remove(active)
-            system.releaseTextureIndex(active)
             if (system.boundTexture == handle) {
                 system.boundTexture = -1
             }
         }
-        toUnload.clear()
-        for (textures in resolution) {
-            textures.clear()
+        for (queued in resolution) {
+            queued.clear()
         }
-    }
-
-    private companion object {
-        const val MAX_RESOLUTION = 2048
-        val RESOLUTIONS = intArrayOf(16, 32, 64, 128, 256, 512, 1024, MAX_RESOLUTION) // A 12x12 texture will be saved in texture id 0 (in 0 are only 16x16 textures). Animated textures get split
     }
 }

@@ -38,7 +38,7 @@ import java.nio.ByteBuffer
 
 class OpenGlDynamicTextureArray(
     val system: OpenGlRenderSystem,
-    val index: Int = system.allocateTextureIndex(),
+    val index: Int = system.textureUnits.allocate(),
     initialSize: Int = 32,
     val resolution: Int,
     mipmaps: Int,
@@ -52,6 +52,7 @@ class OpenGlDynamicTextureArray(
             return
         }
 
+        gl { glActiveTexture(GL_TEXTURE0 + this.index) }
         if (system.boundTexture != handle) {
             gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
             system.boundTexture = handle

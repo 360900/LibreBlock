@@ -19,29 +19,20 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import java.util.TreeSet
 
-class DummyStaticTextureArray(context: RenderContext) : StaticTextureArray(context, false, 0) {
-    private val indices = mutableListOf<Int>()
-    private val sessionIndices = mutableListOf<Int>()
-    private val atlasIndices = mutableListOf<Int>()
-    private val freeIndices = TreeSet<Int>()
-    private var nextIndex = 0
+class DummyStaticTextureArray(context: RenderContext, private val maxLayers: Int = 2048) : StaticTextureArray(context, false, 0) {
+    private val layout = TextureArrayLayout(context.system.textureUnits)
 
-    val textureIndices: Set<Int> get() = indices.toSet()
+    val textureIndices: Set<Int> get() = layout.indices.toSet()
 
     override fun upload(textures: Collection<Texture>) {
-        if (textures.isEmpty()) return
-        val index = freeIndices.pollFirst() ?: nextIndex++
-        indices += index
-        if (state == TextureArrayStates.UPLOADED) {
-            if (textures.all { it in atlasTextures }) {
-                atlasIndices += index
-            } else {
-                sessionIndices += index
-            }
+        if (state != TextureArrayStates.LOADED && state != TextureArrayStates.UPLOADED) throw IllegalStateException("Not loaded!")
+        for ((resolution, group) in textures.groupBy { if (it.state == TextureStates.LOADED) TextureArrayLayout.resolution(it.size) else TextureArrayLayout.RESOLUTIONS.first() }) {
+            if (resolution < 0) continue
+            layout.add(resolution, group, maxLayers)
         }
         for (texture in textures) {
             texture.renderData = DummyTextureRenderData
@@ -59,28 +50,16 @@ class DummyStaticTextureArray(context: RenderContext) : StaticTextureArray(conte
         refreshShaders()
     }
 
-    override fun arrayCount(): Int = indices.size
+    override fun arrayCount(): Int = layout.size
 
-    override fun arrayIndices(): Collection<Int> = indices
+    override fun arrayIndices(): Collection<Int> = layout.indices
 
     override fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int) {
         shader.native.setTexture("$name[$index]", textureUnit)
     }
 
-    override fun unloadSessionArrays() {
-        unloadArrays(sessionIndices)
-    }
-
-    override fun unloadAtlasArrays() {
-        unloadArrays(atlasIndices)
-    }
-
-    private fun unloadArrays(toUnload: MutableList<Int>) {
-        for (index in toUnload) {
-            indices.remove(index)
-            freeIndices += index
-        }
-        toUnload.clear()
+    override fun unload(textures: Collection<Texture>) {
+        layout.remove(textures)
     }
 
     override fun update(texture: Texture) = Unit

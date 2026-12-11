@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
+import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
@@ -45,6 +46,8 @@ class DummyRenderSystem(
     override var framebuffer: Framebuffer? = null
     override val active: Boolean = true
     override val primitives = PrimitiveTypes.setOfAll()
+    override val textureUnits = TextureUnits()
+    val framebufferTextureIndex = textureUnits.allocate()
 
     override var viewport = Vec2i.EMPTY
 

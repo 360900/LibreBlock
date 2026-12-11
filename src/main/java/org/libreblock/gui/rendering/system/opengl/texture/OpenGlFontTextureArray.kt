@@ -40,7 +40,7 @@ class OpenGlFontTextureArray(
     val system: OpenGlRenderSystem,
     compressed: FontCompressions,
 ) : FontTextureArray(system.context, RESOLUTION, compressed) {
-    val index = system.allocateTextureIndex()
+    val index = system.textureUnits.allocate()
     private var handle = -1
 
 

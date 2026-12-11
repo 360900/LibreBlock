@@ -20,6 +20,8 @@ import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureAr
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 
 class DummyDynamicTextureArray(context: RenderContext) : DynamicTextureArray(context, 1, 0) {
+    val index = context.system.textureUnits.allocate()
+
     override fun createTexture(identifier: Any, index: Int) = DummyDynamicTexture
 
     override fun unload() = Unit

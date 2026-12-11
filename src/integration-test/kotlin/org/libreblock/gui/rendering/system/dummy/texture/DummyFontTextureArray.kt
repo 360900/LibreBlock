@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressi
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 
 class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, 1024, FontCompressions.NONE) {
+    val index = context.system.textureUnits.allocate()
 
     override fun upload(latch: AbstractLatch?) {
         for (texture in textures) {
