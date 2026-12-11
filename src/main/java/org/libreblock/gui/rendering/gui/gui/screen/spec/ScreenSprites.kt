@@ -27,10 +27,7 @@ object ScreenSprites {
     const val HEADER_SEPARATOR = "textures/gui/header_separator"
     const val FOOTER_SEPARATOR = "textures/gui/footer_separator"
     const val TAB_HEADER_BACKGROUND = "textures/gui/tab_header_background"
-    const val LOGO = "textures/gui/title/minecraft"
-    const val MINCERAFT = "textures/gui/title/minceraft"
-    const val EDITION = "textures/gui/title/edition"
-    const val MOJANG_STUDIOS = "textures/gui/title/mojangstudios"
+    const val LIBREBLOCK_ICON = "libreblock:gui/title/icon"
     const val BOOK = "textures/gui/book"
     const val ADVANCEMENT_WINDOW = "textures/gui/advancements/window"
     const val PANORAMA = "textures/gui/title/background/panorama_"
@@ -43,10 +40,6 @@ object ScreenSprites {
         HEADER_SEPARATOR to WHOLE,
         FOOTER_SEPARATOR to WHOLE,
         TAB_HEADER_BACKGROUND to WHOLE,
-        MOJANG_STUDIOS to WHOLE,
-        LOGO to Pair(Pair(256, 64), Pair(256, 44)),
-        MINCERAFT to Pair(Pair(256, 64), Pair(256, 44)),
-        EDITION to Pair(Pair(128, 16), Pair(128, 14)),
         BOOK to Pair(Pair(256, 256), Pair(192, 192)),
         ADVANCEMENT_WINDOW to Pair(Pair(256, 256), Pair(252, 140)),
     ) + List(6) { "$PANORAMA$it" to WHOLE } + ("${PANORAMA}overlay" to WHOLE) + BookSignSpec.WOODS.flatMap { listOf(BookSignSpec.signTexture(it, false) to WHOLE, BookSignSpec.signTexture(it, true) to WHOLE) }
@@ -74,6 +67,7 @@ object ScreenSprites {
         val data: MutableMap<String, Any> = HashMap()
         for (path in SPRITES) data[path] = element("minecraft:gui/sprites/$path", WHOLE.first)
         for ((path, size) in TEXTURES) data[path] = element("minecraft:${path.removePrefix("textures/")}", size.first, size.second)
+        data[LIBREBLOCK_ICON] = element(LIBREBLOCK_ICON, WHOLE.first)
         gui.atlas.load(ATLAS, data)
     }
 

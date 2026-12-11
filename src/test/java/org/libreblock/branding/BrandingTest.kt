@@ -1,0 +1,97 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.branding
+
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
+import javax.imageio.ImageIO
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class BrandingTest {
+
+    @Test
+    fun `libreblock cube icon is bundled as a 256x256 png`() {
+        val stream = IntegratedAssets.DEFAULT.getOrNull(libreblock("textures/gui/title/icon.png"))
+        assertNotNull(stream)
+        val image = stream.use { ImageIO.read(it) }
+        assertNotNull(image)
+        assertEquals(256, image.width)
+        assertEquals(256, image.height)
+    }
+
+    @Test
+    fun `splashes load from libreblock assets with locale fallback and no vanilla references`() {
+        val splashes = TitleScreen.loadSplashes(IntegratedAssets.DEFAULT, "en_us")
+        assertTrue(splashes.size >= 15, "Expected around 20 starter splashes, got ${splashes.size}")
+        assertEquals(splashes, TitleScreen.loadSplashes(IntegratedAssets.DEFAULT, "xx_unknown"))
+        for (line in splashes) {
+            assertFalse(line.contains("minecraft", ignoreCase = true), "Splash mentions Minecraft: $line")
+            assertFalse(line.contains("mojang", ignoreCase = true), "Splash mentions Mojang: $line")
+        }
+    }
+
+    @Test
+    fun `credits screen uses libreblock header, bundled credits and gpl notice`() {
+        assertEquals("LibreBlock", CreditsScreen.HEADER_TEXT)
+        val entries = CreditsScreen.loadCredits(IntegratedAssets.DEFAULT)
+        val text = entries.joinToString("\n") { it.text }
+        assertTrue(text.contains("Minosoft"))
+        assertTrue(text.contains("Pixel Perfection Legacy"))
+        assertTrue(text.contains("Galmuri7"))
+        assertTrue(text.contains("Pumpkin"))
+        assertTrue(text.contains("GNU General Public License"))
+    }
+
+    @Test
+    fun `f3 overlay header shows libreblock version and protocol game version`() {
+        val line = DebugFormat.gameVersion("LibreBlock 0.1-pre", "26.4")
+        assertEquals("LibreBlock 0.1-pre (26.4)", line)
+        assertFalse(line.startsWith("Minecraft"))
+    }
+
+    @Test
+    fun `bundled english language removes vanilla brand strings`() {
+        val lang = IntegratedAssets.DEFAULTS[minecraft("lang/en_us.json")].readJsonObject()
+        val tooltip = lang["options.darkMojangStudiosBackgroundColor.tooltip"].toString()
+        assertFalse(tooltip.contains("Mojang", ignoreCase = true), tooltip)
+        assertTrue(tooltip.contains("loading screen", ignoreCase = true), tooltip)
+        assertEquals("LibreBlock", lang["advancements.story.root.title"])
+        assertEquals("LibreBlock Server", lang["selectServer.defaultName"])
+        assertEquals("Logo Banner Pattern", lang["item.minecraft.mojang_banner_pattern"])
+        for ((key, value) in lang) {
+            if (key.startsWith("block.minecraft.banner.mojang.")) {
+                assertFalse(value.toString().contains("Mojang", ignoreCase = true), "$key=$value")
+            }
+        }
+    }
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun loadAssets() {
+            if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+            if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
+        }
+    }
+}

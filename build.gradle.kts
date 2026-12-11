@@ -579,7 +579,11 @@ val versionJsonTask = tasks.register("versionJson") {
     }
 }
 
-tasks.getByName("processResources") {
+tasks.named<Copy>("processResources") {
+    from("Credits.md") {
+        into("assets/libreblock/texts")
+        rename { "credits.md" }
+    }
     finalizedBy(versionJsonTask)
     // ToDo: verify and minify jsons
 }

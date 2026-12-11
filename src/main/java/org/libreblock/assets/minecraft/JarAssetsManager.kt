@@ -70,7 +70,10 @@ class JarAssetsManager(
         val assets = FileAssetsUtil.readOrNull(jarAssetsHash, FileAssetsTypes.GAME, verify = profile.verify)?.let { ByteArrayInputStream(it).readTarArchive() } ?: return false
 
         for ((path, data) in assets) {
-            this.assets[path.removePrefix("assets/" + Namespaces.MINECRAFT + "/")] = data
+            val cut = path.removePrefix("assets/" + Namespaces.MINECRAFT + "/")
+            if (!VanillaBrandingAssets.isBlocked(cut)) {
+                this.assets[cut] = data
+            }
         }
         loaded = true
 
@@ -130,7 +133,9 @@ class JarAssetsManager(
                 continue
             }
 
-            assets[cutFilename] = outData
+            if (!VanillaBrandingAssets.isBlocked(cutFilename)) {
+                assets[cutFilename] = outData
+            }
             tar.putNextEntry(TarEntry(TarHeader.createHeader(filename, outData.size.toLong(), 0L, false, 777).apply { generalize() }))
             tar.write(outData)
             tar.flush()
@@ -152,11 +157,12 @@ class JarAssetsManager(
 
     override fun get(path: ResourceLocation): InputStream {
         check(path.namespace == Namespaces.MINECRAFT) { "Jar Assets manager does only provides minecraft assets!" }
+        if (VanillaBrandingAssets.isBlocked(path)) throw FileNotFoundException("Can not find asset: $path")
         return ByteArrayInputStream(assets[path.path] ?: throw FileNotFoundException("Can not find asset: $path"))
     }
 
     override fun getOrNull(path: ResourceLocation): InputStream? {
-        if (path.namespace != Namespaces.MINECRAFT) {
+        if (path.namespace != Namespaces.MINECRAFT || VanillaBrandingAssets.isBlocked(path)) {
             return null
         }
         return ByteArrayInputStream(assets[path.path] ?: return null)
@@ -168,7 +174,7 @@ class JarAssetsManager(
     }
 
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
-        if (path.namespace != Namespaces.MINECRAFT) {
+        if (path.namespace != Namespaces.MINECRAFT || VanillaBrandingAssets.isBlocked(path)) {
             return null
         }
         return if (path.path in assets) this else null

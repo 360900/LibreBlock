@@ -83,7 +83,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     /** Places every widget for a W by H GUI (statement 1). */
     abstract fun layout(width: Int, height: Int)
 
-    protected open fun drawBackground(canvas: HudCanvas) = ScreenBackground.draw(canvas, backgroundType, menuBlur && context.environment.profiles.gui.menuBackgroundBlur >= 1)
+    protected open fun drawBackground(canvas: HudCanvas) = ScreenBackground.draw(canvas, backgroundType, menuBlur && (context.environmentOrNull?.profiles?.gui?.menuBackgroundBlur ?: 0) >= 1)
 
     protected open fun drawForeground(canvas: HudCanvas) = Unit
 

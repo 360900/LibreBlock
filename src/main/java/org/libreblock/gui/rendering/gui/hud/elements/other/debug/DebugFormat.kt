@@ -71,6 +71,8 @@ object DebugFormat {
     /** Exponential moving average of Constants and formulas, updated every 20 ticks. */
     fun average(count: Int, previous: Float) = 0.25f * count + 0.75f * previous
 
+    fun gameVersion(application: String, gameVersion: String) = "$application ($gameVersion)"
+
     fun fps(fps: Int, limit: Int, presentMode: String, refresh: Int) = "$fps fps T: ${if (limit == 260) "inf" else limit}$presentMode @${refresh}Hz"
 
     fun gpuUtilization(utilization: Double) = if (utilization > 100.0) "100%" else "${utilization.roundToInt()}%"

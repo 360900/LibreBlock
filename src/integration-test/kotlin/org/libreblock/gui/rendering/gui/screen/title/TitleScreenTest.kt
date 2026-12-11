@@ -18,11 +18,15 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
+import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Locale
@@ -88,5 +92,40 @@ class TitleScreenTest {
         screen.render(Vec2f.EMPTY, consumer, null)
         assertFalse(consumer.quads.isEmpty())
         assertTrue(consumer.quads.size >= screen.buttons.size)
+        assertEquals(screen.titleLabel.chatComponent.message, "LibreBlock")
+        assertNotNull(screen.splash)
+    }
+
+    fun `panorama falls back to plain dark fill when faces are absent`() {
+        LibreBlockSIT.setup()
+        val gui = GuiRenderTestUtil.create()
+        val tints = mutableListOf<org.libreblock.data.text.formatting.color.RGBAColor>()
+        val consumer = object : org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer {
+            override fun ensureSize(primitives: Int) = Unit
+            override fun addQuad(positions: FloatArray, uv: org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray, texture: org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) {
+                tints += tint
+            }
+            override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) {
+                tints += tint
+            }
+            override fun addQuad(start: Vec2f, end: Vec2f, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) {
+                tints += tint
+            }
+            override fun addChar(start: Vec2f, end: Vec2f, texture: org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) = Unit
+        }
+        ScreenBackground.panorama(HudCanvas(gui, Vec2f.EMPTY, consumer, null))
+        assertTrue(tints.isNotEmpty())
+        assertEquals(tints.first(), HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK))
+    }
+
+    fun `credits screen renders libreblock header and credits`() {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
+        val credits = CreditsScreen(GuiRenderTestUtil.create())
+        val consumer = DummyComponentConsumer()
+        credits.render(Vec2f.EMPTY, consumer, null)
+        assertEquals(credits.headerText, "LibreBlock")
+        assertTrue(credits.entries.any { it.text.contains("GNU General Public License") })
+        assertFalse(consumer.quads.isEmpty())
     }
 }

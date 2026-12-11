@@ -162,7 +162,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         val world = session.world
         val hud = context.environment.profiles.gui.hud
         when (entry) {
-            DebugEntries.GAME_VERSION -> builder.priority("Minecraft ${session.version.name} (${RunConfiguration.APPLICATION_NAME}/${BRAND})")
+            DebugEntries.GAME_VERSION -> builder.priority(DebugFormat.gameVersion(RunConfiguration.APPLICATION_NAME, session.version.name))
             DebugEntries.FPS -> builder.priority(DebugFormat.fps(context.renderStats.smoothAvgFPS.toInt(), hud.framerateLimit, if (context.window.swapInterval == 0) " (immediate)" else " (fifo)", 0))
             DebugEntries.TPS -> {
                 builder.fact(DebugGroups.MISCELLANEOUS, "Server", "\"${session.serverInfo.brand ?: ""}\"" + if (world.tickRateFrozen) " (frozen)" else "")
@@ -408,7 +408,6 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         override val identifier = libreblock("debug_hud")
         private val TOGGLE = BindingsManager.DEBUG_OVERLAY
         val MODIFIER = libreblock("debug_modifier")
-        private const val BRAND = "libreblock"
         private const val RAYCAST = 20.0
         private val TRUE = RGBColor(0x00FF00)
         private val FALSE = RGBColor(0xFF0000)

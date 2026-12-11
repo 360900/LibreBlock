@@ -28,6 +28,7 @@ import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.error.AssetCorruptedError
 import org.libreblock.assets.error.AssetNotFoundError
 import org.libreblock.assets.minecraft.MinecraftAssetsManager
+import org.libreblock.assets.minecraft.VanillaBrandingAssets
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.data.language.LanguageUtil
@@ -110,6 +111,9 @@ class IndexAssetsManager(
         for ((path, data) in assets) {
             check(data is Map<*, *>)
             val name = if (path == "pack.mcmeta") LanguageUtil.PACK_META else path.toAssetName(false) ?: continue
+            if (VanillaBrandingAssets.isBlocked(name)) {
+                continue
+            }
 
             val type = IndexAssetsType.determinate(name)
             if (type == null || type !in this.types) {
@@ -148,16 +152,19 @@ class IndexAssetsManager(
     }
 
     override fun get(path: ResourceLocation): InputStream {
+        if (VanillaBrandingAssets.isBlocked(path)) throw AssetNotFoundError(path)
         val property = assets[path] ?: throw AssetNotFoundError(path)
         return FileAssetsUtil.readOrNull(property.hash, type = property.type.type, verify = verify)?.let { ByteArrayInputStream(it) } ?: throw AssetCorruptedError(path)
     }
 
     override fun getOrNull(path: ResourceLocation): InputStream? {
+        if (VanillaBrandingAssets.isBlocked(path)) return null
         val property = assets[path] ?: return null
         return FileAssetsUtil.readOrNull(property.hash, type = property.type.type, verify = verify)?.let { ByteArrayInputStream(it) }
     }
 
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
+        if (VanillaBrandingAssets.isBlocked(path)) return null
         return if (path in assets) this else null
     }
 }

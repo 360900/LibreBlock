@@ -15,12 +15,14 @@ package org.libreblock.gui.rendering.gui.gui.screen.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.shutdown.ShutdownManager
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -29,6 +31,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
@@ -75,10 +78,10 @@ class TitleScreen(
     val accountLabel = TextElement(guiRenderer, account, background = null)
     val versionLabel = TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName), background = null, properties = TEXT)
     val progressLabel = TextElement(guiRenderer, "", background = null)
+    val titleLabel = TextElement(guiRenderer, Title.TITLE_TEXT, background = null, properties = TITLE)
     private var accountHovered = false
     private var creditsHovered = false
 
-    private val minceraft = Title.minceraft(Random.Default)
     var splash: String? = null
         private set
     private var splashChosen = false
@@ -90,6 +93,7 @@ class TitleScreen(
         accountLabel.parent = this
         versionLabel.parent = this
         progressLabel.parent = this
+        titleLabel.parent = this
     }
 
     override val animated get() = true
@@ -130,8 +134,9 @@ class TitleScreen(
     }
 
     private fun loadSplashes(): List<String> {
-        val stream = context.environmentOrNull?.assets?.getOrNull(minecraft("texts/splashes.txt")) ?: return emptyList()
-        return Title.splashLines(stream.bufferedReader().use { it.readText() })
+        val env = context.environmentOrNull
+        val locale = env?.profiles?.session?.language ?: env?.profiles?.eros?.general?.language ?: LanguageUtil.FALLBACK_LANGUAGE
+        return Companion.loadSplashes(env?.assets ?: IntegratedAssets.DEFAULT, locale)
     }
 
     /** Widget alpha of the boot fade-in (statement 18). */
@@ -186,7 +191,7 @@ class TitleScreen(
                 return true
             }
             if (overCredits(position)) {
-                PlaceholderScreen.open(guiRenderer, credits)
+                CreditsScreen.open(guiRenderer)
                 return true
             }
         }
@@ -211,10 +216,9 @@ class TitleScreen(
         val width = width
         val height = height
         if (alpha > 0.0f) {
-            val logo = Title.logo(width)
-            canvas.sprite(ScreenSprites[guiRenderer, if (minceraft) ScreenSprites.MINCERAFT else ScreenSprites.LOGO], logo.x.toFloat(), logo.y.toFloat(), Title.LOGO_WIDTH.toFloat(), Title.LOGO_HEIGHT.toFloat())
-            val edition = Title.edition(width)
-            canvas.sprite(ScreenSprites[guiRenderer, ScreenSprites.EDITION], edition.x.toFloat(), edition.y.toFloat(), Title.EDITION_WIDTH.toFloat(), Title.EDITION_HEIGHT.toFloat())
+            val brand = Title.brandLogo(width, titleLabel.size.x.toInt())
+            canvas.sprite(ScreenSprites[guiRenderer, ScreenSprites.LIBREBLOCK_ICON], brand.icon.x.toFloat(), brand.icon.y.toFloat(), brand.icon.width.toFloat(), brand.icon.height.toFloat())
+            canvas.element(titleLabel, brand.text.x.toFloat(), brand.text.y.toFloat())
             drawSplash(offset, consumer, if (alpha < 1.0f) options.copy(alpha = alpha) else options)
             val version = Title.version(height)
             canvas.element(versionLabel, version.x.toFloat(), version.y.toFloat(), alpha)
@@ -247,7 +251,16 @@ class TitleScreen(
     companion object : GUIBuilder<LayoutedGUIElement<TitleScreen>> {
         private val SPLASH_RANDOM = Random.Default
         private val TEXT = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)
+        private val TITLE = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, scale = Title.LOGO_TEXT_SCALE, shadow = true)
         private val SPLASH = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, fallbackColor = HudCanvas.argb(Title.SPLASH_COLOR))
+
+        fun loadSplashes(assets: AssetsManager, locale: String = LanguageUtil.FALLBACK_LANGUAGE): List<String> {
+            val normalized = locale.lowercase()
+            val stream = assets.getOrNull(libreblock("texts/splashes/$normalized.txt"))
+                ?: assets.getOrNull(libreblock("texts/splashes/${LanguageUtil.FALLBACK_LANGUAGE}.txt"))
+                ?: return emptyList()
+            return Title.splashLines(stream.bufferedReader().use { it.readText() })
+        }
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<TitleScreen> {
             val environment = guiRenderer.environment

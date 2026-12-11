@@ -89,19 +89,21 @@ object ScreenSpec {
         const val LOGO_WIDTH = 256
         const val LOGO_HEIGHT = 44
         const val LOGO_Y = 30
-        const val EDITION_WIDTH = 128
-        const val EDITION_HEIGHT = 14
-        const val EDITION_Y = 67
+        const val LOGO_ICON_SIZE = 32
+        const val LOGO_GAP = 6
+        const val LOGO_TEXT_SCALE = 3.0f
+        const val LOGO_TEXT_HEIGHT = 24
+        const val TITLE_TEXT = "LibreBlock"
         const val FADE_MS = 2000L
         const val SPLASH_COLOR = 0xFFFFFF00.toInt()
         const val SPLASH_ANGLE = -20.0f
         const val SPLASH_Y = 69.0f
-        const val EASTER_EGG_CHANCE = 0.0001f
         const val ICON_SIZE = 20
         const val SMALL_ICON = 15
         const val REMOVED_SPLASH_HASH = 125780783
 
         data class Buttons(val first: Point, val second: Point, val realms: Point?, val iconsY: Int, val icons: List<Int>, val options: Point, val quit: Point)
+        data class BrandLogo(val icon: Rect, val text: Point, val scale: Float)
 
         fun top(height: Int) = height / 4 + 48
 
@@ -118,7 +120,16 @@ object ScreenSpec {
         }
 
         fun logo(width: Int) = Point(width / 2 - 128, LOGO_Y)
-        fun edition(width: Int) = Point(width / 2 - 64, EDITION_Y)
+
+        /** Centered LibreBlock cube icon and scaled title text inside the title logo slot, snapped to integer GUI pixels. */
+        fun brandLogo(width: Int, textWidth: Int): BrandLogo {
+            val total = LOGO_ICON_SIZE + LOGO_GAP + textWidth
+            val x = (width - total) / 2
+            val iconY = LOGO_Y + (LOGO_HEIGHT - LOGO_ICON_SIZE) / 2
+            val textY = LOGO_Y + (LOGO_HEIGHT - LOGO_TEXT_HEIGHT) / 2
+            return BrandLogo(Rect(x, iconY, LOGO_ICON_SIZE, LOGO_ICON_SIZE), Point(x + LOGO_ICON_SIZE + LOGO_GAP, textY), LOGO_TEXT_SCALE)
+        }
+
         fun splashAnchorX(width: Int) = width / 2.0f + 123.0f
         fun version(height: Int) = Point(2, height - 10)
         fun copyright(width: Int, height: Int, textWidth: Int) = Point(width - textWidth - 2, height - 10)
@@ -132,8 +143,6 @@ object ScreenSpec {
 
         /** Widget alpha of the fading title screen (statement 18). */
         fun widgetAlpha(elapsed: Long) = ((fade(elapsed) - 0.5f) * 2.0f).coerceIn(0.0f, 1.0f)
-
-        fun minceraft(random: Random) = random.nextFloat() < EASTER_EGG_CHANCE
 
         fun splashLines(text: String) = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && it.hashCode() != REMOVED_SPLASH_HASH }.toList()
 
@@ -316,6 +325,12 @@ object ScreenSpec {
             val y = (height * 0.5f).toInt() - halfHeight
             val center = (width * 0.5f).toInt()
             return Logo(Point(center - halfWidth, y), Point(center, y), halfWidth, l.toInt())
+        }
+
+        /** Centered LibreBlock cube icon slot on the loading screen. */
+        fun icon(width: Int, height: Int): Rect {
+            val size = (min(width * 0.75f, height.toFloat()) * 0.25f).toInt()
+            return Rect((width - size) / 2, (height - size) / 2, size, size)
         }
 
         /** Progress bar outline rectangle: left, top, right, bottom. */

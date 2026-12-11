@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -42,7 +43,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         button(tr("options.resourcepack")) { ModsPacksScreen.open(guiRenderer, ModsPacksScreen.Section.PACKS) },
         button(tr("options.accessibility")) { PlaceholderScreen.open(guiRenderer, tr("options.accessibility.title")) },
         button(tr("options.telemetry")) {}.apply { disabled = true },
-        button(tr("options.credits_and_attribution")) { PlaceholderScreen.open(guiRenderer, tr("title.credits")) },
+        button(tr("options.credits_and_attribution")) { CreditsScreen.open(guiRenderer) },
     )
     private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }
 

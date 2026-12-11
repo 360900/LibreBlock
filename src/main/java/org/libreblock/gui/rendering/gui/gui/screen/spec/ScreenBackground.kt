@@ -36,28 +36,41 @@ object ScreenBackground {
         }
     }
 
-    /** The title panorama (statement 17): six cube faces in perspective, then the overlay stretched over the screen. */
+    const val PANORAMA_FALLBACK = 0xFF1A1E24.toInt()
+
+    /** The title panorama (statement 17): six cube faces from the active pack when all six exist, else a plain dark background, then the overlay. */
     fun panorama(canvas: HudCanvas) {
         Panorama.update(System.nanoTime())
         val width = canvas.width
         val height = canvas.height
-        for (face in 0 until 6) {
-            val sprite = ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + face] ?: continue
-            val texture = sprite.texture
-            val start = sprite.uvStart
-            val size = sprite.uvEnd - start
-            for (quad in Panorama.face(face, width.toFloat() / height)) {
-                val positions = FloatArray(8)
-                val uv = PackedUVArray()
-                for (corner in 0 until 4) {
-                    positions[corner * 2] = canvas.offset.x + (quad[corner * 4] + 1.0f) / 2.0f * width
-                    positions[corner * 2 + 1] = canvas.offset.y + (1.0f - quad[corner * 4 + 1]) / 2.0f * height
-                    uv[corner] = PackedUV(texture.transformU(start.x + size.x * quad[corner * 4 + 2]), texture.transformV(start.y + size.y * quad[corner * 4 + 3]))
+        val faces = Array(6) { ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + it] }
+        if (faces.all { it != null }) {
+            for (face in 0 until 6) {
+                val sprite = faces[face]!!
+                val texture = sprite.texture
+                val start = sprite.uvStart
+                val size = sprite.uvEnd - start
+                for (quad in Panorama.face(face, width.toFloat() / height)) {
+                    val positions = FloatArray(8)
+                    val uv = PackedUVArray()
+                    for (corner in 0 until 4) {
+                        positions[corner * 2] = canvas.offset.x + (quad[corner * 4] + 1.0f) / 2.0f * width
+                        positions[corner * 2 + 1] = canvas.offset.y + (1.0f - quad[corner * 4 + 1]) / 2.0f * height
+                        uv[corner] = PackedUV(texture.transformU(start.x + size.x * quad[corner * 4 + 2]), texture.transformV(start.y + size.y * quad[corner * 4 + 3]))
+                    }
+                    canvas.consumer.addQuad(positions, uv, texture, ChatColors.WHITE, canvas.options)
                 }
-                canvas.consumer.addQuad(positions, uv, texture, ChatColors.WHITE, canvas.options)
             }
+        } else {
+            canvas.fill(0, 0, width, height, PANORAMA_FALLBACK)
         }
         canvas.sprite(ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + "overlay"], 0.0f, 0.0f, width.toFloat(), height.toFloat())
+    }
+
+    /** Draws LibreBlock's cube icon in the loading screen logo slot. */
+    fun loadingIcon(canvas: HudCanvas, alpha: Float = 1.0f) {
+        val rect = ScreenSpec.Overlay.icon(canvas.width, canvas.height)
+        canvas.sprite(ScreenSprites[canvas.gui, ScreenSprites.LIBREBLOCK_ICON], rect.x.toFloat(), rect.y.toFloat(), rect.width.toFloat(), rect.height.toFloat(), HudCanvas.alpha((alpha * 255.0f).toInt()))
     }
 
     fun menu(canvas: HudCanvas, inWorld: Boolean = canvas.gui.context.session != null) {
