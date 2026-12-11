@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.factory
 
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.data.registries.factory.DefaultFactory
+import org.libreblock.gui.rendering.entities.renderer.decoration.ItemFrameRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.FallingBlockEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.PrimedTNTEntityRenderer
@@ -30,6 +31,7 @@ object DefaultEntityModels : DefaultFactory<RegisteredEntityModelFactory<*>>(
     PlayerRenderer,
     PigRenderer, CowRenderer,
     PrimedTNTEntityRenderer, FallingBlockEntityRenderer, ItemEntityRenderer,
+    ItemFrameRenderer, ItemFrameRenderer.GlowFactory,
 ) {
 
     fun load(loader: ModelLoader, latch: AbstractLatch?) {

@@ -41,6 +41,7 @@ import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
 import org.libreblock.data.world.difficulty.WorldDifficulty
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.iterator.WorldIterator
+import org.libreblock.data.world.map.WorldMaps
 import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
@@ -75,6 +76,9 @@ class World(
     val environment = WorldEnvironment(this)
     val view = WorldView(session)
     val border = WorldBorder()
+    private var mapsBacking: WorldMaps? = null
+    val maps: WorldMaps
+        get() = mapsBacking ?: WorldMaps().also { mapsBacking = it }
 
     var name: ResourceLocation? by observed(null)
 

@@ -13,9 +13,9 @@
 
 package org.libreblock.protocol.packets.s2c.play.map
 
-import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.world.map.MapPin
 import org.libreblock.data.world.map.MapPinTypes
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -26,7 +26,7 @@ class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val id = buffer.readVarInt()
     val scale = buffer.readByte().toInt()
     val locked = buffer.readBoolean()
-    val pins: Map<Vec2i, MapPin>
+    val decorations: List<MapPin>?
 
     val columns: Int
     val rows: Int
@@ -35,26 +35,30 @@ class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val colors: ByteArray
 
     init {
-        val pins: MutableMap<Vec2i, MapPin> = mutableMapOf()
-        buffer.readOptional {
-            buffer.readArray {
-                val id = buffer.readVarInt()
-                val type = MapPinTypes.VALUES.getOrNull(id) ?: throw IllegalArgumentException("Unknown map decoration type $id")
-                val position = Vec2i(buffer.readByte().toInt(), buffer.readByte().toInt())
-                val direction = buffer.readUnsignedByte() and 0x0F
+        decorations = buffer.readOptional {
+            val count = buffer.readVarInt()
+            if (count < 0) throw IllegalArgumentException("Negative decoration count $count")
+            List(count) {
+                val typeId = buffer.readVarInt()
+                val type = MapPinTypes.VALUES.getOrNull(typeId) ?: throw IllegalArgumentException("Unknown map decoration type $typeId")
+                val x = buffer.readByte()
+                val y = buffer.readByte()
+                val rotation = buffer.readByte().toInt() and 0x0F
                 val displayName = buffer.readOptional { buffer.readNbtChatComponentWithQuota() }
-                pins[position] = MapPin(direction, type, displayName)
+                MapPin(type, x, y, rotation, displayName)
             }
         }
-
-        this.pins = pins
 
         columns = buffer.readUnsignedByte()
         if (columns > 0) {
             rows = buffer.readUnsignedByte()
             xOffset = buffer.readUnsignedByte()
             yOffset = buffer.readUnsignedByte()
-            colors = buffer.readByteArray()
+            val length = buffer.readVarInt()
+            if (length < 0 || length > buffer.size - buffer.offset) {
+                throw IllegalArgumentException("Invalid map patch length $length")
+            }
+            colors = buffer.readByteArray(length)
         } else {
             rows = 0
             xOffset = 0
@@ -63,10 +67,21 @@ class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
     }
 
+    override fun handle(session: PlaySession) {
+        val record = session.world.maps.getOrCreate(id, scale.toByte(), locked)
+        if (decorations != null) {
+            record.decorations = decorations
+        }
+        if (columns > 0) {
+            record.applyPatch(xOffset, yOffset, columns, rows, colors)
+        }
+        session.world.maps.flag(id)
+    }
+
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {
             return
         }
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Map (id=$id, scale=$scale, pins=$pins)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Map (id=$id, scale=$scale, decorations=$decorations)" }
     }
 }

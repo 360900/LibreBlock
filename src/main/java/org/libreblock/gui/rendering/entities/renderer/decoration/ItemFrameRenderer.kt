@@ -1,0 +1,287 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.entities.renderer.decoration
+
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.primitive.FloatUtil.rad
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.decoration.GlowItemFrame
+import org.libreblock.data.entities.entities.decoration.ItemFrame
+import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.data.world.map.MapRecord
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
+import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.map.MapGeometry
+import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
+import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import kotlin.time.Duration
+
+class ItemFrameRenderer<E : ItemFrame>(
+    renderer: EntitiesRenderer,
+    entity: E,
+    val isGlow: Boolean = entity is GlowItemFrame,
+) : EntityRenderer<E>(renderer, entity) {
+    private val frameFeature = ItemFrameFeature(this).register()
+
+    override fun updateMatrix(delta: Duration) {
+        val offset = renderer.context.camera.offset.offset
+        val pos = entity.renderInfo.position
+        matrix.apply {
+            clearAssign()
+            translateAssign((pos.x - offset.x).toFloat(), (pos.y - offset.y).toFloat(), (pos.z - offset.z).toFloat())
+            applyFramePlacement(this, entity.facing)
+        }
+    }
+
+    fun packedEntityLight(): Int {
+        val posInfo = entity.physics.positionInfo
+        val light = posInfo.chunk?.light?.get(posInfo.position.inChunkPosition) ?: LightLevel.MAX
+        val block = if (isGlow) maxOf(light.block, 5) else light.block
+        return MapGeometry.packLight(block, light.sky)
+    }
+
+    private class ItemFrameFeature(
+        private val frameRenderer: ItemFrameRenderer<*>,
+    ) : DrawableEntityRenderFeature(frameRenderer) {
+        override val layer get() = EntityLayer.Translucent
+
+        private var frameMesh: Mesh? = null
+        private var frameMeshMapVariant: Boolean? = null
+        private var itemMesh: Mesh? = null
+        private var itemMeshStack: ItemStack? = null
+        private var itemDisplayMatrix: Mat4f = Mat4f.EMPTY
+
+        private val frameModelMatrix = MMat4f()
+        private val contentMatrix = MMat4f()
+        private var activeMapId: Int? = null
+        private var activeMapRecord: MapRecord? = null
+        private var activeItem: ItemStack? = null
+
+        override fun update(delta: Duration) {
+            val entity = frameRenderer.entity
+            val stack = entity.item
+            val mapId = stack?.components?.mapId
+            val record = mapId?.let { frameRenderer.renderer.session.world.maps[it] }
+            val showingMap = mapId != null && record != null
+
+            activeMapId = if (showingMap) mapId else null
+            activeMapRecord = if (showingMap) record else null
+            activeItem = if (!showingMap) stack else null
+
+            if (showingMap) {
+                frameRenderer.renderer.session.world.maps.textures.extract(mapId!!, record!!)
+            }
+
+            if (!entity.isInvisible && frameMeshMapVariant != showingMap) {
+                unloadFrameMesh()
+                frameMeshMapVariant = showingMap
+                val baked = getFrameModel(frameRenderer.isGlow, showingMap)
+                if (baked != null) {
+                    val builder = BlockMeshBuilder(frameRenderer.renderer.context)
+                    for (side in baked.faces) {
+                        for (face in side) {
+                            face.render(Vec3f.EMPTY, builder, null, null, null)
+                        }
+                    }
+                    frameMesh = builder.bake()
+                }
+            } else if (entity.isInvisible && frameMesh != null) {
+                unloadFrameMesh()
+                frameMeshMapVariant = null
+            }
+
+            if (activeItem != itemMeshStack) {
+                unloadItemMesh()
+                itemMeshStack = activeItem
+                val itemStack = activeItem
+                if (itemStack != null) {
+                    val model = itemStack.item.getModel(frameRenderer.renderer.session)
+                    if (model != null) {
+                        itemDisplayMatrix = model.getDisplay(DisplayPositions.FIXED)?.matrix ?: Mat4f.EMPTY
+                        val builder = BlockMeshBuilder(frameRenderer.renderer.context)
+                        val tint = frameRenderer.renderer.context.tints.getItemTint(itemStack)
+                        model.render(Vec3f.EMPTY, builder, itemStack, tint)
+                        itemMesh = builder.bake()
+                    }
+                }
+            }
+
+            frameModelMatrix.set(frameRenderer.matrix.unsafe)
+            frameModelMatrix.translateAssign(-0.5f, -0.5f, -0.5f)
+
+            contentMatrix.set(frameRenderer.matrix.unsafe)
+            if (showingMap) {
+                applyMapContentTransform(contentMatrix, entity.itemRotation, entity.isInvisible)
+            } else if (activeItem != null) {
+                applyItemContentTransform(contentMatrix, entity.itemRotation, entity.isInvisible)
+                contentMatrix *= itemDisplayMatrix
+                contentMatrix.translateAssign(-0.5f, -0.5f, -0.5f)
+            }
+        }
+
+        override fun draw() {
+            val context = frameRenderer.renderer.context
+            val entityLight = frameRenderer.packedEntityLight()
+
+            val fMesh = frameMesh
+            if (fMesh != null && !frameRenderer.entity.isInvisible) {
+                if (fMesh.state == org.libreblock.gui.rendering.util.mesh.MeshStates.PREPARING) fMesh.load()
+                context.system.set(layer.settings)
+                val shader = frameRenderer.renderer.features.block.shader
+                shader.use()
+                shader.matrix = frameModelMatrix.unsafe
+                shader.tint = MapGeometry.lightColor(context.light.map.buffer, entityLight)
+                fMesh.draw()
+            }
+
+            val mapId = activeMapId
+            val record = activeMapRecord
+            if (mapId != null && record != null) {
+                val mapLight = if (frameRenderer.isGlow) MapGeometry.GLOW_FRAME_MAP_LIGHT else entityLight
+                context.mapDrawer?.draw(
+                    matrix = contentMatrix.unsafe,
+                    viewProjection = null,
+                    packedLight = mapLight,
+                    mapId = mapId,
+                    record = record,
+                    frameOnly = true,
+                    handBackground = false,
+                )
+                return
+            }
+
+            val iMesh = itemMesh
+            if (iMesh != null && activeItem != null) {
+                if (iMesh.state == org.libreblock.gui.rendering.util.mesh.MeshStates.PREPARING) iMesh.load()
+                context.system.set(layer.settings)
+                val shader = frameRenderer.renderer.features.block.shader
+                val itemLight = if (frameRenderer.isGlow) MapGeometry.FULL_BRIGHT_LIGHT else entityLight
+                shader.use()
+                shader.matrix = contentMatrix.unsafe
+                shader.tint = MapGeometry.lightColor(context.light.map.buffer, itemLight)
+                iMesh.draw()
+            }
+        }
+
+        private fun unloadFrameMesh() {
+            val mesh = frameMesh ?: return
+            frameMesh = null
+            frameRenderer.renderer.queue += { mesh.unload() }
+        }
+
+        private fun unloadItemMesh() {
+            val mesh = itemMesh ?: return
+            itemMesh = null
+            frameRenderer.renderer.queue += { mesh.unload() }
+        }
+
+        override fun unload() {
+            unloadFrameMesh()
+            unloadItemMesh()
+            frameMeshMapVariant = null
+            itemMeshStack = null
+        }
+    }
+
+    companion object : RegisteredEntityModelFactory<ItemFrame>, Identified {
+        override val identifier get() = ItemFrame.identifier
+
+        private var regularFrame: SingleBlockStateApply? = null
+        private var regularFrameMap: SingleBlockStateApply? = null
+        private var glowFrame: SingleBlockStateApply? = null
+        private var glowFrameMap: SingleBlockStateApply? = null
+
+        override fun register(loader: ModelLoader) {
+            regularFrame = loadModel(loader, "item_frame")
+            regularFrameMap = loadModel(loader, "item_frame_map")
+            glowFrame = loadModel(loader, "glow_item_frame")
+            glowFrameMap = loadModel(loader, "glow_item_frame_map")
+        }
+
+        private fun loadModel(loader: ModelLoader, name: String): SingleBlockStateApply? {
+            val model = loader.block.loadBlock(minecraft(name)) ?: return null
+            return SingleBlockStateApply(model).apply { load(loader.context.textures) }
+        }
+
+        fun getFrameModel(isGlow: Boolean, mapVariant: Boolean): BakedModel? {
+            val apply = when {
+                isGlow && mapVariant -> glowFrameMap
+                isGlow -> glowFrame
+                mapVariant -> regularFrameMap
+                else -> regularFrame
+            }
+            return apply?.bake()
+        }
+
+        fun facingAngles(facing: Directions): Pair<Float, Float> = when (facing) {
+            Directions.UP -> -90.0f to 180.0f
+            Directions.DOWN -> 90.0f to 180.0f
+            Directions.NORTH -> 0.0f to 0.0f
+            Directions.SOUTH -> 0.0f to 180.0f
+            Directions.WEST -> 0.0f to 90.0f
+            Directions.EAST -> 0.0f to -90.0f
+        }
+
+        fun applyFramePlacement(matrix: MMat4f, facing: Directions) {
+            val step = facing.vector
+            matrix.translateAssign(step.x * 0.46875f, step.y * 0.46875f, step.z * 0.46875f)
+            val (xRot, yRot) = facingAngles(facing)
+            if (xRot != 0.0f) matrix.rotateXAssign(xRot.rad)
+            if (yRot != 0.0f) matrix.rotateYAssign(yRot.rad)
+        }
+
+        fun mapRotationDegrees(itemRotation: Int): Float = (((itemRotation % 4) + 4) % 4) * 90.0f
+
+        fun applyMapContentTransform(matrix: MMat4f, itemRotation: Int, invisible: Boolean) {
+            val zOffset = if (invisible) 0.5f else 0.4375f
+            matrix.translateAssign(0.0f, 0.0f, zOffset)
+            matrix.rotateZAssign((mapRotationDegrees(itemRotation) + 180.0f).rad)
+            matrix.scaleAssign(1.0f / 128.0f)
+            matrix.translateAssign(-64.0f, -64.0f, -1.0f)
+        }
+
+        fun applyItemContentTransform(matrix: MMat4f, itemRotation: Int, invisible: Boolean) {
+            val zOffset = if (invisible) 0.5f else 0.4375f
+            matrix.translateAssign(0.0f, 0.0f, zOffset)
+            matrix.rotateZAssign((itemRotation * 45.0f).rad)
+            matrix.scaleAssign(0.5f)
+        }
+
+        fun shouldDrawAsMap(stack: ItemStack?, maps: org.libreblock.data.world.map.WorldMaps): Boolean {
+            val id = stack?.components?.mapId ?: return false
+            return maps[id] != null
+        }
+
+        override fun create(renderer: EntitiesRenderer, entity: ItemFrame) = ItemFrameRenderer(renderer, entity, isGlow = false)
+    }
+
+    object GlowFactory : RegisteredEntityModelFactory<GlowItemFrame>, Identified {
+        override val identifier get() = GlowItemFrame.identifier
+        override fun register(loader: ModelLoader) = ItemFrameRenderer.register(loader)
+        override fun create(renderer: EntitiesRenderer, entity: GlowItemFrame) = ItemFrameRenderer(renderer, entity, isGlow = true)
+    }
+}

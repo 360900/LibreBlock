@@ -27,6 +27,8 @@ import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
+import org.libreblock.gui.rendering.map.GpuMapTextureBackend
+import org.libreblock.gui.rendering.map.WorldMapDrawer
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.util.Stopwatch
 import org.libreblock.util.collections.MemoryOptions
@@ -75,6 +77,7 @@ object RenderLoader {
         val initLatch = ParentLatch(1, renderLatch)
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Generating font, gathering textures and loading models (after ${stopwatch.lab().format()})..." }
         textures.dynamic.load(initLatch); textures.dynamic.upload(initLatch)
+        textures.maps.load(initLatch); textures.maps.upload(initLatch)
         textures.loadDefaultTextures()
 
         initLatch.inc(); runAsync { font = FontManager.create(this, initLatch); initLatch.dec() }
@@ -92,7 +95,8 @@ object RenderLoader {
     }
 
     fun RenderContext.loadPlay(latch: AbstractLatch) {
-        requireSession()
+        val playSession = requireSession()
+        playSession.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
         camera = Camera(this)
         skeletal = SkeletalManager(this)
 
@@ -100,6 +104,8 @@ object RenderLoader {
 
         tints.init(environment.assets)
         textures.initializeSkins(environment)
+        mapAtlas.load()
+        mapDrawer = WorldMapDrawer(this, mapAtlas)
         framebuffer.initWorld()
 
         models.loadRegistry(latch)
@@ -120,6 +126,7 @@ object RenderLoader {
         models.cleanup()
 
         skeletal.postInit()
+        mapDrawer?.postInit()
         renderer.postInitPlay(latch)
         renderer[GUIRenderer]?.postInitPlay()
         framebuffer.postInitWorld()
@@ -150,6 +157,13 @@ object RenderLoader {
         models.unload()
         skeletal.unload()
         light.unload()
+        mapDrawer?.unload()
+        mapDrawer = null
+        mapAtlas.unload()
+        session?.world?.maps?.textures?.let {
+            it.freeAll()
+            it.backend = null
+        }
         textures.static.unloadSession()
     }
 

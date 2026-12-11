@@ -158,6 +158,7 @@ class PlaySession(
                 }
             } else {
                 established = true
+                world.maps.clearAll()
                 assets.unload()
                 state = PlaySessionStates.DISCONNECTED
                 ACTIVE_CONNECTIONS -= this
@@ -277,6 +278,7 @@ class PlaySession(
 
     override fun terminate() {
         closed = true
+        world.maps.clearAll()
         connection.disconnect()
         state = PlaySessionStates.DISCONNECTED
     }

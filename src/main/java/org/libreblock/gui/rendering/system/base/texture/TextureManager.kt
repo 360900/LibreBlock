@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 abstract class TextureManager {
     abstract val static: StaticTextureArray
     abstract val dynamic: DynamicTextureArray
+    abstract val maps: DynamicTextureArray
     abstract val font: FontTextureArray
 
     lateinit var debugTexture: Texture
@@ -57,16 +58,19 @@ abstract class TextureManager {
     fun use(shader: TextureShader, name: String = ShaderUniforms.TEXTURES) {
         static.use(shader, name)
         dynamic.use(shader, name)
+        maps.use(shader, name)
         font.use(shader, name)
     }
 
     fun unuse(shader: TextureShader) {
         static.unuse(shader)
         dynamic.unuse(shader)
+        maps.unuse(shader)
         font.unuse(shader)
     }
 
     fun reload() {
         dynamic.reload()
+        maps.reload()
     }
 }

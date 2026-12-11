@@ -41,6 +41,8 @@ import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRender
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SLIM
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.WIDE
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.map.FirstPersonMapLayout
+import org.libreblock.gui.rendering.map.MapGeometry
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
@@ -109,7 +111,12 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     }
 
     override fun draw() {
-        val player = context.requireSession().player
+        val session = context.session ?: return
+        val player = session.player
+        val shownMain = player.hands.shown[Hands.MAIN.ordinal]
+        val shownOff = player.hands.shown[Hands.OFF.ordinal]
+        FirstPersonMapLayout.extractHandMaps(session.world.maps, shownMain, shownOff)
+
         if (!shouldDraw(player)) {
             unloadMeshes()
             return
@@ -159,8 +166,65 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             drawArm(player, arm, matrix, projection, light)
             return
         }
+        if (FirstPersonMapLayout.hasMapId(stack)) {
+            unloadMesh(hand)
+            val packedLight = packedLight(player)
+            if (hand == Hands.MAIN && player.hands.shown[Hands.OFF.ordinal] == null) {
+                val base = FirstPersonMapLayout.twoHandedBase(
+                    matrix.unsafe,
+                    player.physics.rotation.pitch,
+                    v,
+                    a,
+                    active?.hand,
+                    mapSwingType(active?.type),
+                )
+                if (!player.isInvisible) {
+                    drawArm(player, Arms.RIGHT, MMat4f().apply { set(FirstPersonMapLayout.twoHandedHoldingArmMatrix(base.matrix, 1.0f)) }, projection, light)
+                    drawArm(player, Arms.LEFT, MMat4f().apply { set(FirstPersonMapLayout.twoHandedHoldingArmMatrix(base.matrix, -1.0f)) }, projection, light)
+                }
+                drawMap(FirstPersonMapLayout.twoHandedMapMatrix(base, a), projection, stack, packedLight)
+            } else {
+                val swingOnHand = active?.hand == hand
+                val swingType = mapSwingType(type)
+                if (!player.isInvisible) {
+                    val armMatrix = FirstPersonMapLayout.oneHandedArmMatrix(matrix.unsafe, s, v, a, swingOnHand, swingType)
+                    drawArm(player, arm, MMat4f().apply { set(armMatrix) }, projection, light)
+                }
+                val mapMatrix = FirstPersonMapLayout.oneHandedMapMatrix(matrix.unsafe, s, v, a, swingOnHand, swingType)
+                drawMap(mapMatrix, projection, stack, packedLight)
+            }
+            return
+        }
         pose(player, hand, stack, matrix, s, type, a, v, partial)
         drawItem(hand, arm, stack, matrix, projection, light)
+    }
+
+    private fun mapSwingType(type: SwingTypes?) = when (type) {
+        SwingTypes.WHACK -> FirstPersonMapLayout.SwingType.WHACK
+        SwingTypes.STAB -> FirstPersonMapLayout.SwingType.STAB
+        else -> FirstPersonMapLayout.SwingType.NONE
+    }
+
+    private fun drawMap(matrix: Mat4f, projection: Mat4f, stack: ItemStack, packedLight: Int) {
+        val session = context.session ?: return
+        val mapId = stack.components.mapId ?: return
+        val record = session.world.maps[mapId]
+        context.mapDrawer?.draw(
+            matrix = matrix,
+            viewProjection = projection,
+            packedLight = packedLight,
+            mapId = mapId,
+            record = record,
+            frameOnly = false,
+            handBackground = true,
+        )
+    }
+
+    private fun packedLight(player: LocalPlayerEntity): Int {
+        val info = player.physics.positionInfo
+        val light = info.chunk?.light?.get(info.position.inChunkPosition) ?: LightLevel.MAX
+        val block = if (player.isOnFire) LightLevel.MAX_LEVEL else light.block
+        return MapGeometry.packLight(block, light.sky)
     }
 
     /** Rules 54 to 62. */

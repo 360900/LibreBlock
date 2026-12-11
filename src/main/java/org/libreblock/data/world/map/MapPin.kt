@@ -15,8 +15,14 @@ package org.libreblock.data.world.map
 
 import org.libreblock.data.text.ChatComponent
 
-class MapPin(
-    val direction: Int,
+data class MapPin(
     val type: MapPinTypes,
+    val x: Byte,
+    val y: Byte,
+    val rotation: Int,
     val displayName: ChatComponent? = null,
-)
+) {
+    val centerX: Float get() = x / 2.0f + 64.0f
+    val centerY: Float get() = y / 2.0f + 64.0f
+    val angleDegrees: Float get() = (rotation and 0x0F) * 22.5f
+}

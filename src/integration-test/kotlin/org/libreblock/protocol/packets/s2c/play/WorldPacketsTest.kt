@@ -112,7 +112,7 @@ class WorldPacketsTest {
 
     fun `map item data display name quota`() {
         val prefix = bytes("00 00 00 01 01 00 00 00 00 01")
-        assertTrue(readBytes(session, prefix + quotaComponent(2096906) + byteArrayOf(0), ::MapS2CP).pins.values.single().displayName != null)
+        assertTrue(readBytes(session, prefix + quotaComponent(2096906) + byteArrayOf(0), ::MapS2CP).decorations!!.single().displayName != null)
         assertThrows(Throwable::class.java) { readBytes(session, prefix + quotaComponent(2096907) + byteArrayOf(0), ::MapS2CP) }
     }
 
@@ -135,14 +135,14 @@ class WorldPacketsTest {
     fun `map item data`() {
         val decoration = readVector(session, "35 00 00 00 01 01 23 00 00 00 00 00", ::MapS2CP)
         assertEquals(decoration.id, 0)
-        assertEquals(decoration.pins.values.single().type, MapPinTypes.ABANDONED_CAMP)
-        assertEquals(decoration.pins.values.single().direction, 0)
-        assertNull(decoration.pins.values.single().displayName)
+        assertEquals(decoration.decorations!!.single().type, MapPinTypes.ABANDONED_CAMP)
+        assertEquals(decoration.decorations!!.single().rotation, 0)
+        assertNull(decoration.decorations!!.single().displayName)
 
         val patch = readVector(session, "35 01 02 01 00 01 01 02 03 01 04", ::MapS2CP)
         assertEquals(patch.scale, 2)
         assertTrue(patch.locked)
-        assertTrue(patch.pins.isEmpty())
+        assertNull(patch.decorations)
         assertEquals(patch.columns, 1)
         assertEquals(patch.rows, 1)
         assertEquals(patch.xOffset, 2)

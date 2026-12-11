@@ -452,7 +452,7 @@ object DefaultPackets {
             registerPlay("place_ghost_recipe", ::CraftingRecipeS2CP)
             registerPlay("cooldown", ::ItemCooldownS2CP, threadSafe = false)
 
-            registerPlay("map_item_data", ::MapS2CP)
+            registerPlay("map_item_data", ::MapS2CP, threadSafe = false)
 
             registerPlay("update_recipes", ::RecipesS2CP)
             registerPlay("recipe", ::UnlockRecipesS2CP)

@@ -31,6 +31,8 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
+import org.libreblock.gui.rendering.map.MapDecorationsAtlas
+import org.libreblock.gui.rendering.map.WorldMapDrawer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.shader.ShaderManager
@@ -80,6 +82,8 @@ class RenderContext(
     val models = ModelLoader(this)
 
     val light = RenderLight(this)
+    val mapAtlas = MapDecorationsAtlas(this)
+    var mapDrawer: WorldMapDrawer? = null
 
     lateinit var skeletal: SkeletalManager
 

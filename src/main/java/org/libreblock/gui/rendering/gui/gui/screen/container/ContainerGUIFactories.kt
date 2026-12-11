@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.processing.smelting
 object ContainerGUIFactories : DefaultClassMappingFactory<ContainerGUIFactory<*, *>>(
     GenericContainerScreen,
     CraftingContainerScreen,
+    CartographyContainerScreen,
 
     BlastFurnaceContainerScreen,
     FurnaceContainerScreen,

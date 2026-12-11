@@ -31,6 +31,8 @@ import org.libreblock.data.registries.item.items.fire.FireChargeItem
 import org.libreblock.data.registries.item.items.fire.FlintAndSteelItem
 import org.libreblock.data.registries.item.items.fishing.rod.OnAStickItem
 import org.libreblock.data.registries.item.items.food.AppleItem
+import org.libreblock.data.registries.item.items.map.EmptyMapItem
+import org.libreblock.data.registries.item.items.map.MapItem
 import org.libreblock.data.registries.item.items.potion.DrinkingPotionItem
 import org.libreblock.data.registries.item.items.potion.LingeringPotionItem
 import org.libreblock.data.registries.item.items.potion.SplashPotionItem
@@ -117,6 +119,8 @@ object ItemFactories : DefaultFactory<ItemFactory<*>>(
 
 
     ClimbingItems.ScaffoldingItem,
+
+    EmptyMapItem, *MapItem.FACTORIES,
 ), IntegratedRegistry<Item> {
 
     override fun build(name: ResourceLocation, registries: Registries, data: JsonObject): Item? {

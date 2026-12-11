@@ -70,6 +70,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.util.resetWorld()
+        session.world.maps.clearRecords()
         session.world.view.serverViewDistance = viewDistance
         session.world.view.serverSimulationDistance = simulationDistance
         session.world.chunks.setRadius(viewDistance)

@@ -23,5 +23,6 @@ class OpenGlTextureManager(system: OpenGlRenderSystem) : TextureManager() {
     private val config = system.context.environment.profiles.rendering.textures
     override val static = OpenGlTextureArray(system, true, config.mipmaps)
     override val dynamic = OpenGlDynamicTextureArray(system, resolution = 64, mipmaps = config.mipmaps)
+    override val maps = OpenGlDynamicTextureArray(system, resolution = 128, mipmaps = 0)
     override val font = OpenGlFontTextureArray(system, config.fontCompression)
 }

@@ -13,13 +13,26 @@
 
 package org.libreblock.data.world.map
 
-import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
-import de.bixilon.kutil.collections.map.SynchronizedMap
-
-class Map(
+class MapRecord(
     val id: Int,
-    var scale: Int,
-    val data: IntArray = IntArray(128 * 128),
-    val pins: SynchronizedMap<Vec2i, MapPin> = synchronizedMapOf(),
-)
+    val scale: Byte,
+    val locked: Boolean,
+    val colors: ByteArray = ByteArray(SIZE * SIZE),
+    decorations: List<MapPin> = emptyList(),
+) {
+    @Volatile
+    var decorations: List<MapPin> = decorations
+
+    fun applyPatch(startColumn: Int, startRow: Int, columns: Int, rows: Int, patch: ByteArray) {
+        for (c in 0 until columns) {
+            for (r in 0 until rows) {
+                colors[(startColumn + c) + SIZE * (startRow + r)] = patch[c + columns * r]
+            }
+        }
+    }
+
+    companion object {
+        const val SIZE = 128
+        const val PIXEL_COUNT = SIZE * SIZE
+    }
+}

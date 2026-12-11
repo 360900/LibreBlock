@@ -114,6 +114,38 @@ abstract class DynamicTextureArray(
         return texture
     }
 
+    fun pushOrUpdate(identifier: Any, buffer: TextureBuffer): DynamicTexture {
+        lock.lock()
+        cleanup()
+        var existingIndex = -1
+        var existing: DynamicTexture? = null
+        for ((index, reference) in textures.withIndex()) {
+            val texture = reference?.get() ?: continue
+            if (texture.identifier == identifier) {
+                existingIndex = index
+                existing = texture
+                break
+            }
+        }
+        val index = if (existingIndex >= 0) existingIndex else getNextIndex()
+        val texture = existing ?: createTexture(identifier, index).also {
+            textures[index] = WeakReference(it)
+            it.state = DynamicTextureState.LOADING
+        }
+        val data = MipmapTextureData(buffer, mipmaps)
+        texture.data = data
+        texture.transparency = data.buffer.getTransparency()
+        upload(index, texture)
+        lock.unlock()
+        return texture
+    }
+
+    fun clear() {
+        lock.lock()
+        textures.fill(null)
+        lock.unlock()
+    }
+
 
     override fun use(shader: TextureShader, name: String) {
         shaders += shader

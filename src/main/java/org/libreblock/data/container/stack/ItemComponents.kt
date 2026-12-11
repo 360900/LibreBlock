@@ -56,6 +56,14 @@ data class ItemComponents(
     val rarity: Int? get() = int(RARITY)
     val itemModel: String? get() = string(ITEM_MODEL)
     val enchantments: Map<Int, Int>? get() = added[ENCHANTMENTS]?.unsafeCast<Map<Int, Int>>()
+    val mapId: Int? get() = int(MAP_ID)
+    val mapPostProcessing: MapPostProcessing?
+        get() = int(MAP_POST_PROCESSING)?.let { if (it == 1) MapPostProcessing.SCALE else MapPostProcessing.LOCK }
+
+    enum class MapPostProcessing {
+        LOCK,
+        SCALE,
+    }
 
     companion object {
         val EMPTY = ItemComponents()
@@ -72,5 +80,7 @@ data class ItemComponents(
         private val RARITY = ResourceLocation.of("minecraft:rarity")
         private val ITEM_MODEL = ResourceLocation.of("minecraft:item_model")
         private val ENCHANTMENTS = ResourceLocation.of("minecraft:enchantments")
+        private val MAP_ID = ResourceLocation.of("minecraft:map_id")
+        private val MAP_POST_PROCESSING = ResourceLocation.of("minecraft:map_post_processing")
     }
 }
