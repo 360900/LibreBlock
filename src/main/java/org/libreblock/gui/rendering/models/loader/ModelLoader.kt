@@ -83,6 +83,7 @@ class ModelLoader(
 
     fun unload() {
         skeletal.unload()
+        item.models.clear()
     }
 
     fun updateEnvironment() {

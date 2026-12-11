@@ -38,7 +38,9 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
@@ -303,13 +305,16 @@ abstract class ContainerScreen<C : Container>(
         val hud = canvas.hud
         val size = Vec2f(16.0f * scale, 16.0f * scale)
         val pos = hud.offset + Vec2f(x.toFloat(), y.toFloat())
-        val model = stack.item.getModel(session)
-        if (model != null) {
-            model.render(guiRenderer, pos, hud.consumer, hud.options, size, stack, context.tints.getItemTint(stack))
+        val models = context.models.item.models
+        if (models.loaded) {
+            ItemStackDrawer.gui(context, models.resolve(stack, DisplayContext.GUI, session.player, 0), stack, pos, size, hud.consumer, hud.options)
+        } else {
+            stack.item.getModel(session)?.render(guiRenderer, pos, hud.consumer, hud.options, size, stack, context.tints.getItemTint(stack))
         }
         if (!decorations) return
         overlay {
             drawDurabilityBar(hud, stack, x, y)
+            HudSpec.cooldownOverlay(y, session.player.items.cooldown.fraction(stack, session.world.environment.partial))?.let { (top, bottom) -> hud.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
             val count = countOverride ?: stack.count
             if (count != 1 || countOverride != null) {
                 val label = TextComponent(count)
@@ -782,6 +787,7 @@ abstract class ContainerScreen<C : Container>(
         }
 
         const val EFFECT_DURATION_COLOR = 0xFF808080.toInt()
+        private const val COOLDOWN_COLOR = 0x7FFFFFFF
 
         fun mapMouseButton(button: MouseButtons) = when (button) {
             MouseButtons.LEFT, MouseButtons.BUTTON_1 -> 0

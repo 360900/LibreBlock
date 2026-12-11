@@ -109,4 +109,6 @@ data class ItemStack(
     }
 
     override fun toString() = "Item(type=${item}, count=${count})"
+
+    var bundleSelectedIndex: Int = -1
 }

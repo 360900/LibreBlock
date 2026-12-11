@@ -41,8 +41,8 @@ data class ModelDisplay(
         fun deserialize(data: JsonObject): ModelDisplay {
             return ModelDisplay(
                 rotation = data["rotation"]?.toVec3f()?.rad ?: Vec3f.EMPTY,
-                translation = data["translation"]?.toVec3f()?.apply { unsafe /= BLOCK_SIZE } ?: Vec3f.EMPTY,
-                scale = data["scale"]?.toVec3f() ?: Vec3f.ONE,
+                translation = data["translation"]?.toVec3f()?.let { Vec3f((it.x / BLOCK_SIZE).coerceIn(-5.0f, 5.0f), (it.y / BLOCK_SIZE).coerceIn(-5.0f, 5.0f), (it.z / BLOCK_SIZE).coerceIn(-5.0f, 5.0f)) } ?: Vec3f.EMPTY,
+                scale = data["scale"]?.toVec3f()?.let { Vec3f(it.x.coerceIn(-4.0f, 4.0f), it.y.coerceIn(-4.0f, 4.0f), it.z.coerceIn(-4.0f, 4.0f)) } ?: Vec3f.ONE,
             )
         }
     }

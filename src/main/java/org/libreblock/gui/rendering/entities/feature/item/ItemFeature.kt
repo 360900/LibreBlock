@@ -28,7 +28,12 @@ import org.libreblock.gui.rendering.entities.renderer.item.ItemCluster
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.EntityItemOwner
+import org.libreblock.gui.rendering.models.item.ItemOwnerView
+import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -48,6 +53,7 @@ open class ItemFeature(
 ) : MeshedFeature<Mesh>(renderer) {
     private var matrix = MMat4f()
     private var inRange = false
+    private var identity: List<Any?>? = null
     var stack: ItemStack? = stack
         set(value) {
             if (field == value) return
@@ -74,6 +80,7 @@ open class ItemFeature(
         super.update(delta)
 
         updateDistance()
+        updateState()
         if (this.mesh == null) {
             val stack = this.stack ?: return unload()
             createMesh(stack)
@@ -88,8 +95,24 @@ open class ItemFeature(
         this.inRange = inRange
     }
 
+    private fun resolve(stack: ItemStack?): ItemRenderState? {
+        val models = renderer.renderer.context.models.item.models
+        if (!models.loaded) return null
+        return models.resolve(stack, display?.let { DisplayContext.fromPosition(it) } ?: DisplayContext.NONE, owner(), renderer.entity.id ?: 0)
+    }
+
+    protected open fun owner(): ItemOwnerView = EntityItemOwner(renderer.entity)
+
+    private fun updateState() {
+        val state = resolve(stack ?: return) ?: return
+        if (state.identity == identity) return
+        identity = state.identity
+        unload = true
+    }
+
     private fun createMesh(stack: ItemStack) {
         if (!inRange) return
+        resolve(stack)?.let { return createMesh(stack, it) }
         val session = renderer.renderer.session
         val model = stack.item.getModel(session) ?: return
         val display = this.display?.let { model.getDisplay(it) }?.matrix ?: Mat4f.EMPTY
@@ -109,6 +132,20 @@ open class ItemFeature(
             model.render(Vec3f.EMPTY, Bounds(consumer, matrix.unsafe), stack, tint)
         }
 
+        this.mesh = mesh.bake()
+    }
+
+    private fun createMesh(stack: ItemStack, state: ItemRenderState) {
+        val context = renderer.renderer.context
+        val mesh = BlockMeshBuilder(context)
+        val bounds = state.bounds()
+        minY = bounds.minY
+        val amount = if (many) ItemCluster.amount(stack.count) else 1
+        val seed = if (amount > 1) ItemCluster.seed(renderer.renderer.session.registries.item.getId(stack.item), ItemCluster.damage(stack)) else 0L
+        for (offset in ItemCluster.offsets(amount, bounds.sizeZ, seed)) {
+            ItemStackDrawer.world(context, state, stack, offset, mesh)
+        }
+        identity = state.identity
         this.mesh = mesh.bake()
     }
 

@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 import kotlin.math.PI
@@ -29,7 +30,11 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /** Behavior 90: the item entity, its bob, spin and item cluster at the ground display context. */
 class ItemEntityRenderer(renderer: EntitiesRenderer, entity: ItemEntity) : EntityRenderer<ItemEntity>(renderer, entity) {
-    val item = ItemFeature(this, null, DisplayPositions.GROUND, lift = true).register()
+    val item = object : ItemFeature(this@ItemEntityRenderer, null, DisplayPositions.GROUND, lift = true) {
+        override fun owner() = object : EntityItemOwner(entity) {
+            override val visualYaw get() = 180.0f - Math.toDegrees(ItemCluster.spin(entity.age + partial, bobOffset).toDouble()).toFloat()
+        }
+    }.register()
 
     /** Drawn once per item entity from an unseeded source, 0 inclusive through 2π exclusive. */
     val bobOffset = Random.nextFloat() * (2 * PI).toFloat()

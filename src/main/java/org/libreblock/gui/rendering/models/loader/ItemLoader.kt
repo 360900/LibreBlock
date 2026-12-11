@@ -25,6 +25,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.models.item.ItemModel
 import org.libreblock.gui.rendering.models.item.ItemModelPrototype
+import org.libreblock.gui.rendering.models.item.ItemModels
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.models.item.NeedleItemRender
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
@@ -41,6 +42,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class ItemLoader(private val loader: ModelLoader) {
     private val cache: MutableMap<ResourceLocation, ItemModel> = HashMap()
+    val models = ItemModels(loader.context)
     var assets = loader.context.environment.assets
     val version get() = loader.context.requireSession().version
 
@@ -71,6 +73,8 @@ class ItemLoader(private val loader: ModelLoader) {
         val session = loader.context.requireSession()
         for (texture in SpecialModel.TEXTURES) loader.context.textures.static.create(texture)
         loader.context.glint.register()
+        models.clear()
+        models.load(assets, session.registries)
         for (item in session.registries.item) {
             loadNeedle(item)?.let { item.model = it; continue }
             loadItemDefinition(item, session.registries)?.let { item.model = it; continue }
@@ -116,6 +120,7 @@ class ItemLoader(private val loader: ModelLoader) {
     }
 
     fun bake(latch: AbstractLatch?) {
+        models.bake()
         for (item in loader.context.requireSession().registries.item) { // TODO: ConcurrentIterator
             val prototype = item.model.nullCast<ItemModelPrototype>() ?: continue
 

@@ -21,6 +21,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.abs
@@ -476,6 +477,12 @@ object BlockEntityRenderLogic {
     // shelves
 
     fun shelfYaw(facing: Directions) = if (facing.axis == org.libreblock.data.Axes.Y) 180.0f else -chestFacingY(facing)
+
+    /** The low 32 bits of the mixed block position long plus the slot index. */
+    fun shelfSeed(position: BlockPosition, slot: Int): Int {
+        val packed = (position.x.toLong() and 0x3FFFFFF shl 38) or (position.z.toLong() and 0x3FFFFFF shl 12) or (position.y.toLong() and 0xFFF)
+        return (packed xor (packed ushr 32)).toInt() + slot
+    }
 
     fun shelfOffset(index: Int, alignToBottom: Boolean) = Vec3f((index - 1) * 0.3125f, if (alignToBottom) -0.25f else 0.0f, -0.25f)
 

@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
+import org.libreblock.gui.rendering.models.item.ShelfItemOwner
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 
 private fun rad(degrees: Float) = Math.toRadians(degrees.toDouble()).toFloat()
@@ -69,12 +70,13 @@ class BrushableBlockEntityRenderer(entity: BrushableBlockEntity, context: Render
 }
 
 class ShelfBlockEntityRenderer(entity: ShelfBlockEntity, context: RenderContext) : MeshBlockEntityRenderer<ShelfBlockEntity>(entity, context) {
+    private val owner = ShelfItemOwner(entity)
 
     override fun draw(system: BlockEntityRenderSystem) {
         val yaw = BlockEntityRenderLogic.shelfYaw(entity.state.getFacing())
         for ((slot, stack) in entity.items.withIndex()) {
             if (!stack.present()) continue
-            val item = item(slot, stack!!, DisplayPositions.ON_SHELF) ?: continue
+            val item = item(slot, stack!!, DisplayPositions.ON_SHELF, owner, BlockEntityRenderLogic.shelfSeed(entity.position, slot)) ?: continue
             val matrix = cameraMatrix()
             matrix.translateAssign(Vec3f(0.5f, 0.5f, 0.5f))
             matrix.rotateYAssign(rad(yaw))

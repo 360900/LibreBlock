@@ -46,7 +46,9 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
@@ -358,9 +360,9 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             canvas.sprite(if (left) "hud/hotbar_offhand_left" else "hud/hotbar_offhand_right", HudSpec.offhandPlateX(width, left), HudSpec.offhandY(height), 29, 24)
         }
         for (slot in 0 until 9) {
-            drawItem(canvas, inventory.getHotbarSlot(slot), HudSpec.itemX(width, slot))
+            drawItem(canvas, inventory.getHotbarSlot(slot), HudSpec.itemX(width, slot), slot + 1)
         }
-        if (offhand != null) drawItem(canvas, offhand, HudSpec.offhandItemX(width, left))
+        if (offhand != null) drawItem(canvas, offhand, HudSpec.offhandItemX(width, left), 10)
 
         if (profile.attackIndicator == HudC.AttackIndicators.HOTBAR) {
             val strength = attackStrength()
@@ -374,15 +376,18 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
     }
 
-    private fun drawItem(canvas: HudCanvas, stack: ItemStack?, x: Int) {
+    private fun drawItem(canvas: HudCanvas, stack: ItemStack?, x: Int, seed: Int) {
         if (stack == null) return
         val y = HudSpec.itemY(canvas.height)
         val position = canvas.offset + Vec2f(x, y)
-        val model = stack.item.getModel(session)
-        if (model != null) {
-            val pop = HudSpec.itemPop(stack.popTime, ((TimeSource.Monotonic.markNow() - player.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f))
-            val offset = if (pop == null) position else canvas.offset + Vec2f(x + 8 - 8 * pop.x, y + 12 - 12 * pop.y)
-            model.render(guiRenderer, offset, canvas.consumer, canvas.options.glint(model.glint(stack)), pop?.let { ITEM_SIZE * it } ?: ITEM_SIZE, stack, context.tints.getItemTint(stack, player))
+        val pop = HudSpec.itemPop(stack.popTime, ((TimeSource.Monotonic.markNow() - player.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f))
+        val offset = if (pop == null) position else canvas.offset + Vec2f(x + 8 - 8 * pop.x, y + 12 - 12 * pop.y)
+        val size = pop?.let { ITEM_SIZE * it } ?: ITEM_SIZE
+        val models = context.models.item.models
+        if (models.loaded) {
+            ItemStackDrawer.gui(context, models.resolve(stack, DisplayContext.GUI, player, seed), stack, offset, size, canvas.consumer, canvas.options)
+        } else {
+            stack.item.getModel(session)?.let { it.render(guiRenderer, offset, canvas.consumer, canvas.options.glint(it.glint(stack)), size, stack, context.tints.getItemTint(stack, player)) }
         }
 
         val bar = ItemBarCalculator.evaluate(stack, session.registries)

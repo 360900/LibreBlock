@@ -52,6 +52,16 @@ object SpecialItemModels {
         else -> null
     }
 
+    private val HEAD_KINDS = setOf("skeleton", "wither_skeleton", "player", "zombie", "creeper", "dragon", "piglin")
+
+    /** Whether item model data [type] and [data] bakes (rendering/items rule 14); false sends the node to the missing model. */
+    fun valid(type: ResourceLocation, data: JsonObject): Boolean = type.namespace == "minecraft" && when (type.path) {
+        "trident" -> true
+        "end_cube" -> data["effect"]?.toString() in setOf("portal", "gateway")
+        "head" -> data["kind"]?.toString() in HEAD_KINDS
+        else -> create(type.path, data, ItemComponents(), null) != null
+    }
+
     /** The texture files item model data needs besides the registered block entity models. */
     fun textures(type: String, data: JsonObject): List<ResourceLocation> = when (type) {
         "chest" -> listOfNotNull(data["texture"]?.let { SpecialModel.sprite(BlockEntityRenderLogic.chestItemSprite(it.toString())) })

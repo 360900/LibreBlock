@@ -35,7 +35,9 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 
 class RawItemElement(
     guiRenderer: GUIRenderer,
@@ -43,6 +45,8 @@ class RawItemElement(
     stack: ItemStack?,
     parent: Element?,
 ) : Element(guiRenderer) {
+    private var drawn: List<Any?>? = null
+    private var cooldown = 0.0f
     private val countText = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL))
 
     var _stack: ItemStack? = null
@@ -75,30 +79,47 @@ class RawItemElement(
         val size = size
         val textureSize = size - 1
 
-        val item = stack.item
-        val model = item.getModel(guiRenderer.context.requireSession())
-
-        if (model != null) {
-            val tints = context.tints.getItemTint(stack, guiRenderer.context.session?.player)
-            model.render(guiRenderer, offset, consumer, options.glint(model.glint(stack)), textureSize, stack, tints)
+        val session = guiRenderer.context.requireSession()
+        val models = context.models.item.models
+        if (models.loaded) {
+            val state = resolve(stack)
+            drawn = state.identity
+            ItemStackDrawer.gui(context, state, stack, offset, textureSize, consumer, options)
         } else {
-            ColorElement(guiRenderer, textureSize, ChatColors.WHITE).render(offset, consumer, options)
+            val model = stack.item.getModel(session)
+            if (model != null) {
+                val tints = context.tints.getItemTint(stack, session.player)
+                model.render(guiRenderer, offset, consumer, options.glint(model.glint(stack)), textureSize, stack, tints)
+            } else {
+                ColorElement(guiRenderer, textureSize, ChatColors.WHITE).render(offset, consumer, options)
+            }
         }
 
-        val session = guiRenderer.context.requireSession()
         val bar = ItemBarCalculator.evaluate(stack, session.registries)
         if (bar != null) {
             for (rect in HudSpec.itemBar(0, 0, bar.width, bar.color)) {
                 val w = (rect[2] - rect[0]).toFloat()
                 val h = (rect[3] - rect[1]).toFloat()
                 if (w > 0.0f && h > 0.0f) {
-                    ColorElement(guiRenderer, Vec2f(w, h), RGBAColor(rect[4])).render(offset + Vec2f(rect[0], rect[1]), consumer, options)
+                    ColorElement(guiRenderer, Vec2f(w, h), argb(rect[4])).render(offset + Vec2f(rect[0], rect[1]), consumer, options)
                 }
             }
         }
+        val cooldown = session.player.items.cooldown.fraction(stack, session.world.environment.partial)
+        this.cooldown = cooldown
+        HudSpec.cooldownOverlay(0, cooldown)?.let { (top, bottom) -> ColorElement(guiRenderer, Vec2f(16, bottom - top), argb(COOLDOWN_COLOR)).render(offset + Vec2f(0, top), consumer, options) }
 
         val countSize = countText.size
         countText.render(offset + Vec2f(HorizontalAlignments.RIGHT.getOffset(size.x, countSize.x), VerticalAlignments.BOTTOM.getOffset(size.y, countSize.y)), consumer, options)
+    }
+
+    private fun resolve(stack: ItemStack) = context.models.item.models.resolve(stack, DisplayContext.GUI, context.session?.player, 0)
+
+    override fun tick() {
+        val stack = stack ?: return
+        if (!context.models.item.models.loaded) return
+        val cooldown = context.session?.player?.items?.cooldown?.fraction(stack, 0.0f) ?: 0.0f
+        if (cooldown != 0.0f || this.cooldown != 0.0f || resolve(stack).identity != drawn) cacheUpToDate = false
     }
 
     override fun forceSilentApply() {
@@ -120,7 +141,10 @@ class RawItemElement(
 
     companion object {
         private val INFINITE_TEXT = TextComponent("∞").color(ChatColors.RED)
+        private const val COOLDOWN_COLOR = 0x7FFFFFFF
 
         val DEFAULT_SIZE = Vec2f(17, 17) // 16x16 for the item and 1px for the count offset
+
+        private fun argb(color: Int) = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, color ushr 24)
     }
 }

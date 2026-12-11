@@ -30,7 +30,11 @@ import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.ItemOwnerView
+import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -81,7 +85,9 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         return mesh
     }
 
-    protected fun item(slot: Any, stack: ItemStack, display: DisplayPositions): ItemMesh? {
+    protected fun item(slot: Any, stack: ItemStack, display: DisplayPositions, owner: ItemOwnerView? = null, seed: Int = 0): ItemMesh? {
+        val models = context.models.item.models
+        if (models.loaded) return resolved(slot, stack, models.resolve(stack, DisplayContext.fromPosition(display), owner, seed))
         var item: ItemMesh? = null
         val key = ItemKey(stack.item, stack.count, stack.components, display)
         val cached = items[slot]
@@ -100,7 +106,24 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         return item
     }
 
-    private val items = HashMap<Any, Pair<ItemKey, ItemMesh>>()
+    private fun resolved(slot: Any, stack: ItemStack, state: ItemRenderState): ItemMesh? {
+        var item: ItemMesh? = null
+        val key = Pair(state.context, state.identity)
+        val cached = items[slot]
+        if (cached != null && cached.first == key) return cached.second
+        mesh(slot, key) {
+            if (state.empty) return@mesh null
+            val builder = BlockMeshBuilder(context)
+            ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder)
+            val bounds = state.bounds()
+            item = ItemMesh(builder.bake(), Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ))
+            item.mesh
+        } ?: run { items -= slot; return null }
+        items[slot] = Pair(key, item!!)
+        return item
+    }
+
+    private val items = HashMap<Any, Pair<Any, ItemMesh>>()
 
     protected fun drawBlock(mesh: Mesh, matrix: Mat4f, light: LightLevel, blending: Boolean = true) {
         context.system.reset(faceCulling = false, blending = blending)

@@ -23,9 +23,15 @@ object GeneratedItemModel {
     private const val FRONT = 8.49f
     private const val BACK = 7.51f
     private const val INSET = 0.01f
+    val SLOTS = arrayOf("layer0", "layer1", "layer2", "layer3", "layer4")
 
     /** A face with four positions in model units and four UVs in sprite units (0 to 1). */
     class Face(val direction: Directions, val positions: FloatArray, val uvs: FloatArray)
+
+    /** One frame of a sprite: the alpha of pixel (x, y), row 0 at the top. */
+    fun interface Frame {
+        fun alpha(x: Int, y: Int): Int
+    }
 
     /** Marked edge pixels from (x0, y0) to (x1, y1); left edges are baked as east faces and right edges as west faces. */
     data class Run(val direction: Directions, val x0: Int, val y0: Int, val x1: Int, val y1: Int)
@@ -57,19 +63,23 @@ object GeneratedItemModel {
         return runs
     }
 
-    /** The runs of every distinct animation frame of [texture], or none when it is not an atlas sprite. */
-    fun runs(texture: Texture): Set<Run> {
-        val sprite = texture.sprite ?: return emptySet()
+    /** Every distinct animation frame of [texture], or none when it is not an atlas sprite. */
+    fun frames(texture: Texture): List<Frame> {
+        val sprite = texture.sprite ?: return emptyList()
         val sheet = sprite.mipChain[0]
         val animation = sprite.animation
-        val runs = LinkedHashSet<Run>()
-        for (cell in animation?.distinctCells ?: intArrayOf(0)) {
+        return (animation?.distinctCells ?: intArrayOf(0)).map { cell ->
             val origin = animation?.cellOrigin(cell, sprite.width, sprite.height)
             val ox = origin?.x ?: 0
             val oy = origin?.y ?: 0
-            runs += runs(sprite.width, sprite.height) { x, y -> sheet.getA(ox + x, oy + y) != 0 }
+            Frame { x, y -> sheet.getA(ox + x, oy + y) }
         }
-        return runs
+    }
+
+    /** The runs of every distinct animation frame of [texture], or none when it is not an atlas sprite. */
+    fun runs(texture: Texture): Set<Run> {
+        val sprite = texture.sprite ?: return emptySet()
+        return frames(texture).flatMapTo(LinkedHashSet()) { frame -> runs(sprite.width, sprite.height) { x, y -> frame.alpha(x, y) != 0 } }
     }
 
     /** The faces of layer [layer] for a [width] × [height] sprite with the edge [runs]. */
@@ -101,6 +111,16 @@ object GeneratedItemModel {
         }
         return faces
     }
+
+    /** The faces of layer [layer] with the edge runs of every one of [frames]. */
+    fun faces(layer: Int, width: Int, height: Int, frames: List<Frame>): List<Face> {
+        val runs = LinkedHashSet<Run>()
+        for (frame in frames) runs += runs(width, height) { x, y -> frame.alpha(x, y) != 0 }
+        return faces(layer, width, height, runs)
+    }
+
+    /** Rule 29: translucent when any pixel has alpha strictly between 0 and 255. */
+    fun translucent(width: Int, height: Int, frames: List<Frame>) = frames.any { frame -> (0 until height).any { y -> (0 until width).any { x -> frame.alpha(x, y) in 1..254 } } }
 
     fun faces(layer: Int, texture: Texture): List<Face> {
         val runs = runs(texture)

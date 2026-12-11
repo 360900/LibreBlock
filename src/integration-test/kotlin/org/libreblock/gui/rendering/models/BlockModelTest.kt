@@ -166,6 +166,11 @@ class BlockModelTest {
                         translation = Vec3f(0f, 2.5f / 16.0f, 0f),
                         scale = Vec3f(0.375f, 0.375f, 0.375f),
                     ),
+                    DisplayPositions.THIRD_PERSON_LEFT_HAND to ModelDisplay(
+                        rotation = Vec3f(75, 45, 0).rad,
+                        translation = Vec3f(0f, 2.5f / 16.0f, 0f),
+                        scale = Vec3f(0.375f, 0.375f, 0.375f),
+                    ),
                     DisplayPositions.FIRST_PERSON_RIGHT_HAND to ModelDisplay(
                         rotation = Vec3f(0, 45, 0).rad,
                         translation = Vec3f(0, 0, 0),

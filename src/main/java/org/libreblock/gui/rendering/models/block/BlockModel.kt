@@ -127,6 +127,8 @@ data class BlockModel(
                 }
                 display[position] = ModelDisplay.deserialize(value.asJsonObject())
             }
+            if ("thirdperson_lefthand" !in data) display[DisplayPositions.THIRD_PERSON_RIGHT_HAND]?.takeIf { "thirdperson_righthand" in data }?.let { display[DisplayPositions.THIRD_PERSON_LEFT_HAND] = it }
+            if ("firstperson_lefthand" !in data) display[DisplayPositions.FIRST_PERSON_RIGHT_HAND]?.takeIf { "firstperson_righthand" in data }?.let { display[DisplayPositions.FIRST_PERSON_LEFT_HAND] = it }
 
             return display
         }
