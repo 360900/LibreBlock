@@ -25,8 +25,8 @@ class TickRateS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val frozen = buffer.readBoolean()
 
     override fun handle(session: PlaySession) {
-        session.world.tickRate = rate
-        session.world.tickRateFrozen = frozen
+        if (!session.world.loaded) return
+        session.world.ticks.state(rate, frozen)
     }
 
     override fun log(reducedLog: Boolean) {

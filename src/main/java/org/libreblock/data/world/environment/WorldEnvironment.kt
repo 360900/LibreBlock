@@ -15,10 +15,8 @@ package org.libreblock.data.world.environment
 
 import org.libreblock.data.world.audio.EndFlashSound
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.protocol.network.session.play.tick.TickUtil
 
 /** Boss world darkening amount and its previous tick value (rule 66). */
 class BossDarkening {
@@ -43,7 +41,6 @@ class WorldEnvironment(private val world: World) {
     private var position: Vec3d? = null
     private var supplied: Set<EnvironmentAttribute<*>> = emptySet()
     private var suppliedSize = -1
-    private var lastTick = now()
     val sampler = EnvironmentSampler { Environment.evaluate(it, input(), position) }
 
     /** Sky flash counter set by lightning bolts (rule 56). */
@@ -58,7 +55,7 @@ class WorldEnvironment(private val world: World) {
     val boss = BossDarkening()
     val bossDarkening get() = boss.amount
 
-    val partial: Float get() = ((now() - lastTick) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+    val partial: Float get() = world.session.ticker.timer.world()
 
     private fun supplied(): Set<EnvironmentAttribute<*>> {
         val registry = world.session.registries.biome
@@ -119,9 +116,13 @@ class WorldEnvironment(private val world: World) {
         splashes.tick(camera, world.weather.rain, profiles.rendering.overlay.weather.radius, profiles.particle.status)
     }
 
-    fun tick(advanceTime: Boolean) {
-        skyDarkening = skyDarkening(evaluate(EnvironmentAttributes.SKY_LIGHT_LEVEL))
-        if (advanceTime) world.time.let { if (it.cycling) world.time = it.tick() }
+    fun updateDarkening() {
+        skyDarkening = skyDarkening(evaluate(EnvironmentAttributes.SKY_LIGHT_LEVEL, null))
+    }
+
+    fun tick() {
+        updateDarkening()
+        if (world.runsNormally) world.tickTime()
         if (flash > 0) flash--
         if (hideFlash) flash = 0
         position = camera()
@@ -129,6 +130,5 @@ class WorldEnvironment(private val world: World) {
         tickEndFlash()
         tickSplashes()
         sampler.tick()
-        lastTick = now()
     }
 }

@@ -53,15 +53,16 @@ class ParticleTicker(val renderer: ParticleRenderer) {
         val viewDistance = context.requireSession().world.view.particleViewDistance
         val start = now()
         var time = start
+        val running = context.requireSession().world.runsNormally
 
 
         particles.lock.lock()
-        renderer.queue.addTo(particles.particles)
+        if (running) renderer.queue.addTo(particles.particles)
 
         val iterator = particles.particles.iterator()
         var index = 0
         for (particle in iterator) {
-            particle.tick(viewDistance, cameraPosition, time)
+            if (running) particle.tick(viewDistance, cameraPosition, time)
 
             if (particle.dead) {
                 iterator.remove()
@@ -78,7 +79,7 @@ class ParticleTicker(val renderer: ParticleRenderer) {
             }
             index++
         }
-        renderer.queue.addTo(particles.particles)
+        if (running) renderer.queue.addTo(particles.particles)
         particles.lock.unlock()
     }
 

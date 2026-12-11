@@ -20,6 +20,7 @@ import org.libreblock.data.entities.block.EndGatewayBlockEntity
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.time.WorldTime
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -75,7 +76,7 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             shader.skyUVEnd = sky.renderData.transformUV(Vec2f(1.0f, 1.0f))
             shader.portal = portal.shaderId
             shader.portalUVEnd = portal.renderData.transformUV(Vec2f(1.0f, 1.0f))
-            shader.time = (System.currentTimeMillis() % 200000L) / 200000.0f
+            shader.time = context.session?.world?.let { WorldTime.shaderTime(it.time.age, it.environment.partial) } ?: 0.0f
             mesh.draw()
         }
 

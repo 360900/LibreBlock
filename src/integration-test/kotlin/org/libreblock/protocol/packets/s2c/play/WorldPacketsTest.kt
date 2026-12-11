@@ -159,10 +159,11 @@ class WorldPacketsTest {
     }
 
     fun `set time`() {
+        session.registries.worldClock.addItem(minecraft("overworld"), 0)
         val clocks = readVector(session, "74 00 00 00 00 00 00 00 00 02 00 01 00 00 00 00 3F 80 00 00 00 02 00 00 00 00 3F 80 00 00", ::TimeS2CP).clocks
         assertEquals(clocks.size, 1)
-        assertEquals(clocks[0]!!.time, 2L)
-        assertEquals(clocks[0]!!.rate, 1.0f)
+        assertEquals(clocks.values.single().total, 2L)
+        assertEquals(clocks.values.single().rate, 1.0f)
     }
 
     fun `award stats`() {

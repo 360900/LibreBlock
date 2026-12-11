@@ -51,6 +51,7 @@ import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.world.World
+import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
@@ -92,6 +93,7 @@ class PlaySession(
     val sessionId = KUtil.secureRandomUUID()
     val settingsManager = ClientSettingsManager(this)
     val registries = Registries(version = version)
+    var clocks = ClockManager()
     val world = World(this)
     val tabList = TabList()
     val scoreboard = ScoreboardManager(this)

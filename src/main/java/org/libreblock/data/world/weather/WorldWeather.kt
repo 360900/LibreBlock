@@ -13,16 +13,21 @@
 
 package org.libreblock.data.world.weather
 
-/** Client rain level and thunder attribute; the thunder level is the attribute times the rain level (rendering/sky, rule 47). */
+/** Client rain and thunder levels with their previous values, set together by `minecraft:game_event` (world/time-weather-sync, rules 26 to 29). */
 data class WorldWeather(
     val rain: Float = 0.0f,
     val thunder: Float = 0.0f,
+    val previousRain: Float = rain,
+    val previousThunder: Float = thunder,
 ) {
-    val raining: Boolean get() = rain > 0.0f
-    val thunderLevel: Float get() = thunder * rain
+    /** The effective thunder level, the stored thunder level times the rain level (rendering/sky, rule 47). */
+    val thunderLevel: Float get() = thunder(1.0f)
 
-    fun withRain(rain: Float) = copy(rain = rain.coerceIn(0.0f, 1.0f))
-    fun withThunder(thunder: Float) = copy(thunder = thunder.coerceIn(0.0f, 1.0f))
+    fun rain(partial: Float) = previousRain + partial * (rain - previousRain)
+    fun thunder(partial: Float) = (previousThunder + partial * (thunder - previousThunder)) * rain(partial)
+
+    fun withRain(rain: Float) = rain.coerceIn(0.0f, 1.0f).let { copy(rain = it, previousRain = it) }
+    fun withThunder(thunder: Float) = thunder.coerceIn(0.0f, 1.0f).let { copy(thunder = it, previousThunder = it) }
 
     companion object {
         val SUNNY = WorldWeather(0.0f, 0.0f)

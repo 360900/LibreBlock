@@ -93,7 +93,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.name = world
         session.world.flat = isFlat
         session.world.seaLevel = seaLevel
-
+        session.world.create()
 
         session.world.entities.clear(session, local = true)
         session.world.entities.add(entityId, null, playerEntity)

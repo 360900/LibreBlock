@@ -165,7 +165,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             DebugEntries.GAME_VERSION -> builder.priority(DebugFormat.gameVersion(RunConfiguration.APPLICATION_NAME, session.version.name))
             DebugEntries.FPS -> builder.priority(DebugFormat.fps(context.renderStats.smoothAvgFPS.toInt(), hud.framerateLimit, if (context.window.swapInterval == 0) " (immediate)" else " (fifo)", 0))
             DebugEntries.TPS -> {
-                builder.fact(DebugGroups.MISCELLANEOUS, "Server", "\"${session.serverInfo.brand ?: ""}\"" + if (world.tickRateFrozen) " (frozen)" else "")
+                builder.fact(DebugGroups.MISCELLANEOUS, "Server", "\"${session.serverInfo.brand ?: ""}\"" + if (world.ticks.frozen) " (frozen)" else "")
                 val samples = session.debugSamples
                 builder.fact(DebugGroups.MISCELLANEOUS, "Packets", DebugFormat.packets(samples.sentAverage, samples.receivedAverage))
             }

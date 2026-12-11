@@ -45,8 +45,10 @@ import org.libreblock.data.world.map.WorldMaps
 import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.time.TickRateManager
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.data.world.view.WorldView
+import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.environment.WorldEnvironment
 import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
@@ -82,10 +84,11 @@ class World(
 
     var name: ResourceLocation? by observed(null)
 
-    /** Level tick rate, 20 ticks per second when 1 (Tick rate packet). */
-    var tickRate: Float = 1.0f
-    var tickRateFrozen: Boolean = false
-    val runsNormally get() = !tickRateFrozen
+    val ticks = TickRateManager()
+    val runsNormally get() = ticks.runningNormally
+
+    /** Whether a level was created by `minecraft:login` since entering play. */
+    var loaded = false
 
 
     var audio: AbstractAudioPlayer? = null
@@ -114,12 +117,36 @@ class World(
         lightTasks.reset()
         time = WorldTime()
         weather = WorldWeather.SUNNY
+        ticks.reset()
         environment.reset()
         border.reset()
         levelEventSongs.clear()
         nowPlaying = null
         lock.unlock()
     }
+
+    /** Level creation by `minecraft:login` or a cross-dimension `minecraft:respawn` (world/time-weather-sync, rules 2 and 12). */
+    fun create() {
+        loaded = true
+        updateTime(0L)
+        environment.updateDarkening()
+    }
+
+    fun updateTime(age: Long = time.age) {
+        val clock = dimension.defaultClock?.let { session.clocks[it] }
+        time = WorldTime(age, clock?.total ?: 0L, clock?.paused ?: false)
+    }
+
+    /** One running level tick: world age and every clock advance (world/time-weather-sync, rule 6). */
+    fun tickTime() {
+        val age = time.age + 1L
+        session.clocks.advance(age)
+        updateTime(age)
+    }
+
+    val canHaveWeather get() = dimension.skyLight && !dimension.environment.hasCeiling && name != DimensionEnvironment.END
+    val raining get() = canHaveWeather && weather.rain(1.0f).toDouble() > 0.2
+    val thundering get() = canHaveWeather && weather.thunder(1.0f).toDouble() > 0.9
 
     operator fun set(x: Int, y: Int, z: Int, state: BlockState?) = set(BlockPosition(x, y, z), state)
 

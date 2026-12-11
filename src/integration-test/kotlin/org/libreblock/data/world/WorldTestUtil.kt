@@ -34,6 +34,7 @@ import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.environment.WorldEnvironment
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.time.TickRateManager
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.data.world.view.TEST_WORLD_VIEW
 import org.libreblock.data.world.weather.WorldWeather
@@ -56,6 +57,7 @@ object WorldTestUtil {
         world::entities.forceSet(WorldEntities())
         world::view.forceSet(TEST_WORLD_VIEW)
         world::time.forceSet(DataObserver(WorldTime()))
+        world::ticks.forceSet(TickRateManager())
         world::biomes.forceSet(WorldBiomes(world))
         world::weather.forceSet(DataObserver(WorldWeather.SUNNY))
         world::random.forceSet(java.util.Random())

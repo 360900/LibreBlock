@@ -20,7 +20,7 @@ import org.libreblock.data.entities.EntityRotation.Companion.interpolateYaw
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class EntityRenderInfo(private val entity: Entity) : Tickable {
@@ -87,7 +87,7 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
         private set
 
     fun draw(time: ValueTimeMark) {
-        val delta = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat()
+        val delta = ((time - entity.lastTickTime) / entity.session.ticker.timer.target.toDouble().milliseconds).toFloat()
         partial = delta.coerceIn(0.0f, 1.0f)
         interpolatePosition(delta)
         interpolateRotation(delta)

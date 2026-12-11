@@ -21,14 +21,20 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class GameEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val event = buffer.session.registries.gameEvent[buffer.readUnsignedByte()]
+    val id = buffer.readUnsignedByte()
+    val event = if (id in 0..MAX_ID) buffer.session.registries.gameEvent.getOrNull(id) else null
     val data: Float = buffer.readFloat()
 
     override fun handle(session: PlaySession) {
+        check(session.world.loaded) { "No level loaded" }
         DefaultGameEventHandlers[this.event]?.handle(data, session)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Game event (event=$event, data=$data)" }
+        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Game event (id=$id, event=$event, data=$data)" }
+    }
+
+    private companion object {
+        const val MAX_ID = 13
     }
 }

@@ -61,7 +61,8 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.player.abilities = gamemode.abilities
         session.player.previousGamemode = previousGamemode
 
-        if (this.dimension != session.world.dimension || this.world != session.world.name) {
+        val changed = this.dimension != session.world.dimension || this.world != session.world.name
+        if (changed) {
             session.world.music.stopTrack()
             session.util.resetWorld()
         }
@@ -70,6 +71,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.name = world
         session.world.flat = isFlat
         session.world.seaLevel = seaLevel
+        if (changed) session.world.create()
         if (!keepEntityData) {
             session.player.physics().moveToFreeStandingY()
         }

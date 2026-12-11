@@ -37,6 +37,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.world.WorldTestUtil.createWorld
 import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.input.interaction.BlockPredictions
@@ -62,6 +63,7 @@ object SessionTestUtil {
     private val VERSION = PlaySession::version.field
     private val REGISTRIES = PlaySession::registries.field
     private val WORLD = PlaySession::world.field
+    private val CLOCKS = PlaySession::clocks.field
     private val PLAYER = PlaySession::player.field
     private val CONNECTION = PlaySession::connection.field
     private val EVENTS = PlaySession::events.field
@@ -99,6 +101,7 @@ object SessionTestUtil {
         VERSION.set(session, version)
         REGISTRIES.set(session, Registries(version = version))
         session.registries.parent = ITUtil.loadRegistries(version)
+        CLOCKS.set(session, ClockManager())
         WORLD.set(session, createWorld(session, light, (worldSize * 2 + 1).pow(2), dimension))
         PLAYER.set(session, LocalPlayerEntity(session.account, session, SignatureKeyManagement(session, session.account)))
         session.player.startInit()

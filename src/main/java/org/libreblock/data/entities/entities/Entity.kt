@@ -191,7 +191,7 @@ abstract class Entity(
     }
 
     /** Frozen by the tick rate manager (entity/client-entities 1). */
-    val isFrozen: Boolean get() = session.world.tickRateFrozen && this !is PlayerEntity && !hasPlayerPassenger()
+    val isFrozen: Boolean get() = session.world.ticks.isFrozen(this)
 
     fun isPassengerOf(vehicle: Entity): Boolean {
         var current = attachment.vehicle
@@ -201,8 +201,6 @@ abstract class Entity(
         }
         return false
     }
-
-    private fun hasPlayerPassenger(): Boolean = attachment.passengers.any { it is PlayerEntity || it.hasPlayerPassenger() }
 
     private fun getEntityFlag(bitMask: Int): Boolean {
         return flags.isBitMask(bitMask)
@@ -309,7 +307,7 @@ abstract class Entity(
         physics.preTick()
     }
 
-    private val tickSpeed: Float get() = session.world.tickRate.let { if (it > 20.0f) it / 20.0f else 1.0f }
+    private val tickSpeed: Float get() = session.world.ticks.relativeSpeed
 
     open fun tick() {
         assert(initialied) { "Entity was not initialized!" }

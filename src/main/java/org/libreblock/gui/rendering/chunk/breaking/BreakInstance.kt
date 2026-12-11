@@ -22,4 +22,5 @@ class BreakInstance(
     val state: BlockState,
     var progress: Float,
     val mesh: Mesh,
+    var updated: Long,
 )

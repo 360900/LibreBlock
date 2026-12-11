@@ -104,7 +104,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         if (!overlayShown) return
         val canvas = DebugHUDElement.canvas(guiRenderer, offset, consumer, options)
         val width = HudSpec.chartWidth(canvas.width)
-        val millisecondsPerTick = 1000.0 / (session.world.tickRate.takeIf { it > 1.0f } ?: 20.0f)
+        val millisecondsPerTick = session.world.ticks.millisPerTick.toDouble()
         if (toggles.fps) {
             fpsChart(canvas, 0, width)
             val ticks = samples.ticks.toList()

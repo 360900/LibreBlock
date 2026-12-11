@@ -21,7 +21,6 @@ class DebugOptionsTest {
     @Test
     fun `check that all debug options are turned off`() {
         assertFalse(DebugOptions.INFINITE_TORCHES)
-        assertFalse(DebugOptions.SIMULATE_TIME)
         assertFalse(DebugOptions.CLOUD_RASTER)
         assertFalse(DebugOptions.LIGHTMAP_DEBUG_WINDOW)
         assertFalse(DebugOptions.LIGHT_DEBUG_MODE)

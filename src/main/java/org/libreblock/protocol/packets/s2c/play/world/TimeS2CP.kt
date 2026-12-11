@@ -12,8 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.world
 
-import org.libreblock.config.DebugOptions
-import org.libreblock.data.world.time.WorldTime
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -21,24 +20,28 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
+/** `minecraft:set_time`: level world age and explicit clock values (world/time-weather-sync, rule 7). */
 class TimeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val age = buffer.readLong()
-    val clocks: Map<Int, Clock> = buffer.readMap(
-        key = { buffer.readVarInt() },
-        value = { Clock(buffer.readVarLong(), buffer.readFloat(), buffer.readFloat()) },
-    )
+    val clocks: Map<ResourceLocation, Clock> = LinkedHashMap<ResourceLocation, Clock>().apply {
+        val count = buffer.readVarInt()
+        check(count >= 0) { "Negative clock count: $count" }
+        for (i in 0 until count) {
+            this[buffer.session.registries.worldClock[buffer.readVarInt()]] = Clock(buffer.readVarLong(), buffer.readFloat(), buffer.readFloat())
+        }
+    }
 
     override fun handle(session: PlaySession) {
-        if (DebugOptions.SIMULATE_TIME) return
-        val id = session.world.dimension.defaultClock?.let { session.registries.worldClock.getId(it) }
-        val old = session.world.time
-        val clock = clocks[id]
-        session.world.time = clock?.let { WorldTime(it.time, age, it.fraction, it.rate) } ?: WorldTime(old.clock, age, old.fraction, old.rate)
+        val world = session.world
+        check(world.loaded) { "No level loaded" }
+        session.clocks.advance(age)
+        for ((key, clock) in clocks) session.clocks[key].set(clock.total, clock.partial, clock.rate)
+        world.updateTime(age)
     }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Time (age=$age, clocks=$clocks)" }
     }
 
-    data class Clock(val time: Long, val fraction: Float, val rate: Float)
+    data class Clock(val total: Long, val partial: Float, val rate: Float)
 }

@@ -13,37 +13,22 @@
 
 package org.libreblock.data.world.time
 
-import kotlin.math.abs
-
+/** Level world age and the dimension's default clock as last ticked (world/time-weather-sync, rules 1, 8, 9 and 11). */
 class WorldTime(
-    time: Long = 0L,
-    age: Long = 0L,
-    val fraction: Float = 0.0f,
-    val rate: Float = 0.0f,
+    val age: Long = 0L,
+    val clock: Long = 0L,
+    val paused: Boolean = false,
 ) {
-    /** Total ticks of the dimension's default clock, sampled by the timelines (rendering/sky, rule 18). */
-    val clock = time
-    val time = Math.floorMod(time, TICKS_PER_DAY.toLong()).toInt()
-    val cycling get() = rate != 0.0f
-
-    val age = abs(age)
-
-    val moonPhase = MoonPhases[(this.age / TICKS_PER_DAY % MoonPhases.VALUES.size).toInt()] // ToDo: Verify
-    val phase = DayPhases.of(this.time)
-    val progress = phase.getProgress(this.time)
-
-    val day = (this.age + 6000) / TICKS_PER_DAY // day changes at midnight (18k)
-
-
-    /** One client tick later: the clock advances by [rate], the age by one. */
-    fun tick(): WorldTime {
-        val advanced = fraction + rate
-        val whole = kotlin.math.floor(advanced)
-        return WorldTime(clock + whole.toLong(), age + 1, advanced - whole, rate)
-    }
+    val time = Math.floorMod(clock, TICKS_PER_DAY.toLong()).toInt()
+    val phase = DayPhases.of(time)
+    val moonPhase = MoonPhases[(Math.floorMod(clock, MOON_PERIOD) / TICKS_PER_DAY).toInt()]
+    val day = (clock / TICKS_PER_DAY).toInt()
 
     companion object {
         const val TICKS_PER_DAY = 24000
-        const val TICKS_PER_DAYf = TICKS_PER_DAY.toFloat()
+        const val MOON_PERIOD = 192000L
+
+        /** Global shader time uniform: signed remainder of the world age, not euclidean (Constants and formulas). */
+        fun shaderTime(age: Long, partial: Float) = ((age % TICKS_PER_DAY).toFloat() + partial) / TICKS_PER_DAY.toFloat()
     }
 }

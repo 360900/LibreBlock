@@ -67,9 +67,11 @@ class BlockBreakRenderer(
 
         val existing = instances[id]
 
+        val age = context.requireSession().world.time.age
         if (existing != null) {
             if (existing.position == position && existing.state == state) {
                 existing.progress = progress
+                existing.updated = age
                 return
             }
             unload(id)
@@ -86,10 +88,20 @@ class BlockBreakRenderer(
         model?.render(builder, state, null, offset, null)
         form?.let { it.model.emit(context.textures.static, it.matrix, DecalConsumer(builder, offset)) }
 
-        instances[id] = BreakInstance(position, state, progress, builder.bake())
+        instances[id] = BreakInstance(position, state, progress, builder.bake(), age)
+    }
+
+    /** Drops cracks not updated for 400 ticks, checked every 20 ticks of world age (world/time-weather-sync, rule 8). */
+    private fun expire() {
+        val world = context.requireSession().world
+        if (!world.runsNormally) return
+        val age = world.time.age
+        val expired = lock.locked { instances.filterValues { expired(age, it.updated) }.keys }
+        for (id in expired) unload(id)
     }
 
     override fun init(latch: AbstractLatch) {
+        context.requireSession().ticker += Runnable { expire() }
         context.events.listen<BlockBreakAnimationEvent> {
             if (it.progress == null) {
                 unload(it.id)
@@ -136,6 +148,9 @@ class BlockBreakRenderer(
     companion object : RendererBuilder<BlockBreakRenderer> {
         const val MAX_DISTANCE = 64 * 64
         const val MAX_INSTANCES = 64
+        const val EXPIRY = 400L
+
+        fun expired(age: Long, updated: Long) = age % 20L == 0L && age - updated > EXPIRY
 
         override fun build(context: RenderContext): BlockBreakRenderer? {
             val animation = ignoreAll { BreakAnimation.load(context.textures, context.environment.assets) } ?: return null

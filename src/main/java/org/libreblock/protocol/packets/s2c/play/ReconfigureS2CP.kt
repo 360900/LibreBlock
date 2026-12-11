@@ -32,6 +32,7 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.util.resetWorld()
         session.waypoints.clear()
         session.world.maps.clearAll()
+        session.world.loaded = false
         session.connection.send(ReconfigureC2SP())
         (session.connection as? NetworkConnection)?.state = ProtocolStates.CONFIGURATION
         Client.active?.openScreen { ReconfigureScreen.open(it, session) }

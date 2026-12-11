@@ -16,8 +16,6 @@ package org.libreblock.config
 object DebugOptions {
     const val INFINITE_TORCHES = false
 
-    const val SIMULATE_TIME = false
-
     const val CLOUD_RASTER = false
 
     const val LIGHTMAP_DEBUG_WINDOW = false

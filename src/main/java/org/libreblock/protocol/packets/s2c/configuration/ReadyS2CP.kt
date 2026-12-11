@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.configuration
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.world.time.ClockManager
 import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -29,6 +30,7 @@ class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.util.prepareSpawn()
+        session.clocks = ClockManager()
         session.connection.send(ReadyC2SP())
         session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.PLAY
         session.events.fire(ChatConfigurationEvent(session, ChatConfigurationEvent.Phases.RESUME))

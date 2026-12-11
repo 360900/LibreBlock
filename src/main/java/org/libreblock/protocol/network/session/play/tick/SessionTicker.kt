@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import de.bixilon.kutil.concurrent.lock.Lock
+import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.schedule.RepeatedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler.runLater
@@ -21,15 +22,23 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.world.ambient.AmbientDisplay
-import org.libreblock.data.world.time.WorldTime
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
-import org.libreblock.protocol.network.session.play.tick.TickUtil.INTERVAL
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.milliseconds
 
+/** Runs the client ticks at the timer's target interval, at most 10 per run (world/time-weather-sync, rules 18 to 20). */
 class SessionTicker(private val session: PlaySession) {
-    private val tasks: MutableSet<RepeatedTask> = mutableSetOf()
+    private val tasks: MutableList<Runnable> = CopyOnWriteArrayList()
     private val lock = Lock.lock()
+    private val running = AtomicBoolean(false)
+    private val driver = RepeatedTask(POLL, priority = ThreadPool.Priorities.HIGH) { run() }
     private var registered = false
+    val timer = TickTimer()
 
 
     fun init() {
@@ -46,35 +55,47 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     private fun addDefault() {
-        tasks += RepeatedTask(INTERVAL) {
+        tasks += Runnable {
             session.world.entities.tick()
             session.world.music.tick()
             session.world.audio?.tick()
         }
-        tasks += RepeatedTask(INTERVAL) {
+        tasks += Runnable {
             session.world.tick()
             AmbientDisplay.tick(session)
         }
-        tasks += RepeatedTask(INTERVAL) {
+        tasks += Runnable {
             session.debugSamples.connectionTick()
             session.debugSubscriber.tick()
             session.deferred.tick()
         }
-        tasks += RepeatedTask(INTERVAL) { session.player.items.creative.sync.tick() }
+        tasks += Runnable { session.player.items.creative.sync.tick() }
 
         if (DebugOptions.LIGHT_DEBUG_MODE || DebugOptions.INFINITE_TORCHES) {
-            tasks += RepeatedTask(INTERVAL) { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) }
+            tasks += Runnable { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) }
         }
-        tasks += RepeatedTask(INTERVAL) { session.world.environment.tick(!DebugOptions.SIMULATE_TIME) }
-        if (DebugOptions.SIMULATE_TIME) {
-            tasks += RepeatedTask(INTERVAL) {
-                val time = session.world.time.time
-                val offset = if (time in 11800..13300 || (time < 300 || time > 22800)) {
-                    20
-                } else {
-                    500
-                }
-                session.world.time = WorldTime((time + offset).toLong(), session.world.time.age + offset, rate = 1.0f)
+        tasks += Runnable { session.world.environment.tick() }
+    }
+
+    private fun run() {
+        if (!running.compareAndSet(false, true)) return
+        try {
+            val world = session.world
+            val ticks = timer.advance(TickTimer.millis(), TickTimer.target(world.loaded, world.runsNormally, world.ticks.millisPerTick))
+            for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick()
+            timer.frozen = world.loaded && !world.runsNormally
+        } finally {
+            running.set(false)
+        }
+    }
+
+    private fun tick() {
+        if (session.world.loaded) session.world.ticks.tick()
+        for (task in tasks) {
+            try {
+                task.run()
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.OTHER, LogLevels.WARN) { error }
             }
         }
     }
@@ -90,9 +111,8 @@ class SessionTicker(private val session: PlaySession) {
             return
         }
 
-        for (task in tasks) {
-            TaskScheduler += task
-        }
+        timer.restart()
+        TaskScheduler += driver
 
         registered = true
         lock.unlock()
@@ -104,22 +124,18 @@ class SessionTicker(private val session: PlaySession) {
         }
         lock.lock()
 
-        for (task in tasks) {
-            TaskScheduler -= task
-        }
+        TaskScheduler -= driver
         registered = false
         lock.unlock()
     }
 
     fun register(runnable: Runnable) {
-        lock.lock()
-        val task = RepeatedTask(INTERVAL, runnable = runnable)
-        this.tasks += task
-        if (registered) {
-            TaskScheduler += task
-        }
-        lock.unlock()
+        tasks += runnable
     }
 
     operator fun plusAssign(runnable: Runnable) = register(runnable)
+
+    private companion object {
+        val POLL = 5.milliseconds
+    }
 }

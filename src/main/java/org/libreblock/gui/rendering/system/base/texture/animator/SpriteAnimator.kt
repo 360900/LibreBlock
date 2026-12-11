@@ -53,8 +53,9 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         if (!enabled) return
         val now = now()
         val delta = now - previous
-        updateAsync(delta)
         previous = now
+        if (context.session?.world?.runsNormally == false) return
+        updateAsync(delta)
     }
 
     fun update() {

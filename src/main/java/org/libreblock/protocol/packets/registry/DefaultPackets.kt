@@ -485,7 +485,7 @@ object DefaultPackets {
             registerPlay("change_difficulty", ::DifficultyS2CP)
             registerPlay("explode", ::ExplosionS2CP, lowPriority = true)
             registerPlay("level_particles", ::ParticleS2CP)
-            registerPlay("set_time", ::TimeS2CP)
+            registerPlay("set_time", ::TimeS2CP, threadSafe = false)
             registerPlay("merchant_offers", ::VillagerTradesS2CP)
             registerPlay("level_event", ::WorldEventS2CP)
 
