@@ -150,6 +150,7 @@ User, 2026-12-11: "we must ditch client.jar as soon as we can (not yet if it's r
 - The Google AI Ultra plan has a monthly allowance ("You've reached your monthly Google AI Ultra allowance"); it wasn't matched as a limit, so agents exited 1. `dirtyroom.py` and the plugin now treat it as a limit until the 1st of next month. Gemini Neon is out until 2027-01-01.
 - agy's headless sandbox refused commands that leave it, so agy clean agents couldn't run in-game checks. They now run in `bwrap` like opencode ones (`AGY_HIDDEN`: dirty room, Claude transcripts, the user's `~/.gemini/AGENTS.md` and agy's conversation stores; login kept) with `--dangerously-skip-permissions`. agy Gemini Neon joined the rotation (user, 2026-12-11). Limits now also come from the error text for agy ("Resets in 152h…"). agy Opus is out until 2026-12-18 03:10.
 - `/tmp` is RAM (tmpfs) and the Claude Agent provider keeps each agent's scratchpad there (~250M each, screenshots and client data); 34 merged agents' scratchpads held 4.3G. `merge.sh` now deletes the agent's scratchpad with its worktree.
+- User, 2026-12-11 18:40: "Stop using agy agents completely." `ROTATION` is now Claude Agent Opus and Google AI plan Gemini Neon (out until 2027-01-01); then the paid Anthropic API (last resort). agy code stays only for an explicit `LIBREBLOCK_*_MODEL` override.
 - Pumpkin limits: never sets on-fire flag, rejects `/scoreboard objectives setdisplay`, sends no bell events, doesn't resend boss bars on reconnect.
 
 ## 9. Migrated to Antigravity CLI (2026-12-11 01:05)

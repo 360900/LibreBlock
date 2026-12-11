@@ -93,20 +93,16 @@ class AgentTest(unittest.TestCase):
     def test_pick_rotates_and_sticks(self):
         self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
         self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
-        (claude_agent, neon, agy, agy_neon), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
-        quota = {"3p-5h": [0.9, 100.0], "3p-weekly": [0.9, 100.0], "gemini-5h": [0.9, 100.0], "gemini-weekly": [0.9, 100.0]}
-        self.enterContext(mock.patch.object(dirtyroom, "agy_quota", return_value=quota))
+        (claude_agent, neon), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
+        self.assertFalse(any(dirtyroom.is_agy(m) for m in dirtyroom.ROTATION + dirtyroom.LAST_RESORT))
         self.assertEqual(dirtyroom.pick(), (claude_agent, 0.0))
         dirtyroom.mark_limited(claude_agent, 1e10)
         self.assertEqual(dirtyroom.pick()[0], neon)
         dirtyroom.mark_limited(claude_agent, 1.0)  # reset: neon stays current
         self.assertEqual(dirtyroom.pick()[0], neon)
         dirtyroom.mark_limited(neon, 1e10)
-        self.assertEqual(dirtyroom.pick()[0], agy)
+        self.assertEqual(dirtyroom.pick()[0], claude_agent)
         dirtyroom.mark_limited(claude_agent, 1e10)
-        quota["3p-5h"] = [0.0, 2e10]  # agy's Opus out of quota
-        self.assertEqual(dirtyroom.pick()[0], agy_neon)
-        quota["gemini-weekly"] = [0.0, 2e10]  # agy's Gemini too
         self.assertEqual(dirtyroom.pick()[0], anthropic)
         dirtyroom.mark_limited(neon, 1.0)
         self.assertEqual(dirtyroom.pick()[0], neon)  # back off the paid model as soon as a flat-rate one resets
