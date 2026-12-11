@@ -77,7 +77,7 @@ class BuiltinRegistriesTest {
 
     @Test
     fun `tables and counts`() {
-        assertEquals(COUNTS.keys + setOf("entity_type", "block", "item"), BuiltinRegistries.names)
+        assertEquals(COUNTS.keys + setOf("entity_type", "block", "item", "sound_event"), BuiltinRegistries.names)
         assertEquals(26, COUNTS.size)
         for ((name, count) in COUNTS) {
             val registry = BuiltinRegistries[name]

@@ -14,6 +14,7 @@ import json
 import unittest
 
 import builtin_registries
+import sound_events
 import spec
 
 SPEC = """---
@@ -117,6 +118,80 @@ class BuiltinRegistriesTest(unittest.TestCase):
             parse(SPEC[:SPEC.index("### 2. `minecraft:menu`")] + "## Edge cases\n")
 
 
+SOUNDS = """---
+id: data/sound-events
+---
+
+## Behavior
+
+1. `entity.pig.saddle` (1), then baby pig (2 to 3), then `pig` (2 to 3).
+
+## Constants and formulas
+
+| Name | Value | Unit | Notes |
+|------|-------|------|-------|
+| Built-in entry count | 4 | entries | numeric ids `0` to `3` |
+| Inline wire discriminator | 0 | varint | |
+| Maximum reference wire value | 4 | varint | maps to numeric id `3` |
+
+Formulas:
+- `v = id + 1`.
+
+## Data and identifiers
+
+- Registry identifier: `minecraft:sound_event`.
+
+| ID | Identifier |
+|---:|------------|
+| 0 | `minecraft:ambient.cave` |
+| 1 | `minecraft:entity.pig.saddle` |
+| 2 | `minecraft:block.wood.break` |
+| 3 | `minecraft:block.wood.step` |
+
+## Edge cases
+
+- `minecraft:ambient.cave` (`0`) precedes `minecraft:block.wood.*` (`2` to `3`).
+
+## Test vectors
+
+| Given | When | Then |
+|-------|------|------|
+| Built-in id `3` (`minecraft:block.wood.step`) | encode | varint `4` (`04`) |
+| Wire varints `3` to `4` | decode | ids `2` to `3` (`minecraft:block.wood.break`, `.step`) |
+"""
+
+
+class SoundEventsTest(unittest.TestCase):
+    def test_table(self):
+        self.assertEqual(sound_events.parse(SOUNDS), {"sound_event": {"entries": ["ambient.cave", "entity.pig.saddle", "block.wood.break", "block.wood.step"]}})
+
+    def test_missing_id(self):
+        with self.assertRaisesRegex(ValueError, "Ids are not 0..2"):
+            sound_events.parse(SOUNDS.replace("| 2 | `minecraft:block.wood.break` |\n", ""))
+
+    def test_repeated_entry(self):
+        with self.assertRaisesRegex(ValueError, "Repeated entry"):
+            sound_events.parse(SOUNDS.replace("| 3 | `minecraft:block.wood.step` |", "| 3 | `minecraft:ambient.cave` |"))
+
+    def test_other_namespace(self):
+        with self.assertRaisesRegex(ValueError, "Not in the minecraft namespace"):
+            sound_events.parse(SOUNDS.replace("| 0 | `minecraft:ambient.cave` |", "| 0 | `custom:ambient.cave` |"))
+
+    def test_count_differs_from_constants(self):
+        with self.assertRaisesRegex(ValueError, "4 entries, the constants say otherwise"):
+            sound_events.parse(SOUNDS.replace("| Built-in entry count | 4 |", "| Built-in entry count | 5 |"))
+        with self.assertRaisesRegex(ValueError, "4 entries, the constants say otherwise"):
+            sound_events.parse(SOUNDS.replace("| Maximum reference wire value | 4 |", "| Maximum reference wire value | 3 |"))
+
+    def test_cited_entry_differs_from_table(self):
+        with self.assertRaisesRegex(ValueError, "entity.pig.saddle is not entry 2"):
+            sound_events.parse(SOUNDS.replace("`entity.pig.saddle` (1)", "`entity.pig.saddle` (2)"))
+        with self.assertRaisesRegex(ValueError, "ambient.cave is not entry 1"):
+            sound_events.parse(SOUNDS.replace("`minecraft:ambient.cave` (`0`)", "`minecraft:ambient.cave` (`1`)"))
+        with self.assertRaisesRegex(ValueError, "block.wood.step is not entry 4"):
+            sound_events.parse(SOUNDS.replace("Built-in id `3`", "Built-in id `4`"))
+
+
 class SpecTest(unittest.TestCase):
     def test_sections(self):
         behavior = spec.section(SPEC, 2, "Behavior")
@@ -135,11 +210,12 @@ class SpecTest(unittest.TestCase):
         self.assertEqual(list(json.loads(text)), ["a", "b"])
 
 
-@unittest.skipUnless((spec.SPECS / f"{builtin_registries.SPEC}.md").exists(), "needs the reviewed specs")
+@unittest.skipUnless(all((spec.SPECS / f"{generator.SPEC}.md").exists() for generator in (builtin_registries, sound_events)), "needs the reviewed specs")
 class IntegratedTest(unittest.TestCase):
-    def test_integrated_file_is_current(self):
-        data = builtin_registries.parse(spec.read(builtin_registries.SPEC))
-        self.assertEqual((spec.DATA / f"{builtin_registries.NAME}.json").read_text(encoding="utf-8"), spec.dump(data))
+    def test_integrated_files_are_current(self):
+        for generator in (builtin_registries, sound_events):
+            data = generator.parse(spec.read(generator.SPEC))
+            self.assertEqual((spec.DATA / f"{generator.NAME}.json").read_text(encoding="utf-8"), spec.dump(data), generator.NAME)
 
 
 if __name__ == "__main__":
