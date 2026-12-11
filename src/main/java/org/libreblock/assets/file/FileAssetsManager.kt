@@ -14,13 +14,15 @@
 package org.libreblock.assets.file
 
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.pack.ListedPaths
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
 
-abstract class FileAssetsManager(private val canUnload: Boolean = true) : AssetsManager {
+abstract class FileAssetsManager(private val canUnload: Boolean = true, name: String = "assets") : AssetsManager {
+    private val listed = ListedPaths(name)
     override var loaded: Boolean = false
         @Deprecated("?") set
     override var image: ByteArray? = null
@@ -39,7 +41,7 @@ abstract class FileAssetsManager(private val canUnload: Boolean = true) : Assets
         return ByteArrayInputStream(assets[path] ?: return null)
     }
 
-    override fun list(directory: String) = assets.keys.filter { it.path.startsWith("$directory/") }
+    override fun list(directory: String) = assets.keys.filter { it.path.startsWith("$directory/") && listed.valid(it.path) }
 
     override fun unload() {
         if (!canUnload) {
@@ -50,6 +52,6 @@ abstract class FileAssetsManager(private val canUnload: Boolean = true) : Assets
     }
 
     override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
-        return assets.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) }
+        return assets.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) && listed.valid(it.path) }
     }
 }

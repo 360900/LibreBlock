@@ -32,9 +32,10 @@ class ZipAssetsManager(
     private val inputStream: ZipInputStream,
     canUnload: Boolean = true,
     val prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX,
-) : FileAssetsManager(canUnload) {
+    name: String = "zip",
+) : FileAssetsManager(canUnload, name) {
 
-    constructor(file: File, canUnload: Boolean = true, prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX) : this(ZipInputStream(FileInputStream(file)), canUnload, prefix)
+    constructor(file: File, canUnload: Boolean = true, prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX) : this(ZipInputStream(FileInputStream(file)), canUnload, prefix, file.name)
     constructor(path: String, canUnload: Boolean = true, prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX) : this(File(path), canUnload, prefix)
 
     override fun load(latch: AbstractLatch?) {

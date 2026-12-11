@@ -29,6 +29,7 @@ import org.libreblock.assets.error.AssetCorruptedError
 import org.libreblock.assets.error.AssetNotFoundError
 import org.libreblock.assets.minecraft.MinecraftAssetsManager
 import org.libreblock.assets.minecraft.VanillaBrandingAssets
+import org.libreblock.assets.pack.ListedPaths
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.data.language.LanguageUtil
@@ -61,6 +62,7 @@ class IndexAssetsManager(
 ) : MinecraftAssetsManager {
     private val verify: Boolean = profile.verify
     private val assets: MutableMap<ResourceLocation, AssetsProperty> = synchronizedMapOf()
+    private val listed = ListedPaths("asset index $assetsVersion")
     override var loaded: Boolean = false
         private set
     override val properties = AssetsManagerProperties(PackProperties(format = packFormat))
@@ -148,7 +150,7 @@ class IndexAssetsManager(
 
     override val namespaces get() = assets.keys.mapTo(HashSet()) { it.namespace }
 
-    override fun list(directory: String) = assets.keys.filter { it.path.startsWith("$directory/") }
+    override fun list(directory: String) = assets.keys.filter { it.path.startsWith("$directory/") && listed.valid(it.path) }
 
     override fun unload() {
         assets.clear()
@@ -173,6 +175,6 @@ class IndexAssetsManager(
     }
 
     override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
-        return assets.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) }
+        return assets.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) && listed.valid(it.path) }
     }
 }

@@ -16,6 +16,7 @@ package org.libreblock.assets.directory
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.pack.ListedPaths
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.util.FileAssetsUtil.normalizePath
 import org.libreblock.assets.util.FileAssetsUtil.toAssetName
@@ -42,6 +43,7 @@ class DirectoryAssetsManager(
     val prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX,
 ) : AssetsManager {
     private val basePath = rootPath / prefix
+    private val listed = ListedPaths(rootPath.toString())
     private var assets: MutableSet<ResourceLocation> = ObjectOpenHashSet()
     override val namespaces: Set<String> get() = assets.mapTo(HashSet()) { it.namespace }
     override var loaded: Boolean = false
@@ -96,13 +98,13 @@ class DirectoryAssetsManager(
         return FileUtil.safeReadFile(path.filePath, false)
     }
 
-    override fun list(directory: String) = assets.filter { it.path.startsWith("$directory/") }
+    override fun list(directory: String) = assets.filter { it.path.startsWith("$directory/") && listed.valid(it.path) }
 
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
         return if (path in assets) this else null
     }
 
     override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
-        return assets.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) }
+        return assets.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) && listed.valid(it.path) }
     }
 }

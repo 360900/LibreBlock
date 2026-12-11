@@ -16,6 +16,9 @@ package org.libreblock.gui.rendering.textures.atlas
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.directory.DirectoryAssetsManager
+import org.libreblock.assets.file.ZipAssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.*
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
@@ -26,8 +29,10 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
-/** Atlases built from the resource packs of a play session (rules 3, 7, 13 and 42). */
+/** Atlases built from the resource packs of a play session (rules 3, 7, 13 and 42; data/resource-packs rule 29). */
 class SessionAtlasSourcesTest {
     private val root: Path = Files.createTempDirectory("libreblock-session-atlas")
 
@@ -45,8 +50,8 @@ class SessionAtlasSourcesTest {
         put(minecraft("textures/entity/bell/bell_body.png"), png(0xFFFFD700.toInt()))
     }
 
-    private fun session(vararg packs: Pack): SessionAssetsManager {
-        val vanilla = PriorityAssetsManager(vanilla())
+    private fun session(vararg packs: Pack, defaults: List<AssetsManager> = emptyList()): SessionAssetsManager {
+        val vanilla = PriorityAssetsManager(*defaults.toTypedArray(), vanilla())
         val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0)))
         assets += PackStackAssetsManager(vanilla, listOf(PackSources.vanilla { AssetsManagerPackResources(vanilla) }, *packs)).apply { load() }
         return assets
@@ -68,6 +73,61 @@ class SessionAtlasSourcesTest {
         }
         val metadata = PackMetadata.read(Files.readAllBytes(dir.resolve("pack.mcmeta")))!!
         return Pack("user", "user", PackSource.FOLDER, false, PackPosition.TOP, false, null, metadata) { DirectoryPackResources(dir, "user") }
+    }
+
+    private fun invalidFiles(name: String, argb: Int) = mapOf(
+        "assets/minecraft/textures/block/copper colour changes.png" to png(0xFF00FF00.toInt()),
+        "assets/minecraft/textures/block/Copper.png" to png(0xFF00FF00.toInt()),
+        "assets/minecraft/textures/item/Diamond.png" to png(0xFF00FF00.toInt()),
+        "assets/minecraft/textures/block/$name.png" to png(argb),
+    )
+
+    private fun unpacked(name: String, argb: Int): Path {
+        val dir = Files.createDirectories(root.resolve(name))
+        Files.writeString(dir.resolve("pack.mcmeta"), TestPacks.META)
+        for ((path, data) in invalidFiles(name, argb)) {
+            val file = dir.resolve(path)
+            Files.createDirectories(file.parent)
+            Files.write(file, data)
+        }
+        return dir
+    }
+
+    private fun zipped(name: String, argb: Int): Path {
+        val file = root.resolve("$name.zip")
+        ZipOutputStream(Files.newOutputStream(file)).use { zip ->
+            for ((path, data) in invalidFiles(name, argb) + ("pack.mcmeta" to TestPacks.META.toByteArray())) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    private fun selected(name: String, file: Path) = Pack(name, name, PackSource.FOLDER, false, PackPosition.TOP, false, null, PackMetadata.read(TestPacks.META.toByteArray())!!) { PackResourcesOpener.open(file, null) }
+
+    private fun assertValidSprites(registry: TextureAtlasRegistry, vararg names: String) {
+        val blocks = registry[TextureAtlasType.BLOCKS]!!
+        assertTrue(minecraft("block/stone") in blocks)
+        assertTrue(minecraft("block/dirt") in blocks)
+        for (name in names) assertTrue(minecraft("block/$name") in blocks, name)
+        assertFalse(blocks.sprites.keys.any { it.path.contains(' ') || it.path != it.path.lowercase() })
+        assertNotSame(registry.missing, registry.model(minecraft("item/diamond")))
+    }
+
+    @Test
+    fun `invalid file names in default packs are skipped`() {
+        val registry = build(session(defaults = listOf(ZipAssetsManager(zipped("zipped", 0xFF0000FF.toInt()).toFile()), DirectoryAssetsManager(unpacked("unpacked", 0xFFFF00FF.toInt())))))
+        assertValidSprites(registry, "zipped", "unpacked")
+        assertEquals(0xFF0000FF.toInt(), registry[TextureAtlasType.BLOCKS]!![minecraft("block/zipped")].argb())
+    }
+
+    @Test
+    fun `invalid file names in selected packs are skipped`() {
+        val registry = build(session(selected("zipped", zipped("zipped", 0xFF0000FF.toInt())), selected("unpacked", unpacked("unpacked", 0xFFFF00FF.toInt()))))
+        assertValidSprites(registry, "zipped", "unpacked")
+        assertEquals(0xFFFF00FF.toInt(), registry[TextureAtlasType.BLOCKS]!![minecraft("block/unpacked")].argb())
     }
 
     private fun AtlasSprite.argb() = mipChain[0].let { (it.getA(0, 0) shl 24) or (it.getR(0, 0) shl 16) or (it.getG(0, 0) shl 8) or it.getB(0, 0) }

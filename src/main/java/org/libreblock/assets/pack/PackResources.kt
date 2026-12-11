@@ -67,8 +67,24 @@ interface PackResources : AutoCloseable {
     }
 }
 
+/** Skips listed files whose path is not a valid identifier path, with one warning per [pack] */
+class ListedPaths(private val pack: String) {
+    @Volatile
+    private var warned = false
+
+    fun valid(path: String): Boolean {
+        if (PackResources.validPath(path)) return true
+        if (!warned) {
+            warned = true
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Skipping files of $pack whose path is not a valid identifier path, such as $path" }
+        }
+        return false
+    }
+}
+
 class DirectoryPackResources(val root: Path, override val name: String = root.name) : PackResources {
     private val assets = root.resolve("assets")
+    private val listed = ListedPaths(name)
 
     override val namespaces: Set<String> by lazy {
         if (!assets.isDirectory()) return@lazy emptySet()
@@ -91,7 +107,7 @@ class DirectoryPackResources(val root: Path, override val name: String = root.na
         val start = if (directory.isEmpty()) base else base.resolve(directory)
         if (!start.isDirectory()) return emptyList()
         return Files.walk(start).use { stream ->
-            stream.filter { it.isRegularFile(LinkOption.NOFOLLOW_LINKS) }.map { base.relativize(it).joinToString("/") }.filter { PackResources.validPath(it) }.toList()
+            stream.filter { it.isRegularFile(LinkOption.NOFOLLOW_LINKS) }.map { base.relativize(it).joinToString("/") }.filter { listed.valid(it) }.toList()
         }
     }
 }
@@ -99,6 +115,8 @@ class DirectoryPackResources(val root: Path, override val name: String = root.na
 class ZipPackResources(private val zip: ZipFile, private val prefix: String = "", override val name: String = File(zip.name).name, private val owner: Boolean = true) : PackResources {
 
     constructor(file: Path) : this(ZipFile(file.toFile()))
+
+    private val listed = ListedPaths(name)
 
     override val namespaces: Set<String> by lazy {
         val result = LinkedHashSet<String>()
@@ -127,7 +145,7 @@ class ZipPackResources(private val zip: ZipFile, private val prefix: String = ""
         for (entry in zip.entries()) {
             if (entry.isDirectory || !entry.name.startsWith(start)) continue
             val path = entry.name.substring(base.length)
-            if (PackResources.validPath(path)) result += path
+            if (listed.valid(path)) result += path
         }
         return result
     }
@@ -166,6 +184,7 @@ class OverlayPackResources(private val root: PackResources, private val overlays
 
 /** Wraps a legacy assets manager (the vanilla assets) as a pack that may provide any namespace */
 class AssetsManagerPackResources(val manager: AssetsManager, override val name: String = "vanilla", override val namespaces: Set<String>? = null) : PackResources {
+    private val listed = ListedPaths(name)
 
     override fun root(file: String): ByteArray? = manager.getOrNull(ResourceLocation("minecraft", file))?.use { it.readBytes() }
 
@@ -175,7 +194,7 @@ class AssetsManagerPackResources(val manager: AssetsManager, override val name: 
 
     override fun readAll(namespace: String, path: String) = (manager.getAllOrNull(ResourceLocation(namespace, path)) ?: emptyList()).map { stream -> stream.use { it.readBytes() } }.asReversed()
 
-    override fun list(namespace: String, directory: String) = manager.list(directory).filter { it.namespace == namespace }.map { it.path }
+    override fun list(namespace: String, directory: String) = manager.list(directory).filter { it.namespace == namespace && listed.valid(it.path) }.map { it.path }
 }
 
 object PackResourcesOpener {

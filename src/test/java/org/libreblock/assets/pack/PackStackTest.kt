@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.directory.DirectoryAssetsManager
+import org.libreblock.assets.file.ZipAssetsManager
+import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.nio.file.Files
 import java.nio.file.Path
@@ -129,6 +131,23 @@ class PackStackTest {
             files["a/assets/minecraft/x"] = "a"
             files["b/assets/minecraft/x"] = "b"
         }
+    }
+
+    @Test
+    fun `listings skip files whose path is not a valid identifier path`() {
+        val files = mapOf("pack.mcmeta" to TestPacks.META, "assets/minecraft/textures/block/a b.png" to "x", "assets/minecraft/textures/block/B.png" to "x", "assets/minecraft/textures/block/c.png" to "x")
+        val defaults = listOf(ZipAssetsManager(TestPacks.zip(root / "default.zip", files).toFile()), DirectoryAssetsManager(TestPacks.directory(Files.createDirectories(root / "default"), files)))
+        val vanilla = PriorityAssetsManager(*defaults.toTypedArray())
+        fun selected(name: String, path: Path) = Pack(name, name, PackSource.FOLDER, false, PackPosition.TOP, false, null, PackMetadata.read(TestPacks.META.toByteArray())!!) { PackResourcesOpener.open(path, null) }
+        val manager = PackStackAssetsManager(vanilla, listOf(PackSources.vanilla { AssetsManagerPackResources(vanilla) }, selected("zip", TestPacks.zip(root / "p.zip", files)), selected("dir", TestPacks.directory(Files.createDirectories(root / "p"), files))))
+        manager.load()
+        val c = ResourceLocation("minecraft", "textures/block/c.png")
+        for (layer in manager.layers()) assertEquals(setOf(c), layer.listAssets("textures/block/", ".png"))
+        assertEquals(setOf(c), manager.listAssets("textures/block/", ".png"))
+        assertEquals(setOf(c), manager.list("textures").toSet())
+        assertEquals(listOf(c), manager.stack.list("minecraft", "textures").keys.toList())
+        assertEquals(listOf(c), manager.stack.listStacks("minecraft", "textures").keys.toList())
+        manager.unload()
     }
 
     @Test

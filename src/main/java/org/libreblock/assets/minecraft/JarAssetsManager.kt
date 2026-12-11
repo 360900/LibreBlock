@@ -21,6 +21,7 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.InvalidAssetException
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
+import org.libreblock.assets.pack.ListedPaths
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.util.FileAssetsTypes
@@ -63,6 +64,7 @@ class JarAssetsManager(
     override var loaded: Boolean = false
         private set
     private var assets: MutableMap<String, ByteArray> = mutableMapOf()
+    private val listed = ListedPaths("client jar $version")
     override val properties = AssetsManagerProperties(PackProperties(format = version.packFormat))
 
 
@@ -170,7 +172,7 @@ class JarAssetsManager(
 
     override val namespaces get() = setOf(Namespaces.MINECRAFT)
 
-    override fun list(directory: String) = assets.keys.filter { it.startsWith("$directory/") }.map { ResourceLocation(Namespaces.MINECRAFT, it) }
+    override fun list(directory: String) = assets.keys.filter { it.startsWith("$directory/") && listed.valid(it) }.map { ResourceLocation(Namespaces.MINECRAFT, it) }
 
     override fun unload() {
         assets = mutableMapOf()
@@ -187,7 +189,7 @@ class JarAssetsManager(
     override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
         val result = linkedSetOf<ResourceLocation>()
         for (path in assets.keys) {
-            if (path.startsWith(prefix) && path.endsWith(suffix)) {
+            if (path.startsWith(prefix) && path.endsWith(suffix) && listed.valid(path)) {
                 result += ResourceLocation(Namespaces.MINECRAFT, path)
             }
         }
