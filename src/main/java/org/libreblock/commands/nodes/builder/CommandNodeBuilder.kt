@@ -13,6 +13,8 @@
 
 package org.libreblock.commands.nodes.builder
 
+import org.libreblock.commands.arguments.CommandArgumentType
+import org.libreblock.commands.arguments.CustomSuggestionSpec
 import org.libreblock.commands.nodes.*
 import org.libreblock.commands.parser.ArgumentParser
 import org.libreblock.commands.suggestion.types.SuggestionType
@@ -23,7 +25,9 @@ class CommandNodeBuilder {
     var redirectNode: Int? = null
     var name: String? = null
     var parser: ArgumentParser<*>? = null
+    var argumentType26: CommandArgumentType<*>? = null
     var suggestionType: SuggestionType? = null
+    var customSuggestion: CustomSuggestionSpec? = null
     var executable = false
     var restricted = false
 

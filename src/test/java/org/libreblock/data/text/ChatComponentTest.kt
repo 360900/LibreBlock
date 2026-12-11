@@ -255,6 +255,12 @@ internal class ChatComponentTest {
     }
 
     @Test
+    fun `run_command click event command field`() {
+        val component = ChatComponent.of("""{"text":"a","click_event":{"action":"run_command","command":"/say hi"}}""")
+        assertEquals(TextComponent("a").clickEvent(SendMessageClickEvent("/say hi")), component)
+    }
+
+    @Test
     fun `JSON not escaped new line`() {
         val text = ChatComponent.of("""{"text":"Unsupported protocol version 762.""" + "\n" + """Try connecting with Minecraft 1.8.x-1.12.x"}""")
         val expected = TextComponent("Unsupported protocol version 762.\nTry connecting with Minecraft 1.8.x-1.12.x")

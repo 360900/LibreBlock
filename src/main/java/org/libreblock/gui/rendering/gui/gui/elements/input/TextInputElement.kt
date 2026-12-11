@@ -126,9 +126,11 @@ open class TextInputElement(
         }
     }
 
+    protected open fun formatText(value: String): org.libreblock.data.text.ChatComponent = TextComponent(value)
+
     override fun forceSilentApply() {
         if (!textUpToDate) {
-            textElement._chatComponent = TextComponent(_value)
+            textElement._chatComponent = formatText(_value.toString())
             textElement.unmark()
             textElement.forceSilentApply()
             textUpToDate = true

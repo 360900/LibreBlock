@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.util
 
 import org.libreblock.data.world.audio.PlayerSounds
+import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.commands.nodes.SessionNode.Companion.COMMAND_PREFIX
 import org.libreblock.commands.stack.CommandStack
@@ -61,12 +62,23 @@ class SessionUtil(
         session.secureChat.sendChat(trimmed)
     }
 
+    fun sendCommandUnsigned(command: String) {
+        val trimmed = ChatUtil.trimChatMessage(command).removePrefix(COMMAND_PREFIX.toString())
+        ChatUtil.validateChatMessage(session, trimmed)
+        session.connection.send(CommandC2SP(trimmed))
+    }
+
     fun sendCommand(command: String, stack: CommandStack) {
         if (session.profiles.session.signature.sendCommandAsMessage) {
             return sendChatMessage(command)
         }
         val trimmed = ChatUtil.trimChatMessage(command).removePrefix(COMMAND_PREFIX.toString())
         ChatUtil.validateChatMessage(session, trimmed)
+        val dispatcher: CommandDispatcher? = session.commandDispatcher
+        if (dispatcher != null && dispatcher.root.children.isNotEmpty()) {
+            val arguments = dispatcher.parse(trimmed, session.createCommandContext(), 0).collectMessageArguments(stopAtRootRedirect = true)
+            return session.secureChat.sendCommand(trimmed, if (session.profiles.session.signature.signCommands) arguments else emptyList())
+        }
         if (stack.size == 0) {
             session.connection.send(CommandC2SP(trimmed)) // TODO: remove
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Command $trimmed failed to parse!" }

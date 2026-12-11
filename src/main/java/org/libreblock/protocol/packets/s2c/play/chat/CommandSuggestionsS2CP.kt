@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.chat
 
+import org.libreblock.commands.arguments.SuggestionItem
 import org.libreblock.modding.event.events.CommandSuggestionsEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -28,6 +29,9 @@ class CommandSuggestionsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val matches = buffer.readArray { Match(buffer.readString(), buffer.readOptional { buffer.readNbtChatComponent() }) }
 
     override fun handle(session: PlaySession) {
+        val items = matches.map { SuggestionItem(start, start + length, it.match, it.tooltip) }
+        @Suppress("SENSELESS_COMPARISON")
+        session.serverSuggestions?.onResponse(id, start, length, items)
         session.events.fire(CommandSuggestionsEvent(session, id, start, length, matches))
     }
 

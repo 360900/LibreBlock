@@ -14,6 +14,7 @@ package org.libreblock.protocol.packets.s2c.play.chat
 
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -23,6 +24,16 @@ import org.libreblock.util.logging.LogMessageType
 class ChatSuggestionsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val action = Actions[buffer.readVarInt()]
     val entries = buffer.readArray { buffer.readString() }
+
+    override fun handle(session: PlaySession) {
+        @Suppress("SENSELESS_COMPARISON")
+        val completions = session.customChatCompletions ?: return
+        when (action) {
+            Actions.ADD -> completions.add(entries.asList())
+            Actions.REMOVE -> completions.remove(entries.asList())
+            Actions.SET -> completions.set(entries.asList())
+        }
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Chat suggestions (action=$action, entries=$entries)" }

@@ -29,6 +29,11 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
 import org.libreblock.client.server.ServerData
+import org.libreblock.commands.arguments.CommandDispatcher
+import org.libreblock.commands.arguments.CommandParseContext
+import org.libreblock.commands.arguments.CustomChatCompletions
+import org.libreblock.commands.arguments.ServerSuggestionManager
+import org.libreblock.commands.arguments.SessionCommandContexts
 import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
@@ -77,6 +82,7 @@ import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
 import org.libreblock.protocol.packets.c2s.login.StartC2SP
+import org.libreblock.protocol.packets.c2s.play.chat.CommandSuggestionsC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.Version
 import org.libreblock.tags.TagManager
@@ -155,6 +161,16 @@ class PlaySession(
 
     var commands: SessionNode? = null
     val chat = SessionChat(this)
+    var commandDispatcher: CommandDispatcher = CommandDispatcher()
+    val serverSuggestions: ServerSuggestionManager = ServerSuggestionManager { id, input ->
+        connection.send(CommandSuggestionsC2SP(id, input))
+    }
+    val customChatCompletions = CustomChatCompletions()
+    var knownDimensions: List<ResourceLocation> = emptyList()
+
+    fun createCommandContext(restricted: Boolean = false): CommandParseContext =
+        SessionCommandContexts.create(this, restricted)
+
     var tags: TagManager = TagManager()
     var features: Set<ResourceLocation> = setOf(minecraft("vanilla"))
     var configuration = SyncedRegistryCollector()

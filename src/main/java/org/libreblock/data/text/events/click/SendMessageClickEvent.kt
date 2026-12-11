@@ -15,9 +15,13 @@ package org.libreblock.data.text.events.click
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
+import org.libreblock.commands.arguments.CommandDispatcher
+import org.libreblock.commands.arguments.UnattendedCommandChecker
+import org.libreblock.commands.arguments.UnattendedCommandOutcome
 import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.data.registries.factory.name.MultiNameFactory
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SendMessageDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SignatureRequiredDialog
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -55,6 +59,14 @@ class SendMessageClickEvent(
             val session = guiRenderer.context.requireSession()
             if (!message.startsWith(SessionNode.COMMAND_PREFIX)) return session.util.typeChat(message)
             val command = message.removePrefix(SessionNode.COMMAND_PREFIX.toString())
+            val dispatcher: CommandDispatcher? = session.commandDispatcher
+            if (dispatcher != null && dispatcher.root.children.isNotEmpty()) {
+                when (val outcome = UnattendedCommandChecker.check(command, dispatcher, session.createCommandContext(), hasFollowUpScreen = false, hadOpenScreen = true)) {
+                    is UnattendedCommandOutcome.SendUnsigned -> session.util.sendCommandUnsigned(outcome.command)
+                    is UnattendedCommandOutcome.Confirm -> ConfirmCommandDialog(guiRenderer, outcome).show()
+                }
+                return
+            }
             if (!session.util.runCommand(command)) SignatureRequiredDialog(guiRenderer, command).show()
         }
 

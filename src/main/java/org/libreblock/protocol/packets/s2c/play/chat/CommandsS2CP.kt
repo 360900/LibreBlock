@@ -14,13 +14,27 @@
 package org.libreblock.protocol.packets.s2c.play.chat
 
 import de.bixilon.kutil.bit.BitByte.isBitMask
+import org.libreblock.commands.arguments.*
 import org.libreblock.commands.nodes.CommandNode
-import org.libreblock.commands.nodes.NamedNode
 import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.commands.nodes.builder.ArgumentNodes
 import org.libreblock.commands.nodes.builder.CommandNodeBuilder
-import org.libreblock.commands.parser.factory.ArgumentParserFactories
+import org.libreblock.commands.parser.ArgumentParser
+import org.libreblock.commands.parser.brigadier._double.DoubleParser
+import org.libreblock.commands.parser.brigadier._float.FloatParser
+import org.libreblock.commands.parser.brigadier._int.IntParser
+import org.libreblock.commands.parser.brigadier._long.LongParser
+import org.libreblock.commands.parser.brigadier.bool.BooleanParser
+import org.libreblock.commands.parser.brigadier.string.StringParser
+import org.libreblock.commands.parser.factory.LootContextParser
 import org.libreblock.commands.parser.libreblock.dummy.DummyParser
+import org.libreblock.commands.parser.minecraft.component.ChatComponentParser
+import org.libreblock.commands.parser.minecraft.message.MessageParser
+import org.libreblock.commands.parser.minecraft.resource.ResourceParser
+import org.libreblock.commands.parser.minecraft.resource.location.ResourceLocationParser
+import org.libreblock.commands.parser.minecraft.resource.tag.ResourceOrTagParser
+import org.libreblock.commands.parser.minecraft.score.holder.ScoreHolderParser
+import org.libreblock.commands.parser.minecraft.target.TargetParser
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -43,6 +57,45 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.commands = build()
+        session.commandDispatcher = CommandDispatcher(build26())
+    }
+
+    fun build26(): CommandNode26.Root {
+        val root = nodes.getOrNull(rootNodeIndex)
+        if (root == null || root.type != ArgumentNodes.ROOT) throw IllegalArgumentException("Command root node $rootNodeIndex is not a root")
+        return build26(rootNodeIndex, arrayOfNulls(nodes.size)) as CommandNode26.Root
+    }
+
+    private fun build26(index: Int, built: Array<CommandNode26?>): CommandNode26 {
+        built.getOrNull(index)?.let { return it }
+        val builder = nodes.getOrNull(index) ?: throw IllegalArgumentException("Command node index $index outside the node list")
+
+        val redirect = if (builder.type == ArgumentNodes.ROOT) null else builder.redirectNode?.let { build26(it, built) }
+        val node: CommandNode26 = when (builder.type) {
+            ArgumentNodes.ROOT -> CommandNode26.Root()
+            ArgumentNodes.LITERAL -> CommandNode26.Literal(
+                name = builder.name ?: "",
+                executable = builder.executable,
+                restricted = builder.restricted,
+                redirect = redirect,
+            )
+            ArgumentNodes.ARGUMENT -> CommandNode26.Argument(
+                name = builder.name ?: "",
+                type = builder.argumentType26 ?: WordArgumentType,
+                executable = builder.executable,
+                restricted = builder.restricted,
+                redirect = redirect,
+                customSuggestion = builder.customSuggestion,
+            )
+            else -> throw IllegalStateException("Type not set")
+        }
+        built[index] = node
+
+        for (childIndex in builder.children ?: IntArray(0)) {
+            val child = build26(childIndex, built)
+            if (nodes.getOrNull(childIndex)?.type != ArgumentNodes.ROOT) node.addChild(child)
+        }
+        return node
     }
 
     private fun build(): SessionNode {
@@ -111,14 +164,41 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             ArgumentNodes.LITERAL -> builder.name = readString()
             ArgumentNodes.ARGUMENT -> {
                 builder.name = readString()
-                builder.parser = ArgumentParserFactories[session.registries.argumentType[readVarInt()]]?.read(this) ?: DummyParser
-                if (flags.isBitMask(0x10)) readSuggestionType()
+                val typeId = session.registries.argumentType[readVarInt()]
+                val argType = MinecraftArgumentTypes.read(typeId, this)
+                builder.argumentType26 = argType
+                builder.parser = legacyParserFor(argType, this)
+                if (flags.isBitMask(0x10)) builder.customSuggestion = readSuggestionType()
             }
 
             else -> Unit
         }
 
         return builder
+    }
+
+    private fun legacyParserFor(argType: CommandArgumentType<*>, buffer: PlayInByteBuffer): ArgumentParser<*> = when (argType) {
+        is BoolArgumentType -> BooleanParser
+        is IntegerArgumentType -> IntParser(argType.min, argType.max)
+        is LongArgumentType -> LongParser(argType.min, argType.max)
+        is FloatArgumentType -> FloatParser(argType.min, argType.max)
+        is DoubleArgumentType -> DoubleParser(argType.min, argType.max)
+        is GreedyStringArgumentType -> StringParser(StringParser.StringModes.GREEDY)
+        is QuotedStringArgumentType -> StringParser(StringParser.StringModes.QUOTED)
+        is WordArgumentType -> StringParser(StringParser.StringModes.SINGLE)
+        is EntityArgumentType -> TargetParser(argType.single, argType.playersOnly)
+        is ScoreHolderArgumentType -> ScoreHolderParser(argType.multiple)
+        is MessageArgumentType -> MessageParser
+        is ComponentArgumentType -> ChatComponentParser
+        is ResourceLocationArgumentType -> ResourceLocationParser
+        is ResourceArgumentType -> ResourceParser(argType.registry, buffer.session.registries[argType.registry])
+        is ResourceOrTagArgumentType -> ResourceOrTagParser(
+            buffer.session.registries[argType.registry],
+            buffer.session.tags[argType.registry] ?: buffer.session.legacyTags[argType.registry],
+        )
+        is SlotSourceArgumentType -> LootContextParser(slots = true)
+        is InlineOrReferenceArgumentType -> LootContextParser()
+        else -> DummyParser
     }
 
     private fun PlayInByteBuffer.readChildren(): IntArray {
@@ -128,10 +208,13 @@ class CommandsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         return IntArray(count) { readVarInt() }
     }
 
-    private fun PlayInByteBuffer.readSuggestionType() {
-        when (readVarInt()) {
-            4 -> readArray { readString() } // minecraft:literal, its suggestions
-            0, 1, 2, 3 -> Unit // no data
+    private fun PlayInByteBuffer.readSuggestionType(): CustomSuggestionSpec {
+        return when (readVarInt()) {
+            0 -> CustomSuggestionSpec.AskServer
+            1 -> CustomSuggestionSpec.AvailableSounds
+            2 -> CustomSuggestionSpec.SummonableEntities
+            3 -> CustomSuggestionSpec.PostEffects
+            4 -> CustomSuggestionSpec.Literal(readArray { readString() }.toList())
             else -> throw IllegalArgumentException("Unknown command suggestion type")
         }
     }

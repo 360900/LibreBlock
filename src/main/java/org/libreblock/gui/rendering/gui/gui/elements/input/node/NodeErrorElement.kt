@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.elements.input.node
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -30,6 +31,24 @@ class NodeErrorElement(guiRenderer: GUIRenderer, position: Vec2f) : TextPopper(g
             value?.let { updateError(it.message) }
 
             field = value
+        }
+
+    var usageLines: List<ChatComponent> = emptyList()
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value.isEmpty()) {
+                visible = false
+                return
+            }
+            val combined = BaseComponent()
+            value.forEachIndexed { index, line ->
+                if (index > 0) combined += "\n"
+                combined += line
+            }
+            this.textElement.text = combined
+            forceSilentApply()
+            visible = true
         }
 
     var visible: Boolean = false
