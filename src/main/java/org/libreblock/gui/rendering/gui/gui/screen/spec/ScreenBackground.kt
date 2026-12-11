@@ -24,10 +24,10 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 /** Screen backgrounds (spec ui/screens statement 4); the panorama itself is drawn behind the GUI when no world is loaded. */
 object ScreenBackground {
 
-    fun draw(canvas: HudCanvas, type: Backgrounds) {
+    fun draw(canvas: HudCanvas, type: Backgrounds, blurred: Boolean = false) {
         when (type) {
             Backgrounds.MENU -> {
-                if (canvas.gui.context.session == null) panorama(canvas)
+                if (canvas.gui.context.session == null && !blurred) panorama(canvas)
                 menu(canvas)
             }
             Backgrounds.IN_GAME -> gradient(canvas, ScreenSpec.IN_GAME_TOP, ScreenSpec.IN_GAME_BOTTOM)

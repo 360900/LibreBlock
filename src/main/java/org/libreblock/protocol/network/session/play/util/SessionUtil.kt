@@ -152,6 +152,8 @@ class SessionUtil(
         session.player.healthCondition = HealthCondition()
         session.player.experienceCondition = ExperienceCondition()
         session.player.experienceDisplayStart = HudSpec.EXPERIENCE_UNSET
+        session.player.postEffects = emptyList()
+        session.camera.set(session.player)
     }
 
     fun resetWorld() {

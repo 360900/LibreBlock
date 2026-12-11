@@ -17,22 +17,31 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.gui.GUIFramebuffer
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
+import org.libreblock.gui.rendering.post.PostEffectManager
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.PolygonModes
+import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
+import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
 
 class FramebufferManager(
     private val context: RenderContext,
 ) : Drawable {
     val world = WorldFramebuffer(context)
     val gui = GUIFramebuffer(context)
+    val post = PostEffectManager(context)
 
     private var worldInitialized = false
     private var worldPostInitialized = false
+    private var menu: Framebuffer? = null
+    private var blurred = false
 
 
     fun init() {
         if (context.session != null) initWorld()
         gui.init()
+        post.init()
 
         context.window::size.observe(this, true) {
             world.size = it
@@ -78,11 +87,49 @@ class FramebufferManager(
     }
 
 
+    /**
+     * Menu background blur: everything drawn so far (world and gui) is blurred, later gui draws stay sharp.
+     */
+    fun blurMenu() {
+        check(!blurred) { "Menu background blur was already requested this frame" }
+        blurred = true
+        val world = context.session != null && worldInitialized
+        if (world) this.world.finish() else post.clear()
+        val size = context.window.size
+        var menu = this.menu
+        if (menu == null || menu.size != size) {
+            menu?.delete()
+            menu = context.system.createFramebuffer(size, 1.0f, texture = TextureModes.NEAREST)
+            menu.init()
+            this.menu = menu
+        }
+        context.system.framebuffer = menu
+        post.copyScreen(menu)
+        if (world) this.world.composite()
+        gui.composite()
+        post.blur(menu)
+        gui.bind()
+        context.system.clear(IntegratedBufferTypes.COLOR_BUFFER)
+    }
+
     override fun draw() {
         context.system.framebuffer = null
         context.system.polygonMode = PolygonModes.FILL
 
-        if (context.session != null && worldInitialized) world.draw()
+        val menu = this.menu
+        when {
+            blurred && menu != null -> {
+                context.system.reset(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+                menu.bindTexture()
+                gui.shader.use()
+                gui.mesh.draw()
+            }
+
+            context.session != null && worldInitialized -> world.draw()
+            else -> post.clear()
+        }
         gui.draw()
+        blurred = false
+        world.endFrame()
     }
 }

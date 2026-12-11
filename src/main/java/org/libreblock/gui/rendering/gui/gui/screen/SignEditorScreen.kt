@@ -63,6 +63,7 @@ class SignEditorScreen(
         add(TextInputElement(guiRenderer, text?.message ?: "", BookSignSpec.SIGN_MAX_CHARS, properties = properties, background = null, cutAtSize = true, onChangeCallback = { changed() }))
     }
     private val done = button(tr("gui.done")) { guiRenderer.gui.pop() }
+    override val menuBlur get() = false
     private var activeLine = 0
 
     init {

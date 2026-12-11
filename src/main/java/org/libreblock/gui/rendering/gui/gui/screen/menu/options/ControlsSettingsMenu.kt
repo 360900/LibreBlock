@@ -554,6 +554,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
                 libreblock("zoom") to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_C)),
                 libreblock("camera_third_person") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_F5)),
                 libreblock("smooth_camera") to KeyBinding(),
+                libreblock("toggle_spectator_shader_effects") to KeyBinding(KeyActions.RELEASE to setOf(KeyCodes.KEY_F4)),
             ),
             
             // Miscellaneous category

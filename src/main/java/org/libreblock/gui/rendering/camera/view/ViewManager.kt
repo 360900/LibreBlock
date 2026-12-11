@@ -56,9 +56,14 @@ class ViewManager(private val camera: Camera) {
                 KeyActions.STICKY to setOf(KeyCodes.KEY_F5),
             )
         ) {
+            val first = this.index == 0
             this.index++
             if (this.index >= views.size) this.index = 0
             updateView()
+            if (first != (this.index == 0)) {
+                val session = camera.context.requireSession()
+                session.camera.effect.choose(if (this.index == 0) session.camera.entity.type.identifier else null)
+            }
         }
 
         view.onAttach(null)

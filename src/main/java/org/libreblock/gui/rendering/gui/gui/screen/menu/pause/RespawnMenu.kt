@@ -32,6 +32,7 @@ import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
 /** The death screen (spec ui/screens statements 24 to 26). */
 class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Backgrounds.DEATH) {
+    override val menuBlur get() = false
     private val hardcore = context.session?.world?.hardcore == true
     var cause: ChatComponent? = null
     val respawnButton = button(tr(if (hardcore) "deathScreen.spectate" else "deathScreen.respawn"), 200) { respawn() }

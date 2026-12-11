@@ -12,14 +12,20 @@
  */
 package org.libreblock.protocol.packets.s2c.play.world
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-class PostEffectsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val effects = buffer.readArray { buffer.readResourceLocation() }
+class PostEffectsS2CP(buffer: PlayInByteBuffer, private val configuration: Boolean = false) : PlayS2CPacket {
+    val effects = buffer.readArray { buffer.readResourceLocation() }.toList()
+
+    override fun handle(session: PlaySession) {
+        if (configuration) throw IllegalStateException("Post effects received without a local player")
+        session.player.postEffects = effects
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Post effects (effects=$effects)" }

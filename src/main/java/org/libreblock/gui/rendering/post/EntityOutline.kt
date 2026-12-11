@@ -1,0 +1,37 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.post
+
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.scoreboard.ScoreboardManager
+import org.libreblock.data.scoreboard.team.Team
+
+object EntityOutline {
+    const val WHITE = 0xFFFFFF
+
+    /**
+     * Opaque ARGB outline colour of a glowing entity (its team colour, white without one), 0 when the entity does not glow.
+     */
+    fun color(glowing: Boolean, team: Team?): Int {
+        if (!glowing) return 0
+        return 0xFF000000.toInt() or ((team?.formatting?.color?.rgb ?: WHITE) and 0xFFFFFF)
+    }
+
+    fun color(entity: Entity, scoreboard: ScoreboardManager): Int {
+        if (!entity.hasGlowingEffect) return 0
+        val team = if (entity is PlayerEntity) entity.additional.team ?: scoreboard.getTeam(entity.additional.name) else entity.uuid?.let { scoreboard.getTeam(it.toString()) }
+        return color(true, team)
+    }
+}

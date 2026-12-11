@@ -54,7 +54,7 @@ import org.libreblock.protocol.network.session.play.tick.TickUtil
 
 /** First-person hands and held items of spec rendering/camera, rules 40 to 62. */
 class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
-    override val framebuffer get() = context.framebuffer.gui
+    override val framebuffer get() = context.framebuffer.world
     val shader = context.system.shader.create(libreblock("entities/player/arm")) { ArmShader(it) }
     private val itemShader = context.system.shader.create(libreblock("entities/features/block")) { HeldItemShader(it) }
     private val meshes = arrayOfNulls<Mesh>(2)

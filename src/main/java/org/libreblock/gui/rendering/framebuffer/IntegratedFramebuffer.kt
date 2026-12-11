@@ -65,6 +65,10 @@ interface IntegratedFramebuffer : Drawable {
 
     override fun draw() {
         context.system.framebuffer = null
+        composite()
+    }
+
+    fun composite() {
         context.system.reset(
             blending = true,
             sourceRGB = BlendingFunctions.SOURCE_ALPHA,

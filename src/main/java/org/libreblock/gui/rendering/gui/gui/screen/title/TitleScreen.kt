@@ -113,6 +113,8 @@ class TitleScreen(
 
     val accountOffset get() = Vec2f(2.0f, 2.0f)
 
+    override val menuBlur get() = false
+
     override fun layout(width: Int, height: Int) {
         val layout = Title.buttons(width, height)
         move(singleplayer, layout.first.x, layout.first.y)

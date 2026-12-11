@@ -31,6 +31,11 @@ abstract class Screen(
     protected val background = AtlasImageElement(guiRenderer, context.textures.whiteTexture, size = guiRenderer.scaledSize, tint = RGBAColor(0.0f, 0.0f, 0.0f, 0.8f))
     override val layoutOffset: Vec2f = Vec2f(0, 0)
 
+    /**
+     * Whether the screen background requests the menu background blur
+     */
+    open val menuBlur: Boolean get() = true
+
     override var _size: Vec2f
         get() = guiRenderer.scaledSize
         set(value) {}
@@ -41,7 +46,9 @@ abstract class Screen(
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (context.session == null) ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, consumer, options))
+        if (context.session == null && (!menuBlur || context.environment.profiles.gui.menuBackgroundBlur < 1)) {
+            ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, consumer, options))
+        }
         background.render(Vec2f.EMPTY, consumer, options)
     }
 

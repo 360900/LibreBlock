@@ -422,6 +422,7 @@ libreblock:key.hotbar_slot_9=Hotbar Slot 9
 libreblock:key.zoom=Zoom
 libreblock:key.camera_third_person=Toggle Third Person
 libreblock:key.smooth_camera=Toggle Cinematic Camera
+libreblock:key.toggle_spectator_shader_effects=Toggle Spectator Shader Effects
 
 # Misc
 libreblock:key.take_screenshot=Take Screenshot

@@ -34,24 +34,30 @@ import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
 import org.libreblock.gui.rendering.gui.gui.screen.BookScreen
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.SignEditorScreen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.input.DraggableHandler
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.util.Initializable
+import org.libreblock.util.collections.floats.FloatListUtil
+import org.libreblock.util.collections.ints.IntListUtil
 
 class GUIManager(
     private val guiRenderer: GUIRenderer,
@@ -64,6 +70,8 @@ class GUIManager(
     private var lastTickTime = TimeUtil.NULL
 
     private var order: Collection<GUIElement> = emptyList()
+    private val panoramaData = lazy { FloatListUtil.direct(512, false) }
+    private val panoramaIndex = lazy { IntListUtil.direct(128, false) }
 
     override fun init() {
         for (element in elementCache.values) {
@@ -185,6 +193,10 @@ class GUIManager(
             if (index != order.size - 1 && !element.activeWhenHidden) {
                 continue
             }
+            if (index == order.size - 1 && element.menuBlur()) {
+                if (context.session == null) drawPanorama()
+                context.framebuffer.blurMenu()
+            }
             if (element is Drawable && !element.skip) {
                 element.draw()
             }
@@ -198,6 +210,25 @@ class GUIManager(
             }
             element.mesh?.draw()
         }
+    }
+
+    private fun drawPanorama() {
+        val builder = GuiMeshBuilder(context, guiRenderer.halfSize, panoramaData.value, panoramaIndex.value)
+        ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, builder, null))
+        builder.fixIndex()
+        val data = builder._data
+        if (data == null || data.isEmpty) return
+        val mesh = builder.bake()
+        mesh.load()
+        guiRenderer.setup()
+        mesh.draw()
+        mesh.dispose()
+    }
+
+    private fun GUIElement.menuBlur(): Boolean {
+        if (context.environment.profiles.gui.menuBackgroundBlur < 1) return false
+        val screen = (this as? LayoutedGUIElement<*>)?.element as? Screen ?: return false
+        return screen.menuBlur
     }
 
     fun pause() {
@@ -418,6 +449,8 @@ class GUIManager(
         } finally {
             orderLock.unlock()
         }
+        if (panoramaData.isInitialized()) panoramaData.value.free()
+        if (panoramaIndex.isInitialized()) panoramaIndex.value.free()
     }
 
     fun <T : GUIElement> getOrNull(builder: GUIBuilder<T>): T? {

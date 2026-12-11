@@ -30,6 +30,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 
 /** Game Mode Switcher (F3+F4) of spec ui/debug-overlay, Behavior 6.5. */
 class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
+    override val menuBlur get() = false
     private val session = guiRenderer.context.requireSession()
     var selected: Gamemodes = defaultSelection(session.player.gamemode, session.player.previousGamemode)
         private set

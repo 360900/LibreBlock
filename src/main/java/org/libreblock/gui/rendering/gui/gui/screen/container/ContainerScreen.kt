@@ -32,6 +32,7 @@ abstract class ContainerScreen<C : Container>(
     items: Int2ObjectMap<AtlasArea>,
 ) : Screen(guiRenderer), AbstractLayout<Element> {
     protected open val containerElement = ContainerItemsElement(guiRenderer, container, items).apply { parent = this@ContainerScreen }
+    override val menuBlur get() = false
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
     protected open val customRenderer: Boolean = false

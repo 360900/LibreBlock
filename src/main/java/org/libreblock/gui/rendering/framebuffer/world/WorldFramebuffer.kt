@@ -45,6 +45,7 @@ class WorldFramebuffer(
     override var size = Vec2i(1, 1)
     override var scale = 1.0f
     private var initialized = false
+    private var finished = false
 
     override fun init() {
         if (!initialized) {
@@ -74,10 +75,26 @@ class WorldFramebuffer(
         overlay.postInit()
     }
 
-    override fun draw() {
+    /**
+     * Draws the screen effects and runs the outline and post effects on the world framebuffer, once per frame.
+     */
+    fun finish() {
+        if (finished) return
+        finished = true
+        context.framebuffer.post.underlaySky(framebuffer)
+        bind()
+        context.framebuffer.post.screenEffects { overlay.draw() }
+        context.framebuffer.post.drawWorld(framebuffer)
         shader.use()
         `fun`.preDraw()
+    }
+
+    fun endFrame() {
+        finished = false
+    }
+
+    override fun draw() {
+        finish()
         super.draw()
-        overlay.draw()
     }
 }

@@ -33,6 +33,7 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.EntityModelFactory
@@ -65,6 +66,7 @@ class LocalPlayerEntity(
     var using: ItemUsing? by observed(null)
     var reducedDebugInfo by observed(false)
     var showDeathScreen = true
+    var postEffects: List<ResourceLocation> = emptyList()
 
 
     val items = PlayerItemManager(this)

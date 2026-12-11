@@ -17,6 +17,8 @@ import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
+import org.libreblock.gui.rendering.entities.feature.skeletal.SkeletalFeature
+import org.libreblock.gui.rendering.post.EntityOutline
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 
 class EntityDrawer(
@@ -59,6 +61,23 @@ class EntityDrawer(
             features.sort(layer.sort)
         }
         this.size = size
+    }
+
+
+    /**
+     * Skeletal draws of this frame that carry a nonzero outline colour, with that colour.
+     */
+    fun outlines(): List<Pair<SkeletalFeature, Int>> {
+        val scoreboard = renderer.session.scoreboard
+        val outlines = ArrayList<Pair<SkeletalFeature, Int>>()
+        for (features in this.layers.values) {
+            for (feature in features) {
+                if (feature !is SkeletalFeature) continue
+                val color = EntityOutline.color(feature.renderer.entity, scoreboard)
+                if (color != 0) outlines += feature to color
+            }
+        }
+        return outlines
     }
 
 

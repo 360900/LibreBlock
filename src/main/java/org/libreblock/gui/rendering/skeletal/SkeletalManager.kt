@@ -18,6 +18,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
+import org.libreblock.gui.rendering.skeletal.shader.OutlineSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.SkeletalShader
 import org.lwjgl.system.MemoryUtil.memAllocFloat
 
@@ -27,6 +28,7 @@ class SkeletalManager(
     val buffer = context.system.createFloatUniformBuffer(memAllocFloat(MAX_TRANSFORMS * Mat4f.LENGTH))
     val shader = context.system.shader.create(libreblock("skeletal/normal")) { SkeletalShader(it, buffer) }
     val lightmapShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }
+    val outlineShader = context.system.shader.create(libreblock("skeletal/outline")) { OutlineSkeletalShader(it, buffer) }
 
     fun init() {
         buffer.init()
@@ -35,6 +37,7 @@ class SkeletalManager(
     fun postInit() {
         shader.load()
         lightmapShader.load()
+        outlineShader.load()
     }
 
     fun upload(instance: SkeletalInstance) {

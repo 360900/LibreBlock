@@ -20,6 +20,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.gui.rendering.post.SpectatedEffect
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -28,12 +29,18 @@ class SessionCamera(
 ) {
     var entity: Entity by observed(null).unsafeCast<DataObserver<Entity>>()
     val target = TargetHandler(this)
+    val effect = SpectatedEffect()
     val interactions: InteractionManager = unsafeNull()
 
     fun init() {
-        entity = session.player
+        set(session.player)
         INTERACTIONS[this] = InteractionManager(this)
         interactions.init()
+    }
+
+    fun set(entity: Entity) {
+        this.entity = entity
+        effect.choose(entity.type.identifier)
     }
 
 

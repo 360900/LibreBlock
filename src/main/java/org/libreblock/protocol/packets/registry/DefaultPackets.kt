@@ -324,7 +324,7 @@ object DefaultPackets {
             registerPlay("show_dialog", ::ConfigurationShowDialogS2CP)
             registerPlay("code_of_conduct", ::CodeOfConductS2CP)
             registerPlay("commands", ::CommandsS2CP)
-            registerPlay("post_effects", { org.libreblock.protocol.packets.s2c.play.world.PostEffectsS2CP(it) })
+            registerPlay("post_effects", { PostEffectsS2CP(it, configuration = true) })
         },
         ProtocolStates.PLAY to PacketRegistry(threadSafe = true).apply {
             registerPlay("custom_payload", { org.libreblock.protocol.packets.s2c.common.ChannelS2CP(it) }, threadSafe = false)

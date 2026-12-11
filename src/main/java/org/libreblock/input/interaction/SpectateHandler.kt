@@ -37,7 +37,7 @@ class SpectateHandler(
         if (session.player.gamemode != Gamemodes.SPECTATOR) {
             entity = session.player
         }
-        interactions.camera.entity = entity
+        if (entity !== interactions.camera.entity) interactions.camera.set(entity)
     }
 
     fun draw() {

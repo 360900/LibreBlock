@@ -75,9 +75,9 @@ class RendererPipeline(private val renderer: RendererManager) : Drawable {
 
     override fun draw() {
         renderer.context.profiler("world") { world.draw() }
+        renderer.context.profiler("pre") { drawPre() }
         renderer.context.profiler("other") { drawOther() }
 
-        renderer.context.profiler("pre") { drawPre() }
         renderer.context.profiler("framebuffer") { framebuffer.draw() }
         renderer.context.profiler("post") { drawPost() }
     }

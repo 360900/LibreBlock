@@ -16,6 +16,7 @@ package org.libreblock.config.profile.profiles.gui
 import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.delegate.primitive.FloatDelegate
+import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.gui.chat.ChatC
 import org.libreblock.config.profile.profiles.gui.confirmation.ConfirmationC
@@ -38,6 +39,11 @@ class GUIProfile(
      * The maximum gui scale, 0 picks the largest scale that fits
      */
     var scale by FloatDelegate(this, 0.0f, arrayOf(0.0f..10.0f))
+
+    /**
+     * Radius of the menu background blur, 0 disables it
+     */
+    var menuBackgroundBlur by IntDelegate(this, 5, arrayOf(0..10))
 
     val chat = ChatC(this)
     val hud = HudC(this)
