@@ -27,15 +27,16 @@ class ContainerItemsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val items: Array<ItemStack?> = buffer.readArray { buffer.readItemStack() }
     val floatingItem = buffer.readItemStack()
 
+    /** inventory/player-slots rule 23. */
     override fun handle(session: PlaySession) {
-        val container = session.player.items.containers[containerId] ?: return
-
+        val container = session.player.items.menu(containerId) ?: return
         container.lock.locked {
+            container.size?.let { require(items.size <= it) { "${items.size} stacks for a menu of $it slots" } }
             for ((slotId, stack) in this@ContainerItemsS2CP.items.withIndex()) {
                 container.items[slotId] = stack
             }
+            container.floating = floatingItem
             container.serverRevision = revision
-            floatingItem?.let { container.floating = it }
         }
     }
 

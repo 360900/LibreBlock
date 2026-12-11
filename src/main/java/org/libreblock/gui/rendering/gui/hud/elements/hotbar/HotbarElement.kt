@@ -48,6 +48,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import java.util.Random
@@ -55,6 +56,7 @@ import java.util.UUID
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.time.TimeSource
 
 /** The hotbar block of spec ui/hud: bars, hearts, food, air, mounts, contextual bar, hotbar and selected item name, at absolute GUI positions. */
 class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
@@ -377,7 +379,11 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val y = HudSpec.itemY(canvas.height)
         val position = canvas.offset + Vec2f(x, y)
         val model = stack.item.getModel(session)
-        if (model != null) model.render(guiRenderer, position, canvas.consumer, canvas.options.glint(model.glint(stack)), ITEM_SIZE, stack, context.tints.getItemTint(stack, player))
+        if (model != null) {
+            val pop = HudSpec.itemPop(stack.popTime, ((TimeSource.Monotonic.markNow() - player.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f))
+            val offset = if (pop == null) position else canvas.offset + Vec2f(x + 8 - 8 * pop.x, y + 12 - 12 * pop.y)
+            model.render(guiRenderer, offset, canvas.consumer, canvas.options.glint(model.glint(stack)), pop?.let { ITEM_SIZE * it } ?: ITEM_SIZE, stack, context.tints.getItemTint(stack, player))
+        }
 
         val bar = ItemBarCalculator.evaluate(stack, session.registries)
         if (bar != null) {

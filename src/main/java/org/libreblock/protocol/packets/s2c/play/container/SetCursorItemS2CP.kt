@@ -22,7 +22,9 @@ import org.libreblock.util.logging.LogMessageType
 class SetCursorItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val item = buffer.readItemStack()
 
+    /** inventory/player-slots rule 24: left alone while the creative screen is open. */
     override fun handle(session: PlaySession) {
+        if (session.player.items.creative.sync.attached) return
         (session.player.items.opened ?: session.player.items.inventory).floating = item
     }
 

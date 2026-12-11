@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,6 +22,12 @@ import org.libreblock.util.logging.LogMessageType
 class SetPlayerInventoryS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val slot = buffer.readVarInt()
     val item = buffer.readItemStack()
+
+    /** inventory/player-slots rule 6. */
+    override fun handle(session: PlaySession) {
+        require(slot >= 0) { "Negative player inventory slot $slot" }
+        session.player.items.inventory.setBacking(slot, item)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Set player inventory slot (slot=$slot, item=$item)" }

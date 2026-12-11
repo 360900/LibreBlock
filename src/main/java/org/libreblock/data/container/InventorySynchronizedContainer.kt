@@ -13,46 +13,40 @@
 
 package org.libreblock.data.container
 
+import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.libreblock.data.container.sections.RangeSection
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class InventorySynchronizedContainer(
+/** A menu whose player block shares the player inventory (inventory/player-slots rule 10): a write on either side shows on the other at once. */
+open class InventorySynchronizedContainer(
     session: PlaySession,
     type: ContainerType,
     title: ChatComponent? = null,
     protected var synchronizedSlots: RangeSection,
     protected var inventorySlots: RangeSection = RangeSection(PlayerInventory.MAIN_SLOTS_START, PlayerInventory.MAIN_SLOTS),
     id: Int,
-) : Container(session, type, title, id) {
+) : Container(session, type, title, id, session.player.items.inventory.lock) {
     private val inventory = session.player.items.inventory
+    private var closed = false
 
     init {
         check(synchronizedSlots.count == inventorySlots.count) { "Synchronized inventory slots must have the same size!" }
-        // ToDo: Add initial slots from inventory
+        val offset = inventorySlots.first - synchronizedSlots.first
+        for (slot in synchronizedSlots) items[slot] = inventory.items[slot + offset]
+        items::slots.observeMap(this) { for ((slot, _) in it.removes + it.adds) if (slot in synchronizedSlots) copy(items, slot, inventory.items, slot + offset) }
+        inventory.items::slots.observeMap(this) { for ((slot, _) in it.removes + it.adds) if (!closed && slot in inventorySlots) copy(inventory.items, slot, items, slot - offset) }
     }
 
-    override fun onRemove(slotId: Int, stack: ItemStack): Boolean {
-        if (slotId in synchronizedSlots) {
-            inventory.items -= slotId - synchronizedSlots.first + inventorySlots.first
-        }
-        return super.onRemove(slotId, stack)
+    private fun copy(source: ContainerItems, from: Int, target: ContainerItems, to: Int) {
+        val stack = source[from]
+        if (target[to] !== stack) target[to] = stack
     }
 
-    override fun onSet(slotId: Int, previous: ItemStack, next: ItemStack): Boolean {
-        if (slotId in synchronizedSlots) {
-            inventory.items[slotId - synchronizedSlots.first + inventorySlots.first] = next
-        }
-        return super.onSet(slotId, previous, next)
-    }
-
-    override fun onAdd(slotId: Int, stack: ItemStack): Boolean {
-        if (slotId in synchronizedSlots) {
-            inventory.items[slotId - synchronizedSlots.first + inventorySlots.first] = stack
-        }
-        return super.onAdd(slotId, stack)
+    override fun onClose() {
+        closed = true
+        super.onClose()
     }
 }

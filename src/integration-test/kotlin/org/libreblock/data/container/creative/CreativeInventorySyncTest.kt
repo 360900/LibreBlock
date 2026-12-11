@@ -143,7 +143,7 @@ class CreativeInventorySyncTest {
 
     fun `set slot outside the menu is a handling error while the screen is open`() {
         val session = session()
-        session.setSlot(0, 46, "stone")
+        session.setSlot(5, 46, "stone")
         session.sync.attach()
         expectThrows(IllegalArgumentException::class.java) { session.setSlot(5, 46, "stone") }
     }

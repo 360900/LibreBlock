@@ -15,10 +15,13 @@ package org.libreblock.data.container.types
 
 import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.map.LockMap
+import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
 import org.libreblock.data.container.ClientContainer
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.PlayerSlots
 import org.libreblock.data.container.actions.types.SlotSwapContainerAction
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.sections.ContainerSection
@@ -47,45 +50,79 @@ class PlayerInventory(
     session: PlaySession,
 ) : Container(session = session, type = TYPE, id = CONTAINER_ID), ClientContainer {
     override val sections: Array<ContainerSection> get() = SECTIONS
+    override val size get() = PlayerSlots.MENU_SIZE
     val equipment: LockMap<EquipmentSlots, ItemStack> = lockMapOf()
+
+    /** Grows on menu slot updates of slots 5 to 45, not on direct backing writes (inventory/player-slots rules 8 and 22). */
+    var changes = 0
+        private set
+    private var direct = false
 
     init {
         this.items::slots.observeMap(this) {
+            if (!direct && (it.removes.any { (slot, _) -> slot >= ARMOR_OFFSET } || it.adds.any { (slot, _) -> slot >= ARMOR_OFFSET })) changes++
             for ((slotId, _) in it.removes) {
                 if (slotId - HOTBAR_OFFSET == manager.hotbar) {
                     this.equipment -= EquipmentSlots.MAIN_HAND
                     continue
                 }
-                this.equipment -= slotId.equipmentSlot ?: continue
+                this.equipment -= EQUIPMENT[slotId] ?: continue
             }
             for ((slotId, stack) in it.adds) {
                 if (slotId - HOTBAR_OFFSET == manager.hotbar) {
                     this.equipment[EquipmentSlots.MAIN_HAND] = stack
                     continue
                 }
-                this.equipment[slotId.equipmentSlot ?: continue] = stack
+                this.equipment[EQUIPMENT[slotId] ?: continue] = stack
             }
         }
     }
 
 
+    /** Backing index 0 to 42 (inventory/player-slots rule 1); body and saddle have no menu slot. */
+    fun getBacking(index: Int): ItemStack? = PlayerSlots.menu(index)?.let { items[it] } ?: UNLISTED[index]?.let { equipment[it] }
+
+    /** Direct backing write (rule 6): indices past 42 are ignored. */
+    fun setBacking(index: Int, stack: ItemStack?): Unit = lock.locked {
+        val menu = PlayerSlots.menu(index)
+        if (menu == null) {
+            val slot = UNLISTED[index] ?: return
+            if (stack == null) equipment -= slot else equipment[slot] = stack
+            return
+        }
+        direct = true
+        try {
+            items[menu] = stack
+        } finally {
+            direct = false
+        }
+    }
+
+    fun clear() {
+        items.clear()
+        equipment.clear()
+    }
+
+    /** Item pop times run down by one per player tick (rule 22). */
+    fun tick() = lock.acquired {
+        for (stack in items.slots.values) {
+            if (stack.popTime > 0) stack.popTime--
+        }
+    }
+
     fun getHotbarSlot(slot: Int = manager.hotbar): ItemStack? {
-        assert(slot in 0..HOTBAR_SLOTS) { "Hotbar slot out of bounds!" }
+        assert(slot in 0 until HOTBAR_SLOTS) { "Hotbar slot out of bounds!" }
         return items[slot + HOTBAR_OFFSET]
     }
 
     fun setHotbarSlot(slot: Int = manager.hotbar, value: ItemStack?) {
-        assert(slot in 0..HOTBAR_SLOTS) { "Hotbar slot out of bounds!" }
-        items[slot + HOTBAR_OFFSET] = value
+        assert(slot in 0 until HOTBAR_SLOTS) { "Hotbar slot out of bounds!" }
+        setBacking(slot, value)
     }
 
-    operator fun get(slot: EquipmentSlots): ItemStack? {
-        return items[slot.slot]
-    }
+    operator fun get(slot: EquipmentSlots) = getBacking(slot.backing ?: manager.hotbar)
 
-    operator fun set(slot: EquipmentSlots, stack: ItemStack?) {
-        items[slot.slot] = stack
-    }
+    operator fun set(slot: EquipmentSlots, stack: ItemStack?) = setBacking(slot.backing ?: manager.hotbar, stack)
 
     operator fun get(hand: Hands) = this[hand.slot]
 
@@ -96,7 +133,7 @@ class PlayerInventory(
     @JvmName("setEquipment")
     fun set(vararg slots: Pair<EquipmentSlots, ItemStack?>) {
         for ((slot, stack) in slots) {
-            items[slot.slot] = stack
+            this[slot] = stack
         }
     }
 
@@ -120,31 +157,6 @@ class PlayerInventory(
         return HOTBAR_OFFSET + slot.ordinal
     }
 
-    val EquipmentSlots.slot: Int
-        get() = when (this) {
-            EquipmentSlots.HEAD -> ARMOR_OFFSET + 0
-            EquipmentSlots.CHEST -> ARMOR_OFFSET + 1
-            EquipmentSlots.LEGS -> ARMOR_OFFSET + 2
-            EquipmentSlots.FEET -> ARMOR_OFFSET + 3
-
-            EquipmentSlots.MAIN_HAND -> manager.hotbar + HOTBAR_OFFSET
-            EquipmentSlots.OFF_HAND -> OFFHAND_SLOT
-
-            EquipmentSlots.BODY, EquipmentSlots.SADDLE -> error("$this is not a player inventory slot")
-        }
-
-
-    val Int.equipmentSlot: EquipmentSlots?
-        get() = when (this) {
-            ARMOR_OFFSET + 0 -> EquipmentSlots.HEAD
-            ARMOR_OFFSET + 1 -> EquipmentSlots.CHEST
-            ARMOR_OFFSET + 2 -> EquipmentSlots.LEGS
-            ARMOR_OFFSET + 3 -> EquipmentSlots.FEET
-            OFFHAND_SLOT -> EquipmentSlots.OFF_HAND
-            // ToDo: Main hand
-            else -> null
-        }
-
     companion object : ContainerFactory<PlayerInventory> {
         const val CONTAINER_ID = 0
         override val identifier = minecraft("player_inventory")
@@ -163,6 +175,9 @@ class PlayerInventory(
 
         const val HOTBAR_SLOTS = MAIN_SLOTS_PER_ROW
         const val OFFHAND_SLOT = 45
+
+        private val EQUIPMENT = EquipmentSlots.VALUES.filter { it.menu != null }.associateBy { it.menu }
+        private val UNLISTED = EquipmentSlots.VALUES.filter { it.backing != null && it.menu == null }.associateBy { it.backing }
 
         private val SECTIONS = arrayOf<ContainerSection>(
             RangeSection(ARMOR_OFFSET, 4),

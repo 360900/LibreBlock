@@ -16,6 +16,8 @@ import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical.InvalidPacketDataError
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -31,7 +33,8 @@ class EntityEquipmentS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val equipment: MutableMap<EquipmentSlots, ItemStack?> = mutableMapOf()
         while (true) {
             val slotId = buffer.readByte().toInt()
-            equipment[slot(slotId and 0x7F)] = buffer.readItemStack()
+            val slot = EquipmentSlots.VALUES.getOrNull(slotId and 0x7F) ?: throw InvalidPacketDataError("Unknown equipment slot ${slotId and 0x7F}")
+            equipment[slot] = buffer.readItemStack()
             if (slotId >= 0) {
                 break
             }
@@ -39,27 +42,11 @@ class EntityEquipmentS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         this.equipment = equipment
     }
 
-    private fun slot(id: Int) = when (id) {
-        0 -> EquipmentSlots.MAIN_HAND
-        1 -> EquipmentSlots.OFF_HAND
-        2 -> EquipmentSlots.FEET
-        3 -> EquipmentSlots.LEGS
-        4 -> EquipmentSlots.CHEST
-        5 -> EquipmentSlots.HEAD
-        6 -> EquipmentSlots.BODY
-        7 -> EquipmentSlots.SADDLE
-        else -> error("Unknown equipment slot $id")
-    }
-
+    /** inventory/player-slots rule 13: the local player's equipment is its backing inventory. */
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId]?.nullCast<LivingEntity>() ?: return
-
         for ((slot, stack) in equipment) {
-            if (stack == null) {
-                entity.equipment -= slot
-            } else {
-                entity.equipment[slot] = stack
-            }
+            if (entity is LocalPlayerEntity) entity.items.inventory[slot] = stack else entity.equipment[slot] = stack
         }
     }
 

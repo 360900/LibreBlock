@@ -36,14 +36,17 @@ abstract class Container(
     val type: ContainerType,
     val title: ChatComponent? = null,
     val id: Int,
+    val lock: ReentrantRWLock = ReentrantRWLock(),
 ) {
-    val lock = ReentrantRWLock()
     val items = ContainerItems(lock)
     val transactions = ContainerTransactionManager(this)
     var serverRevision = 0
     var floating: ItemStack? by observed(null)
 
     open val sections: Array<ContainerSection> get() = emptyArray()
+
+    /** Slot count of the menu, null when unknown. */
+    open val size: Int? get() = PlayerSlots.size(type.identifier)
 
     open fun getSlotType(slotId: Int): SlotType? = DefaultSlotType
     open fun getSlotSwap(slot: SlotSwapContainerAction.SwapTargets): Int? = null
@@ -63,10 +66,6 @@ abstract class Container(
     protected open fun onClose() {
         floating = null // ToDo: They are dropped, but not in all versions
     }
-
-    protected open fun onAdd(slotId: Int, stack: ItemStack) = true
-    protected open fun onSet(slotId: Int, previous: ItemStack, next: ItemStack) = true
-    protected open fun onRemove(slotId: Int, stack: ItemStack) = true
 
     fun close(force: Boolean = false) {
         onClose()

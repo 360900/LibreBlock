@@ -13,7 +13,8 @@
 package org.libreblock.protocol.packets.s2c.play.container
 
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
-import org.libreblock.data.container.creative.CreativeInventorySync
+import org.libreblock.data.container.PlayerSlots
+import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -27,27 +28,23 @@ class ContainerItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val slot = buffer.readShort().toInt()
     val stack = buffer.readItemStack()
 
+    /** inventory/player-slots rule 22. */
     override fun handle(session: PlaySession) {
-        val sync = session.player.items.creative.sync
-        if (sync.attached && containerId != CURSOR) require(slot in 0 until CreativeInventorySync.SLOTS) { "Set slot $slot outside the player inventory menu" }
-        session.player.items.containers[containerId]?.let { container ->
+        val items = session.player.items
+        val sync = items.creative.sync
+        if (sync.attached) require(slot in 0 until PlayerSlots.MENU_SIZE) { "Set slot $slot outside the player inventory menu" }
+        items.menu(containerId)?.let { container ->
             container.lock.locked {
-                if (slot < 0) {
-                    container.floating = stack
-                } else {
-                    container.items[slot] = stack
-                }
+                require(slot in 0 until (container.size ?: Int.MAX_VALUE)) { "Set slot $slot outside the menu" }
+                if (container is PlayerInventory && slot >= PlayerInventory.HOTBAR_OFFSET && stack != null && (container.items[slot]?.count ?: 0) < stack.count) stack.popTime = PlayerSlots.POP_TIME
+                container.items[slot] = stack
                 container.serverRevision = revision
             }
         }
-        if (sync.attached && containerId != CURSOR) sync.broadcast()
+        if (sync.attached) sync.broadcast()
     }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Container item (containerId=$containerId, revision=$revision, slot=$slot, stack=$stack)" }
-    }
-
-    companion object {
-        const val CURSOR = -1
     }
 }

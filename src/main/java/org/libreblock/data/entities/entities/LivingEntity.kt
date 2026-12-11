@@ -517,7 +517,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
             "poking" to minecraft("entity.player.hurt_sweet_berry_bush"),
             "freezing" to minecraft("entity.player.hurt_freeze"),
         )
-        private val BREAK_SLOTS = mapOf(47 to EquipmentSlots.MAIN_HAND, 48 to EquipmentSlots.OFF_HAND, 49 to EquipmentSlots.HEAD, 50 to EquipmentSlots.CHEST, 51 to EquipmentSlots.LEGS, 52 to EquipmentSlots.FEET, 65 to EquipmentSlots.BODY, 68 to EquipmentSlots.SADDLE)
+        private val BREAK_SLOTS = EquipmentSlots.VALUES.associateBy { it.breakEvent }
         const val MAX_POSITION = 3.0E7
         const val SWING_DURATION = 6
         const val WALK_DIRECTION_THRESHOLD = 0.0025000002f

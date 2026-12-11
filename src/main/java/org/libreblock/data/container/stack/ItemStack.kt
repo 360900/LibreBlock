@@ -35,6 +35,8 @@ data class ItemStack(
     val nbt: NbtProperty = NbtProperty.DEFAULT,
     val components: ItemComponents = ItemComponents.EMPTY,
 ) {
+    /** Ticks left of the hotbar pop animation (inventory/player-slots rule 22). */
+    var popTime = 0
 
     init {
         assert(count > 0) { "Must habe positive stack count: $count" }

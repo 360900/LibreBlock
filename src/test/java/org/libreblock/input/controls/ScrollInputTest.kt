@@ -51,6 +51,33 @@ class ScrollInputTest {
         assertContentEquals(intArrayOf(0, 0), scroll.accumulate(0.0, 0.6))
     }
 
+    /** inventory/player-slots test vectors: wheel up, fast wheel down, horizontal right, half sensitivity after a horizontal remainder. */
+    @Test
+    fun `hotbar selection vectors`() {
+        fun ScrollInput.select(selected: Int, x: Double, y: Double, sensitivity: Double = 1.0): Int {
+            val steps = accumulate(ScrollInput.scale(x, sensitivity, false), ScrollInput.scale(y, sensitivity, false))
+            return if (steps[0] == 0 && steps[1] == 0) selected else ScrollInput.hotbar(selected, ScrollInput.wheel(steps))
+        }
+        assertEquals(8, ScrollInput().select(0, 0.0, 1.0))
+        assertEquals(0, ScrollInput().select(8, 0.0, -5.0))
+        assertEquals(4, ScrollInput().select(3, 1.0, 0.0))
+
+        val scroll = ScrollInput()
+        assertContentEquals(intArrayOf(0, 0), scroll.accumulate(0.5, 0.0))
+        assertEquals(3, scroll.select(3, 0.0, 1.0, 0.5))
+        assertEquals(2, scroll.select(3, 0.0, 1.0, 0.5))
+        assertContentEquals(intArrayOf(0, 0), scroll.accumulate(0.9, 0.9))
+    }
+
+    @Test
+    fun `diagonal steps follow the vertical axis and leave both remainders`() {
+        val scroll = ScrollInput()
+        val steps = scroll.accumulate(1.5, -4.5)
+        assertContentEquals(intArrayOf(1, -4), steps)
+        assertEquals(4, ScrollInput.hotbar(3, ScrollInput.wheel(steps)))
+        assertContentEquals(intArrayOf(1, -1), scroll.accumulate(0.5, -0.5))
+    }
+
     @Test
     fun `hotbar steps by the sign`() {
         assertEquals(8, ScrollInput.hotbar(0, 1))

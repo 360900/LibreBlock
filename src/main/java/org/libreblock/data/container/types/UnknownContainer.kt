@@ -14,6 +14,9 @@
 package org.libreblock.data.container.types
 
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.InventorySynchronizedContainer
+import org.libreblock.data.container.PlayerSlots
+import org.libreblock.data.container.sections.RangeSection
 import org.libreblock.data.registries.containers.ContainerFactory
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -33,7 +36,8 @@ class UnknownContainer(
         override val identifier = minecraft("container")
 
         override fun build(session: PlaySession, type: ContainerType, title: ChatComponent?, slots: Int, id: Int): Container {
-            return UnknownContainer(session, type, title, id)
+            val base = PlayerSlots.base(type.identifier) ?: return UnknownContainer(session, type, title, id)
+            return InventorySynchronizedContainer(session, type, title, RangeSection(base, PlayerInventory.MAIN_SLOTS), id = id)
         }
     }
 }

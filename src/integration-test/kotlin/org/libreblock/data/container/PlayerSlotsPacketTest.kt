@@ -1,0 +1,389 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.container
+
+import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.generic.Generic9x3Container
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.input.interaction.InteractionSpecUtil
+import org.libreblock.input.interaction.InteractionSpecUtil.clientTick
+import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical.InvalidPacketDataError
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
+import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
+import org.libreblock.protocol.packets.s2c.play.container.ContainerItemsS2CP
+import org.libreblock.protocol.packets.s2c.play.container.SetCursorItemS2CP
+import org.libreblock.protocol.packets.s2c.play.container.SetPlayerInventoryS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.EntityEquipmentS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.player.HotbarSlotS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.expectThrows
+import org.testng.annotations.Test
+
+/** inventory/player-slots: the packets that write the player inventory and its menus. */
+@Test(groups = ["player_slots"])
+class PlayerSlotsPacketTest {
+    private val PlaySession.inventory get() = player.items.inventory
+
+    private fun session(): PlaySession = CreativeTestUtil.session().also { it.sent() }
+    private fun PlaySession.sent() = generateSequence { (connection as TestNetwork).take() }.toList()
+    private fun PlaySession.stack(id: String, count: Int = 1) = ItemStack(registries.item[minecraft(id)]!!, count)
+    private fun PlaySession.buffer(write: PlayOutByteBuffer.() -> Unit) = PlayInByteBuffer(PlayOutByteBuffer(this).apply(write).toArray(), this)
+
+    private fun PlaySession.setSlot(window: Int, state: Int, slot: Int, stack: ItemStack?) = ContainerItemS2CP(buffer { writeVarInt(window); writeVarInt(state); writeShort(slot); writeItemStack(stack) }).handle(this)
+    private fun PlaySession.setContent(window: Int, state: Int, items: List<ItemStack?>, carried: ItemStack?) = ContainerItemsS2CP(buffer { writeVarInt(window); writeVarInt(state); writeVarInt(items.size); items.forEach(::writeItemStack); writeItemStack(carried) }).handle(this)
+    private fun PlaySession.setInventory(slot: Int, stack: ItemStack?) = SetPlayerInventoryS2CP(buffer { writeVarInt(slot); writeItemStack(stack) }).handle(this)
+    private fun PlaySession.setCursor(stack: ItemStack?) = SetCursorItemS2CP(buffer { writeItemStack(stack) }).handle(this)
+    private fun PlaySession.heldSlot(slot: Int) = HotbarSlotS2CP(buffer { writeVarInt(slot) }).handle(this)
+    private fun PlaySession.equipment(entity: Int, vararg entries: Pair<Int, ItemStack?>) = EntityEquipmentS2CP(buffer { writeVarInt(entity); for ((slot, stack) in entries) { writeByte(slot); writeItemStack(stack) } })
+
+    private fun PlaySession.chest(id: Int = 1): Generic9x3Container {
+        val chest = Generic9x3Container(this, registries.containerType[Generic9x3Container]!!, null, id)
+        player.items.containers[id] = chest
+        player.items.opened = chest
+        return chest
+    }
+
+    private fun assertStack(actual: ItemStack?, id: String?, count: Int = 1) = assertEquals(actual?.let { it.item.identifier.path to it.count }, id?.let { it to count })
+
+    fun `set player inventory writes the backing index`() {
+        val session = session()
+        val inventory = session.inventory
+        session.setInventory(38, session.stack("iron_chestplate"))
+        session.setInventory(41, session.stack("leather_horse_armor"))
+        session.setInventory(42, session.stack("saddle"))
+        assertStack(inventory.items[6], "iron_chestplate")
+        assertStack(inventory[EquipmentSlots.CHEST], "iron_chestplate")
+        assertStack(inventory.getBacking(41), "leather_horse_armor")
+        assertStack(session.player.equipment[EquipmentSlots.BODY], "leather_horse_armor")
+        assertStack(inventory.getBacking(42), "saddle")
+        assertStack(session.player.equipment[EquipmentSlots.SADDLE], "saddle")
+        assertEquals(inventory.items.slots.keys, setOf(6))
+
+        session.setInventory(43, session.stack("stone"))
+        session.setInventory(1000, session.stack("stone"))
+        assertEquals(inventory.items.slots.keys, setOf(6))
+        expectThrows(IllegalArgumentException::class.java) { session.setInventory(-1, session.stack("stone")) }
+
+        session.setInventory(42, null)
+        assertNull(inventory.getBacking(42))
+        for (backing in 0 until PlayerSlots.SIZE) session.setInventory(backing, session.stack("stone", backing + 1))
+        for (backing in 0 until PlayerSlots.SIZE) assertStack(inventory.getBacking(backing), "stone", backing + 1)
+        for (menu in 5 until PlayerSlots.MENU_SIZE) assertStack(inventory.items[menu], "stone", PlayerSlots.backing(menu)!! + 1)
+    }
+
+    fun `set player inventory leaves the state id, the pop time and the change counter`() {
+        val session = session()
+        val inventory = session.inventory
+        inventory.serverRevision = 4
+        val changes = inventory.changes
+        session.setInventory(0, session.stack("stone", 2))
+        assertStack(inventory.items[36], "stone", 2)
+        assertSame(session.player.equipment[EquipmentSlots.MAIN_HAND], inventory.items[36])
+        assertEquals(inventory.items[36]!!.popTime, 0)
+        assertEquals(inventory.serverRevision, 4)
+        assertEquals(inventory.changes, changes)
+        assertEquals(session.sent(), emptyList<Any>())
+    }
+
+    fun `set player inventory shows in the open menu`() {
+        val session = session()
+        val chest = session.chest()
+        val changes = session.inventory.changes
+        session.setInventory(0, session.stack("apple"))
+        session.setInventory(20, session.stack("stone"))
+        session.setInventory(39, session.stack("iron_helmet"))
+        assertStack(chest.items[54], "apple")
+        assertStack(chest.items[38], "stone")
+        assertEquals(chest.items.slots.keys, setOf(38, 54))
+        assertEquals(session.inventory.changes, changes)
+        assertEquals(chest.serverRevision, 0)
+    }
+
+    fun `set equipment on the local player`() {
+        val session = session()
+        session.world.entities.add(7, null, session.player)
+        session.player.items.hotbar = 3
+        session.equipment(7, 0x80 to session.stack("stone"), 0x81 to session.stack("shield"), 0x05 to session.stack("diamond_helmet")).handle(session)
+        val inventory = session.inventory
+        assertStack(inventory.getBacking(3), "stone")
+        assertStack(inventory.items[39], "stone")
+        assertStack(inventory.getBacking(40), "shield")
+        assertStack(inventory.items[45], "shield")
+        assertStack(inventory.getBacking(39), "diamond_helmet")
+        assertStack(inventory.items[5], "diamond_helmet")
+        assertStack(session.player.equipment[EquipmentSlots.MAIN_HAND], "stone")
+        assertEquals(session.sent(), emptyList<Any>())
+
+        session.equipment(7, 0x86 to session.stack("leather_horse_armor"), 0x87 to session.stack("saddle"), 0x00 to null).handle(session)
+        assertStack(inventory.getBacking(41), "leather_horse_armor")
+        assertStack(inventory.getBacking(42), "saddle")
+        assertNull(inventory.getBacking(3))
+        assertNull(session.player.equipment[EquipmentSlots.MAIN_HAND])
+        session.equipment(99, 0x00 to session.stack("stone")).handle(session)
+        assertNull(inventory.getBacking(3))
+    }
+
+    fun `set equipment wire ids`() {
+        val session = session()
+        for ((id, slot) in EquipmentSlots.VALUES.withIndex()) {
+            assertEquals(session.equipment(1, id to null).equipment.keys, setOf(slot))
+        }
+        expectThrows(InvalidPacketDataError::class.java) { session.equipment(1, 0x08 to null) }
+        expectThrows(InvalidPacketDataError::class.java) { session.equipment(1, 0x80 to null, 0x7F to null) }
+    }
+
+    fun `set held slot is echoed on the next tick`() {
+        val player = InteractionSpecUtil.create()
+        val session = player.session
+        val hotbar = session.camera.interactions.hotbar
+        assertEquals(player.clientTick(), emptyList<Any>())
+        session.heldSlot(5)
+        assertEquals(player.items.hotbar, 5)
+        assertEquals(hotbar.sent, 0)
+        assertEquals(player.clientTick().map { (it as HotbarSlotC2SP).slot }, listOf(5))
+        assertEquals(hotbar.sent, 5)
+        assertEquals(player.clientTick(), emptyList<Any>())
+    }
+
+    fun `set held slot outside the hotbar is ignored`() {
+        val player = InteractionSpecUtil.create()
+        val session = player.session
+        session.heldSlot(4)
+        player.clientTick()
+        session.heldSlot(9)
+        session.heldSlot(-1)
+        assertEquals(player.items.hotbar, 4)
+        assertEquals(player.clientTick(), emptyList<Any>())
+    }
+
+    fun `respawn selects slot 0 and keeps the last sent slot`() {
+        val player = InteractionSpecUtil.create()
+        val session = player.session
+        val hotbar = session.camera.interactions.hotbar
+        session.heldSlot(4)
+        player.clientTick()
+        player.items.reset()
+        assertEquals(player.items.hotbar, 0)
+        assertEquals(hotbar.sent, 4)
+        assertEquals(player.clientTick().map { (it as HotbarSlotC2SP).slot }, listOf(0))
+
+        session.heldSlot(4)
+        player.clientTick()
+        player.items.reset()
+        session.heldSlot(4)
+        assertEquals(player.clientTick(), emptyList<Any>())
+    }
+
+    fun `set slot of window 0 pops grown hotbar and offhand stacks`() {
+        val session = session()
+        val inventory = session.inventory
+        inventory.items[36] = session.stack("stone")
+        inventory.items[37] = session.stack("stone", 2)
+        session.setSlot(0, 1, 36, session.stack("dirt", 2))
+        session.setSlot(0, 1, 37, session.stack("dirt"))
+        session.setSlot(0, 1, 45, session.stack("shield"))
+        session.setSlot(0, 1, 9, session.stack("stone"))
+        assertEquals(listOf(36, 37, 45, 9).map { inventory.items[it]!!.popTime }, listOf(5, 0, 5, 0))
+        assertStack(inventory.getBacking(0), "dirt", 2)
+        assertStack(inventory.getBacking(1), "dirt")
+        assertStack(inventory.getBacking(40), "shield")
+        assertStack(inventory.getBacking(9), "stone")
+
+        session.setSlot(0, 1, 36, session.stack("dirt", 2))
+        assertEquals(inventory.items[36]!!.popTime, 0)
+        session.setSlot(0, 1, 44, session.stack("stone"))
+        repeat(3) { inventory.tick() }
+        assertEquals(listOf(44, 45).map { inventory.items[it]!!.popTime }, listOf(2, 2))
+        repeat(3) { inventory.tick() }
+        assertEquals(listOf(44, 45).map { inventory.items[it]!!.popTime }, listOf(0, 0))
+        session.setSlot(0, 1, 45, null)
+        assertNull(inventory.getBacking(40))
+    }
+
+    fun `set slot of window 0 while a chest is open`() {
+        val session = session()
+        val chest = session.chest()
+        session.setSlot(0, 7, 5, session.stack("iron_helmet"))
+        assertStack(session.inventory.getBacking(39), "iron_helmet")
+        assertEquals(session.inventory.items[5]!!.popTime, 0)
+        assertEquals(session.inventory.serverRevision, 7)
+        assertEquals(chest.serverRevision, 0)
+        assertEquals(chest.items.slots.keys, emptySet<Int>())
+
+        session.setSlot(0, 8, 36, session.stack("stone"))
+        assertStack(chest.items[54], "stone")
+        assertEquals(session.inventory.items[36]!!.popTime, 5)
+    }
+
+    fun `set slot of the open chest writes its player block`() {
+        val session = session()
+        val chest = session.chest()
+        val changes = session.inventory.changes
+        session.setSlot(1, 3, 54, session.stack("apple"))
+        assertStack(session.inventory.getBacking(0), "apple")
+        assertSame(session.inventory.items[36], chest.items[54])
+        assertEquals(chest.serverRevision, 3)
+        assertEquals(session.inventory.serverRevision, 0)
+        assertEquals(chest.items[54]!!.popTime, 0)
+        assertEquals(session.inventory.changes, changes + 1)
+
+        session.setSlot(1, 4, 38, session.stack("stone"))
+        assertStack(session.inventory.getBacking(20), "stone")
+        session.setSlot(1, 5, 0, session.stack("dirt"))
+        assertEquals(session.inventory.items.slots.keys, setOf(20, 36))
+        assertEquals(session.inventory.changes, changes + 2)
+        session.setSlot(1, 6, 54, null)
+        assertNull(session.inventory.getBacking(0))
+    }
+
+    fun `set slot bounds and other windows`() {
+        val session = session()
+        expectThrows(IllegalArgumentException::class.java) { session.setSlot(0, 1, -1, session.stack("stone")) }
+        expectThrows(IllegalArgumentException::class.java) { session.setSlot(0, 1, 46, session.stack("stone")) }
+        for (window in listOf(1, -1, -2)) session.setSlot(window, 9, -1, session.stack("stone"))
+        assertNull(session.inventory.floating)
+        assertEquals(session.inventory.serverRevision, 0)
+
+        val chest = session.chest()
+        expectThrows(IllegalArgumentException::class.java) { session.setSlot(1, 1, -1, session.stack("stone")) }
+        expectThrows(IllegalArgumentException::class.java) { session.setSlot(1, 1, 63, session.stack("stone")) }
+        session.setSlot(2, 9, 0, session.stack("stone"))
+        session.setSlot(-2, 9, 0, session.stack("stone"))
+        assertEquals(chest.items.slots.keys, emptySet<Int>())
+        assertEquals(chest.serverRevision, 0)
+        assertEquals(session.inventory.items.slots.keys, emptySet<Int>())
+
+        session.player.items.creative.sync.attach()
+        for (window in listOf(0, 1, 2, -1, -2)) expectThrows(IllegalArgumentException::class.java) { session.setSlot(window, 1, 46, session.stack("stone")) }
+        expectThrows(IllegalArgumentException::class.java) { session.setSlot(-1, 1, -1, session.stack("stone")) }
+    }
+
+    fun `the change counter grows on menu slots 5 to 45 only`() {
+        val session = session()
+        val inventory = session.inventory
+        val changes = inventory.changes
+        for (slot in 0..4) session.setSlot(0, 1, slot, session.stack("stone"))
+        assertEquals(inventory.changes, changes)
+        session.setSlot(0, 1, 5, session.stack("iron_helmet"))
+        session.setSlot(0, 1, 45, session.stack("shield"))
+        assertEquals(inventory.changes, changes + 2)
+    }
+
+    fun `short set content of window 0`() {
+        val session = session()
+        val inventory = session.inventory
+        val chest = session.chest()
+        chest.floating = session.stack("dirt")
+        inventory.items[45] = session.stack("shield")
+        for (slot in 0..20) inventory.items[slot] = session.stack("dirt")
+        session.setContent(0, 9, List(10) { null }, session.stack("stone"))
+        assertEquals(inventory.items.slots.keys, (10..20).toSet() + 45)
+        assertStack(inventory.items[45], "shield")
+        assertEquals(inventory.items[45]!!.popTime, 0)
+        assertStack(inventory.floating, "stone")
+        assertStack(chest.floating, "dirt")
+        assertEquals(inventory.serverRevision, 9)
+        assertEquals(chest.serverRevision, 0)
+
+        session.setContent(0, 10, List(46) { session.stack("stone", it + 1) }, null)
+        assertNull(inventory.floating)
+        for (slot in 0 until 46) assertStack(inventory.items[slot], "stone", slot + 1)
+        assertEquals((36..45).map { inventory.items[it]!!.popTime }, List(10) { 0 })
+        assertStack(chest.items[27], "stone", 10)
+        assertStack(chest.items[62], "stone", 45)
+        expectThrows(IllegalArgumentException::class.java) { session.setContent(0, 11, List(47) { null }, null) }
+        assertEquals(inventory.serverRevision, 10)
+    }
+
+    fun `set content of the open chest`() {
+        val session = session()
+        val chest = session.chest()
+        session.inventory.floating = session.stack("dirt")
+        session.setContent(2, 4, List(63) { session.stack("dirt") }, session.stack("dirt"))
+        assertEquals(chest.items.slots.keys, emptySet<Int>())
+        assertEquals(chest.serverRevision, 0)
+
+        session.setContent(1, 5, List(63) { session.stack("stone", it + 1) }, session.stack("apple"))
+        assertEquals(chest.serverRevision, 5)
+        assertStack(chest.floating, "apple")
+        assertStack(session.inventory.floating, "dirt")
+        for (backing in 0 until PlayerSlots.STORAGE) assertStack(session.inventory.getBacking(backing), "stone", PlayerSlots.slot(backing, 27)!! + 1)
+        assertEquals(session.inventory.items.slots.keys, (9..44).toSet())
+        expectThrows(IllegalArgumentException::class.java) { session.setContent(1, 6, List(64) { null }, null) }
+    }
+
+    fun `set cursor item`() {
+        val session = session()
+        val inventory = session.inventory
+        inventory.serverRevision = 3
+        session.setCursor(session.stack("stone"))
+        assertStack(inventory.floating, "stone")
+        assertEquals(inventory.serverRevision, 3)
+
+        session.player.items.creative.sync.attach()
+        session.setCursor(null)
+        assertStack(inventory.floating, "stone")
+        session.setCursor(session.stack("dirt"))
+        assertStack(inventory.floating, "stone")
+        session.player.items.creative.sync.detach()
+        session.setCursor(null)
+        assertNull(inventory.floating)
+
+        val chest = session.chest()
+        session.setCursor(session.stack("apple"))
+        assertStack(chest.floating, "apple")
+        assertNull(inventory.floating)
+    }
+
+    fun `player blocks of every menu share the inventory`() {
+        val session = session()
+        val inventory = session.inventory
+        val main = session.stack("stone")
+        val hotbar = session.stack("dirt")
+        inventory.items[9] = main
+        inventory.items[44] = hotbar
+        var id = 1
+        for (name in listOf("generic_9x1", "generic_9x2", "generic_9x3", "generic_9x4", "generic_9x5", "generic_9x6", "generic_3x3", "crafter_3x3", "anvil", "beacon", "blast_furnace", "brewing_stand", "crafting", "enchantment", "furnace", "grindstone", "hopper", "loom", "merchant", "shulker_box", "smithing", "smoker", "cartography_table", "stonecutter")) {
+            val type = session.registries.containerType[minecraft(name)] ?: continue
+            val base = PlayerSlots.base(type.identifier)!!
+            val container = type.factory.build(session, type, null, 0, id++)
+            assertSame(container.items[base], main, name)
+            assertSame(container.items[base + 35], hotbar, name)
+            assertEquals(container.size, PlayerSlots.size(type.identifier), name)
+            val stack = session.stack("apple", id)
+            container.items[base + 27] = stack
+            assertSame(inventory.items[36], stack, name)
+            container.items[base + 27] = null
+            assertNull(inventory.items[36], name)
+            container.close(force = true)
+        }
+        assert(id > 10) { "Only ${id - 1} menus" }
+    }
+
+    fun `a closed menu no longer follows the inventory`() {
+        val session = session()
+        val chest = session.chest()
+        chest.close(force = true)
+        session.inventory.items[36] = session.stack("stone")
+        assertNull(chest.items[54])
+    }
+}
