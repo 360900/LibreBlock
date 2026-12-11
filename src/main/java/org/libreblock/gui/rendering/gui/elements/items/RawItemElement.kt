@@ -15,10 +15,12 @@ package org.libreblock.gui.rendering.gui.elements.items
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.item.behavior.ItemBarCalculator
 import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -30,6 +32,7 @@ import org.libreblock.gui.rendering.gui.elements.VerticalAlignments.Companion.ge
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
@@ -84,6 +87,18 @@ class RawItemElement(
             model.render(guiRenderer, offset, consumer, options, textureSize, stack, tints)
         } else {
             ColorElement(guiRenderer, textureSize, ChatColors.WHITE).render(offset, consumer, options)
+        }
+
+        val session = guiRenderer.context.requireSession()
+        val bar = ItemBarCalculator.evaluate(stack, session.registries)
+        if (bar != null) {
+            for (rect in HudSpec.itemBar(0, 0, bar.width, bar.color)) {
+                val w = (rect[2] - rect[0]).toFloat()
+                val h = (rect[3] - rect[1]).toFloat()
+                if (w > 0.0f && h > 0.0f) {
+                    ColorElement(guiRenderer, Vec2f(w, h), RGBAColor(rect[4])).render(offset + Vec2f(rect[0], rect[1]), consumer, options)
+                }
+            }
         }
 
         val countSize = countText.size

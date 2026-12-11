@@ -31,6 +31,7 @@ import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
@@ -159,7 +160,8 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
     private fun updateSprinting(previous: PlayerMovementInput, wasForward: Boolean) {
         val passenger = entity.attachment.vehicle != null
-        val usingForbids = entity.using != null
+        val using = entity.using
+        val usingForbids = using != null && !ItemData.useEffects(using.stack).canSprint
         if (previous.sneak || usingForbids && !passenger || keys.backward) sprintTriggerTime = 0
 
         val eyeSwimmable = eyeInWater
@@ -215,9 +217,11 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         if (raw.x == 0.0f && raw.y == 0.0f) return raw
         var x = raw.x * 0.98f
         var y = raw.y * 0.98f
-        if (entity.using != null && entity.attachment.vehicle == null) {
-            x *= ITEM_USE_MULTIPLIER
-            y *= ITEM_USE_MULTIPLIER
+        val using = entity.using
+        if (using != null && entity.attachment.vehicle == null) {
+            val multiplier = ItemData.useEffects(using.stack).speedMultiplier
+            x *= multiplier
+            y *= multiplier
         }
         if (isMovingSlowly) {
             val speed = entity.attributes[MinecraftAttributes.SNEAKING_SPEED].toFloat()
@@ -431,7 +435,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
 
     companion object {
         val FLUID_GRAVITY = 0.04f.d
-        const val ITEM_USE_MULTIPLIER = 0.2f
 
         private fun impulse(positive: Boolean, negative: Boolean) = when {
             positive == negative -> 0.0f

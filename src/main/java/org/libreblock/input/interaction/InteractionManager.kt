@@ -52,7 +52,7 @@ class InteractionManager(val camera: SessionCamera) {
     fun init() {
         spectate.init()
         use.init()
-        session.player.additional::gamemode.observe(this) { session.player.abilities = session.player.abilities.copy(infiniteMaterials = it == Gamemodes.CREATIVE) }
+        session.player.additional::gamemode.observe(this) { session.player.abilities = session.player.abilities.copy(infiniteMaterials = it == Gamemodes.CREATIVE, mayBuild = it.abilities.mayBuild) }
     }
 
     fun press(key: Keys) {

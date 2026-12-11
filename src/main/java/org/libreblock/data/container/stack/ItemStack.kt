@@ -81,7 +81,7 @@ data class ItemStack(
 
     fun matches(other: ItemStack?): Boolean {
         if (other == null) return false
-        return item == other.item && display == other.display && durability == other.durability && enchanting == other.enchanting && hide == other.hide && nbt == other.nbt
+        return item == other.item && display == other.display && durability == other.durability && enchanting == other.enchanting && hide == other.hide && nbt == other.nbt && components == other.components
     }
 
     @Deprecated("final", level = DeprecationLevel.ERROR)

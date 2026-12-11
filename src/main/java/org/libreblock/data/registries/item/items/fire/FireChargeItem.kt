@@ -22,6 +22,7 @@ import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.data.registries.registries.Registries
 
 open class FireChargeItem(identifier: ResourceLocation = this.identifier) : Item(identifier), FireItem, StackableItem {
+    override val consumes get() = true
 
     companion object : ItemFactory<FireChargeItem> {
         override val identifier = minecraft("fire_charge")

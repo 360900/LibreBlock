@@ -15,7 +15,7 @@ package org.libreblock.data.abilities
 
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.input.interaction.InteractionComponents
+import org.libreblock.data.registries.item.behavior.ItemData
 
 /** Item cooldown groups on the player's tick clock (combat/interaction statement 65). */
 class ItemCooldowns {
@@ -23,10 +23,8 @@ class ItemCooldowns {
     var now = 0
         private set
 
-    fun group(stack: ItemStack): ResourceLocation {
-        val group = InteractionComponents.map(stack, InteractionComponents.USE_COOLDOWN)?.get("cooldown_group")
-        return group?.let { ResourceLocation.of(it.toString()) } ?: stack.item.identifier
-    }
+    /** item/client-behavior statement 30. */
+    fun group(stack: ItemStack) = ItemData.useCooldown(stack)?.group ?: stack.item.identifier
 
     fun fraction(stack: ItemStack?, partial: Float = 0.0f): Float = synchronized(this) {
         if (stack == null) return 0.0f
@@ -42,8 +40,7 @@ class ItemCooldowns {
 
     /** Adds the stack's `minecraft:use_cooldown`, if any. */
     fun apply(stack: ItemStack) {
-        val cooldown = InteractionComponents.map(stack, InteractionComponents.USE_COOLDOWN) ?: return
-        val ticks = ((cooldown["seconds"] as Float) * 20.0f).toInt()
+        val ticks = ((ItemData.useCooldown(stack) ?: return).seconds * 20.0f).toInt()
         if (ticks > 0) this[group(stack)] = ticks
     }
 

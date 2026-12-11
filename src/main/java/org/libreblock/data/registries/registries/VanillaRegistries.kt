@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.versions.Version
+import org.libreblock.util.json.Jackson
 
 /** Registries of a release built from its data generator, in the entry format [Registries.load] reads. */
 object VanillaRegistries {
@@ -97,6 +98,7 @@ object VanillaRegistries {
             "rarity" to (components["minecraft:rarity"]?.asText()?.let { Rarities.valueOf(it.uppercase()).ordinal } ?: 0),
             "max_stack_size" to (components["minecraft:max_stack_size"]?.asInt() ?: 64),
             "max_damage" to (components["minecraft:max_damage"]?.asInt() ?: 0),
+            "components" to Jackson.MAPPER.convertValue(components, Map::class.java),
         ) + (components["minecraft:item_name"]?.get("translate")?.asText()?.let { mapOf("translation_key" to it) } ?: emptyMap())
     }
 }

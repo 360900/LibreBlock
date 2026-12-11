@@ -17,13 +17,12 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.factory.ItemFactory
-import org.libreblock.data.registries.item.handler.item.LongItemUseHandler
 import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.weapon.WeaponItem
 import org.libreblock.data.registries.registries.Registries
 
-open class ShieldItem(identifier: ResourceLocation = this.identifier) : Item(identifier), DefendingItem, WeaponItem, LongItemUseHandler, DurableItem {
+open class ShieldItem(identifier: ResourceLocation = this.identifier) : Item(identifier), DefendingItem, WeaponItem, DurableItem {
     override val maxDurability get() = 336
 
     companion object : ItemFactory<ShieldItem> {

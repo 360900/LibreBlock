@@ -13,7 +13,6 @@
 
 package org.libreblock.input.interaction.use
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.BlockTarget
@@ -27,33 +26,24 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
 import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
+import org.libreblock.data.registries.item.behavior.UseResultKind
 import org.libreblock.data.registries.item.handler.ItemInteractEntityAtHandler
 import org.libreblock.data.registries.item.handler.item.ItemUseHandler
 import org.libreblock.data.registries.item.items.block.PlaceableItem
-import org.libreblock.data.registries.item.handler.item.LongItemUseHandler
-import org.libreblock.data.registries.item.handler.item.LongUseResults
-import org.libreblock.data.registries.misc.event.world.LevelEventHandler
-import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.data.world.audio.EntityFollowingSound
-import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionManager
-import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.input.interaction.InteractionUtil.canInteract
 import org.libreblock.input.interaction.breaking.BreakHandler
 import org.libreblock.modding.event.events.OpenBlockEditorEvent
-import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityInteractPositionC2SP
-import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
-import org.libreblock.util.math.SineTable
 import java.util.Random
 
 /** The use key, item use over time and cooldowns (combat/interaction, Use key and Using an item over time). */
@@ -63,6 +53,7 @@ class UseHandler(
     val session = interactions.session
     private val player = session.player
     private val inventory get() = player.items.inventory
+    val predictions = ItemUsePredictions(this)
     var delay = 0
         private set
 
@@ -150,10 +141,9 @@ class UseHandler(
         }
         if (stack in player.items.cooldown) return Results.PASS
         val item = stack?.item
-        if (stack != null && target.entity is LivingEntity && item is ItemInteractEntityAtHandler) {
-            return item.interactEntityAt(session, target, hand, stack).result
-        }
-        return Results.PASS
+        if (stack == null || target.entity !is LivingEntity) return Results.PASS
+        if (item is ItemInteractEntityAtHandler) item.interactEntityAt(session, target, hand, stack).result.let { if (it.success) return it }
+        return if (predictions.interact(target.entity, stack)) Results.SUCCESS else Results.PASS
     }
 
     /** Statement 54. */
@@ -186,10 +176,9 @@ class UseHandler(
         }
         if (stack == null || stack in player.items.cooldown) return Results.PASS
         if (player.gamemode == Gamemodes.ADVENTURE && !InteractionComponents.predicate(session, stack, InteractionComponents.CAN_PLACE_ON, target.state)) return Results.PASS
-        val item = stack.item as? ItemInteractBlockHandler ?: return Results.PASS
-        var result = item.interactBlock(player, target, hand, stack).result
+        var result = predictions.useOn(target, hand, stack)
         if (result.success) player.items.cooldown.apply(stack)
-        if (!result.success && item is PlaceableItem && InteractionComponents.has(stack, InteractionComponents.CONSUMABLE)) result = useLocal(hand, stack)
+        if (!result.success && stack.item is PlaceableItem && InteractionComponents.has(stack, InteractionComponents.CONSUMABLE)) result = useLocal(hand, stack)
         if (player.abilities.instantBreak) {
             val current = inventory[hand]
             if (current != null && current.item == stack.item && current.count != stack.count) inventory[hand] = current.with(count = stack.count)
@@ -211,144 +200,51 @@ class UseHandler(
         return result
     }
 
-    /** Statement 57. */
+    /** Statement 57, with the item predictions of item/client-behavior (statements 10, 12 and 14 to 29a). */
     private fun useLocal(hand: Hands, stack: ItemStack): Results {
-        val item = stack.item
-        if (item is ItemUseHandler) return item.useItem(player, hand, stack).result
-        if (item is LongItemUseHandler) {
-            if (item.startUse(player, hand, stack) != LongUseResults.START) return Results.PASS
-        } else if (!InteractionComponents.has(stack, InteractionComponents.CONSUMABLE) && !InteractionComponents.has(stack, InteractionComponents.BLOCKS_ATTACKS) && !InteractionComponents.has(stack, InteractionComponents.KINETIC_WEAPON)) {
-            return Results.PASS
+        val outcome = predictions.useItem(hand, stack)
+        if (outcome.kind == UseResultKind.PASS) (stack.item as? ItemUseHandler)?.let { return it.useItem(player, hand, stack).result }
+        if (outcome.kind.consumesAction && player.using == null && duration(stack) <= 0) player.items.cooldown.apply(stack)
+        return when (outcome.kind) {
+            UseResultKind.PASS -> Results.PASS
+            UseResultKind.FAIL -> Results.FAIL
+            UseResultKind.SUCCESS -> Results.SUCCESS
+            UseResultKind.CONSUME, UseResultKind.SERVER_SUCCESS -> Results.SUCCESS_NO_SWING
         }
-        if (duration(stack) == 0) {
-            player.items.cooldown.apply(stack)
-            return Results.SUCCESS
-        }
-        startUsing(hand, stack)
-        if (InteractionComponents.has(stack, InteractionComponents.KINETIC_WEAPON)) InteractionComponents.map(stack, InteractionComponents.KINETIC_WEAPON)?.get("sound")?.let { playSound(it, player.physics.position) }
-        return Results.SUCCESS_NO_SWING
     }
 
-    /** Statement 64. */
-    fun duration(stack: ItemStack): Int {
-        InteractionComponents.map(stack, InteractionComponents.CONSUMABLE)?.let { return ((it["consume_seconds"] as Float) * 20.0f).toInt() }
-        if (InteractionComponents.has(stack, InteractionComponents.BLOCKS_ATTACKS) || InteractionComponents.has(stack, InteractionComponents.KINETIC_WEAPON)) return LONG
-        DURATIONS[stack.item.identifier]?.let { return it }
-        return (stack.item as? LongItemUseHandler)?.maxUseTime ?: 0
-    }
+    /** Statement 64; item/client-behavior statement 13. */
+    fun duration(stack: ItemStack) = PerItemPredictions.useDuration(stack, session.registries)
 
     /** Statement 58. */
     fun startUsing(hand: Hands, stack: ItemStack?) {
-        if (stack == null || player.using != null) return
-        player.using = ItemUsing(hand, stack, duration(stack))
+        if (stack == null) return
+        player.itemUse.start(hand, stack, duration(stack))
     }
 
     fun stopUsing() {
         player.using = null
     }
 
-    /** Statement 59. */
+    /** Statement 59; item/client-behavior statement 6. */
     fun checkRelease() {
-        val using = player.using ?: return
-        if (interactions.useDown) return
-        interactions.hotbar.sync()
-        session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.RELEASE_ITEM, sequence = 0))
-        release(using)
-        stopUsing()
+        if (player.using == null || interactions.useDown) return
+        predictions.release()
     }
 
-    private fun release(using: ItemUsing) {
-        val current = inventory[using.hand] ?: return
-        if (current.item != using.stack.item) return
-        (current.item as? LongItemUseHandler)?.finishUse(player, using.hand, current, using.tick)
-    }
+    /** Statement 60; item/client-behavior statement 7. */
+    fun cancel() = predictions.cancel()
 
-    /** Statement 60. */
-    fun cancel() {
-        if (player.using == null) return
-        stopUsing()
-        session.connection.send(PlayerActionC2SP(PlayerActionC2SP.Actions.CANCEL_ITEM_USE, sequence = 0))
-    }
+    /** Statement 62, run in the player tick; item/client-behavior statement 5. */
+    fun tickUsing() = predictions.tick()
 
-    /** Statement 62, run in the player tick. */
-    fun tickUsing() {
-        val using = player.using ?: return
-        val current = inventory[using.hand]
-        if (current == null || current.item != using.stack.item) return stopUsing()
-        InteractionComponents.map(current, InteractionComponents.CONSUMABLE)?.let { consumeTick(current, it, using.remaining) }
-        (current.item as? LongItemUseHandler)?.continueUse(player, using.hand, current, using.tick)
-        using.remaining--
-        using.tick++
-    }
-
-    /** Statement 63. */
-    private fun consumeTick(stack: ItemStack, consumable: Map<String, Any?>, remaining: Int) {
-        if (consumeEffect(((consumable["consume_seconds"] as Float) * 20.0f).toInt(), remaining)) effects(stack, consumable, 5)
-    }
-
-    private fun effects(stack: ItemStack, consumable: Map<String, Any?>, particles: Int) {
-        val random = player.random
-        if (consumable["has_consume_particles"] == true) {
-            val rotation = player.physics.rotation
-            val eye = interactions.camera.target.eye(player)
-            val type = session.registries.particleType[ITEM_PARTICLE]
-            val data = type?.let { ItemParticleData(ItemStackTemplate(session.registries.item.getId(stack.item), 1, stack.components), stack, it) }
-            for (i in 0 until particles) {
-                val velocity = rotate(MVec3d((random.nextFloat() - 0.5) * 0.1, random.nextFloat() * 0.1 + 0.1, 0.0), rotation.pitch, rotation.yaw)
-                velocity.y += 0.05
-                val y = -random.nextFloat() * 0.6 - 0.3
-                val offset = rotate(MVec3d((random.nextFloat() - 0.5) * 0.3, y, 0.6), rotation.pitch, rotation.yaw)
-                if (type != null && data != null) LevelEventHandler.insert(session, type, eye + offset.unsafe, velocity, data)
-            }
-        }
-        val drink = consumable["animation"] == 2
-        val sound = (consumable["sound"] ?: return) as Codecs.IdOr<*>
-        if (drink) {
-            playSound(sound, player.physics.position, 0.5f, 0.9f + 0.1f * random.nextFloat())
-        } else {
-            val volume = if (random.nextBoolean()) 0.5f else 1.0f
-            playSound(sound, player.physics.position, volume, 1.0f + 0.2f * (random.nextFloat() - random.nextFloat()))
-        }
-    }
-
-    private fun rotate(vector: MVec3d, pitch: Float, yaw: Float): MVec3d {
-        val a = (-pitch * InteractionMath.RADIANS).toDouble()
-        val ac = SineTable.cos(a)
-        val asin = SineTable.sin(a)
-        val y = vector.y * ac + vector.z * asin
-        val z = vector.z * ac - vector.y * asin
-        vector.y = y
-        vector.z = z
-        val b = (-yaw * InteractionMath.RADIANS).toDouble()
-        val bc = SineTable.cos(b)
-        val bs = SineTable.sin(b)
-        val x = vector.x * bc + vector.z * bs
-        vector.z = vector.z * bc - vector.x * bs
-        vector.x = x
-        return vector
-    }
-
-    /** Statement 61: entity event 9. */
-    fun complete() {
-        val using = player.using ?: return
-        val current = inventory[using.hand]
-        if (current != using.stack) {
-            release(using)
-            stopUsing()
-            return
-        }
-        InteractionComponents.map(current, InteractionComponents.CONSUMABLE)?.let {
-            effects(current, it, 16)
-            if (!player.abilities.instantBreak) inventory[using.hand] = current.with(count = current.count - 1)
-        }
-        player.items.cooldown.apply(current)
-        stopUsing()
-    }
+    /** Statement 61: entity event 9; item/client-behavior statement 8. */
+    fun complete() = predictions.complete()
 
     /** Statement 61: entity event 2; the hit sound follows the entity (entity/combat-visuals 30). */
     fun kineticHit(entity: LivingEntity) {
         val time = session.world.time.age
-        if (time - entity.lastKineticHit <= 10) return
+        if (!PerItemPredictions.shouldPlayKineticHitFeedback(time, entity.lastKineticHit)) return
         entity.lastKineticHit = time
         val hand = entity.usingHand ?: return
         val stack = entity.equipment[if (hand == Hands.MAIN) EquipmentSlots.MAIN_HAND else EquipmentSlots.OFF_HAND] ?: return
@@ -374,9 +270,7 @@ class UseHandler(
     companion object {
         const val REPEAT_DELAY = 4
         const val LONG = 72000
-        private val ITEM_PARTICLE = minecraft("item")
 
         fun consumeEffect(total: Int, remaining: Int) = total - remaining > (total * 0.21875f).toInt() && remaining % 4 == 0
-        private val DURATIONS = mapOf("bow" to LONG, "crossbow" to LONG, "trident" to LONG, "spyglass" to 1200, "brush" to 200, "bundle" to 200, "ender_eye" to 0).mapKeys { minecraft(it.key) }
     }
 }

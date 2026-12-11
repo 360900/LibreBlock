@@ -29,6 +29,8 @@ import org.libreblock.data.registries.effects.damage.DamageEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemBarCalculator
+import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
@@ -376,7 +378,13 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val model = stack.item.getModel(session)
         if (model != null) model.render(guiRenderer, position, canvas.consumer, canvas.options, ITEM_SIZE, stack, context.tints.getItemTint(stack))
 
-        val fraction = player.items.cooldown.fraction(stack)
+        val bar = ItemBarCalculator.evaluate(stack, session.registries)
+        if (bar != null) {
+            for (rect in HudSpec.itemBar(x, y, bar.width, bar.color)) {
+                canvas.fill(rect[0], rect[1], rect[2], rect[3], rect[4])
+            }
+        }
+        val fraction = player.items.cooldown.fraction(stack, session.world.environment.partial)
         if (fraction > 0.0f) {
             HudSpec.cooldownOverlay(y, fraction)?.let { (top, bottom) -> canvas.fill(x, top, x + 16, bottom, COOLDOWN_COLOR) }
         }
@@ -398,12 +406,15 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     }
 
     private fun selectedName(stack: ItemStack): ChatComponent {
-        val custom = stack.display.displayName ?: return stack.getDisplayName(session.language)
-        return custom.copy().setFallbackColor(stack.rarity.color).italic()
+        val ctx = ItemTooltipGenerator.TooltipContext(
+            translator = session.language,
+            registries = session.registries,
+            tags = session.tags,
+        )
+        return ItemTooltipGenerator.styledHoverName(stack, ctx)
     }
 
-    /** The attack strength ticker is not specified for the client; full strength is assumed. */
-    private fun attackStrength() = 1.0f
+    private fun attackStrength() = player.attackStrength(0.0f)
 
     companion object : HUDBuilder<LayoutedGUIElement<HotbarElement>> {
         override val identifier = libreblock("hotbar")

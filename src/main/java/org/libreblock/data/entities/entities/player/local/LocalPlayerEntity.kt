@@ -19,7 +19,6 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
-import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.container.equipment.EntityEquipment
 import org.libreblock.data.entities.EntityRotation
@@ -36,6 +35,8 @@ import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAt
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.AttackStrengthTracker
+import org.libreblock.data.registries.item.behavior.ItemUseState
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.EntityModelFactory
@@ -76,6 +77,11 @@ class LocalPlayerEntity(
     override var reducedDebugInfo by observed(false)
     var showDeathScreen = true
     var postEffects: List<ResourceLocation> = emptyList()
+    val itemUse = object : ItemUseState() {
+        override var using by this@LocalPlayerEntity::using
+    }
+    var autoSpinAttackTicks = 0
+    var autoSpinAttackDamage = 0.0f
 
 
     val items = PlayerItemManager(this)
@@ -119,19 +125,18 @@ class LocalPlayerEntity(
 
     val reachDistance: Double get() = attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE]
 
-    var attackCounter = 0
-    var swapCounter = 0
-    private var lastMainHand: Item? = null
+    val strength = AttackStrengthTracker()
+    var attackCounter by strength::attackCounter
+    var swapCounter by strength::swapCounter
 
     /** combat/interaction statement 31: ticks until full attack strength. */
-    val attackDelay: Float get() = (20.0 * (1.0 / attributes[MinecraftAttributes.ATTACK_SPEED])).toFloat()
+    val attackDelay: Float get() = strength.delay(attributes[MinecraftAttributes.ATTACK_SPEED])
 
-    fun attackStrength(partial: Float) = ((attackCounter + partial) / attackDelay).coerceIn(0.0f, 1.0f)
-    fun swapStrength(partial: Float) = ((swapCounter + partial) / attackDelay).coerceIn(0.0f, 1.0f)
+    fun attackStrength(partial: Float) = strength.attackStrengthScale(attributes[MinecraftAttributes.ATTACK_SPEED], partial)
+    fun swapStrength(partial: Float) = strength.itemSwapScale(attributes[MinecraftAttributes.ATTACK_SPEED], partial)
 
     fun resetAttackStrength() {
-        attackCounter = 0
-        swapCounter = 0
+        strength.resetAll()
         hands.resetSwap()
     }
 
@@ -147,11 +152,8 @@ class LocalPlayerEntity(
             // chunk not loaded, so we don't tick?
             return
         }
-        attackCounter++
-        swapCounter++
-        val item = items.inventory[EquipmentSlots.MAIN_HAND]?.item
-        if (item != lastMainHand) resetAttackStrength()
-        lastMainHand = item
+        if (strength.tick(items.inventory[EquipmentSlots.MAIN_HAND])) hands.resetSwap()
+        if (autoSpinAttackTicks > 0) autoSpinAttackTicks--
         items.cooldown.tick()
         session.camera.interactions.use.tickUsing()
         super.tick()

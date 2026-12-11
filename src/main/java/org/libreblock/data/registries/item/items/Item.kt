@@ -28,4 +28,7 @@ abstract class Item(
     override val translationKey = identifier.translation("item")
 
     open var model: ItemRender? = null
+
+    /** Default data components in their data form, by component id (empty when the version's data has none). */
+    var defaults: Map<String, Any?> = emptyMap()
 }

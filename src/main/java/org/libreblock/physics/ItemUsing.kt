@@ -18,7 +18,7 @@ import org.libreblock.data.entities.entities.player.Hands
 
 class ItemUsing(
     val hand: Hands,
-    val stack: ItemStack,
+    var stack: ItemStack,
     var remaining: Int,
 ) {
     var tick = 0

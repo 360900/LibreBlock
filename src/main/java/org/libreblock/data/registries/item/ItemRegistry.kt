@@ -14,12 +14,16 @@
 package org.libreblock.data.registries.item
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.factory.ItemFactories
 import org.libreblock.data.registries.item.factory.ItemFactory
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.pixlyzer.PixLyzerItem
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.versions.Version
 
 class ItemRegistry(
     parent: Registry<Item>? = null,
@@ -28,6 +32,12 @@ class ItemRegistry(
     override fun getOrNull(id: Int): Item? {
         if (id == ProtocolDefinition.AIR_ID) return null
         return super.getOrNull(id)
+    }
+
+    override fun deserialize(identifier: ResourceLocation, data: JsonObject, version: Version, registries: Registries?): Item? {
+        val item = super.deserialize(identifier, data, version, registries) ?: return null
+        data["components"]?.unsafeCast<Map<String, Any?>>()?.let { item.defaults = it }
+        return item
     }
 
     operator fun <T : Item> get(factory: ItemFactory<T>): T? {

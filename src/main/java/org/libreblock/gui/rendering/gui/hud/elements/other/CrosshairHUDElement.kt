@@ -80,7 +80,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         val target = session.camera.target.target
         if (!crosshair3d && player.gamemode == Gamemodes.SPECTATOR && target !is EntityTarget && (target !is BlockTarget || target.state.block !is BlockWithEntity<*>)) return null
         if (profile.hud.attackIndicator != HudC.AttackIndicators.CROSSHAIR) return State(Indicator.NONE, 0, crosshair3d, yaw, pitch)
-        val strength = 1.0f
+        val strength = player.attackStrength(0.0f)
         val entity = (target as? EntityTarget)?.entity as? LivingEntity
         val delay = 20.0 / player.attributes[MinecraftAttributes.ATTACK_SPEED]
         return when {

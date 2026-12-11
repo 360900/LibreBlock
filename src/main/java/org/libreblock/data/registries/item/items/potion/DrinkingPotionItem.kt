@@ -17,12 +17,10 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.factory.ItemFactory
-import org.libreblock.data.registries.item.handler.item.LongItemUseHandler
 import org.libreblock.data.registries.registries.Registries
 
 // TODO
-class DrinkingPotionItem(identifier: ResourceLocation = this.identifier) : AbstractPotionItem(identifier), LongItemUseHandler {
-    override val maxUseTime: Int get() = 32
+class DrinkingPotionItem(identifier: ResourceLocation = this.identifier) : AbstractPotionItem(identifier) {
 
     companion object : ItemFactory<DrinkingPotionItem> {
         override val identifier = minecraft("potion")

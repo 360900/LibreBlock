@@ -37,7 +37,7 @@ abstract class HoeItem(identifier: ResourceLocation, registries: Registries, dat
             return InteractionResults.INVALID
         }
 
-        return super.interact(player.session, target.blockPosition, tillable?.get(target.state.block))
+        return super.interact(player.session, tillable?.get(target.state.block))
     }
 
     companion object {

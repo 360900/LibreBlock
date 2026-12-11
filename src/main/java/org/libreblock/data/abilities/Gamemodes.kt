@@ -30,7 +30,7 @@ enum class Gamemodes(
         useTools = true,
         canInteract = InteractionAbilities.EVERYTHING,
         survival = true,
-        Abilities(),
+        Abilities(mayBuild = true),
     ),
     CREATIVE(
         canBuild = true,
@@ -46,7 +46,7 @@ enum class Gamemodes(
         useTools = false,
         canInteract = InteractionAbilities.ONLY_ENTITIES,
         survival = true,
-        Abilities(),
+        Abilities(mayBuild = false),
     ),
     SPECTATOR(
         canBuild = false,
@@ -54,7 +54,7 @@ enum class Gamemodes(
         useTools = false,
         canInteract = InteractionAbilities.ONLY_ENTITIES,
         survival = false,
-        Abilities(true, true, true),
+        Abilities(invulnerable = true, flying = true, allowFly = true, mayBuild = false),
     ),
     ;
 

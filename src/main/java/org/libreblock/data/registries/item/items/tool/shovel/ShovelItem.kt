@@ -20,7 +20,6 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.registries.blocks.types.properties.LitBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.tool.InteractingToolItem
@@ -35,9 +34,6 @@ abstract class ShovelItem(identifier: ResourceLocation, registries: Registries, 
 
 
     override fun interactBlock(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {
-        if (target.state.block is LitBlock) {
-            if (target.state.block.extinguish(player.session, target.blockPosition, target.state)) InteractionResults.SUCCESS else InteractionResults.FAILED
-        }
         if (!player.session.profiles.controls.interaction.flattening) {
             return InteractionResults.INVALID
         }
@@ -46,7 +42,7 @@ abstract class ShovelItem(identifier: ResourceLocation, registries: Registries, 
         }
 
 
-        return super.interact(player.session, target.blockPosition, flattenables?.get(target.state.block))
+        return super.interact(player.session, flattenables?.get(target.state.block))
     }
 
     companion object {

@@ -13,37 +13,8 @@
 
 package org.libreblock.data.registries.item.items.food
 
-import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.entities.player.Hands
-import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.registries.item.handler.item.LongItemUseHandler
-import org.libreblock.data.registries.item.handler.item.LongUseResults
-import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarElement
-
-interface FoodItem : LongItemUseHandler {
+interface FoodItem {
     val nutrition: Int
     val alwaysEdible: Boolean get() = false
     val eatTime: Int get() = 32
-
-    override val maxUseTime: Int
-        get() = eatTime
-
-
-    override fun startUse(player: LocalPlayerEntity, hand: Hands, stack: ItemStack): LongUseResults {
-        val hunger = player.healthCondition.hunger
-        if (hunger < HotbarElement.MAX_FOOD || alwaysEdible) {
-            return LongUseResults.START
-        }
-        return LongUseResults.IGNORE
-    }
-
-    override fun finishUse(player: LocalPlayerEntity, hand: Hands, stack: ItemStack, ticks: Int) {
-        if (ticks < eatTime) {
-            return
-        }
-        if (player.gamemode != Gamemodes.CREATIVE) {
-            player.items.inventory[hand] = stack.with(count = stack.count - 1)
-        }
-    }
 }

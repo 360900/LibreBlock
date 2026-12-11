@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.input.interaction.InteractionUtil.canInteract
 import org.libreblock.input.interaction.breaking.BreakHandler
 import org.libreblock.protocol.packets.c2s.play.entity.SpectatorActionC2SP
@@ -132,7 +133,8 @@ class AttackHandler(
         player.attackCounter = 0
         if (identifier !in ARROWS && TargetHandler.redirectable(entity)) return
         val strength = player.attackStrength(0.5f)
-        val damage = player.attributes[MinecraftAttributes.ATTACK_DAMAGE] * (0.2f + strength * strength * 0.8f)
+        var damage = player.attributes[MinecraftAttributes.ATTACK_DAMAGE] * (0.2f + strength * strength * 0.8f)
+        if (player.items.inventory[EquipmentSlots.MAIN_HAND]?.item?.identifier == MACE) damage += PerItemPredictions.maceSmashBonus(player.physics.fallDistance, player.isFlyingWithElytra)
         if (damage <= 0.0 || !accepts(entity)) return
         var knockback = player.attributes[MinecraftAttributes.ATTACK_KNOCKBACK].toFloat() / 2.0f
         if (player.isSprinting && strength > 0.9f) knockback += 0.5f
@@ -174,6 +176,7 @@ class AttackHandler(
         private val SHULKER_BULLET = minecraft("shulker_bullet")
         private val END_CRYSTAL = minecraft("end_crystal")
         private val CUSHION = minecraft("cushion")
+        private val MACE = minecraft("mace")
         private val UNATTACKABLE = setOf("item", "experience_orb", "falling_block", "eye_of_ender", "firework_rocket").map { minecraft(it) }.toSet()
         private val ARROWS = setOf("arrow", "spectral_arrow", "trident").map { minecraft(it) }.toSet()
         private val ATTACHED = setOf("painting", "item_frame", "glow_item_frame", "leash_knot", "cushion").map { minecraft(it) }.toSet()

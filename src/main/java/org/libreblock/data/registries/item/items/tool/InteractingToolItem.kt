@@ -18,18 +18,15 @@ import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class InteractingToolItem(identifier: ResourceLocation) : LeveledToolItem(identifier), ItemInteractBlockHandler {
 
-    protected fun interact(session: PlaySession, blockPosition: BlockPosition, replace: BlockState?): InteractionResults {
+    protected fun interact(session: PlaySession, replace: BlockState?): InteractionResults {
         if (replace == null || !session.player.gamemode.useTools) {
             return InteractionResults.IGNORED
         }
-
-        session.world[blockPosition] = replace
         return InteractionResults.SUCCESS
     }
 

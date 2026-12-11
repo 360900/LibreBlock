@@ -14,12 +14,15 @@
 package org.libreblock.gui.rendering.gui.gui.popper.item
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -46,65 +49,27 @@ class ItemInfoPopper(
     }
 
     override fun forceSilentApply() {
-        lines?.let { lines ->
-            val text = BaseComponent()
-            for ((index, line) in lines.withIndex()) {
-                if (index > 0) text += "\n"
-                text += line
-            }
-            textElement._chatComponent = text
-            textElement.forceSilentApply()
-            recalculateSize()
-            super.forceSilentApply()
-            return
-        }
-        val text = BaseComponent(
-            stack.getDisplayName(context.requireSession().language),
+        val session = context.requireSession()
+        val player = session.player
+        val ctx = ItemTooltipGenerator.TooltipContext(
+            translator = session.language,
+            registries = session.registries,
+            tags = session.tags,
+            advanced = context.environment.profiles.gui.hud.advancedItemTooltips,
+            creative = player.gamemode == Gamemodes.CREATIVE,
+            hasPlayer = true,
+            gamemasterPermission = player.permissionLevel >= 2,
+            tickRate = session.world.ticks.rate,
+            difficulty = session.world.difficulty?.difficulty ?: Difficulties.NORMAL,
+            mapData = { id -> session.world.maps[id]?.let { ItemTooltipGenerator.MapData(it.scale.toInt(), it.locked) } },
         )
-        stack.durability?.durability?.let {
-            if (stack.item !is DurableItem) return@let
-            val max = stack.item.maxDurability
-            if (it in 0 until max) {
-                text += TextComponent(" (${it}/${max})", color = ChatColors.DARK_GRAY)
-            }
+        val lines = lines ?: ItemTooltipGenerator.generate(stack, ctx)
+        val text = BaseComponent()
+        for ((index, line) in lines.withIndex()) {
+            if (index > 0) text += "\n"
+            text += line
         }
-        stack.display?.lore?.let {
-            if (it.isEmpty()) return@let
-            for (line in it) {
-                text += "\n"
-                text += line
-            }
-        }
-        stack.enchanting.enchantments.takeIf { it.isNotEmpty() }?.let {
-            text += "\n"
-            val language = context.requireSession().language
-            for ((enchantment, level) in it) {
-                text += ChatComponent.of(enchantment, translator = language).apply { this.setFallbackColor(ChatColors.BLUE) }
-                text += TextComponent(" $level", color = ChatColors.BLUE)
-                text += ", "
-            }
-            if (text.parts.lastOrNull()?.message == ", ") {
-                text.parts.removeAt(text.parts.size - 1)
-            }
-        }
-        val advanced = context.environment.profiles.gui.hud.advancedItemTooltips
-        if (advanced) {
-            stack.durability?.durability?.let {
-                if (stack.item !is DurableItem) return@let
-                val max = stack.item.maxDurability
-                if (it in 0 until max) {
-                    text += "\n"
-                    text += TextComponent("Durability: ${max - it} / $max", color = ChatColors.WHITE)
-                }
-            }
-            text += "\n"
-            text += TextComponent(stack.item.identifier, color = ChatColors.DARK_GRAY)
-            val components = stack.toNbt(context.requireSession().version, context.requireSession().registries).size
-            if (components > 0) {
-                text += "\n"
-                text += TextComponent("$components component(s)", color = ChatColors.DARK_GRAY)
-            }
-        }
+        textElement.prefMaxSize = if (ItemTooltipGenerator.shouldSplitLines(stack, session.registries)) Vec2f(170.0f, -1.0f) else Vec2f(-1.0f, -1.0f)
         textElement._chatComponent = text
         textElement.forceSilentApply()
         recalculateSize()
