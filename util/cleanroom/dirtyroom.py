@@ -50,6 +50,9 @@ AGY_BUCKETS = {"claude-opus-5-5-high": "3p", "gemini-4-neon-high": "gemini"}  # 
 GATES = ("claude-agent/opus", "claude-opus-5-5", "gemini-4-neon")  # reviewers whose approval promotes under AUTO
 FLOOR = 0.02  # quota fraction below which a model counts as exhausted
 USAGE, CURRENT = LIMITS.parent / "agy-usage.json", LIMITS.parent / "agent-model"
+IDLE = 5400  # seconds without an opencode event after which a run counts as hung
+TRANSIENT = re.compile(r"database is locked|no events for \d+ min")  # failures worth rerunning as is
+RETRIES = 5
 LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*limit|usage limit|rate.?limit|quota|resource_exhausted|\b429\b)[^\n]*")
 CLEAN_CONFIG = LIMITS.parent / "clean-opencode"  # XDG_CONFIG_HOME of clean opencode agents: no user plugins or instructions
 # hidden from clean opencode agents: the room and agent transcripts that may quote it
@@ -292,13 +295,33 @@ def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], settings: 
 
 def run_opencode(command: list[str], message: str, cwd: Path, env: dict[str, str]) -> tuple[int, str, str]:
     """Runs headless opencode with --format json; returns (exit_code, final step's text, errors)."""
-    proc = subprocess.run(command + ["--format", "json", "--log-level", "error"], input=message, capture_output=True, text=True, cwd=cwd, env=env)
+    proc = subprocess.Popen(command + ["--format", "json", "--log-level", "error"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, cwd=cwd, env=env, start_new_session=True)  # own group: a hung run's server goes with it
+    last, stderr = [time.monotonic(), False], []
+
+    def feed():
+        try:
+            proc.stdin.write(message)
+            proc.stdin.close()
+        except OSError:
+            pass
+
+    def watch():
+        while proc.poll() is None:
+            if time.monotonic() - last[0] > IDLE:
+                last[1] = True
+                os.killpg(proc.pid, 9)
+            time.sleep(min(30, IDLE))
+    threads = [threading.Thread(target=target, daemon=True) for target in (feed, watch, lambda: stderr.append(proc.stderr.read()))]
+    for thread in threads:
+        thread.start()
     steps, errors = [[]], []
-    for line in proc.stdout.splitlines():
+    for line in proc.stdout:
+        last[0] = time.monotonic()
         try:
             event = json.loads(line)
         except ValueError:
-            errors += [line] if line.strip() else []
+            errors += [line.strip()] if line.strip() else []
             continue
         if event.get("type") == "step_start":
             steps.append([])
@@ -306,8 +329,16 @@ def run_opencode(command: list[str], message: str, cwd: Path, env: dict[str, str
             steps[-1].append(event["part"].get("text", ""))
         elif event.get("type") == "error":
             errors.append((event.get("error") or {}).get("message") or json.dumps(event))
+    proc.wait()
+    threads[2].join(5)
+    errors += [f"no events for {IDLE // 60} min: stopped"] if last[1] else []
     response = next(("".join(step) for step in reversed(steps) if "".join(step).strip()), "")
-    return proc.returncode, response, "\n".join(errors + [proc.stderr.strip()]).strip()
+    return proc.returncode, response, "\n".join(errors + [s.strip() for s in stderr]).strip()
+
+
+def outcome(model: str, code: int, diag: str) -> tuple[int, float | None, bool]:
+    """The exit code, when a usage limit hit resets, and whether the failure is worth a rerun."""
+    return code, limited(model, code, diag), bool(code and TRANSIENT.search(diag))
 
 
 def limited(model: str, code: int, diag: str) -> float | None:
@@ -330,7 +361,7 @@ def clean_opencode(model: str, name: str, tree: Path, env: dict[str, str]) -> tu
         (temp := config.with_suffix(f".{os.getpid()}")).write_text(text)
         temp.replace(config)
     hidden = sorted({str(p) for base in HIDDEN if base.exists() for p in (base, base.resolve())})
-    command = ["bwrap", "--dev-bind", "/", "/", *(arg for path in hidden for arg in ("--tmpfs", path)), "--",
+    command = ["bwrap", "--die-with-parent", "--dev-bind", "/", "/", *(arg for path in hidden for arg in ("--tmpfs", path)), "--",
                "opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}"]
     return command, env | {"XDG_CONFIG_HOME": str(CLEAN_CONFIG), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
 
@@ -340,6 +371,7 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
         or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to auto, an agy, opencode or Claude model")
     fallback = os.environ.get("LIBREBLOCK_FALLBACK_MODEL")  # used while the requested model's usage limit lasts
     before = {} if role == "clean" else {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
+    retries = 0
     while True:  # on a usage limit, the next model goes on where the last one stopped
         model = requested
         if model in AUTOS:
@@ -349,7 +381,12 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
                 sys.exit(EX_TEMPFAIL)
         elif fallback and limits().get(model, 0) > time.time():
             model = fallback
-        code, reset = (run_clean if role == "clean" else run_agent)(role, name, model, brief)
+        code, reset, transient = (run_clean if role == "clean" else run_agent)(role, name, model, brief)
+        if transient and not reset and retries < RETRIES:
+            retries += 1
+            print(f"{model}: transient failure, rerun {retries} of {RETRIES}", file=sys.stderr)
+            time.sleep(60 * retries)
+            continue
         if not reset:
             break
         reset = max(reset, time.time() + 60)
@@ -386,8 +423,8 @@ def prompt(role: str, model: str, brief: Path) -> str:
         .replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
 
 
-def run_clean(role: str, name: str, model: str, brief: Path) -> tuple[int, float | None]:
-    """Runs a clean agent in its worktree; returns its exit code and, if it hit a usage limit, when that resets."""
+def run_clean(role: str, name: str, model: str, brief: Path) -> tuple[int, float | None, bool]:
+    """Runs a clean agent in its worktree; returns outcome()."""
     headless = {key: value for key, value in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}  # windows go to their own Xvfb, never the user's screen
     tree = WORKTREES / name
     if not tree.exists():
@@ -405,17 +442,17 @@ def run_clean(role: str, name: str, model: str, brief: Path) -> tuple[int, float
         return subprocess.run(["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk",
                                "--permission-prompts", "none", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--add-dir", str(SPECS),
                                "--settings", json.dumps(CLEAN_CLAUDE_SETTINGS)], input=message, text=True, cwd=tree,
-                              env=headless | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}).returncode, None
+                              env=headless | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}).returncode, None, False
     if response:
         sys.stdout.write(response if response.endswith("\n") else response + "\n")
         sys.stdout.flush()
     if code and diag:
         print(diag, file=sys.stderr)
-    return code, limited(model, code, diag)
+    return outcome(model, code, diag)
 
 
-def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float | None]:
-    """Runs a dirty-room agent; returns its exit code and, if it hit a usage limit, when that resets."""
+def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float | None, bool]:
+    """Runs a dirty-room agent; returns outcome()."""
     environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
     instructions = INSTRUCTIONS.read_text() if INSTRUCTIONS.exists() else ""
     message = (instructions + "\n\n" if instructions else "") + prompt(role, agy_slug(model), brief)
@@ -450,9 +487,9 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
         command += ["--append-system-prompt", instructions] if instructions else []
         with open(log, "w") as output:
             code = subprocess.run(command, cwd=DIRTY, env=environment, input=prompt(role, model, brief), text=True, stdout=output, stderr=subprocess.STDOUT).returncode
-        return code, limited(model, code, log.read_text(errors="replace"))
+        return outcome(model, code, log.read_text(errors="replace"))
     log.write_text("\n".join(part for part in (response, diag if code else "") if part) + "\n")
-    return code, limited(model, code, diag)
+    return outcome(model, code, diag)
 
 
 def reset_time(message: str) -> float:

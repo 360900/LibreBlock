@@ -40,7 +40,7 @@ class AgentTest(unittest.TestCase):
         def edit(*_):  # the agent's edit and, meanwhile, another agent's revision
             for name, path in self.drafts.items():
                 path.write_text(f"{name} after\n")
-            return 0, None
+            return 0, None, False
         with mock.patch.object(dirtyroom, "run_agent", edit), redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit):
                 dirtyroom.agent(role, "name", Path("brief.md"), spec)
@@ -110,18 +110,27 @@ class AgentTest(unittest.TestCase):
         self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
         self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
         self.enterContext(mock.patch.dict(os.environ, {"LIBREBLOCK_AGENT_MODEL": "auto"}))
-        runs = mock.MagicMock(side_effect=[(1, 1e10), (0, None)])
-        with mock.patch.object(dirtyroom, "run_clean", runs), self.assertRaises(SystemExit) as end, redirect_stderr(io.StringIO()):
+        runs = mock.MagicMock(side_effect=[(1, None, True), (1, 1e10, False), (0, None, False)])
+        with mock.patch.object(dirtyroom, "run_clean", runs), mock.patch.object(dirtyroom.time, "sleep"), \
+                self.assertRaises(SystemExit) as end, redirect_stderr(io.StringIO()):
             dirtyroom.agent("clean", "impl-x", Path("brief.md"))
         self.assertEqual(end.exception.code, 0)
-        self.assertEqual([call.args[2] for call in runs.call_args_list], list(dirtyroom.ROTATION[:2]))
+        self.assertEqual([call.args[2] for call in runs.call_args_list], [dirtyroom.ROTATION[0], *dirtyroom.ROTATION[:2]])  # a rerun, then the next model
+
+    def test_run_opencode_stops_a_hung_run(self):
+        with mock.patch.object(dirtyroom, "IDLE", 1):
+            code, _, diag = dirtyroom.run_opencode(["sh", "-c", "sleep 30"], "", self.dirty, dict(os.environ))
+        self.assertEqual(code, -9)
+        self.assertTrue(dirtyroom.outcome("claude-agent/opus#high", code, diag)[2])
+        self.assertTrue(dirtyroom.outcome("claude-agent/opus#high", 1, "SQLiteError: database is locked")[2])
 
     def test_run_opencode_parses_json_and_detects_limits(self):
         events = [{"type": "step_start"}, {"type": "text", "part": {"text": "working"}}, {"type": "step_start"},
                   {"type": "text", "part": {"text": "report"}}, {"type": "step_start"},
                   {"type": "error", "error": {"message": "You've hit your 5-hour limit · resets in 2h"}}]
-        done = mock.MagicMock(returncode=1, stdout="\n".join(map(json.dumps, events)), stderr="")
-        with mock.patch("subprocess.run", return_value=done):
+        done = mock.MagicMock(returncode=1, pid=0, stdin=io.StringIO(), stdout=io.StringIO("\n".join(map(json.dumps, events))), stderr=io.StringIO(""))
+        done.poll.return_value = 1
+        with mock.patch("subprocess.Popen", return_value=done):
             code, response, diag = dirtyroom.run_opencode(["opencode", "run"], "hi", self.dirty, {})
         self.assertEqual((code, response), (1, "report"))
         self.assertAlmostEqual(dirtyroom.limited("claude-agent/opus#high", code, diag), dirtyroom.time.time() + 7200, delta=5)
