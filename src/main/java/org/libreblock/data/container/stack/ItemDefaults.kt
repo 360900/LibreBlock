@@ -13,6 +13,7 @@
 
 package org.libreblock.data.container.stack
 
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
@@ -33,7 +34,23 @@ object ItemDefaults {
         overrides[item] = defaults
     }
 
-    fun of(item: Item, registries: Registries): Map<ResourceLocation, Any?> = overrides[item.identifier] ?: common(registries)
+    fun of(item: Item, registries: Registries): Map<ResourceLocation, Any?> {
+        overrides[item.identifier]?.let { return it }
+        val common = common(registries)
+        if (item.identifier !in WAYPOINT_HIDING_HEADWEAR) return common
+        return common + (ATTRIBUTE_MODIFIERS to listOf(waypointHide(registries)))
+    }
+
+    /** The hidden head slot modifier that hides the wearer from the locator bar (spec world/waypoints statement 14). */
+    fun waypointHide(registries: Registries): Map<String, Any?> = linkedMapOf(
+        "attribute" to registries.attribute.getId(MinecraftAttributes.WAYPOINT_TRANSMIT_RANGE.identifier),
+        "id" to "minecraft:waypoint_transmit_range_hide",
+        "amount" to -1.0,
+        "operation" to 2,
+        "slot" to 7,
+        "display_type" to 1,
+        "display_value" to null,
+    )
 
     fun common(registries: Registries): Map<ResourceLocation, Any?> = linkedMapOf(
         MAX_STACK_SIZE to 64,
@@ -85,4 +102,5 @@ object ItemDefaults {
     private val ATTACK_ANIMATION = minecraft("attack_animation")
     private val INTERACT_ANIMATION = minecraft("interact_animation")
     private val DISPENSE_BEHAVIOR = minecraft("dispense_behavior")
+    private val WAYPOINT_HIDING_HEADWEAR = setOf("carved_pumpkin", "skeleton_skull", "wither_skeleton_skull", "player_head", "zombie_head", "creeper_head", "dragon_head", "piglin_head").map { minecraft(it) }.toSet()
 }

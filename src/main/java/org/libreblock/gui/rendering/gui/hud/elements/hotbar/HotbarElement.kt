@@ -15,15 +15,15 @@ package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
-import org.libreblock.data.entities.entities.player.local.ExperienceCondition
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.damage.DamageEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.WaypointStyles
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -49,9 +50,7 @@ import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import java.util.Random
 import java.util.UUID
 import kotlin.time.TimeSource
-import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -64,8 +63,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     private val selectedName = HudSpec.SelectedName<ItemStack>()
     private var guiTick = 0L
     private var bar = HudSpec.ContextualBar.EMPTY
-    private var experience: ExperienceCondition? = null
-    private var experienceStart = Long.MIN_VALUE / 2
+    private val styles = WaypointStyles(context.environment.assets)
     private var lastPop = 0
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
@@ -94,17 +92,13 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val language = session.language
         selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b -> a.item == b.item && a.getDisplayName(language) == b.getDisplayName(language) }, profile.notificationDisplayTime)
 
-        val experience = player.experienceCondition
-        if (this.experience != null && this.experience != experience) experienceStart = guiTick
-        this.experience = experience
-
         val vehicle = player.physics().jumpableVehicle
         val choice = HudSpec.contextualBar(
             locator = !session.waypoints.empty,
             jump = vehicle != null,
             experience = player.gamemode.survival,
             jumping = player.physics().jumpRidingScale > 0.0f,
-            experienceRecent = experienceStart + 100 > guiTick,
+            experienceRecent = HudSpec.experienceRecent(player.experienceDisplayStart, player.age),
         )
         if (choice != bar) bar = choice
         cacheUpToDate = false
@@ -288,28 +282,28 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val camera = session.camera.entity
         val view = context.camera.view.view
         val eye = view.eyePosition
-        val rotation = view.rotation
+        val yaw = HudSpec.wrapDegrees(view.rotation.yaw)
+        val pitch = view.rotation.pitch
         val feet = camera.physics.position
         val top = HudSpec.contextualBarY(canvas.height)
-        val fov = context.environment.profiles.rendering.camera.fov
+        val fov = context.camera.matrix.fov
 
         val dots = session.waypoints.values().filter { it.identity != camera.uuid }.map { it to distance(it, feet) }.sortedByDescending { it.second }
         for ((waypoint, distance) in dots) {
             val data = waypoint.data
             val target = target(waypoint, eye)
             val angle = when {
-                data is WaypointS2CP.Data.Azimuth -> HudSpec.yawAngle(HudSpec.azimuthAngle(data.angle), rotation.yaw)
-                target != null -> HudSpec.yawAngle(HudSpec.waypointAngle(eye.x - target.x, eye.z - target.z), rotation.yaw)
+                data is WaypointS2CP.Data.Azimuth -> HudSpec.yawAngle(HudSpec.azimuthAngle(data.angle), yaw)
+                target != null -> HudSpec.yawAngle(HudSpec.waypointAngle(eye.x - target.x, eye.z - target.z), yaw)
                 else -> Float.NaN
             }
             if (!HudSpec.locatorVisible(angle)) continue
             val x = HudSpec.locatorDotX(canvas.width, angle)
-            val style = HudSpec.style(waypoint.style.toString())
             val color = waypoint.color ?: HudSpec.fallbackColor(HudSpec.waypointHash(waypoint.identity))
-            canvas.sprite("hud/locator_bar_dot/" + HudSpec.styleSprite(style, distance), x, top - 2, 9, 9, color)
+            canvas.sprite(HudSpec.dotSprite(HudSpec.styleSprite(styles[waypoint.style], distance)), x, top - 2, 9, 9, color)
             val direction = when (data) {
-                is WaypointS2CP.Data.Position -> target?.let { pitch(it) } ?: HudSpec.PitchDirection.NONE
-                is WaypointS2CP.Data.Chunk, is WaypointS2CP.Data.Azimuth -> HudSpec.horizonDirection(rotation.pitch, fov)
+                is WaypointS2CP.Data.Position -> target?.let { projectedDirection(it, eye, yaw, pitch, fov) } ?: HudSpec.PitchDirection.NONE
+                is WaypointS2CP.Data.Chunk, is WaypointS2CP.Data.Azimuth -> HudSpec.horizonDirection(pitch, fov)
                 else -> HudSpec.PitchDirection.NONE
             }
             when (direction) {
@@ -322,30 +316,29 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun target(waypoint: WaypointManager.Waypoint, eye: Vec3d): Vec3d? = when (val data = waypoint.data) {
         is WaypointS2CP.Data.Position -> {
-            val position = data.position
             val entity = (waypoint.identity as? UUID)?.let { session.world.entities[it] }
-            val feet = entity?.physics?.position
-            if (feet != null && abs(floor(feet.x).toInt() - position.x) + abs(floor(feet.y).toInt() - position.y) + abs(floor(feet.z).toInt() - position.z) <= 3) {
-                entity.renderInfo.eyePosition
-            } else {
-                Vec3d(position.x + 0.5, position.y + 0.5, position.z + 0.5)
-            }
+            val info = entity?.renderInfo
+            HudSpec.positionTarget(data.position, entity?.physics?.position, info?.previousPosition, if (entity != null && frozen(entity)) 1.0f else info?.partial ?: 0.0f, entity?.eyeHeight ?: 0.0f)
         }
 
         is WaypointS2CP.Data.Chunk -> Vec3d(data.chunk.x * 16 + 8.5, eye.y.toInt() + 0.5, data.chunk.y * 16 + 8.5)
         else -> null
     }
 
+    private fun frozen(entity: Entity): Boolean = !session.world.runsNormally && entity !is PlayerEntity && !carriesPlayer(entity)
+
+    private fun carriesPlayer(entity: Entity): Boolean = entity.attachment.passengers.toList().any { it is PlayerEntity || carriesPlayer(it) }
+
     private fun distance(waypoint: WaypointManager.Waypoint, feet: Vec3d): Float = when (val data = waypoint.data) {
-        is WaypointS2CP.Data.Position -> HudSpec.waypointDistance(feet.x - (data.position.x + 0.5), feet.y - (data.position.y + 0.5), feet.z - (data.position.z + 0.5))
-        is WaypointS2CP.Data.Chunk -> HudSpec.waypointDistance(feet.x - (data.chunk.x * 16 + 8.5), feet.y - (floor(feet.y) + 0.5), feet.z - (data.chunk.y * 16 + 8.5))
+        is WaypointS2CP.Data.Position -> HudSpec.positionDistance(data.position, feet)
+        is WaypointS2CP.Data.Chunk -> HudSpec.chunkDistance(data.chunk.x, data.chunk.y, feet)
         else -> Float.POSITIVE_INFINITY
     }
 
-    private fun pitch(target: Vec3d): HudSpec.PitchDirection {
-        val offset = context.camera.offset.offset
-        val clip = context.camera.matrix.viewProjectionMatrix * Vec4f((target.x - offset.x).toFloat(), (target.y - offset.y).toFloat(), (target.z - offset.z).toFloat(), 1.0f)
-        return HudSpec.pitchDirection((clip.y / clip.w).toDouble(), (clip.z / clip.w).toDouble())
+    private fun projectedDirection(target: Vec3d, eye: Vec3d, yaw: Float, pitch: Float, fov: Float): HudSpec.PitchDirection {
+        val far = max(session.world.view.viewDistance * 64, context.environment.profiles.rendering.sky.clouds.range * 16).toFloat()
+        val (y, z) = HudSpec.projectWaypoint((target.x - eye.x).toFloat(), (target.y - eye.y).toFloat(), (target.z - eye.z).toFloat(), yaw, pitch, fov, far)
+        return HudSpec.pitchDirection(y.toDouble(), z.toDouble())
     }
 
     private fun drawItemHotbar(canvas: HudCanvas) {

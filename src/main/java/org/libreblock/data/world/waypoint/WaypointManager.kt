@@ -18,11 +18,13 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
 import java.util.concurrent.ConcurrentHashMap
 
-/** Waypoints tracked for the locator bar (spec ui/hud statement 40b). */
+/** Waypoints tracked for the locator bar, keyed by identity (spec world/waypoints statements 4 and 5). */
 class WaypointManager {
     private val waypoints: MutableMap<Any, Waypoint> = ConcurrentHashMap()
 
     val empty get() = waypoints.isEmpty()
+
+    operator fun get(identity: Any) = waypoints[identity]
 
     fun track(waypoint: Waypoint) {
         waypoints[waypoint.identity] = waypoint
@@ -30,6 +32,13 @@ class WaypointManager {
 
     fun untrack(identity: Any) {
         waypoints.remove(identity)
+    }
+
+    /** Replaces only the spatial data of a present waypoint of the same, non-empty kind. */
+    fun update(identity: Any, data: WaypointS2CP.Data) {
+        waypoints.computeIfPresent(identity) { _, waypoint ->
+            if (waypoint.data == WaypointS2CP.Data.Empty || waypoint.data::class != data::class) waypoint else waypoint.copy(data = data)
+        }
     }
 
     fun clear() = waypoints.clear()

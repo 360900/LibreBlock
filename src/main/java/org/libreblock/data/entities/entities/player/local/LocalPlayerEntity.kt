@@ -27,6 +27,8 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.compass.CompassPosition
 import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.EntityModelFactory
 import org.libreblock.gui.rendering.entities.renderer.living.player.LocalPlayerRenderer
@@ -45,6 +47,7 @@ class LocalPlayerEntity(
 ) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional(account.username, ping = 0, properties = account.properties)), EntityModelFactory<LocalPlayerEntity> {
     var healthCondition by observed(HealthCondition())
     var experienceCondition by observed(ExperienceCondition())
+    var experienceDisplayStart = HudSpec.EXPERIENCE_UNSET
     var compass by observed(CompassPosition())
 
     var abilities by observed(Abilities())
@@ -90,6 +93,11 @@ class LocalPlayerEntity(
     val reachDistance: Double
         get() = if (gamemode == Gamemodes.CREATIVE) 5.0 else 4.5
 
+    override fun preTick() {
+        if (health > 0.0 && items.opened?.type?.identifier in EXPERIENCE_SCREENS) experienceDisplayStart = age
+        super.preTick()
+    }
+
     override fun tick() {
         if (session.world.chunks[physics.positionInfo.chunkPosition] == null) { // TODO: Optimize
             // chunk not loaded, so we don't tick?
@@ -119,4 +127,8 @@ class LocalPlayerEntity(
 
 
     override fun updateSkinParts(flags: Int) = Unit // server can not update our own skin parts
+
+    private companion object {
+        val EXPERIENCE_SCREENS = setOf(minecraft("anvil"), minecraft("enchantment"))
+    }
 }

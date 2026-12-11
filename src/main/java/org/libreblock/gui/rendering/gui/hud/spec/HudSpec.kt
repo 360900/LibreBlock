@@ -14,6 +14,11 @@
 
 package org.libreblock.gui.rendering.gui.hud.spec
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.i.Vec3i
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocationUtil.validate
 import org.libreblock.data.world.positions.BlockPosition
 import java.util.UUID
 import kotlin.math.PI
@@ -348,6 +353,18 @@ object HudSpec {
         experience -> ContextualBar.EXPERIENCE
         else -> ContextualBar.EMPTY
     }
+
+    /** The experience display start of a newly created local player (world/waypoints statement 18). */
+    const val EXPERIENCE_UNSET = Int.MIN_VALUE
+
+    /** The experience display start after `set_experience` changes progress from [old] to [new] at player tick [tick]. */
+    fun experienceStart(start: Int, old: Float, new: Float, tick: Int): Int = when {
+        old == new -> start
+        start == EXPERIENCE_UNSET -> EXPERIENCE_UNSET + 1
+        else -> tick
+    }
+
+    fun experienceRecent(start: Int, tick: Int) = start + 100 > tick
 
     fun levelY(guiHeight: Int) = guiHeight - 35
     const val LEVEL_COLOR = 0xFF80FF20.toInt()
@@ -717,6 +734,41 @@ object HudSpec {
 
     fun waypointDistance(dx: Double, dy: Double, dz: Double): Float = sqrt(dx * dx + dy * dy + dz * dz).toFloat()
 
+    fun positionDistance(block: Vec3i, feet: Vec3d): Float = waypointDistance(feet.x - (block.x + 0.5), feet.y - (block.y + 0.5), feet.z - (block.z + 0.5))
+
+    /** Distance to a chunk waypoint: the y of its target is the camera entity's floored feet y plus 0.5 (world/waypoints statement 10). */
+    fun chunkDistance(chunkX: Int, chunkZ: Int, feet: Vec3d): Float = waypointDistance(feet.x - (chunkX * 16 + 8.5), feet.y - (floor(feet.y) + 0.5), feet.z - (chunkZ * 16 + 8.5))
+
+    /**
+     * Yaw and pitch target of a position waypoint (world/waypoints statement 9): the eye of its entity, interpolated from [previous] to [current]
+     * feet by [partial] plus [eyeHeight], when the entity's floored block is within Manhattan distance 3 of [block]; else the block centre.
+     */
+    fun positionTarget(block: Vec3i, current: Vec3d?, previous: Vec3d?, partial: Float, eyeHeight: Float): Vec3d {
+        if (current == null || previous == null || abs(floor(current.x).toInt() - block.x) + abs(floor(current.y).toInt() - block.y) + abs(floor(current.z).toInt() - block.z) > 3) {
+            return Vec3d(block.x + 0.5, block.y + 0.5, block.z + 0.5)
+        }
+        val delta = partial.toDouble()
+        return Vec3d(previous.x + delta * (current.x - previous.x), previous.y + delta * (current.y - previous.y) + eyeHeight, previous.z + delta * (current.z - previous.z))
+    }
+
+    const val WAYPOINT_NEAR = 0.05f
+
+    /**
+     * Normalized device y and z of a camera-relative point under the reversed-Z [0, 1] perspective of rendering/camera rule 26,
+     * with only the camera's yaw and pitch rotation (world/waypoints statement 11).
+     */
+    fun projectWaypoint(dx: Float, dy: Float, dz: Float, yaw: Float, pitch: Float, fov: Float, far: Float): Pair<Float, Float> {
+        val yawSin = sin(Math.toRadians(yaw.toDouble())).toFloat()
+        val yawCos = cos(Math.toRadians(yaw.toDouble())).toFloat()
+        val pitchSin = sin(Math.toRadians(pitch.toDouble())).toFloat()
+        val pitchCos = cos(Math.toRadians(pitch.toDouble())).toFloat()
+        val depth = -yawSin * pitchCos * dx - pitchSin * dy + yawCos * pitchCos * dz
+        val up = -yawSin * pitchSin * dx + pitchCos * dy + yawCos * pitchSin * dz
+        val y = up / kotlin.math.tan(Math.toRadians(fov / 2.0)).toFloat() / depth
+        val z = WAYPOINT_NEAR / (far - WAYPOINT_NEAR) * (far / depth - 1.0f)
+        return Pair(y, z)
+    }
+
     fun waypointHash(identity: Any): Int = when (identity) {
         is UUID -> uuidHash(identity)
         else -> nameHash(identity.toString())
@@ -783,6 +835,33 @@ object HudSpec {
         "minecraft:default" -> DEFAULT_STYLE
         "minecraft:bowtie" -> BOWTIE_STYLE
         else -> MISSING_STYLE
+    }
+
+    /** A `waypoint_style` resource file, or null when it fails validation (world/waypoints statement 12). */
+    fun parseStyle(json: Map<String, Any?>): Style? {
+        val near = styleDistance(json["near_distance"], 128) ?: return null
+        val far = styleDistance(json["far_distance"], 332) ?: return null
+        if (near < 1 || near >= far) return null
+        val sprites = json["sprites"] as? List<*> ?: return null
+        if (sprites.isEmpty()) return null
+        return Style(near.toFloat(), far.toFloat(), sprites.map { styleSpriteId(it) ?: return null })
+    }
+
+    private fun styleDistance(value: Any?, default: Int): Int? = when (value) {
+        null -> default
+        is Int, is Long, is Short, is Byte, is java.math.BigInteger -> (value as Number).toLong().takeIf { it in 0..60000000 }?.toInt()
+        else -> null
+    }
+
+    private fun styleSpriteId(value: Any?): String? {
+        val id = (value as? String)?.let { runCatching { ResourceLocation.of(it).validate() }.getOrNull() } ?: return null
+        return if (id.namespace == Namespaces.MINECRAFT) id.path else id.toString()
+    }
+
+    /** The GUI sprite id of a style sprite: the path gets `hud/locator_bar_dot/` prefixed. */
+    fun dotSprite(sprite: String): String {
+        val split = sprite.indexOf(':')
+        return if (split < 0) "hud/locator_bar_dot/$sprite" else sprite.substring(0, split + 1) + "hud/locator_bar_dot/" + sprite.substring(split + 1)
     }
 
     val DEFAULT_STYLE = Style(128.0f, 332.0f, listOf("default_0", "default_1", "default_2", "default_3"))

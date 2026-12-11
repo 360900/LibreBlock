@@ -44,6 +44,7 @@ class MatrixHandler(
 
     private var matrixPosition = Vec3f.EMPTY
     private var previousFOV = 0.0f
+    val fov get() = previousFOV
 
     private var front = Vec3f.EMPTY
     private var right = Vec3f(0.0f, 0.0f, -1.0f)

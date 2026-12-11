@@ -82,8 +82,13 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
         rotation = EntityRotation(interpolateYaw(delta, rotation0.yaw, rotation1.yaw), interpolateLinear(delta, rotation0.pitch, rotation1.pitch))
     }
 
+    val previousPosition get() = position0
+    var partial = 0.0f
+        private set
+
     fun draw(time: ValueTimeMark) {
         val delta = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat()
+        partial = delta.coerceIn(0.0f, 1.0f)
         interpolatePosition(delta)
         interpolateRotation(delta)
     }

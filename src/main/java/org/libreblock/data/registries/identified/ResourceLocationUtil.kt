@@ -43,6 +43,19 @@ object ResourceLocationUtil {
     }
 
 
+    fun validatePath(path: String) {
+        for (char in path) {
+            if (char in 'a'..'z' || char in '0'..'9' || char == '_' || char == '-' || char == '.' || char == '/') continue
+            throw IllegalArgumentException("Path is illegal: $path")
+        }
+    }
+
+    fun ResourceLocation.validate(): ResourceLocation {
+        validatePath(path)
+        return this
+    }
+
+
     fun ResourceLocation.extend(prefix: String? = null, suffix: String? = null): ResourceLocation {
         if (prefix == null && suffix == null) return this
         var path = ""

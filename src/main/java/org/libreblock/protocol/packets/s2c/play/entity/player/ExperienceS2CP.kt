@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.entity.player
 
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -37,7 +38,9 @@ class ExperienceS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        session.player.experienceCondition = ExperienceCondition(
+        val player = session.player
+        player.experienceDisplayStart = HudSpec.experienceStart(player.experienceDisplayStart, player.experienceCondition.bar, bar, player.age)
+        player.experienceCondition = ExperienceCondition(
             level = level,
             total = total,
             bar = bar,

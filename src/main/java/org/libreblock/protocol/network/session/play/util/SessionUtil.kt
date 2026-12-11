@@ -24,10 +24,12 @@ import org.libreblock.data.chat.message.internal.InternalChatMessage
 import org.libreblock.data.chat.signature.Acknowledgement
 import org.libreblock.data.chat.signature.signer.MessageSigner
 import org.libreblock.data.chat.signature.signer.MessageSigner3
+import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.entities.entities.player.local.PlayerPrivateKey
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.chat.ChatMessageSendEvent
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
@@ -146,6 +148,8 @@ class SessionUtil(
         session.world.particle?.removeAll()
 
         session.player.healthCondition = HealthCondition()
+        session.player.experienceCondition = ExperienceCondition()
+        session.player.experienceDisplayStart = HudSpec.EXPERIENCE_UNSET
     }
 
     fun resetWorld() {

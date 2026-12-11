@@ -28,6 +28,7 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.util.resetWorld()
+        session.waypoints.clear()
         session.connection.send(ReconfigureC2SP())
         session.connection.unsafeCast<NetworkConnection>().state = ProtocolStates.CONFIGURATION
     }
