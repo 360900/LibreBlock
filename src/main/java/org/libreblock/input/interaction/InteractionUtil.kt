@@ -18,7 +18,8 @@ import org.libreblock.data.entities.entities.properties.riding.InputSteerable
 
 object InteractionUtil {
 
+    /** Steering a boat keeps the hands busy (physics/vehicles 12). */
     fun LocalPlayerEntity.canInteract(): Boolean {
-        return attachment.vehicle !is InputSteerable || input.isEmpty()
+        return !handsBusy && (attachment.vehicle !is InputSteerable || input.isEmpty())
     }
 }

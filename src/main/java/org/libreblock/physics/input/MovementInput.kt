@@ -40,21 +40,29 @@ data class MovementInput(
         sideways *= PhysicsConstants.AIR_RESISTANCEf
     }
 
-    fun getVelocity(speed: Float, yaw: Float): Vec3d {
-        var x = sideways.toDouble()
-        var z = forwards.toDouble()
-        val length2 = x * x + z * z
-        if (length2 < 1.0E-7) return Vec3d.EMPTY
-        if (length2 > 1.0) {
-            val length = sqrt(length2)
-            x /= length
-            z /= length
-        }
-        x *= speed
-        z *= speed
-        val sin = VanillaMath.sin(yaw.yawRad)
-        val cos = VanillaMath.cos(yaw.yawRad)
+    fun getVelocity(speed: Float, yaw: Float): Vec3d = getRelativeVelocity(Vec3d(sideways.toDouble(), upwards.toDouble(), forwards.toDouble()), speed, yaw)
 
-        return Vec3d(x * cos - z * sin, 0.0, z * cos + x * sin)
+    companion object {
+        fun getRelativeVelocity(input: Vec3d, speed: Float, yaw: Float): Vec3d {
+            var x = input.x
+            var y = input.y
+            var z = input.z
+            val length2 = x * x + y * y + z * z
+            if (length2 < 1.0E-7) return Vec3d.EMPTY
+            if (length2 > 1.0) {
+                val length = sqrt(length2)
+                x /= length
+                y /= length
+                z /= length
+            }
+            val s = speed.toDouble()
+            x *= s
+            y *= s
+            z *= s
+            val sin = VanillaMath.sin(yaw.yawRad).toDouble()
+            val cos = VanillaMath.cos(yaw.yawRad).toDouble()
+
+            return Vec3d(x * cos - z * sin, y, z * cos + x * sin)
+        }
     }
 }

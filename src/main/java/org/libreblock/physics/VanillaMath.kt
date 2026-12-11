@@ -20,6 +20,9 @@ import kotlin.math.floor
 object VanillaMath {
     const val DEGREES_TO_RADIANS = 0.017453292f
     const val PI = 3.1415927f
+    const val TWO_PI = (Math.PI * 2.0).toFloat()
+    const val QUARTER_PI = (Math.PI / 4.0).toFloat()
+    const val EIGHTH_PI = (Math.PI / 8.0).toFloat()
     private const val SCALE = 10430.378350470453
     private val SIN = FloatArray(65536) { kotlin.math.sin(it / SCALE).toFloat() }
 

@@ -28,7 +28,7 @@ class MoveVehicleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val yaw: Float = buffer.readFloat()
     val pitch: Float = buffer.readFloat()
 
-    /** entity/interpolation-tracking 15. */
+    /** entity/interpolation-tracking 15; the reply carries an active interpolation target (physics/vehicles 45). */
     override fun handle(session: PlaySession) {
         val vehicle = session.player.attachment.getRootVehicle() ?: return
         if (!vehicle.isLocallyAuthoritative) return
@@ -36,7 +36,7 @@ class MoveVehicleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             vehicle.interpolator?.cancel()
             vehicle.clampSnap(position, yaw, pitch)
         }
-        session.connection.send(MoveVehicleC2SP(vehicle.physics.position, vehicle.physics.rotation, vehicle.physics.onGround))
+        session.connection.send(MoveVehicleC2SP(vehicle.currentPosition, vehicle.currentRotation, vehicle.physics.onGround))
     }
 
     override fun log(reducedLog: Boolean) {

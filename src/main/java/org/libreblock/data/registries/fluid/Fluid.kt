@@ -82,10 +82,11 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
 
 
     protected fun LivingEntityPhysics<*>.applyBouncing(y: Double) {
+        if (skipsFluidStepOut) return
         val velocity = this.velocity
-        if (this is LocalPlayerPhysics && !input.jumping && !entity.isSwimming) return
+        if (!input.jumping && !entity.isSwimming && entity.primaryPassenger == null) return
         if (!horizontalCollision || !doesNotCollide(Vec3d(velocity.x, velocity.y + 0.6f - position.y + y, velocity.z))) return
-        this.velocity.y = 0.3
+        this.velocity.y = 0.3f.toDouble()
     }
 
     protected fun LivingEntityPhysics<*>.applyFriction(horizontal: Double, vertical: Double = 0.8f.toDouble()) {

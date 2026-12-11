@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.vehicle.boat
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.EntityRotation
@@ -23,6 +24,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.Animal
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
 import org.libreblock.data.entities.interpolation.EntityAngles
@@ -34,6 +36,7 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.VanillaMath
+import org.libreblock.physics.entities.vehicle.boat.BoatPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.PI
@@ -55,10 +58,6 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
         if (timeSinceLastHit > 0) data[TIME_SINCE_LAST_HIT_DATA] = timeSinceLastHit - 1
         if (damageTaken > 0.0f) data[DAMAGE_TAKEN_DATA] = damageTaken - 1.0f
         super.tick()
-        if (!isLocallyAuthoritative) physics.velocity.clear()
-        for ((index, turning) in listOf(isLeftPaddleTurning, isRightPaddleTurning).withIndex()) {
-            paddlePhases[index] = if (turning) paddlePhases[index] + PADDLE_STEP else 0.0f
-        }
         bubbleMultiplier = (bubbleMultiplier + if (splashTimer > 0) 0.05f else -0.1f).coerceIn(0.0f, 1.0f)
         oldBubbleAngle = bubbleAngle
         bubbleAngle = bubbleAngle(age, bubbleMultiplier)
@@ -79,11 +78,9 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     override var input: PlayerMovementInput = PlayerMovementInput()
 
-    override val primaryPassenger: Entity? get() = attachment.firstPassenger
-
+    override val primaryPassenger: Entity? get() = attachment.firstPassenger.takeIf { it is PlayerEntity }
 
     override val canRaycast: Boolean get() = true
-
 
     private val raft: Boolean get() = type.identifier.path.endsWith("raft")
     protected open val capacity: Int get() = 2
@@ -100,16 +97,56 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
         return EntityAttachments.rotate(Vec3d(0.0, height.toDouble(), z.toDouble()), physics.rotation.yaw)
     }
 
-    /** entity/interpolation-tracking 40a. */
+    /** entity/interpolation-tracking 40a, physics/vehicles 42. */
     override fun couple(passenger: Entity) {
-        if (session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, CAN_TURN, passenger.type)) return
+        if (canTurn(passenger)) return
+        if (passenger.isLocallyAuthoritative) {
+            val turn = physics().deltaRotation
+            val rotation = passenger.physics.rotation
+            passenger.physics.forceSetRotation(EntityRotation(rotation.yaw + turn, rotation.pitch))
+            passenger.physics.forceSetHeadYaw(passenger.physics.headYaw + turn)
+        }
+        clamp(passenger)
+    }
+
+    /** Seat clamp of a passenger turning its view; the correction also moves the old yaw (physics/vehicles 42). */
+    fun clampView(passenger: Entity) {
+        if (canTurn(passenger)) return
+        val correction = clamp(passenger)
+        val old = passenger.physics.oldRotation
+        passenger.physics.oldRotation = EntityRotation(old.yaw + correction, old.pitch)
+    }
+
+    private fun canTurn(passenger: Entity) = session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, CAN_TURN, passenger.type)
+
+    private fun clamp(passenger: Entity): Float {
         val yaw = physics.rotation.yaw
         val body = if (passenger is Animal && attachment.passengers.size == capacity) yaw + (if ((passenger.id ?: 0) % 2 == 0) 90.0f else 270.0f) else yaw
         if (passenger is LivingEntity) passenger.bodyYaw = body
         val rotation = passenger.physics.rotation
-        if (passenger is Mob) return passenger.physics.setRotation(body, rotation.pitch)
+        if (passenger is Mob) {
+            passenger.physics.setRotation(body, rotation.pitch)
+            passenger.clampHeadToBody(passenger.maxHeadTurn)
+            return 0.0f
+        }
         val difference = EntityAngles.wrap(rotation.yaw - body)
-        passenger.physics.forceSetRotation(EntityRotation(rotation.yaw + difference.coerceIn(-MAX_TURN, MAX_TURN) - difference, rotation.pitch))
+        val correction = difference.coerceIn(-MAX_TURN, MAX_TURN) - difference
+        passenger.physics.forceSetRotation(EntityRotation(rotation.yaw + correction, rotation.pitch))
+        return correction
+    }
+
+    override fun createPhysics() = BoatPhysics(this)
+
+    override fun physics(): BoatPhysics = super.physics().unsafeCast()
+
+    override fun isCollidableWith(other: Entity?): Boolean {
+        if (other == null || other === this) return false
+        return !carries(other) && !other.carries(this)
+    }
+
+    fun setPaddleState(left: Boolean, right: Boolean) {
+        data[PADDLE_LEFT_TURNING_DATA] = left
+        data[PADDLE_RIGHT_TURNING_DATA] = right
     }
 
     @get:SynchronizedEntityData
@@ -187,9 +224,9 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
         private val HIT_DIRECTION_DATA = EntityDataField("BOAT_HURT_DIRECTION")
         private val DAMAGE_TAKEN_DATA = EntityDataField("BOAT_DAMAGE_TAKEN")
         private val MATERIAL_DATA = EntityDataField("BOAT_MATERIAL")
-        private val PADDLE_LEFT_TURNING_DATA = EntityDataField("BOAT_PADDLE_LEFT")
-        private val PADDLE_RIGHT_TURNING_DATA = EntityDataField("BOAT_PADDLE_RIGHT")
-        private val SPLASH_TIMER_DATA = EntityDataField("BOAT_BUBBLE_TIME")
+        val PADDLE_LEFT_TURNING_DATA = EntityDataField("BOAT_PADDLE_LEFT")
+        val PADDLE_RIGHT_TURNING_DATA = EntityDataField("BOAT_PADDLE_RIGHT")
+        val SPLASH_TIMER_DATA = EntityDataField("BOAT_BUBBLE_TIME")
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Boat {

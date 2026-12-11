@@ -20,16 +20,12 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.types.PlayerInventory
-import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
-import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
-import org.libreblock.data.entities.entities.vehicle.boat.ChestBoat
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -44,10 +40,7 @@ object ContainerGUIManager {
             KeyActions.PRESS to setOf(KeyCodes.KEY_E),
         )) {
             val session = guiRenderer.context.session ?: return@register
-            val player = session.player
-            val vehicle = player.attachment.vehicle
-            if (vehicle !is AbstractHorse && vehicle !is AbstractNautilus && vehicle !is ChestBoat) return@register openInventory(session)
-            session.connection.send(EntityActionC2SP(player.id ?: return@register, EntityActionC2SP.EntityActions.OPEN_HORSE_INVENTORY))
+            if (!session.player.physics().openVehicleInventory()) openInventory(session)
         }
     }
 

@@ -13,25 +13,51 @@
 package org.libreblock.data.entities.entities.animal.water
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.TamableAnimal
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.entities.entities.properties.riding.PlayerRideableJumping
+import org.libreblock.data.entities.entities.properties.riding.Saddleable
+import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.physics.entities.living.animal.NautilusPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class AbstractNautilus(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : TamableAnimal(session, entityType, data, position, rotation) {
+abstract class AbstractNautilus(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : TamableAnimal(session, entityType, data, position, rotation), Saddleable, PlayerRideableJumping {
+
+    override val hasCustomInventory: Boolean get() = true
+
+    override val isSaddled: Boolean
+        get() = VehicleEquipment.hasValidSaddle(this)
+
+    override val primaryPassenger: Entity?
+        get() = if (isSaddled) attachment.firstPassenger as? PlayerEntity else null
+
+    override val canJump: Boolean get() = isSaddled
+    override val jumpCooldown: Int get() = dashCooldown
+    override fun onPlayerJump(strength: Int) = physics().onPlayerJump(strength)
 
     @get:SynchronizedEntityData
-    val isDashing: Boolean
+    var isDashing: Boolean
         get() = data.getBoolean(DASHING_DATA, false)
+        set(value) {
+            data[DASHING_DATA] = value
+        }
 
-    private var dashCooldown = 0
+    override fun createPhysics() = NautilusPhysics(this)
+
+    override fun physics(): NautilusPhysics = super.physics().unsafeCast()
+
+    var dashCooldown = 0
 
     init {
         data.observe<Any>(DASHING_DATA) { if (age > 0 && dashCooldown == 0) dashCooldown = 40 }
@@ -53,6 +79,6 @@ abstract class AbstractNautilus(session: PlaySession, entityType: EntityType, da
     }
 
     companion object {
-        private val DASHING_DATA = EntityDataField("NAUTILUS_DASHING")
+        val DASHING_DATA = EntityDataField("NAUTILUS_DASHING")
     }
 }

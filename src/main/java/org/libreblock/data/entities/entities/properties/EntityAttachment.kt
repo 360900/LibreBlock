@@ -65,6 +65,17 @@ class EntityAttachment(
         }
     }
 
+    fun hasPassenger(target: Entity): Boolean = synchronized(passengerSet) { target in passengerSet }
+
+    fun hasIndirectPassenger(target: Entity): Boolean {
+        var current: Entity? = target.attachment.vehicle
+        while (current != null) {
+            if (current === entity) return true
+            current = current.attachment.vehicle
+        }
+        return false
+    }
+
     fun getRootVehicle(): Entity? {
         var vehicle = this.vehicle ?: return null
         while (true) {

@@ -44,22 +44,25 @@ class EntityPositionInfo(
             val position = physics.position
             val world = physics.entity.session.world
 
-            if (position.x < -BlockPosition.MAX_X || position.x > BlockPosition.MAX_X || position.z < -BlockPosition.MAX_Z || position.z > BlockPosition.MAX_Z) {
+            if (!position.x.isFinite() || !position.z.isFinite() || position.x < -BlockPosition.MAX_X || position.x > BlockPosition.MAX_X || position.z < -BlockPosition.MAX_Z || position.z > BlockPosition.MAX_Z) {
                 // chunk position invalid; this should really not happen because the physics position is clamped at that
                 throw IllegalStateException("Invalid physics position: $position")
             }
             val chunkPosition = BlockPosition(position.x.floor, 0, position.z.floor).chunkPosition
 
             val revision = world.chunks.revision
-            var chunk = if (previous.revision == revision) previous.chunk?.neighbours?.traceChunk(chunkPosition - previous.chunkPosition) else null
+            val dx = chunkPosition.x - previous.chunkPosition.x
+            val dz = chunkPosition.z - previous.chunkPosition.z
+            var chunk = if (previous.revision == revision && dx in -1..1 && dz in -1..1) previous.chunk?.neighbours?.traceChunk(ChunkPosition(dx, dz)) else null
 
             if (chunk == null) {
                 chunk = world.chunks.chunks[chunkPosition]
             }
 
-            if (position.y - VELOCITY_POSITION_OFFSET < BlockPosition.MIN_Y || position.y > BlockPosition.MAX_Y) {
+            if (!position.y.isFinite() || position.y - VELOCITY_POSITION_OFFSET < BlockPosition.MIN_Y || position.y > BlockPosition.MAX_Y) {
                 // invalid height; can easily happen when you fly around
-                val blockPosition = BlockPosition(position.x.floor, position.y.floor.clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y), position.z.floor)
+                val y = if (position.y.isFinite()) position.y.floor.clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y) else BlockPosition.MIN_Y
+                val blockPosition = BlockPosition(position.x.floor, y, position.z.floor)
 
                 return EntityPositionInfo(revision, chunkPosition, blockPosition, blockPosition, chunk, null, null)
             }

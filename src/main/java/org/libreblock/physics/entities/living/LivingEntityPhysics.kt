@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.primitive.d
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.properties.FluidWalker
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -49,7 +50,16 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
     open val canMove: Boolean get() = entity.health > 0.0
     val input = MovementInput()
 
-    override val stepHeight get() = entity.attributes[MinecraftAttributes.STEP_HEIGHT].toFloat()
+    override val stepHeight: Float
+        get() {
+            val base = entity.attributes[MinecraftAttributes.STEP_HEIGHT].toFloat()
+            return if (entity.primaryPassenger is org.libreblock.data.entities.entities.player.PlayerEntity) maxOf(base, 1.0f) else base
+        }
+
+    open val waterSlowdown: Float get() = if (entity.isSprinting) 0.9f else 0.8f
+    open val skipsFluidStepOut: Boolean get() = false
+    open fun canFloatWhileRidden(): Boolean = org.libreblock.data.entities.entities.properties.riding.VehicleEquipment.canFloatWhileRidden(entity)
+
 
     open var airSpeed = 0.02f
     open var movementSpeed = 0.0f
@@ -142,7 +152,12 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
         val primaryFluid = submersion.primaryFluid
         when {
-            canJumpOrSwim && !canWalkOn && primaryFluid != null -> primaryFluid.travel(this, input, gravity, falling)
+            canJumpOrSwim && !canWalkOn && primaryFluid != null -> {
+                primaryFluid.travel(this, input, gravity, falling)
+                if (entity.attachment.passengers.isNotEmpty() && canFloatWhileRidden() && submersion[WaterFluid] > swimHeight) {
+                    velocity.y += SWIM_UPWARDS
+                }
+            }
             entity.isFlyingWithElytra && isClimbing() -> {
                 entity.isFlyingWithElytra = false
                 travelNormal(input)
@@ -164,6 +179,14 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         } else if (onGround && jumpingCooldown == 0) {
             jump()
         }
+    }
+
+    /** Ridden rotation; the old, body and head yaw follow the new yaw (physics/vehicles 25, 28, 34 and 38). */
+    protected fun setRiddenRotation(yaw: Float, pitch: Float) {
+        forceSetRotation(EntityRotation(yaw, pitch))
+        oldRotation = EntityRotation(yaw, oldRotation.pitch)
+        entity.bodyYaw = yaw
+        forceSetHeadYaw(yaw)
     }
 
     protected open fun updateGliding() = Unit

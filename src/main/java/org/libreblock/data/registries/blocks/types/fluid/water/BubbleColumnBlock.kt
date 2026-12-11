@@ -50,11 +50,31 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
         if (entity is LocalPlayerEntity && entity.abilities.flying) return
         val up = entity.session.world[position + Directions.UP]
         val drag = state.hasDrag()
-        if (up == null || BlockStateFlags.FLUID !in up.flags && entity.session.world.isSpaceEmpty(null, AABB.BLOCK + (position + Directions.UP))) {
+        val aboveEmpty = isAboveEmpty(entity, position, up)
+        if (entity is org.libreblock.data.entities.entities.vehicle.boat.Boat) {
+            if (aboveEmpty) {
+                entity.physics().onAboveBubbleColumn(drag)
+            }
+            return
+        }
+        if (aboveEmpty) {
             surfaceCollision(physics, drag)
         } else {
             onCollision(physics, drag)
         }
+    }
+
+    private fun isAboveEmpty(entity: Entity, position: BlockPosition, up: BlockState?): Boolean {
+        if (up == null) return true
+        if (BlockStateFlags.FLUID in up.flags) return false
+        val block = up.block
+        if (BlockStateFlags.COLLISIONS !in up.flags || block !is org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock) return true
+        val ctx = org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext(entity, entity.physics, entity.physics.aabb ?: AABB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+        val shape = when {
+            BlockStateFlags.FULL_COLLISION in up.flags -> org.libreblock.data.registries.shapes.shape.Shape.FULL
+            else -> block.collisionShape ?: block.getCollisionShape(up) ?: block.getCollisionShape(entity.session, ctx, position, up)
+        }
+        return shape == null
     }
 
     private fun onCollision(physics: EntityPhysics<*>, drag: Boolean) {

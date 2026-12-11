@@ -183,16 +183,29 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         primaryFluid = null
     }
 
+    private fun clipFluidBox(box: AABB): AABB? {
+        val vehicle = physics.entity.attachment.vehicle
+        if (vehicle is Boat && !vehicle.physics().isUnderwater) {
+            val boatBox = vehicle.physics.aabb ?: return box
+            if (boatBox.max.y >= box.max.y) return null
+            if (boatBox.max.y > box.min.y) {
+                return AABB(box.min.x, boatBox.max.y, box.min.z, box.max.x, box.max.y, box.max.z)
+            }
+        }
+        return box
+    }
+
     private fun update() {
         val previousWater = this.heights.getDouble(WaterFluid)
         val previousLava = this.heights.getDouble(LavaFluid)
 
         clear()
 
-        val aabb = physics.aabb?.shrink(0.001) ?: return
+        val raw = physics.aabb?.shrink(0.001) ?: return
+        val aabb = clipFluidBox(raw) ?: return
         val pushable = physics.fluidPushable
 
-        updateWater(aabb, pushable, previousWater)
+        update(physics.entity.session.registries.fluid.water, aabb, pushable, previousWater)
         update(physics.entity.session.registries.fluid.lava, aabb, pushable, previousLava)
     }
 
@@ -209,7 +222,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         clear()
         eye = null
         val aabb = physics.aabb ?: return
-        val box = aabb.shrink(0.001)
+        val box = clipFluidBox(aabb.shrink(0.001)) ?: return
         val minX = box.min.x.floor
         val minY = box.min.y.floor
         val minZ = box.min.z.floor
@@ -220,8 +233,6 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
 
         val water = physics.entity.session.registries.fluid.water
         val lava = physics.entity.session.registries.fluid.lava
-        val vehicle = physics.entity.attachment.vehicle
-        val waterAllowed = vehicle !is SwimmingVehicle || vehicle.canUpdatePassengerFluidMovement(WaterFluid)
         val contacts = arrayOf(Contact(), Contact())
         val fluids = arrayOf<Fluid?>(water, lava)
         val pushable = physics.fluidPushable
@@ -236,7 +247,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
             val position = BlockPosition(x, y, z)
             val state = world[position] ?: continue
             val index = when {
-                waterAllowed && water != null && water.matches(state) -> 0
+                water != null && water.matches(state) -> 0
                 lava != null && lava.matches(state) -> 1
                 else -> continue
             }

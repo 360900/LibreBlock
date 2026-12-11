@@ -33,6 +33,9 @@ class Cushion(session: PlaySession, entityType: EntityType, data: EntityData, po
     val color: RGBColor
         get() = dye.rgb
 
+    /** physics/vehicles 41. */
+    override fun passengerPoint(index: Int) = Vec3d(0.0, 0.25, 0.0)
+
     companion object : EntityFactory<Cushion> {
         override val identifier = minecraft("cushion")
         private val DYE_COLOR_DATA = EntityDataField("CUSHION_DYE_COLOR")

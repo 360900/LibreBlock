@@ -19,7 +19,9 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.properties.riding.ItemBasedSteering
 import org.libreblock.data.entities.entities.properties.riding.ItemRideable
+import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.MobVariant
@@ -30,13 +32,13 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class Pig(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation), ItemRideable {
     override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.4f * dimensions.x)
+    val steering = ItemBasedSteering(data, BOOST_TIME_DATA)
 
     override val primaryPassenger: Entity?
         get() = super<ItemRideable>.primaryPassenger
 
-    @get:SynchronizedEntityData
     override val isSaddled: Boolean
-        get() = data.getBoolean(SADDLED, false)
+        get() = VehicleEquipment.hasValidSaddle(this)
 
     @get:SynchronizedEntityData
     val boostTime: Int
@@ -47,9 +49,15 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
     val variant: MobVariant?
         get() = session.registries.pigVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("temperate")] }
 
+    override fun init() {
+        super.init()
+        data.observe<Int>(BOOST_TIME_DATA) { value ->
+            steering.onSynced(value ?: 0)
+        }
+    }
 
     override fun isSteerableWith(stack: ItemStack): Boolean {
-        return stack.item is OnAStickItem.CarrotOnAStickItem
+        return stack.item is OnAStickItem.CarrotOnAStickItem || stack.item.identifier == CARROT_ON_A_STICK
     }
 
     override fun createPhysics() = PigPhysics(this)
@@ -67,8 +75,9 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
 
     companion object : EntityFactory<Pig> {
         override val identifier = minecraft("pig")
+        private val CARROT_ON_A_STICK = minecraft("carrot_on_a_stick")
         val SADDLED = EntityDataField("PIG_HAS_SADDLE")
-        private val BOOST_TIME_DATA = EntityDataField("PIG_BOOST_TIME")
+        val BOOST_TIME_DATA = EntityDataField("PIG_BOOST_TIME")
         private val VARIANT_DATA = EntityDataField("PIG_VARIANT")
 
 

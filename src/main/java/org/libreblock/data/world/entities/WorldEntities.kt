@@ -167,6 +167,7 @@ class WorldEntities : Iterable<Entity> {
     }
 
     fun clear(session: PlaySession, local: Boolean = false) = lock.locked {
+        formerVehicle = null
         for (entity in this.entities) {
             entity._id = null
             entity._uuid = null

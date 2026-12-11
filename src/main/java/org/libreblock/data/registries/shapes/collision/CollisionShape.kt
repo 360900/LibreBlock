@@ -24,10 +24,13 @@ import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.memory.allocator.LongAllocator
 import de.bixilon.kutil.memory.allocator.TemporaryAllocator
 import org.libreblock.data.Axes
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.properties.FluidWalker
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBIterator
@@ -58,6 +61,7 @@ class CollisionShape(
     @PublishedApi internal val positions: LongArray
     @PublishedApi internal val shapes: Array<Shape>
     private val borderShape: WorldBorderShape?
+    @PublishedApi internal val entityBoxes: List<AABB>
 
     private val offset = MVec3d()
 
@@ -89,7 +93,6 @@ class CollisionShape(
 
         var index = 0
 
-        // TODO: add entity collisions (boat, shulker)
         borderShape = if (context is EntityCollisionContext && borderQueryBox != null) {
             val pos = context.physics.position
             try {
@@ -102,8 +105,38 @@ class CollisionShape(
             null
         }
 
+        val entityContext = context as? EntityCollisionContext
+        val queryBox = aabb.extend(movement).grow(1.0E-7)
+        val entityBoxes = ArrayList<AABB>(0)
+        if (entityContext != null) {
+            for (other in world.entities) {
+                if (other === entityContext.entity || !other.isCollidableWith(entityContext.entity)) continue
+                val otherBox = other.physics.aabb ?: continue
+                if (queryBox.intersects(otherBox)) entityBoxes += otherBox
+            }
+        }
+        this.entityBoxes = entityBoxes
+
+        val fluidWalker = entityContext?.entity as? FluidWalker
+
         for ((position, state, chunk) in WorldIterator(aabbs, world, chunk)) {
             val block = state.block
+            if (fluidWalker != null && block is FluidBlock && fluidWalker.canWalkOnFluid(block.fluid, state)) {
+                if (state[FluidBlock.LEVEL] == 0 && !entityContext.descending) {
+                    if (entityContext.aabb.min.y > position.y + 0.5 - 9.999999747378752E-6) {
+                        val above = world[position + Directions.UP]
+                        if (above == null || !block.fluid.matches(above)) {
+                            val liquidShape = LAVA_WALK_SHAPE
+                            if (!(position in aabb && liquidShape.intersects(aabb, -position))) {
+                                positions[index] = position.raw
+                                shapes[index] = liquidShape
+                                index++
+                            }
+                            continue
+                        }
+                    }
+                }
+            }
             if (BlockStateFlags.COLLISIONS !in state.flags || block !is CollidableBlock) continue
             if (predicate != null && !predicate.invoke(state)) continue
             // TODO: filter blocks (e.g. moving piston), whatever that means
@@ -131,6 +164,9 @@ class CollisionShape(
 
     override fun intersects(other: AABB): Boolean {
         if (borderShape?.intersects(other) == true) return true
+        for (box in entityBoxes) {
+            if (box.intersects(other)) return true
+        }
         for (index in 0 until count) {
             val position = BlockPosition(this.positions[index])
             val shape = this.shapes[index]
@@ -153,6 +189,9 @@ class CollisionShape(
         var distance = maxDistance
         borderShape?.let { distance = it.calculateMaxDistance(other, offset, distance, axis) }
 
+        for (box in entityBoxes) {
+            distance = box.calculateMaxDistance(other, offset, distance, axis)
+        }
 
         for (index in 0 until count) {
             this.offset.invoke(offset)
@@ -168,6 +207,9 @@ class CollisionShape(
     }
 
     inline fun forEachAABB(consumer: (AABB) -> Unit) {
+        for (box in entityBoxes) {
+            consumer(box)
+        }
         for (index in 0 until count) {
             val position = BlockPosition(this.positions[index])
             val shape = this.shapes[index]
@@ -193,6 +235,7 @@ class CollisionShape(
 
 
     companion object {
+        private val LAVA_WALK_SHAPE = AABB(0.0, 0.0, 0.0, 1.0, 0.5, 1.0)
         private val POSITIONS = LongAllocator()
         private val SHAPES = object : TemporaryAllocator<Array<Shape?>>() {
             override fun getSize(value: Array<Shape?>) = value.size

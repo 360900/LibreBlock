@@ -65,13 +65,13 @@ class MinecartRollingSound(val minecart: AbstractMinecart) : TickableSoundInstan
     override fun tick() {
         if (minecart.removed) return stop()
         follow(minecart.physics.position)
-        volume = volume(minecart.horizontalSpeed, minecart.session.world.runsNormally)
+        volume = volume(minecart.horizontalSpeed, minecart.session.world.runsNormally, minecart.experimental, minecart.physics().onRails)
     }
 
     companion object {
         val RIDING = minecraft("entity.minecart.riding")
 
-        /** Experimental minecart movement is never enabled on the client, so the rail condition always passes. */
+        /** Experimental minecarts are silent off rails (physics/vehicles 23). */
         fun volume(speed: Float, runsNormally: Boolean, experimental: Boolean = false, onRails: Boolean = true) = if (speed >= 0.01f && runsNormally && !(experimental && !onRails)) 0.7f * speed.coerceIn(0.0f, 0.5f) else 0.0f
     }
 }
@@ -100,7 +100,7 @@ class RidingSound(
             volume = type.minimum
             return
         }
-        volume = type.volume(if (type.horizontal) vehicle.horizontalSpeed else vehicle.speed)
+        volume = type.volume(if (type.horizontal) vehicle.horizontalSpeed else vehicle.speed, vehicle !is AbstractMinecart || !vehicle.experimental || vehicle.physics().onRails)
         vehicle.physics.position.let { setPosition(it.x, it.y, it.z) }
     }
 

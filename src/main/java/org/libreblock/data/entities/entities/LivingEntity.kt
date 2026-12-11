@@ -78,7 +78,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     val effects = StatusEffectProperty()
     val attributes = EntityAttributes(entityType.attributes)
 
-    protected open val sizeScale: Float
+    open val sizeScale: Float
         get() {
             val scale = attributes[MinecraftAttributes.SCALE].toFloat()
             return when (type.identifier) {
@@ -96,6 +96,8 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     override fun passengerPoint(index: Int) = EntityAttachments.passenger(type, dimensions.y, index, sizeScale, isBabyForSize)
 
     override fun vehicleAttachment(vehicle: Entity) = EntityAttachments.vehicle(type, sizeScale, isBabyForSize)
+
+    override val clientControlled: Boolean get() = health > 0.0 && super.clientControlled
 
     override val dimensions: Vec2f
         get() {

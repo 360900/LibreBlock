@@ -85,6 +85,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     override fun canClimb() = entity.gamemode != Gamemodes.SPECTATOR && !entity.abilities.flying
 
     override fun tick() {
+        if (entity.attachment.vehicle == null) entity.handsBusy = false
         boostByFireworks()
         val wasUnderwater = wasEyeInWater
         wasEyeInWater = eyeInWater
@@ -151,7 +152,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         if (entity.effects[VisionEffect.Blindness] != null) return false
         val vehicle = entity.attachment.vehicle
         if (vehicle != null) {
-            if (!vehicle.clientControlled || vehicle !is AbstractHorse) return false
+            if (!vehicle.clientControlled || !vehicle.canSprint) return false
         } else if (entity.healthCondition.hunger <= 6 && !entity.abilities.allowFly) {
             return false
         }
@@ -396,14 +397,23 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         super.slowMovement(state, multiplier)
     }
 
-    val jumpableVehicle: AbstractHorse? get() = entity.attachment.vehicle?.nullCast<AbstractHorse>()?.takeIf { it.isSaddled }
+    val jumpableVehicle: org.libreblock.data.entities.entities.properties.riding.PlayerRideableJumping?
+        get() = (entity.attachment.vehicle as? org.libreblock.data.entities.entities.properties.riding.PlayerRideableJumping)?.takeIf { it.canJump }
     var jumpRidingScale = 0.0f
         private set
     private var jumpRidingTicks = 0
 
+    /** Inventory key while riding a vehicle with its own inventory screen (physics/vehicles 8). */
+    fun openVehicleInventory(): Boolean {
+        val vehicle = entity.attachment.vehicle ?: return false
+        if (!vehicle.hasCustomInventory) return false
+        entity.session.connection.send(EntityActionC2SP(entity.id ?: return false, EntityActionC2SP.EntityActions.OPEN_HORSE_INVENTORY))
+        return true
+    }
+
     private fun tickRidingJump(wasJumping: Boolean) {
         val vehicle = jumpableVehicle
-        if (vehicle == null) {
+        if (vehicle == null || vehicle.jumpCooldown > 0) {
             jumpRidingScale = 0.0f
             return
         }
@@ -412,7 +422,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
             wasJumping && !input.jumping -> {
                 jumpRidingTicks = -10
                 val strength = (jumpRidingScale * 100.0f).toInt()
-                vehicle.physics().onPlayerJump(strength)
+                vehicle.onPlayerJump(strength)
                 entity.session.connection.send(EntityActionC2SP(entity.id, EntityActionC2SP.EntityActions.START_JUMPING_WITH_HORSE, strength))
             }
 
@@ -426,10 +436,13 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     override fun tickRiding() {
+        onGround = false
         super.tickRiding()
+        entity.handsBusy = false
         val vehicle = entity.attachment.vehicle
-        if (vehicle is InputSteerable) {
+        if (vehicle is InputSteerable && vehicle.clientControlled) {
             vehicle.input = entity.input
+            entity.handsBusy = entity.input.left || entity.input.right || entity.input.forward || entity.input.backward
         }
     }
 

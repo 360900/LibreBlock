@@ -101,7 +101,7 @@ abstract class Mob(session: PlaySession, entityType: EntityType, data: EntityDat
     }
 
     /** Clamps the head yaw to the body yaw (armadillo and camel, entity/client-entities 29). */
-    protected fun clampHeadToBody(max: Float) {
+    fun clampHeadToBody(max: Float) {
         val difference = EntityAngles.wrap(bodyYaw - physics.headYaw)
         setHeadRotation(physics.headYaw + difference - difference.coerceIn(-max, max))
     }

@@ -66,7 +66,7 @@ class WaterFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(id
 
     override fun travel(physics: LivingEntityPhysics<*>, input: MovementInput, gravity: Double, falling: Boolean) {
         val y = physics.position.y
-        var friction = if (physics.entity.isSprinting) 0.9f else 0.8f
+        var friction = physics.waterSlowdown
 
         var speed = 0.02f
         var efficiency = physics.entity.attributes[MinecraftAttributes.WATER_MOVEMENT_EFFICIENCY].toFloat()

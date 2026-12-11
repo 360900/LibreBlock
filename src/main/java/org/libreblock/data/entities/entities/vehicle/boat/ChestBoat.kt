@@ -24,6 +24,7 @@ class ChestBoat(session: PlaySession, entityType: EntityType, data: EntityData, 
     override val capacity: Int get() = 1
     override val seatOffset: Float get() = 0.15f
 
+    override val hasCustomInventory: Boolean get() = true
 
     companion object : EntityFactory<ChestBoat> {
         override val identifier = minecraft("chest_boat")

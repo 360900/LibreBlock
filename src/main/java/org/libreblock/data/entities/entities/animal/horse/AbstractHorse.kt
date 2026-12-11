@@ -25,16 +25,21 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.Animal
 import org.libreblock.data.entities.entities.properties.EntityAttachments
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.properties.riding.PlayerRideableJumping
 import org.libreblock.data.entities.entities.properties.riding.Saddleable
+import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.physics.entities.vehicle.horse.AbstractHorsePhysics
+import org.libreblock.physics.entities.vehicle.horse.GenericHorsePhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
-abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation), Saddleable {
+abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation), Saddleable, PlayerRideableJumping {
     override val ambientSoundInterval: Int get() = 400
     override val quadLeash: QuadLeash? get() = QuadLeash.DONKEY
+    override val hasCustomInventory: Boolean get() = true
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {
@@ -45,9 +50,9 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
         return true
     }
 
-    override val primaryPassenger: LivingEntity? get() = if (isSaddled) attachment.firstPassenger.nullCast() else null
+    override val primaryPassenger: LivingEntity? get() = if (isSaddled) attachment.firstPassenger.nullCast<PlayerEntity>() else null
 
-    protected open val rears: Boolean get() = true
+    open val rears: Boolean get() = true
 
     /** entity/interpolation-tracking 38c. */
     override fun passengerAttachment(passenger: Entity): Vec3d {
@@ -72,25 +77,32 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
         return data.getBitMask(FLAGS_DATA, bitMask, 0x00)
     }
 
-    @get:SynchronizedEntityData
-    val isTame: Boolean
-        get() = getAbstractHorseFlag(0x02)
+    private fun setAbstractHorseFlag(bitMask: Int, value: Boolean) {
+        val current: Byte = data.get(FLAGS_DATA, 0x00)
+        val next = if (value) (current.toInt() or bitMask).toByte() else (current.toInt() and bitMask.inv()).toByte()
+        data[FLAGS_DATA] = next
+    }
 
     @get:SynchronizedEntityData
+    open val isTame: Boolean
+        get() = getAbstractHorseFlag(0x02)
+
     override val isSaddled: Boolean
-        get() = getAbstractHorseFlag(0x04)
+        get() = VehicleEquipment.hasValidSaddle(this)
 
     @get:SynchronizedEntityData
     val hasBred: Boolean
         get() = getAbstractHorseFlag(0x08)
 
     @get:SynchronizedEntityData
-    val isEating: Boolean
+    var isEating: Boolean
         get() = getAbstractHorseFlag(0x10)
+        set(value) = setAbstractHorseFlag(0x10, value)
 
     @get:SynchronizedEntityData
-    val isRearing: Boolean
+    var isRearing: Boolean
         get() = getAbstractHorseFlag(0x20)
+        set(value) = setAbstractHorseFlag(0x20, value)
 
     @get:SynchronizedEntityData
     val isMouthOpen: Boolean
@@ -99,6 +111,12 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
     @get:SynchronizedEntityData
     val owner: UUID?
         get() = data.get(OWNER_DATA, null)
+
+    override val canJump: Boolean get() = isSaddled
+
+    override fun onPlayerJump(strength: Int) = physics().onPlayerJump(strength)
+
+    override fun createPhysics(): AbstractHorsePhysics<*> = GenericHorsePhysics(this)
 
     override fun physics(): AbstractHorsePhysics<*> = super.physics().unsafeCast()
 

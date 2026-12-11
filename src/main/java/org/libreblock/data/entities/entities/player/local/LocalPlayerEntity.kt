@@ -92,6 +92,7 @@ class LocalPlayerEntity(
 
     var input = PlayerMovementInput()
     var inputActions = MovementInputActions()
+    var handsBusy = false
 
     override val clientControlled get() = true
 

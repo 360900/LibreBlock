@@ -86,7 +86,6 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     var oldPosition = Vec3d.EMPTY
         private set
     var oldRotation = EntityRotation.EMPTY
-        private set
 
     open fun forceSetRotation(rotation: EntityRotation) {
         this.rotation = rotation

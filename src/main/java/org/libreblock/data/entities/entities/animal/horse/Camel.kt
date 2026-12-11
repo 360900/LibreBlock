@@ -14,6 +14,7 @@ package org.libreblock.data.entities.entities.animal.horse
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
@@ -29,6 +30,7 @@ import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.entities.vehicle.horse.CamelPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
 import kotlin.math.max
@@ -39,18 +41,33 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
 
     override fun walkTarget(distance: Float) = if (pose == Poses.STANDING && !dashing) min(distance * 6.0f, 1.0f) else 0.0f
 
-    @get:SynchronizedEntityData
-    val dashing: Boolean
-        get() = data.get(DASHING_DATA, false)
+    override val isTame: Boolean get() = true
+    override val canSprint: Boolean get() = true
+    override val canJump: Boolean get() = isSaddled && !refusesToMove
+    override val jumpCooldown: Int get() = dashCooldown
 
     @get:SynchronizedEntityData
-    val lastPoseTick: Long
+    var dashing: Boolean
+        get() = data.get(DASHING_DATA, false)
+        set(value) {
+            data[DASHING_DATA] = value
+        }
+
+    @get:SynchronizedEntityData
+    var lastPoseTick: Long
         get() = data.get(LAST_POSE_TICK_DATA, 0L)
+        set(value) {
+            data[LAST_POSE_TICK_DATA] = value
+        }
+
+    override fun createPhysics() = CamelPhysics(this)
+
+    override fun physics(): CamelPhysics = super.physics().unsafeCast()
 
     val isCamelSitting: Boolean get() = lastPoseTick < 0L
     val poseTime: Long get() = session.world.time.age - abs(lastPoseTick)
     val inPoseTransition: Boolean get() = poseTime < if (isCamelSitting) SIT_TRANSITION else STAND_TRANSITION
-    private val refusesToMove: Boolean get() = isCamelSitting || inPoseTransition
+    val refusesToMove: Boolean get() = isCamelSitting || inPoseTransition
 
     override val maxHeadTurn: Float get() = 30.0f
 
@@ -124,7 +141,7 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
         }
 
 
-    private var dashCooldown = 0
+    var dashCooldown = 0
     private var idleTimeout = 0
     val idle = AnimationState()
     val sit = AnimationState()

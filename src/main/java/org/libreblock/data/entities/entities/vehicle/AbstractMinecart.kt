@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.vehicle
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -26,6 +27,7 @@ import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.entities.vehicle.minecart.MinecartPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
 
@@ -51,7 +53,8 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
     private val pending: MutableList<TrackStep> = ArrayList()
     var track: List<TrackStep> = emptyList()
         private set
-    private var trackWeight = 0.0
+    var trackWeight = 0.0
+        private set
     private var old = TrackStep(Vec3d.EMPTY, Vec3d.EMPTY, 0.0f, 0.0f, 0.0f)
     var lerpDelay = 0
         private set
@@ -132,7 +135,14 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
 
     override val isLocallyAuthoritative: Boolean get() = false
 
+    override val primaryPassenger: Entity? get() = null
+    override val clientControlled: Boolean get() = false
+
     override val canRaycast: Boolean get() = true
+
+    override fun createPhysics() = MinecartPhysics(this)
+
+    override fun physics(): MinecartPhysics = super.physics().unsafeCast()
 
     @get:SynchronizedEntityData
     var shakingPower: Int

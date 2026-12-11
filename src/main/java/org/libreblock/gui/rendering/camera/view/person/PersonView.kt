@@ -19,6 +19,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.blocks.types.pixlyzer.entity.BedBlock
 import org.libreblock.gui.rendering.camera.Camera
@@ -64,7 +65,9 @@ interface PersonView : CameraView {
         }
         val rotation = camera.context.input.cameraInput.calculateRotation(delta, entity.physics.rotation)
         entity.physics.forceSetRotation(rotation)
-        return rotation
+        val vehicle = entity.attachment.vehicle as? Boat ?: return rotation
+        vehicle.clampView(entity)
+        return entity.physics.rotation
     }
 
     companion object {

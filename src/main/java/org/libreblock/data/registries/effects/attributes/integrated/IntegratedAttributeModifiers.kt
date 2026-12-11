@@ -20,5 +20,6 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 
 object IntegratedAttributeModifiers {
     val SPRINT_SPEED_BOOST = IntegratedAttribute(MinecraftAttributes.MOVEMENT_SPEED, "Sprinting speed boost", minecraft("sprinting"), 0.3f.toDouble(), AttributeOperations.MULTIPLY_TOTAL)
+    val STRIDER_SUFFOCATING = IntegratedAttribute(MinecraftAttributes.MOVEMENT_SPEED, "Strider suffocating", minecraft("suffocating"), -0.34, AttributeOperations.MULTIPLY_BASE)
     val POWDER_SNOW_SLOW = minecraft("powder_snow")
 }

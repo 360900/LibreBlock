@@ -124,6 +124,11 @@ abstract class Entity(
 
     var removed = false
 
+    open val canSprint: Boolean get() = false
+    open val hasCustomInventory: Boolean get() = false
+
+    open fun isCollidableWith(other: Entity?): Boolean = false
+
     open val dimensions = Vec2f(type.width, type.height)
     open val defaultAABB: AABB? = null
 

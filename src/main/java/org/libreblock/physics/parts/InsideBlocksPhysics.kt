@@ -70,13 +70,36 @@ object InsideBlocksPhysics {
             if (state != null && state.block is StepHandler && !entity.isSneaking) state.block.onEntityStep(entity, this, position, state)
         }
         val aabb = aabb ?: return
-        val low = aabb.min - position
-        val high = aabb.max - position
-        fun box(at: Vec3d) = AABB(at + low, at + high).shrink(SHRINK)
-
         val split = moves.isNotEmpty()
         val used = if (split) ArrayList(moves) else arrayListOf(tickStart to position)
         if (split && (used.last().second - position).length2() > CLOSING) used += used.last().second to position
+
+        val water = runInsideBlocksPass(aabb, used, split)
+
+        var descent = 0.0
+        for ((start, end) in used) descent += end.y - start.y
+        if (descent < 0.0) fallDistance -= descent.toFloat()
+        val multiplier = when {
+            water -> 0.0f
+            submersion[LavaFluid] > 0.0 -> 0.5f
+            else -> 1.0f
+        }
+        if (multiplier < 1.0f) fallDistance *= multiplier
+        if (onGround) fallDistance = 0.0f
+        moves.clear()
+        tickStart = position
+    }
+
+    fun EntityPhysics<*>.applyInsideBlocksSegment(start: Vec3d, end: Vec3d) {
+        val aabb = aabb ?: return
+        runInsideBlocksPass(aabb, listOf(start to end), split = false)
+    }
+
+    private fun EntityPhysics<*>.runInsideBlocksPass(aabb: AABB, used: List<Pair<Vec3d, Vec3d>>, split: Boolean): Boolean {
+        val world = entity.session.world
+        val low = aabb.min - position
+        val high = aabb.max - position
+        fun box(at: Vec3d) = AABB(at + low, at + high).shrink(SHRINK)
 
         val visited = HashSet<BlockPosition>()
         var water = false
@@ -125,18 +148,6 @@ object InsideBlocksPhysics {
                 current = next
             }
         }
-
-        var descent = 0.0
-        for ((start, end) in used) descent += end.y - start.y
-        if (descent < 0.0) fallDistance -= descent.toFloat()
-        val multiplier = when {
-            water -> 0.0f
-            submersion[LavaFluid] > 0.0 -> 0.5f
-            else -> 1.0f
-        }
-        if (multiplier < 1.0f) fallDistance *= multiplier
-        if (onGround) fallDistance = 0.0f
-        moves.clear()
-        tickStart = position
+        return water
     }
 }

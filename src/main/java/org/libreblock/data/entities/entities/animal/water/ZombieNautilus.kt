@@ -25,6 +25,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class ZombieNautilus(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractNautilus(session, entityType, data, position, rotation) {
 
+    override val isBaby: Boolean get() = false
+
     @get:SynchronizedEntityData
     val variant: Int
         get() = data.get(VARIANT_DATA, 0)

@@ -115,7 +115,7 @@ class MovementPacketSender(
         if (vehicle == player || !vehicle.clientControlled) {
             return
         }
-        session.connection.send(MoveVehicleC2SP(vehicle.physics.position, vehicle.physics.rotation, vehicle.physics.onGround))
+        session.connection.send(MoveVehicleC2SP(vehicle.currentPosition, vehicle.currentRotation, vehicle.physics.onGround))
         sendSprinting(player.isSprinting)
     }
 

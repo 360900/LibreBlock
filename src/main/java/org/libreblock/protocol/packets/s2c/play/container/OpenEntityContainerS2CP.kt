@@ -29,6 +29,7 @@ class OpenEntityContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readInt()
 
     override fun handle(session: PlaySession) {
+        require(columns in 0..MAX_COLUMNS) { "Mount screen columns out of bounds: $columns" }
         val container = when (val entity = session.world.entities[entityId]) {
             is AbstractHorse -> HorseMenu(session, containerId, columns, entity)
             is AbstractNautilus -> NautilusMenu(session, containerId, columns, entity)
@@ -40,5 +41,10 @@ class OpenEntityContainerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Open entity container (containerId=$containerId, columns=$columns, entityId=$entityId)" }
+    }
+
+    companion object {
+        /** Largest count whose highest horse menu slot index fits a signed 16-bit slot (physics/vehicles 48). */
+        const val MAX_COLUMNS = 10910
     }
 }
