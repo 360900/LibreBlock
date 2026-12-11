@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,59 +14,42 @@
 package org.libreblock.gui.rendering.chunk.mesher.fluid
 
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.flags.FaceShape
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.fluid.Fluid
-import org.libreblock.data.world.chunk.ChunkSection
-import org.libreblock.data.world.positions.InSectionPosition
-import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
-import org.libreblock.gui.rendering.models.block.state.baked.cull.side.SideProperties
-import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
 
+/** Fluid face occlusion, see spec `fluid/client-rendering` rules 7, 8 and 11. */
 object FluidCulling {
+    private val OVERLAY = buildSet {
+        add("glass"); add("tinted_glass"); add("ice"); add("frosted_ice"); add("brittle_ice"); add("blue_ice"); add("slime_block"); add("honey_block")
+        for (color in listOf("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")) add("${color}_stained_glass")
+        for (waxed in listOf("", "waxed_")) for (age in listOf("", "exposed_", "weathered_", "oxidized_")) add("$waxed${age}copper_grate")
+        for (wood in listOf("oak", "spruce", "birch", "jungle", "acacia", "cherry", "dark_oak", "pale_oak", "mangrove", "red_poplar", "orange_poplar", "yellow_poplar", "azalea", "flowering_azalea")) add("${wood}_leaves")
+    }
 
-    // TODO: merge with DirectedProperty
-    private fun SideProperties.getSideArea(targetEndY: Float): Float {
-        // overlapping is broken, see https://stackoverflow.com/questions/7342935/algorithm-to-compute-total-area-covered-by-a-set-of-overlapping-segments
-        var area = 0.0f
-
-        for (quad in this.faces) {
-            area += quad.getSideArea(targetEndY)
+    /** Whether [state] hides the fluid face toward [direction] of a fluid with [height] (rule 7). */
+    fun occludes(direction: Directions, height: Float, state: BlockState?): Boolean {
+        if (state == null) return false
+        val flags = state.stateFlags ?: return BlockStateFlags.FULL_OPAQUE in state.flags && (direction != Directions.UP || height == 1.0f)
+        val face = flags.face(direction.inverted.ordinal)
+        if (face.empty) return false
+        if (face.isFull) return direction != Directions.UP || height == 1.0f
+        val fluid = when (direction) {
+            Directions.UP -> if (height < 1.0f - 1.0E-7f) return false else UNIT
+            Directions.DOWN -> UNIT
+            else -> FaceShape(listOf(FaceShape.Rect(0.0, 0.0, 1.0, height.toDouble())))
         }
-
-        return area
+        return face.covers(fluid)
     }
 
-    private fun FaceProperties.getSideArea(targetEndY: Float): Float {
-        val width = end.x - start.x
-        val height = minOf(targetEndY, end.y) - start.y
+    /** Whether the fluid's own block [state] covers its face toward [direction] (rule 8). */
+    fun selfOccludes(state: BlockState, direction: Directions) = occludes(direction.inverted, 1.0f, state)
 
-        return width * height
+    /** Whether a water side next to [state] uses the overlay sprite (rule 11). */
+    fun overlay(state: BlockState?): Boolean {
+        val block = state?.block?.identifier ?: return false
+        return block.namespace == "minecraft" && block.path in OVERLAY
     }
 
-    fun canFluidCull(state: BlockState, direction: Directions, fluid: Fluid, height: Float): FluidCull {
-        if (fluid.matches(state)) return FluidCull.CULLED
-
-
-        // copy from FaceCulling::canCull
-        val model = state.model ?: state.block.model ?: return FluidCull.VISIBLE
-        val properties = model.getProperties(direction) ?: return FluidCull.VISIBLE // not touching side
-
-        val area = properties.getSideArea(height)
-
-        if (height > area) return FluidCull.VISIBLE // height == surface -> isCovered
-
-        // TODO: CustomBlockCulling
-
-        if (properties.transparency == TextureTransparencies.OPAQUE) {
-            return FluidCull.CULLED // impossible to see that face
-        }
-
-        return FluidCull.OVERLAY
-    }
-
-    fun canFluidCull(section: ChunkSection, position: InSectionPosition, direction: Directions, fluid: Fluid, height: Float): FluidCull {
-        val state = section.traceBlock(position, direction) ?: return FluidCull.VISIBLE
-
-        return canFluidCull(state, direction.inverted, fluid, height)
-    }
+    private val UNIT = FaceShape(listOf(FaceShape.Rect(0.0, 0.0, 1.0, 1.0)))
 }

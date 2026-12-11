@@ -49,16 +49,9 @@ class FogManager(
     val state = FogState()
     private var rainFog = 0.0f
     private var lastFrame = now()
-    private var waterVisionTime = 0
-    private var registered = false
 
     /** Water vision amount of the local player: zero unless the eye is in water (rule 37). */
-    val waterVision get() = if (session.player.physics.submersion.eye is WaterFluid) FogCalculator.waterVision(waterVisionTime) else 0.0f
-
-    private fun tick() {
-        val player = session.player
-        waterVisionTime = FogCalculator.tickWaterVision(waterVisionTime, player.physics.submersion.eye is WaterFluid, player.gamemode == Gamemodes.SPECTATOR)
-    }
+    val waterVision get() = session.player.physics().let { FogCalculator.waterVision(it.waterVisionTime, it.eyeInWater) }
 
     private fun fluid(fluid: Fluid, position: BlockPosition): FogCalculator.Fluid? {
         val state = session.world[position] ?: return null
@@ -139,10 +132,6 @@ class FogManager(
     }
 
     fun draw() {
-        if (!registered) {
-            session.ticker += Runnable { tick() }
-            registered = true
-        }
         val partial = environment.partial
         val type = type(context.camera.view.view.eyePosition)
         val result = FogCalculator.calculate(input(partial, type))

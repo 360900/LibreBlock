@@ -13,139 +13,47 @@
 
 package org.libreblock.gui.rendering.chunk.mesher.fluid
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.MVec3d
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.MVec3f
-import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.primitive.FloatUtil.cos
-import de.bixilon.kutil.primitive.FloatUtil.sin
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
+import org.libreblock.data.registries.fluid.FluidFlow
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
+import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
-import org.libreblock.data.registries.fluid.fluids.WaterFluid.Companion.isWaterlogged
 import org.libreblock.data.world.chunk.ChunkSection
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
-import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.updateCornerHeights
-import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.updateFluidHeights
-import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCulling.canFluidCull
-import org.libreblock.gui.rendering.models.block.state.baked.Shades
 import org.libreblock.gui.rendering.models.fluid.FluidModel
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.tint.TintUtil
 import org.libreblock.gui.rendering.tint.sampler.SingleTintSampler
-import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
-import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
-import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
-import kotlin.math.atan2
+import org.libreblock.tags.block.MinecraftBlockTags.isIn
 
+/** Section fluid meshing, see spec `fluid/client-rendering` rules 3 to 23. */
 class FluidSectionMesher(
     val context: RenderContext,
 ) {
-    private val water = context.requireSession().registries.fluid[WaterFluid.Companion]
-
-    private fun BlockState.getFluid() = when {
-        BlockStateFlags.FLUID !in flags -> null
-        water != null && isWaterlogged() -> water
-        block is FluidHolder -> block.fluid
-        else -> null
-    }
-
-    private fun renderUp(model: FluidModel, velocity: Vec3d, heights: FloatArray, offset: Vec3f, meshes: ChunkMeshesBuilder, lightTint: Int, packedUV: PackedUVArray) {
-        val up = ChunkMeshDetails.SIDE_UP in meshes.details
-        val down = ChunkMeshDetails.SIDE_DOWN in meshes.details
-
-        if (!up && !down) return
-
-        val texture: Texture
-        var packedUV = packedUV
-
-
-        if (velocity.x == 0.0 && velocity.z == 0.0) {
-            texture = model.still
-            packedUV = STILL_UV_TOP
-        } else {
-            texture = model.flowing
-            val atan = atan2(velocity.x, velocity.z).toFloat() // TODO: cache atan2? velocity is normalized
-            val sin = atan.sin * (1.0f / 4.0f)
-            val cos = atan.cos * (1.0f / 4.0f)
-
-
-            val center = 1.0f / 2.0f
-
-            packedUV[0] = PackedUV(center + -cos + sin, center + -cos - sin)
-            packedUV[1] = PackedUV(center + +cos + sin, center + -cos + sin)
-            packedUV[2] = PackedUV(center + +cos - sin, center + +cos + sin)
-            packedUV[3] = PackedUV(center + -cos - sin, center + +cos - sin)
-        }
-
-        val mesh = meshes[texture.transparency]
-        mesh.ensureSize(1)
-
-        mesh.iterate { mesh.addVertex(offset.x + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 0], offset.y + heights[it], offset.z + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 1], texture.transformUV(packedUV[it]).raw, texture, lightTint) }
-
-        mesh.addIndexQuad(up, down)
-    }
-
-    private fun renderDown(model: FluidModel, offset: Vec3f, meshes: ChunkMeshesBuilder, lightTint: Int) {
-        val texture = model.still
-        val packedUV = STILL_UV_TOP
-
-        val mesh = meshes[texture.transparency]
-        mesh.ensureSize(1)
-
-        mesh.iterate { mesh.addVertex(offset.x + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 0], offset.y, offset.z + POSITIONS_TOP_STILL[it * Vec2f.LENGTH + 1], texture.transformUV(packedUV[it]).raw, texture, lightTint) }
-        mesh.addIndexQuad(false, true)
-    }
-
-    inline fun renderSide(offset: Vec3f, x1: Float, x2: Float, z1: Float, z2: Float, height1: Float, height2: Float, cull: FluidCull, texture: Texture, overlay: Texture?, mesh: ChunkMeshBuilder, lightTint: Int, positions: FloatArray, packedUV: PackedUVArray) {
-        if (cull == FluidCull.CULLED) return
-        packedUV[2] = PackedUV(0.5f, (1.0f - height2) * 0.5f)
-        packedUV[3] = PackedUV(0.0f, (1.0f - height1) * 0.5f)
-
-
-        positions[0] = x1; positions[1] = 0.0f; positions[2] = z1
-        positions[3] = x2; positions[4] = 0.0f; positions[5] = z2
-        positions[6] = x2; positions[7] = height2; positions[8] = z2
-        positions[9] = x1; positions[10] = height1; positions[11] = z1
-
-        mesh.ensureSize(1)
-        var backface = true
-        var texture = texture
-        if (cull == FluidCull.OVERLAY && overlay != null) {
-            backface = false
-            texture = overlay
-        }
-
-        mesh.iterate { mesh.addVertex(offset.x + positions[it * Vec3f.LENGTH + 0], offset.y + positions[it * Vec3f.LENGTH + 1], offset.z + positions[it * Vec3f.LENGTH + 2], texture.transformUV(packedUV[it]).raw, texture, lightTint) }
-        mesh.addIndexQuad(true, backface)
-    }
+    private val session = context.requireSession()
+    private val water = session.registries.fluid[WaterFluid.Companion]
+    private val lava = session.registries.fluid[LavaFluid.Companion]
 
     fun mesh(section: ChunkSection, builder: ChunkMeshesBuilder) {
         val blocks = section.blocks
         val chunk = section.chunk
-
-        context.camera.offset.offset
-
         val cameraOffset = context.camera.offset.offset
+        val cardinal = chunk.world.dimension.cardinalLight
+        val brightness = IntArray(Directions.SIZE) { FluidGeometry.brightness(cardinal, Directions[it]) }
+        val tags = session.tags
+        val blocksFlow = { state: BlockState -> state.isIn(tags, FluidFlow.BLOCKS_FLUID_FLOW) }
 
-
-        val heights = FloatArray(3 * 3)
-        val corners = FloatArray(4)
+        val geometry = FluidGeometry()
         val velocity = MVec3d()
-        val packedUV = PackedUVArray()
-        val positions = FloatArray(4 * Vec3f.LENGTH)
-        val offsetPosition = MVec3f()
-
+        val offset = MVec3f()
         val sampler = if (ChunkMeshDetails.BIOME_SAMPLING in builder.details) context.tints.createSampler() else SingleTintSampler
 
         for (y in blocks.minPosition.y..blocks.maxPosition.y) {
@@ -153,79 +61,40 @@ class FluidSectionMesher(
                 for (x in blocks.minPosition.x..blocks.maxPosition.x) {
                     val inSection = InSectionPosition(x, y, z)
                     val state = blocks[inSection] ?: continue
-                    val fluid = state.getFluid() ?: continue
-
+                    val content = state.fluidContent
+                    val fluid = when (content.kind) {
+                        FluidKind.WATER -> water
+                        FluidKind.LAVA -> lava
+                        FluidKind.NONE -> null
+                    } ?: continue
                     val model = fluid.model ?: continue
 
-                    val height = fluid.getHeight(state)
-                    if (height <= 0.0f) continue
-
                     val position = BlockPosition.of(chunk.position, section.height, inSection)
+                    val neighbours = FluidFlow.Blocks { dx, dy, dz -> section.traceBlock(BlockPosition(x + dx, y + dy, z + dz)) }
+                    offset.x = (position.x - cameraOffset.x).toFloat()
+                    offset.y = (position.y - cameraOffset.y).toFloat()
+                    offset.z = (position.z - cameraOffset.z).toFloat()
 
-                    var light = section.light[inSection]
-                    if (position.y >= chunk.light.heightmap[inSection.xz]) {
-                        light = light.with(sky = LightLevel.MAX_LEVEL)
-                    }
-                    if (BlockStateFlags.CAVE_SURFACE in state.flags && ChunkMeshDetails.DARK_CAVE_SURFACE !in builder.details && light == LightLevel.EMPTY) continue // TODO: only check sky light?
+                    val tint = sampler.getFluidTint(chunk, fluid, position).rgb
+                    val light = chunk.light[InChunkPosition(x, position.y, z)]
+                    val top = light.max(chunk.light[InChunkPosition(x, position.y + 1, z)])
+                    val bottom = light.max(chunk.light[InChunkPosition(x, position.y - 1, z)])
+                    val mesh = builder[model.transparency]
 
-
-                    val up = !fluid.matches(section.traceBlock(inSection, Directions.UP))
-                    // TODO: height depends on the corners. Do the culling twice?
-                    val down = canFluidCull(section, inSection, Directions.DOWN, fluid, 1.0f)
-                    val north = canFluidCull(section, inSection, Directions.NORTH, fluid, 1.0f)
-                    val south = canFluidCull(section, inSection, Directions.SOUTH, fluid, 1.0f)
-                    val west = canFluidCull(section, inSection, Directions.WEST, fluid, 1.0f)
-                    val east = canFluidCull(section, inSection, Directions.EAST, fluid, 1.0f)
-
-
-                    val sides = shouldRenderSides(north, south, west, east)
-
-                    if (!up && down == FluidCull.CULLED && !sides) {
-                        continue
-                    }
-
-                    if (ChunkMeshDetails.FLUID_HEIGHTS in builder.details) {
-                        updateFluidHeights(section, inSection, fluid, heights)
-                        updateCornerHeights(heights, corners)
-                    } else {
-                        val height = if (up) 0.88888896f else 1.0f
-                        corners.fill(height)
-                    }
-                    offsetPosition.x = (position.x - cameraOffset.x).toFloat()
-                    offsetPosition.y = (position.y - cameraOffset.y).toFloat()
-                    offsetPosition.z = (position.z - cameraOffset.z).toFloat()
-
-
-                    val tint = sampler.getFluidTint(chunk, fluid, position)
-                    val lightShifted = (light.index shl 24)
-
-
-                    if (up) {
-                        if (ChunkMeshDetails.FLOWING_FLUID in builder.details) {
-                            fluid.updateVelocity(state, position, chunk, velocity)
+                    val meshed = geometry.mesh(state, content, model.overlay != null, neighbours, x, z, { FluidFlow.flow(content, neighbours, blocksFlow, velocity); velocity.unsafe }) { direction, sprite, positions, uv, back ->
+                        val texture = when (sprite) {
+                            FluidGeometry.Sprite.STILL -> model.still
+                            FluidGeometry.Sprite.FLOWING -> model.flowing
+                            FluidGeometry.Sprite.OVERLAY -> model.overlay ?: model.flowing
                         }
-                        renderUp(model, velocity.unsafe, corners, offsetPosition.unsafe, builder, lightShifted or tint.rgb, packedUV)
+                        val lightTint = ((if (direction == Directions.DOWN) bottom else top).index shl 24) or shade(tint, brightness[direction.ordinal])
+                        mesh.ensureSize(1)
+                        for (vertex in 0 until 4) {
+                            mesh.addVertex(offset.x + positions[vertex * 3], offset.y + positions[vertex * 3 + 1], offset.z + positions[vertex * 3 + 2], texture.transformUV(PackedUV(uv[vertex * 2], uv[vertex * 2 + 1])).raw, texture, lightTint)
+                        }
+                        mesh.addIndexQuad(back, true)
                     }
-                    if (down != FluidCull.CULLED && ChunkMeshDetails.SIDE_DOWN in builder.details) {
-                        renderDown(model, offsetPosition.unsafe, builder, lightShifted or TintUtil.calculateTint(tint, Shades.DOWN).rgb)
-                    }
-                    if (sides) {
-                        val flowing = model.flowing
-                        packedUV[0] = PackedUV(0.0f, 0.5f)
-                        packedUV[1] = PackedUV(0.5f, 0.5f)
-                        val mesh = builder[flowing.transparency]
-                        val overlay = model.overlay
-
-                        val lightTintX = lightShifted or TintUtil.calculateTint(tint, Shades.X).rgb
-                        val lightTintZ = lightShifted or TintUtil.calculateTint(tint, Shades.Z).rgb
-
-                        if (ChunkMeshDetails.SIDE_NORTH in builder.details) renderSide(offsetPosition.unsafe, 0.0f, 1.0f, 0.0f, 0.0f, corners[0], corners[1], north, flowing, overlay, mesh, lightTintZ, positions, packedUV)
-                        if (ChunkMeshDetails.SIDE_SOUTH in builder.details) renderSide(offsetPosition.unsafe, 1.0f, 0.0f, 1.0f, 1.0f, corners[2], corners[3], south, flowing, overlay, mesh, lightTintZ, positions, packedUV)
-                        if (ChunkMeshDetails.SIDE_WEST in builder.details) renderSide(offsetPosition.unsafe, 0.0f, 0.0f, 1.0f, 0.0f, corners[3], corners[0], west, flowing, overlay, mesh, lightTintX, positions, packedUV)
-                        if (ChunkMeshDetails.SIDE_EAST in builder.details) renderSide(offsetPosition.unsafe, 1.0f, 1.0f, 0.0f, 1.0f, corners[1], corners[2], east, flowing, overlay, mesh, lightTintX, positions, packedUV)
-                    }
-
-                    builder.addBlock(x, y, z)
+                    if (meshed) builder.addBlock(x, y, z)
 
                     if (Thread.interrupted()) throw InterruptedException()
                 }
@@ -233,16 +102,14 @@ class FluidSectionMesher(
         }
     }
 
-
     companion object {
-        fun shouldRenderSides(north: FluidCull, south: FluidCull, west: FluidCull, east: FluidCull) = north != FluidCull.CULLED || south != FluidCull.CULLED || west != FluidCull.CULLED || east != FluidCull.CULLED
+        val FluidModel.transparency get() = maxOf(still.transparency, flowing.transparency, overlay?.transparency ?: still.transparency)
 
-        val POSITIONS_TOP_STILL = floatArrayOf(
-            0.0f, 0.0f,
-            1.0f, 0.0f,
-            1.0f, 1.0f,
-            0.0f, 1.0f,
-        )
-        val STILL_UV_TOP = UnpackedUVArray(POSITIONS_TOP_STILL).pack()
+        fun shade(tint: Int, brightness: Int): Int {
+            val red = (tint shr 16 and 0xFF) * brightness / 255
+            val green = (tint shr 8 and 0xFF) * brightness / 255
+            val blue = (tint and 0xFF) * brightness / 255
+            return (red shl 16) or (green shl 8) or blue
+        }
     }
 }

@@ -35,7 +35,6 @@ import org.libreblock.physics.parts.climbing.ClimbingPhysics
 import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
 import org.libreblock.physics.parts.input.InputPhysics.applyMovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
-import java.util.*
 
 class WaterFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(identifier), FluidEnterHandler, FluidCollisionHandler, TintedBlock {
     override val priority: Int get() = 0

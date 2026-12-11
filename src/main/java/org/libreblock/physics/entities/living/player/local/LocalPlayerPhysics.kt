@@ -34,6 +34,7 @@ import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.camera.fog.FogCalculator
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.physics.handlers.movement.SneakAdjuster
@@ -65,6 +66,8 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     var crouching = false
         private set
     var wasEyeInWater = false
+        private set
+    var waterVisionTime = 0
         private set
     var sprintWindow = 7
     var autoJump = false
@@ -264,8 +267,14 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         this.velocity.y -= FLUID_GRAVITY
     }
 
+    override fun reset() {
+        super.reset()
+        waterVisionTime = 0
+    }
+
     override fun tickMovement() {
         entity.sounds.wasFallFlying = entity.isFlyingWithElytra
+        waterVisionTime = FogCalculator.tickWaterVision(waterVisionTime, eyeInWater, entity.gamemode == Gamemodes.SPECTATOR)
         updateSwimming()
         if (sprintTriggerTime > 0) sprintTriggerTime--
 

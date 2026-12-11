@@ -13,31 +13,22 @@
 
 package org.libreblock.data.registries.fluid.fluids
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.FluidFactory
 import org.libreblock.data.registries.fluid.handler.FluidCollisionHandler
 import org.libreblock.data.registries.identified.AliasedIdentified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.models.fluid.fluids.LavaFluidModel
-import org.libreblock.gui.rendering.particle.types.render.texture.simple.lava.LavaParticle
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.input.InputPhysics.applyMovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
-import java.util.*
 
 open class LavaFluid(identifier: ResourceLocation = Companion.identifier) : Fluid(identifier), FluidCollisionHandler {
-    private val lavaParticleType: ParticleType = unsafeNull()
     override val priority: Int get() = 1
-
-    init {
-        this::lavaParticleType.inject(LavaParticle)
-    }
 
     override fun getVelocityMultiplier(session: PlaySession): Double {
         return if (session.world.dimension.ultraWarm) 0.007 else 0.0023333333333333335

@@ -193,10 +193,13 @@ object FogCalculator {
 
     /** Water vision amount from the time the eye spent in water (rule 37). */
     fun waterVision(time: Int): Float {
+        if (time >= 600) return 1.0f
         val a = (time / 100.0f).coerceIn(0.0f, 1.0f)
         val b = if (time < 100) 0.0f else ((time - 100) / 500.0f).coerceIn(0.0f, 1.0f)
         return a * 0.6f + b * 0.39999998f
     }
+
+    fun waterVision(time: Int, eyeInWater: Boolean) = if (eyeInWater) waterVision(time) else 0.0f
 
     fun tickWaterVision(time: Int, eyeInWater: Boolean, spectator: Boolean) = (if (eyeInWater) time + if (spectator) 10 else 1 else time - 10).coerceIn(0, 600)
 

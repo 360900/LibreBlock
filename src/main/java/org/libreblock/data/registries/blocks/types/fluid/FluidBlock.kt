@@ -32,7 +32,6 @@ import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
-import java.util.*
 
 abstract class FluidBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FluidHolder, OutlinedBlock, LightedBlock, CustomModel, TintedBlock {
     override val hardness: Float get() = Broken("Fluid is kind of unbreakable?")

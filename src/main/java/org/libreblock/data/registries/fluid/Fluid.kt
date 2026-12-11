@@ -14,12 +14,12 @@ package org.libreblock.data.registries.fluid
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidFilled
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.chunk.chunk.Chunk
@@ -29,7 +29,7 @@ import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.protocol.network.session.play.PlaySession
-import java.util.*
+import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import kotlin.math.abs
 
 abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem() {
@@ -56,35 +56,9 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
     open fun updateVelocity(state: BlockState, position: BlockPosition, chunk: Chunk, velocity: MVec3d) {
         velocity.clear()
         if (!this.matches(state)) return
-        val fluidHeight = getHeight(state)
-
-
-        val offset = position.inChunkPosition
-        for (direction in Directions.SIDES) {
-            val neighbour = chunk.neighbours.traceBlock(offset, direction) ?: continue
-            if (!this.matches(neighbour)) {
-                continue
-            }
-            val height = getHeight(neighbour)
-
-            var delta = 0.0f
-
-            if (height == 0.0f) {
-                // ToDo
-            } else {
-                delta = fluidHeight - height
-            }
-
-            if (delta != 0.0f) {
-                velocity += (direction.vectord * delta)
-            }
-        }
-
-        // ToDo: Falling fluid
-
-        if (velocity.isEmpty()) return
-
-        velocity.normalizeAssign()
+        val neighbours = chunk.neighbours
+        val tags = chunk.world.session.tags
+        FluidFlow.flow(state.fluidContent, { x, y, z -> neighbours.traceBlock(BlockPosition(position.x + x, position.y + y, position.z + z)) }, { it.isIn(tags, FluidFlow.BLOCKS_FLUID_FLOW) }, velocity)
     }
 
 

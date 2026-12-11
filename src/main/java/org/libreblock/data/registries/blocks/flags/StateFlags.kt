@@ -13,6 +13,7 @@
 
 package org.libreblock.data.registries.blocks.flags
 
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.StateProperties
 import org.libreblock.data.registries.blocks.shapes.bool
 import org.libreblock.data.registries.blocks.shapes.int
@@ -45,6 +46,10 @@ class StateFlags(
     val skip: Skip,
 ) {
     val faces by lazy { Array(DIRECTIONS.size) { FaceShape.of(occlusion, DIRECTIONS[it]) } }
+    val legacySolid by lazy { LegacySolid.of(block, collision) }
+    private val sturdy by lazy { BlockShapes[block]?.support(properties).let { support -> BooleanArray(DIRECTIONS.size) { FaceShape.of(support, DIRECTIONS[it]).isFull } } }
+
+    fun isFaceSturdy(direction: Directions) = sturdy[direction.ordinal]
 
     fun face(direction: String) = faces[DIRECTIONS.indexOf(direction)]
     fun face(direction: Int) = faces[direction]
