@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -24,6 +25,16 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ZombieVillager(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Zombie(session, entityType, data, position, rotation) {
+    private val CURE = minecraft("entity.zombie_villager.cure")
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            16 -> if (!isSilent) localSound(CURE, physics.position.plus(y = eyeHeight.toDouble()), 1.0f + random.nextFloat(), 0.3f + random.nextFloat() * 0.7f)
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val isConverting: Boolean

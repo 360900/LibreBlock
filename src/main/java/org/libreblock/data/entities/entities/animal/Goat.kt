@@ -25,6 +25,19 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Goat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    var loweringHead = false
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            58 -> loweringHead = true
+            59 -> loweringHead = false
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    override val maxHeadTurn: Float get() = 15.0f
 
     @get:SynchronizedEntityData
     val isScreaming: Boolean

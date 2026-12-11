@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class SpawnerMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecart(session, entityType, data, position, rotation) {
+    override fun handleEvent(id: Int) = true
 
     override val defaultBlock
         get() = session.registries.block[minecraft("spawner")]?.states?.default

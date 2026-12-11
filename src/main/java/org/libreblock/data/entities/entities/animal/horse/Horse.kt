@@ -19,6 +19,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -27,6 +28,7 @@ import org.libreblock.physics.entities.vehicle.horse.HorsePhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Horse(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHorse(session, entityType, data, position, rotation) {
+    override val quadLeash: QuadLeash? get() = QuadLeash.HORSE
 
     private val variant: Int
         get() = data.get(VARIANT_DATA, 0)

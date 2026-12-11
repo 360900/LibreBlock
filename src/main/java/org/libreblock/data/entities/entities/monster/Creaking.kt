@@ -22,8 +22,28 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.min
 
 class Creaking(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Monster(session, entityType, data, position, rotation) {
+    var attackTicks = 0
+        private set
+    var invulnerabilityAnimation = 0
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            4 -> attackTicks = 15
+            66 -> invulnerabilityAnimation = 8
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    override val walkScale: Float get() = 1.0f
+
+    override fun walkTarget(distance: Float) = min(distance * 25.0f, 3.0f)
+
+    override fun useBodyControl() = canMove
 
     @get:SynchronizedEntityData
     val canMove: Boolean

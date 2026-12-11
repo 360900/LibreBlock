@@ -25,7 +25,7 @@ class HeadRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
-        entity.setHeadRotation(headYaw)
+        entity.lerpHeadTo(headYaw)
     }
 
     override fun log(reducedLog: Boolean) {

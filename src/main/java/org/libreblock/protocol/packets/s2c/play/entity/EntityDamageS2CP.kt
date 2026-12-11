@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity
 
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.event.events.damage.DamageListener
 import org.libreblock.data.entities.event.events.damage.GenericDamageEvent
 import org.libreblock.data.registries.entities.damage.DamageType
@@ -32,6 +33,7 @@ class EntityDamageS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
+        if (entity is LivingEntity) entity.onDamageEvent()
         if (entity !is DamageListener) return
         entity.onDamage(GenericDamageEvent) // TODO
     }

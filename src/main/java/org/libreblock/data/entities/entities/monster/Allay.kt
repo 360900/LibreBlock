@@ -13,6 +13,8 @@
 package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -24,6 +26,16 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Allay(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : PathfinderMob(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.1f * dimensions.x)
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            18 -> spread(EntityEffects.HEART, 3, 0.5)
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val isDancing: Boolean

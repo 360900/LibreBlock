@@ -13,6 +13,12 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.colorData
+import org.libreblock.data.entities.EntityEffects.particle
+import org.libreblock.data.entities.EntityEffects.randomX
+import org.libreblock.data.entities.EntityEffects.randomY
+import org.libreblock.data.entities.EntityEffects.randomZ
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -23,6 +29,33 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Arrow(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractArrow(session, entityType, data, position, rotation) {
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            0 -> puff()
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    override fun tick() {
+        super.tick()
+        val color = effectColor
+        if (color == -1) return
+        val count = if (!inGround) 2 else if (inGroundTime % 5 == 0) 1 else 0
+        repeat(count) { effectParticle(color) }
+    }
+
+    private fun effectParticle(color: Int) {
+        particle(EntityEffects.ENTITY_EFFECT, Vec3d(randomX(0.5), randomY(), randomZ(0.5)), data = colorData(EntityEffects.ENTITY_EFFECT, color))
+    }
+
+    /** Event 0: 20 effect particles with the color at alpha 1 (entity/client-entities 52). */
+    fun puff() {
+        val color = effectColor
+        if (color == -1) return
+        repeat(20) { effectParticle(color or (0xFF shl 24)) }
+    }
+
 
     @get:SynchronizedEntityData
     val effectColor: Int

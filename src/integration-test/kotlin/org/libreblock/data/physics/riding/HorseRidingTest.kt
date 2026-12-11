@@ -57,53 +57,53 @@ class HorseRidingTest : AbstractRidingTest<Horse>() {
     fun horseFalling() {
         val player = super.falling()
 
-        player.assertPosition(7.0, 3.733527198554499, 5.0)
+        player.assertPosition(7.0, 3.5037296354699885, 5.0)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
 
-        player.attachment.vehicle!!.assertPosition(7.0, 2.8835271806731053, 5.0)
-        player.attachment.vehicle!!.assertVelocity(0.0, -0.6580691322055405, 0.0)
+        player.attachment.vehicle!!.assertPosition(7.0, 2.653729617588595, 5.0)
+        player.attachment.vehicle!!.assertVelocity(0.0, -0.7170746714356033, 0.0)
     }
 
     fun horseWalking1() {
         val player = super.walking1()
 
-        player.assertPosition(7.0, 3.733527198554499, 5.753721497097093)
+        player.assertPosition(7.0, 3.5037296354699885, 5.7878550203726915)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
-        player.attachment.vehicle!!.assertPosition(7.0, 2.8835271806731053, 5.753721497097093)
-        player.attachment.vehicle!!.assertVelocity(0.0, -0.6580691322055405, 0.11928300888309169)
+        player.attachment.vehicle!!.assertPosition(7.0, 2.653729617588595, 5.7878550203726915)
+        player.attachment.vehicle!!.assertVelocity(0.0, -0.7170746714356033, 0.12754306414832295)
     }
 
     fun horseWalking2() {
         val player = super.walking2()
 
-        player.assertPosition(7.0, 5.850000017881394, 9.181125855108673)
+        player.assertPosition(7.0, 5.850000017881394, 9.267039493662717)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
-        player.attachment.vehicle!!.assertPosition(7.0, 5.0, 9.181125855108673)
-        player.attachment.vehicle!!.assertVelocity(0.0, -0.0784000015258789, 0.2583138725090716)
+        player.attachment.vehicle!!.assertPosition(7.0, 5.0, 9.267039493662717)
+        player.attachment.vehicle!!.assertVelocity(0.0, -0.0784000015258789, 0.2644007574715392)
         player.attachment.vehicle!!.assertGround()
     }
 
     fun horseWalkSideways1() {
         val player = super.walkSideways1()
 
-        player.assertPosition(8.38288096570885, 5.850000017881394, 5.0)
+        player.assertPosition(8.409425974418662, 5.850000017881394, 5.0)
         player.assertVelocity(0.017836000462502232, -0.0784000015258789, 0.0)
 
-        player.attachment.vehicle!!.assertPosition(8.38288096570885, 5.0, 5.0)
-        player.attachment.vehicle!!.assertVelocity(0.1273869934409394, -0.0784000015258789, 0.0)
+        player.attachment.vehicle!!.assertPosition(8.409425974418662, 5.0, 5.0)
+        player.attachment.vehicle!!.assertVelocity(0.13018890781416426, -0.0784000015258789, 0.0)
         player.attachment.vehicle!!.assertGround()
     }
 
     fun horseWalkSideways2() {
         val player = super.walkSideways2()
 
-        player.assertPosition(8.679296811231834, 5.850000017881394, 8.358593622463665)
+        player.assertPosition(8.714351556821956, 5.850000017881394, 8.428703113643913)
         player.assertVelocity(0.01286934328058575, -0.0784000015258789, 0.01286934328058575)
 
-        player.attachment.vehicle!!.assertPosition(8.679296811231834, 5.0, 8.358593622463665)
-        player.attachment.vehicle!!.assertVelocity(0.09329899017616702, -0.0784000015258789, 0.18659798035233405)
+        player.attachment.vehicle!!.assertPosition(8.714351556821956, 5.0, 8.428703113643913)
+        player.attachment.vehicle!!.assertVelocity(0.09551563542841028, -0.0784000015258789, 0.19103127085682056)
         player.attachment.vehicle!!.assertGround()
     }
 

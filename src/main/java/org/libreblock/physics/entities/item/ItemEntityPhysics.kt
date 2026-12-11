@@ -13,84 +13,60 @@
 
 package org.libreblock.physics.entities.item
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.math.simple.DoubleMath.floor
 import org.libreblock.data.registries.blocks.base.BlockBase
 import org.libreblock.data.entities.entities.item.ItemEntity
-import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 
 class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) {
 
 
-    private fun updateFluidVelocity(friction: Float) {
+    private fun updateFluidVelocity(friction: Double) {
         this.velocity.x *= friction
-        this.velocity.y += if (this.velocity.y < 0.06f) 5.0E-4f else 0.0f
+        if (this.velocity.y < 0.06) this.velocity.y += 5.0E-4
         this.velocity.z *= friction
     }
 
     private fun updateVelocity() {
-        if (submersion.heights.isNotEmpty()) {
-            val minLevel = entity.eyeHeight - Fluid.MIN_LEVEL
-            for ((fluid, height) in submersion.heights) {
-                if (height <= minLevel) continue
-                updateFluidVelocity(fluid.friction)
-                return
-            }
+        when {
+            submersion[WaterFluid] > FLUID_THRESHOLD -> updateFluidVelocity(0.99)
+            submersion[LavaFluid] > FLUID_THRESHOLD -> updateFluidVelocity(0.95)
+            entity.hasGravity -> this.velocity.y += GRAVITY
         }
-
-        if (!entity.hasGravity) return
-        if (onGround && this.velocity.y == GRAVITY) return
-
-        this.velocity.y += GRAVITY
     }
 
     private fun updateFriction() {
         var friction = PhysicsConstants.AIR_RESISTANCEf
         if (onGround) {
-            val frictionPosition = (position + FRICTION_OFFSET).blockPosition.inChunkPosition
-            friction *= positionInfo.chunk?.get(frictionPosition)?.block?.friction ?: BlockBase.DEFAULT_FRICTION
+            val frictionPosition = BlockPosition(position.x.floor, (position.y - 0.999999).floor, position.z.floor)
+            friction *= entity.session.world[frictionPosition]?.block?.friction ?: BlockBase.DEFAULT_FRICTION
         }
         this.velocity.x *= friction
         this.velocity.y *= PhysicsConstants.AIR_RESISTANCE
         this.velocity.z *= friction
-    }
-
-    private fun boost() {
-        if (!onGround) return
-
-        val velocity = this.velocity
-        if (velocity.y < 0.0) {
-            this.velocity.y *= -0.5
-        }
+        if (onGround && velocity.y < 0.0) velocity.y *= -0.5
     }
 
     override fun tick() {
         // This is not 100% vanilla, but performance optimized
         if (position.y < entity.session.world.dimension.minY - 20.0) return // ignore out of world entities
+        submersion.tick()
 
         updateVelocity()
         val velocity = this.velocity
-        if (onGround && (velocity.x * velocity.x + velocity.z * velocity.z) <= 9.999999747378752E-6 && entity.age % 4 != 0) return
-
-        move()
-
-        updateFriction()
-        boost()
+        if (!onGround || (velocity.x * velocity.x + velocity.z * velocity.z) > 9.999999747378752E-6 || (entity.age + (entity.id ?: 0)) % 4 == 0) {
+            move()
+            updateFriction()
+        }
+        submersion.tick()
     }
 
     companion object {
         const val GRAVITY = -0.04
-        val FRICTION_OFFSET = Vec3d(0, -1, 0)
-
-        val Fluid.friction: Float
-            get() = when (this) {
-                is WaterFluid -> 0.99f
-                is LavaFluid -> 0.95f
-                else -> 1.0f
-            }
+        const val FLUID_THRESHOLD = 0.1
     }
 }

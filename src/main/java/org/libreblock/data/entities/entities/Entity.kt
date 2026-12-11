@@ -18,12 +18,15 @@ import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.lock.Lock
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.EntityAnimations
 import org.libreblock.data.entities.EntityRenderInfo
@@ -34,6 +37,9 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.properties.EntityAttachment
+import org.libreblock.data.entities.interpolation.EntityInterpolator
+import org.libreblock.data.entities.interpolation.InterpolationPath
+import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
@@ -59,6 +65,7 @@ abstract class Entity(
     private val lock = Lock.lock()
     private var flags: Int by data(FLAGS_DATA, 0x00) { it.toInt() }
     val random = Random()
+    open val soundSource: SoundCategories get() = SoundCategories.NEUTRAL
     var _id: Int? = null
     var _uuid: UUID? = null
     open val id: Int?
@@ -77,6 +84,17 @@ abstract class Entity(
     override val attachment = EntityAttachment(this)
     open val primaryPassenger: Entity? = null
     open val clientControlled: Boolean get() = primaryPassenger is LocalPlayerEntity
+    open val isLocallyAuthoritative: Boolean get() = clientControlled
+
+    /** Whether the client simulates this entity (entity/client-entities 15). */
+    open val isSimulated: Boolean get() = isLocallyAuthoritative
+
+    val interpolator: EntityInterpolator? = unsafeNull()
+
+    /** Base the relative move deltas decode against (entity/client-entities 18). */
+    var positionBase = initialPosition
+
+    var removed = false
 
     open val dimensions = Vec2f(type.width, type.height)
     open val defaultAABB: AABB? = null
@@ -129,6 +147,62 @@ abstract class Entity(
     fun setHeadRotation(headYaw: Float) {
         physics.forceSetHeadYaw(headYaw)
     }
+
+    /** Head yaw from a rotate head or position sync packet (entity/client-entities 19). */
+    open fun lerpHeadTo(headYaw: Float) = setHeadRotation(headYaw)
+
+    open fun createInterpolator(): EntityInterpolator? = null
+
+    /** Single leash offset (entity/client-entities 58). */
+    open val leashOffset: Vec3d get() = leashOffset(eyeHeight, 0.4f * dimensions.x)
+    open val quadLeash: QuadLeash? get() = null
+    open val quadHolder: QuadLeash? get() = null
+
+    protected fun leashOffset(y: Float, z: Float) = Vec3d(0.0, y.toDouble(), z.toDouble())
+
+    /** Add entity, after the data and velocity are applied (entity/client-entities 22). */
+    open fun onSpawn(headYaw: Float) = setHeadRotation(headYaw)
+
+    open fun canSpawn() = true
+
+    /** Set entity motion (entity/client-entities 21). */
+    open fun setVelocityFromPacket(velocity: Vec3d) = physics.velocity.put(velocity)
+
+    /** Move or interpolate (entity/client-entities 4). */
+    fun moveOrInterpolate(path: InterpolationPath?, yaw: Float?, pitch: Float?) {
+        interpolator?.let { return it.moveTo(path, yaw, pitch) }
+        if (path != null) physics.forceTeleport(path.end)
+        if (yaw != null && pitch != null) physics.setRotation(yaw, pitch)
+    }
+
+    /** Sets position and rotation together with their old values. */
+    open fun snap(position: Vec3d, yaw: Float, pitch: Float) {
+        physics.forceTeleport(position)
+        physics.setRotation(yaw, pitch)
+        physics.resetOld()
+        if (renderInfo != null) renderInfo.reset()
+    }
+
+    /** Client-side removal; the world removes it later, outside the entity tick that holds the entity list. */
+    fun discard() {
+        if (removed) return
+        removed = true
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { session.world.entities.remove(this) }
+    }
+
+    /** Frozen by the tick rate manager (entity/client-entities 1). */
+    val isFrozen: Boolean get() = session.world.tickRateFrozen && this !is PlayerEntity && !hasPlayerPassenger()
+
+    fun isPassengerOf(vehicle: Entity): Boolean {
+        var current = attachment.vehicle
+        while (current != null) {
+            if (current === vehicle) return true
+            current = current.attachment.vehicle
+        }
+        return false
+    }
+
+    private fun hasPlayerPassenger(): Boolean = attachment.passengers.any { it is PlayerEntity || it.hasPlayerPassenger() }
 
     private fun getEntityFlag(bitMask: Int): Boolean {
         return flags.isBitMask(bitMask)
@@ -229,9 +303,13 @@ abstract class Entity(
     }
 
     open fun preTick() {
+        physics.storeOld()
+        interpolator?.tick(tickSpeed)
         age++
         physics.preTick()
     }
+
+    private val tickSpeed: Float get() = session.world.tickRate.let { if (it > 20.0f) it / 20.0f else 1.0f }
 
     open fun tick() {
         assert(initialied) { "Entity was not initialized!" }
@@ -259,13 +337,17 @@ abstract class Entity(
 
     open fun handleAnimation(animation: EntityAnimations) = Unit
 
+    /** Entity event status (entity/client-entities 52); false when no type in the hierarchy handles [id]. */
+    open fun handleEvent(id: Int): Boolean = id == HONEY_SLIDE_EVENT
 
     override fun init() {
         assert(!initialied) { "Already initialized!" }
         DEFAULT_AABB[this] = createDefaultAABB()
         PHYSICS[this] = createPhysics()
+        INTERPOLATOR[this] = createInterpolator()
         forceTeleport(initialPosition)
         forceRotate(initialRotation)
+        physics.resetOld()
         if (!RenderingOptions.disabled) {
             RENDER_INFO[this] = EntityRenderInfo(this)
         }
@@ -286,7 +368,9 @@ abstract class Entity(
         private val RENDER_INFO = Entity::renderInfo.field
         private val DEFAULT_AABB = Entity::defaultAABB.field
         private val PHYSICS = Entity::class.java.getFieldOrNull("physics")!!.field
+        private val INTERPOLATOR = Entity::interpolator.field
 
+        const val HONEY_SLIDE_EVENT = 53
         val FLAGS_DATA = EntityDataField("ENTITY_FLAGS")
         val AIR_SUPPLY_DATA = EntityDataField("ENTITY_AIR_SUPPLY")
         val CUSTOM_NAME_DATA = EntityDataField("ENTITY_CUSTOM_NAME")

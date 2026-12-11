@@ -25,6 +25,25 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Rabbit(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.4f * dimensions.x)
+
+    var jumpDuration = 0
+        private set
+    var jumpTicks = 0
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            1 -> {
+                jumpDuration = 15
+                jumpTicks = 0
+            }
+
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val variant: RabbitVariants

@@ -19,21 +19,35 @@ import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.container.equipment.EntityEquipment
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.entities.EntityAnimations
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.entitySound
+import org.libreblock.data.entities.EntityEffects.itemData
+import org.libreblock.data.entities.EntityEffects.localSound
+import org.libreblock.data.entities.EntityEffects.particle
+import org.libreblock.data.entities.EntityEffects.poof
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.StatusEffectProperty
 import org.libreblock.data.entities.entities.swing.Swing
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.entities.event.events.damage.DamageEvent
 import org.libreblock.data.entities.event.events.damage.DamageListener
+import org.libreblock.data.entities.interpolation.EntityAngles
+import org.libreblock.data.entities.interpolation.EntityInterpolator
+import org.libreblock.data.entities.interpolation.SteppedInterpolator
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.mining.MiningEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -44,7 +58,12 @@ import org.libreblock.gui.rendering.particle.types.render.texture.simple.spell.A
 import org.libreblock.gui.rendering.particle.types.render.texture.simple.spell.EntityEffectParticle
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.min
+import kotlin.math.sign
+import kotlin.math.sqrt
 
 abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), DamageListener {
     private val entityEffectParticle = session.registries.particleType[EntityEffectParticle]
@@ -147,19 +166,175 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     var hurtTime = 0
         private set
+    var hurtDuration = HURT_DURATION
+        private set
     var hurtDirection = 0.0f
         private set
     var deathTime = 0
         private set
+    var damageCooldown = 0
+        private set
+    var dead = false
+
+    var bodyYaw = 0.0f
+    var oldBodyYaw = 0.0f
+    var oldHeadYaw = 0.0f
+    private var headTarget = 0.0f
+    private var headSteps = 0
+
+    val walk = WalkAnimation()
+    var swimAmount = 0.0f
+        private set
+    var oldSwimAmount = 0.0f
+        private set
+    var fallFlyTicks = 0
+        private set
+
+    var swinging = false
+        private set
+    var swingTicks = 0
+        private set
+    var swingHand = Hands.MAIN
+        private set
+    var attackAnimation = 0.0f
+        private set
+    var oldAttackAnimation = 0.0f
+        private set
+    open val swingDuration: Int get() = SWING_DURATION
+
+    open val isDeadOrDying: Boolean get() = health <= 0.0 || dead
+    val isAlive: Boolean get() = !removed && health > 0.0
+
+    /** Max difference between head and body yaw (entity/client-entities 26). */
+    protected open val maxBodyDifference: Float get() = 50.0f
+    protected open val walkOmnidirectional: Boolean get() = false
+    protected open val walkFactor: Float get() = 0.4f
+    protected open val walkScale: Float get() = if (isBabyForSize) 3.0f else 1.0f
+    protected open fun walkTarget(distance: Float) = min(distance * 4.0f, 1.0f)
+
+    override fun createInterpolator(): EntityInterpolator? = (type.updateInterval ?: 3).let { SteppedInterpolator(this, it, it) }
+
+    override fun lerpHeadTo(headYaw: Float) {
+        headTarget = headYaw
+        headSteps = HEAD_STEPS
+    }
+
+    override fun onSpawn(headYaw: Float) {
+        val position = physics.position
+        snap(Vec3d(position.x.coerceIn(-MAX_POSITION, MAX_POSITION), position.y, position.z.coerceIn(-MAX_POSITION, MAX_POSITION)), physics.rotation.yaw, physics.rotation.pitch.coerceIn(-90.0f, 90.0f))
+        bodyYaw = headYaw
+        oldBodyYaw = headYaw
+        setHeadRotation(headYaw)
+        oldHeadYaw = headYaw
+    }
+
+    fun tickHeadLerp() {
+        if (headSteps <= 0) return
+        setHeadRotation(EntityAngles.lerpAngle(1.0 / headSteps, physics.headYaw.toDouble(), headTarget.toDouble()).toFloat())
+        headSteps--
+    }
+
+    fun swing(hand: Hands) {
+        swingTicks = 0
+        swinging = true
+        swingHand = hand
+    }
+
+    override fun handleAnimation(animation: EntityAnimations) {
+        when (animation) {
+            EntityAnimations.SWING_MAIN_ARM -> swing(Hands.MAIN)
+            EntityAnimations.SWING_OFF_ARM -> swing(Hands.OFF)
+            else -> Unit
+        }
+    }
+
+    private fun tickSwing() {
+        oldAttackAnimation = attackAnimation
+        if (!swinging) {
+            attackAnimation = 0.0f
+            return
+        }
+        val duration = swingDuration
+        if (duration > 0) attackAnimation = min(swingTicks.toFloat() / duration, 1.0f)
+        val previous = swingTicks++
+        if (previous > duration) {
+            swinging = false
+            swingTicks = 0
+            attackAnimation = 0.0f
+        }
+    }
+
+    fun attackAnimation(partial: Float): Float {
+        var delta = attackAnimation - oldAttackAnimation
+        if (delta < 0.0f) delta += 1.0f
+        return oldAttackAnimation + delta * partial
+    }
+
+    private fun isInDeathRange(): Boolean {
+        val player = session.player.physics.positionInfo.chunkPosition
+        val chunk = physics.positionInfo.chunkPosition
+        return maxOf(abs(player.x - chunk.x), abs(player.z - chunk.z)) <= session.world.view.serverSimulationDistance
+    }
+
+    private fun baseTick() {
+        tickSwing()
+        if (hurtTime > 0) hurtTime--
+        if (damageCooldown > 0) damageCooldown--
+        if (isDeadOrDying && isInDeathRange()) deathTime++
+        oldHeadYaw = physics.headYaw
+        oldBodyYaw = bodyYaw
+        oldSwimAmount = swimAmount
+        swimAmount = (if (pose == Poses.SWIMMING) swimAmount + 0.09f else swimAmount - 0.09f).coerceIn(0.0f, 1.0f)
+    }
+
+    fun updateWalkAnimation() {
+        if (attachment.vehicle != null || !isAlive) return walk.stop()
+        val position = physics.position
+        val old = physics.oldPosition
+        val x = (position.x - old.x).toFloat()
+        val y = if (walkOmnidirectional) (position.y - old.y).toFloat() else 0.0f
+        val z = (position.z - old.z).toFloat()
+        walk.update(walkTarget(sqrt(x * x + y * y + z * z)), walkFactor, walkScale)
+    }
+
+    /** Body yaw target from the horizontal movement (entity/client-entities 25). */
+    private fun bodyTarget(): Float {
+        val yaw = physics.rotation.yaw
+        if (attackAnimation > 0.0f) return yaw
+        val position = physics.position
+        val old = physics.oldPosition
+        val x = position.x - old.x
+        val z = position.z - old.z
+        if ((x * x + z * z).toFloat() <= WALK_DIRECTION_THRESHOLD) return bodyYaw
+        val walk = atan2(z, x).toFloat() * (180.0f / PI.toFloat()) - 90.0f
+        val difference = abs(EntityAngles.wrap(yaw) - walk)
+        return if (difference > 95.0f && difference < 265.0f) walk - 180.0f else walk
+    }
+
+    /** Default turning (entity/client-entities 26). */
+    open fun turnBody(target: Float) {
+        bodyYaw += EntityAngles.wrap(target - bodyYaw) * 0.3f
+        val difference = EntityAngles.wrap(physics.rotation.yaw - bodyYaw)
+        val max = maxBodyDifference
+        if (abs(difference) > max) bodyYaw += difference - sign(difference) * max
+    }
+
+    protected open fun tickAfterBody() = Unit
 
     var lastKineticHit = -1000
 
     override fun tick() {
+        baseTick()
         super.tick()
         effects.tick()
-        if (hurtTime > 0) hurtTime--
-        if (health <= 0.0) deathTime++
         swing.tick()
+        turnBody(bodyTarget())
+        physics.rebaseOld()
+        oldBodyYaw = EntityAngles.rebase(bodyYaw, oldBodyYaw)
+        oldHeadYaw = EntityAngles.rebase(physics.headYaw, oldHeadYaw)
+        fallFlyTicks = if (isFlyingWithElytra) fallFlyTicks + 1 else 0
+        if (pose == Poses.SLEEPING) physics.setRotation(physics.rotation.yaw, 0.0f)
+        tickAfterBody()
     }
 
     /** Spec rendering/camera rules 48 and 49. */
@@ -186,8 +361,110 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         this.renderer?.nullCast<DamageListener>()?.onDamage(type)
     }
 
+    /** Damage event packet (entity/client-entities 33). */
+    open fun onDamageEvent() {
+        walk.hurt()
+        damageCooldown = 20
+        hurtDuration = HURT_DURATION
+        hurtTime = HURT_DURATION
+        hurtSound?.let { entitySound(it, 1.0f, (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f) }
+    }
+
+    open val hurtSound: ResourceLocation? get() = minecraft("entity.${type.identifier.path}.hurt")
+    open val deathSound: ResourceLocation? get() = minecraft("entity.${type.identifier.path}.death")
+    var lastKineticFeedback = Long.MIN_VALUE
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            2 -> {
+                val time = session.world.time.age
+                if (time - lastKineticFeedback > 10) lastKineticFeedback = time
+            }
+
+            3 -> {
+                deathSound?.let { entitySound(it, 1.0f, (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f) }
+                if (this !is PlayerEntity) die()
+            }
+
+            46 -> teleportParticles()
+            47, 48, 49, 50, 51, 52, 65, 68 -> breakItem(BREAK_SLOTS[id]!!)
+            54 -> Unit
+            55 -> {
+                val main = equipment[EquipmentSlots.MAIN_HAND]
+                equipment[EquipmentSlots.MAIN_HAND] = equipment[EquipmentSlots.OFF_HAND]
+                equipment[EquipmentSlots.OFF_HAND] = main
+            }
+
+            60 -> poof()
+            67 -> {
+                val position = physics.position
+                val eye = position.y + eyeHeight
+                repeat(8) {
+                    val x = random.nextDouble() - random.nextDouble()
+                    val y = random.nextDouble() - random.nextDouble()
+                    val z = random.nextDouble() - random.nextDouble()
+                    particle(BUBBLE, Vec3d(position.x + x, eye + y, position.z + z), Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z))
+                }
+            }
+
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    private fun die() {
+        data[HEALTH_DATA] = 0.0f
+        data[BED_POSITION_DATA] = null
+        data[FLAGS_DATA] = 0
+        dead = true
+        data[POSE_DATA] = Poses.DYING
+    }
+
+    private fun teleportParticles() {
+        val old = physics.oldPosition
+        val position = physics.position
+        val width = dimensions.x.toDouble()
+        val height = dimensions.y.toDouble()
+        for (i in 0 until 128) {
+            val k = i / 127.0
+            val velocity = Vec3d((random.nextFloat() - 0.5f) * 0.2f, (random.nextFloat() - 0.5f) * 0.2f, (random.nextFloat() - 0.5f) * 0.2f)
+            val x = EntityAngles.lerp(k, old.x, position.x) + (random.nextDouble() - 0.5) * width * 2.0
+            val y = EntityAngles.lerp(k, old.y, position.y) + random.nextDouble() * height
+            val z = EntityAngles.lerp(k, old.z, position.z) + (random.nextDouble() - 0.5) * width * 2.0
+            particle(PORTAL, Vec3d(x, y, z), velocity)
+        }
+    }
+
+    /** Item break (entity/client-entities 53). */
+    private fun breakItem(slot: EquipmentSlots) {
+        val stack = equipment[slot] ?: return
+        val position = physics.position
+        if (stack.durability != null && !isSilent) localSound(ITEM_BREAK, position, 0.8f, 0.8f + random.nextFloat() * 0.4f)
+        val data = itemData(stack)
+        val pitch = physics.rotation.pitch
+        val yaw = physics.rotation.yaw
+        val eye = position.y + eyeHeight
+        repeat(5) {
+            var velocity = Vec3d((random.nextFloat() - 0.5) * 0.1, random.nextFloat() * 0.1 + 0.1, 0.0)
+            val y = -random.nextFloat() * 0.6 - 0.3
+            var offset = Vec3d((random.nextFloat() - 0.5) * 0.3, y, 0.6)
+            velocity = EntityAngles.rotateY(EntityAngles.rotateX(velocity, -pitch), -yaw)
+            offset = EntityAngles.rotateY(EntityAngles.rotateX(offset, -pitch), -yaw)
+            particle(EntityEffects.ITEM, Vec3d(position.x, eye, position.z) + offset, velocity.plus(y = 0.05), data)
+        }
+    }
+
     companion object {
         const val HURT_DURATION = 10
+        const val HEAD_STEPS = 3
+        private val BUBBLE = minecraft("bubble")
+        private val PORTAL = minecraft("portal")
+        private val ITEM_BREAK = minecraft("entity.item.break")
+        private val BREAK_SLOTS = mapOf(47 to EquipmentSlots.MAIN_HAND, 48 to EquipmentSlots.OFF_HAND, 49 to EquipmentSlots.HEAD, 50 to EquipmentSlots.CHEST, 51 to EquipmentSlots.LEGS, 52 to EquipmentSlots.FEET, 65 to EquipmentSlots.BODY, 68 to EquipmentSlots.SADDLE)
+        const val MAX_POSITION = 3.0E7
+        const val SWING_DURATION = 6
+        const val WALK_DIRECTION_THRESHOLD = 0.0025000002f
         private val SLEEPING_SIZE = Vec2f(0.2f, 0.2f)
         private val SHULKER = org.libreblock.data.registries.identified.Namespaces.minecraft("shulker")
         private val HAPPY_GHAST = org.libreblock.data.registries.identified.Namespaces.minecraft("happy_ghast")

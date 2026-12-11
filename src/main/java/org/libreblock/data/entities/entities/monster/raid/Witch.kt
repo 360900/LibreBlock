@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.monster.raid
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -23,6 +24,25 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Witch(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Raider(session, entityType, data, position, rotation) {
+    private val WITCH = minecraft("witch")
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            15 -> {
+                val position = physics.position
+                val top = position.y + dimensions.y
+                var i = 0
+                while (i < random.nextInt(35) + 10) {
+                    particle(WITCH, Vec3d(position.x + random.nextGaussian() * 0.13, top + 0.5 + random.nextGaussian() * 0.13, position.z + random.nextGaussian() * 0.13))
+                    i++
+                }
+            }
+
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val isDrinkingPotion: Boolean

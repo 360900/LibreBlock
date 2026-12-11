@@ -16,13 +16,41 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.sqrt
 
 class ThrownTrident(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractArrow(session, entityType, data, position, rotation) {
+    override val waterDrag: Float get() = 0.99f
+    var returnTicks = 0
+        private set
+
+    /** Loyalty return (entity/client-entities 43). */
+    override fun tick() {
+        val owner = owner
+        val loyalty = loyaltyLevel.toInt()
+        if (loyalty > 0 && owner != null && (inGroundTime > 4 || noPhysics)) {
+            if (owner.removed || (owner is LivingEntity && !owner.isAlive)) return discard()
+            val eye = owner.physics.position.plus(y = owner.eyeHeight.toDouble())
+            if (owner !is PlayerEntity && Vec3dUtil.distance2(eye, physics.position) < (owner.dimensions.x + 1.0).let { it * it }) return discard()
+            noPhysics = true
+            val delta = eye - physics.position
+            physics.forceTeleport(physics.position.plus(y = delta.y * 0.015 * loyalty))
+            val velocity = physics.velocity
+            val length = sqrt(delta.length2())
+            val pull = if (length == 0.0) Vec3d.EMPTY else delta / length * (0.05 * loyalty)
+            velocity.put(Vec3d(velocity.x, velocity.y, velocity.z) * 0.95 + pull)
+            returnTicks++
+        }
+        super.tick()
+    }
+
 
     @get:SynchronizedEntityData
     val loyaltyLevel: Byte

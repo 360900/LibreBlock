@@ -24,6 +24,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ThrownPotion(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ThrowableItemProjectile(session, entityType, data, position, rotation) {
+    override val gravity: Double get() = 0.05
 
     @get:SynchronizedEntityData
     override val item: ItemStack?

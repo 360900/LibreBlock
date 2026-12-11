@@ -45,6 +45,7 @@ class WorldEntities : Iterable<Entity> {
     fun snapshot(): List<Entity> = lock.acquired { entities.toList() }
 
     fun add(entityId: Int?, entityUUID: UUID?, entity: Entity) = lock.locked {
+        entity.removed = false
         if (entityId != null) {
             idEntityMap[entityId] = entity
             entityIdMap[entity] = entityId
@@ -71,6 +72,7 @@ class WorldEntities : Iterable<Entity> {
     fun remove(entity: Entity) = lock.locked {
         entity._id = null
         entity._uuid = null
+        if (entity !is LocalPlayerEntity) entity.removed = true
         if (entity !is LocalPlayerEntity && !entities.remove(entity)) {
             return@locked
         }

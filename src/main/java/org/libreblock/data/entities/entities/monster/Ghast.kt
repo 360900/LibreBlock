@@ -18,12 +18,14 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.FlyingMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Ghast(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : FlyingMob(session, entityType, data, position, rotation) {
+    override val quadHolder: QuadLeash get() = QuadLeash.HOLDER
 
     @get:SynchronizedEntityData
     val isAttacking: Boolean

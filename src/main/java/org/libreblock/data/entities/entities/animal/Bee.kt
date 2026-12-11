@@ -23,6 +23,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Bee(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = leashOffset(0.5f * eyeHeight, 0.2f * dimensions.x)
+
+    override val walkOmnidirectional: Boolean get() = true
 
     private fun getBeeFlag(bitMask: Int): Boolean {
         return data.getBitMask(FLAGS_DATA, bitMask, 0x00)

@@ -13,16 +13,27 @@
 package org.libreblock.data.entities.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityInterpolator
+import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.entities.item.ExperienceOrbPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ExperienceOrb : Entity {
+    override fun createInterpolator(): EntityInterpolator = LinearInterpolator(this)
+
+    override val isSimulated: Boolean get() = true
+
+    override fun createPhysics() = ExperienceOrbPhysics(this)
+
+    override fun physics(): ExperienceOrbPhysics = physics.unsafeCast()
 
     @get:SynchronizedEntityData
     val count: Int

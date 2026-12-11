@@ -21,13 +21,56 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
+import org.libreblock.data.entities.interpolation.EntityInterpolator
+import org.libreblock.data.entities.interpolation.LinearInterpolator
+import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.PI
 
 open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), InputSteerable {
+    override val leashOffset: Vec3d get() = leashOffset(0.88f * dimensions.y, 0.64f * dimensions.x)
+    override val quadLeash: QuadLeash get() = QuadLeash.BOAT
+
+    val paddlePhases = FloatArray(2)
+    var bubbleMultiplier = 0.0f
+        private set
+    var bubbleAngle = 0.0f
+        private set
+    var oldBubbleAngle = 0.0f
+        private set
+
+    /** Boat client tick (entity/client-entities 47). */
+    override fun tick() {
+        if (timeSinceLastHit > 0) data[TIME_SINCE_LAST_HIT_DATA] = timeSinceLastHit - 1
+        if (damageTaken > 0.0f) data[DAMAGE_TAKEN_DATA] = damageTaken - 1.0f
+        super.tick()
+        if (!isLocallyAuthoritative) physics.velocity.clear()
+        for ((index, turning) in listOf(isLeftPaddleTurning, isRightPaddleTurning).withIndex()) {
+            paddlePhases[index] = if (turning) paddlePhases[index] + (PI / 8.0).toFloat() else 0.0f
+        }
+        bubbleMultiplier = (bubbleMultiplier + if (splashTimer > 0) 0.05f else -0.1f).coerceIn(0.0f, 1.0f)
+        oldBubbleAngle = bubbleAngle
+        bubbleAngle = 10.0f * VanillaMath.sin(0.5f * age) * bubbleMultiplier
+    }
+
+    /** Events 71 and 72 after the parents (entity/client-entities 52). */
+    override fun handleEvent(id: Int): Boolean {
+        val handled = super.handleEvent(id)
+        if (id != 71 && id != 72) return handled
+        if (isSimulated) {
+            val velocity = physics.velocity
+            if (id == 71) velocity.y += -0.7 else velocity.y = 0.6
+        }
+        return true
+    }
+
+    override fun createInterpolator(): EntityInterpolator = LinearInterpolator(this)
+
     override var input: PlayerMovementInput = PlayerMovementInput()
 
     override val primaryPassenger: Entity? get() = attachment.passengers.firstOrNull()

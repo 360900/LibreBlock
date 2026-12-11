@@ -14,6 +14,7 @@ package org.libreblock.data.entities.entities.animal
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
@@ -22,8 +23,12 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.FrogVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.min
 
 class Frog(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override fun walkTarget(distance: Float) = if (pose == Poses.LONG_JUMPING) 0.0f else min(distance * 25.0f, 1.0f)
+
+    override val maxHeadTurn: Float get() = 5.0f
 
     @get:SynchronizedEntityData
     val variant: FrogVariant?

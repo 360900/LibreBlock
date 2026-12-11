@@ -14,6 +14,7 @@ package org.libreblock.data.entities.entities.item
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -25,11 +26,23 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class OminousItemSpawner(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    /** Ominous item spawner client tick (entity/client-entities 49d). */
+    override fun tick() {
+        super.tick()
+        if (session.world.time.age % 5L != 0L) return
+        val position = physics.position
+        repeat(1 + random.nextInt(3)) {
+            val offset = Vec3d(0.4 * (random.nextGaussian() - random.nextGaussian()), 0.4 * (random.nextGaussian() - random.nextGaussian()), 0.4 * (random.nextGaussian() - random.nextGaussian()))
+            particle(OMINOUS_SPAWNING, position, (position + offset) - position)
+        }
+    }
+
 
     @get:SynchronizedEntityData
     val item: ItemStack? by data(ITEM_DATA, null)
 
     companion object : EntityFactory<OminousItemSpawner> {
+        private val OMINOUS_SPAWNING = minecraft("ominous_spawning")
         override val identifier = minecraft("ominous_item_spawner")
         private val ITEM_DATA = EntityDataField("OMINOUS_ITEM_SPAWNER_ITEM")
 

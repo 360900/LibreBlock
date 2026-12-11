@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -23,6 +24,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Slime(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = leashOffset(dimensions.y / 2.0f, 0.0f)
+
+    override val walkOmnidirectional: Boolean get() = equipment[EquipmentSlots.BODY] != null
 
     @get:SynchronizedEntityData
     val maxFuse: Int

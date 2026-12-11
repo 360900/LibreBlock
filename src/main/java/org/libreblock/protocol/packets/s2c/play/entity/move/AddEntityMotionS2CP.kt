@@ -27,7 +27,7 @@ class AddEntityMotionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
-        entity.physics.velocity += impulse
+        entity.setVelocityFromPacket(entity.physics.velocity.unsafe + impulse)
     }
 
     override fun log(reducedLog: Boolean) {

@@ -21,11 +21,17 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityInterpolator
+import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
 @Deprecated("TODO")
 abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override fun createInterpolator(): EntityInterpolator = object : LinearInterpolator(this@DisplayEntity, 0) {
+        override val steps: Int get() = positionRotationDuration
+    }
+
 
     override val dimensions get() = SIZE // TODO
 

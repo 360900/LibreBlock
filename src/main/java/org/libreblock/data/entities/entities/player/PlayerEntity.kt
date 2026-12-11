@@ -16,6 +16,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityAnimations
@@ -27,6 +28,8 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.interpolation.EntityInterpolator
+import org.libreblock.data.entities.interpolation.SteppedInterpolator
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -48,6 +51,7 @@ abstract class PlayerEntity(
     rotation: EntityRotation = EntityRotation.EMPTY,
     val additional: PlayerAdditional,
 ) : Avatar(session, entityType, data, position, rotation) {
+    override val soundSource: SoundCategories get() = SoundCategories.PLAYER
 
     override val dimensions: Vec2f
         get() = getDimensions(pose ?: Poses.STANDING) ?: Vec2f(type.width, type.height)
@@ -132,9 +136,28 @@ abstract class PlayerEntity(
         when (animation) {
             EntityAnimations.SWING_MAIN_ARM -> swingHand(Hands.MAIN)
             EntityAnimations.SWING_OFF_ARM -> swingHand(Hands.OFF)
-            else -> super.handleAnimation(animation)
+            else -> Unit
         }
+        super.handleAnimation(animation)
     }
+
+    override fun createInterpolator(): EntityInterpolator = SteppedInterpolator(this, PLAYER_STEPS, PLAYER_WEIGHT)
+
+    open var reducedDebugInfo = false
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            9 -> Unit
+            22 -> reducedDebugInfo = true
+            23 -> reducedDebugInfo = false
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    override val maxBodyDifference: Float get() = if (isBlocking) 15.0f else super.maxBodyDifference
+
+    private val isBlocking: Boolean get() = usingHand?.let { equipment[if (it == Hands.MAIN) EquipmentSlots.MAIN_HAND else EquipmentSlots.OFF_HAND] }?.item?.identifier == SHIELD
 
     override fun isVisibleTo(camera: Entity): Boolean {
         return when {
@@ -159,6 +182,9 @@ abstract class PlayerEntity(
         val MAIN_ARM_DATA = Avatar.MAIN_ARM_DATA
 
         private val SNEAKING = Vec2f(0.6f, 1.5f)
+        private val SHIELD = minecraft("shield")
+        const val PLAYER_STEPS = 3
+        const val PLAYER_WEIGHT = 2
 
         private val DIMENSIONS: Map<Poses, Vec2f> = EnumMap(mapOf(
             Poses.STANDING to Vec2f(0.6f, 1.8f),

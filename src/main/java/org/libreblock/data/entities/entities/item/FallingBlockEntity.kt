@@ -20,6 +20,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.air.AirBlock
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -28,6 +29,7 @@ import org.libreblock.physics.entities.item.FallingBlockPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class FallingBlockEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val isSimulated: Boolean get() = true
 
     @get:SynchronizedEntityData
     var blockState: BlockState? by observed(null)
@@ -46,7 +48,7 @@ class FallingBlockEntity(session: PlaySession, entityType: EntityType, data: Ent
     }
 
     override fun tick() {
-        if (blockState == null) return // TODO: discard
+        if (blockState == null || blockState!!.block is AirBlock) return discard()
         super.tick()
     }
 

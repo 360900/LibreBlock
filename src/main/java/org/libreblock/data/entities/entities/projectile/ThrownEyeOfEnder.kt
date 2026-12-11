@@ -14,17 +14,35 @@ package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ThrownEyeOfEnder(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val isSimulated: Boolean get() = true
+
+    /** Eye of ender client tick (entity/client-entities 46). */
+    override fun tick() {
+        val physics = physics
+        val motion = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
+        val next = physics.position + motion
+        val origin = next - motion * 0.25
+        if (inWater) {
+            repeat(4) { particle(ProjectileMotion.BUBBLE, origin, motion) }
+        } else {
+            particle(PORTAL, Vec3d(origin.x + random.nextDouble() * 0.6 - 0.3, origin.y - 0.5, origin.z + random.nextDouble() * 0.6 - 0.3), motion)
+        }
+        physics.forceTeleport(next)
+    }
+
 
     @get:SynchronizedEntityData
     val item get() = data.get(ITEM_DATA, defaultItem)
@@ -34,6 +52,7 @@ class ThrownEyeOfEnder(session: PlaySession, entityType: EntityType, data: Entit
 
     companion object : EntityFactory<ThrownEyeOfEnder> {
         private val DEFAULT_ITEM = minecraft("ender_eye")
+        private val PORTAL = minecraft("portal")
         override val identifier = minecraft("eye_of_ender")
         private val ITEM_DATA = EntityDataField("THROWN_EYE_OF_ENDER_ITEM")
 

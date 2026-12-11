@@ -12,6 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity
 
+import org.libreblock.data.entities.entities.projectile.AbstractHurtingProjectile
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,6 +23,11 @@ import org.libreblock.util.logging.LogMessageType
 class ProjectilePowerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readEntityId()
     val power: Double = buffer.readDouble()
+
+    override fun handle(session: PlaySession) {
+        val entity = session.world.entities[entityId] as? AbstractHurtingProjectile ?: return
+        entity.power = power
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Projectile power (entityId=$entityId, power=$power)" }

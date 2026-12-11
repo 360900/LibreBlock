@@ -26,6 +26,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Mob(session, entityType, data, position, rotation) {
+    override val isSimulated: Boolean get() = isDeadOrDying || super.isSimulated
 
     @get:SynchronizedEntityData
     val phase: DragonPhases

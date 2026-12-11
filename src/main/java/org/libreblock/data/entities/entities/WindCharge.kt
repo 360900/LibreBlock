@@ -16,13 +16,23 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.projectile.AbstractHurtingProjectile
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 @Deprecated("TODO")
-class WindCharge(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+class WindCharge(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHurtingProjectile(session, entityType, data, position, rotation) {
+    override val liquidInertia: Float get() = 1.0f
+    override val airInertia: Float get() = 1.0f
+    override val trail: ResourceLocation? get() = null
+
+    init {
+        power = 0.0
+    }
+
 
     override val defaultAABB: AABB
         get() {

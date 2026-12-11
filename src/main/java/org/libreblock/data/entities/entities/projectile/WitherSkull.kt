@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class WitherSkull(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHurtingProjectile(session, entityType, data, position, rotation) {
+    override val airInertia: Float get() = if (isDangerous) 0.73f else super.airInertia
 
     @get:SynchronizedEntityData
     val isDangerous: Boolean

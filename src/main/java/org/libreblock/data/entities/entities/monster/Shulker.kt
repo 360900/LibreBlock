@@ -21,6 +21,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.AbstractGolem
+import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -30,6 +31,17 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractGolem(session, entityType, data, position, rotation) {
+    override val maxHeadTurn: Float get() = 180.0f
+
+    override fun useBodyControl() = false
+
+    override fun onSpawn(headYaw: Float) {
+        super.onSpawn(headYaw)
+        bodyYaw = 0.0f
+        oldBodyYaw = 0.0f
+    }
+
+    override fun createInterpolator(): EntityInterpolator? = null
 
     @get:SynchronizedEntityData
     val attachmentFace: Directions

@@ -13,6 +13,9 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.itemData
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
@@ -22,6 +25,13 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ThrownSnowball(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ThrowableItemProjectile(session, entityType, data, position, rotation) {
+    override fun handleEvent(id: Int): Boolean {
+        if (id != 3) return true
+        val data = item?.let { itemData(it) }
+        repeat(8) { particle(EntityEffects.ITEM, physics.position, data = data) }
+        return true
+    }
+
 
     override val defaultItemType: ResourceLocation
         get() = DEFAULT_ITEM

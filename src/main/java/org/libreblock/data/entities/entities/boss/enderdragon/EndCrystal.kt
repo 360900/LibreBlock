@@ -25,6 +25,15 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class EndCrystal(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    var time = random.nextInt(100000)
+        private set
+
+    /** End crystal client tick, no base tick (entity/client-entities 49e). */
+    override fun tick() {
+        time++
+        physics.checkBlockCollisions()
+    }
+
 
     override val canRaycast: Boolean get() = true
 

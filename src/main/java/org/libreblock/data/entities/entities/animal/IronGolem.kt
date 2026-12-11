@@ -23,6 +23,23 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class IronGolem(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractGolem(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = leashOffset(0.875f * eyeHeight, 0.4f * dimensions.x)
+
+    var attackTicks = 0
+        private set
+    var offerFlower = 0
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            4 -> attackTicks = 10
+            11 -> offerFlower = 400
+            34 -> offerFlower = 0
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     private fun getIronGolemFlag(bitMask: Int): Boolean {
         return data.getBitMask(FLAGS_DATA, bitMask, 0x00)

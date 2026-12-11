@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.primitive.IntUtil.toInt
+import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -31,6 +32,31 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : LivingEntity(session, entityType, data, position, rotation) {
+    private val HIT = minecraft("entity.armor_stand.hit")
+    var lastHit = 0L
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            32 -> {
+                localSound(HIT, physics.position, 0.3f, 1.0f)
+                lastHit = session.world.time.age
+            }
+
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    override fun onSpawn(headYaw: Float) {
+        super.onSpawn(physics.rotation.yaw)
+    }
+
+    override fun turnBody(target: Float) {
+        bodyYaw = physics.rotation.yaw
+        oldBodyYaw = physics.oldRotation.yaw
+    }
+
     private var flags: Int by data(FLAGS_DATA, 0x00) { it.toInt() }
 
     private fun updateFlags(force: Boolean) {

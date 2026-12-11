@@ -16,6 +16,8 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.interpolation.InterpolationPath
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -75,4 +77,8 @@ class EntityPositionSyncS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     class PositionStep(val position: Vec3d, val tickOffset: Int)
+
+    companion object {
+        const val SNAP_DISTANCE = 4096.0
+    }
 }

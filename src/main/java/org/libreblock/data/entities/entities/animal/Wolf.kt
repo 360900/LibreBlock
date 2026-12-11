@@ -26,6 +26,29 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : TamableAnimal(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.4f * dimensions.x)
+
+    var shaking = false
+        private set
+    var shakeProgress = 0.0f
+        private set
+    var oldShakeProgress = 0.0f
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            8 -> {
+                shaking = true
+                shakeProgress = 0.0f
+                oldShakeProgress = 0.0f
+            }
+
+            56 -> shaking = false
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val isBegging: Boolean

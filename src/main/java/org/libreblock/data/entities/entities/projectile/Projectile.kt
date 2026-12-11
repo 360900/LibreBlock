@@ -21,6 +21,7 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class Projectile(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val isSimulated: Boolean get() = true
 
     @get:SynchronizedEntityData
     var owner: Entity? = null

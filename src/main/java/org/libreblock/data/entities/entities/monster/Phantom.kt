@@ -25,6 +25,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : FlyingMob(session, entityType, data, position, rotation) {
+    override fun turnBody(target: Float) {
+        setHeadRotation(bodyYaw)
+        bodyYaw = physics.rotation.yaw
+    }
+
 
     @get:SynchronizedEntityData
     val size: Int

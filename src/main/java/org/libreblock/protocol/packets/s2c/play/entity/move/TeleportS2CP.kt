@@ -14,6 +14,8 @@ package org.libreblock.protocol.packets.s2c.play.entity.move
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.interpolation.InterpolationPath
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_PITCH
@@ -44,14 +46,18 @@ class TeleportS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
         val physics = entity.physics
-        entity.forceTeleport(Vec3d(relative(position.x, physics.position.x, RELATIVE_X), relative(position.y, physics.position.y, RELATIVE_Y), relative(position.z, physics.position.z, RELATIVE_Z)))
+        val target = Vec3d(relative(position.x, physics.position.x, RELATIVE_X), relative(position.y, physics.position.y, RELATIVE_Y), relative(position.z, physics.position.z, RELATIVE_Z))
 
-        if (entity.clientControlled) return
+        if (entity.clientControlled) return entity.forceTeleport(target)
 
         val rotation = EntityRotation(relative(rotation.yaw, physics.rotation.yaw, RELATIVE_YAW), relative(rotation.pitch, physics.rotation.pitch, RELATIVE_PITCH))
         val current = physics.velocity.unsafe.let { if (flags and ROTATE_VELOCITY != 0) PositionRotationS2CP.rotate(it, physics.rotation, rotation) else it }
         physics.velocity.put(Vec3d(relative(velocity.x, current.x, RELATIVE_VELOCITY_X), relative(velocity.y, current.y, RELATIVE_VELOCITY_Y), relative(velocity.z, current.z, RELATIVE_VELOCITY_Z)))
-        entity.forceRotate(rotation)
+        if (Vec3dUtil.distance2(physics.position, target) <= EntityPositionSyncS2CP.SNAP_DISTANCE) {
+            entity.moveOrInterpolate(InterpolationPath.linear(target), rotation.yaw, rotation.pitch)
+        } else {
+            entity.snap(target, rotation.yaw, rotation.pitch)
+        }
         physics.onGround = onGround
     }
 

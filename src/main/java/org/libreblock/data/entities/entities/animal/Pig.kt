@@ -28,6 +28,7 @@ import org.libreblock.physics.entities.living.animal.PigPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Pig(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation), ItemRideable {
+    override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.4f * dimensions.x)
 
     override val primaryPassenger: Entity?
         get() = super<ItemRideable>.primaryPassenger

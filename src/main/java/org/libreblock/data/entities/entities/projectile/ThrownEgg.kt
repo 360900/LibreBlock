@@ -13,6 +13,9 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.itemData
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
@@ -22,6 +25,14 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ThrownEgg(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ThrowableItemProjectile(session, entityType, data, position, rotation) {
+    override fun handleEvent(id: Int): Boolean {
+        if (id != 3) return true
+        val stack = item ?: return true
+        val data = itemData(stack)
+        repeat(8) { particle(EntityEffects.ITEM, physics.position, Vec3d((random.nextFloat() - 0.5) * 0.08, (random.nextFloat() - 0.5) * 0.08, (random.nextFloat() - 0.5) * 0.08), data) }
+        return true
+    }
+
     override val defaultItemType: ResourceLocation
         get() = DEFAULT_ITEM
 

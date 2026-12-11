@@ -18,11 +18,34 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityInterpolator
+import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    var lastMotion = Vec3d.EMPTY
+        private set
+
+    override fun setVelocityFromPacket(velocity: Vec3d) {
+        lastMotion = velocity
+        super.setVelocityFromPacket(velocity)
+    }
+
+    /** Minecart client tick (entity/client-entities 48). */
+    override fun tick() {
+        if (shakingPower > 0) data[SHAKING_POWER_DATA] = shakingPower - 1
+        if (shakingMultiplier > 0.0f) data[SHAKING_MULTIPLIER_DATA] = shakingMultiplier - 1.0f
+        if (interpolator?.interpolating != true) physics.setRotation(physics.rotation.yaw, physics.rotation.pitch)
+        super.tick()
+    }
+
+    override fun createInterpolator(): EntityInterpolator = object : LinearInterpolator(this@AbstractMinecart) {
+        override fun onStart() = physics.velocity.put(lastMotion)
+    }
+
+    override val isLocallyAuthoritative: Boolean get() = false
 
     override val canRaycast: Boolean get() = true
 

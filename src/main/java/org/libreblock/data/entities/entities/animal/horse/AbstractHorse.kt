@@ -15,6 +15,8 @@ package org.libreblock.data.entities.entities.animal.horse
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -22,12 +24,24 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.Animal
 import org.libreblock.data.entities.entities.properties.riding.Saddleable
+import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.physics.entities.vehicle.horse.AbstractHorsePhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
 abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation), Saddleable {
+    override val quadLeash: QuadLeash? get() = QuadLeash.DONKEY
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            6 -> spread(EntityEffects.SMOKE, 7, 0.5)
+            7 -> spread(EntityEffects.HEART, 7, 0.5)
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
     override val primaryPassenger: LivingEntity? get() = if (isSaddled) attachment.passengers.firstOrNull().nullCast() else null
 
     private fun getAbstractHorseFlag(bitMask: Int): Boolean {

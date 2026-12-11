@@ -29,6 +29,23 @@ class EntityAttachment(
 
     var attached: Entity? by observed(null) // TODO: Not changeable for e.g. FireworkRocketEntity
 
+    /** Leash holder id from a leash link packet, cleared once it resolves (entity/client-entities 56). */
+    var leashHolderId = 0
+
+    fun link(holder: Int) {
+        leashHolderId = holder
+        attached = null
+    }
+
+    val leashHolder: Entity?
+        get() {
+            if (leashHolderId != 0) entity.session.world.entities[leashHolderId]?.let {
+                attached = it
+                leashHolderId = 0
+            }
+            return attached
+        }
+
 
     init {
         this::vehicle.observe(this) {

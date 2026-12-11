@@ -13,9 +13,51 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.clip
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.sqrt
 
-abstract class AbstractHurtingProjectile(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation)
+abstract class AbstractHurtingProjectile(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
+    /** Acceleration power, set by the projectile power packet (entity/client-entities 41). */
+    var power = 0.1
+    protected open val liquidInertia: Float get() = 0.8f
+    protected open val airInertia: Float get() = 0.95f
+    protected open val trail: ResourceLocation? get() = SMOKE
+    protected open val trailData: ParticleData? get() = null
+
+    /** Hurting projectile client tick (entity/client-entities 41). */
+    override fun tick() {
+        val physics = physics
+        val velocity = physics.velocity
+        val current = Vec3d(velocity.x, velocity.y, velocity.z)
+        val inertia = if (inWater) {
+            bubbles(physics.position, current)
+            liquidInertia
+        } else {
+            airInertia
+        }
+        val length = sqrt(current.length2())
+        val accelerated = if (length == 0.0) current else current + current / length * power
+        val motion = accelerated * inertia.toDouble()
+        velocity.put(motion)
+        val hit = clip(motion)
+        ProjectileMotion.ruleB(motion, physics.oldRotation, 0.2f)?.let { physics.forceSetRotation(it) }
+        physics.forceTeleport(hit?.position ?: (physics.position + motion))
+        physics.checkBlockCollisions()
+        physics.submersion.tick()
+        trail?.let { particle(it, physics.position.plus(y = 0.5), data = trailData) }
+    }
+
+    companion object {
+        val SMOKE = minecraft("smoke")
+    }
+}

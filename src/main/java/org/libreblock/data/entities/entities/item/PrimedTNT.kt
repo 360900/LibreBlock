@@ -12,8 +12,8 @@
  */
 package org.libreblock.data.entities.entities.item
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -27,25 +27,30 @@ import org.libreblock.physics.entities.item.PrimedTNTPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class PrimedTNT(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val isSimulated: Boolean get() = true
 
     @get:SynchronizedEntityData
-    val fuseTime: Int by data(FUSE_TIME_DATA, 80)
+    var fuseTime: Int = data.get(FUSE_TIME_DATA, 80)
+        private set
+
+    init {
+        data.observe<Int>(FUSE_TIME_DATA) { fuseTime = it ?: 80 }
+    }
 
     override fun tick() {
-        if (fuseTime <= 0) return
-
         super.tick()
-
-        val position = physics.position
-        session.world.particle?.let { it += SmokeParticle(session, position + SMOKE_OFFSET, MVec3d.EMPTY) }
+        if (--fuseTime <= 0) return discard()
+        physics.submersion.tick()
+        particle(SMOKE, physics.position + SMOKE_OFFSET)
     }
 
     override fun createPhysics() = PrimedTNTPhysics(this)
 
     companion object : EntityFactory<PrimedTNT> {
         private val SMOKE_OFFSET = Vec3d(0.0, 0.5, 0.0)
+        private val SMOKE = minecraft("smoke")
         override val identifier = minecraft("tnt")
-        private val FUSE_TIME_DATA = EntityDataField("PRIMED_TNT_FUSE_TIME")
+        val FUSE_TIME_DATA = EntityDataField("PRIMED_TNT_FUSE_TIME")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): PrimedTNT {
             return PrimedTNT(session, entityType, data, position, rotation)

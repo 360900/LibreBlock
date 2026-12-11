@@ -24,6 +24,17 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Hoglin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    var attackTicks = 0
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            4 -> attackTicks = 10
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val isImmuneToZombification: Boolean

@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.vehicle
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -23,6 +24,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class FurnaceMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecartContainer(session, entityType, data, position, rotation) {
+    override fun tick() {
+        super.tick()
+        if (hasFuel && random.nextInt(4) == 0) particle(LARGE_SMOKE, physics.position.plus(y = 0.8))
+    }
+
 
     override val defaultBlock
         get() = session.registries.block[minecraft("furnace")]?.states?.default
@@ -32,6 +38,7 @@ class FurnaceMinecart(session: PlaySession, entityType: EntityType, data: Entity
         get() = data.getBoolean(HAS_FUEL_DATA, false)
 
     companion object : EntityFactory<FurnaceMinecart> {
+        private val LARGE_SMOKE = minecraft("large_smoke")
         override val identifier = minecraft("furnace_minecart")
         private val HAS_FUEL_DATA = EntityDataField("MINECART_FURNACE_HAS_FUEL")
 

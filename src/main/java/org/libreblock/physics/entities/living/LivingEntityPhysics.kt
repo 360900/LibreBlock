@@ -38,6 +38,7 @@ import org.libreblock.physics.parts.elytra.ElytraPhysics.travelElytra
 import org.libreblock.physics.parts.input.InputPhysics.travelNormal
 import org.libreblock.data.registries.blocks.handler.entity.landing.BouncingHandler
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
 import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
@@ -172,11 +173,12 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         if (jumpingCooldown > 0) {
             jumpingCooldown--
         }
-        if (this !is LocalPlayerPhysics) {
+        if (entity.interpolator?.interpolating != true && !entity.isSimulated) {
             this.velocity *= PhysicsConstants.AIR_RESISTANCE
         }
+        entity.tickHeadLerp()
 
-        if (this is LocalPlayerPhysics) {
+        if (this is PlayerPhysics) {
             if (velocity.x * velocity.x + velocity.z * velocity.z < 9.0E-6) {
                 velocity.x = 0.0
                 velocity.z = 0.0
@@ -201,6 +203,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
         travel(this.input)
         if (deferInsideBlocks) applyInsideBlocks()
+        entity.updateWalkAnimation()
         push()
 
         powderSnow.tick()

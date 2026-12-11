@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.scoreboard.NameTagVisibilities
@@ -64,17 +65,23 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         return name
     }
 
-    private fun LivingEntity.getName(invisible: Boolean): ChatComponent? {
-        if (this.primaryPassenger != null) return null
-
+    private fun LivingEntity.isNameHidden(invisible: Boolean): Boolean {
+        if (this.primaryPassenger != null || invisible) return true
         val renderer = this@EntityNameFeature.renderer.renderer
         val profile = renderer.profile.features.name
-        if (this === renderer.session.camera.entity && (!renderer.context.camera.view.view.renderSelf || !profile.local)) return null
-        if (!this.isNameVisible) return null
+        return this === renderer.session.camera.entity && (!renderer.context.camera.view.view.renderSelf || !profile.local)
+    }
 
-        if (invisible) return null
-
+    private fun LivingEntity.getName(invisible: Boolean): ChatComponent? {
+        if (isNameHidden(invisible) || !this.isNameVisible) return null
         return this.name
+    }
+
+    /** Mobs and avatars: the living rule, then show name or a targeted custom name (entity/client-entities 54). */
+    private fun LivingEntity.getMobName(invisible: Boolean): ChatComponent? {
+        if (isNameHidden(invisible)) return null
+        if (this.isNameVisible) return this.name ?: session.language.translate(type.translationKey)
+        return customName?.takeIf { isTargeted() }
     }
 
     private fun ArmorStand.getName(): ChatComponent? {
@@ -104,7 +111,7 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         return when (renderer.entity) {
             is ItemFrame -> renderer.entity.getName()
             is ArmorStand -> renderer.entity.getName()
-            is Mob -> renderer.entity.unsafeCast<Entity>().getName(invisible)
+            is Mob, is Avatar -> renderer.entity.unsafeCast<LivingEntity>().getMobName(invisible)
             is LivingEntity -> renderer.entity.getName(invisible)
             else -> renderer.entity.getName(invisible)
         }

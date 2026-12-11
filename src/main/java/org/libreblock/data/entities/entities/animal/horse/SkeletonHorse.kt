@@ -15,12 +15,14 @@ package org.libreblock.data.entities.entities.animal.horse
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class SkeletonHorse(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHorse(session, entityType, data, position, rotation) {
+    override val quadLeash: QuadLeash? get() = QuadLeash.HORSE
 
     companion object : EntityFactory<SkeletonHorse> {
         override val identifier = minecraft("skeleton_horse")

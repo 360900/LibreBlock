@@ -13,6 +13,8 @@
 package org.libreblock.data.entities.entities.animal.water
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -26,6 +28,15 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation) {
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            38 -> spread(EntityEffects.HAPPY_VILLAGER, 7, 0.2, 0.01)
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    override val maxHeadTurn: Float get() = 1.0f
 
     @get:SynchronizedEntityData
     override val airSupply: Int

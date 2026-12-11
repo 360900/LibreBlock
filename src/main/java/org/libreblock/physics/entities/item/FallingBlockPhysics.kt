@@ -18,23 +18,14 @@ import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 
 class FallingBlockPhysics(entity: FallingBlockEntity) : EntityPhysics<FallingBlockEntity>(entity) {
-    // TODO: test
-
-
-    private fun move() {
-        if (entity.hasGravity) {
-            this.velocity.y += GRAVITY
-        }
-
-        this.move(this.velocity.unsafe)
-
-        this.velocity *= PhysicsConstants.AIR_RESISTANCE
-    }
+    var time = 0
+        private set
 
     override fun tick() {
-        move()
-
-        super.tick()
+        time++
+        if (entity.hasGravity) this.velocity.y += GRAVITY
+        this.move(this.velocity.unsafe)
+        this.velocity *= PhysicsConstants.AIR_RESISTANCE
     }
 
     companion object {

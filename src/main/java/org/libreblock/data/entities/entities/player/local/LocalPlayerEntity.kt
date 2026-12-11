@@ -54,6 +54,13 @@ class LocalPlayerEntity(
     session: PlaySession,
     val keyManagement: SignatureKeyManagement,
 ) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional(account.username, ping = 0, properties = account.properties)), EntityModelFactory<LocalPlayerEntity> {
+    override fun handleEvent(id: Int): Boolean {
+        if (id == 9) using = null
+        if (id !in 24..28) return super.handleEvent(id)
+        permissionLevel = id - 24
+        return true
+    }
+
     var healthCondition by observed(HealthCondition())
     var healthReceived = false
     val distortion = ScreenDistortion()
@@ -66,7 +73,7 @@ class LocalPlayerEntity(
     var previousGamemode: Gamemodes? = null
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
-    var reducedDebugInfo by observed(false)
+    override var reducedDebugInfo by observed(false)
     var showDeathScreen = true
     var postEffects: List<ResourceLocation> = emptyList()
 

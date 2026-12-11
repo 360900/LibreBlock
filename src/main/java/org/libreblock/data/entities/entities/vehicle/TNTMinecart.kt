@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.vehicle
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
@@ -21,11 +22,29 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class TNTMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecart(session, entityType, data, position, rotation) {
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            70 -> fuse = 80
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    var fuse = -1
+
+    override fun tick() {
+        super.tick()
+        if (fuse <= 0) return
+        fuse--
+        particle(SMOKE, physics.position.plus(y = 0.5))
+    }
+
 
     override val defaultBlock
         get() = session.registries.block[minecraft("tnt")]?.states?.default
 
     companion object : EntityFactory<TNTMinecart> {
+        private val SMOKE = minecraft("smoke")
         override val identifier = minecraft("tnt_minecart")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): TNTMinecart {

@@ -26,6 +26,28 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Warden(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Mob(session, entityType, data, position, rotation) {
+    var roarAnimation = false
+    var attacking = false
+        private set
+    var tendrilAnimation = 0
+        private set
+    var sonicBoomAnimation = false
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            4 -> {
+                roarAnimation = false
+                attacking = true
+            }
+
+            61 -> tendrilAnimation = 10
+            62 -> sonicBoomAnimation = true
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val anger: Int

@@ -15,10 +15,15 @@ package org.libreblock.data.entities.entities.animal
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.itemData
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -26,6 +31,29 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
 class Fox(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = leashOffset(0.55f * eyeHeight, 0.4f * dimensions.x)
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            45 -> {
+                val stack = equipment[EquipmentSlots.MAIN_HAND] ?: return true
+                val data = itemData(stack)
+                val front = physics.rotation.front
+                val position = physics.position
+                val pitch = physics.rotation.pitch
+                val yaw = physics.rotation.yaw
+                repeat(8) {
+                    var velocity = Vec3d((random.nextFloat() - 0.5) * 0.1, random.nextFloat() * 0.1 + 0.1, 0.0)
+                    velocity = EntityAngles.rotateY(EntityAngles.rotateX(velocity, -pitch), -yaw)
+                    particle(EntityEffects.ITEM, Vec3d(position.x + front.x / 2.0, position.y, position.z + front.z / 2.0), velocity.plus(y = 0.05), data)
+                }
+            }
+
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val variant: FoxVariants

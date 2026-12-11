@@ -15,10 +15,12 @@ package org.libreblock.data.entities.entities.projectile
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -26,6 +28,49 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
+    override fun handleEvent(id: Int) = id == 17 || super.handleEvent(id)
+
+    var life = 0
+        private set
+    private var attached: LivingEntity? = null
+    private var resolved = false
+
+    /** Firework rocket client tick (entity/client-entities 45). */
+    override fun tick() {
+        val physics = physics
+        val velocity = physics.velocity
+        val id = _attachedEntity
+        if (id != null) {
+            if (!resolved) {
+                attached = session.world.entities[id] as? LivingEntity
+                resolved = true
+            }
+            attached?.let {
+                if (it.isFlyingWithElytra) {
+                    val look = it.physics.rotation.front.let { front -> Vec3d(front.x.toDouble(), front.y.toDouble(), front.z.toDouble()) }
+                    val current = it.physics.velocity
+                    current += look * 0.1 + (look * 1.5 - Vec3d(current.x, current.y, current.z)) * 0.5
+                }
+                physics.forceTeleport(it.physics.position)
+                velocity.put(Vec3d(it.physics.velocity.x, it.physics.velocity.y, it.physics.velocity.z))
+            }
+        } else {
+            if (!isShotAtAngle) {
+                val horizontal = if (physics.horizontalCollision) 1.0 else 1.15
+                velocity.put(Vec3d(velocity.x * horizontal, velocity.y + 0.04, velocity.z * horizontal))
+            }
+            val motion = Vec3d(velocity.x, velocity.y, velocity.z)
+            physics.move(motion)
+            velocity.put(motion)
+        }
+        val motion = Vec3d(velocity.x, velocity.y, velocity.z)
+        physics.forceSetRotation(ProjectileMotion.ruleA(motion, physics.oldRotation))
+        life++
+        val x = random.nextGaussian() * 0.05
+        val z = random.nextGaussian() * 0.05
+        particle(FIREWORK, physics.position, Vec3d(x, -motion.y * 0.5, z))
+    }
+
 
     @get:SynchronizedEntityData
     val fireworkItem: ItemStack?
@@ -49,6 +94,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
     override fun onAttack(attacker: Entity): Boolean = false
 
     companion object : EntityFactory<FireworkRocketEntity> {
+        private val FIREWORK = minecraft("firework")
         override val identifier = minecraft("firework_rocket")
         private val ITEM_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_ITEM")
         val ATTACHED_ENTITY_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_ATTACHED_ENTITY")

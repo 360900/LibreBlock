@@ -13,6 +13,8 @@
 package org.libreblock.data.entities.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -22,6 +24,15 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
 abstract class TamableAnimal(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            6 -> spread(EntityEffects.SMOKE, 7, 0.5)
+            7 -> spread(EntityEffects.HEART, 7, 0.5)
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     private fun getTameableFlag(bitMask: Int): Boolean {
         return data.getBitMask(FLAGS_DATA, bitMask, 0x00)

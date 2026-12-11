@@ -30,8 +30,23 @@ class RemotePlayerEntity(
     rotation: EntityRotation = EntityRotation.EMPTY,
     additional: PlayerAdditional,
 ) : PlayerEntity(session, entityType, data, position, rotation, additional) {
+    private var velocityTarget = Vec3d.EMPTY
+    private var velocitySteps = 0
+
+    override fun setVelocityFromPacket(velocity: Vec3d) {
+        velocityTarget = velocity
+        velocitySteps = VELOCITY_STEPS
+    }
+
+    fun tickVelocityLerp() {
+        if (velocitySteps <= 0) return
+        val velocity = physics.velocity
+        velocity += (velocityTarget - velocity.unsafe) / velocitySteps.toDouble()
+        velocitySteps--
+    }
 
     companion object : EntityFactory<PlayerEntity> {
+        const val VELOCITY_STEPS = 3
         override val identifier get() = PlayerEntity.identifier
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): PlayerEntity? {

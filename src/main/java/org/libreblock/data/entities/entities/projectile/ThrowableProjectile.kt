@@ -15,7 +15,35 @@ package org.libreblock.data.entities.entities.projectile
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.clip
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class ThrowableProjectile(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation)
+abstract class ThrowableProjectile(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
+    open val gravity: Double get() = 0.03
+
+    /** Throwable client tick (entity/client-entities 40). */
+    override fun tick() {
+        val physics = physics
+        val velocity = physics.velocity
+        if (hasGravity) velocity.y -= gravity
+        if (inWater) {
+            bubbles(physics.position, Vec3d(velocity.x, velocity.y, velocity.z))
+            velocity *= WATER_DRAG
+        } else {
+            velocity *= AIR_DRAG
+        }
+        val motion = Vec3d(velocity.x, velocity.y, velocity.z)
+        physics.forceTeleport(clip(motion)?.position ?: (physics.position + motion))
+        physics.forceSetRotation(ProjectileMotion.ruleA(motion, physics.oldRotation))
+        physics.checkBlockCollisions()
+        physics.submersion.tick()
+    }
+
+    companion object {
+        val WATER_DRAG = 0.8f.toDouble()
+        val AIR_DRAG = 0.99f.toDouble()
+    }
+}

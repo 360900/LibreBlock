@@ -25,7 +25,7 @@ class EntityAttachS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[attachedEntityId] ?: return
-        entity.attachment.attached = session.world.entities[holdingEntityId]
+        entity.attachment.link(holdingEntityId)
     }
 
     override fun log(reducedLog: Boolean) {

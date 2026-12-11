@@ -16,33 +16,31 @@ package org.libreblock.data.world.entities
 import de.bixilon.kutil.collections.iterator.AsyncIteration.async
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.entities.player.PlayerEntity
 
 class EntityTicker(val entities: WorldEntities) {
 
     private fun tickEntity(entity: Entity) {
+        if (entity.removed || entity.isFrozen) return
         if (!entity.tryTick()) {
             // not ticked
             return
         }
 
-        for (passenger in entity.attachment.passengers) {
-            tickPassenger(passenger)
+        for (passenger in entity.attachment.passengers.toList()) {
+            tickPassenger(entity, passenger)
         }
     }
 
-    private fun tickPassenger(entity: Entity) {
-        if (entity is LivingEntity && entity.health == 0.0) {
-            entity.attachment.vehicle = null
+    private fun tickPassenger(vehicle: Entity, entity: Entity) {
+        if (entity.removed || entity.attachment.vehicle !== vehicle) {
+            if (entity.attachment.vehicle === vehicle) entity.attachment.vehicle = null
             return
         }
-        if (entity !is PlayerEntity) return
 
         entity.tickRiding()
 
-        for (passenger in entity.attachment.passengers) {
-            tickPassenger(passenger)
+        for (passenger in entity.attachment.passengers.toList()) {
+            tickPassenger(entity, passenger)
         }
     }
 

@@ -18,6 +18,7 @@ import de.bixilon.kutil.math.simple.DoubleMath.clamp
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 
@@ -59,6 +60,15 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
     }
 
     override fun tickMovement() {
+        val entity = entity
+        if (entity is RemotePlayerEntity) {
+            entity.tickHeadLerp()
+            entity.tickVelocityLerp()
+            tickBob()
+            push()
+            entity.updateWalkAnimation()
+            return
+        }
         this.airSpeed = if (entity.isSprinting) 0.025999999f else 0.02f
         tickBob()
         super.tickMovement()

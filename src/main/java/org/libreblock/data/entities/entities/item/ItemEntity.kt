@@ -26,9 +26,14 @@ import org.libreblock.physics.entities.item.ItemEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ItemEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val isSimulated: Boolean get() = true
 
     @get:SynchronizedEntityData
     val stack: ItemStack? by data(ITEM_DATA, null)
+
+    init {
+        data.observe<ItemStack>(ITEM_DATA) { if (it == null) discard() }
+    }
 
 
     override fun onAttack(attacker: Entity): Boolean {

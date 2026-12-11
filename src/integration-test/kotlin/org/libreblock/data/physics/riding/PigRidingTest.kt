@@ -161,11 +161,11 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
 
         player.ridingTick(10)
 
-        player.assertPosition(7.0, 3.208527162791712, 5.19227588837439)
+        player.assertPosition(7.0, 2.9787295997072016, 5.200983419652775)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
 
-        player.attachment.vehicle!!.assertPosition(7.0, 2.8835271806731053, 5.19227588837439)
-        player.attachment.vehicle!!.assertVelocity(0.0, -0.6580691322055405, 0.03042933840855036)
+        player.attachment.vehicle!!.assertPosition(7.0, 2.653729617588595, 5.200983419652775)
+        player.attachment.vehicle!!.assertVelocity(0.0, -0.7170746714356033, 0.032536495322955446)
     }
 
     fun pigCarrotOnStick2() {
@@ -184,11 +184,11 @@ class PigRidingTest : AbstractRidingTest<Pig>() {
         player.ridingTick(20)
 
 
-        player.assertPosition(7.0, 5.324999982118607, 6.671227302856487)
+        player.assertPosition(7.0, 5.324999982118607, 6.7076057728428395)
         player.assertVelocity(0.0, -0.0784000015258789, 0.0)
 
-        player.attachment.vehicle!!.assertPosition(7.0, 5.0, 6.671227302856487)
-        player.attachment.vehicle!!.assertVelocity(0.0, -0.0784000015258789, 0.06605260104847349)
+        player.attachment.vehicle!!.assertPosition(7.0, 5.0, 6.7076057728428395)
+        player.attachment.vehicle!!.assertVelocity(0.0, -0.0784000015258789, 0.06763901215045703)
         player.attachment.vehicle!!.assertGround()
     }
 }

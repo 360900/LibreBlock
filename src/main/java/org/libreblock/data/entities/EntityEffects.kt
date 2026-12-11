@@ -1,0 +1,84 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.entities
+
+import de.bixilon.kmath.vec.vec3.d.MVec3d
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.misc.event.world.LevelEventHandler
+import org.libreblock.data.registries.particle.data.CodecParticleData
+import org.libreblock.data.registries.particle.data.ItemParticleData
+import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+
+/** Particles and sounds entities make on the client (entity/client-entities). */
+object EntityEffects {
+    val ITEM = minecraft("item")
+    val ENTITY_EFFECT = minecraft("entity_effect")
+
+    fun Entity.particle(id: ResourceLocation, position: Vec3d, velocity: Vec3d = Vec3d.EMPTY, data: ParticleData? = null, alwaysVisible: Boolean = false) {
+        val type = session.registries.particleType[id] ?: return
+        LevelEventHandler.insert(session, type, position, MVec3d(velocity), data ?: type.default(), alwaysVisible)
+    }
+
+    fun Entity.colorData(id: ResourceLocation, color: Int): ParticleData? = session.registries.particleType[id]?.let { CodecParticleData(it, mapOf("color" to color)) }
+
+    fun Entity.itemData(stack: ItemStack): ParticleData? {
+        val type = session.registries.particleType[ITEM] ?: return null
+        return ItemParticleData(ItemStackTemplate(session.registries.item.getId(stack.item), 1, ItemComponents.EMPTY), stack, type)
+    }
+
+    /** A sound played locally at [position] regardless of the entity (entity/client-entities 50). */
+    fun Entity.localSound(id: ResourceLocation, position: Vec3d, volume: Float, pitch: Float, category: SoundCategories = soundSource) {
+        session.world.audio?.playLevel(id, position, category, volume, pitch, seed = random.nextLong())
+    }
+
+    /** An ordinary entity sound: only the local player hears its own (entity/client-entities 50). */
+    fun Entity.entitySound(id: ResourceLocation?, volume: Float, pitch: Float) {
+        if (id == null || this !is LocalPlayerEntity) return
+        localSound(id, physics.position, volume, pitch)
+    }
+
+    /** [count] particles with velocity g × [speed] at (random x(1), random y + [y], random z(1)) (entity/client-entities 52). */
+    fun Entity.spread(id: ResourceLocation, count: Int, y: Double, speed: Double = 0.02) {
+        repeat(count) {
+            val velocity = Vec3d(random.nextGaussian() * speed, random.nextGaussian() * speed, random.nextGaussian() * speed)
+            particle(id, Vec3d(randomX(1.0), randomY() + y, randomZ(1.0)), velocity)
+        }
+    }
+
+    /** 20 poof particles (events 20 and 60). */
+    fun Entity.poof() = repeat(20) {
+        val velocity = Vec3d(random.nextGaussian() * 0.02, random.nextGaussian() * 0.02, random.nextGaussian() * 0.02)
+        particle(POOF, Vec3d(randomX(1.0), randomY(), randomZ(1.0)) - velocity * 10.0, velocity)
+    }
+
+    val POOF = minecraft("poof")
+    val HEART = minecraft("heart")
+    val SMOKE = minecraft("smoke")
+    val HAPPY_VILLAGER = minecraft("happy_villager")
+
+    /** Random x(s) = x + width × (2d − 1) × s; random y = y + height × d (Notation). */
+    fun Entity.randomX(scale: Double) = physics.position.x + dimensions.x * (2.0 * random.nextDouble() - 1.0) * scale
+
+    fun Entity.randomY() = physics.position.y + dimensions.y * random.nextDouble()
+
+    fun Entity.randomZ(scale: Double) = physics.position.z + dimensions.x * (2.0 * random.nextDouble() - 1.0) * scale
+}

@@ -19,12 +19,19 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.interpolation.EntityAngles
+import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.abs
+import kotlin.math.min
 
 open class Camel(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHorse(session, entityType, data, position, rotation) {
+    override val walkFactor: Float get() = 0.2f
+
+    override fun walkTarget(distance: Float) = if (pose == Poses.STANDING && !dashing) min(distance * 6.0f, 1.0f) else 0.0f
 
     @get:SynchronizedEntityData
     val dashing: Boolean
@@ -33,6 +40,50 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
     @get:SynchronizedEntityData
     val lastPoseTick: Long
         get() = data.get(LAST_POSE_TICK_DATA, 0L)
+
+    val isCamelSitting: Boolean get() = lastPoseTick < 0L
+    val poseTime: Long get() = session.world.time.age - abs(lastPoseTick)
+    val inPoseTransition: Boolean get() = poseTime < if (isCamelSitting) SIT_TRANSITION else STAND_TRANSITION
+    private val refusesToMove: Boolean get() = isCamelSitting || inPoseTransition
+
+    override val maxHeadTurn: Float get() = 30.0f
+
+    override val quadLeash: QuadLeash? get() = QuadLeash.CAMEL
+
+    private val ageScale: Float get() = if (isBabyForSize) 0.6f else 1.0f
+
+    override val leashOffset: Vec3d get() = leashOffset(frontAnchorHeight(0.0f) - 0.2f * ageScale, 0.56f * dimensions.x)
+
+    /** Front anchor height (entity/client-entities 60). */
+    fun frontAnchorHeight(partial: Float): Float {
+        val k = ageScale
+        val base = dimensions.y - if (isBabyForSize) 0.09375f else 0.375f
+        val standing = 1.43f * k
+        val vertical = standing - 0.2f * k
+        val bottom = standing - vertical
+        val sitting = isCamelSitting
+        val time = poseTime
+        if (!inPoseTransition) return if (sitting) base + bottom else base
+        val duration = if (sitting) SIT_TRANSITION else STAND_TRANSITION
+        val half = if (sitting) 28.0f else 24.0f
+        val flex = if (sitting) 0.5f else 0.6f
+        val u = (time + partial).coerceIn(0.0f, duration.toFloat())
+        val first = u < half
+        val part = if (first) u / half else (u - half) / (duration - half)
+        val flexed = standing - flex * vertical
+        return base + when {
+            sitting && first -> EntityAngles.lerp(part, standing, flexed)
+            sitting -> EntityAngles.lerp(part, flexed, bottom)
+            first -> EntityAngles.lerp(part, bottom - standing, bottom - flexed)
+            else -> EntityAngles.lerp(part, bottom - flexed, 0.0f)
+        }
+    }
+
+    override fun useBodyControl() = !refusesToMove
+
+    override fun tickAfterBody() {
+        if (refusesToMove) clampHeadToBody(maxHeadTurn)
+    }
 
     override val dimensions: Vec2f
         get() = when {
@@ -53,6 +104,8 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
 
     companion object : EntityFactory<Camel> {
         override val identifier = minecraft("camel")
+        const val SIT_TRANSITION = 40
+        const val STAND_TRANSITION = 52
         private val DASHING_DATA = EntityDataField("DASHING")
         private val LAST_POSE_TICK_DATA = EntityDataField("LAST_POSE_TICK")
         private val SITTING = Vec2f(1.7f, 0.94500005f)

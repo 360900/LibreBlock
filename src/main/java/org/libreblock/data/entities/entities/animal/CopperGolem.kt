@@ -26,6 +26,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class CopperGolem(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : PathfinderMob(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = leashOffset(0.75f * eyeHeight, 0.0f)
 
     @get:SynchronizedEntityData
     val oxidation: Oxidation

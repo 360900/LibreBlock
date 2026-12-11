@@ -26,6 +26,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Axolotl(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override val maxHeadTurn: Float get() = 1.0f
 
     @get:SynchronizedEntityData
     override val airSupply: Int

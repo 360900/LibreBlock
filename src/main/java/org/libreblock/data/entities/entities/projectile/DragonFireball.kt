@@ -18,11 +18,15 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class DragonFireball(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHurtingProjectile(session, entityType, data, position, rotation) {
+    override val trail get() = DRAGON_BREATH
+    override val trailData get() = session.registries.particleType[DRAGON_BREATH]?.let { CodecParticleData(it, mapOf("power" to 1.0f)) }
 
     companion object : EntityFactory<DragonFireball> {
+        private val DRAGON_BREATH = minecraft("dragon_breath")
         override val identifier = minecraft("dragon_fireball")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): DragonFireball {

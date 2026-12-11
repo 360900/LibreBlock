@@ -19,30 +19,12 @@ import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
 
 class PrimedTNTPhysics(entity: PrimedTNT) : EntityPhysics<PrimedTNT>(entity) {
-    // TODO: test
-
-
-    private fun move() {
-        if (entity.hasGravity) {
-            this.velocity.y -= GRAVITY
-        }
-
-        this.move(this.velocity.unsafe)
-
-        this.velocity *= PhysicsConstants.AIR_RESISTANCE
-
-        if (onGround) {
-            this.velocity *= ON_GROUND
-        }
-
-        val fuse = entity.fuseTime
-        if (fuse <= 0) return // TODO: discard
-    }
 
     override fun tick() {
-        move()
-
-        super.tick()
+        if (entity.hasGravity) this.velocity.y += GRAVITY
+        this.move(this.velocity.unsafe)
+        this.velocity *= PhysicsConstants.AIR_RESISTANCE
+        if (onGround) this.velocity *= ON_GROUND
     }
 
     companion object {

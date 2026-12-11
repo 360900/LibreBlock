@@ -1,0 +1,299 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.entities
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.AreaEffectCloud
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.ExperienceOrb
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.entities.entities.item.PrimedTNT
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.projectile.AbstractArrow
+import org.libreblock.data.entities.entities.projectile.FishingBobber
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
+import org.libreblock.data.entities.interpolation.InterpolationPath
+import org.libreblock.data.entities.leash.Leash
+import org.libreblock.data.entities.leash.QuadLeash
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.entities.DefaultEntityFactories
+import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
+import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.physics.entities.item.ExperienceOrbPhysics
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.entity.EntityEventS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.ProjectilePowerS2CP
+import org.libreblock.test.IT
+import org.testng.Assert.*
+import org.testng.annotations.Test
+import java.util.*
+
+/** entity/client-entities, client simulation, events and leash test vectors. */
+@Test(groups = ["entities"])
+class ClientEntitiesSimulationTest {
+    private val particles = listOf("smoke", "heart", "bubble", "crit", "item", "poof", "entity_effect", "spit", "end_rod")
+
+    private fun session(size: Int = 0): Pair<PlaySession, LevelEventTestUtil.Recorder> {
+        val session = createSession(size)
+        val (recorder, _) = LevelEventTestUtil.setup(session)
+        for (id in particles) if (session.registries.particleType[minecraft(id)] == null) session.registries.particleType.add(null, ParticleType(minecraft(id)))
+        return session to recorder
+    }
+
+    private fun <T : Entity> spawn(session: PlaySession, id: String, position: Vec3d = Vec3d.EMPTY, entityId: Int? = null): T {
+        val identifier = minecraft(id)
+        val type = session.registries.entityType[identifier] ?: EntityType(identifier, null, 0.6f, 1.8f, factory = DefaultEntityFactories[identifier]!!)
+        val entity = type.build(session, position, EntityRotation.EMPTY, null, UUID.randomUUID())!!
+        entity.init()
+        session.world.entities.add(entityId, null, entity)
+        return entity.unsafeCast()
+    }
+
+    private fun player(session: PlaySession, id: Int? = null) = RemotePlayerEntity(session, IT.REGISTRIES.entityType[PlayerEntity]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional("Dummy")).apply {
+        init()
+        session.world.entities.add(id, UUID.randomUUID(), this)
+    }
+
+    private class Counting : Random() {
+        var gaussians = 0
+        var doubles = 0
+        override fun nextGaussian(): Double = gaussians++.let { 0.5 }
+        override fun nextDouble(): Double = doubles++.let { 0.5 }
+    }
+
+    private fun Entity.setRandom(random: Random) {
+        Entity::class.java.getDeclaredField("random").apply { isAccessible = true }.set(this, random)
+    }
+
+    fun `vector 22 item skips the move`() {
+        val (session, _) = session(1)
+        val item = spawn<ItemEntity>(session, "item", Vec3d(0.0, 10.0, 0.0), entityId = 1)
+        item.preTick()
+        item.preTick()
+        item.physics.onGround = true
+        item.physics.tick()
+        assertEquals(item.physics.position, Vec3d(0.0, 10.0, 0.0))
+        item.preTick()
+        item.physics.onGround = true
+        item.physics.tick()
+        assertNotEquals(item.physics.position, Vec3d(0.0, 10.0, 0.0))
+    }
+
+    fun `vector 23 tnt fuse`() {
+        val (session, recorder) = session()
+        val tnt = spawn<PrimedTNT>(session, "tnt")
+        tnt.data[session.registries.getEntityDataIndex(PrimedTNT.FUSE_TIME_DATA)!!] = 1
+        assertEquals(tnt.fuseTime, 1)
+        tnt.tick()
+        assertTrue(tnt.removed)
+        assertEquals(recorder.spawns.size, 0)
+    }
+
+    fun `tnt smoke while burning`() {
+        val (session, recorder) = session()
+        val tnt = spawn<PrimedTNT>(session, "tnt")
+        tnt.tick()
+        assertFalse(tnt.removed)
+        assertEquals(recorder.spawns.single().type, minecraft("smoke"))
+        assertEquals(recorder.spawns.single().position.y, tnt.physics.position.y + 0.5)
+    }
+
+    fun `vector 24 villager hearts`() {
+        val (session, recorder) = session()
+        val villager = spawn<Entity>(session, "villager")
+        val random = Counting()
+        villager.setRandom(random)
+        assertTrue(villager.handleEvent(12))
+        assertEquals(recorder.spawns.map { it.type }, List(5) { minecraft("heart") })
+        assertEquals(random.gaussians, 15)
+        assertEquals(random.doubles, 15)
+    }
+
+    fun `vector 25 snowball ignores 53`() {
+        val (session, recorder) = session()
+        val snowball = spawn<Entity>(session, "snowball")
+        assertTrue(snowball.handleEvent(53))
+        assertTrue(snowball.handleEvent(20))
+        assertEquals(recorder.spawns.size, 0)
+        snowball.handleEvent(3)
+        assertEquals(recorder.spawns.size, 8)
+    }
+
+    fun `vector 26 boat event 71 not simulated`() {
+        val (session, _) = session()
+        val boat = spawn<Boat>(session, "boat")
+        assertTrue(boat.handleEvent(71))
+        assertEquals(boat.physics.velocity.y, 0.0)
+    }
+
+    fun `vector 27 orb follow`() {
+        val (session, _) = session()
+        val orb = spawn<ExperienceOrb>(session, "experience_orb")
+        val physics = orb.physics as ExperienceOrbPhysics
+        physics.follow(Vec3d(0.0, 4.0, 0.0))
+        assertEquals(physics.velocity.x, 0.0)
+        assertEquals(physics.velocity.y, 0.025, 1.0E-12)
+        assertEquals(physics.velocity.z, 0.0)
+    }
+
+    fun `vector 28 arrow block hit`() {
+        val (session, _) = session()
+        val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(1.0, 2.0, 3.0))
+        arrow.critical = true
+        arrow.onBlockHit(Vec3d(0.3, -0.2, 0.0))
+        assertEquals(arrow.physics.position, Vec3d(1.0 - 0.05000000074505806, 2.0 + 0.05000000074505806, 3.0))
+        assertEquals(arrow.physics.velocity.unsafe, Vec3d.EMPTY)
+        assertTrue(arrow.inGround)
+        assertEquals(arrow.shake, 7)
+        assertFalse(arrow.critical)
+    }
+
+    fun `vector 29 trident water drag`() {
+        val (session, recorder) = session(1)
+        val water = IT.REGISTRIES.block[WaterFluid]!!.unsafeCast<FluidBlock>().states.withProperties(FluidBlock.LEVEL to 0)
+        session.world.fill(BlockPosition(-5, 0, -5), BlockPosition(5, 5, 5), water)
+        val trident = spawn<AbstractArrow>(session, "trident", Vec3d(0.5, 2.0, 0.5))
+        trident.physics.submersion.tick()
+        trident.physics.velocity.put(Vec3d(1.0, 0.0, 0.0))
+        trident.tick()
+        assertEquals(trident.physics.velocity.x, 0.9900000095367432)
+        val bubbles = recorder.spawns.filter { it.type == minecraft("bubble") }
+        assertEquals(bubbles.size, 4)
+        assertEquals(bubbles.first().velocity, Vec3d(0.9900000095367432, 0.0, 0.0))
+
+        val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.5, 2.0, 0.5))
+        arrow.physics.submersion.tick()
+        arrow.physics.velocity.put(Vec3d(1.0, 0.0, 0.0))
+        arrow.tick()
+        assertEquals(arrow.physics.velocity.x, 0.6000000238418579)
+    }
+
+    fun `vector 31 area effect cloud count`() {
+        assertEquals(AreaEffectCloud.particleCount(3.0f), 29)
+    }
+
+    fun `vector 32 hook stays hooked`() {
+        val (session, _) = session()
+        val target = spawn<Entity>(session, "zombie", entityId = 5)
+        val hook = spawn<FishingBobber>(session, "fishing_bobber")
+        hook.owner = player(session)
+        val index = session.registries.getEntityDataIndex(FishingBobber.HOOKED_ENTITY_DATA)!!
+        hook.data[index] = 6
+        assertSame(hook.hooked, target)
+        hook.tick()
+        assertEquals(hook.state, FishingBobber.States.HOOKED_IN_ENTITY)
+        hook.data[index] = 0
+        hook.tick()
+        assertEquals(hook.state, FishingBobber.States.HOOKED_IN_ENTITY)
+    }
+
+    fun `vector 33 wind charge power`() {
+        val (session, _) = session()
+        val charge = spawn<Entity>(session, "wind_charge", entityId = 7)
+        charge.physics.velocity.put(Vec3d(1.0, 0.0, 0.0))
+        PlayPacketTestUtil.read(session, "07 3F D0 00 00 00 00 00 00", ::ProjectilePowerS2CP).handle(session)
+        charge.tick()
+        assertEquals(charge.physics.velocity.unsafe, Vec3d(1.25, 0.0, 0.0))
+    }
+
+    fun `vector 20 wolf leash offset`() {
+        val (session, _) = session()
+        val wolf = spawn<LivingEntity>(session, "wolf")
+        val offset = wolf.leashOffset
+        assertEquals(offset.y, (0.6f * wolf.eyeHeight).toDouble())
+        wolf.bodyYaw = 90.0f
+        wolf.oldBodyYaw = 90.0f
+        val start = Leash.start(wolf, 0.5f) - wolf.physics.position
+        assertEquals(start.x, -offset.z, 1.0E-6)
+        assertEquals(start.y, offset.y, 1.0E-6)
+        assertEquals(start.z, 0.0, 1.0E-6)
+        val rotated = org.libreblock.data.entities.interpolation.EntityAngles.rotateY(Vec3d(0.0, 0.408, 0.24), -90.0f)
+        assertEquals(rotated.x, -0.24, 1.0E-6)
+        assertEquals(rotated.z, 0.0, 1.0E-6)
+    }
+
+    fun `vector 21 horse quad offset`() {
+        val offset = QuadLeash.HORSE.offsets(1.3965f, 1.6f).first()
+        assertEquals(offset.x, -0.321195, 1.0E-6)
+        assertEquals(offset.y, 1.392, 1.0E-6)
+        assertEquals(offset.z, 0.78204, 1.0E-6)
+    }
+
+    fun `quad ropes need a quad holder`() {
+        val (session, _) = session()
+        val horse = spawn<Entity>(session, "horse")
+        val ghast = spawn<Entity>(session, "happy_ghast")
+        val zombie = spawn<Entity>(session, "zombie")
+        assertEquals(Leash.ropes(horse, ghast, 0.0f).size, 4)
+        assertEquals(Leash.ropes(horse, zombie, 0.0f).size, 1)
+        assertEquals(Leash.ropes(spawn(session, "llama"), ghast, 0.0f).size, 1)
+    }
+
+    fun `leash holder resolves lazily`() {
+        val (session, _) = session()
+        val leashed = spawn<Entity>(session, "wolf")
+        leashed.attachment.link(9)
+        assertNull(leashed.attachment.leashHolder)
+        val holder = spawn<Entity>(session, "zombie", entityId = 9)
+        assertSame(leashed.attachment.leashHolder, holder)
+        assertEquals(leashed.attachment.leashHolderId, 0)
+    }
+
+    fun `guardian event on wrong type is an error`() {
+        val (session, _) = session()
+        spawn<Entity>(session, "zombie", entityId = 3)
+        assertThrows { PlayPacketTestUtil.read(session, "00 00 00 03 15", ::EntityEventS2CP).handle(session) }
+    }
+
+    fun `living death event`() {
+        val (session, _) = session()
+        val zombie = spawn<LivingEntity>(session, "zombie")
+        assertTrue(zombie.handleEvent(3))
+        assertTrue(zombie.isDeadOrDying)
+        assertEquals(zombie.pose, Poses.DYING)
+    }
+
+    fun `spawn head yaw`() {
+        val (session, _) = session()
+        val zombie = spawn<LivingEntity>(session, "zombie")
+        zombie.onSpawn(45.0f)
+        assertEquals(zombie.bodyYaw, 45.0f)
+        assertEquals(zombie.oldBodyYaw, 45.0f)
+        assertEquals(zombie.physics.headYaw, 45.0f)
+        val stand = spawn<LivingEntity>(session, "armor_stand")
+        stand.onSpawn(45.0f)
+        assertEquals(stand.bodyYaw, 0.0f)
+    }
+
+    fun `minecart start hook takes the last motion`() {
+        val (session, _) = session()
+        val cart = spawn<Entity>(session, "minecart")
+        cart.setVelocityFromPacket(Vec3d(0.5, 0.0, 0.0))
+        cart.physics.velocity.clear()
+        cart.moveOrInterpolate(InterpolationPath.linear(Vec3d(1.0, 0.0, 0.0)), 0.0f, 0.0f)
+        assertEquals(cart.physics.velocity.unsafe, Vec3d(0.5, 0.0, 0.0))
+    }
+}

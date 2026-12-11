@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
@@ -21,8 +22,25 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ShulkerBullet(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
+    override val hasGravity: Boolean get() = false
+
+    override fun setVelocityFromPacket(velocity: Vec3d) = physics.velocity.put(velocity)
+
+    /** Shulker bullet client tick (entity/client-entities 44). */
+    override fun tick() {
+        val physics = physics
+        physics.submersion.tick()
+        val motion = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
+        physics.forceTeleport(physics.position + motion)
+        physics.checkBlockCollisions()
+        ProjectileMotion.ruleB(motion, physics.oldRotation, 0.5f)?.let { physics.forceSetRotation(it) }
+        val position = physics.position
+        particle(END_ROD, Vec3d(position.x - motion.x, position.y - motion.y + 0.15, position.z - motion.z))
+    }
+
 
     companion object : EntityFactory<ShulkerBullet> {
+        private val END_ROD = minecraft("end_rod")
         override val identifier = minecraft("shulker_bullet")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ShulkerBullet {

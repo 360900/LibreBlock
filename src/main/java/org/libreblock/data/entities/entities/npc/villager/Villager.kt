@@ -13,6 +13,8 @@
 package org.libreblock.data.entities.entities.npc.villager
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -24,6 +26,20 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Villager(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractVillager(session, entityType, data, position, rotation) {
+    private val ANGRY = minecraft("angry_villager")
+    private val SPLASH = minecraft("splash")
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            12 -> spread(EntityEffects.HEART, 5, 1.0)
+            13 -> spread(ANGRY, 5, 1.0)
+            14 -> spread(EntityEffects.HAPPY_VILLAGER, 5, 1.0)
+            42 -> spread(SPLASH, 5, 1.0)
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val villagerData: VillagerData?

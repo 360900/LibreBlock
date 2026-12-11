@@ -13,14 +13,27 @@
 package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.clip
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.iterator.WorldIterator
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.sign
 
 abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
 
@@ -53,7 +66,96 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
         return false
     }
 
+    var inGround = false
+    var shake = 0
+    var inGroundTime = 0
+        private set
+    var life = 0
+        private set
+    var critical = false
+    var pierce = 0
+    var noPhysics = false
+    private var ticked = false
+    protected open val waterDrag: Float get() = 0.6f
+
+    init {
+        data.observe<Any>(FLAGS_DATA) { critical = isCritical; noPhysics = isNoClip }
+        data.observe<Boolean>(IN_GROUND_DATA) {
+            val value = it == true
+            if (value && ticked && shake <= 0) shake = SHAKE
+            inGround = value
+        }
+    }
+
+    override fun setVelocityFromPacket(velocity: Vec3d) {
+        super.setVelocityFromPacket(velocity)
+        life = 0
+        if (velocity.length2() > 0.0) inGround = false
+    }
+
+    private fun isInsideBlock(): Boolean {
+        val position = physics.position
+        val block = BlockPosition(position.x.floor, position.y.floor, position.z.floor)
+        val state = session.world[block] ?: return false
+        val area = AABB(block.x.toDouble(), block.y.toDouble(), block.z.toDouble(), block.x + 1.0, block.y + 1.0, block.z + 1.0)
+        val shape = WorldIterator(area, session.world).getCollisionShape(block, state, EntityCollisionContext(this, aabb = area)) ?: return false
+        return (shape + block).raycast(position, Vec3d(0.0, 1.0, 0.0))?.inside == true
+    }
+
+    /** Arrow and trident client tick (entity/client-entities 42). */
+    override fun tick() {
+        val physics = physics
+        val velocity = physics.velocity
+        val start = physics.position
+        val motion = Vec3d(velocity.x, velocity.y, velocity.z)
+        if (!noPhysics && isInsideBlock()) {
+            velocity.clear()
+            inGround = true
+        }
+        if (shake > 0) shake--
+        if (inGround && !noPhysics) {
+            inGroundTime++
+            physics.checkBlockCollisions()
+        } else {
+            inGroundTime = 0
+            val water = inWater
+            if (water) {
+                velocity *= waterDrag.toDouble()
+                bubbles(start, Vec3d(velocity.x, velocity.y, velocity.z))
+            }
+            if (critical) for (i in 0 until 4) particle(CRIT, start + motion * (i / 4.0), Vec3d(-motion.x, -motion.y + 0.2, -motion.z))
+            physics.forceSetRotation(if (noPhysics) ProjectileMotion.ruleA(motion, physics.rotation, (atan2(-motion.x, -motion.z) * (180.0 / PI)).toFloat()) else ProjectileMotion.ruleA(motion, physics.rotation))
+            val hit = if (noPhysics) null else clip(motion)
+            if (hit != null) {
+                physics.forceTeleport(hit.position)
+                onBlockHit(motion)
+            } else {
+                physics.forceTeleport(start + motion)
+            }
+            physics.checkBlockCollisions()
+            if (!water) velocity *= AIR_DRAG
+            if (!noPhysics && !inGround && hasGravity) velocity.y -= GRAVITY
+        }
+        physics.submersion.tick()
+        ticked = true
+    }
+
+    /** A block hit (entity/client-entities 42). */
+    fun onBlockHit(motion: Vec3d) {
+        physics.forceTeleport(physics.position - Vec3d(sign(motion.x), sign(motion.y), sign(motion.z)) * HIT_OFFSET)
+        physics.velocity.clear()
+        inGround = true
+        shake = SHAKE
+        critical = false
+        pierce = 0
+    }
+
     companion object {
+        const val SHAKE = 7
+        const val GRAVITY = 0.05
+        val AIR_DRAG = 0.99f.toDouble()
+        val HIT_OFFSET = 0.05f.toDouble()
+        val CRIT = minecraft("crit")
         private val FLAGS_DATA = EntityDataField("ABSTRACT_ARROW_FLAGS")
         private val PIERCE_LEVEL_DATA = EntityDataField("ABSTRACT_ARROW_PIERCE_LEVEL")
         private val IN_GROUND_DATA = EntityDataField("ABSTRACT_ARROW_IN_GROUND")

@@ -25,6 +25,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.handler.entity.StepHandler
 import org.libreblock.data.registries.blocks.handler.entity.landing.LandingHandler
@@ -82,8 +83,31 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         private set
 
 
+    var oldPosition = Vec3d.EMPTY
+        private set
+    var oldRotation = EntityRotation.EMPTY
+        private set
+
     open fun forceSetRotation(rotation: EntityRotation) {
         this.rotation = rotation
+    }
+
+    /** Stores a rotation: non-finite values are ignored, yaw is reduced by remainder 360 and pitch clamped (entity/client-entities 4 and 5). */
+    fun setRotation(yaw: Float, pitch: Float) {
+        val yaw = if (yaw.isFinite()) yaw % 360.0f else rotation.yaw
+        val pitch = if (pitch.isFinite()) (pitch % 360.0f).coerceIn(-90.0f, 90.0f) else rotation.pitch
+        forceSetRotation(EntityRotation(yaw, pitch))
+    }
+
+    fun storeOld() {
+        oldPosition = position
+        oldRotation = rotation
+    }
+
+    open fun resetOld() = storeOld()
+
+    fun rebaseOld() {
+        oldRotation = EntityRotation(EntityAngles.rebase(rotation.yaw, oldRotation.yaw), EntityAngles.rebase(rotation.pitch, oldRotation.pitch))
     }
 
     open fun forceSetHeadYaw(headYaw: Float) {

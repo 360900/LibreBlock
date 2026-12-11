@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.animal
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
+import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -25,6 +26,31 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Armadillo(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    private val PEEK = minecraft("entity.armadillo.peek")
+    var peekReceived = false
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            64 -> {
+                peekReceived = true
+                localSound(PEEK, physics.position, 1.0f, 1.0f)
+            }
+
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
+    override val maxHeadTurn: Float get() = if (isScared) 0.0f else 32.0f
+
+    private val isScared: Boolean get() = state != States.IDLE
+
+    override fun useBodyControl() = !isScared
+
+    override fun tickAfterBody() {
+        if (isScared) clampHeadToBody(0.0f)
+    }
+
 
     @get:SynchronizedEntityData
     val state: States

@@ -17,12 +17,24 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class HappyGhast(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
+    override val leashOffset: Vec3d get() = Vec3d.EMPTY
+    override val quadHolder: QuadLeash get() = QuadLeash.HAPPY_GHAST
+
+    override fun turnBody(target: Float) {
+        if (attachment.passengers.isNotEmpty()) {
+            setHeadRotation(physics.rotation.yaw)
+            bodyYaw = physics.headYaw
+        }
+        super.turnBody(target)
+    }
+
 
     @get:SynchronizedEntityData
     val isLeashHolder: Boolean

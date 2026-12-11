@@ -43,7 +43,7 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val pitch = buffer.readAngle() // yaw/pitch is swapped
         val yaw = buffer.readAngle()
         val rotation = EntityRotation(yaw, pitch)
-        buffer.readAngle() // head yaw
+        val headYaw = buffer.readAngle()
         val data = buffer.readVarInt()
 
         val entityType = buffer.session.registries.entityType.getOrNull(type)
@@ -56,13 +56,15 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             entityType.build(buffer.session, position, rotation, null, entityUUID)?.also {
                 it.startInit()
                 it.setObjectData(data)
-                it.physics.velocity.put(velocity)
+                it.setVelocityFromPacket(velocity)
+                it.onSpawn(headYaw)
             }
         }
     }
 
     override fun handle(session: PlaySession) {
         val entity = entity ?: return
+        if (!entity.canSpawn()) return
         session.world.entities.add(entityId, entityUUID, entity)
         val audio = session.world.audio ?: return
         when (entity) {

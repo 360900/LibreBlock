@@ -14,22 +14,45 @@
 package org.libreblock.protocol.protocol.buffers.play
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.interpolation.InterpolationPath
 
 /** Properties followed by the deltas of `Update Entity Position` and `Update Entity Position and Rotation`. */
-class EntityMovement(val onGround: Boolean, val startImmediately: Boolean, val steps: List<EntityMoveStep>)
+class EntityMovement(val onGround: Boolean, val startImmediately: Boolean, val steps: List<EntityMoveStep>, val stepped: Boolean = false) {
 
-/** One movement delta: the single linear one, or an entry of the stepped array relative to the previous step. */
-class EntityMoveStep(val tickOffset: Int, val delta: Vec3d)
+    /** Decodes the steps against [base], each against the previous one (entity/client-entities 18). */
+    fun decode(base: Vec3d): InterpolationPath {
+        var previous = base
+        return InterpolationPath(steps.map { previous = it.decode(previous); InterpolationPath.Step(previous, it.tickOffset) }, stepped, startImmediately)
+    }
+}
+
+/** One movement delta in 1/4096 blocks: the single linear one, or an entry of the stepped array relative to the previous step. */
+class EntityMoveStep(val tickOffset: Int, val x: Int, val y: Int, val z: Int) {
+    val delta: Vec3d get() = Vec3d(x / QUANTUM, y / QUANTUM, z / QUANTUM)
+
+    fun decode(base: Vec3d): Vec3d {
+        if (x == 0 && y == 0 && z == 0) return base
+        return Vec3d(decode(base.x, x), decode(base.y, y), decode(base.z, z))
+    }
+
+    private fun decode(base: Double, delta: Int) = if (delta == 0) base else (Math.round(base * QUANTUM) + delta) / QUANTUM
+
+    private companion object {
+        const val QUANTUM = 4096.0
+    }
+}
 
 fun PlayInByteBuffer.readEntityMovement(): EntityMovement {
     val properties = readVarInt()
     val stepCount = properties ushr 1
     val onGround = properties and 0x01 != 0
-    if (stepCount == 0) return EntityMovement(onGround, false, listOf(EntityMoveStep(0, readPositionDelta())))
+    if (stepCount == 0) return EntityMovement(onGround, false, listOf(readMoveStep(0)), false)
 
     val startImmediately = readBoolean()
     check(stepCount <= remaining / STEP_SIZE) { "Entity movement with $stepCount steps above the bytes left" }
-    return EntityMovement(onGround, startImmediately, List(stepCount) { EntityMoveStep(readVarInt(), readPositionDelta()) })
+    return EntityMovement(onGround, startImmediately, List(stepCount) { readMoveStep(readVarInt()) }, true)
 }
+
+private fun PlayInByteBuffer.readMoveStep(offset: Int) = EntityMoveStep(offset, readShort().toInt(), readShort().toInt(), readShort().toInt())
 
 private const val STEP_SIZE = 7

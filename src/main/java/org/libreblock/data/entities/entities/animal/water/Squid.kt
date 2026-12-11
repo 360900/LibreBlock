@@ -23,6 +23,17 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class Squid(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation) {
+    var tentacleMovement = 0.0f
+        private set
+
+    override fun handleEvent(id: Int): Boolean {
+        when (id) {
+            19 -> tentacleMovement = 0.0f
+            else -> return super.handleEvent(id)
+        }
+        return true
+    }
+
 
     @get:SynchronizedEntityData
     val isBaby: Boolean

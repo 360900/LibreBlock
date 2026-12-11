@@ -22,6 +22,8 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ThrownExperienceBottle(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ThrowableItemProjectile(session, entityType, data, position, rotation) {
+    override val gravity: Double get() = 0.07
+
     override val defaultItemType: ResourceLocation
         get() = DEFAULT_ITEM
 
