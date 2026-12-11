@@ -141,6 +141,7 @@ I keep Monitors on: `fleet/events` (finished / queued impl / errors), `briefs/ro
 - `memory.current` of the slice includes page cache; the fleet subtracts `file` from memory.stat.
 - Writing `pgrep` output to a pid file can capture extra PIDs; use `$!`.
 - An older conflict: a patch made on an old commit failed to apply after renderers were rewritten; a port agent fixed it in one pass.
+- The ui/screens agent drew vanilla's title logo, "Java Edition" and splashes (loaded through the client.jar fallback) because specs aim at parity and no rule named the brand. The roles now forbid Minecraft/Mojang branding, and `impl branding` replaces it and blocks branding assets in the vanilla fallbacks.
 - Pumpkin limits: never sets on-fire flag, rejects `/scoreboard objectives setdisplay`, sends no bell events, doesn't resend boss bars on reconnect.
 
 ## 9. Migrated to Antigravity CLI (2026-12-11 01:05)

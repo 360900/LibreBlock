@@ -84,6 +84,7 @@ Answers to questions asked during the session:
 - Models (2026-12-11, after both agy quotas ran out): "opencode has all agents. rotate between these for both the orchestrator and all agents, all opencode: Claude Agent Opus 5.5 high, Anthropic Opus 5.5 high, Google AI Ultra Plan Neon high, Google AI Ultra Plan Opus 5.5 high". Asked how to handle Ultra-plan Opus (opencode's Google AI Ultra provider only has Gemini): "Keep it via agy". Asked how the orchestrator should rotate: "Small opencode plugin". Asked where Anthropic (API key, billed per token) goes: "Last resort only".
 - Agents and merging (2026-12-11, after OOM kills and database locks stopped 28 agents): "no other apps are open anymore. restart the 28 agents. review and merge the 24 finished agents. build the plugin as designed. extra: continuously monitor everything and don't stop until they all do."
 - Agent files (2026-12-11): "Files for agents like MAIN.md or SCOPE.md will no longer be in .gitignore. They will be tracked."
+- Branding (2026-12-11, after the title screen showed the vanilla logo): "We must never have Minecraft asset and seeing such an obvious mistake is concerning. This is not Minecraft, this is LibreBlock. Not Java Edition. LIBREBLOCK." Asked about logo, splashes and panorama: logo "A" (cube icon plus "LibreBlock" in the UI font), splashes "Our own list", panorama "Own panorama. Also, what the fuck do you mean player's game jar? We don't and MUST NEVER ship Mojang assets."
 
 ## Order of work
 
