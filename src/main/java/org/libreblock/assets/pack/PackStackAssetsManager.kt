@@ -102,5 +102,53 @@ class PackStackAssetsManager(
 
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? = if (stack.find(path) != null) this else null
 
+    /** One layer per selected pack, the top pack first; the vanilla pack contributes its own layers */
+    override fun layers(): List<AssetsManager> = stack.packs.asReversed().flatMap { if (it.resources === vanillaResources) vanilla.layers() else listOf(PackLayer(it)) }
+
+    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
+        val result = linkedSetOf<ResourceLocation>()
+        for (layer in layers().asReversed()) {
+            result.removeIf { layer.blocksLower(it) }
+            result += layer.listAssets(prefix, suffix)
+        }
+        return result
+    }
+
     fun metadata(path: ResourceLocation): ByteArray? = stack.find(path)?.metadata()
+
+    private class PackLayer(private val pack: StackedPack) : AssetsManager {
+        private val resources get() = pack.resources
+        override val loaded get() = true
+        override val builtin get() = false
+        override val namespaces get() = resources.namespaces ?: emptySet()
+
+        override fun load(latch: AbstractLatch?) = Unit
+        override fun unload() = Unit
+
+        override fun get(path: ResourceLocation): InputStream = getOrNull(path) ?: throw FileNotFoundException("Can not find asset $path")
+
+        override fun getOrNull(path: ResourceLocation): InputStream? = try {
+            if (resources.provides(path.namespace)) resources.read(path.namespace, path.path)?.let { ByteArrayInputStream(it) } else null
+        } catch (error: Exception) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read $path from ${resources.name}: $error" }
+            null
+        }
+
+        override fun getAssetsManager(path: ResourceLocation) = if (resources.provides(path.namespace) && resources.has(path.namespace, path.path)) this else null
+
+        override fun list(directory: String) = namespaces.flatMapTo(HashSet()) { namespace -> resources.list(namespace, directory).map { ResourceLocation(namespace, it) } }
+
+        override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
+            val directory = prefix.substringBeforeLast('/', "")
+            val result = linkedSetOf<ResourceLocation>()
+            for (namespace in namespaces) {
+                for (path in resources.list(namespace, directory)) {
+                    if (path.startsWith(prefix) && path.endsWith(suffix)) result += ResourceLocation(namespace, path)
+                }
+            }
+            return result
+        }
+
+        override fun blocksLower(path: ResourceLocation) = pack.filter?.let { it.coversNamespace(path.namespace) && it.coversPath(path.path) } ?: false
+    }
 }
