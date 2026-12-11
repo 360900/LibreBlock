@@ -24,7 +24,6 @@ import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureAr
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGB8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
@@ -81,11 +80,12 @@ class OpenGlFontTextureArray(
                 buffer.copyAlphaToRGB(next)
             }
 
-            if (compression != FontCompressions.NONE && texture.loader is PNGTextureLoader && next is RGBA8Buffer) {
+            if (compression != FontCompressions.NONE && next is RGBA8Buffer) {
                 next.copyAlphaToRGB()
             }
-            // sub-images shorter than the layer are rejected by some drivers
-            val upload = if (next.size.y >= RESOLUTION) next else next.create(Vec2i(next.size.x, RESOLUTION)).also { it.put(next, Vec2i.EMPTY, Vec2i.EMPTY, next.size) }
+            // sub-images shorter than the layer or not aligned to compression blocks are rejected by some drivers
+            val width = (next.size.x + BLOCK - 1) / BLOCK * BLOCK
+            val upload = if (next.size.y >= RESOLUTION && width == next.size.x) next else next.create(Vec2i(width, RESOLUTION)).also { it.put(next, Vec2i.EMPTY, Vec2i.EMPTY, next.size) }
 
             gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, index - 1, upload.size.x, upload.size.y, 1, upload.glFormat, upload.glType, upload.data) }
         }
@@ -117,6 +117,7 @@ class OpenGlFontTextureArray(
 
     private companion object {
         const val RESOLUTION = 1024
+        const val BLOCK = 4
 
         private fun RGBA8Buffer.copyAlphaToRGB() {
             val pixels = data.limit() / bytes

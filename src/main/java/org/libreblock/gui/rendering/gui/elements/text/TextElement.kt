@@ -257,7 +257,7 @@ open class TextElement(
 
 
         val cutInfo = TextRenderInfo(Vec2f(offset.x, properties.lineHeight))
-        val result = ChatComponentRenderer.render(TextOffset(), context.font, properties, cutInfo, null, null, line.text)
+        val result = ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, cutInfo, null, null, line.text)
 
         val line0 = cutInfo.lines.getOrNull(0) ?: return null
         val message = line0.text.message

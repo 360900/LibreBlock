@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,23 +11,17 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.rendering.font.types.bitmap
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.gui.rendering.font.renderer.code.AscentedCodePointRenderer
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+package org.libreblock.gui.rendering.font.types.font
 
-class BitmapCodeRenderer(
-    override val texture: Texture,
-    override val uvStart: Vec2f,
-    override val uvEnd: Vec2f,
-    override val width: Float,
-    override val height: Float,
-    override val ascent: Float,
-) : AscentedCodePointRenderer {
+enum class FontOptions(val key: String) {
+    UNIFORM("uniform"),
+    JAPANESE_VARIANTS("jp"),
+    ;
 
-    fun updateArray() {
-        uvStart.unsafe.put(texture.transformUV(uvStart))
-        uvEnd.unsafe.put(texture.transformUV(uvEnd))
+    companion object {
+        private val KEYS = entries.associateBy { it.key }
+
+        operator fun get(key: String) = KEYS[key]
     }
 }

@@ -41,6 +41,10 @@ class LegacyOverrideAssets(private val override: AssetsManager, private val vani
         if (enabled) override.getAll(path, list)
     }
 
+    override fun packs() = listOf(this)
+
+    override fun list(directory: String) = if (enabled) override.list(directory) else emptyList()
+
     override fun getAssetsManager(path: ResourceLocation) = if (enabled) override.getAssetsManager(path) else null
     override val namespaces: Set<String> get() = if (enabled) override.namespaces else emptySet()
 

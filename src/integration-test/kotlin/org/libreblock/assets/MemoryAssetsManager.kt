@@ -38,6 +38,10 @@ class MemoryAssetsManager : AssetsManager {
     override fun unload() {
     }
 
+    override val namespaces get() = entries.keys.mapTo(HashSet()) { it.namespace }
+
+    override fun list(directory: String) = entries.keys.filter { it.path.startsWith("$directory/") }
+
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
         return if (path in entries) this else null
     }

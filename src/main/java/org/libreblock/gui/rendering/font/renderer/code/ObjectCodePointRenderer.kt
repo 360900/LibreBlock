@@ -80,7 +80,7 @@ class ObjectCodePointRenderer(
 
     companion object {
         const val SIZE = 8.0f
-        val MISSING = EmptyCodeRenderer(5)
+        val MISSING = EmptyCodeRenderer(MissingGlyph.ADVANCE)
         private val FACE_START = Vec2f(8.0f / 64, 8.0f / 64)
         private val FACE_END = Vec2f(16.0f / 64, 16.0f / 64)
         private val HAT_START = Vec2f(40.0f / 64, 8.0f / 64)

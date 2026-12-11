@@ -74,6 +74,10 @@ open class PriorityAssetsManager(
         }
     }
 
+    override fun packs() = managers.flatMap { it.packs() }
+
+    override fun list(directory: String) = managers.flatMapTo(HashSet()) { it.list(directory) }
+
     override fun load(latch: AbstractLatch?) {
         for (manager in managers) {
             if (manager.loaded) {

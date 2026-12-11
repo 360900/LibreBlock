@@ -20,6 +20,10 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 
 interface Translator {
+    val rightToLeft: Boolean get() = false
+
+    /** True for the built-in language that is active before the first language load */
+    val preReload: Boolean get() = false
 
     fun forceTranslate(key: ResourceLocation?, vararg data: Any?): ChatComponent {
         return forceTranslate(key, null, false, null, *data)

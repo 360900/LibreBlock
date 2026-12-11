@@ -23,12 +23,10 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
 import org.libreblock.modding.event.events.KickEvent
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 
 /** Connects the pack service to a running client: prompts, disconnects and reload follow-ups */
 class ClientPacks(private val client: Client) : ServerPackUi {
@@ -53,11 +51,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
     private fun onReload() {
         val session = client.session
         if (session != null) {
-            try {
-                session.language = LanguageUtil.load(session.profiles.session.language ?: session.profiles.eros.general.language, session.version, session.assets)
-            } catch (error: Throwable) {
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not reload translations: $error" }
-            }
+            LanguageUtil.reload(session.profiles.session.language ?: session.profiles.eros.general.language, session.assets) { code -> client.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
         }
         client.rendering.runOnRenderThread {
             if (client.state == ClientStates.TITLE) client.context.renderer[GUIRenderer]?.reloadAtlas()

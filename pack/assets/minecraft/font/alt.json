@@ -7,9 +7,9 @@
       "ascent": 7,
       "chars": [
         "ABCDEFGHIJKLMNOP",
-        "QRSTUVWXYZ",
+        "QRSTUVWXYZ\u0000\u0000\u0000\u0000\u0000\u0000",
         "abcdefghijklmnop",
-        "qrstuvwxyz"
+        "qrstuvwxyz\u0000\u0000\u0000\u0000\u0000\u0000"
       ]
     },
     {

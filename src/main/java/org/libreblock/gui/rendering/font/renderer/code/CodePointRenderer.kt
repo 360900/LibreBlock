@@ -21,12 +21,16 @@ import org.libreblock.gui.rendering.font.renderer.CodePointAddResult
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.BOLD_OFFSET
 import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.SHADOW_OFFSET
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 
 interface CodePointRenderer {
+    val advance: Float get() = calculateWidth(1.0f, true)
+    val boldOffset: Float get() = BOLD_OFFSET
+    val shadowOffset: Float get() = SHADOW_OFFSET
 
     fun calculateWidth(scale: Float, shadow: Boolean): Float
 

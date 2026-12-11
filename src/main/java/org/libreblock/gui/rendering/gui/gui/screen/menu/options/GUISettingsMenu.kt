@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.buttons.BooleanDelegateButton
 
 class GUISettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val guiProfile = guiRenderer.context.environment.profiles.gui
@@ -50,6 +51,8 @@ class GUISettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WI
             hudScaleButton.textElement.text = "${translate("menu.options.gui.hud_scale")}: ${HUD_SCALE_OPTIONS[nextIndex].toInt()}x"
         }
         this += hudScaleButton
+        this += BooleanDelegateButton(guiRenderer, "menu.options.gui.force_unicode_font".i18n(), delegate = guiProfile::forceUnicodeFont)
+        this += BooleanDelegateButton(guiRenderer, "menu.options.gui.japanese_glyph_variants".i18n(), delegate = guiProfile::japaneseGlyphVariants)
 
         wawlaEnabledButton = ButtonElement(guiRenderer, formatEnabled("menu.options.gui.wawla", wawlaProfile.enabled)) {
             wawlaProfile.enabled = !wawlaProfile.enabled

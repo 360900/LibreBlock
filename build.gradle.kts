@@ -415,6 +415,7 @@ dependencies {
     implementation("org.kamranzafar:jtar:2.3")
     implementation("it.unimi.dsi:fastutil-core:8.5.18")
     implementation("org.xeustechnologies:jcl-core:2.8")
+    implementation("com.ibm.icu:icu4j:79.1")
 
     compileOnly("org.jspecify:jspecify:1.0.0")
 
@@ -446,6 +447,7 @@ dependencies {
     lwjgl()
     lwjgl("openal")
     lwjgl("stb")
+    lwjgl("freetype")
 
     val glfw = Rendering.OPENGL in renderings
     lwjgl("glfw", classpath = glfw)

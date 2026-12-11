@@ -25,7 +25,7 @@ object BaseComponentRenderer : ChatComponentRenderer<BaseComponent> {
 
     override fun render(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: BaseComponent): TextRenderResults {
         for (part in text.parts) {
-            val result = ChatComponentRenderer.render(offset, fontManager, properties, info, consumer, options, part)
+            val result = ChatComponentRenderer.renderVisual(offset, fontManager, properties, info, consumer, options, part)
             if (result == TextRenderResults.CUT_OFF) return TextRenderResults.CUT_OFF
         }
         return TextRenderResults.OK

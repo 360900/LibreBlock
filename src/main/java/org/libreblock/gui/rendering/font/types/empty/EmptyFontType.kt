@@ -11,63 +11,47 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.font.types.empty
 
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.json.JsonUtil.toJsonObject
-import de.bixilon.kutil.primitive.IntUtil.toInt
-import org.libreblock.data.registries.identified.AliasedIdentified
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.codePoint
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 
 class EmptyFontType(
     val chars: Int2ObjectOpenHashMap<EmptyCodeRenderer>,
 ) : FontType {
-
-    init {
-        chars.trim()
-    }
-
-    override val codePoints get() = chars.keys
+    override val codePoints: IntSet get() = chars.keys
 
     override fun get(codePoint: Int): CodePointRenderer? {
         return chars[codePoint]
     }
 
-    companion object : FontTypeFactory<EmptyFontType>, AliasedIdentified {
-        override val identifier = libreblock("empty")
-        override val identifiers = setOf(minecraft("space"))
+    companion object : FontTypeFactory<EmptyFontType> {
+        override val identifier = minecraft("space")
 
-        override fun build(context: RenderContext, manager: FontManager, data: JsonObject): EmptyFontType? {
-            val chars = load(data)
-            if (chars == null) {
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Empty font provider: $data!" }
-                return null
-            }
-            return EmptyFontType(chars)
+        override fun validate(data: JsonObject) {
+            load(data)
         }
 
+        override fun build(context: RenderContext, manager: FontManager, data: JsonObject) = EmptyFontType(load(data))
 
-        fun load(data: JsonObject): Int2ObjectOpenHashMap<EmptyCodeRenderer>? {
-            val advances = data["advances"]?.toJsonObject() ?: return null
+        fun load(data: JsonObject): Int2ObjectOpenHashMap<EmptyCodeRenderer> {
+            val advances = data["advances"] as? Map<*, *> ?: throw FontCodecException("advances missing")
 
-            val spaces = Int2ObjectOpenHashMap<EmptyCodeRenderer>(advances.size, 0.01f)
-            for ((char, spacing) in advances) {
-                val codePoint = char.codePointAt(0)
-
-                spaces[codePoint] = EmptyCodeRenderer(spacing.toInt())
+            val spaces = Int2ObjectOpenHashMap<EmptyCodeRenderer>(advances.size)
+            for ((char, advance) in advances) {
+                if (advance !is Number) throw FontCodecException("Advance of $char is not a number: $advance")
+                spaces[char.codePoint()] = EmptyCodeRenderer(advance.toFloat())
             }
-
-            if (spaces.isEmpty()) return null
             spaces.trim()
 
             return spaces

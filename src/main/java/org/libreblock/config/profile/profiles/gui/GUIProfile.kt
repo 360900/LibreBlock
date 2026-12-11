@@ -27,6 +27,7 @@ import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
+import java.util.Locale
 
 /**
  * Profile for gui (rendering)
@@ -46,6 +47,16 @@ class GUIProfile(
      * Radius of the menu background blur, 0 disables it
      */
     var menuBackgroundBlur by IntDelegate(this, 5, arrayOf(0..10))
+
+    /**
+     * Uses the uniform font providers and rounds odd gui scales up
+     */
+    var forceUnicodeFont by BooleanDelegate(this, false)
+
+    /**
+     * Uses the japanese glyph variants of the font providers
+     */
+    var japaneseGlyphVariants by BooleanDelegate(this, Locale.getDefault().language.equals("ja", ignoreCase = true))
 
     val chat = ChatC(this)
     val hud = HudC(this)

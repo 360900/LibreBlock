@@ -98,6 +98,8 @@ class PackStackAssetsManager(
         for (resource in stack.stack(path).asReversed()) list += ByteArrayInputStream(resource.read())
     }
 
+    override fun list(directory: String) = namespaces.flatMapTo(HashSet()) { stack.list(it, directory).keys }
+
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? = if (stack.find(path) != null) this else null
 
     fun metadata(path: ResourceLocation): ByteArray? = stack.find(path)?.metadata()

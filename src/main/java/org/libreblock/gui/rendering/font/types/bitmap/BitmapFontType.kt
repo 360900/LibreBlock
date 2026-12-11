@@ -11,151 +11,123 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.font.types.bitmap
 
 import de.bixilon.kmath.vec.vec2.f.MVec2f
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.primitive.IntUtil.toInt
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderUtil.fixUVEnd
 import org.libreblock.gui.rendering.RenderUtil.fixUVStart
 import org.libreblock.gui.rendering.font.manager.FontManager
-import org.libreblock.gui.rendering.font.renderer.code.AscentedCodePointRenderer.Companion.DEFAULT_ASCENT
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
-import org.libreblock.gui.rendering.font.renderer.properties.FontProperties.CHAR_BASE_HEIGHT
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.GlyphAtlas.Companion.updateArray
 import org.libreblock.gui.rendering.font.types.PostInitFontType
-import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.int
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.location
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
+import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.textures.TextureUtil.isBlack
+import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
-import org.libreblock.util.KUtil.toResourceLocation
-import org.libreblock.util.nbt.tag.NBTUtil.listCast
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
-import java.util.stream.IntStream
 
 class BitmapFontType(
     val chars: Int2ObjectOpenHashMap<CodePointRenderer>,
 ) : PostInitFontType {
     private var postInit = false
-
-    init {
-        chars.trim()
-    }
-
-    override val codePoints get() = chars.keys
+    override val codePoints: IntSet get() = chars.keys
 
     override fun get(codePoint: Int): CodePointRenderer? {
         return chars[codePoint]
     }
 
+    @Synchronized
     override fun postInit(latch: AbstractLatch) {
         if (postInit) return
-        for (char in chars.values) {
-            if (char !is BitmapCodeRenderer) continue
-            char.updateArray()
-        }
+        for (char in chars.values) char.updateArray()
         postInit = true
     }
 
+    class Definition(
+        val file: ResourceLocation,
+        val height: Int,
+        val ascent: Int,
+        val rows: List<IntArray>,
+    )
 
     companion object : FontTypeFactory<BitmapFontType> {
-        private const val ROW = 16
         override val identifier = minecraft("bitmap")
+        const val DEFAULT_HEIGHT = 8
 
-        override fun build(context: RenderContext, manager: FontManager, data: JsonObject): BitmapFontType? {
-            val file = data["file"]?.toString()?.toResourceLocation()?.texture() ?: throw IllegalArgumentException("Missing file!")
-            val height = data["height"]?.toInt() ?: 8
-            val ascent = data["ascent"]?.toInt() ?: DEFAULT_ASCENT.toInt()
-            val chars = data["chars"]?.listCast<String>() ?: throw IllegalArgumentException("Missing chars!")
-            return load(file, height, ascent, chars, context)
+        fun parse(data: JsonObject): Definition {
+            val file = data.location("file")
+            val height = data.int("height", DEFAULT_HEIGHT)
+            val ascent = data.int("ascent")
+            val chars = data["chars"] as? List<*> ?: throw FontCodecException("chars missing")
+            if (chars.isEmpty()) throw FontCodecException("Empty chars")
+            val rows = chars.map { (it as? String ?: throw FontCodecException("Invalid chars row: $it")).codePoints().toArray() }
+            if (rows[0].isEmpty()) throw FontCodecException("Empty first chars row")
+            if (rows.any { it.size != rows[0].size }) throw FontCodecException("Chars rows differ in length")
+            if (ascent > height) throw FontCodecException("Ascent $ascent is greater than the height $height")
+            return Definition(file, height, ascent, rows)
         }
 
-        private fun List<String>.codePoints(): Array<IntStream> {
-            return this.map { it.codePoints() }.toTypedArray()
+        override fun validate(data: JsonObject) {
+            parse(data)
         }
 
-        private fun load(file: ResourceLocation, height: Int, ascent: Int, chars: List<String>, context: RenderContext): BitmapFontType? {
-            if (chars.isEmpty() || height <= 0) return null
-            val texture = Texture(PNGTextureLoader(file), 0)
-            texture.load(context) // force load it, we need to calculate the width of every char
-            context.textures.font += texture // TODO: convert to font array size and remove empty lines
-
-            return load(texture, texture.size.y / chars.size, ascent, chars.codePoints())
+        override fun build(context: RenderContext, manager: FontManager, data: JsonObject): BitmapFontType {
+            val definition = parse(data)
+            val buffer = context.environment.assets[definition.file.texture()].readTexture()
+            val texture = Texture(MemoryLoader { buffer }, 0)
+            context.textures.font += texture
+            return load(buffer, texture, definition, manager.missingGlyph)
         }
 
-        private fun TextureBuffer.scanLine(y: Int, width: Int, start: IntArray, end: IntArray) {
-            for (index in 0 until (width * ROW)) {
-                val rgba = this[index, y]
-                if (rgba.isBlack()) continue
-
-                val char = index / width
-                val pixel = index % width
-
-                start[char] = minOf(start[char], pixel)
-                end[char] = maxOf(end[char], pixel)
-            }
-        }
-
-        private fun createRenderer(texture: Texture, offset: Vec2f, pixel: Vec2f, start: Int, end: Int, height: Int, ascent: Int): CodePointRenderer {
-            if (end < start) return EmptyCodeRenderer()
-
-            val width = end - start + 1
-
-            val uvStart = MVec2f(offset)
-            uvStart.x += start * pixel.x
-            uvStart.fixUVStart()
-
-            val uvEnd = MVec2f(offset)
-            uvEnd.x += (end + 1) * pixel.x
-            uvEnd.y += height * pixel.y
-            uvEnd.fixUVEnd()
-
-            val scale = if (height < CHAR_BASE_HEIGHT) 1 else height / CHAR_BASE_HEIGHT
-            val scaledWidth = width / scale
-
-            return BitmapCodeRenderer(texture, uvStart.unsafe, uvEnd.unsafe, scaledWidth.toFloat(), (height / scale).toFloat(), ascent.toFloat())
-        }
-
-        private fun load(texture: Texture, height: Int, ascent: Int, chars: Array<IntStream>): BitmapFontType? {
-            val rows = chars.size
-            val width = texture.size.x / ROW
-
-            val start = IntArray(ROW) { width }
-            val end = IntArray(ROW)
-
-            val renderer = Int2ObjectOpenHashMap<CodePointRenderer>(rows * ROW)
-
-            val pixel = Vec2f(1.0f / texture.size.x, 1.0f / texture.size.y)
-            val offset = MVec2f()
-            for (row in 0 until rows) {
-                val iterator = chars[row].iterator()
-
-                for (y in 0 until height) {
-                    texture.data.buffer.scanLine((row * height) + y, width, start, end)
+        fun actualWidth(buffer: TextureBuffer, x: Int, y: Int, width: Int, height: Int): Int {
+            for (column in width - 1 downTo 0) {
+                for (row in 0 until height) {
+                    if (buffer.getA(x + column, y + row) != 0) return column + 1
                 }
-
-                var column = 0
-                while (iterator.hasNext()) {
-                    val codePoint = iterator.nextInt()
-                    renderer[codePoint] = createRenderer(texture, offset.unsafe, pixel, start[column], end[column], height, ascent)
-                    column++
-                    offset.x += pixel.x * width
-                }
-
-                start.fill(width); end.fill(0) // fill with maximum values again
-                offset.x = 0.0f; offset.y += height * pixel.y
             }
+            return 0
+        }
 
-            if (renderer.isEmpty()) return null
-            renderer.trim()
-            return BitmapFontType(renderer)
+        fun advance(actualWidth: Int, scale: Float) = (0.5 + (actualWidth * scale).toDouble()).toInt() + 1
+
+        fun load(buffer: TextureBuffer, texture: Texture, definition: Definition, missing: CodePointRenderer): BitmapFontType {
+            val columns = definition.rows[0].size
+            val cellWidth = buffer.size.x / columns
+            val cellHeight = buffer.size.y / definition.rows.size
+            val scale = definition.height.toFloat() / cellHeight.toFloat()
+            val chars = Int2ObjectOpenHashMap<CodePointRenderer>()
+
+            for ((row, codePoints) in definition.rows.withIndex()) {
+                for ((column, codePoint) in codePoints.withIndex()) {
+                    if (codePoint == 0) continue
+                    if (!GlyphAtlas.fits(cellWidth, cellHeight)) {
+                        chars[codePoint] = missing; continue
+                    }
+                    val x = column * cellWidth
+                    val y = row * cellHeight
+                    val uvStart = MVec2f(x.toFloat() / buffer.size.x, y.toFloat() / buffer.size.y).apply { fixUVStart() }
+                    val uvEnd = MVec2f((x + cellWidth).toFloat() / buffer.size.x, (y + cellHeight).toFloat() / buffer.size.y).apply { fixUVEnd() }
+                    val advance = advance(actualWidth(buffer, x, y, cellWidth, cellHeight), scale)
+
+                    chars[codePoint] = TextureGlyph(texture, uvStart.unsafe, uvEnd.unsafe, advance.toFloat(), cellWidth, cellHeight, 1.0f / scale, 0.0f, definition.ascent.toFloat())
+                }
+            }
+            chars.trim()
+            return BitmapFontType(chars)
         }
     }
 }

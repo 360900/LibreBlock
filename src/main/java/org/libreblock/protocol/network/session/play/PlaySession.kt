@@ -115,6 +115,7 @@ class PlaySession(
     lateinit var assets: SessionAssetsManager
         private set
     lateinit var language: Translator
+    val languageOrNull: Translator? get() = if (this::language.isInitialized) language else null
 
 
     val player: LocalPlayerEntity = unsafeNull()
@@ -270,7 +271,7 @@ class PlaySession(
 
             state = PlaySessionStates.LOADING
 
-            language = LanguageUtil.load(profiles.session.language ?: profiles.eros.general.language, version, assets)
+            language = LanguageUtil.reload(profiles.session.language ?: profiles.eros.general.language, assets) ?: LanguageUtil.loadBuiltin(assets)
 
             this::player.forceSet(LocalPlayerEntity(account, this, keyManagement))
             world.entities.add(null, null, player)

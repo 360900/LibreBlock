@@ -23,8 +23,7 @@ import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
-import org.libreblock.gui.rendering.font.types.bitmap.BitmapCodeRenderer
-import org.libreblock.gui.rendering.font.types.unicode.UnicodeCodeRenderer
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -57,8 +56,8 @@ class UnifontFontTest {
     private fun assertUnifont(font: FontManager, char: String) {
         val renderer = font.default[char.codePointAt(0)]
         assertNotNull(renderer, "missing glyph $char")
-        assertTrue(renderer is UnicodeCodeRenderer, "$char should resolve to unifont")
-        assertTrue((renderer as UnicodeCodeRenderer).width > 0.0f, "width of $char")
+        assertTrue(renderer is TextureGlyph && renderer.oversample == 2.0f, "$char should resolve to unifont")
+        assertTrue((renderer as TextureGlyph).width > 0.0f, "width of $char")
     }
 
     fun `scripts missing from galmuri fall back to unifont`() {
@@ -71,6 +70,6 @@ class UnifontFontTest {
     }
 
     fun `latin stays in galmuri`() {
-        assertTrue(load().default['A'.code] is BitmapCodeRenderer)
+        assertTrue((load().default['A'.code] as TextureGlyph).oversample == 1.0f)
     }
 }

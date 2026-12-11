@@ -175,7 +175,7 @@ class AssetsManagerPackResources(val manager: AssetsManager, override val name: 
 
     override fun readAll(namespace: String, path: String) = (manager.getAllOrNull(ResourceLocation(namespace, path)) ?: emptyList()).map { stream -> stream.use { it.readBytes() } }.asReversed()
 
-    override fun list(namespace: String, directory: String) = emptyList<String>()
+    override fun list(namespace: String, directory: String) = manager.list(directory).filter { it.namespace == namespace }.map { it.path }
 }
 
 object PackResourcesOpener {

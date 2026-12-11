@@ -19,6 +19,8 @@ import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.events.click.ClickEvents
 import org.libreblock.data.text.events.hover.HoverEvents
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -50,7 +52,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
             "text" -> this += ChatComponent.plain(json["text", ""]?.nullCast<String>() ?: "", style, restricted, budget)
             "translatable" -> {
                 val key = json["translate"].toString()
-                val template = translator?.template(key.toResourceLocation()) ?: json["fallback"]?.nullCast<String>() ?: key
+                val template = translator?.template(ResourceLocation(Namespaces.MINECRAFT, key)) ?: json["fallback"]?.nullCast<String>() ?: key
                 this += PlaceholderUtil.format(template, style, restricted, budget, *json["with"]?.let { arguments(it, translator, restricted) } ?: emptyArray())
             }
 

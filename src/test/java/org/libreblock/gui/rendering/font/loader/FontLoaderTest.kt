@@ -1,0 +1,130 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+
+package org.libreblock.gui.rendering.font.loader
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.data.language.lang.GameLanguageTest.MemoryPack
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
+import org.libreblock.gui.rendering.font.types.font.Font
+import org.libreblock.gui.rendering.font.types.font.FontOptions
+import org.libreblock.gui.rendering.font.types.font.FontProvider
+import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import java.io.IOException
+
+class FontLoaderTest {
+    private val missing = EmptyCodeRenderer(6.0f)
+
+    private fun font(id: String) = ResourceLocation.of(id)
+
+    private fun pack(vararg fonts: Pair<String, String>) = MemoryPack(fonts.associate { (id, json) -> font(id).let { "${it.namespace}:font/${it.path}.json" } to json })
+
+    private fun space(vararg advances: Pair<String, Number>) = advances.joinToString(",", """{"type":"space","advances":{""", "}}") { (char, advance) -> "\"$char\":$advance" }
+
+    private fun reference(id: String, filter: String = "") = """{"type":"reference","id":"$id"${if (filter.isEmpty()) "" else ",\"filter\":$filter"}}"""
+
+    private fun providers(vararg providers: String) = providers.joinToString(",", """{"providers":[""", "]}")
+
+    private fun build(entry: FontLoader.Entry): FontType {
+        if (entry.data["fail"] == true) throw IOException("Missing texture")
+        return EmptyFontType(EmptyFontType.load(entry.data))
+    }
+
+    private fun resolve(vararg packs: MemoryPack): Map<ResourceLocation, List<FontProvider>> {
+        val assets = PriorityAssetsManager().apply { packs.forEach { this += it } }
+        return FontLoader.resolve(FontLoader.definitions(assets), null, ::build)
+    }
+
+    @Test
+    fun `packs concatenate their providers, the highest first`() {
+        val high = pack("test:f" to providers(space("a" to 7)))
+        val low = pack("test:f" to providers(space("a" to 3, "b" to 4)))
+        val font = Font(resolve(high, low)[font("test:f")]!!, missing)
+        assertEquals(7.0f, font['a'.code].advance)
+        assertEquals(4.0f, font['b'.code].advance)
+        assertEquals(missing, font['c'.code])
+    }
+
+    @Test
+    fun `referenced filters override the imported ones`() {
+        val pack = pack(
+            "test:a" to providers(reference("test:b", """{"uniform":true}""")),
+            "test:b" to """{"providers":[{"type":"space","advances":{"a":1},"filter":{"uniform":false,"jp":true}}]}""",
+        )
+        assertEquals(mapOf(FontOptions.UNIFORM to true, FontOptions.JAPANESE_VARIANTS to true), resolve(pack)[font("test:a")]!!.single().filter)
+    }
+
+    @Test
+    fun `reference cycles fail`() {
+        val fonts = resolve(pack(
+            "test:a" to providers(reference("test:b")),
+            "test:b" to providers(reference("test:a")),
+            "test:c" to providers(reference("test:c")),
+            "test:d" to providers(space("d" to 1), reference("test:a")),
+            "test:e" to providers(reference("test:missing")),
+        ))
+        for (id in arrayOf("test:a", "test:b", "test:c", "test:d", "test:e")) assertFalse(font(id) in fonts, id)
+    }
+
+    @Test
+    fun `references expand in place`() {
+        val fonts = resolve(pack(
+            "test:a" to providers(space("x" to 1), reference("test:b"), space("y" to 3)),
+            "test:b" to providers(space("x" to 2, "y" to 2)),
+        ))
+        val font = Font(fonts[font("test:a")]!!, missing)
+        assertEquals(1.0f, font['x'.code].advance)
+        assertEquals(2.0f, font['y'.code].advance)
+        assertEquals(3, fonts[font("test:a")]!!.size)
+    }
+
+    @Test
+    fun `invalid files of one pack are skipped`() {
+        val high = pack("test:f" to providers("""{"type":"bitmap","file":"test:a.png","height":8,"ascent":9,"chars":["a"]}"""))
+        val middle = pack("test:f" to providers("""{"type":"unihex","hex_file":"test:a.zip","size_overrides":[{"from":"a","to":"a","left":0,"right":1}]}"""))
+        val broken = pack("test:f" to """{"providers":[""", "test:g" to """{"providers":""")
+        val low = pack("test:f" to providers(space("a" to 5)))
+        val fonts = resolve(high, middle, broken, low)
+        assertEquals(5.0f, Font(fonts[font("test:f")]!!, missing)['a'.code].advance)
+        assertEquals(emptyList<FontProvider>(), fonts[font("test:g")])
+    }
+
+    @Test
+    fun `unknown filter options and types are invalid`() {
+        val fonts = resolve(pack(
+            "test:a" to """{"providers":[{"type":"space","advances":{},"filter":{"other":true}}]}""",
+            "test:b" to """{"providers":[{"type":"legacy_unicode"}]}""",
+            "test:c" to providers(space("ab" to 1)),
+        ))
+        for (id in arrayOf("test:a", "test:b", "test:c")) assertEquals(emptyList<FontProvider>(), fonts[font(id)], id)
+    }
+
+    @Test
+    fun `failed providers fail the font and its references`() {
+        val fonts = resolve(pack(
+            "test:a" to providers(space("a" to 1), """{"type":"space","advances":{},"fail":true}"""),
+            "test:b" to providers(reference("test:a")),
+            "test:c" to providers(space("c" to 1)),
+        ))
+        assertFalse(font("test:a") in fonts)
+        assertFalse(font("test:b") in fonts)
+        assertTrue(font("test:c") in fonts)
+    }
+}

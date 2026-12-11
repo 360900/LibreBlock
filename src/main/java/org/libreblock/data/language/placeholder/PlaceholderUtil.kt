@@ -78,7 +78,7 @@ object PlaceholderUtil {
 
     private fun argument(argument: Any?, parent: TextComponent?, restricted: Boolean, budget: VisitBudget): ChatComponent = when (argument) {
         is Argument -> argument.build(parent, budget)
-        is String, is Number, is Boolean, is Char -> {
+        null, is String, is Number, is Boolean, is Char -> {
             val text = argument.toString()
             if (text.isEmpty()) {
                 budget.take(); EmptyComponent

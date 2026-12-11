@@ -23,6 +23,7 @@ import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
@@ -57,8 +58,8 @@ class Galmuri7FontTest {
     private fun assertGlyph(font: FontManager, char: String, width: Int, height: Int = 8, ascent: Int = 7) {
         val renderer = font.default[char.codePointAt(0)]
         assertNotNull(renderer)
-        assertTrue(renderer is BitmapCodeRenderer)
-        renderer as BitmapCodeRenderer
+        assertTrue(renderer is TextureGlyph)
+        renderer as TextureGlyph
         assertEquals(renderer.width, width.toFloat(), "width of $char")
         assertEquals(renderer.height, height.toFloat(), "height of $char")
         assertEquals(renderer.ascent, ascent.toFloat(), "ascent of $char")
@@ -67,7 +68,7 @@ class Galmuri7FontTest {
     fun `load generated default font`() {
         val font = load()
         assertNotNull(font.default)
-        assertTrue(font.default['A'.code] is BitmapCodeRenderer)
+        assertTrue(font.default['A'.code] is TextureGlyph)
     }
 
     fun `ascii glyph widths`() {
@@ -97,11 +98,11 @@ class Galmuri7FontTest {
     fun `space width`() {
         val renderer = load().default[' '.code]
         assertTrue(renderer is EmptyCodeRenderer)
-        assertEquals((renderer as EmptyCodeRenderer).width, 3)
+        assertEquals((renderer as EmptyCodeRenderer).advance, 3.0f)
     }
 
     fun `shadow width`() {
-        val renderer = load().default['A'.code] as BitmapCodeRenderer
+        val renderer = load().default['A'.code] as TextureGlyph
         assertEquals(renderer.calculateWidth(1.0f, true), 5.0f)
     }
 }

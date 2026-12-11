@@ -21,6 +21,8 @@ import org.libreblock.data.text.TextComponent
 class Language(
     val translators: Array<Translator>,
 ) : Translator {
+    override val rightToLeft get() = translators.firstOrNull()?.rightToLeft ?: false
+    override val preReload get() = translators.firstOrNull()?.preReload ?: false
 
     override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? {
         for (translator in translators) {

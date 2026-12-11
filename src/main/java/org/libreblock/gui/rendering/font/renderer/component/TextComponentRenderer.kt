@@ -30,12 +30,10 @@ import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.FontType
-import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 
 object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
-    private val MISSING = EmptyCodeRenderer(5)
 
     private fun getRenderer(codePoint: Int, properties: TextRenderProperties, textFont: FontType?, fontManager: FontManager): CodePointRenderer? {
         return properties.font?.get(codePoint) ?: textFont?.get(codePoint) ?: fontManager.default[codePoint]
@@ -51,7 +49,7 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
     }
 
     private fun obfuscate(codePoint: Int, renderer: CodePointRenderer, properties: TextRenderProperties, textFont: FontType?, fontManager: FontManager): CodePointRenderer {
-        return fontManager.obfuscator.replace(properties.font ?: textFont ?: fontManager.default, codePoint, renderer) ?: MISSING
+        return fontManager.obfuscator.replace(properties.font ?: textFont ?: fontManager.default, codePoint, renderer) ?: fontManager.missingGlyph
     }
 
     private fun renderNewline(properties: TextRenderProperties, offset: TextOffset, info: TextRenderInfo, consuming: Boolean): Boolean {

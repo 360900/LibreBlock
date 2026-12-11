@@ -511,6 +511,8 @@ libreblock:menu.options.language.title=Language Settings
 
 libreblock:menu.options.gui.title=GUI Settings
 libreblock:menu.options.gui.hud_scale=HUD Scale
+libreblock:menu.options.gui.force_unicode_font=Force Unicode Font
+libreblock:menu.options.gui.japanese_glyph_variants=Japanese Glyph Variants
 libreblock:menu.options.gui.wawla=WAWLA
 libreblock:menu.options.gui.wawla_limit_reach=WAWLA Limit Reach
 libreblock:menu.options.gui.wawla_identifier=WAWLA Identifier

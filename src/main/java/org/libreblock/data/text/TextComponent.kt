@@ -139,7 +139,7 @@ open class TextComponent(
     override fun toJson() = serialize(true)
     override fun toNbt() = serialize(false)
 
-    fun copy(message: Any? = this.message, color: RGBAColor? = this.color, formatting: BitEnumSet<FormattingCodes> = this.formatting, clickEvent: ClickEvent? = this.clickEvent, hoverEvent: HoverEvent? = this.hoverEvent) = TextComponent(
+    open fun copy(message: Any? = this.message, color: RGBAColor? = this.color, formatting: BitEnumSet<FormattingCodes> = this.formatting, clickEvent: ClickEvent? = this.clickEvent, hoverEvent: HoverEvent? = this.hoverEvent, font: ResourceLocation? = this.font) = TextComponent(
         message = message,
         color = color,
         formatting = formatting,

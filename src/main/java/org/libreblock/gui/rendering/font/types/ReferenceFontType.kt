@@ -11,20 +11,27 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.font.types
 
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.location
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
-import org.libreblock.util.KUtil.toResourceLocation
 
+/**
+ * Replaced by the providers of another font while loading
+ */
 object ReferenceFontType : FontTypeFactory<FontType> {
     override val identifier = minecraft("reference")
 
-    override fun build(context: RenderContext, manager: FontManager, data: JsonObject): FontType? {
-        val index = data["id"]?.toResourceLocation()?.prefix("font/")?.suffix(".json") ?: throw IllegalArgumentException("id missing!")
-        return manager.load(index, context, null)
+    fun target(data: JsonObject) = data.location("id")
+
+    override fun validate(data: JsonObject) {
+        target(data)
     }
+
+    override fun build(context: RenderContext, manager: FontManager, data: JsonObject): FontType = throw IllegalStateException("References are resolved by the loader")
 }

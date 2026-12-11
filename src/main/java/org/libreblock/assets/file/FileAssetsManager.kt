@@ -39,6 +39,8 @@ abstract class FileAssetsManager(private val canUnload: Boolean = true) : Assets
         return ByteArrayInputStream(assets[path] ?: return null)
     }
 
+    override fun list(directory: String) = assets.keys.filter { it.path.startsWith("$directory/") }
+
     override fun unload() {
         if (!canUnload) {
             return

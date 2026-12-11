@@ -11,53 +11,121 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.font.loader
 
-import de.bixilon.kutil.array.ArrayUtil.trim
 import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalWorker
+import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.latch.AbstractLatch
-import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.assets.AssetsManager
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.ReferenceFontType
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException
+import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.font.types.factory.FontTypes
-import org.libreblock.gui.rendering.font.types.font.Font
-import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.gui.rendering.font.types.font.FontOptions
+import org.libreblock.gui.rendering.font.types.font.FontProvider
+import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import org.libreblock.util.nbt.tag.NBTUtil.listCast
+import java.util.IdentityHashMap
 
 object FontLoader {
+    const val DIRECTORY = "font"
+    val DEFAULT = minecraft("default")
+    private val TYPE = Regex("[a-z_]+")
 
+    class Entry(
+        val factory: FontTypeFactory<*>,
+        val data: JsonObject,
+        val filter: Map<FontOptions, Boolean>,
+    )
 
-    fun load(context: RenderContext, manager: FontManager, fontIndex: ResourceLocation, latch: AbstractLatch?): Font? {
-        val fontIndex = context.environment.assets.getOrNull(fontIndex)?.readJsonObject() ?: return null
+    fun parseFilter(filter: Any?): Map<FontOptions, Boolean> {
+        if (filter == null) return emptyMap()
+        if (filter !is Map<*, *>) throw FontCodecException("Invalid filter: $filter")
+        return filter.entries.associate { (key, value) ->
+            val option = (key as? String)?.let { FontOptions[it] } ?: throw FontCodecException("Unknown font option: $key")
+            if (value !is Boolean) throw FontCodecException("Invalid state of $key: $value")
+            option to value
+        }
+    }
 
-        val providersRaw = fontIndex["providers"].listCast<Map<String, Any>>()!!
-        val providers: Array<FontType?> = arrayOfNulls(providersRaw.size)
+    /** The providers of one font definition file; throws on invalid json or definitions */
+    fun parse(json: ByteArray): List<Entry> {
+        val root = Jackson.MAPPER.readValue(json, Any::class.java) as? Map<*, *> ?: throw FontCodecException("Not an object")
+        val providers = root["providers"] as? List<*> ?: throw FontCodecException("providers missing")
+        return providers.map {
+            @Suppress("UNCHECKED_CAST")
+            val data = it as? JsonObject ?: throw FontCodecException("Invalid provider: $it")
+            val type = data["type"] as? String ?: throw FontCodecException("type missing")
+            val factory = (if (TYPE.matches(type)) FontTypes[minecraft(type)] else null) ?: throw FontCodecException("Unknown provider type: $type")
+            factory.validate(data)
+            Entry(factory, data, parseFilter(data["filter"]))
+        }
+    }
 
-        var error: Throwable? = null
-        val worker = UnconditionalWorker { error = it }
-        for ((index, provider) in providersRaw.withIndex()) {
-            val type = provider["type"].toResourceLocation()
-            worker += add@{
-                val factory = FontTypes[type]
-                if (factory == null) {
-                    Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Unknown font provider: $type" }
-                    return@add
+    /** The providers of every font in all packs, the highest pack first; skipped files leave an empty font */
+    fun definitions(assets: AssetsManager): Map<ResourceLocation, List<Entry>> {
+        val fonts: MutableMap<ResourceLocation, MutableList<Entry>> = LinkedHashMap()
+        for (path in assets.list(DIRECTORY)) {
+            if (!path.path.endsWith(".json")) continue
+            val id = ResourceLocation(path.namespace, path.path.removePrefix("$DIRECTORY/").removeSuffix(".json"))
+            val entries = fonts.getOrPut(id) { ArrayList() }
+            for (stream in assets.getAllOrNull(path) ?: continue) {
+                try {
+                    entries += parse(stream.use { it.readAllBytes() })
+                } catch (error: Exception) {
+                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Skipping a copy of font $id: $error" }
                 }
-                providers[index] = factory.build(context, manager, provider)
+            }
+        }
+        return fonts
+    }
+
+    private class Failed : Exception(null, null, false, false)
+
+    /** Builds every provider and expands references; missing, failed and cyclic fonts are absent */
+    fun resolve(definitions: Map<ResourceLocation, List<Entry>>, latch: AbstractLatch?, build: (Entry) -> FontType): Map<ResourceLocation, List<FontProvider>> {
+        val built: MutableMap<Entry, Result<FontType>> = IdentityHashMap()
+        val worker = UnconditionalWorker { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { it } }
+        for (entries in definitions.values) {
+            for (entry in entries) {
+                if (entry.factory === ReferenceFontType) continue
+                worker += { val result = runCatching { build(entry) }; synchronized(built) { built[entry] = result } }
             }
         }
         worker.work(latch)
 
-        error?.let { throw it }
+        val resolved: MutableMap<ResourceLocation, List<FontProvider>?> = HashMap()
+        val visiting: MutableSet<ResourceLocation> = HashSet()
 
-        val trimmed = providers.trim()
-        if (trimmed.isEmpty()) return null
+        fun resolve(id: ResourceLocation): List<FontProvider>? {
+            if (id in resolved) return resolved[id]
+            val entries = definitions[id] ?: return null
+            if (!visiting.add(id)) return null
+            val providers = try {
+                entries.flatMap { entry ->
+                    if (entry.factory === ReferenceFontType) {
+                        val target = ReferenceFontType.target(entry.data)
+                        resolve(target)?.map { it.reference(entry.filter) } ?: throw Failed().also { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Font $id references the missing or failed font $target" } }
+                    } else {
+                        listOf(FontProvider(built[entry]!!.getOrElse { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not load a provider of font $id: $it" }; throw Failed() }, entry.filter))
+                    }
+                }
+            } catch (_: Failed) {
+                null
+            }
+            visiting -= id
+            resolved[id] = providers
+            return providers
+        }
 
-        return Font(trimmed)
+        val fonts: MutableMap<ResourceLocation, List<FontProvider>> = HashMap()
+        for (id in definitions.keys) fonts[id] = resolve(id) ?: continue
+        return fonts
     }
 }

@@ -131,6 +131,8 @@ class GUIRenderer(
         context.window::systemScale.observeRendering(this) { updateResolution(systemScale = it) }
         profile::scale.observeRendering(this) { updateResolution(scale = it) }
         profile::allowCursorChanges.observeRendering(this) { if (!it) context.window.resetCursor() }
+        profile::forceUnicodeFont.observeRendering(this) { updateResolution() }
+        profile::japaneseGlyphVariants.observeRendering(this) { updateResolution() }
 
         if (context.session == null) {
             loadAtlas()
@@ -143,7 +145,7 @@ class GUIRenderer(
 
     private fun updateResolution(windowSize: Vec2f = Vec2f(context.window.size), scale: Float = profile.scale, systemScale: Vec2f = context.window.systemScale) {
         val framebuffer = windowSize / systemScale
-        val size = HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt(), scale.toInt())
+        val size = HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt(), scale.toInt(), profile.forceUnicodeFont)
         guiScale = size.scale
         scaledSize = Vec2f(size.width, size.height)
         halfSize = framebuffer / (2.0f * size.scale)

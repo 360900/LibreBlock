@@ -17,14 +17,13 @@ import org.libreblock.data.registries.factory.DefaultFactory
 import org.libreblock.gui.rendering.font.types.ReferenceFontType
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
-import org.libreblock.gui.rendering.font.types.unicode.legacy.LegacyUnicodeFontType
+import org.libreblock.gui.rendering.font.types.truetype.TrueTypeFontType
 import org.libreblock.gui.rendering.font.types.unicode.unihex.UnihexFontType
 
 object FontTypes : DefaultFactory<FontTypeFactory<*>>(
     BitmapFontType,
-    LegacyUnicodeFontType,
+    TrueTypeFontType,
     EmptyFontType,
-    ReferenceFontType,
     UnihexFontType,
-    // TODO: ttf (true type font)
+    ReferenceFontType,
 )

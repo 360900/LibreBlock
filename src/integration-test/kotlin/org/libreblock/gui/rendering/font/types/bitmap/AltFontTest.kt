@@ -22,11 +22,10 @@ import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.font.loader.DefaultFontIndices
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
-import org.libreblock.gui.rendering.font.types.unicode.UnicodeCodeRenderer
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -65,35 +64,34 @@ class AltFontTest {
         assertNotNull(type, "missing font")
         val renderer = type!![char.codePointAt(0)]
         assertNotNull(renderer, "missing $char")
-        assertTrue(renderer is BitmapCodeRenderer, "$char")
-        assertTrue((renderer as BitmapCodeRenderer).width > 0.0f, "width of $char")
+        assertTrue(renderer is TextureGlyph, "$char")
+        assertTrue((renderer as TextureGlyph).width > 0.0f, "width of $char")
     }
 
     fun `alt maps ascii letters to sga`() {
-        val font = load().second["minecraft:font/alt.json".toResourceLocation()]
+        val font = load().second["minecraft:alt".toResourceLocation()]
         for (char in listOf("A", "M", "Z", "a", "m", "z")) assertGlyph(font, char)
     }
 
     fun `illageralt maps ascii letters to runes`() {
-        val font = load().second["minecraft:font/illageralt.json".toResourceLocation()]
+        val font = load().second["minecraft:illageralt".toResourceLocation()]
         for (char in listOf("A", "M", "Z", "a", "m", "z")) assertGlyph(font, char)
     }
 
     fun `alt has the shared space advance`() {
-        val renderer = load().second["minecraft:font/alt.json".toResourceLocation()]!![' '.code]
+        val renderer = load().second["minecraft:alt".toResourceLocation()]!![' '.code]
         assertTrue(renderer is EmptyCodeRenderer)
-        assertEquals((renderer as EmptyCodeRenderer).width, 3)
+        assertEquals((renderer as EmptyCodeRenderer).advance, 3.0f)
     }
 
     fun `include default maps the new latin and european sheets`() {
-        val (context, manager) = load()
-        val font = manager.load("minecraft:font/include/default.json".toResourceLocation(), context, SimpleLatch(0))
+        val font = load().second["minecraft:include/default".toResourceLocation()]
         for (char in listOf("A", "\u019B", "\u0416")) assertGlyph(font, char)
     }
 
     fun `uniform only exposes unifont`() {
-        val renderer = load().second["minecraft:font/uniform.json".toResourceLocation()]!!['\u0416'.code]
-        assertTrue(renderer is UnicodeCodeRenderer, "uniform should resolve to unifont")
+        val renderer = load().second["minecraft:uniform".toResourceLocation()]!!['\u0416'.code]
+        assertTrue(renderer is TextureGlyph && renderer.oversample == 2.0f, "uniform should resolve to unifont")
     }
 
     companion object {

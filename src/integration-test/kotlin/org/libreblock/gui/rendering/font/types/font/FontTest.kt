@@ -11,8 +11,12 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.font.types.font
 
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet
+import it.unimi.dsi.fastutil.ints.IntSet
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.dummy.DummyCodePointRenderer
 import org.testng.Assert.assertSame
@@ -21,18 +25,19 @@ import org.testng.annotations.Test
 @Test(groups = ["font"])
 class FontTest {
 
+    private fun type(codePoint: Char, glyph: CodePointRenderer) = object : FontType {
+        override val codePoints: IntSet = IntOpenHashSet.of(codePoint.code)
+        override fun get(codePoint: Int) = if (codePoint in codePoints) glyph else null
+    }
+
     fun `falls back to the next font in the stack`() {
         val primary = DummyCodePointRenderer(width = 1.0f)
         val fallback = DummyCodePointRenderer(width = 2.0f)
-        val first = object : FontType {
-            override fun get(codePoint: Int) = if (codePoint == 'a'.code) primary else null
-        }
-        val second = object : FontType {
-            override fun get(codePoint: Int) = if (codePoint == 'b'.code) fallback else null
-        }
+        val missing = DummyCodePointRenderer(width = 3.0f)
 
-        val font = Font(arrayOf(first, second))
+        val font = Font(listOf(FontProvider(type('a', primary)), FontProvider(type('b', fallback))), missing)
         assertSame(font['a'.code], primary)
         assertSame(font['b'.code], fallback)
+        assertSame(font['c'.code], missing)
     }
 }

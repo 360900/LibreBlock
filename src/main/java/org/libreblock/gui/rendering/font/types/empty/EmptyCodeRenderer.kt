@@ -16,20 +16,20 @@ package org.libreblock.gui.rendering.font.types.empty
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
-import org.libreblock.gui.rendering.font.renderer.properties.FontProperties.MAX_CHAR_WIDTH
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 
+/**
+ * An invisible glyph that only moves the pen
+ */
 data class EmptyCodeRenderer(
-    val width: Int = 4,
+    override val advance: Float = 4.0f,
+    override val boldOffset: Float = 1.0f,
+    override val shadowOffset: Float = 1.0f,
 ) : CodePointRenderer {
 
-    init {
-        if (width < 0) throw IllegalArgumentException("Width can not be smaller than 0: $width")
-        if (width > MAX_CHAR_WIDTH) throw IllegalArgumentException("Width can not be greater than $MAX_CHAR_WIDTH: $width")
-    }
-
-    override fun calculateWidth(scale: Float, shadow: Boolean): Float = width * scale
+    override fun calculateWidth(scale: Float, shadow: Boolean) = GlyphRenderer.layoutWidth(advance, scale, shadow)
     override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) = Unit
 }

@@ -11,89 +11,87 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.font.types.font
 
-import de.bixilon.kutil.array.ArrayUtil.isIndex
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.latch.ParentLatch
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.ints.IntArrayList
+import it.unimi.dsi.fastutil.ints.IntList
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet
+import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer.Companion.isSuspicious
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.PostInitFontType
-import it.unimi.dsi.fastutil.ints.IntIterable
-import it.unimi.dsi.fastutil.ints.IntLinkedOpenHashSet
+import kotlin.math.ceil
 
+/**
+ * A resolved font: its providers in priority order, followed by the missing glyph
+ */
 class Font(
-    val providers: Array<FontType>,
+    val providers: List<FontProvider>,
+    val missing: CodePointRenderer,
+    options: Set<FontOptions> = emptySet(),
 ) : PostInitFontType {
-    private val cache: Array<CodePointRenderer?> = arrayOfNulls(CACHE_SIZE)
+    private var glyphs: Int2ObjectMap<CodePointRenderer> = Int2ObjectOpenHashMap()
+    private var filtered: Int2ObjectMap<CodePointRenderer> = Int2ObjectOpenHashMap()
+
+    /** The providers that are active and first for at least one code point */
+    var active: List<FontType> = emptyList()
+        private set
+
+    /** Code points by the ceiled advance of their glyph, without missing glyphs */
+    var widths: Int2ObjectMap<IntList> = Int2ObjectOpenHashMap()
+        private set
 
     init {
-        buildCache()
+        update(options)
     }
 
+    @Synchronized
+    fun update(options: Set<FontOptions>) {
+        val selected = providers.filter { it.isActive(options) }.map { it.type }
+        val codePoints = IntOpenHashSet()
+        for (provider in selected) codePoints.addAll(provider.codePoints)
 
-    private fun postInitFonts(latch: AbstractLatch) {
-        val fontLatch = ParentLatch(1, latch)
-        for (provider in providers) {
-            if (provider !is PostInitFontType) continue
-            fontLatch.inc()
-            DefaultThreadPool += {
-                provider.postInit(latch)
-                fontLatch.dec()
+        val used = BooleanArray(selected.size)
+        val glyphs = Int2ObjectOpenHashMap<CodePointRenderer>(codePoints.size)
+        val widths = Int2ObjectOpenHashMap<IntList>()
+        val iterator = codePoints.iterator()
+        while (iterator.hasNext()) {
+            val codePoint = iterator.nextInt()
+            for ((index, provider) in selected.withIndex()) {
+                val glyph = provider[codePoint] ?: continue
+                used[index] = true
+                glyphs[codePoint] = glyph
+                if (glyph !== missing) widths.computeIfAbsent(ceil(glyph.advance).toInt()) { IntArrayList() }.add(codePoint)
+                break
             }
         }
-        fontLatch.dec()
-        fontLatch.await()
-    }
+        val active = selected.filterIndexed { index, _ -> used[index] }
 
-    private fun buildCache() {
-        for (char in cache.indices) {
-            cache[char] = forceGet(char + CACHE_START)
+        val filtered = Int2ObjectOpenHashMap<CodePointRenderer>()
+        for (entry in glyphs.int2ObjectEntrySet()) {
+            if (!entry.value.isSuspicious()) continue
+            filtered[entry.intKey] = active.firstNotNullOfOrNull { provider -> provider[entry.intKey]?.takeUnless { it.isSuspicious() } } ?: missing
         }
+
+        this.glyphs = glyphs
+        this.filtered = filtered
+        this.widths = widths
+        this.active = active
     }
 
     override fun postInit(latch: AbstractLatch) {
-        postInitFonts(latch)
+        for (provider in providers) (provider.type as? PostInitFontType)?.postInit(latch)
     }
 
-    fun forceGet(codePoint: Int): CodePointRenderer? {
-        for (provider in providers) {
-            provider[codePoint]?.let { return it }
-        }
-        return null
-    }
+    override fun get(codePoint: Int): CodePointRenderer = glyphs[codePoint] ?: missing
 
-    override fun get(codePoint: Int): CodePointRenderer? {
-        val cacheIndex = codePoint - CACHE_START
-        if (cache.isIndex(cacheIndex)) {
-            return cache[cacheIndex]
-        }
-        return forceGet(codePoint)
-    }
+    override val codePoints: IntSet get() = glyphs.keys
 
-
-    override val codePoints: IntIterable
-        get() {
-            val codePoints = IntLinkedOpenHashSet()
-            for (provider in providers) {
-                val iterator = provider.codePoints.iterator()
-                while (iterator.hasNext()) codePoints.add(iterator.nextInt())
-            }
-            return codePoints
-        }
-
-    fun trim(): FontType? {
-        return when (providers.size) {
-            0 -> null
-            1 -> providers.first()
-            else -> this
-        }
-    }
-
-
-    companion object {
-        private const val CACHE_START = ' '.code // all control chars (like ESC, CR, ...) are not used anyway (in a normal environment)
-        private const val CACHE_SIZE = (1 shl 7) - CACHE_START  // ascii
-    }
+    /** The first glyph that has an advance that is not suspicious */
+    fun getFiltered(codePoint: Int): CodePointRenderer = filtered[codePoint] ?: get(codePoint)
 }

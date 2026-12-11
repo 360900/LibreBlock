@@ -17,10 +17,13 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.font.types.font.Font
+import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
-import it.unimi.dsi.fastutil.ints.IntArrayList
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet
 import org.junit.jupiter.api.Test
 import java.util.*
 import kotlin.test.assertEquals
@@ -37,7 +40,7 @@ class ObfuscatorTest {
 
     private class Provider(val glyphs: Map<Int, Glyph>) : FontType {
         override fun get(codePoint: Int) = glyphs[codePoint]
-        override val codePoints get() = IntArrayList(glyphs.keys)
+        override val codePoints get() = IntOpenHashSet(glyphs.keys)
     }
 
     private class CountingRandom : Random() {
@@ -54,7 +57,7 @@ class ObfuscatorTest {
         'a'.code to Glyph(5.0f), 'c'.code to Glyph(5.0f), 'd'.code to Glyph(4.2f), 'e'.code to Glyph(4.0f),
         ' '.code to Glyph(4.0f), 0x200C to Glyph(0.0f), 'x'.code to Glyph(40.0f),
     )
-    private val font = Font(arrayOf(Provider(glyphs)))
+    private val font = Font(listOf(FontProvider(Provider(glyphs), emptyMap())), EmptyCodeRenderer(MissingGlyph.ADVANCE))
 
     private fun replace(codePoint: Int, original: CodePointRenderer? = glyphs[codePoint]): Pair<CodePointRenderer?, Int> {
         val random = CountingRandom()

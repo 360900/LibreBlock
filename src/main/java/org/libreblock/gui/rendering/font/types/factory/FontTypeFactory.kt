@@ -22,5 +22,8 @@ import org.libreblock.gui.rendering.font.types.FontType
 
 interface FontTypeFactory<T : FontType> : Identified {
 
-    fun build(context: RenderContext, manager: FontManager, data: JsonObject): T?
+    /** Throws a [FontCodecException] if the definition is invalid */
+    fun validate(data: JsonObject) = Unit
+
+    fun build(context: RenderContext, manager: FontManager, data: JsonObject): T
 }

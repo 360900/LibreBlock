@@ -96,6 +96,8 @@ class DirectoryAssetsManager(
         return FileUtil.safeReadFile(path.filePath, false)
     }
 
+    override fun list(directory: String) = assets.filter { it.path.startsWith("$directory/") }
+
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
         return if (path in assets) this else null
     }

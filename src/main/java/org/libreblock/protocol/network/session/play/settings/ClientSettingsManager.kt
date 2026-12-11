@@ -17,9 +17,11 @@ import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observeSet
+import org.libreblock.client.Client
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.language.LanguageUtil
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
@@ -87,7 +89,7 @@ class ClientSettingsManager(
             return
         }
         this.language = language
-        session.language = LanguageUtil.load(language, session.version, session.assets)
+        LanguageUtil.reload(language, session.assets) { code -> Client.active?.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
         sendClientSettings()
     }
 

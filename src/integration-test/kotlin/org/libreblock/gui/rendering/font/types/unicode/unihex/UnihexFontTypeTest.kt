@@ -11,109 +11,58 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.font.types.unicode.unihex
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec2.i.Vec2i
-import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
-import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
-import org.libreblock.gui.rendering.font.types.unicode.UnicodeCodeRenderer
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.test.ITUtil.allocate
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.unicode.unihex.UnihexFontType.HexGlyph
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.io.ByteArrayInputStream
-import java.io.InputStream
-import kotlin.reflect.full.companionObject
+import java.io.IOException
 
 @Test(groups = ["font"])
 class UnihexFontTypeTest {
-    private val textureRemaining = UnifontTexture::class.java.getFieldOrNull("remaining")!!
-    val readUnihex = UnihexFontType::class.companionObject!!.java.getDeclaredMethod("readUnihex", InputStream::class.java, Int2ObjectOpenHashMap::class.java).apply { setUnsafeAccessible() }
+
+    private fun read(data: String) = Int2ObjectOpenHashMap<HexGlyph>().apply { UnihexFontType.read(data.toByteArray(), this) }
 
     fun `read unihex`() {
-        val data = "0E01DB:555580000001A2382241A238140588380001B31808A1913020A9BB100001AAAA\n298B:0000000E0808080808080808080E000E"
-
-        val chars = Int2ObjectOpenHashMap<ByteArray>()
-        readUnihex(UnihexFontType, ByteArrayInputStream(data.toByteArray()), chars)
+        val chars = read("0E01DB:555580000001A2382241A238140588380001B31808A1913020A9BB100001AAAA\n298B:0000000E0808080808080808080E000E")
 
         assertEquals(chars.size, 2)
-        val char = chars['\u298B'.code]
-        assertEquals(char.size, 16)
-        assertEquals(char, byteArrayOf(0x00, 0x00, 0x00, 0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E, 0x00, 0x0E))
+        val char = chars['⦋'.code]
+        assertEquals(char.bits, 8)
+        assertEquals(char.rows, intArrayOf(0x00, 0x00, 0x00, 0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E, 0x00, 0x0E).map { it shl 24 }.toIntArray())
+        assertEquals(chars[0x0E01DB].bits, 16)
     }
 
     fun `empty read unihex`() {
-        val data = ""
-
-        val chars = Int2ObjectOpenHashMap<ByteArray>()
-        readUnihex(UnihexFontType, ByteArrayInputStream(data.toByteArray()), chars)
-
-        assertEquals(chars.size, 0)
+        assertEquals(read("").size, 0)
+        assertEquals(read("298B:0000000E0808080808080808080E000E\n").size, 1)
     }
 
-    fun `trailing new lines read unihex`() {
-        val data = "\n0E01DB:555580000001A2382241A238140588380001B31808A1913020A9BB100001AAAA\n298B:0000000E0808080808080808080E000E\n\n"
-
-        val chars = Int2ObjectOpenHashMap<ByteArray>()
-        readUnihex(UnihexFontType, ByteArrayInputStream(data.toByteArray()), chars)
-
-        assertEquals(chars.size, 2)
-        val char = chars['\u298B'.code]
-        assertEquals(char.size, 16)
-        assertEquals(char, byteArrayOf(0x00, 0x00, 0x00, 0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E, 0x00, 0x0E))
-    }
-
-    private fun TextureBuffer.assertPixel(x: Int, y: Int, set: Boolean = true) {
-        val color = this.getRGBA(x, y)
-
-        val value = maxOf(color.red, color.green, color.blue, color.alpha)
-
-        if (set) {
-            assertTrue(value != 0, "Did expect pixel at $x,$y")
-        } else {
-            assertTrue(value == 0, "Did not expect pixel at $x,$y")
+    fun `strict lines`() {
+        for (data in arrayOf("\n298B:0000000E0808080808080808080E000E", "298B:0000000E0808080808080808080E000E\n\n", "298b:0000000E0808080808080808080E000E", "298B:0000000E0808080808080808080E000E\r\n", "298B0000000E0808080808080808080E000E", "298B:0000000E0808080808080808080E00", "110000:0000000E0808080808080808080E000E", "98B:0000000E0808080808080808080E000E")) {
+            assertThrows(IOException::class.java) { read(data) }
         }
     }
 
     fun `basic rasterizing`() {
-        val pixels = byteArrayOf(0x00, 0x00, 0x00, 0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E, 0x00, 0x0E)
+        val atlas = GlyphAtlas(null, 16)
+        val chars = read("298B:0000000E0808080808080808080E000E")
+        val glyph = UnihexFontType.load(chars, emptyList(), atlas, MissingGlyph.create(null))['⦋'.code] as TextureGlyph
 
-        val rasterizer = UnifontRasterizer::class.java.allocate()
-
-        val texture = UnifontTexture(1)
-        assertEquals(texture.size, Vec2i(16, 16))
-        val remaining = textureRemaining.get(texture) as IntArray
-        assertEquals(remaining, intArrayOf(16))
-
-        val textures = ArrayList<UnifontTexture>()
-        textures += texture
-        rasterizer::class.java.getFieldOrNull("textures")!!.set(rasterizer, textures)
-
-        val code = rasterizer.add(pixels) as UnicodeCodeRenderer
-
-        assertEquals(code.width, 1.5f)
-        assertEquals(code.uvStart, Vec2f(0.0f, 0.0f))
-        assertEquals(code.uvEnd, Vec2f(0.1872f, 1.0f))
-
-        assertEquals(remaining, intArrayOf(13))
-        val buffer = texture.buffer
-
-
-        for (y in 0 until 3) {
-            for (x in 0 until 16) {
-                buffer.assertPixel(x, y, false)
-            }
-        }
-
-        buffer.assertPixel(0, 3)
-        buffer.assertPixel(1, 3)
-        buffer.assertPixel(2, 3)
-        buffer.assertPixel(3, 3, false)
+        assertEquals(glyph.pixelWidth, 3)
+        assertEquals(glyph.advance, 2.0f)
+        assertEquals(glyph.right, 1.5f)
+        val buffer = atlas.pages.single().loader.let { (it as org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader).loader() }
+        for (y in 0 until 3) for (x in 0 until 3) assertEquals(buffer.getA(x, y), 0)
+        assertTrue(buffer.getA(0, 3) != 0 && buffer.getA(1, 3) != 0 && buffer.getA(2, 3) != 0)
+        assertEquals(buffer.getA(0, 4), 0xFF)
+        assertEquals(buffer.getA(1, 4), 0)
     }
-
-
-    // TODO: texture creation, rasterization, size override
 }

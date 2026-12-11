@@ -15,7 +15,6 @@ package org.libreblock.config.profile.profiles.eros.general
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
-import de.bixilon.kutil.locale.LanguageUtil.fullName
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
 import org.libreblock.config.profile.delegate.types.NullableStringDelegate
 import org.libreblock.config.profile.delegate.types.StringDelegate
@@ -25,13 +24,12 @@ import org.libreblock.config.profile.profiles.account.AccountProfileManager
 import org.libreblock.config.profile.profiles.eros.ErosProfile
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.registries.identified.ResourceLocation
-import java.util.*
 
 class GeneralC(profile: ErosProfile) {
     /**
      * LanguageFile to use for eros. This is also the fallback language for other profiles
      */
-    var language: String by StringDelegate(profile, Locale.getDefault()?.fullName ?: LanguageUtil.FALLBACK_LANGUAGE)
+    var language: String by StringDelegate(profile, LanguageUtil.FALLBACK_LANGUAGE)
 
     @get:JsonProperty("account_profile") private var _accountProfile: String? by NullableStringDelegate(profile, null)
 

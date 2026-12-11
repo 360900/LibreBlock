@@ -35,6 +35,22 @@ interface AssetsManager {
     val loaded: Boolean
 
     /**
+     * False for packs the user added, true for the game's own and bundled packs
+     */
+    val builtin: Boolean
+        get() = true
+
+    /**
+     * The single packs of this manager, highest priority first
+     */
+    fun packs(): List<AssetsManager> = listOf(this)
+
+    /**
+     * All assets in [directory] (and its sub directories) of every namespace
+     */
+    fun list(directory: String): Collection<ResourceLocation> = emptyList()
+
+    /**
      * Returns the input stream of an asset or throws FileNotFoundException
      */
     @Throws(FileNotFoundException::class)

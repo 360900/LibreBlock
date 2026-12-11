@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
-import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.BOLD_OFFSET
 import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.SHADOW_OFFSET
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
@@ -43,7 +42,7 @@ interface RasterizedCodePointRenderer : CodePointRenderer {
 
     override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
         if (shadow != null) {
-            render(position + (SHADOW_OFFSET * scale), properties, shadow, bold, italic, scale, consumer, options)
+            render(position + (shadowOffset * scale), properties, shadow, bold, italic, scale, consumer, options)
         }
         render(position, properties, color, bold, italic, scale, consumer, options)
     }
@@ -71,7 +70,7 @@ interface RasterizedCodePointRenderer : CodePointRenderer {
 
         if (bold) {
             // render char another time but offset in x direction
-            val boldOffset = BOLD_OFFSET * scale
+            val boldOffset = this.boldOffset * scale
             startPosition.x += boldOffset
             endPosition.x += boldOffset
             consumer.addChar(

@@ -17,4 +17,5 @@ import org.libreblock.assets.properties.manager.pack.PackProperties
 
 data class AssetsManagerProperties(
     val pack: PackProperties,
+    val language: Any? = null,
 )

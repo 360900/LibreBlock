@@ -168,6 +168,10 @@ class JarAssetsManager(
         return ByteArrayInputStream(assets[path.path] ?: return null)
     }
 
+    override val namespaces get() = setOf(Namespaces.MINECRAFT)
+
+    override fun list(directory: String) = assets.keys.filter { it.startsWith("$directory/") }.map { ResourceLocation(Namespaces.MINECRAFT, it) }
+
     override fun unload() {
         assets = mutableMapOf()
         loaded = false

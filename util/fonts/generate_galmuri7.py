@@ -111,13 +111,15 @@ def write_png(path: Path, width: int, height: int, rows: list[bytearray]) -> Non
 
 
 def draw(glyph: Glyph, rows: list[bytearray], cell_x: int, cell_y: int, ascent: int) -> None:
+    # bitmap advances count from the cell's first column, so the ink starts there
+    left = min(x for row in range(glyph.height) for x in range(glyph.width) if glyph.ink(row, x))
     for row in range(glyph.height):
         baseline_y = glyph.y + glyph.height - 1 - row
         y = cell_y + ascent - 1 - baseline_y
         for x in range(glyph.width):
             if not glyph.ink(row, x):
                 continue
-            offset = ((cell_x + CELL_PAD + glyph.x + x) * 4)
+            offset = ((cell_x + x - left) * 4)
             rows[y][offset:offset + 4] = b"\xff\xff\xff\xff"
 
 
@@ -126,7 +128,7 @@ def write_sheet(name: str, glyphs: list[Glyph], height: int, ascent: int) -> dic
     lines = [glyphs[index:index + ROW] for index in range(0, len(glyphs), ROW)]
     pixels = [bytearray(ROW * CELL_WIDTH * 4) for _ in range(len(lines) * height)]
     for line, line_glyphs in enumerate(lines):
-        chars.append("".join(chr(glyph.code) for glyph in line_glyphs))
+        chars.append("".join(chr(glyph.code) for glyph in line_glyphs).ljust(ROW, "\0"))
         for column, glyph in enumerate(line_glyphs):
             draw(glyph, pixels, column * CELL_WIDTH, line * height, ascent)
 
@@ -198,17 +200,12 @@ def main() -> None:
         "advances": {chr(glyph.code): glyph.advance for glyph in inkless},
     })
     providers.append({"type": "reference", "id": "minecraft:include/unifont"})
-    providers.append({
-        "type": "legacy_unicode",
-        "sizes": "minecraft:font/glyph_sizes.bin",
-        "template": "minecraft:font/unicode_page_%s.png",
-    })
 
     (FONT_OUTPUT / "default.json").write_text(json.dumps({"providers": providers}, ensure_ascii=True, indent=2) + "\n")
     (TEXTURE_OUTPUT / "Galmuri7-LICENSE.txt").write_bytes(license_text)
 
     print(f"{len(normal)} normal glyphs, {len(tall)} tall glyphs, {len(inkless)} space glyphs")
-    print(f"wrote {len(providers) - 3} sheets to {TEXTURE_OUTPUT}")
+    print(f"wrote {len(providers) - 2} sheets to {TEXTURE_OUTPUT}")
 
 
 if __name__ == "__main__":

@@ -146,6 +146,10 @@ class IndexAssetsManager(
         loaded = true
     }
 
+    override val namespaces get() = assets.keys.mapTo(HashSet()) { it.namespace }
+
+    override fun list(directory: String) = assets.keys.filter { it.path.startsWith("$directory/") }
+
     override fun unload() {
         assets.clear()
         loaded = false

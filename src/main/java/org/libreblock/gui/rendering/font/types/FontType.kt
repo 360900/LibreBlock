@@ -13,14 +13,13 @@
 
 package org.libreblock.gui.rendering.font.types
 
-import it.unimi.dsi.fastutil.ints.IntIterable
-import it.unimi.dsi.fastutil.ints.IntLists
+import it.unimi.dsi.fastutil.ints.IntSet
+import it.unimi.dsi.fastutil.ints.IntSets
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 
 interface FontType {
+    /** The code points this provider declares */
+    val codePoints: IntSet get() = IntSets.EMPTY_SET
 
     operator fun get(codePoint: Int): CodePointRenderer?
-
-    /** Every code point this font lists. */
-    val codePoints: IntIterable get() = IntLists.EMPTY_LIST
 }

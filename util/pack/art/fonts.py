@@ -111,29 +111,35 @@ def write_png(path, width, height, rows):
     path.write_bytes(png)
 
 
+def left_aligned(points):
+    # bitmap advances count from the cell's first column, so the ink starts there
+    left = min((x for x, _ in points), default=0)
+    return {(x - left, y) for x, y in points}
+
+
 def text_points(rows):
-    width = max(len(row) for row in rows)
-    left = (CELL - width) // 2
-    return {(left + x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row) if pixel == "#"}
+    return left_aligned({(x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row) if pixel == "#"})
 
 
 def unifont_points(data, height):
     raw = bytes.fromhex(data)
     if len(raw) != 16:
         return set()
-    return {
+    return left_aligned({
         (x, y)
         for y in range(height)
         for source_y in range(y * 16 // height, (y + 1) * 16 // height)
         for x in range(8)
         if raw[source_y] & (0x80 >> x)
-    }
+    })
 
 
 def write_sheet(path, chars, glyphs, height):
     pixels = [bytearray(ROW * CELL * 4) for _ in range(len(chars) * height)]
     for line, row in enumerate(chars):
         for column, char in enumerate(row):
+            if char == "\0":
+                continue
             points = glyphs.get(char) or glyphs[char.upper()]
             for x, y in points:
                 offset = (column * CELL + x) * 4
@@ -144,9 +150,14 @@ def write_sheet(path, chars, glyphs, height):
 def unifont_sheet(path, codes, size, data):
     height, _ = size
     glyphs = {chr(code): unifont_points(data[code], height) for code in codes}
-    rows = ["".join(map(chr, codes[index:index + ROW])) for index in range(0, len(codes), ROW)]
+    rows = pad(["".join(map(chr, codes[index:index + ROW])) for index in range(0, len(codes), ROW)])
     write_sheet(path, rows, glyphs, height)
     return rows
+
+
+def pad(rows):
+    # every row of a bitmap provider has the same length; U+0000 cells are skipped
+    return [row.ljust(ROW, "\0") for row in rows]
 
 
 def bitmap(file, size, chars):
@@ -173,8 +184,8 @@ def main():
     latin = sorted(code for code in ink if chr(code) not in galmuri and any(start <= code <= end for start, end in LATIN))
     european = sorted(code for code in ink if any(start <= code <= end for start, end in EUROPEAN))
 
-    letters = ["ABCDEFGHIJKLMNOP", "QRSTUVWXYZ", "abcdefghijklmnop", "qrstuvwxyz"]
-    runes = letters + ["0123456789"]
+    letters = pad(["ABCDEFGHIJKLMNOP", "QRSTUVWXYZ", "abcdefghijklmnop", "qrstuvwxyz"])
+    runes = letters + pad(["0123456789"])
     write_sheet(PACK / "textures/font/ascii_sga.png", letters, {key: text_points(rows) for key, rows in SGA.items()}, NORMAL[0])
     write_sheet(PACK / "textures/font/asciillager.png", runes, {key: text_points(rows) for key, rows in ILLAGERALT.items()}, NORMAL[0])
     accented = unifont_sheet(PACK / "textures/font/accented.png", latin, ACCENTED, data)

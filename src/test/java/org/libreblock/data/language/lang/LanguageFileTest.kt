@@ -13,6 +13,7 @@
 
 package org.libreblock.data.language.lang
 
+import org.libreblock.data.language.LanguageUtil.normalizeFormat
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.TextComponent
@@ -46,8 +47,8 @@ class LanguageFileTest {
 
     @Test
     fun numberArgs() {
-        val language = create("%s %d")
-        assertEquals(language.translate(KEY, data = arrayOf("hello", "world"))?.message, "%s %d") // only %s is a placeholder, so the template is invalid
+        assertEquals(create("%s %d").translate(KEY, data = arrayOf("hello", "world"))?.message, "%s %d")
+        assertEquals(create("%s %d".normalizeFormat()).translate(KEY, data = arrayOf("hello", "world"))?.message, "hello world")
     }
 
     @Test
@@ -119,13 +120,13 @@ class LanguageFileTest {
     @Test
     fun unavailableForceEmpty() {
         val language = LanguageFile("test", KEY.namespace, mutableMapOf())
-        assertEquals(language.forceTranslate(KEY).message, "minecraft:key")
+        assertEquals(language.forceTranslate(KEY).message, "key")
     }
 
     @Test
     fun unavailableData() {
         val language = LanguageFile("test", KEY.namespace, mutableMapOf())
-        assertEquals(language.forceTranslate(KEY, data = arrayOf("data2")).message, "minecraft:key->[data2]")
+        assertEquals(language.forceTranslate(KEY, data = arrayOf("data2")).message, "key")
     }
 
     @Test
@@ -155,7 +156,7 @@ class LanguageFileTest {
     @Test
     fun tailingIndex() {
         val language = create("Hi %1\$s!!!")
-        assertEquals(language.translate(KEY, data = arrayOf(null, "not me"))?.message, "Hi !!!")
+        assertEquals(language.translate(KEY, data = arrayOf(null, "not me"))?.message, "Hi null!!!")
     }
 
     @Test

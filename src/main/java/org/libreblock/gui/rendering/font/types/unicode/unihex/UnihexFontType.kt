@@ -11,129 +11,157 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.gui.rendering.font.types.unicode.unihex
 
-import de.bixilon.kutil.hex.HexUtil.fromHex
 import de.bixilon.kutil.json.JsonObject
+import de.bixilon.kutil.latch.AbstractLatch
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
-import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.GlyphAtlas.Companion.updateArray
+import org.libreblock.gui.rendering.font.types.PostInitFontType
+import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.codePoint
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.int
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.location
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
-import org.libreblock.util.KUtil.toResourceLocation
-import org.libreblock.util.nbt.tag.NBTUtil.listCast
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
-import java.io.BufferedInputStream
-import java.io.InputStream
+import java.io.IOException
 import java.util.zip.ZipInputStream
 
-// TODO: support size override
 class UnihexFontType(
     val chars: Int2ObjectOpenHashMap<CodePointRenderer>,
-) : FontType {
-
-    override val codePoints get() = chars.keys
+) : PostInitFontType {
+    private var postInit = false
+    override val codePoints: IntSet get() = chars.keys
 
     override fun get(codePoint: Int): CodePointRenderer? {
         return chars[codePoint]
     }
 
+    @Synchronized
+    override fun postInit(latch: AbstractLatch) {
+        if (postInit) return
+        for (char in chars.values) char.updateArray()
+        postInit = true
+    }
+
+    /** 16 rows, each left aligned in an int (column 0 is the highest bit) */
+    class HexGlyph(val rows: IntArray, val bits: Int)
+
+    data class SizeOverride(val from: Int, val to: Int, val left: Int, val right: Int)
 
     companion object : FontTypeFactory<UnihexFontType> {
         override val identifier = minecraft("unihex")
+        const val HEIGHT = 16
+        const val OVERSAMPLE = 2.0f
+        const val OFFSET = 0.5f
+        private val LENGTHS = intArrayOf(32, 64, 96, 128)
 
-        override fun build(context: RenderContext, manager: FontManager, data: JsonObject): UnihexFontType? {
-            val hexFile = data["hex_file"]?.toResourceLocation() ?: throw IllegalArgumentException("hex_file missing!")
-            val sizes = data["size_override"]?.listCast<JsonObject>()?.let { SizeOverride.deserialize(it) } ?: emptyList()
-
-            return load(context, hexFile, sizes)
-        }
-
-        fun load(context: RenderContext, hexFile: ResourceLocation, sizes: List<SizeOverride>): UnihexFontType? {
-            val stream = ZipInputStream(context.environment.assets[hexFile])
-            val buffered = BufferedInputStream(stream)
-
-            val chars = Int2ObjectOpenHashMap<ByteArray>()
-            var totalWidth = 0
-            while (true) {
-                val entry = stream.nextEntry ?: break
-                if (!entry.name.endsWith(".hex")) continue
-
-                totalWidth += buffered.readUnihex(chars)
+        fun parseOverrides(data: JsonObject): List<SizeOverride> {
+            val overrides = data["size_overrides"] ?: return emptyList()
+            if (overrides !is List<*>) throw FontCodecException("Invalid size_overrides: $overrides")
+            return overrides.map {
+                val override = it as? Map<*, *> ?: throw FontCodecException("Invalid size override: $it")
+                val from = override["from"].codePoint()
+                val to = override["to"].codePoint()
+                if (from >= to) throw FontCodecException("Size override from $from is not lower than $to")
+                @Suppress("UNCHECKED_CAST")
+                override as Map<String, Any?>
+                SizeOverride(from, to, override.int("left"), override.int("right"))
             }
-            if (chars.isEmpty()) return null
-
-            return load(context, totalWidth, chars, sizes)
         }
 
-        private fun load(context: RenderContext, totalWidth: Int, chars: Int2ObjectOpenHashMap<ByteArray>, sizes: List<SizeOverride>): UnihexFontType {
-            val rasterizer = UnifontRasterizer(context.textures.font, totalWidth)
-
-            val rasterized = Int2ObjectOpenHashMap<CodePointRenderer>()
-
-            for (entry in chars.int2ObjectEntrySet().fastIterator()) {
-                rasterized[entry.intKey] = rasterizer.add(entry.value)
-            }
-
-            rasterized.trim()
-
-            return UnihexFontType(rasterized)
+        override fun validate(data: JsonObject) {
+            data.location("hex_file")
+            parseOverrides(data)
         }
 
-        private fun InputStream.readHexInt(): Int {
-            var value = 0
-            while (true) {
-                val byte = this.read()
-                if (byte < 0 || byte == '\n'.code) return -1
-                if (byte == ':'.code) break // separator
-                val hex = byte.fromHex()
-                if (hex < 0) throw IllegalArgumentException("Invalid hex char: ${byte.toChar()}!")
-
-                value = (value shl 4) or hex
-            }
-
-            return value
-        }
-
-        private fun InputStream.readUnihexData(buffer: ByteArray): ByteArray {
-            var index = 0
-
-            while (true) {
-                val byte = this.read()
-                if (byte < 0) break
-                if (byte == '\n'.code) break // separator
-                val hex = byte.fromHex()
-                if (hex < 0) throw IllegalArgumentException("Invalid hex char: ${byte.toChar()}!")
-
-
-                if (index % 2 == 0) {
-                    // most significant bits
-                    buffer[index / 2] = ((buffer[index / 2].toInt() and 0x0F) or (hex shl 4)).toByte()
-                } else {
-                    buffer[index / 2] = ((buffer[index / 2].toInt() and 0xF0) or hex).toByte()
+        override fun build(context: RenderContext, manager: FontManager, data: JsonObject): UnihexFontType {
+            val overrides = parseOverrides(data)
+            val glyphs = Int2ObjectOpenHashMap<HexGlyph>()
+            ZipInputStream(context.environment.assets[data.location("hex_file")]).use {
+                while (true) {
+                    val entry = it.nextEntry ?: break
+                    if (!entry.name.endsWith(".hex")) continue
+                    read(it.readAllBytes(), glyphs)
                 }
-                index++
             }
-
-            val array = ByteArray(index / 2)
-            System.arraycopy(buffer, 0, array, 0, array.size)
-            return array
+            return load(glyphs, overrides, GlyphAtlas(context.textures.font), manager.missingGlyph)
         }
 
-        private fun InputStream.readUnihex(chars: Int2ObjectOpenHashMap<ByteArray>): Int {
-            val buffer = ByteArray(64)
-            var totalWidth = 0
-            while (this.available() > 0) {
-                val codePoint = readHexInt()
-                if (codePoint == -1) continue
-                val data = this.readUnihexData(buffer)
-                chars[codePoint] = data
-                totalWidth += data.size / (UnifontRasterizer.HEIGHT / Byte.SIZE_BITS)
-            }
+        private fun Byte.hex(): Int = when (val char = toInt()) {
+            in '0'.code..'9'.code -> char - '0'.code
+            in 'A'.code..'F'.code -> char - 'A'.code + 10
+            else -> throw IOException("Invalid hex digit: ${char.toChar()}")
+        }
 
-            return totalWidth
+        fun read(data: ByteArray, output: Int2ObjectOpenHashMap<HexGlyph>) {
+            var index = 0
+            while (index < data.size) {
+                var codePoint = 0
+                val start = index
+                while (index < data.size && data[index] != ':'.code.toByte()) {
+                    codePoint = (codePoint shl 4) or data[index++].hex()
+                    if (index - start > 6) throw IOException("Code point too long")
+                }
+                if (index >= data.size || index - start < 4) throw IOException("Invalid unihex line at $start")
+                if (codePoint > Character.MAX_CODE_POINT) throw IOException("Invalid code point: $codePoint")
+                index++
+
+                val dataStart = index
+                while (index < data.size && data[index] != '\n'.code.toByte()) data[index++].hex()
+                val length = index - dataStart
+                if (length !in LENGTHS) throw IOException("Invalid unihex data length $length for $codePoint")
+                index++
+
+                val digits = length / HEIGHT
+                val bits = digits * 4
+                val rows = IntArray(HEIGHT)
+                for (row in 0 until HEIGHT) {
+                    var value = 0
+                    for (digit in 0 until digits) value = (value shl 4) or data[dataStart + row * digits + digit].hex()
+                    rows[row] = if (bits == Int.SIZE_BITS) value else value shl (Int.SIZE_BITS - bits)
+                }
+                output[codePoint] = HexGlyph(rows, bits)
+            }
+        }
+
+        /** The inclusive left and right column of a glyph */
+        fun bounds(codePoint: Int, glyph: HexGlyph, overrides: List<SizeOverride>): IntArray {
+            overrides.find { codePoint in it.from..it.to }?.let { return intArrayOf(it.left, it.right) }
+            var mask = 0
+            for (row in glyph.rows) mask = mask or row
+            if (mask == 0) return intArrayOf(0, glyph.bits)
+            return intArrayOf(Integer.numberOfLeadingZeros(mask), 31 - Integer.numberOfTrailingZeros(mask))
+        }
+
+        fun advance(width: Int) = (width / 2 + 1).toFloat()
+
+        fun load(glyphs: Int2ObjectOpenHashMap<HexGlyph>, overrides: List<SizeOverride>, atlas: GlyphAtlas, missing: CodePointRenderer): UnihexFontType {
+            val chars = Int2ObjectOpenHashMap<CodePointRenderer>(glyphs.size)
+            val iterator = glyphs.int2ObjectEntrySet().fastIterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                val glyph = entry.value
+                val (left, right) = bounds(entry.intKey, glyph, overrides)
+                val width = right - left + 1
+                chars[entry.intKey] = when {
+                    !GlyphAtlas.fits(width, HEIGHT) -> missing
+                    width <= 0 -> EmptyCodeRenderer(advance(width), OFFSET, OFFSET)
+                    else -> atlas.add(width, HEIGHT, advance(width), OVERSAMPLE, 0.0f, 7.0f, OFFSET, OFFSET) { x, y ->
+                        val column = left + x
+                        if (column in 0..31 && (glyph.rows[y] ushr (31 - column)) and 1 != 0) 0xFF else 0
+                    }
+                }
+            }
+            chars.trim()
+            return UnihexFontType(chars)
         }
     }
 }

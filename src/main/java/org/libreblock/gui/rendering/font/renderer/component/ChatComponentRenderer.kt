@@ -20,6 +20,7 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
@@ -41,7 +42,14 @@ interface ChatComponentRenderer<T : ChatComponent> {
     companion object : ChatComponentRenderer<ChatComponent> {
         const val TEXT_BLOCK_RESOLUTION = 128
 
-        override fun render(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: ChatComponent) = when (text) {
+        override fun render(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: ChatComponent): TextRenderResults {
+            val language = fontManager.language()
+            val visual = if (language == null || language.preReload) text else BidiUtil.visual(text, language.rightToLeft)
+            return renderVisual(offset, fontManager, properties, info, consumer, options, visual)
+        }
+
+        /** Renders text that is already in visual order */
+        fun renderVisual(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: ChatComponent) = when (text) {
             is BaseComponent -> BaseComponentRenderer.render(offset, fontManager, properties, info, consumer, options, text)
             is TextComponent -> TextComponentRenderer.render(offset, fontManager, properties, info, consumer, options, text)
             is EmptyComponent -> TextRenderResults.OK
