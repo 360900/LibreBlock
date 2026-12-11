@@ -30,7 +30,7 @@ import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.driver.DriverHacks
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGB8Buffer
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.opengl.OpenGlUtil.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.FloatOpenGlBuffer
@@ -238,8 +238,8 @@ class OpenGlRenderSystem(
         private set
 
     override fun readPixels(start: Vec2i, size: Vec2i): TextureBuffer {
-        val buffer = RGB8Buffer(size)
-        gl { glReadPixels(start.x, start.y, size.x, size.y, GL_RGB, GL_UNSIGNED_BYTE, buffer.data) }
+        val buffer = RGBA8Buffer(size)
+        gl { glReadPixels(start.x, start.y, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, buffer.data) }
         return buffer
     }
 

@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
@@ -156,8 +157,9 @@ class DebugShortcuts(private val context: RenderContext) {
         }
         chord("debug_dump_textures", KeyCodes.KEY_S) { dumpTextures() }
         chord("debug_reload_resources", KeyCodes.KEY_T) {
+            message(Translated(minecraft("debug.reload_resourcepacks.message")))
             context.renderer[GUIRenderer]?.reloadAtlas()
-            message("Reloaded resource packs")
+            context.reloadManager.requestReload(ResourceReloadManager.ReloadReason.MANUAL)
         }
         chord("debug_version", KeyCodes.KEY_V) { message("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})") }
         chord("debug_oit", KeyCodes.KEY_X) {

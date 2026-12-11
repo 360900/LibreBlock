@@ -53,6 +53,7 @@ import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.util.DNSUtil
+import org.libreblock.util.MonotonicClock
 import io.netty.handler.timeout.ReadTimeoutException
 import java.io.File
 import java.net.ConnectException
@@ -100,6 +101,7 @@ class Client(
     private var pendingEnvironment: RenderEnvironment? = null
 
     fun start(audio: Boolean = true, assets: Boolean = true, boot: AbstractLatch? = null) {
+        MonotonicClock.unfreeze()
         state = ClientStates.BOOTING
         GameOptionsManager.boot(profiles) { session?.settingsManager?.sendClientSettings() }
         context.bootProgress = boot
@@ -472,6 +474,7 @@ class Client(
         packs?.uninstall()
         packs = null
         rendering.stop()
+        MonotonicClock.freeze()
         environment.assets.unload()
         pendingEnvironment?.assets?.unload()
         if (instance === this) instance = null

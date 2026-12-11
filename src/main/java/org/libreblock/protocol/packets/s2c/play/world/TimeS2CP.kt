@@ -37,6 +37,7 @@ class TimeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.clocks.advance(age)
         for ((key, clock) in clocks) session.clocks[key].set(clock.total, clock.partial, clock.rate)
         world.updateTime(age)
+        session.telemetry.onTimeUpdate(age)
     }
 
     override fun log(reducedLog: Boolean) {

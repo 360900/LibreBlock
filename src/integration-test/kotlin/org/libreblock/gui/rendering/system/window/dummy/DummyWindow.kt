@@ -39,7 +39,7 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     override var cursorShape: CursorShapes = CursorShapes.ARROW
     override var title: String = ""
     override val iconified: Boolean by observed(false)
-    override val focused: Boolean by observed(false)
+    override val focused: Boolean by observed(true)
 
     override fun destroy() = Unit
 

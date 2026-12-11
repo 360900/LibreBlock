@@ -22,8 +22,10 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.world.ambient.AmbientDisplay
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -71,6 +73,19 @@ class SessionTicker(private val session: PlaySession) {
             session.deferred.tick()
         }
         tasks += Runnable { session.player.items.creative.sync.tick() }
+        tasks += Runnable {
+            val runtime = Runtime.getRuntime()
+            val rendering = Rendering.current
+            session.telemetry.tickPerformanceMetrics(
+                nowMs = MonotonicClock.millis,
+                fps = rendering?.fpsCounter?.fps ?: 0,
+                frameDurationNanos = rendering?.fpsCounter?.lastFrameDurationNanos ?: 0L,
+                totalMemoryBytes = runtime.totalMemory(),
+                freeMemoryBytes = runtime.freeMemory(),
+                maxMemoryBytes = runtime.maxMemory(),
+                renderDistance = session.world.view.viewDistance,
+            )
+        }
 
         if (DebugOptions.LIGHT_DEBUG_MODE || DebugOptions.INFINITE_TORCHES) {
             tasks += Runnable { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) }

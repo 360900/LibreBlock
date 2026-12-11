@@ -1,0 +1,34 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.frame
+
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.config.options.FullscreenResolutionOption
+
+object WindowStartup {
+    const val MIN_WIDTH = 320
+    const val MIN_HEIGHT = 240
+
+    data class VideoMode(val width: Int, val height: Int, val red: Int, val green: Int, val blue: Int, val refreshRate: Int)
+
+    fun clampSize(width: Int, height: Int): Vec2i = Vec2i(maxOf(width, MIN_WIDTH), maxOf(height, MIN_HEIGHT))
+
+    fun chooseVideoMode(modes: List<VideoMode>, preferred: FullscreenResolutionOption.VideoMode?, desktop: VideoMode): VideoMode {
+        if (preferred == null) return desktop
+        return modes.firstOrNull {
+            it.width == preferred.width && it.height == preferred.height && it.red == preferred.redBits && it.green == preferred.greenBits && it.blue == preferred.blueBits &&
+                it.refreshRate.toFloat() == preferred.refreshRate && it.red >= 8 && it.green >= 8 && it.blue >= 8
+        } ?: desktop
+    }
+}

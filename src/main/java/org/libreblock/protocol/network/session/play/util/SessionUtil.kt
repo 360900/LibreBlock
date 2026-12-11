@@ -20,8 +20,10 @@ import org.libreblock.commands.nodes.SessionNode.Companion.COMMAND_PREFIX
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.chat.ChatUtil
+import org.libreblock.data.chat.message.SimpleChatMessage
 import org.libreblock.data.chat.message.internal.DebugChatMessage
 import org.libreblock.data.chat.message.internal.InternalChatMessage
+import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.entities.entities.player.compass.CompassPosition
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.entities.player.local.HealthCondition
@@ -42,6 +44,10 @@ class SessionUtil(
 
     fun sendDebugMessage(raw: Any) {
         session.chat.client(DebugChatMessage(ChatComponent.of(raw)))
+    }
+
+    fun sendSystem(message: ChatComponent) {
+        session.chat.client(SimpleChatMessage(message, session.registries.messageType[DefaultMessageTypes.CHAT]!!))
     }
 
     fun sendInternal(raw: Any) {

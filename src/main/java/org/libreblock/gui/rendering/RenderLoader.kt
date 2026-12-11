@@ -20,10 +20,8 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.unit.UnitFormatter.format
-import org.libreblock.gui.rendering.RenderUtil.pause
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -218,12 +216,6 @@ object RenderLoader {
         DefaultKeyBindings.register(this)
         DebugKeyBindings.register(this)
         window::size.observeRendering(this, true) { system.viewport = it }
-
-        this::state.observe(this) {
-            if (it == RenderingStates.PAUSED || it == RenderingStates.BACKGROUND) {
-                pause()
-            }
-        }
 
         latch.dec() // initial count from rendering
         latch.await()

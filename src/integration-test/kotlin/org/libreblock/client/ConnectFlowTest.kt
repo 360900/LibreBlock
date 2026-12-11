@@ -454,6 +454,7 @@ class ConnectFlowTest {
             val guiRenderer = context.renderer[GUIRenderer]!!
 
             client.connect({ throw ConnectException("Connection refused") })
+            awaitScreen<DisconnectedScreen>(guiRenderer)
             awaitFrames(context, 2)
             val disconnected = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(disconnected)
@@ -518,6 +519,14 @@ class ConnectFlowTest {
         val timeout = TimeSource.Monotonic.markNow() + 30.seconds
         while (context.renderStats.totalFrames < start + frames) {
             check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
+    }
+
+    private inline fun <reified T> awaitScreen(guiRenderer: GUIRenderer) {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (screen<T>(guiRenderer) == null) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for ${T::class.simpleName}" }
             Thread.sleep(20)
         }
     }

@@ -1,0 +1,135 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.network.session.play.tick
+
+import org.junit.jupiter.api.Test
+import org.libreblock.data.world.time.TickRateManager
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ClientTickTimerTest {
+
+    private fun timer(last: Long, residual: Float) = TickTimer().apply {
+        advance(0L, 1.0f)
+        advance(1L, 1.0f / residual)
+        advance(last, Float.POSITIVE_INFINITY)
+    }
+
+    private fun level(rate: Float, frozen: Boolean = false) = TickRateManager().apply { state(rate, frozen) }
+
+    private fun target(level: TickRateManager) = TickTimer.target(true, level.runningNormally, level.millisPerTick)
+
+    @Test
+    fun `base rate without level`() {
+        val timer = timer(1000L, 0.25f)
+        val ticks = timer.advance(1135L, TickTimer.target(false, true, 100.0f))
+        assertEquals(2.7f, timer.delta, 1.0e-6f)
+        assertEquals(2, ticks)
+        assertEquals(0.95f, timer.residual, 1.0e-5f)
+        assertEquals(2, minOf(TickTimer.MAX_TICKS, ticks))
+    }
+
+    @Test
+    fun `stall drops excess ticks`() {
+        val timer = timer(1000L, 0.4f)
+        val ticks = timer.advance(1765L, TickTimer.BASE)
+        assertEquals(15.3f, timer.delta, 1.0e-5f)
+        assertEquals(15, ticks)
+        assertEquals(0.7f, timer.residual, 1.0e-4f)
+        assertEquals(10, minOf(TickTimer.MAX_TICKS, ticks))
+    }
+
+    @Test
+    fun `slower server rate`() {
+        val level = level(10.0f).apply { tick() }
+        val timer = TickTimer().apply { advance(0L, target(level)) }
+        assertEquals(100.0f, target(level))
+        assertEquals(2, timer.advance(250L, target(level)))
+        assertEquals(2.5f, timer.delta)
+        assertEquals(0.5f, timer.residual)
+    }
+
+    @Test
+    fun `rate below one is clamped`() {
+        val level = level(0.25f).apply { tick() }
+        assertEquals(1.0f, level.rate)
+        assertEquals(1_000_000_000L, level.nanosPerTick)
+        assertEquals(1000.0f, target(level))
+    }
+
+    @Test
+    fun `faster server rate does not speed up the client`() {
+        val level = level(40.0f).apply { tick() }
+        val timer = TickTimer().apply { advance(0L, target(level)) }
+        assertEquals(25.0f, level.millisPerTick)
+        assertEquals(50.0f, target(level))
+        assertEquals(2, timer.advance(100L, target(level)))
+        assertEquals(2.0f, level.relativeSpeed)
+        assertEquals(1.0f, level(10.0f).relativeSpeed)
+    }
+
+    @Test
+    fun `frozen level with steps`() {
+        val level = level(10.0f, frozen = true).apply { step(2) }
+
+        level.tick()
+        assertTrue(level.runningNormally)
+        assertEquals(1, level.steps)
+        level.tick()
+        assertTrue(level.runningNormally)
+        assertEquals(0, level.steps)
+        level.tick()
+        assertFalse(level.runningNormally)
+        assertEquals(50.0f, target(level))
+
+        val timer = timer(0L, 0.3f).apply { frozen = !level.runningNormally }
+        assertEquals(1.0f, timer.partial(false))
+        assertEquals(0.3f, timer.partial(true), 1.0e-6f)
+    }
+
+    @Test
+    fun `pause keeps the paused residual`() {
+        val timer = timer(0L, 0.35f)
+        timer.paused = true
+        timer.advance(75L, TickTimer.BASE)
+        assertEquals(0.85f, timer.residual, 1.0e-6f)
+        assertEquals(0.35f, timer.partial(false), 1.0e-6f)
+        timer.paused = false
+        assertEquals(0.35f, timer.residual, 1.0e-6f)
+        assertEquals(0.35f, timer.partial(false), 1.0e-6f)
+    }
+
+    @Test
+    fun `realtime delta ignores the server rate`() {
+        val timer = TickTimer().apply { advanceReal(5000L) }
+        timer.advance(0L, target(level(10.0f).apply { tick() }))
+        timer.advanceReal(5350L)
+        assertEquals(7.0f, timer.realtimeDelta)
+    }
+
+    @Test
+    fun `realtime delta spike`() {
+        val timer = TickTimer().apply { advanceReal(5000L) }
+        timer.advanceReal(5351L)
+        assertEquals(0.5f, timer.realtimeDelta)
+    }
+
+    @Test
+    fun `first realtime frame starts at zero`() {
+        val timer = TickTimer()
+        timer.advanceReal(351L)
+        assertEquals(0.5f, timer.realtimeDelta)
+    }
+}

@@ -21,6 +21,7 @@ import org.libreblock.protocol.network.session.play.channel.play.PlayChannelHand
 import org.libreblock.protocol.packets.c2s.common.ChannelC2SP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.util.MonotonicClock
 
 object BrandHandler {
     const val VANILLA = "vanilla"
@@ -50,7 +51,9 @@ object BrandHandler {
     ) : PlayChannelHandler {
 
         override fun handle(buffer: PlayInByteBuffer) {
-            session.serverInfo.brand = buffer.readString(buffer.size)
+            val brand = buffer.readString(buffer.size)
+            session.serverInfo.brand = brand
+            session.telemetry.onServerBrand(brand, MonotonicClock.millis)
         }
     }
 }

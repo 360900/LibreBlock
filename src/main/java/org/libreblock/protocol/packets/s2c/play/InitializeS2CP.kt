@@ -27,6 +27,7 @@ import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readSpawnInfo
 import org.libreblock.recipes.book.ClientRecipeBook
+import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -114,6 +115,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         playerEntity.physics().moveToFreeStandingY()
 
         session.secureChat.login(onlineMode, enforcesSecureChat)
+        session.telemetry.onPlayerInfo(gamemode, isHardcore, MonotonicClock.millis)
 
         session.state = PlaySessionStates.SPAWNING
     }

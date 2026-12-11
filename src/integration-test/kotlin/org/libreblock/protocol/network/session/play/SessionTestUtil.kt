@@ -54,6 +54,8 @@ import org.libreblock.protocol.network.session.play.tick.DeferredPackets
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.tags.TagManager
+import org.libreblock.telemetry.TelemetryManager
+import org.libreblock.telemetry.WorldTelemetrySession
 import org.libreblock.test.IT
 import org.libreblock.test.IT.FALLBACK_TAGS
 import org.libreblock.test.ITUtil
@@ -84,6 +86,8 @@ object SessionTestUtil {
     private val SCOREBOARD = PlaySession::scoreboard.field
     private val TICKER = PlaySession::ticker.field
     private val SERVER_INFO = PlaySession::serverInfo.field
+    private val ADVANCEMENTS = PlaySession::advancements.field
+    private val TELEMETRY = PlaySession::telemetry.field
     private val TAB_LIST = PlaySession::tabList.field
     private val SOCIAL = PlaySession::social.field
     private val WAYPOINTS = PlaySession::waypoints.field
@@ -130,6 +134,8 @@ object SessionTestUtil {
         SCOREBOARD.set(session, ScoreboardManager(session))
         TICKER.set(session, SessionTicker(session))
         SERVER_INFO.set(session, ServerInfo())
+        ADVANCEMENTS.set(session, mutableMapOf<Any, Any>())
+        TELEMETRY.set(session, WorldTelemetrySession(TelemetryManager()))
         TAB_LIST.set(session, TabList())
         SOCIAL.set(session, SocialSession(SocialManager()))
         WAYPOINTS.set(session, WaypointManager())

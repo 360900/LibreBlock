@@ -111,7 +111,9 @@ class Rendering(
 
     private fun startRenderWindow(latch: AbstractLatch) {
         try {
-            Thread.currentThread().priority = Thread.MAX_PRIORITY
+            if (Runtime.getRuntime().availableProcessors() > 4) {
+                Thread.currentThread().priority = Thread.MAX_PRIORITY
+            }
             contexts.set(context)
             current = context
             context.loadBase(latch)

@@ -25,6 +25,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.input.interaction.BlockPredictions
+import org.libreblock.advancements.Advancement
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
@@ -35,6 +36,7 @@ import org.libreblock.commands.arguments.CustomChatCompletions
 import org.libreblock.commands.arguments.ServerSuggestionManager
 import org.libreblock.commands.arguments.SessionCommandContexts
 import org.libreblock.commands.nodes.SessionNode
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.bossbar.BossbarManager
@@ -86,9 +88,12 @@ import org.libreblock.protocol.packets.c2s.play.chat.CommandSuggestionsC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.Version
 import org.libreblock.tags.TagManager
+import org.libreblock.telemetry.TelemetryManager
+import org.libreblock.telemetry.WorldTelemetrySession
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.util.KUtil
 import org.libreblock.util.KUtil.startInit
+import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -122,6 +127,14 @@ class PlaySession(
     val predictions = BlockPredictions(this)
     val deferred = DeferredPackets { connection.send(it) }
     val dialogs = DialogRegistry()
+    val advancements: MutableMap<ResourceLocation, Advancement> = mutableMapOf()
+    val telemetry = WorldTelemetrySession(
+        TelemetryManager(
+            sessionUuid = sessionId,
+            gameVersion = version.name,
+            extraTelemetryOptIn = { GameOptionsManager.options.telemetryOptInExtra.value },
+        )
+    )
 
 
     lateinit var assets: SessionAssetsManager
@@ -211,6 +224,7 @@ class PlaySession(
             } else {
                 established = true
                 world.maps.clearAll()
+                telemetry.onDisconnect(MonotonicClock.millis)
                 assets.unload()
                 state = PlaySessionStates.DISCONNECTED
                 ACTIVE_CONNECTIONS -= this
@@ -330,6 +344,7 @@ class PlaySession(
     override fun terminate() {
         closed = true
         world.maps.clearAll()
+        telemetry.onDisconnect(MonotonicClock.millis)
         connection.disconnect()
         state = PlaySessionStates.DISCONNECTED
     }

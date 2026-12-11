@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
+import org.libreblock.gui.rendering.frame.LostFocusPause
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.CameraInput
@@ -31,8 +32,8 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.input.controls.ScrollInput
 import org.libreblock.modding.EventPriorities
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.util.MonotonicClock
 import java.util.*
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -53,8 +54,11 @@ class InputManager(
 
     var mousePosition: Vec2f = Vec2f.EMPTY
         private set
+    var lastKeybindSelectionMs = 0L
+    var lastKeyCode: KeyCodes = KeyCodes.UNKNOWN
+        private set
 
-    private var unfocused: ValueTimeMark? = null
+    private val focusPause = LostFocusPause()
 
     /** A debug action ran while the debug modifier (F3) was held since it was pressed */
     var debugModifierUsed = false
@@ -92,15 +96,16 @@ class InputManager(
     }
 
     private fun onMouse(delta: Vec2f, position: Vec2f) {
-        lastInput = System.currentTimeMillis()
         this.mousePosition = position
+        if (context.window.focused && (delta.x != 0.0f || delta.y != 0.0f)) input()
         if (handler.onMouse(position)) return
         if (context.session == null) return
         cameraInput.move(delta)
     }
 
     private fun onKey(code: KeyCodes, change: KeyChangeTypes) {
-        lastInput = System.currentTimeMillis()
+        lastKeyCode = code
+        input()
         val handler = this.handler.handler
         this.handler.onKey(code, change)
 
@@ -134,12 +139,16 @@ class InputManager(
     }
 
     private fun onChar(char: Int) {
-        lastInput = System.currentTimeMillis()
+        input()
         handler.onChar(char)
     }
 
-    private fun scroll(scrollOffset: Vec2f) {
+    fun input() {
         lastInput = System.currentTimeMillis()
+    }
+
+    private fun scroll(scrollOffset: Vec2f) {
+        input()
         val mouse = context.environment.profiles.controls.mouse
         handler.onScroll(Vec2f(ScrollInput.scale(scrollOffset.x.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat(), ScrollInput.scale(scrollOffset.y.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat()))
     }
@@ -179,19 +188,14 @@ class InputManager(
         val now = now()
         val delta = now - this.time
         this.time = now
-        pauseOnLostFocus(now)
+        pauseOnLostFocus()
         cameraInput.updateInput(delta)
         cameraInput.updateMouse(delta.toDouble(DurationUnit.SECONDS), handler.handler == null)
         interaction.draw()
     }
 
-    private fun pauseOnLostFocus(now: ValueTimeMark) {
-        if (context.window.focused) {
-            unfocused = null
-            return
-        }
-        val since = unfocused ?: now.also { unfocused = it }
-        if (now - since <= LOST_FOCUS_PAUSE || !context.environment.profiles.controls.pauseOnLostFocus || handler.handler != null) return
+    private fun pauseOnLostFocus() {
+        if (!focusPause.shouldPause(MonotonicClock.millis, context.window.focused, context.environment.profiles.controls.pauseOnLostFocus) || handler.handler != null) return
         context.renderer[GUIRenderer]?.gui?.pause()
     }
 
@@ -204,9 +208,5 @@ class InputManager(
         }
         val since = times[code] ?: return false
         return times.any { (key, value) -> key !in codes && value > since }
-    }
-
-    private companion object {
-        val LOST_FOCUS_PAUSE = 500.milliseconds
     }
 }

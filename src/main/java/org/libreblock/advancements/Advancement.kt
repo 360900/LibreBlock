@@ -21,4 +21,5 @@ data class Advancement(
     val display: AdvancementDisplay?,
     val criteria: Set<String>,
     val requirements: List<List<String>>,
+    val sendsTelemetryEvent: Boolean = false,
 )

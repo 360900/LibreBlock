@@ -87,9 +87,9 @@ interface Window : ObserverOwner {
 
     companion object {
         val DEFAULT_WINDOW_SIZE: Vec2i
-            get() = Vec2i(900, 500)
+            get() = Vec2i(854, 480)
         val DEFAULT_MINIMUM_WINDOW_SIZE: Vec2i
-            get() = Vec2i(300, 100)
+            get() = Vec2i(320, 240)
         val DEFAULT_MAXIMUM_WINDOW_SIZE: Vec2i
             get() = Vec2i(-1, -1)
     }

@@ -262,8 +262,8 @@ class GUIManager(
 
     fun pause() {
         val session = context.session ?: return
-        if (elementOrder.isNotEmpty()) return
         session.camera.interactions.use.cancel()
+        if (elementOrder.isNotEmpty()) return
         clear()
         push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))))
     }

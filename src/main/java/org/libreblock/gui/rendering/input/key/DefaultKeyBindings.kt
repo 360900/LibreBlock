@@ -19,11 +19,29 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ControlsSettingsMenu
 import org.libreblock.util.KUtil.format
+import org.libreblock.util.MonotonicClock
 
 object DefaultKeyBindings {
     val SCREENSHOT = libreblock("take_screenshot")
     val FULLSCREEN = libreblock("toggle_fullscreen")
+
+    private fun canTriggerGlobal(context: RenderContext): Boolean {
+        val top = context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull()
+        val controlsOpen = (top as? LayoutedGUIElement<*>)?.element is ControlsSettingsMenu
+        val isMouse = GlobalHotkeyGuard.isMouseKey(context.input.lastKeyCode)
+        return GlobalHotkeyGuard.canTrigger(
+            f3Down = context.input.isKeyDown(KeyCodes.KEY_F3),
+            controlsScreenOpen = controlsOpen,
+            lastSelectionMs = context.input.lastKeybindSelectionMs,
+            nowMs = MonotonicClock.millis,
+            isMouse = isMouse,
+            overlayOpen = context.loadingOverlay != null,
+        )
+    }
 
     fun register(context: RenderContext) {
         val bindings = context.input.bindings
@@ -33,7 +51,7 @@ object DefaultKeyBindings {
             KeyActions.PRESS to setOf(KeyCodes.KEY_F2),
             ignoreConsumer = true,
         )) {
-            if (context.input.isKeyDown(KeyCodes.KEY_F3)) return@register
+            if (!canTriggerGlobal(context)) return@register
             context.queue += { context.screenshotTaker.takeScreenshot() }
         }
 
@@ -42,7 +60,7 @@ object DefaultKeyBindings {
             KeyActions.PRESS to setOf(KeyCodes.KEY_F11),
             ignoreConsumer = true,
         )) {
-            if (context.input.isKeyDown(KeyCodes.KEY_F3)) return@register
+            if (!canTriggerGlobal(context)) return@register
             val next = !window.fullscreen
             window.fullscreen = next
             GameOptionsManager.options.fullscreen.set(next)

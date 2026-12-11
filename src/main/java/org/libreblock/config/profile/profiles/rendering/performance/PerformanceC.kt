@@ -19,11 +19,6 @@ import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 class PerformanceC(profile: RenderingProfile) {
 
     /**
-     * Sleeps 100 ms if the rendering window is not in focus anymore
-     */
-    var slowRendering by BooleanDelegate(profile, true)
-
-    /**
      * Limits the time of chunk transfers to the gpu.
      * Increases time until far chunks are loaded.
      * If disabled, lag spikes can occur when crossing chunk borders

@@ -13,28 +13,33 @@
 
 package org.libreblock.gui
 
-import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
 import de.bixilon.kutil.math.simple.DoubleMath.rounded10
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.profiler.stack.StackedSegment
 import de.bixilon.kutil.time.TimeUtil.sleep
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.events.WindowCloseEvent
+import org.libreblock.gui.rendering.frame.FrameLimiter
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.window.EventPolling
+import org.libreblock.gui.rendering.system.window.WindowTitle
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.terminal.RunConfiguration
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogMessageType
 import java.io.FileOutputStream
@@ -45,11 +50,34 @@ class RenderLoop(
     private val exitOnSessionEnd: Boolean = context.session != null,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private var slowRendering = context.profile.performance.slowRendering
+    private val limiter = FrameLimiter()
+    private val realtime = TickTimer()
+    private var titleSession: PlaySession? = null
+    private var baseTitle: String? = null
 
     init {
-        context.profile.performance::slowRendering.observe(this) { this.slowRendering = it }
         context.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
+    }
+
+    /** Effective framerate limit of ui/options-video, snapshotted before rendering (other/client-lifecycle-telemetry, rule 12). */
+    private fun limit(): Int {
+        if (!GameOptionsManager.enabled) return OptionsSpec.UNLIMITED_FPS
+        val options = GameOptionsManager.options
+        val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.isNotEmpty() == true || context.loadingOverlay != null
+        val idle = System.currentTimeMillis() - context.input.lastInput
+        return OptionsSpec.framerateLimit(options.maxFps.value, options.inactivityFpsLimit.value == GameOptions.AFK, context.window.iconified, idle, context.session != null, screen)
+    }
+
+    private fun updateTitle() {
+        val session = context.session
+        if (session !== titleSession || baseTitle == null) {
+            titleSession = session
+            val connection = session?.let { if (SingleplayerSessions.manager(it) != null) WindowTitle.ConnectionType.SINGLEPLAYER else WindowTitle.ConnectionType.OTHER }
+            baseTitle = WindowTitle.format(connection) { session!!.language.forceTranslate(minecraft(it)).message }
+        }
+        var title = baseTitle!!
+        if (RenderConstants.SHOW_FPS_IN_WINDOW_TITLE) title += " | FPS: ${context.renderStats.smoothAvgFPS.rounded10}"
+        if (context.window.title != title) context.window.title = title
     }
 
     private fun loop() {
@@ -68,6 +96,10 @@ class RenderLoop(
         context.renderStats.startFrame()
 
         context.profiler("window poll events") { EventPolling.poll(context.window) }
+        val nowMs = MonotonicClock.millis
+        realtime.advanceReal(nowMs)
+        context.reloadManager.tick(nowMs, 1.0, realtime.realtimeDelta, done = true)
+        val limit = limit()
 
         context.profiler("begin") { context.window.begin() }
 
@@ -92,6 +124,7 @@ class RenderLoop(
 
         // handle opengl context tasks, but limit it per frame
         context.profiler("queue") { context.queue.workTimeLimited(RenderConstants.MAXIMUM_QUEUE_TIME_PER_FRAME) }
+        context.profiler("thumbnail") { context.screenshotTaker.tickThumbnail(nowMs) }
 
         context.renderStats.endDraw()
 
@@ -109,22 +142,17 @@ class RenderLoop(
         }
 
         context.profiler("end") { context.window.end() }
-        pace(frameStart)
-
-        if (context.state == RenderingStates.BACKGROUND && slowRendering) {
-            sleep(100.milliseconds)
-        }
+        pace(limit)
 
         for (error in context.system.getErrors()) {
             context.session?.util?.sendDebugMessage(error.message)
         }
 
-        if (RenderConstants.SHOW_FPS_IN_WINDOW_TITLE) {
-            context.window.title = "${RunConfiguration.APPLICATION_NAME} | FPS: ${context.renderStats.smoothAvgFPS.rounded10}"
-        }
+        updateTitle()
         context.renderStats.endFrame()
         val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || context.profilerPieActive
         context.gpuUtilization.record(drawNanos, System.nanoTime() - frameStart, gpuActive)
+        context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
 
 
 
@@ -156,16 +184,9 @@ class RenderLoop(
     }
 
 
-    /** Frame pacer of ui/options-video: waits out the rest of the frame for the effective framerate limit. */
-    private fun pace(frameStart: Long) {
-        if (!GameOptionsManager.enabled) return
-        val options = GameOptionsManager.options
-        val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.isNotEmpty() == true
-        val idle = System.currentTimeMillis() - context.input.lastInput
-        val limit = OptionsSpec.framerateLimit(options.maxFps.value, options.inactivityFpsLimit.value == GameOptions.AFK, context.window.iconified, idle, context.session != null, screen)
-        if (limit >= OptionsSpec.UNLIMITED_FPS) return
-        val remaining = 1_000_000_000L / limit - (System.nanoTime() - frameStart)
-        if (remaining > 0) Thread.sleep(remaining / 1_000_000L, (remaining % 1_000_000L).toInt())
+    /** Frame pacer of ui/options-video, waiting with the overshoot-tracking limiter of other/client-lifecycle-telemetry (rule 24). */
+    private fun pace(limit: Int) {
+        if (limit < OptionsSpec.UNLIMITED_FPS) limiter.limit(limit)
     }
 
     fun startLoop() {

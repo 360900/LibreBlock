@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -18,109 +18,215 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.file.PathUtil.div
-import de.bixilon.kutil.time.TimeUtil.format1
-import org.libreblock.assets.util.AssetsOptions
-import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.events.click.ClickCallbackClickEvent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
-import org.libreblock.data.text.events.hover.TextHoverEvent
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.DeleteScreenshotDialog
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.textures.TextureUtil
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Path
-import java.text.SimpleDateFormat
-import java.time.Instant
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import javax.imageio.ImageIO
 
 
 class ScreenshotTaker(
     private val context: RenderContext,
 ) {
 
-    private fun getDestinationFolder(base: Path, time: Instant): File {
-        val timestamp = DATE_FORMATTER.format1(time)
-        var filename = "$timestamp.png"
-        var i = 1
+    private var thumbnailSession: PlaySession? = null
+    private var thumbnailDone = false
+    private var lastThumbnailAttempt = 0L
 
-        while ((base / filename).toFile().exists()) {
-            filename = "${timestamp}_${i++}.png"
-            if (i > AssetsOptions.MAX_FILE_CHECKING) {
-                throw StackOverflowError("There are already > ${AssetsOptions.MAX_FILE_CHECKING} screenshots with this date! Please try again later!")
-            }
-        }
-
-        return (base / filename).toFile()
-    }
-
-    private fun createMessage(file: File): ChatComponent {
-        var deleted = false
-
-        val component = BaseComponent()
-        component += "§aScreenshot saved: "
-        component += TextComponent(file.name).apply {
-            color = ChatColors.WHITE
-            underline()
-            clickEvent = OpenFileClickEvent(file)
-            hoverEvent = TextHoverEvent("Click to open")
-        }
-        component += " "
-        component += TextComponent("[DELETE]").apply {
-            color = ChatColors.RED
-            bold()
-            clickEvent = ClickCallbackClickEvent {
-                if (deleted || !file.exists()) {
-                    return@ClickCallbackClickEvent
-                }
-                DeleteScreenshotDialog(context.renderer[GUIRenderer] ?: return@ClickCallbackClickEvent, file) {
-                    deleted = true
-                    hoverEvent = TextHoverEvent("§cAlready deleted!")
-                    clickEvent = null
-                    component.strikethrough() // ToDo: TextComponents are non mutable when passed to the renderer
-                }.show()
-            }
-            hoverEvent = TextHoverEvent("Click to delete screenshot")
-        }
-
-        return component
-    }
-
-    private fun store(buffer: TextureBuffer, base: Path, time: Instant) {
-        try {
-            val file = getDestinationFolder(base, time)
-            TextureUtil.dump(file, buffer, false, true)
-
-            val message = createMessage(file)
-            context.session?.util?.sendInternal(message)
-        } catch (exception: Exception) {
-            exception.fail()
+    private fun postSystemMessage(factory: (Translator) -> ChatComponent) {
+        context.queue += {
+            val session = context.session
+            if (session != null) session.util.sendSystem(factory(session.language))
         }
     }
 
-    fun takeScreenshot() {
+    fun takeScreenshot(downscale: Int = 1) {
         try {
             val size = context.window.size
             val buffer = context.system.readPixels(Vec2i.EMPTY, size)
+            val directory = RunConfiguration.home / SCREENSHOT_DIR
+            directory.toFile().mkdir()
+            val file = nextFile(directory, LocalDateTime.now())
+            val image = convert(buffer, downscale)
 
-            val path = RunConfiguration.home / "screenshots" / (context.session?.connection?.identifier ?: "main")
-            val time = Instant.now()
-            DefaultIOPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.HIGHER) { store(buffer, path, time) }
+            DefaultIOPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.HIGHER) {
+                try {
+                    encodePng(file, image)
+                    postSystemMessage { successMessage(it, file) }
+                } catch (exception: Exception) {
+                    fail(exception)
+                }
+            }
         } catch (exception: Exception) {
-            exception.fail()
+            fail(exception)
         }
     }
 
-    private fun Throwable?.fail() {
-        this?.printStackTrace()
-        context.session?.util?.sendInternal("§cFailed to make a screenshot: ${this?.message}")
+    fun tickThumbnail(nowMs: Long) {
+        val session = context.session ?: return
+        if (session !== thumbnailSession) {
+            thumbnailSession = session
+            thumbnailDone = false
+            lastThumbnailAttempt = nowMs - THUMBNAIL_INTERVAL
+        }
+        if (thumbnailDone || nowMs - lastThumbnailAttempt < THUMBNAIL_INTERVAL) return
+        val directory = SingleplayerSessions.manager(session)?.directory ?: return
+        lastThumbnailAttempt = nowMs
+        val file = directory.resolve(ICON_FILE).toFile()
+        if (file.exists()) {
+            thumbnailDone = true
+            return
+        }
+        val chunks = context.renderer[ChunkRenderer] ?: return
+        if (chunks.visibility.meshes.meshes[ChunkMeshTypes.OPAQUE.ordinal].size <= THUMBNAIL_MIN_SECTIONS) return
+        if (chunks.culledQueue.size > 0 || chunks.meshingQueue.size > 0 || chunks.meshingQueue.tasks.size > 0 || chunks.loadingQueue.size > 0) return
+        thumbnailDone = true
+        val framebuffer = context.framebuffer.world.framebuffer
+        val previous = context.system.framebuffer
+        context.system.framebuffer = framebuffer
+        val buffer = try {
+            context.system.readPixels(Vec2i.EMPTY, framebuffer.size)
+        } finally {
+            context.system.framebuffer = previous
+        }
+        val image = convert(buffer)
+        DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
+            try {
+                encodePng(file, createThumbnail(image))
+            } catch (exception: Exception) {
+                exception.printStackTrace()
+            }
+        }
+    }
+
+    private fun fail(exception: Throwable) {
+        exception.printStackTrace()
+        val message = exception.message ?: exception.toString()
+        postSystemMessage { failureMessage(it, message) }
     }
 
     companion object {
-        private val DATE_FORMATTER = SimpleDateFormat("yyyy-MM-dd_HH.mm.ss")
+        const val SCREENSHOT_DIR = "screenshots"
+        const val THUMBNAIL_SIZE = 64
+        const val THUMBNAIL_INTERVAL = 1000L
+        const val THUMBNAIL_MIN_SECTIONS = 10
+        const val ICON_FILE = "icon.png"
+        val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss", Locale.ROOT)
+
+        fun nextFile(directory: Path, time: LocalDateTime): File {
+            val timestamp = DATE_FORMATTER.format(time)
+            var count = 1
+            while (true) {
+                val name = if (count == 1) "$timestamp.png" else "${timestamp}_$count.png"
+                val file = (directory / name).toFile()
+                if (!file.exists()) return file
+                count++
+            }
+        }
+
+        fun clampedEncodedHeight(width: Int, height: Int): Int {
+            if (width <= 0 || height <= 0) return 0
+            val bytes = width.toLong() * height.toLong() * 4L
+            return if (bytes > Int.MAX_VALUE) (Int.MAX_VALUE / width / 4) else height
+        }
+
+        fun convert(buffer: TextureBuffer, downscale: Int = 1): BufferedImage {
+            val width = buffer.size.x
+            val height = buffer.size.y
+            require(downscale >= 1) { "Downscale factor must be >= 1: $downscale" }
+            require(width > 0 && height > 0) { "Screenshot dimensions must be positive: ${width}x$height" }
+            require(width % downscale == 0 && height % downscale == 0) {
+                "Dimensions ${width}x$height are not divisible by downscale factor $downscale"
+            }
+
+            val outWidth = width / downscale
+            val outHeight = clampedEncodedHeight(outWidth, height / downscale)
+            val image = BufferedImage(outWidth, outHeight, BufferedImage.TYPE_INT_ARGB)
+
+            if (downscale == 1) {
+                for (y in 0 until outHeight) {
+                    val destY = outHeight - 1 - y
+                    for (x in 0 until outWidth) {
+                        val rgba = buffer.getRGBA(x, y)
+                        image.setRGB(x, destY, (0xFF shl 24) or rgba.rgb)
+                    }
+                }
+                return image
+            }
+
+            val area = downscale * downscale
+            for (by in 0 until outHeight) {
+                val destY = outHeight - 1 - by
+                val startY = by * downscale
+                for (bx in 0 until outWidth) {
+                    val startX = bx * downscale
+                    var sumR = 0
+                    var sumG = 0
+                    var sumB = 0
+                    for (dy in 0 until downscale) {
+                        for (dx in 0 until downscale) {
+                            val rgba = buffer.getRGBA(startX + dx, startY + dy)
+                            sumR += rgba.red
+                            sumG += rgba.green
+                            sumB += rgba.blue
+                        }
+                    }
+                    val r = sumR / area
+                    val g = sumG / area
+                    val b = sumB / area
+                    image.setRGB(bx, destY, (0xFF shl 24) or (r shl 16) or (g shl 8) or b)
+                }
+            }
+            return image
+        }
+
+        fun encodePng(file: File, image: BufferedImage) {
+            file.parentFile?.mkdir()
+            if (!ImageIO.write(image, "png", file)) {
+                throw IllegalStateException("No PNG writer available")
+            }
+        }
+
+        fun createThumbnail(source: BufferedImage): BufferedImage {
+            val side = minOf(source.width, source.height)
+            val cropX = if (source.width > source.height) (source.width - source.height) / 2 else 0
+            val cropY = if (source.height > source.width) (source.height - source.width) / 2 else 0
+            val result = BufferedImage(THUMBNAIL_SIZE, THUMBNAIL_SIZE, BufferedImage.TYPE_INT_ARGB)
+            val g = result.createGraphics()
+            try {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                g.drawImage(source, 0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE, cropX, cropY, cropX + side, cropY + side, null)
+            } finally {
+                g.dispose()
+            }
+            return result
+        }
+
+        fun successMessage(translator: Translator, file: File): ChatComponent {
+            val link = TextComponent(file.name).apply {
+                underline()
+                clickEvent = OpenFileClickEvent(file.absoluteFile)
+            }
+            return translator.forceTranslate(minecraft("screenshot.success"), null, false, null, link)
+        }
+
+        fun failureMessage(translator: Translator, error: String): ChatComponent {
+            return translator.forceTranslate(minecraft("screenshot.failure"), error)
+        }
     }
 }

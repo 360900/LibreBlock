@@ -25,16 +25,43 @@ class TickTimer {
     var frozen = false
     @Volatile
     private var last = -1L
+    var delta = 0.0f
+        private set
+    var pausedResidual = 0.0f
+        private set
+    var paused = false
+        set(value) {
+            if (value && !field) pausedResidual = residual else if (!value && field) residual = pausedResidual
+            field = value
+        }
+    private var lastReal = 0L
+    private var realDelta = 0.0f
+
+    /** Real-time ticks since the previous frame, 0.5 after a spike above 350 ms (other/client-lifecycle-telemetry, rule 20). */
+    val realtimeDelta get() = if (realDelta > MAX_REALTIME_DELTA) 0.5f else realDelta
 
     /** Advances by the milliseconds since the last call and returns the whole ticks to run. */
     fun advance(now: Long, target: Float): Int {
         this.target = target
         if (last < 0L) last = now
-        residual += (now - last).toFloat() / target
+        delta = (now - last).toFloat() / target
+        residual += delta
         last = now
         val ticks = residual.toInt()
         residual -= ticks
         return ticks
+    }
+
+    fun advanceReal(now: Long) {
+        realDelta = (now - lastReal).toFloat() / BASE
+        lastReal = now
+    }
+
+    /** The partial tick of the last advance, kept while paused (other/client-lifecycle-telemetry, rule 19). */
+    fun partial(ignoreFrozen: Boolean) = when {
+        !ignoreFrozen && frozen -> 1.0f
+        paused -> pausedResidual
+        else -> residual
     }
 
     fun restart() {
@@ -54,6 +81,7 @@ class TickTimer {
     companion object {
         const val BASE = 50.0f
         const val MAX_TICKS = 10
+        const val MAX_REALTIME_DELTA = 7.0f
 
         fun millis() = System.nanoTime() / 1000000L
 

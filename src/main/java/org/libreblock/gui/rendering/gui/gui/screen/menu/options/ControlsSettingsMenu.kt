@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.input.controls.KeyConflicts
 import org.libreblock.input.controls.MouseTurn
 import org.libreblock.input.controls.ScrollInput
+import org.libreblock.util.MonotonicClock
 import kotlin.math.roundToInt
 import kotlin.reflect.KMutableProperty0
 
@@ -247,6 +248,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
             }
             
             controlsProfile.storage?.invalidate()
+            guiRenderer.context.input.lastKeybindSelectionMs = MonotonicClock.millis
             guiRenderer.context.input.bindings.clear()
             updateDuplicateStatus()
         }

@@ -52,7 +52,8 @@ class SingleplayerManager(
         private set
 
     private var world: SingleplayerWorld? = null
-    private var directory: Path? = null
+    var directory: Path? = null
+        private set
     private var lock: WorldLock? = null
     private var pumpkin: ServerHandle? = null
     private var bridge: ServerHandle? = null

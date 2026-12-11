@@ -25,6 +25,7 @@ import org.libreblock.assets.AssetsProgress
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.frame.FpsCounter
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.glint.GlintManager
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
@@ -34,6 +35,8 @@ import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.map.MapDecorationsAtlas
 import org.libreblock.gui.rendering.map.WorldMapDrawer
+import org.libreblock.gui.rendering.reload.LoadingOverlayState
+import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.shader.ShaderManager
@@ -76,6 +79,16 @@ class RenderContext(
     lateinit var camera: Camera
 
     val input = InputManager(this)
+    val fpsCounter = FpsCounter()
+    val reloadManager = ResourceReloadManager(
+        onStartReload = {
+            queue += {
+                textures.reload()
+                system.shader.reload()
+            }
+        },
+    )
+    val loadingOverlay: LoadingOverlayState? get() = reloadManager.overlay
     val screenshotTaker = ScreenshotTaker(this)
     val tints = TintManager(this)
     val glint = GlintManager(this)
