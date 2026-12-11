@@ -65,6 +65,7 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
     }
 
     override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, italic: Boolean, tint: RGBAColor, options: GUIVertexOptions?) {
+        val tint = options.alpha(tint)
         var topOffset = if (italic) (end.y - start.y) / FontProperties.CHAR_BASE_HEIGHT * FormattingProperties.ITALIC_OFFSET else 0.0f
 
         topOffset /= halfSize.x
@@ -97,6 +98,8 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
             tint.rgba.buffer(),
         )
 
+
+        fun GUIVertexOptions?.alpha(tint: RGBAColor) = if (this == null || alpha == 1.0f) tint else tint.with(alpha = tint.alphaf * alpha)
 
         private fun GUIVertexOptions?.finalTint(tint: RGBAColor): RGBAColor {
             if (this == null) return tint

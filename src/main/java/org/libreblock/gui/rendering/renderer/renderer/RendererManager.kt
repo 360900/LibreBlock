@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -68,6 +69,7 @@ class RendererManager(
         for (builder in DefaultRenderer.play) {
             register(builder)
         }
+        get(TitleBackgroundRenderer)?.let(::moveToEnd)
         get(GUIRenderer)?.let(::moveToEnd)
     }
 

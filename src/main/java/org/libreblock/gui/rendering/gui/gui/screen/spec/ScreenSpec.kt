@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import org.libreblock.physics.VanillaMath
 import java.time.LocalDate
 import java.time.Month
 import kotlin.math.PI
@@ -180,8 +181,9 @@ object ScreenSpec {
         fun version(height: Int) = Point(2, height - 10)
         fun copyright(width: Int, height: Int, textWidth: Int) = Point(width - textWidth - 2, height - 10)
 
+        /** Splash scale with the game's sine table (spec ui/title-loading statement 9). */
         fun splashScale(millis: Long, textWidth: Int): Float {
-            val pulse = abs(sin(2.0f * PI.toFloat() * (millis % 1000L) / 1000.0f)) * 0.1f
+            val pulse = abs(VanillaMath.sin((millis % 1000L) / 1000.0f * (PI * 2.0).toFloat()) * 0.1f)
             return (SPLASH_MAX_PULSE - pulse) * 100.0f / (textWidth + 32)
         }
 
@@ -192,15 +194,15 @@ object ScreenSpec {
 
         fun splashLines(text: String) = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && it.hashCode() != REMOVED_SPLASH_HASH }.toList()
 
-        /** The splash text (statement 20), null without lines. */
+        /** The splash text (statement 20), null without lines; the date and username lines are LibreBlock's own. */
         fun splash(date: LocalDate, lines: List<String>, user: String?, random: Random): String? {
             when {
-                date.month == Month.DECEMBER && date.dayOfMonth == 24 -> return "Merry X-mas!"
-                date.month == Month.JANUARY && date.dayOfMonth == 1 -> return "Happy new year!"
-                date.month == Month.OCTOBER && date.dayOfMonth == 31 -> return "OOoooOOOoooo! Spooky!"
+                date.month == Month.DECEMBER && date.dayOfMonth == 24 -> return "Happy holidays!"
+                date.month == Month.JANUARY && date.dayOfMonth == 1 -> return "New year, new blocks!"
+                date.month == Month.OCTOBER && date.dayOfMonth == 31 -> return "Boo! Spooky blocks!"
             }
             if (lines.isEmpty()) return null
-            if (user != null && random.nextInt(lines.size) == 42) return user.uppercase() + " IS YOU"
+            if (user != null && random.nextInt(lines.size) == 42) return user.uppercase() + " IS HERE!"
             return lines[random.nextInt(lines.size)]
         }
     }

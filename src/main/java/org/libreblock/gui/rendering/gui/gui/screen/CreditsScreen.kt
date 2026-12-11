@@ -18,7 +18,6 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.misc.event.world.handler.win.WinGameEvent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -30,14 +29,9 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 
-/** LibreBlock credits screen: header "LibreBlock", bundled Credits.md and the GPL-3.0 notice. */
-class CreditsScreen(
-    guiRenderer: GUIRenderer,
-    private val respawn: Boolean = false,
-) : SpecScreen(guiRenderer) {
+/** LibreBlock credits screen: header "LibreBlock", bundled Credits.md and the GPL-3.0 notice; the Attribution page of Credits & Attribution. */
+class CreditsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     data class Entry(val text: String, val heading: Boolean = false)
     private data class Line(val text: ChatComponent, val color: Int, val y: Int)
 
@@ -48,13 +42,6 @@ class CreditsScreen(
     private var lines: List<Line> = emptyList()
     private var contentHeight = 0
     private var scroll = 0
-
-    init {
-        if (respawn) {
-            guiRenderer.context.rendering.audioPlayer?.credits = true
-            guiRenderer.context.session?.let { it.world.music.credits = true }
-        }
-    }
 
     override fun layout(width: Int, height: Int) {
         val header = HEADER_HEIGHT
@@ -150,15 +137,6 @@ class CreditsScreen(
         return super.onKey(key, type)
     }
 
-    override fun onClose() {
-        super.onClose()
-        if (respawn) {
-            guiRenderer.context.rendering.audioPlayer?.credits = false
-            guiRenderer.context.session?.let { it.world.music.credits = false }
-            guiRenderer.context.session?.connection?.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
-        }
-    }
-
     companion object {
         const val HEADER_TEXT = "LibreBlock"
         val CREDITS_ASSET = libreblock("texts/credits.md")
@@ -223,15 +201,8 @@ class CreditsScreen(
             return parseCredits(markdown)
         }
 
-        fun open(guiRenderer: GUIRenderer, respawn: Boolean = false) {
-            guiRenderer.gui.push(CreditsScreen(guiRenderer, respawn))
-        }
-
-        fun register(guiRenderer: GUIRenderer) {
-            guiRenderer.context.events.listen<WinGameEvent> {
-                if (!it.showCredits) return@listen
-                open(guiRenderer, respawn = true)
-            }
+        fun open(guiRenderer: GUIRenderer) {
+            guiRenderer.gui.push(CreditsScreen(guiRenderer))
         }
     }
 }

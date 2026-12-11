@@ -66,6 +66,7 @@ import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.Session
+import org.libreblock.protocol.network.session.play.load.ClientLoad
 import org.libreblock.protocol.network.session.play.channel.DefaultChannelHandlers
 import org.libreblock.protocol.network.session.play.channel.SessionChannelHandler
 import org.libreblock.protocol.network.session.play.settings.ClientSettingsManager
@@ -122,6 +123,7 @@ class PlaySession(
 
     val player: LocalPlayerEntity = unsafeNull()
     val camera = SessionCamera(this)
+    val load = ClientLoad(this)
 
     var retry = true
     var serverEntry: AbstractServer? = null

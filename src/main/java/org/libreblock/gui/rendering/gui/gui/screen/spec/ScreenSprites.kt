@@ -32,6 +32,7 @@ object ScreenSprites {
     const val BOOK = "textures/gui/book"
     const val ADVANCEMENT_WINDOW = "textures/gui/advancements/window"
     const val PANORAMA = "textures/gui/title/background/panorama_"
+    const val CREDITS_VIGNETTE = "textures/misc/credits_vignette"
     private val WHOLE = Pair(Pair(1, 1), Pair(1, 1))
 
     /** Whole textures: path to (resolution, used part). Resolution 1 by 1 takes the whole image whatever its size. */
@@ -43,6 +44,7 @@ object ScreenSprites {
         TAB_HEADER_BACKGROUND to WHOLE,
         BOOK to Pair(Pair(256, 256), Pair(192, 192)),
         ADVANCEMENT_WINDOW to Pair(Pair(256, 256), Pair(252, 140)),
+        CREDITS_VIGNETTE to WHOLE,
     ) + List(6) { "$PANORAMA$it" to WHOLE } + ("${PANORAMA}overlay" to WHOLE) + BookSignSpec.WOODS.flatMap { listOf(BookSignSpec.signTexture(it, false) to WHOLE, BookSignSpec.signTexture(it, true) to WHOLE) }
 
     private val SPRITES: List<String> = buildList {

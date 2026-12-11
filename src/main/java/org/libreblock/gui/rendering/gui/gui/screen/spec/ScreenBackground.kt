@@ -16,10 +16,12 @@ package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen.Backgrounds
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import kotlin.math.roundToInt
 
 /** Screen backgrounds (spec ui/screens statement 4); the panorama itself is drawn behind the GUI when no world is loaded. */
 object ScreenBackground {
@@ -38,13 +40,13 @@ object ScreenBackground {
 
     const val PANORAMA_FALLBACK = 0xFF1A1E24.toInt()
 
-    /** The title panorama (statement 17): six cube faces from the active pack when all six exist, else a plain dark background, then the overlay. */
+    /** The title panorama (statement 17): six cube faces from the active pack when all six exist with one size, else a plain dark background, then the overlay. */
     fun panorama(canvas: HudCanvas) {
-        Panorama.update(System.nanoTime())
+        Panorama.update(System.nanoTime(), canvas.gui.context.environmentOrNull?.profiles?.gui?.accessibility?.panoramaSpeed ?: 1.0f)
         val width = canvas.width
         val height = canvas.height
         val faces = Array(6) { ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + it] }
-        if (faces.all { it != null }) {
+        if (faces.all { it != null } && faces.all { pixels(it!!) == pixels(faces[0]!!) }) {
             for (face in 0 until 6) {
                 val sprite = faces[face]!!
                 val texture = sprite.texture
@@ -65,6 +67,12 @@ object ScreenBackground {
             canvas.fill(0, 0, width, height, PANORAMA_FALLBACK)
         }
         canvas.sprite(ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + "overlay"], 0.0f, 0.0f, width.toFloat(), height.toFloat())
+    }
+
+    /** Pixel size of the image behind [sprite]; the six panorama faces must match (spec ui/title-loading statement 2). */
+    private fun pixels(sprite: AtlasElement): Pair<Int, Int> {
+        val size = sprite.texture.size
+        return Pair(((sprite.uvEnd.x - sprite.uvStart.x) * size.x).roundToInt(), ((sprite.uvEnd.y - sprite.uvStart.y) * size.y).roundToInt())
     }
 
     /** Draws LibreBlock's cube icon in the loading screen logo slot. */

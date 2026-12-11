@@ -159,7 +159,7 @@ class ScreenSpecTest {
         assertEquals(360.4637f, belowX, 1.0e-3f)
         assertEquals(72.3375f, belowY, 1.0e-3f)
         val lines = ScreenSpec.Title.splashLines(javaClass.getResourceAsStream("/assets/libreblock/texts/splashes/en_us.txt")!!.bufferedReader().use { it.readText() })
-        val longest = (lines + listOf("OOoooOOOoooo! Spooky!", "ABCDEFGHIJKLMNOP IS YOU")).maxOf { it.length } * 7 + 1
+        val longest = (lines + listOf("Boo! Spooky blocks!", "ABCDEFGHIJKLMNOP IS HERE!")).maxOf { it.length } * 7 + 1
         for ((width, height) in screens + (1920 to 1080)) for (textWidth in (1..longest) + listOf(1000, 10000)) {
             val logo = ScreenSpec.Title.brandLogo(width, height, 162)
             val (x, y) = ScreenSpec.Title.splashAnchor(width, height, logo, textWidth)
@@ -214,9 +214,9 @@ class ScreenSpecTest {
     @Test
     fun `splash selection`() {
         val lines = listOf("a", "b", "c")
-        assertEquals("Merry X-mas!", ScreenSpec.Title.splash(LocalDate.of(2026, 12, 24), lines, null, Random(1)))
-        assertEquals("Happy new year!", ScreenSpec.Title.splash(LocalDate.of(2027, 1, 1), lines, null, Random(1)))
-        assertEquals("OOoooOOOoooo! Spooky!", ScreenSpec.Title.splash(LocalDate.of(2026, 10, 31), lines, null, Random(1)))
+        assertEquals("Happy holidays!", ScreenSpec.Title.splash(LocalDate.of(2026, 12, 24), lines, null, Random(1)))
+        assertEquals("New year, new blocks!", ScreenSpec.Title.splash(LocalDate.of(2027, 1, 1), lines, null, Random(1)))
+        assertEquals("Boo! Spooky blocks!", ScreenSpec.Title.splash(LocalDate.of(2026, 10, 31), lines, null, Random(1)))
         assertNull(ScreenSpec.Title.splash(LocalDate.of(2026, 5, 5), emptyList(), "Steve", Random(1)))
         val many = List(100) { "line $it" }
         val forty = object : Random() {
@@ -224,7 +224,7 @@ class ScreenSpecTest {
             override fun nextBits(bitCount: Int) = 0
             override fun nextInt(until: Int) = next.also { next = 7 }
         }
-        assertEquals("STEVE IS YOU", ScreenSpec.Title.splash(LocalDate.of(2026, 5, 5), many, "Steve", forty))
+        assertEquals("STEVE IS HERE!", ScreenSpec.Title.splash(LocalDate.of(2026, 5, 5), many, "Steve", forty))
         val noUser = object : Random() {
             override fun nextBits(bitCount: Int) = 0
             override fun nextInt(until: Int) = 42

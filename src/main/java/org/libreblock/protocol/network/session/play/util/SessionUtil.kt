@@ -38,7 +38,6 @@ class SessionUtil(
     private val session: PlaySession,
 ) {
     val chunkReceiver = ChunkReceiver(session)
-    var chunksLoadStarted = false
 
     fun sendDebugMessage(raw: Any) {
         session.chat.client(DebugChatMessage(ChatComponent.of(raw)))
@@ -90,7 +89,6 @@ class SessionUtil(
     }
 
     fun prepareSpawn() {
-        chunksLoadStarted = false
         session.player.items.reset()
         session.player.physics.reset()
         session.player.sounds.removed = true

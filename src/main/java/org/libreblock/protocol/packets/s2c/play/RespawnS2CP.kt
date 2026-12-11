@@ -20,6 +20,7 @@ import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readSpawnInfo
@@ -55,6 +56,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val keepEntityData: Boolean get() = keepFlags.isBitMask(0x02)
 
     override fun handle(session: PlaySession) {
+        session.load.start(WorldLoadReasons.respawn(session.state == PlaySessionStates.DEAD || session.player.health <= 0.0, session.world.name, world))
         session.util.prepareSpawn()
         session.player.healthReceived = false
         session.player.additional.gamemode = gamemode

@@ -19,6 +19,7 @@ import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
 import org.libreblock.config.profile.delegate.primitive.FloatDelegate
 import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.profiles.Profile
+import org.libreblock.config.profile.profiles.gui.accessibility.AccessibilityC
 import org.libreblock.config.profile.profiles.gui.chat.ChatC
 import org.libreblock.config.profile.profiles.gui.confirmation.ConfirmationC
 import org.libreblock.config.profile.profiles.gui.hud.HudC
@@ -62,6 +63,7 @@ class GUIProfile(
     val hud = HudC(this)
     val confirmation = ConfirmationC(this)
     val sign = SignC(this)
+    val accessibility = AccessibilityC(this)
 
 
     override fun toString(): String {

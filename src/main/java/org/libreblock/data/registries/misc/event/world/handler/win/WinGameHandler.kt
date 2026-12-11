@@ -16,16 +16,11 @@ package org.libreblock.data.registries.misc.event.world.handler.win
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.game.GameEventHandler
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 
 object WinGameHandler : GameEventHandler {
     override val identifier = minecraft("win_game")
 
     override fun handle(data: Float, session: PlaySession) {
-        val credits = data.toInt() == 0x01
-        session.events.fire(WinGameEvent(session, credits))
-        if (!credits) {
-            session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
-        }
+        session.events.fire(WinGameEvent(session, data.toInt() == 0x01))
     }
 }

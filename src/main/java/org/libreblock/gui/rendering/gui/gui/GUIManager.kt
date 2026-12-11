@@ -35,9 +35,9 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
-import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
+import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
@@ -90,7 +90,7 @@ class GUIManager(
         EditScreens.register(guiRenderer)
         RespawnMenu.register(guiRenderer)
         TerrainScreen.register(guiRenderer)
-        CreditsScreen.register(guiRenderer)
+        CreditsRollScreen.register(guiRenderer)
         DialogShortcuts.register(guiRenderer)
     }
 

@@ -18,11 +18,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.game.GameEventHandler
 import org.libreblock.protocol.network.session.play.PlaySession
 
-/** game_event "level chunks load start" lets the terrain screen check readiness (spec ui/screens statement 32). */
+/** game_event "level chunks load start" moves the client load to waiting for its chunk (spec ui/title-loading statement 24). */
 object LevelChunksLoadStartHandler : GameEventHandler {
     override val identifier = minecraft("level_chunks_load_start")
 
     override fun handle(data: Float, session: PlaySession) {
-        session.util.chunksLoadStarted = true
+        session.load.chunksLoadStart()
     }
 }

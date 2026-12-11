@@ -30,9 +30,9 @@ object Panorama {
         private set
     private var last = -1L
 
-    /** Advances the spin by the real time since the last call, once per frame whoever draws. */
+    /** Advances the spin by the real time since the last call, once per frame whoever draws; frame gaps over 7 ticks count as half a tick (spec ui/title-loading statement 4). */
     fun update(nanos: Long, speed: Float = 1.0f) {
-        if (last >= 0 && nanos > last) advance((nanos - last) / 1_000_000.0f / 50.0f, speed)
+        if (last >= 0 && nanos > last) advance(TitleSpec.realTimeDelta((nanos - last) / 1_000_000L), speed)
         last = nanos
     }
 

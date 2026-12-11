@@ -42,6 +42,9 @@ import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
+import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
 class GUIRenderer(
@@ -69,6 +72,10 @@ class GUIRenderer(
     var currentMousePosition: Vec2f by observed(Vec2f.EMPTY)
         private set
     val widgetInput = WidgetInputTracker()
+
+    /** The resource reload overlay drawn above every screen while it is active. */
+    @Volatile
+    var overlay: ReloadOverlay? = null
 
     override fun init(latch: AbstractLatch) {
         gui.init()
@@ -171,6 +178,7 @@ class GUIRenderer(
     }
 
     override fun onMouseMove(position: Vec2f): Boolean {
+        if (overlay != null) return true
         val scaledPosition = position.scale()
         currentMousePosition = scaledPosition
         widgetInput.onMouseMove(scaledPosition.x.toDouble(), scaledPosition.y.toDouble())
@@ -179,10 +187,12 @@ class GUIRenderer(
     }
 
     override fun onCharPress(char: Int): Boolean {
+        if (overlay != null) return true
         return popper.onCharPress(char) || dragged.onCharPress(char) || gui.onCharPress(char)
     }
 
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+        if (overlay != null) return true
         if (MouseButtons[code] != null) {
             widgetInput.onMouseButton()
         } else if (gui.elementOrder.isNotEmpty()) {
@@ -193,25 +203,40 @@ class GUIRenderer(
     }
 
     override fun onScroll(scrollOffset: Vec2f): Boolean {
+        if (overlay != null) return true
         widgetInput.onMouseWheel()
         updateCursorVisibility()
         return popper.onScroll(scrollOffset) || dragged.onScroll(scrollOffset) || gui.onScroll(scrollOffset)
     }
 
+    private val hudHidden get() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen
+
     override fun prepareDrawAsync() {
-        hud?.drawAsync()
+        if (!hudHidden) hud?.drawAsync()
         gui.drawAsync()
         popper.drawAsync()
         dragged.drawAsync()
         toasts.drawAsync()
+        val overlay = overlay ?: return
+        if (!overlay.update()) {
+            this.overlay = null
+            context.queue += { overlay.element.unload() }
+            return
+        }
+        overlay.element.prepareAsync()
     }
 
     override fun draw() {
-        hud?.draw()
+        if (!hudHidden) hud?.draw()
         gui.draw()
         popper.draw()
         dragged.draw()
         toasts.draw()
+        overlay?.element?.let {
+            it.postPrepare()
+            setup()
+            it.mesh?.draw()
+        }
         if (this.resolutionUpdate) {
             this.resolutionUpdate = false
         }

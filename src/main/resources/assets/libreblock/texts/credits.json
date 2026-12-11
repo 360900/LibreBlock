@@ -1,0 +1,94 @@
+[
+  {
+    "section": "LibreBlock",
+    "disciplines": [
+      {
+        "discipline": "",
+        "titles": [
+          {
+            "title": "Forked from",
+            "names": [
+              "Minosoft by Moritz Zwerger"
+            ]
+          },
+          {
+            "title": "Contributors",
+            "names": [
+              "The LibreBlock contributors"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "section": "Thanks to",
+    "disciplines": [
+      {
+        "discipline": "Data and documentation",
+        "titles": [
+          {
+            "title": "Projects",
+            "names": [
+              "PixLyzer",
+              "Burger",
+              "wiki.vg",
+              "yarn",
+              "#mcdevs"
+            ]
+          }
+        ]
+      },
+      {
+        "discipline": "Default resources",
+        "titles": [
+          {
+            "title": "Textures",
+            "names": [
+              "Pixel Perfection Legacy by NovaWostra",
+              "Pixel Perfection by XSSheep",
+              "Pixel Perfection Fidelity by SourAlien"
+            ]
+          },
+          {
+            "title": "End Poem",
+            "names": [
+              "Julian Gough"
+            ]
+          },
+          {
+            "title": "Sounds",
+            "names": [
+              "Mineclonia",
+              "VoxeLibre"
+            ]
+          },
+          {
+            "title": "Fonts",
+            "names": [
+              "Galmuri7 by Lee Minseo (quiple)",
+              "GNU Unifont by Roman Czyborra, Paul Hardy and contributors"
+            ]
+          }
+        ]
+      },
+      {
+        "discipline": "Singleplayer",
+        "titles": [
+          {
+            "title": "Server",
+            "names": [
+              "Pumpkin"
+            ]
+          },
+          {
+            "title": "Protocol bridge",
+            "names": [
+              "ViaProxy"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

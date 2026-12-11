@@ -20,6 +20,7 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsAndAttributionScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
@@ -29,6 +30,7 @@ import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Locale
@@ -144,5 +146,29 @@ class TitleScreenTest {
         assertEquals(credits.headerText, "LibreBlock")
         assertTrue(credits.entries.any { it.text.contains("GNU General Public License") })
         assertFalse(consumer.quads.isEmpty())
+    }
+
+    fun `title screen widgets sit where the spec places them`() {
+        val screen = screen()
+        screen.forceSilentApply()
+        val layout = ScreenSpec.Title.buttons(screen.width, screen.height)
+        val placed = listOf(
+            screen.singleplayer to layout.first, screen.multiplayer to layout.second, screen.modsPacks to layout.realms!!,
+            screen.friends to ScreenSpec.Point(layout.icons[0], layout.iconsY), screen.language to ScreenSpec.Point(layout.icons[1], layout.iconsY), screen.accessibility to ScreenSpec.Point(layout.icons[2], layout.iconsY),
+            screen.options to layout.options, screen.quit to layout.quit,
+        )
+        for ((element, corner) in placed) {
+            assertSame(screen.getAt(Vec2f(corner.x + 1, corner.y + 1))?.first, element)
+            assertSame(screen.getAt(Vec2f(corner.x + element.size.x - 1, corner.y + element.size.y - 1))?.first, element)
+        }
+        assertSame(screen.getAt(Vec2f(3.0f, 3.0f))?.first, screen.accountLabel)
+    }
+
+    fun `credits and attribution offers credits, attribution and licenses`() {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
+        val screen = CreditsAndAttributionScreen(GuiRenderTestUtil.create())
+        assertEquals(listOf(screen.credits, screen.attribution, screen.licenses).map { it.textElement.chatComponent.message }, listOf("Credits", "Attribution", "Licenses"))
+        assertEquals(screen.credits.size, Vec2f(210, 20))
     }
 }

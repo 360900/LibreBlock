@@ -32,10 +32,12 @@ import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.listener.CallbackEventListener
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -101,6 +103,7 @@ class Client(
         val progress = if (assets) AssetsProgress() else null
         context.assetsProgress = progress
         openTitle()
+        if ((boot?.count ?: 0) > 0 || progress != null) startupOverlay(boot, progress)
 
         if (progress != null) {
             loadAssets(progress)
@@ -406,6 +409,20 @@ class Client(
             active?.terminate()
             state = ClientStates.TITLE
             rendering.runOnRenderThread { gui()?.gui?.open(MultiplayerScreen) }
+        }
+    }
+
+    private fun startupOverlay(boot: AbstractLatch?, assets: AssetsProgress?) = rendering.runOnRenderThread {
+        val gui = gui() ?: return@runOnRenderThread
+        val booted = { if (boot == null || boot.total <= 0) 1.0f else (boot.total - boot.count).toFloat() / boot.total }
+        val progress = { if (assets == null) booted() else (booted() + if (assets.finished) 1.0f else assets.fraction) / 2.0f }
+        gui.overlay = ReloadOverlay(gui, fadeIn = false, progress, complete = { (boot?.count ?: 0) <= 0 && assets?.finished != false }) {
+            context.queue += {
+                if (state == ClientStates.TITLE && (gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout is TitleScreen) {
+                    TitleScreen.fadeNext = true
+                    gui.gui.open(TitleScreen)
+                }
+            }
         }
     }
 

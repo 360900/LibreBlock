@@ -265,6 +265,13 @@ libreblock:menu.version=LibreBlock %1$s
 libreblock:menu.loading=Loading the game...
 libreblock:menu.loading_assets=Downloading assets...
 libreblock:menu.loading_assets_count=Downloading assets... %1$s/%2$s
+libreblock:credits_and_attribution.screen.title=Credits & Attribution
+libreblock:credits_and_attribution.button.credits=Credits
+libreblock:credits_and_attribution.button.attribution=Attribution
+libreblock:credits_and_attribution.button.licenses=Licenses
+libreblock:options.accessibility.panorama_speed=Panorama Spin Speed
+libreblock:options.hideSplashTexts=Turn Off Splash Slogans
+libreblock:options.monochromeLogo=Monochrome Logo
 
 ### Singleplayer
 

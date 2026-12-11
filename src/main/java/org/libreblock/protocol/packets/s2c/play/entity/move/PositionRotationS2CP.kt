@@ -19,7 +19,6 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.c2s.play.entity.move.ConfirmTeleportC2SP
-import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -59,9 +58,8 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (session.state == PlaySessionStates.SPAWNING) {
             @Suppress("SENSELESS_COMPARISON")
             if (entity.renderInfo != null) entity.renderInfo.reset()
-            session.state = PlaySessionStates.PLAYING
-            session.connection.send(PlayerLoadedC2SP())
         }
+        session.load.positioned = true
     }
 
     override fun log(reducedLog: Boolean) {
