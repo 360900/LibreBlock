@@ -13,98 +13,191 @@
 
 package org.libreblock.client.resourcepack
 
+import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackDetector
+import org.libreblock.assets.pack.PackOptions
+import org.libreblock.assets.pack.PackReloads
+import org.libreblock.assets.pack.PackRepository
+import org.libreblock.assets.pack.PackSourceProvider
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.pack.ReloadHooks
+import org.libreblock.assets.pack.SymlinkAllowList
+import org.libreblock.assets.pack.server.DownloadProgress
+import org.libreblock.assets.pack.server.PackPrompt
+import org.libreblock.assets.pack.server.ServerPackDownload
+import org.libreblock.assets.pack.server.ServerPackDownloader
+import org.libreblock.assets.pack.server.ServerPackHandler
+import org.libreblock.assets.pack.server.ServerPackManager
+import org.libreblock.assets.pack.server.ServerPackReloads
+import org.libreblock.assets.pack.server.ServerPackSource
+import org.libreblock.assets.pack.server.ServerPackStatus
+import org.libreblock.assets.pack.server.ServerPackUi
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
-import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePack
-import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.system.SystemUtil
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.Executors
 import kotlin.io.path.div
 
+/** The client's pack repository, options, reloads and server packs */
 object PackService {
     var folder: Path = RunConfiguration.home / "resourcepacks"
+    var builtInRoots: List<Path> = emptyList()
+    val downloads: Path get() = RunConfiguration.home / "downloads"
+    private val detector by lazy { PackDetector(SymlinkAllowList.read(RunConfiguration.home / SymlinkAllowList.FILE)) }
 
-    data class Pack(
-        val resourcePack: ResourcePack?,
-        val name: String,
-    ) {
-        val builtIn get() = resourcePack == null
+    /** Every open pack lookup (client and session assets) */
+    val managers: MutableSet<PackStackAssetsManager> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
+
+    /** Runs after every successful reload, e.g. to reload translations */
+    val reloadListeners: MutableList<() -> Unit> = Collections.synchronizedList(mutableListOf())
+
+    /** The "main thread" of the server pack manager and of reloads */
+    private val executor = Executors.newSingleThreadExecutor { Thread(it, "PackService").apply { isDaemon = true } }
+
+    private val VANILLA = PackSources.vanilla { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
+    val server = ServerPackSource()
+    val repository = PackRepository(listOf(
+        PackSourceProvider { consumer -> PackSources.builtIn(VANILLA, builtInRoots, detector).discover(consumer) },
+        server,
+        PackSourceProvider { consumer -> PackSources.folder(folder, detector).discover(consumer) },
+    ))
+
+    @Volatile
+    private var profile: ResourcesProfile? = null
+    private val options get() = profile?.assets?.let { PackOptions(it.selectedPacks, it.incompatiblePacks) }
+
+    var ui: ServerPackUi = object : ServerPackUi {
+        override fun prompt(prompt: PackPrompt) = Unit
+        override fun closePrompt() = Unit
+        override fun disconnect(reason: String) = Unit
+    }
+    var progress: () -> DownloadProgress = { LogProgress }
+
+    /** Leaves any world and opens the title screen (failed recovery) */
+    var abort: () -> Unit = {}
+    var headers: () -> Map<String, String> = { emptyMap() }
+
+    val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
+        override fun apply(packs: List<Pack>) {
+            for (manager in managers.toList()) if (manager.loaded) manager.reload(packs)
+            for (listener in reloadListeners.toList()) listener()
+        }
+
+        override fun succeeded() = manager.reloadSucceeded()
+        override fun recoverServerPacks() = manager.recover()
+        override fun serverRecoveryFailed() = manager.recoveryFailed()
+
+        override fun clearOptions() {
+            val profile = profile ?: return
+            profile.assets.selectedPacks.clear()
+            profile.assets.incompatiblePacks.clear()
+        }
+
+        override fun abort() = this@PackService.abort()
+
+        override fun toast(title: String, message: String?) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { listOfNotNull(title, message).joinToString(": ") }
+        }
+    })
+
+    val manager: ServerPackManager = ServerPackManager(ServerPackDownloader(downloads, { headers() }, { progress() }), ServerPackReloads(server) { reloads.reload() }) { task -> run(task) }
+    val handler: ServerPackHandler = ServerPackHandler(manager, object : ServerPackUi {
+        override fun prompt(prompt: PackPrompt) = ui.prompt(prompt)
+        override fun closePrompt() = ui.closePrompt()
+        override fun disconnect(reason: String) = ui.disconnect(reason)
+        override fun saveStatus(status: ServerPackStatus?) = ui.saveStatus(status)
+    })
+
+    fun run(task: () -> Unit) {
+        executor.execute {
+            try {
+                task()
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { error }
+            }
+        }
     }
 
-    private val DEFAULT = Pack(null, "")
+    @Volatile
+    private var session: PlaySession? = null
 
-    /** Selected packs, highest priority first */
+    /** Binds the server pack manager to a connection (on connect) */
+    fun bind(session: PlaySession) {
+        if (this.session === session) return
+        this.session = session
+        headers = { ServerPackDownload.headers(session.account.username, session.account.uuid, session.version.name, session.version.name) }
+        handler.connect({ id, response ->
+            try {
+                session.connection.send(ResourcepackC2SP(id, ResourcepackC2SP.ResourcePackStates.of(response.ordinal)))
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Can not send server pack response: $error" }
+            }
+        }, ServerPackStatus.of(session.serverEntry?.acceptTextures))
+    }
+
+    /** Leaving: packs are kept only for a transfer during play */
+    fun leave(session: PlaySession, keep: Boolean) = run {
+        if (this.session !== session) return@run
+        this.session = null
+        handler.leave(keep)
+    }
+
+    /** Startup: refreshes once and applies the options lists */
+    @Synchronized
+    fun init(profile: ResourcesProfile) {
+        if (this.profile != null) return
+        this.profile = profile
+        try {
+            ServerPackDownload.vacuum(downloads)
+        } catch (error: Exception) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not clean $downloads: $error" }
+        }
+        repository.refresh()
+        options!!.apply(repository)
+    }
+
     fun selected(profile: ResourcesProfile): List<Pack> {
-        val packs = profile.assets.resourcePacks.asReversed().map { Pack(it, name(it.path)) }
-        if (!profile.assets.defaultResourcePack) return packs
-        return packs + DEFAULT
+        init(profile)
+        return repository.selected
     }
 
-    fun available(profile: ResourcesProfile): List<Pack> {
-        val chosen = profile.assets.resourcePacks.mapTo(mutableSetOf()) { key(it) }
-        val packs = mutableListOf<Pack>()
-        if (!profile.assets.defaultResourcePack) packs += DEFAULT
-        for ((type, path) in scan()) {
-            val pack = ResourcePack(type, path.toString())
-            if (chosen.add(key(pack))) packs += Pack(pack, name(path.toString()))
+    /** Saves the selection to the options; reloads when the selected ids changed */
+    fun commit(): Boolean {
+        val changed = options?.commit(repository) ?: return false
+        if (changed) run { reloads.reload() }
+        return changed
+    }
+
+    fun refresh() = repository.refresh()
+
+    /** The high contrast option; switching it adds or removes the pack at the very top and saves */
+    var highContrast: Boolean
+        get() = profile?.assets?.highContrast ?: false
+        set(value) {
+            val profile = profile ?: return
+            if (profile.assets.highContrast == value) return
+            profile.assets.highContrast = value
+            if (options!!.setHighContrast(repository, value)) run { reloads.reload() }
         }
-        return packs
-    }
-
-    fun select(profile: ResourcesProfile, pack: Pack) {
-        if (pack.builtIn) {
-            profile.assets.defaultResourcePack = true
-            return
-        }
-        profile.assets.resourcePacks += pack.resourcePack!!
-    }
-
-    fun unselect(profile: ResourcesProfile, pack: Pack) {
-        if (pack.builtIn) {
-            profile.assets.defaultResourcePack = false
-            return
-        }
-        profile.assets.resourcePacks.removeIf { same(it, pack.resourcePack!!) }
-    }
-
-    /** Moves a pack towards the front of the selected list (higher priority) or back */
-    fun move(profile: ResourcesProfile, pack: Pack, up: Boolean) {
-        if (pack.builtIn) return
-        val packs = profile.assets.resourcePacks
-        val index = packs.indexOfFirst { same(it, pack.resourcePack!!) }
-        val target = if (up) index + 1 else index - 1
-        if (index < 0 || target !in packs.indices) return
-        val other = packs[target]
-        packs[target] = packs[index]
-        packs[index] = other
-    }
 
     fun openFolder() {
         Files.createDirectories(folder)
         SystemUtil.api?.openFile(folder.toFile())
     }
 
-    private fun scan(): List<Pair<ResourcePackType, Path>> {
-        if (!Files.isDirectory(folder)) return emptyList()
-        val packs = mutableListOf<Pair<ResourcePackType, Path>>()
-        Files.newDirectoryStream(folder).use { stream ->
-            for (path in stream) {
-                when {
-                    Files.isDirectory(path) && Files.isRegularFile(path / "pack.mcmeta") -> packs += Pair(ResourcePackType.DIRECTORY, path)
-                    Files.isRegularFile(path) && path.fileName.toString().endsWith(".zip", ignoreCase = true) -> packs += Pair(ResourcePackType.ZIP, path)
-                }
-            }
+    private object LogProgress : DownloadProgress {
+        override fun title(key: String, vararg args: Any) {
+            Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "$key ${args.joinToString()}" }
         }
-        return packs.sortedBy { it.second.fileName.toString().lowercase() }
     }
-
-    private fun name(path: String): String {
-        val name = Path.of(path).fileName?.toString() ?: return path
-        return if (name.endsWith(".zip", ignoreCase = true)) name.dropLast(4) else name
-    }
-
-    private fun key(pack: ResourcePack): String = "${pack.type}:${Path.of(pack.path).toAbsolutePath().normalize()}"
-
-    private fun same(first: ResourcePack, second: ResourcePack): Boolean = first.type == second.type && key(first) == key(second)
 }

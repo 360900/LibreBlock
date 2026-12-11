@@ -20,6 +20,8 @@ import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.client.resourcepack.ClientPacks
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.text.ChatComponent
@@ -41,6 +43,7 @@ import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHan
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.DNSUtil
 
@@ -80,6 +83,7 @@ class Client(
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
         state = ClientStates.TITLE
+        ClientPacks(this).install()
 
         val progress = if (assets) AssetsProgress() else null
         context.assetsProgress = progress
@@ -175,6 +179,7 @@ class Client(
         check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
         check(this.session == null) { "A session is already connecting" }
         this.session = session
+        PackService.run { PackService.bind(session) }
         retryAction = retry
         lastReason = null
         lastTitle = null
@@ -252,7 +257,7 @@ class Client(
     @Synchronized
     private fun transfer(session: PlaySession, host: String, port: Int, properties: Map<String, String>) {
         if (this.session !== session) return
-        release(session)
+        release(session, transfer = true)
         session.terminate()
         this.session = null
         try {
@@ -357,8 +362,9 @@ class Client(
         rendering.runOnRenderThread { gui()?.gui?.open(TitleScreen) }
     }
 
-    private fun release(session: PlaySession?) {
+    private fun release(session: PlaySession?, transfer: Boolean = false) {
         if (session == null) return
+        PackService.leave(session, keep = transfer && (session.connection as? NetworkConnection)?.state == ProtocolStates.PLAY)
         session.transferHandler = null
         kickListener?.let { session.events.unregister(it) }
         kickListener = null

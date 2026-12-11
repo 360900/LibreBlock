@@ -12,6 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.common.resourcepack
 
+import org.libreblock.client.resourcepack.PackService
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -20,6 +22,13 @@ import org.libreblock.util.logging.LogMessageType
 
 class RemoveResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val uuid = buffer.readOptional { buffer.readUUID() }
+
+    override fun handle(session: PlaySession) {
+        PackService.run {
+            PackService.bind(session)
+            PackService.handler.pop(uuid)
+        }
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Remove resourcepack (uuid=$uuid)" }

@@ -76,6 +76,9 @@ interface AssetsManager {
 
     /** Namespaces with at least one asset, where the manager can list them. */
     val namespaces: Set<String> get() = emptySet()
+
+    /** The `.mcmeta` of a resource */
+    fun getMetadataOrNull(path: ResourceLocation): InputStream? = getOrNull(ResourceLocation(path.namespace, path.path + ".mcmeta"))
     operator fun contains(path: ResourceLocation) = getAssetsManager(path) != null
 
 

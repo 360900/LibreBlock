@@ -46,7 +46,7 @@ object ServerConnector {
             account = account,
             version = card.version,
             profiles = selected,
-        )
+        ).also { it.serverEntry = card.server }
     }
 
     private fun addOverrides(overrides: MutableMap<ProfileType<*>, String>, profiles: Map<ResourceLocation, String>) {

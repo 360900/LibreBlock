@@ -1,0 +1,243 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.assets.pack.server
+
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+import org.libreblock.assets.pack.TestPacks
+import org.libreblock.assets.pack.server.PackResponse.ACCEPTED
+import org.libreblock.assets.pack.server.PackResponse.ACTIVATION_FAILED
+import org.libreblock.assets.pack.server.PackResponse.APPLIED
+import org.libreblock.assets.pack.server.PackResponse.DECLINED
+import org.libreblock.assets.pack.server.PackResponse.DISCARDED
+import org.libreblock.assets.pack.server.PackResponse.DOWNLOADED
+import org.libreblock.assets.pack.server.PackResponse.DOWNLOAD_FAILED
+import org.libreblock.assets.pack.server.PackResponse.INVALID_URL
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import kotlin.io.path.div
+
+class ServerPackManagerTest {
+    private val root: Path = Files.createTempDirectory("libreblock-server-manager")
+    private val a = UUID(0, 1)
+    private val b = UUID(0, 2)
+    private val c = UUID(0, 3)
+    private val tasks = ArrayDeque<() -> Unit>()
+    private val replies = mutableListOf<Pair<UUID, PackResponse>>()
+    private val failing = mutableSetOf<UUID>()
+    private val broken = mutableSetOf<UUID>()
+    private val source = ServerPackSource()
+    private lateinit var manager: ServerPackManager
+    private val downloads = object : ServerPackDownloads {
+        override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+            val files = requests.filter { it.id !in failing }.associate { request ->
+                val content = if (request.id in broken) mapOf("x" to "") else mapOf("pack.mcmeta" to TestPacks.META)
+                request.id to TestPacks.zip(root / "${request.id}.zip", content)
+            }
+            callback(BatchResult(files, requests.map { it.id }.filter { it in failing }.toSet()))
+        }
+    }
+    private val ui = object : ServerPackUi {
+        var prompt: PackPrompt? = null
+        var disconnect: String? = null
+        var saved = mutableListOf<ServerPackStatus?>()
+        override fun prompt(prompt: PackPrompt) {
+            this.prompt = prompt
+        }
+
+        override fun closePrompt() {
+            prompt = null
+        }
+
+        override fun disconnect(reason: String) {
+            disconnect = reason
+            handler.manager.replies = { _, _ -> }
+        }
+
+        override fun saveStatus(status: ServerPackStatus?) {
+            saved += status
+        }
+    }
+    private lateinit var handler: ServerPackHandler
+
+    private fun setup(status: ServerPackStatus) {
+        manager = ServerPackManager(downloads, ServerPackReloads(source) { tasks += { manager.reloadSucceeded() } }) { tasks += it }
+        handler = ServerPackHandler(manager, ui)
+        handler.connect({ id, response -> replies += Pair(id, response) }, status)
+    }
+
+    private fun drain() {
+        while (tasks.isNotEmpty()) tasks.removeFirst()()
+    }
+
+    private fun push(id: UUID, required: Boolean = false, url: String = "https://example.invalid/$id.zip") {
+        handler.push(id, url, "", required, null)
+        drain()
+    }
+
+    private fun replies(vararg expected: Pair<UUID, PackResponse>) {
+        assertEquals(expected.toList(), replies)
+        replies.clear()
+    }
+
+    @AfterEach
+    fun teardown() {
+        root.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun `push, download and apply`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        assertEquals(1, source.packs.size)
+    }
+
+    @Test
+    fun `prompt and accept`() {
+        setup(ServerPackStatus.PROMPT)
+        push(a)
+        replies()
+        handler.accept()
+        drain()
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        assertEquals(listOf<ServerPackStatus?>(ServerPackStatus.ENABLED), ui.saved)
+    }
+
+    @Test
+    fun `prompt and decline`() {
+        setup(ServerPackStatus.PROMPT)
+        push(a)
+        handler.decline()
+        drain()
+        replies(a to DECLINED)
+        assertEquals(listOf<ServerPackStatus?>(ServerPackStatus.DISABLED), ui.saved)
+    }
+
+    @Test
+    fun `disabled declines at once`() {
+        setup(ServerPackStatus.DISABLED)
+        push(a)
+        replies(a to DECLINED)
+        assertNull(ui.prompt)
+    }
+
+    @Test
+    fun `declining a required pack disconnects`() {
+        setup(ServerPackStatus.PROMPT)
+        push(a, required = true)
+        handler.decline()
+        drain()
+        assertEquals(ServerPackHandler.REQUIRED_DISCONNECT, ui.disconnect)
+        replies()
+    }
+
+    @Test
+    fun `prompts collect pending requests`() {
+        setup(ServerPackStatus.PROMPT)
+        push(a)
+        push(b, required = true)
+        assertEquals(listOf(a, b), ui.prompt!!.requests.map { it.id })
+        assertEquals(true, ui.prompt!!.required)
+    }
+
+    @Test
+    fun `invalid urls`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a, url = "ftp://h/p.zip")
+        push(b, url = "not a url")
+        replies(a to INVALID_URL, b to INVALID_URL)
+    }
+
+    @Test
+    fun `a failed download discards the batch`() {
+        setup(ServerPackStatus.PROMPT)
+        push(a)
+        push(b)
+        failing += a
+        handler.accept()
+        drain()
+        replies(a to ACCEPTED, b to ACCEPTED, a to DOWNLOAD_FAILED, b to DISCARDED)
+    }
+
+    @Test
+    fun `a pack without pack mcmeta fails activation`() {
+        setup(ServerPackStatus.PROMPT)
+        manager.push(b, ServerPackDownload.validUrl("https://example.invalid/b.zip"), null)
+        manager.promptState = PromptState.ALLOWED
+        broken += a
+        manager.push(a, ServerPackDownload.validUrl("https://example.invalid/a.zip"), null)
+        drain()
+        replies(a to ACCEPTED, a to DOWNLOADED, b to DISCARDED, a to ACTIVATION_FAILED)
+        assertEquals(emptyList<Any>(), source.packs)
+    }
+
+    @Test
+    fun `pushing a pack again replaces it`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies.clear()
+        push(a)
+        replies(a to ACCEPTED, a to DOWNLOADED, a to APPLIED)
+        assertEquals(1, source.packs.size)
+        assertEquals(1, manager.entries.size)
+    }
+
+    @Test
+    fun `pop unloads silently`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies.clear()
+        handler.pop(a)
+        drain()
+        replies()
+        assertEquals(emptyList<Any>(), source.packs)
+        assertEquals(emptyList<Any>(), manager.entries)
+    }
+
+    @Test
+    fun `every applied pack is reported again`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        push(b)
+        replies.clear()
+        push(c)
+        replies(c to ACCEPTED, c to DOWNLOADED, a to APPLIED, b to APPLIED, c to APPLIED)
+        assertEquals(3, source.packs.size)
+    }
+
+    @Test
+    fun `leaving unloads without replies`() {
+        setup(ServerPackStatus.ENABLED)
+        push(a)
+        replies.clear()
+        handler.leave(false)
+        drain()
+        replies()
+        assertEquals(emptyList<Any>(), source.packs)
+        assertEquals(PromptState.PENDING, manager.promptState)
+    }
+
+    @Test
+    fun `world pack`() {
+        setup(ServerPackStatus.PROMPT)
+        handler.pushWorld(TestPacks.zip(root / "resources.zip", mapOf("pack.mcmeta" to TestPacks.META)))
+        drain()
+        assertEquals(1, source.packs.size)
+        assertEquals("server/", source.packs.single().id.substring(0, 7))
+    }
+}

@@ -77,6 +77,10 @@ class ErosServer(
         this::_forcedVersion.observe(this, true) { this.forcedVersion = Versions[it] }
     }
 
+    @get:JsonProperty("acceptTextures")
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    override var acceptTextures: Boolean? by SimpleDelegate(profile, null)
+
     @get:JsonInclude(JsonInclude.Include.NON_DEFAULT)
     override var faviconHash: String? by NullableStringDelegate(profile, null) { if (it != null) check(it.length == HashTypes.SHA256.length) { "Not a valid sha256 hash!" } }
 }

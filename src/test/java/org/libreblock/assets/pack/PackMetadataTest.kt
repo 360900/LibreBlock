@@ -1,0 +1,153 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.assets.pack
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class PackMetadataTest {
+    private val open = PackFormat.OPEN
+
+    private fun read(pack: String, extra: String = "") = PackMetadata.read("""{"pack": {"description": "d"${if (pack.isEmpty()) "" else ", $pack"}}$extra}""".toByteArray())
+
+    private fun assertRange(pack: String, min: PackFormat, max: PackFormat, compatibility: PackCompatibility) {
+        val metadata = read(pack)
+        assertNotNull(metadata, pack)
+        metadata!!
+        assertEquals(FormatRange(min, max), metadata.range, pack)
+        assertEquals(compatibility, metadata.compatibility, pack)
+    }
+
+    private fun assertUnknown(pack: String) {
+        val metadata = read(pack)
+        assertNotNull(metadata, pack)
+        assertEquals(FormatRange.UNKNOWN, metadata!!.range, pack)
+        assertEquals(PackCompatibility.UNKNOWN, metadata.compatibility, pack)
+        assertEquals("d", metadata.description)
+    }
+
+    @Test
+    fun `pack_format above 64 alone is an error`() = assertUnknown(""""pack_format": 104""")
+
+    @Test
+    fun `min and max format`() {
+        assertRange(""""min_format": 104, "max_format": 104""", PackFormat(104, 0), PackFormat(104, open), PackCompatibility.COMPATIBLE)
+        assertRange(""""min_format": [104, 1], "max_format": 105""", PackFormat(104, 1), PackFormat(105, open), PackCompatibility.TOO_NEW)
+        assertRange(""""min_format": 100, "max_format": [103, 9]""", PackFormat(100, 0), PackFormat(103, 9), PackCompatibility.TOO_OLD)
+        assertRange(""""min_format": [104, 0, 7], "max_format": 104""", PackFormat(104, 0), PackFormat(104, open), PackCompatibility.COMPATIBLE)
+    }
+
+    @Test
+    fun `legacy formats`() {
+        assertRange(""""pack_format": 46""", PackFormat(46, 0), PackFormat(46, 0), PackCompatibility.TOO_OLD)
+        assertRange(""""pack_format": -5""", PackFormat(-5, 0), PackFormat(-5, 0), PackCompatibility.TOO_OLD)
+        assertRange(""""pack_format": 46, "supported_formats": [46, 64]""", PackFormat(46, 0), PackFormat(64, 0), PackCompatibility.TOO_OLD)
+        assertUnknown(""""pack_format": 46, "supported_formats": {"min_inclusive": 46, "max_inclusive": 104}""")
+    }
+
+    @Test
+    fun `multi version packs`() {
+        assertRange(""""min_format": 46, "max_format": 104, "supported_formats": [46, 64], "pack_format": 46""", PackFormat(46, 0), PackFormat(104, open), PackCompatibility.COMPATIBLE)
+        assertUnknown(""""min_format": 46, "max_format": 104, "supported_formats": [46, 64]""")
+        assertUnknown(""""min_format": 12, "max_format": 104, "supported_formats": [12, 64], "pack_format": 12""")
+        assertUnknown(""""min_format": 65, "max_format": 104, "supported_formats": [65, 104]""")
+        assertRange(""""min_format": 65, "max_format": 104, "pack_format": 70""", PackFormat(65, 0), PackFormat(104, open), PackCompatibility.COMPATIBLE)
+        assertUnknown(""""min_format": 65, "max_format": 104, "pack_format": 200""")
+        assertUnknown(""""min_format": 64, "max_format": 104""")
+    }
+
+    @Test
+    fun `invalid formats`() {
+        assertUnknown(""""min_format": 104""")
+        assertUnknown(""""min_format": 105, "max_format": 104""")
+        assertUnknown(""""min_format": [], "max_format": 104""")
+        assertUnknown(""""min_format": -1, "max_format": 104""")
+    }
+
+    @Test
+    fun `missing description drops the pack`() {
+        assertNull(PackMetadata.read("""{"pack": {"min_format": 104, "max_format": 104}}""".toByteArray()))
+        assertNull(PackMetadata.read("""{"other": {}}""".toByteArray()))
+        assertNull(PackMetadata.read("""[1]""".toByteArray()))
+        assertNull(PackMetadata.read("""{"pack": """.toByteArray()))
+        assertNull(PackMetadata.read(null))
+    }
+
+    @Test
+    fun `trailing content is ignored`() {
+        assertNotNull(PackMetadata.read("""{"pack": {"description": "d", "min_format": 104, "max_format": 104}} garbage""".toByteArray()))
+    }
+
+    private fun overlays(entries: String) = read(""""min_format": 104, "max_format": 104""", """, "overlays": {"entries": [$entries]}""")
+
+    @Test
+    fun `overlay without formats while old formats exist`() {
+        assertNull(overlays("""{"directory": "old", "formats": [18, 64]}, {"directory": "new", "min_format": 104, "max_format": 104}"""))
+    }
+
+    @Test
+    fun `overlay ranges and active overlays`() {
+        val metadata = overlays("""{"directory": "old", "formats": [18, 64]}, {"directory": "new", "min_format": 104, "max_format": 104, "formats": [104, 104]}""")!!
+        assertEquals(listOf(OverlayEntry("old", FormatRange.ofMajors(18, 64)), OverlayEntry("new", FormatRange(PackFormat(104, 0), PackFormat(104, open)))), metadata.overlays)
+        assertEquals(listOf("new"), metadata.activeOverlays())
+    }
+
+    @Test
+    fun `overlay formats above 64`() = assertNull(overlays("""{"directory": "x", "formats": [18, 70]}"""))
+
+    @Test
+    fun `overlay without any range is skipped`() {
+        val metadata = overlays("""{"directory": "only"}, {"directory": "second", "formats": [18, 64]}""")!!
+        assertEquals(listOf("second"), metadata.overlays.map { it.directory })
+    }
+
+    @Test
+    fun `invalid overlay directory`() = assertNull(overlays("""{"directory": "my overlay", "min_format": 104, "max_format": 104}"""))
+
+    @Test
+    fun `features`() {
+        assertEquals(setOf("minecraft:vanilla", "minecraft:trade_rebalance"), read(""""min_format": 104, "max_format": 104""", """, "features": {"enabled": ["vanilla", "minecraft:trade_rebalance"]}""")!!.features)
+        assertNull(read(""""min_format": 104, "max_format": 104""", """, "features": {"enabled": ["minecraft:unknown"]}"""))
+    }
+
+    @Test
+    fun `filter halves combine across entries`() {
+        val filter = read(""""min_format": 104, "max_format": 104""", """, "filter": {"block": [{"namespace": "foo"}, {"path": "zzz"}]}""")!!.filter!!
+        assertTrue(filter.coversNamespace("minecraft"))
+        assertTrue(filter.coversPath("textures/a.png"))
+        val search = PackMetadata.readFilter(mapOf("block" to listOf(mapOf("path" to "block"))))
+        assertTrue(search.coversPath("blockstates/stone.json"))
+        assertTrue(search.coversNamespace("anything"))
+        assertFalse(PackMetadata.readFilter(mapOf("block" to listOf(mapOf("namespace" to "^other$")))).coversNamespace("minecraft"))
+    }
+
+    @Test
+    fun `invalid filter keeps the pack`() {
+        val metadata = read(""""min_format": 104, "max_format": 104""", """, "filter": {"block": [{"path": "("}]}""")
+        assertNotNull(metadata)
+        assertNull(metadata!!.filter)
+    }
+
+    @Test
+    fun `language section`() {
+        val metadata = read(""""min_format": 104, "max_format": 104""", """, "language": {"ab_cd": {"region": "R", "name": "N", "bidirectional": true}, "en_us": {"region": "US", "name": "English"}}""")!!
+        assertEquals(mapOf("ab_cd" to LanguageInfo("R", "N", true), "en_us" to LanguageInfo("US", "English", false)), metadata.languages)
+        assertEquals(emptyMap<String, LanguageInfo>(), read(""""min_format": 104, "max_format": 104""", """, "language": {"ab_cd": {"region": "", "name": "N"}}""")!!.languages)
+        assertEquals(emptyMap<String, LanguageInfo>(), read(""""min_format": 104, "max_format": 104""", """, "language": {"abcdefghijklmnopq": {"region": "R", "name": "N"}}""")!!.languages)
+    }
+}

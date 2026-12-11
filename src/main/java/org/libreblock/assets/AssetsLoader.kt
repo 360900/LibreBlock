@@ -17,6 +17,8 @@ import org.libreblock.assets.minecraft.JarAssetsManager
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.minecraft.index.IndexAssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.properties.version.AssetsVersionProperties
@@ -24,6 +26,7 @@ import org.libreblock.assets.properties.version.AssetsVersionProperty
 import org.libreblock.assets.resource.DefaultResourcePack
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.assets.sounds.DefaultSounds
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePack
 import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
@@ -44,35 +47,34 @@ object AssetsLoader {
         return AssetsManagerProperties(PackProperties(packFormat))
     }
 
-    private fun SessionAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager) {
+    private fun PriorityAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager) {
         val defaultPack = if (profile.assets.defaultResourcePack) {
             DefaultResourcePack.path()?.let { ResourcePack(ResourcePackType.ZIP, it.toString()) }
         } else {
             null
         }
         val defaultSounds = if (profile.assets.defaultSounds) DefaultSounds.pack() else null
-        for (pack in orderedResourcePacks(profile.assets.resourcePacks, defaultPack, defaultSounds, defaults)) {
+        for (pack in orderedResourcePacks(emptyList(), defaultPack, defaultSounds, defaults)) {
             this += pack
         }
     }
 
-    fun create(profile: ResourcesProfile, version: Version, property: AssetsVersionProperty = AssetsVersionProperties[version] ?: throw IllegalAccessException("$version has no assets!"), progress: AssetsProgress? = null): SessionAssetsManager {
+    fun create(profile: ResourcesProfile, version: Version, property: AssetsVersionProperty = AssetsVersionProperties[version] ?: throw IllegalAccessException("$version has no assets!"), progress: AssetsProgress? = null, packs: List<Pack> = PackService.selected(profile)): SessionAssetsManager {
         val properties = profile.createPackProperties(version)
-
         val manager = SessionAssetsManager(properties)
+        val base = PriorityAssetsManager()
         val vanilla = PriorityAssetsManager()
+        base += LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
 
-        manager += LegacyOverrideAssets(IntegratedAssets.OVERRIDE, vanilla)
-
-        manager.addResourcePacks(profile, IntegratedAssets.DEFAULTS)
-
+        base.addResourcePacks(profile, IntegratedAssets.DEFAULTS)
         if (!profile.assets.disableIndexAssets) {
-            manager += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat, progress)
+            base += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat, progress)
         }
         if (!profile.assets.disableJarAssets) {
-            manager += JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress).also { vanilla += it }
+            base += JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress).also { vanilla += it }
         }
-        manager += IntegratedAssets.DEFAULT
+        base += IntegratedAssets.DEFAULT
+        manager += PackStackAssetsManager(base, packs).also { manager.packs = it; PackService.managers += it }
 
         return manager
     }

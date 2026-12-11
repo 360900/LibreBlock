@@ -29,6 +29,7 @@ import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
 import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.bossbar.BossbarManager
 import org.libreblock.data.chat.ChatTextPositions
@@ -110,6 +111,7 @@ class PlaySession(
     val camera = SessionCamera(this)
 
     var retry = true
+    var serverEntry: AbstractServer? = null
     var transferHandler: ((String, Int, Map<String, String>) -> Unit)? = null
 
     @Volatile

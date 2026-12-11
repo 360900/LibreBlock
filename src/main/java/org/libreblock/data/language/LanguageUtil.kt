@@ -16,6 +16,12 @@ package org.libreblock.data.language
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.pack.PackLanguages
+import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.language.lang.LanguageData
 import org.libreblock.data.language.lang.LanguageFile
@@ -49,6 +55,7 @@ object LanguageUtil {
 
     /** Language code to display name, as listed in the assets' pack.mcmeta */
     fun AssetsManager.languages(): Map<String, String> {
+        (this as? SessionAssetsManager)?.packs?.let { packs -> return packs.languages.mapValues { (_, info) -> "${info.name} (${info.region})" } }
         val languages = getOrNull(PACK_META)?.readJsonObject()?.get("language")?.unsafeCast<Map<String, Map<String, Any>>>() ?: return mapOf(FALLBACK_LANGUAGE to "English (US)")
         return languages.entries.associate { (code, meta) -> code.lowercase() to "${meta["name"]} (${meta["region"]})" }
     }
@@ -108,8 +115,23 @@ object LanguageUtil {
     }
 
 
+    /** Translations from the selected packs (en_us, then [language] if listed); null if they can not be loaded */
+    fun loadPacks(language: String, packs: PackStackAssetsManager): Translator? {
+        val translations = try {
+            PackLanguages.load(packs.stack, language, packs.languages)
+        } catch (error: Exception) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not load translations ($language): $error" }
+            return null
+        }
+        return Language(translations.data.map { (namespace, data) -> LanguageFile(translations.codes.last(), namespace, HashMap(data)) }.toTypedArray())
+    }
+
     fun load(language: String, version: Version?, assets: AssetsManager, path: ResourceLocation = ResourceLocation.of("lang/"), integrated: Boolean = true): Translator {
         val name = language.lowercase()
+        val packs = (assets as? SessionAssetsManager)?.packs
+        if (packs != null && version != null) {
+            loadPacks(name, packs)?.let { return if (integrated) Language(arrayOf(it, IntegratedLanguage.LANGUAGE)) else it }
+        }
         val json = version != null
 
         val translators: MutableList<Translator> = mutableListOf()

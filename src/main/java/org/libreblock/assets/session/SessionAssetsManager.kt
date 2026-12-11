@@ -14,8 +14,11 @@
 package org.libreblock.assets.session
 
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 
 class SessionAssetsManager(
     override val properties: AssetsManagerProperties,
-) : PriorityAssetsManager()
+) : PriorityAssetsManager() {
+    var packs: PackStackAssetsManager? = null
+}

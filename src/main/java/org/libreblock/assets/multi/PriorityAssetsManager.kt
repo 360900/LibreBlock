@@ -83,6 +83,15 @@ open class PriorityAssetsManager(
         }
     }
 
+    override fun getMetadataOrNull(path: ResourceLocation): InputStream? {
+        val meta = ResourceLocation(path.namespace, path.path + ".mcmeta")
+        for (manager in managers) {
+            if (manager.getAssetsManager(path) != null) return manager.getMetadataOrNull(path)
+            return manager.getOrNull(meta) ?: continue
+        }
+        return null
+    }
+
     override fun getAssetsManager(path: ResourceLocation): AssetsManager? {
         for (manager in managers) {
             return manager.getAssetsManager(path) ?: continue

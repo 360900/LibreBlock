@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -10,16 +10,13 @@
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
+
 package org.libreblock.protocol.packets.s2c.common.resourcepack
 
-import de.bixilon.kutil.url.URLUtil.checkWeb
-import de.bixilon.kutil.url.URLUtil.toURL
-import org.libreblock.client.Client
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.modding.event.events.ResourcePackRequestEvent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -28,7 +25,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class ResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     var uuid = buffer.readUUID()
-    val url: String = buffer.readString().apply { toURL().checkWeb() }
+    val url: String = buffer.readString()
     val hash: String = buffer.readString()
     val forced = buffer.readBoolean()
     var promptText: ChatComponent? = buffer.readOptional { buffer.readNbtChatComponent(512, registryAccess = false) }
@@ -39,12 +36,10 @@ class ResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (session.events.fire(event)) {
             return
         }
-        val client = Client.active
-        if (client == null) {
-            session.connection.send(ResourcepackC2SP(uuid, ResourcepackC2SP.ResourcePackStates.SUCCESSFULLY))
-            return
+        PackService.run {
+            PackService.bind(session)
+            PackService.handler.push(uuid, url, hash, forced, promptText)
         }
-        client.openScreen { ResourcePackScreen.open(it, session, uuid, promptText, forced) }
     }
 
     override fun log(reducedLog: Boolean) {

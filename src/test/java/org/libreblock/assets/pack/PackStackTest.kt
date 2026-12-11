@@ -1,0 +1,144 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.assets.pack
+
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+import org.libreblock.assets.directory.DirectoryAssetsManager
+import org.libreblock.data.registries.identified.ResourceLocation
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.div
+
+class PackStackTest {
+    private val root: Path = Files.createTempDirectory("libreblock-stack")
+
+    @AfterEach
+    fun teardown() {
+        root.toFile().deleteRecursively()
+    }
+
+    private fun pack(name: String, vararg files: String) = DirectoryPackResources(TestPacks.directory(Files.createDirectories(root / name), files.associate { "assets/$it" to name }), name)
+
+    private fun filter(namespace: String?, path: String?) = ResourceFilter(listOf(Pair(namespace?.let { Regex(it) }, path?.let { Regex(it) })))
+
+    private fun PackResource?.text() = this?.read()?.decodeToString()
+
+    private val stone = ResourceLocation("minecraft", "textures/block/stone.png")
+
+    @Test
+    fun `filter hides lower files of covered paths`() {
+        val vanilla = pack("vanilla", "minecraft/textures/block/stone.png", "minecraft/textures/item/x.png")
+        val stack = PackStack(listOf(StackedPack(vanilla), StackedPack(pack("p", "minecraft/other.txt"), filter("minecraft", "textures/block/"))))
+        assertNull(stack.find(stone))
+        assertEquals("vanilla", stack.find(ResourceLocation("minecraft", "textures/item/x.png")).text())
+    }
+
+    @Test
+    fun `filter never hides the pack's own files`() {
+        val vanilla = pack("vanilla", "minecraft/textures/block/stone.png")
+        val stack = PackStack(listOf(StackedPack(vanilla), StackedPack(pack("p", "minecraft/textures/block/stone.png"), filter("minecraft", "textures/block/"))))
+        assertEquals("p", stack.find(stone).text())
+    }
+
+    @Test
+    fun `filter paths are searched, not fully matched`() {
+        val vanilla = pack("vanilla", "minecraft/blockstates/stone.json")
+        val stack = PackStack(listOf(StackedPack(vanilla), StackedPack(pack("p", "minecraft/x.txt"), filter(null, "block"))))
+        assertNull(stack.find(ResourceLocation("minecraft", "blockstates/stone.json")))
+    }
+
+    @Test
+    fun `filter of a namespace nobody provides has no effect`() {
+        val vanilla = pack("vanilla", "minecraft/textures/block/stone.png")
+        val stack = PackStack(listOf(StackedPack(vanilla), StackedPack(pack("p", "minecraft/x.txt"), filter("other", null))))
+        assertEquals("vanilla", stack.find(stone).text())
+        assertNull(stack.find(ResourceLocation("other", "x")))
+    }
+
+    @Test
+    fun `higher metadata applies to lower files in single lookups only`() {
+        val vanilla = pack("vanilla", "minecraft/a.png")
+        val p = pack("p", "minecraft/a.png.mcmeta")
+        val stack = PackStack(listOf(StackedPack(vanilla), StackedPack(p)))
+        val single = stack.find(ResourceLocation("minecraft", "a.png"))!!
+        assertEquals("vanilla", single.text())
+        assertEquals("p", single.metadata()!!.decodeToString())
+        val stacked = stack.stack(ResourceLocation("minecraft", "a.png"))
+        assertEquals(listOf("vanilla"), stacked.map { it.text() })
+        assertNull(stacked.single().metadata())
+    }
+
+    @Test
+    fun `stacked lookup stops at the first covering filter`() {
+        val location = ResourceLocation("minecraft", "lang/en_us.json")
+        val stack = PackStack(listOf(StackedPack(pack("a", "minecraft/lang/en_us.json")), StackedPack(pack("b", "minecraft/lang/en_us.json"), filter(null, "lang")), StackedPack(pack("c", "minecraft/lang/en_us.json"))))
+        assertEquals(listOf("b", "c"), stack.stack(location).map { it.text() })
+    }
+
+    @Test
+    fun `listing replaces lower files and drops filtered ones`() {
+        val stack = PackStack(listOf(
+            StackedPack(pack("a", "minecraft/textures/x.png", "minecraft/textures/y.png", "minecraft/textures/x.png.mcmeta")),
+            StackedPack(pack("b", "minecraft/textures/x.png"), filter(null, "y.png")),
+        ))
+        val listed = stack.list("minecraft", "textures")
+        assertEquals(listOf(ResourceLocation("minecraft", "textures/x.png")), listed.keys.toList())
+        assertEquals("b", listed.values.single().text())
+        assertNull(listed.values.single().metadata())
+        val stacks = stack.listStacks("minecraft", "textures")
+        assertEquals(listOf("a", "b"), stacks[ResourceLocation("minecraft", "textures/x.png")]!!.map { it.text() })
+    }
+
+    @Test
+    fun `unpacked packs reject invalid paths`() {
+        val p = pack("p", "minecraft/a.png")
+        assertNull(p.read("minecraft", "../p/assets/minecraft/a.png"))
+        assertNull(p.read("minecraft", "A.png"))
+        assertNull(p.read("minecraft", "x//a.png"))
+    }
+
+    @Test
+    fun `last active overlay wins over earlier ones and the root`() {
+        val meta = TestPacks.meta(extra = """, "overlays": {"entries": [{"directory": "a", "min_format": 104, "max_format": 104}, {"directory": "b", "min_format": 100, "max_format": 110}]}""")
+        val files = mutableMapOf("pack.mcmeta" to meta, "assets/minecraft/x" to "root", "a/assets/minecraft/x" to "a", "b/assets/minecraft/x" to "b")
+        fun resolve(files: Map<String, String>, zip: Boolean): String? {
+            val path = if (zip) TestPacks.zip(root / "${files.size}.zip", files) else TestPacks.directory(Files.createDirectories(root / "dir${files.size}"), files)
+            val metadata = PackMetadata.read(files["pack.mcmeta"]!!.toByteArray())
+            return PackResourcesOpener.open(path, metadata).use { it.read("minecraft", "x")?.decodeToString() }
+        }
+        for (zip in listOf(false, true)) {
+            assertEquals("b", resolve(files, zip))
+            files.remove("b/assets/minecraft/x")
+            assertEquals("a", resolve(files, zip))
+            files.remove("a/assets/minecraft/x")
+            assertEquals("root", resolve(files, zip))
+            files["a/assets/minecraft/x"] = "a"
+            files["b/assets/minecraft/x"] = "b"
+        }
+    }
+
+    @Test
+    fun `assets manager exposes vanilla and pack namespaces`() {
+        val vanillaDir = TestPacks.directory(Files.createDirectories(root / "vanilla"), mapOf("assets/minecraft/sounds.json" to "{}"))
+        val vanilla = DirectoryAssetsManager(vanillaDir)
+        val custom = Pack("custom", "custom", PackSource.FOLDER, false, PackPosition.TOP, false, null, PackMetadata.read(TestPacks.meta().toByteArray())!!) { pack("custom", "custom/sounds.json") }
+        val manager = PackStackAssetsManager(vanilla, listOf(PackSources.vanilla { AssetsManagerPackResources(vanilla) }, custom))
+        manager.load()
+        assertEquals(setOf("minecraft", "custom"), manager.namespaces)
+        manager.unload()
+    }
+}

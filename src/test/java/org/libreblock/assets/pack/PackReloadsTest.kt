@@ -1,0 +1,113 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.assets.pack
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import java.util.UUID
+
+class PackReloadsTest {
+    private val metadata = PackMetadata("d", FormatRange(PackFormat.GAME, PackFormat.GAME))
+    private val vanilla = PackSources.vanilla { throw UnsupportedOperationException() }
+    private val a = Pack("file/a.zip", "a", PackSource.FOLDER, false, PackPosition.TOP, false, null, metadata) { throw UnsupportedOperationException() }
+    private val server = Pack(PackSources.serverId(0, UUID(0, 1)), "s", PackSource.SERVER, true, PackPosition.TOP, true, null, metadata) { throw UnsupportedOperationException() }
+
+    private class Hooks(var failures: Int) : ReloadHooks {
+        val events = mutableListOf<String>()
+        override fun apply(packs: List<Pack>) {
+            events += "apply ${packs.joinToString(",")}"
+            if (failures-- > 0) throw IllegalStateException("broken")
+        }
+
+        override fun succeeded() {
+            events += "succeeded"
+        }
+
+        override fun recoverServerPacks() {
+            events += "recover"
+        }
+
+        override fun serverRecoveryFailed() {
+            events += "recovery failed"
+        }
+
+        override fun clearOptions() {
+            events += "clear"
+        }
+
+        override fun toast(title: String, message: String?) {
+            events += "toast $title $message"
+        }
+
+        override fun abort() {
+            events += "abort"
+        }
+
+        override fun crash(error: Throwable) {
+            events += "crash"
+        }
+    }
+
+    private fun repository(vararg packs: Pack) = PackRepository(listOf(PackSourceProvider { consumer -> packs.forEach(consumer) })).apply { refresh() }
+
+    @Test
+    fun `failed reload drops the user's packs`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val hooks = Hooks(1)
+        PackReloads(repository, hooks).reload()
+        assertEquals(listOf("apply vanilla,file/a.zip", "recover", "clear", "apply vanilla", "succeeded", "toast resourcePack.load_fail null"), hooks.events)
+        assertEquals(listOf("vanilla"), repository.selectedIds)
+    }
+
+    @Test
+    fun `failed reload of vanilla alone crashes`() {
+        val hooks = Hooks(1)
+        PackReloads(repository(vanilla), hooks).reload()
+        assertEquals(listOf("apply vanilla", "crash"), hooks.events)
+    }
+
+    @Test
+    fun `failed recovery aborts`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("file/a.zip"))
+        val hooks = Hooks(2)
+        PackReloads(repository, hooks).reload()
+        assertEquals(listOf("apply vanilla,file/a.zip", "recover", "clear", "apply vanilla", "recovery failed", "abort", "toast resourcePack.load_fail null"), hooks.events)
+    }
+
+    @Test
+    fun `runtime failure with only required packs aborts`() {
+        val repository = repository(vanilla, server)
+        val hooks = Hooks(0)
+        PackReloads(repository, hooks).runtimeFailure(IllegalStateException())
+        assertEquals(listOf("abort", "toast resourcePack.load_fail null"), hooks.events)
+    }
+
+    @Test
+    fun `runtime failure with user packs recovers`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("file/a.zip"))
+        val hooks = Hooks(0)
+        PackReloads(repository, hooks).runtimeFailure(IllegalStateException())
+        assertEquals(listOf("recover", "clear", "apply vanilla", "succeeded", "toast resourcePack.load_fail resourcePack.runtime_failure"), hooks.events)
+    }
+
+    @Test
+    fun progress() {
+        assertEquals(0.15, PackReloads.progress(0.0, 1.0, 1.0), 1.0E-9)
+        assertEquals(1.0, PackReloads.progress(0.9, 2.0, 100.0), 1.0E-9)
+        assertEquals(0.5, PackReloads.actualProgress(1, 0, 1, 2, 0, 2), 1.0E-9)
+    }
+}

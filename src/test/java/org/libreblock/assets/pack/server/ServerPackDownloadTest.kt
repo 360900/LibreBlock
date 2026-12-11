@@ -1,0 +1,182 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.assets.pack.server
+
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.libreblock.util.json.Jackson
+import java.io.ByteArrayInputStream
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.security.MessageDigest
+import java.util.HexFormat
+import java.util.UUID
+import kotlin.io.path.div
+import kotlin.io.path.exists
+
+class ServerPackDownloadTest {
+    private val root: Path = Files.createTempDirectory("libreblock-downloads")
+    private val id = UUID(0, 1)
+    private val url = URI("https://example.invalid/p.zip").toURL()
+
+    @AfterEach
+    fun teardown() {
+        root.toFile().deleteRecursively()
+    }
+
+    private class Recorder : DownloadProgress {
+        val events = mutableListOf<String>()
+        override fun title(key: String, vararg args: Any) {
+            events += "title $key ${args.joinToString()}"
+        }
+
+        override fun message(key: String?, vararg args: Any) {
+            events += "message $key ${args.joinToString()}"
+        }
+
+        override fun size(bytes: Long) {
+            events += "size $bytes"
+        }
+
+        override fun hide() {
+            events += "hide"
+        }
+    }
+
+    private fun sha1(data: ByteArray) = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(data))
+
+    @Test
+    fun hashes() {
+        assertEquals("abcdef0123456789abcdef0123456789abcdef01", ServerPackDownload.hash("ABCDEF0123456789ABCDEF0123456789ABCDEF01"))
+        assertNull(ServerPackDownload.hash("abcdef0123456789abcdef0123456789abcdef0"))
+        assertNull(ServerPackDownload.hash(""))
+        assertNull(ServerPackDownload.hash("gbcdef0123456789abcdef0123456789abcdef01"))
+    }
+
+    @Test
+    fun headers() {
+        val headers = ServerPackDownload.headers("Player", UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"), "26.4", "26.4")
+        assertEquals("069a79f444e94726a5befca90e38aaf5", headers["X-Minecraft-UUID"])
+        assertEquals("104.0", headers["X-Minecraft-Pack-Format"])
+        assertEquals("Minecraft Java/26.4", headers["User-Agent"])
+        assertEquals("Player", headers["X-Minecraft-Username"])
+    }
+
+    @Test
+    fun urls() {
+        assertEquals(url, ServerPackDownload.validUrl(url.toString()))
+        assertNull(ServerPackDownload.validUrl("ftp://h/p.zip"))
+        assertNull(ServerPackDownload.validUrl("not a url"))
+    }
+
+    @Test
+    fun `size limit`() {
+        val target = root / "file"
+        ServerPackDownload.copy(ByteArrayInputStream(ByteArray(0)), target, ServerPackDownload.SIZE_LIMIT, Recorder())
+        val recorder = Recorder()
+        assertThrows(DownloadFailedException::class.java) { ServerPackDownload.copy(ByteArrayInputStream(ByteArray(0)), target, ServerPackDownload.SIZE_LIMIT + 1, recorder) }
+        assertEquals(listOf("size ${ServerPackDownload.SIZE_LIMIT + 1}"), recorder.events)
+        assertThrows(ArithmeticException::class.java) { ServerPackDownload.copy(ByteArrayInputStream(ByteArray(0)), target, 0, Recorder()) }
+    }
+
+    @Test
+    fun progress() {
+        assertEquals(33, ServerPackDownload.percent(1, 3))
+        assertEquals(66, ServerPackDownload.percent(2, 3))
+    }
+
+    @Test
+    fun `readable sizes`() {
+        assertEquals(listOf("1023 B", "2.0 KB", "1.5 KB", "4.8 MB"), listOf(1023L, 2048L, 1536L, 5000000L).map { ServerPackDownload.readableSize(it) })
+    }
+
+    private fun downloader(data: ByteArray, calls: MutableList<Map<String, String>>) = ServerPackDownloader(root, { mapOf("User-Agent" to "Minecraft Java/26.4") }) { _, headers ->
+        calls += headers
+        Pair(ByteArrayInputStream(data), data.size.toLong())
+    }
+
+    @Test
+    fun `hashed download is cached`() {
+        val data = "pack".toByteArray()
+        val hash = sha1(data)
+        val calls = mutableListOf<Map<String, String>>()
+        val recorder = Recorder()
+        val file = downloader(data, calls).download(DownloadRequest(id, url, hash), recorder)
+        assertEquals(root / id.toString() / hash, file)
+        assertEquals(1, calls.size)
+        assertTrue(recorder.events.contains("message download.pack.progress.percent 100"))
+        downloader(data, calls).download(DownloadRequest(id, url, hash), Recorder())
+        assertEquals(1, calls.size)
+        assertThrows(DownloadFailedException::class.java) { downloader("other".toByteArray(), calls).download(DownloadRequest(UUID(0, 2), url, hash), Recorder()) }
+        assertTrue((root / UUID(0, 2).toString() / hash).exists())
+    }
+
+    @Test
+    fun `unhashed download is named by its hash`() {
+        val data = "pack".toByteArray()
+        val file = downloader(data, mutableListOf()).download(DownloadRequest(id, url, null), Recorder())
+        assertEquals(root / id.toString() / sha1(data), file)
+        assertEquals(listOf(sha1(data)), Files.list(root / id.toString()).use { stream -> stream.map { it.fileName.toString() }.toList() })
+        val log = Files.readAllLines(root / "log.json").map { Jackson.MAPPER.readValue(it, Map::class.java) }
+        assertEquals(id.toString(), log.single()["id"])
+        assertEquals(mapOf("name" to "$id/${sha1(data)}", "size" to 4), log.single()["file"])
+        assertFalse(log.single().containsKey("hash"))
+    }
+
+    @Test
+    fun `batch progress`() {
+        val recorder = Recorder()
+        val downloader = ServerPackDownloader(root, { emptyMap() }, { recorder }) { _, _ -> throw DownloadFailedException("no") }
+        val result = downloader.downloadBatch(listOf(DownloadRequest(id, url, null), DownloadRequest(UUID(0, 2), url, null)))
+        assertEquals(setOf(id, UUID(0, 2)), result.failed)
+        assertEquals("title download.pack.title 1, 2", recorder.events.first())
+        assertEquals("title download.pack.failed 2, 2", recorder.events[recorder.events.size - 2])
+        val log = Files.readAllLines(root / "log.json").map { Jackson.MAPPER.readValue(it, Map::class.java) }
+        assertEquals(listOf("download_failed", "download_failed"), log.map { it["error"] })
+    }
+
+    private fun file(folder: String, time: Long): Path {
+        val file = Files.createDirectories(root / folder) / "f$time"
+        Files.writeString(file, "")
+        Files.setLastModifiedTime(file, FileTime.fromMillis(time * 1000))
+        return file
+    }
+
+    @Test
+    fun `vacuum keeps the newest file of each folder`() {
+        val x = listOf(file("x", 100), file("x", 90), file("x", 80))
+        val others = (1L..19L).map { file("f$it", it) }
+        ServerPackDownload.vacuum(root)
+        assertEquals(listOf(true, false, false), x.map { it.exists() })
+        assertTrue(others.all { it.exists() })
+    }
+
+    @Test
+    fun `vacuum deletes the oldest file and its folder`() {
+        val files = (1L..21L).map { file("f$it", it) }
+        Files.writeString(root / "log.json", "")
+        ServerPackDownload.vacuum(root)
+        assertFalse(files[0].exists())
+        assertFalse((root / "f1").exists())
+        assertTrue(files.drop(1).all { it.exists() })
+        assertTrue((root / "log.json").exists())
+    }
+}

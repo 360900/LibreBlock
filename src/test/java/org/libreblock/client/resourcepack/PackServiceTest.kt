@@ -15,13 +15,10 @@ package org.libreblock.client.resourcepack
 
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.libreblock.config.profile.profiles.resources.ResourcesProfile
-import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePack
-import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePackType
+import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.TestPacks
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.div
@@ -29,86 +26,33 @@ import kotlin.io.path.div
 class PackServiceTest {
     private lateinit var previousFolder: Path
     private lateinit var folder: Path
-    private lateinit var profile: ResourcesProfile
 
     @BeforeEach
     fun setup() {
         previousFolder = PackService.folder
         folder = Files.createTempDirectory("libreblock-packs")
         PackService.folder = folder
-        profile = ResourcesProfile()
     }
 
     @AfterEach
     fun teardown() {
         PackService.folder = previousFolder
+        PackService.refresh()
         folder.toFile().deleteRecursively()
     }
 
     @Test
-    fun `lists the default pack last`() {
-        val packs = PackService.selected(profile)
-
-        assertEquals(1, packs.size)
-        assertTrue(packs.last().builtIn)
-    }
-
-    @Test
-    fun `lists selected packs by priority`() {
-        profile.assets.resourcePacks += ResourcePack(ResourcePackType.DIRECTORY, "/packs/low")
-        profile.assets.resourcePacks += ResourcePack(ResourcePackType.DIRECTORY, "/packs/high")
-
-        assertEquals(listOf("high", "low", ""), PackService.selected(profile).map { it.name })
-    }
-
-    @Test
-    fun `lists available packs from the folder`() {
-        Files.writeString(folder / "First.zip", "")
-        Files.createDirectories(folder / "Second")
-        Files.writeString(folder / "Second" / "pack.mcmeta", "{}")
+    fun `lists folder packs with file ids`() {
+        TestPacks.zip(folder / "First.zip", mapOf("pack.mcmeta" to TestPacks.META))
+        TestPacks.directory(Files.createDirectories(folder / "Second"), mapOf("pack.mcmeta" to TestPacks.META))
+        TestPacks.zip(folder / "Broken.zip", mapOf("x" to ""))
         Files.createDirectories(folder / "not a pack")
         Files.writeString(folder / "notes.txt", "")
+        PackService.refresh()
 
-        assertEquals(listOf("First", "Second"), PackService.available(profile).map { it.name })
-    }
-
-    @Test
-    fun `selects and unselects packs`() {
-        val pack = PackService.Pack(ResourcePack(ResourcePackType.DIRECTORY, (folder / "Test").toString()), "Test")
-
-        PackService.select(profile, pack)
-        assertEquals(pack.name, PackService.selected(profile).first().name)
-
-        PackService.unselect(profile, pack)
-        assertTrue(PackService.selected(profile).none { it.name == pack.name })
-    }
-
-    @Test
-    fun `selects and unselects the default pack`() {
-        val default = PackService.selected(profile).last()
-
-        PackService.unselect(profile, default)
-        assertFalse(profile.assets.defaultResourcePack)
-        assertTrue(PackService.available(profile).any { it.builtIn })
-
-        PackService.select(profile, PackService.available(profile).first { it.builtIn })
-        assertTrue(profile.assets.defaultResourcePack)
-        assertTrue(PackService.selected(profile).last().builtIn)
-    }
-
-    @Test
-    fun `reorders selected packs`() {
-        val first = PackService.Pack(ResourcePack(ResourcePackType.DIRECTORY, "/packs/first"), "first")
-        val second = PackService.Pack(ResourcePack(ResourcePackType.DIRECTORY, "/packs/second"), "second")
-        PackService.select(profile, first)
-        PackService.select(profile, second)
-
-        PackService.move(profile, second, up = false)
-        assertEquals(listOf("first", "second", ""), PackService.selected(profile).map { it.name })
-
-        PackService.move(profile, second, up = true)
-        assertEquals(listOf("second", "first", ""), PackService.selected(profile).map { it.name })
-        PackService.move(profile, first, up = true)
-        assertEquals(listOf("first", "second", ""), PackService.selected(profile).map { it.name })
+        assertEquals(listOf("file/First.zip", "file/Second", "vanilla"), PackService.repository.available.keys.toList())
+        assertEquals("First.zip", PackService.repository["file/First.zip"]!!.title)
+        assertEquals(PackSource.FOLDER, PackService.repository["file/Second"]!!.source)
+        assertEquals(listOf("vanilla"), PackService.repository.selectedIds)
     }
 }

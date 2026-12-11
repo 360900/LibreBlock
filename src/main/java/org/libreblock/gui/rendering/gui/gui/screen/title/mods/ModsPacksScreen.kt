@@ -14,12 +14,19 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.mods
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackSelectionModel
+import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackSources
 import org.libreblock.client.mod.ModService
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -52,7 +59,6 @@ class ModsPacksScreen(
     private val upButton = ButtonElement(guiRenderer, "gui.up".i18n(), true) { move(up = true) }
     private val downButton = ButtonElement(guiRenderer, "gui.down".i18n(), true) { move(up = false) }
     private val folderButton = ButtonElement(guiRenderer, "pack.openFolder".i18n()) { PackService.openFolder() }
-    private val applyButton = ButtonElement(guiRenderer, "mods_packs.apply".i18n(), true) { applyPacks() }
     private val doneButton = ButtonElement(guiRenderer, "gui.done".i18n()) { done() }
 
     var available: List<ModsPacksEntryElement> = emptyList()
@@ -67,10 +73,13 @@ class ModsPacksScreen(
     private var availableSelection: ModsPacksEntryElement? = null
     private var selectedSelection: ModsPacksEntryElement? = null
     private var selectedMod: LibreBlockMod? = null
-    private var changed = false
+    private var model: PackSelectionModel? = null
+    private val watcher by lazy { PackFolderWatcher(PackService.folder) }
+    val packInfo = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
 
     init {
         modInfo.prefMaxSize = Vec2f(PREFERRED_WIDTH, -1.0f)
+        packInfo.prefMaxSize = Vec2f(PREFERRED_WIDTH, -1.0f)
         add(modsTab, packsTab)
         when (section) {
             Section.MODS -> buildMods()
@@ -80,7 +89,6 @@ class ModsPacksScreen(
 
     override fun onOpen() {
         super.onOpen()
-        changed = false
         when (section) {
             Section.MODS -> rebuildMods()
             Section.PACKS -> rebuildPacks()
@@ -97,7 +105,8 @@ class ModsPacksScreen(
         add(header("pack.available.title"), header("pack.selected.title"))
         add(availableList, selectedList)
         add(selectButton, unselectButton, upButton, downButton)
-        add(folderButton, applyButton)
+        this += packInfo
+        add(folderButton)
         this += doneButton
     }
 
@@ -151,12 +160,10 @@ class ModsPacksScreen(
     }
 
     private fun rebuildPacks() {
-        available = PackService.available(profile).map { pack ->
-            ModsPacksEntryElement(guiRenderer, packText(pack), ::selectAvailable).also { it.value = pack }
-        }
-        selected = PackService.selected(profile).map { pack ->
-            ModsPacksEntryElement(guiRenderer, packText(pack), ::selectSelected).also { it.value = pack }
-        }
+        val model = PackSelectionModel(PackService.repository)
+        this.model = model
+        available = model.available.map { pack -> ModsPacksEntryElement(guiRenderer, packText(pack), ::selectAvailable).also { it.value = pack } }
+        selected = model.selected.map { pack -> ModsPacksEntryElement(guiRenderer, packText(pack), ::selectSelected).also { it.value = pack } }
         availableList.items = available
         selectedList.items = selected
         availableSelection = null
@@ -164,7 +171,26 @@ class ModsPacksScreen(
         updateButtons()
     }
 
-    private fun packText(pack: PackService.Pack): Any = if (pack.builtIn) "mods_packs.default".i18n() else pack.name
+    private fun packText(pack: Pack): Any {
+        val title = PackTexts.of(pack.title)
+        if (pack.source == PackSource.SERVER || pack.source == PackSource.WORLD || pack.compatibility.compatible) return title
+        return title.message + " (" + PackTexts.text("pack.incompatible").message + ")"
+    }
+
+    private fun describe(pack: Pack?) {
+        if (pack == null) {
+            packInfo.text = ""
+            return
+        }
+        val key = pack.compatibility.key
+        if (key != null && model?.interactive(pack) != false) {
+            packInfo.text = BaseComponent(PackTexts.text("pack.incompatible"), "\n", TextComponent(PackTexts.text("pack.incompatible.$key").message, color = ChatColors.GRAY))
+            return
+        }
+        val description = PackTexts.of(pack.description)
+        val source = pack.source.key
+        packInfo.text = if (source == null) description else TextComponent(PackTexts.text("pack.nameAndSource", description, PackTexts.text(source)).message, color = ChatColors.GRAY)
+    }
 
     private fun selectAvailable(entry: ModsPacksEntryElement) {
         availableSelection?.selected = false
@@ -172,6 +198,7 @@ class ModsPacksScreen(
         entry.selected = true
         selectedSelection?.selected = false
         selectedSelection = null
+        describe(entry.value as? Pack)
         updateButtons()
     }
 
@@ -181,69 +208,67 @@ class ModsPacksScreen(
         entry.selected = true
         availableSelection?.selected = false
         availableSelection = null
+        describe(entry.value as? Pack)
         updateButtons()
     }
 
     private fun select() {
-        val pack = availableSelection?.value as? PackService.Pack ?: return
-        PackService.select(profile, pack)
-        changed = true
+        val pack = availableSelection?.value as? Pack ?: return
+        val key = pack.compatibility.key
+        if (key == null) return selectPack(pack)
+        PackConfirmScreen(guiRenderer, PackTexts.text("pack.incompatible.confirm.title"), PackTexts.text("pack.incompatible.confirm.$key")) { selectPack(pack) }.show()
+    }
+
+    private fun selectPack(pack: Pack) {
+        val model = model ?: return
+        model.select(pack)
+        if (pack.id == PackSources.HIGH_CONTRAST) PackService.highContrast = true
         rebuildPacks()
     }
 
     private fun unselect() {
-        val pack = selectedSelection?.value as? PackService.Pack ?: return
-        PackService.unselect(profile, pack)
-        changed = true
+        val model = model ?: return
+        val pack = selectedSelection?.value as? Pack ?: return
+        if (!model.canUnselect(pack)) return
+        model.unselect(pack)
+        if (pack.id == PackSources.HIGH_CONTRAST) PackService.highContrast = false
         rebuildPacks()
     }
 
     private fun move(up: Boolean) {
-        val pack = selectedSelection?.value as? PackService.Pack ?: return
-        if (pack.builtIn) return
-        val entries = selected.toMutableList()
-        val index = entries.indexOf(selectedSelection)
-        val target = if (up) index - 1 else index + 1
-        if (index < 0 || target !in entries.indices) return
-        val other = (entries[target].value as? PackService.Pack)
-        if (other?.builtIn == true) return
-        PackService.move(profile, pack, up)
-        entries[index] = entries[target]
-        entries[target] = selectedSelection!!
-        selected = entries
-        selectedList.items = entries
-        changed = true
-        updateButtons()
+        val model = model ?: return
+        val pack = selectedSelection?.value as? Pack ?: return
+        model.move(pack, up)
+        rebuildPacks()
+        selected.find { it.value === pack }?.let(::selectSelected)
     }
 
     private fun updateButtons() {
-        val available = availableSelection?.value as? PackService.Pack
-        val selected = selectedSelection?.value as? PackService.Pack
-        val index = selectedSelection?.let { selectedList.items.indexOf(it) } ?: -1
-        val last = selectedList.items.indexOfLast { entry ->
-            val pack = (entry as? ModsPacksEntryElement)?.value as? PackService.Pack
-            pack != null && !pack.builtIn
-        }
-
-        selectButton.disabled = available == null
-        unselectButton.disabled = selectedSelection == null
-        upButton.disabled = selected == null || selected.builtIn || index <= 0
-        downButton.disabled = selected == null || selected.builtIn || index >= last
-        applyButton.disabled = !changed
+        val model = model ?: return
+        val selected = (selectedSelection?.value as? Pack)?.takeIf { model.interactive(it) }
+        selectButton.disabled = availableSelection == null
+        unselectButton.disabled = selected == null || !model.canUnselect(selected)
+        upButton.disabled = selected == null || !model.canMoveUp(selected)
+        downButton.disabled = selected == null || !model.canMoveDown(selected)
+        doneButton.disabled = section == Section.PACKS && !model.canFinish
     }
 
-    private fun applyPacks() {
-        if (!changed) return
-        changed = false
-        updateButtons()
-        RestartRequiredScreen.open(guiRenderer)
+    override fun tick() {
+        super.tick()
+        if (section != Section.PACKS || !watcher.changed()) return
+        PackService.refresh()
+        rebuildPacks()
+    }
+
+    override fun onClose() {
+        super.onClose()
+        if (section != Section.PACKS) return
+        watcher.close()
+        PackService.commit()
     }
 
     private fun done() {
-        val apply = changed
-        changed = false
         guiRenderer.gui.pop()
-        if (apply) RestartRequiredScreen.open(guiRenderer)
     }
 
     companion object {

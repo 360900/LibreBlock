@@ -21,7 +21,6 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResult
 import org.libreblock.gui.rendering.textures.properties.ImageProperties
-import org.libreblock.util.KUtil.toResourceLocation
 
 abstract class FileTextureLoader(val file: ResourceLocation) : TextureLoader {
 
@@ -42,7 +41,7 @@ abstract class FileTextureLoader(val file: ResourceLocation) : TextureLoader {
 
         fun AssetsManager.readImageProperties(texture: ResourceLocation): ImageProperties? {
             try {
-                val stream = this.getOrNull("$texture.mcmeta".toResourceLocation()) ?: return null
+                val stream = this.getMetadataOrNull(texture) ?: return null
                 return stream.readJson(reader = ImageProperties.READER)
             } catch (error: Throwable) {
                 error.printStackTrace()

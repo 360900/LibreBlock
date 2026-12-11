@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.language.LanguageUtil.languages
@@ -43,8 +44,10 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERR
     }
 
     private fun select(code: String) {
+        val changed = profile.language != code
         profile.language = code
         IntegratedLanguage.load(code)
+        if (changed) PackService.run { PackService.reloads.reload() }
         for (button in buttons) button.selected = button.code == code
         title.text = "menu.options.language.title".i18n()
         done.textElement.text = "menu.options.done".i18n()

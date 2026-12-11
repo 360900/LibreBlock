@@ -1,0 +1,141 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.assets.pack.server
+
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.net.URL
+import java.nio.file.Path
+import java.util.UUID
+
+/** The server list setting, stored as `acceptTextures` true, false or absent */
+enum class ServerPackStatus(val accept: Boolean?) {
+    ENABLED(true),
+    DISABLED(false),
+    PROMPT(null),
+    ;
+
+    companion object {
+        fun of(accept: Boolean?) = when (accept) {
+            true -> ENABLED
+            false -> DISABLED
+            null -> PROMPT
+        }
+    }
+}
+
+class PackPushRequest(val id: UUID, val url: URL, val hash: String?)
+
+class PackPrompt(val requests: List<PackPushRequest>, val required: Boolean, val text: Any?)
+
+interface ServerPackUi {
+    /** Opens (or replaces) the prompt */
+    fun prompt(prompt: PackPrompt)
+
+    /** Returns to the screen before the prompt */
+    fun closePrompt()
+
+    /** Closes the connection synchronously with the given reason key */
+    fun disconnect(reason: String)
+
+    /** Changes the server entry (if any; null keeps it) and saves the server list */
+    fun saveStatus(status: ServerPackStatus?) = Unit
+}
+
+/** Handles the push and pop packets of one client */
+class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
+    var status = ServerPackStatus.PROMPT
+        private set
+    var prompt: PackPrompt? = null
+        private set
+
+    /** On connect: binds replies to the connection and sets the prompt state from the server entry */
+    fun connect(replies: (UUID, PackResponse) -> Unit, status: ServerPackStatus, realms: Boolean = false) {
+        this.status = status
+        manager.replies = replies
+        manager.promptState = when {
+            realms -> PromptState.ALLOWED
+            status == ServerPackStatus.ENABLED -> PromptState.ALLOWED
+            status == ServerPackStatus.DISABLED -> PromptState.DECLINED
+            else -> PromptState.PENDING
+        }
+    }
+
+    fun push(id: UUID, url: String, hash: String, required: Boolean, text: Any?) {
+        val parsed = ServerPackDownload.validUrl(url)
+        if (parsed == null) {
+            manager.replies(id, PackResponse.INVALID_URL)
+            return
+        }
+        val request = PackPushRequest(id, parsed, ServerPackDownload.hash(hash))
+        if (status == ServerPackStatus.ENABLED || (status == ServerPackStatus.DISABLED && !required)) {
+            manager.push(request.id, request.url, request.hash)
+            return
+        }
+        val prompt = PackPrompt((this.prompt?.requests ?: emptyList()) + request, required, text)
+        this.prompt = prompt
+        ui.prompt(prompt)
+    }
+
+    fun accept() {
+        val prompt = this.prompt ?: return
+        this.prompt = null
+        ui.closePrompt()
+        status = ServerPackStatus.ENABLED
+        manager.allow()
+        for (request in prompt.requests) manager.push(request.id, request.url, request.hash)
+        ui.saveStatus(status)
+    }
+
+    fun decline() {
+        val prompt = this.prompt ?: return
+        this.prompt = null
+        ui.closePrompt()
+        manager.decline()
+        if (prompt.required) {
+            ui.disconnect(REQUIRED_DISCONNECT)
+        } else {
+            status = ServerPackStatus.DISABLED
+        }
+        for (request in prompt.requests) manager.push(request.id, request.url, request.hash)
+        ui.saveStatus(if (prompt.required) null else status)
+    }
+
+    fun pop(id: UUID?) {
+        if (id == null) manager.popAll() else manager.pop(id)
+    }
+
+    /** Leaving a server: [keep] when the disconnect is a transfer during play */
+    fun leave(keep: Boolean) {
+        prompt = null
+        if (keep) return
+        manager.popAll()
+        manager.replies = { id, response -> Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Server pack $id: $response (not sent)" } }
+        manager.promptState = PromptState.PENDING
+        manager.update()
+    }
+
+    /** Singleplayer: pushes the world's `resourcepacks/resources.zip` as already downloaded */
+    fun pushWorld(file: Path) {
+        manager.replies = { id, response -> Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "World pack $id: $response" } }
+        manager.allow()
+        manager.pushLocal(WORLD_PACK, file)
+    }
+
+    companion object {
+        const val REQUIRED_DISCONNECT = "multiplayer.requiredTexturePrompt.disconnect"
+        val WORLD_PACK: UUID = UUID.fromString("640a6a92-b6cb-48a0-b391-831586500359")
+    }
+}

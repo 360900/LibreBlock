@@ -26,4 +26,7 @@ interface AbstractServer {
     val forcedVersion: Version?
 
     var faviconHash: String?
+
+    /** Server pack setting: true enabled, false disabled, null prompt */
+    val acceptTextures: Boolean? get() = null
 }

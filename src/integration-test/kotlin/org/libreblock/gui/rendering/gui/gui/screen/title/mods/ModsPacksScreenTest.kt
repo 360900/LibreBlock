@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.pack.Pack
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
@@ -87,20 +88,21 @@ class ModsPacksScreenTest {
         PackService.folder = folder
 
         try {
-            Files.writeString(folder.resolve("Test.zip"), "")
+            Files.createDirectories(folder.resolve("Test"))
+            Files.writeString(folder.resolve("Test/pack.mcmeta"), """{"pack": {"description": "Test pack", "pack_format": 46}}""")
+            PackService.refresh()
             val screen = ModsPacksScreen(renderer, Section.PACKS)
             screen.onOpen()
-
-            assertEquals(screen.available.map { (it.value as PackService.Pack).name }, listOf("Test"))
-            assertTrue(screen.selected.last().value.let { (it as PackService.Pack).builtIn })
-
+            assertEquals(screen.available.map { (it.value as Pack).id }, listOf("file/Test"))
+            assertEquals((screen.selected.last().value as Pack).id, "vanilla")
             screen.available.first().onMouseAction(Vec2f(1.0f, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
             assertTrue(screen.available.first().selected)
-
+            assertTrue(screen.packInfo.chatComponent.message.isNotEmpty())
             render(screen)
-            render(RestartRequiredScreen(renderer))
+            render(PackConfirmScreen(renderer, "title", "message") {})
         } finally {
             PackService.folder = previous
+            PackService.refresh()
             folder.toFile().deleteRecursively()
         }
     }

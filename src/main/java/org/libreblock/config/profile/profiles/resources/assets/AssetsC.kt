@@ -21,7 +21,6 @@ import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.delegate.types.list.ListDelegate
 import org.libreblock.config.profile.delegate.types.set.SetDelegate
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
-import org.libreblock.config.profile.profiles.resources.assets.packs.ResourcePack
 
 class AssetsC(profile: ResourcesProfile) {
     var disableJarAssets by BooleanDelegate(profile, false)
@@ -37,7 +36,13 @@ class AssetsC(profile: ResourcesProfile) {
             if (value) indexAssetsTypes += IndexAssetsType.SOUNDS else indexAssetsTypes -= IndexAssetsType.SOUNDS
         }
 
-    val resourcePacks: MutableList<ResourcePack> by ListDelegate(profile, mutableListOf())
+    /** Selected pack ids, bottom to top */
+    val selectedPacks: MutableList<String> by ListDelegate(profile, mutableListOf())
+
+    var highContrast by BooleanDelegate(profile, false)
+
+    /** Selected incompatible pack ids the player accepted */
+    val incompatiblePacks: MutableList<String> by ListDelegate(profile, mutableListOf())
 
     val packFormat by IntDelegate(profile, -1, arrayOf(-1..-1, 0..LATEST))
 }
