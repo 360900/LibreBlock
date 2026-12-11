@@ -96,7 +96,7 @@ I keep Monitors on: `fleet/events` (finished / queued impl / errors), `briefs/ro
 A cloud Claude agent (user's, separate machine) takes jobs too. It gets specs and briefs from the private repo `360900/libreblock-cloud` (local copy: `orchestrator/cloud/bundle`, instructions `HANDOFF.md`). To give it more jobs: copy briefs (with `~/` paths) and new specs into the bundle, add names to `briefs/ORDER`, commit and push there, and drop them locally (`-impl NAME` into `fleet/add`).
 - It pushes `cloud/NAME` with the code plus `.cloud/NAME/` (report, screenshots, optional `parent` for stacked data jobs).
 - `merge/cloud.sh NAME` turns that branch into worktree `impl-NAME` and the report into `briefs/clean-NAME.out`; then review and `merge.sh` as usual.
-- Push `port/26.4` after every tested merge (user, 2026-12-11), so its jobs start from current code.
+- Push `port/26.4` after every tested merge (user, 2026-12-11), so its jobs start from current code. The user approved only this exact command string, so run it verbatim as its own call: `cd /srv/vault/Projects/OpenBlock; git push -q origin port/26.4 && git log --oneline origin/port/26.4 -1`.
 - Its first 11 jobs: the five data jobs (stacked in order), player-slots, mob-client-ticks, effects, entity-interpolation, command-arguments, advancements-stats.
 ## 6. Status (2026-12-11 03:30)
 
