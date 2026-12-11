@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
+import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Pause
@@ -44,7 +45,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
             )
             rows[Pause.Row.ICONS] = listOf(
                 add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true) {}),
-                add(IconButtonElement(guiRenderer, "pause_menu/other_players", 16, 16, disabled = !multiplayer) { PlaceholderScreen.open(guiRenderer, tr("gui.socialInteractions.title")) }),
+                add(IconButtonElement(guiRenderer, "pause_menu/other_players", 16, 16, disabled = !multiplayer, tooltip = if (multiplayer) null else tr("menu.other_players.no_players")) { SocialInteractionsScreen.open(guiRenderer, false) }),
                 add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13, disabled = true) {}),
                 add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20, disabled = true) {}),
             )

@@ -27,6 +27,7 @@ import org.libreblock.data.scoreboard.ScoreboardPositions
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.NarratorChannels
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
@@ -38,12 +39,13 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.util.Initializable
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP
 import java.util.UUID
 
 /** The player list (spec ui/hud statements 52 to 57). */
-class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
+class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, Initializable {
     private val session = context.requireSession()
     private val heads: MutableMap<UUID, Pair<DynamicImageElement, DynamicImageElement>> = HashMap()
     private val hearts: MutableMap<UUID, HudSpec.TabHearts> = HashMap()
@@ -54,6 +56,15 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
     override fun drawAsync() {
         cacheUpToDate = false
+    }
+
+    override fun postInit() {
+        context.input.bindings.register(ENABLE_KEY_BINDING_NAME, ENABLE_KEY_BINDING) { if (it) narrate() }
+    }
+
+    private fun narrate() {
+        val names = session.tabList.uuid.values.joinToString(", ") { it.name }
+        context.narrator.say(NarratorChannels.SYSTEM_NOW, session.language.forceTranslate(NARRATION, names).message)
     }
 
     override fun tick() {
@@ -207,6 +218,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         private const val CELL = 0x20FFFFFF
         private const val SPECTATOR = 0x90FFFFFF.toInt()
         private val HP = minecraft("multiplayer.player.list.hp")
+        private val NARRATION = minecraft("multiplayer.player.list.narration")
         override val identifier = libreblock("tab_list")
         override val ENABLE_KEY_BINDING_NAME = libreblock("enable_tab_list")
         override val ENABLE_KEY_BINDING: KeyBinding = KeyBinding(

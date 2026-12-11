@@ -34,4 +34,14 @@ class AccessibilityC(profile: GUIProfile) {
      * Uses a black background for the resource loading overlay
      */
     var monochromeLogo by BooleanDelegate(profile, false)
+
+    /**
+     * Ctrl+B cycles the narrator mode
+     */
+    var narratorHotkey by BooleanDelegate(profile, true)
+
+    /**
+     * Set after the first join of a server; the other players tutorial shows before that
+     */
+    var joinedFirstServer by BooleanDelegate(profile, false)
 }

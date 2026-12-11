@@ -32,6 +32,8 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
+import org.libreblock.data.social.SocialManager
+import org.libreblock.data.social.SocialSession
 import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -81,6 +83,7 @@ object SessionTestUtil {
     private val TICKER = PlaySession::ticker.field
     private val SERVER_INFO = PlaySession::serverInfo.field
     private val TAB_LIST = PlaySession::tabList.field
+    private val SOCIAL = PlaySession::social.field
     private val WAYPOINTS = PlaySession::waypoints.field
     private val DEBUG_SAMPLES = PlaySession::debugSamples.field
     private val DEBUG_SUBSCRIBER = PlaySession::debugSubscriber.field
@@ -125,6 +128,7 @@ object SessionTestUtil {
         TICKER.set(session, SessionTicker(session))
         SERVER_INFO.set(session, ServerInfo())
         TAB_LIST.set(session, TabList())
+        SOCIAL.set(session, SocialSession(SocialManager()))
         WAYPOINTS.set(session, WaypointManager())
         DEBUG_SAMPLES.set(session, DebugSamples())
         DEBUG_SUBSCRIBER.set(session, DebugSubscriber())

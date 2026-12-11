@@ -14,7 +14,6 @@
 
 package org.libreblock.data.chat
 
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.chat.ChatUtil.getMessageSender
@@ -52,8 +51,8 @@ class SessionChat(private val session: PlaySession) {
     val queue = ChatDelayQueue()
     val narrator = ChatNarrator({ profile.narrator }, { session.profiles.audio.volume.gain(SoundCategories.VOICE) })
 
-    /** Players muted in the social interactions screen. */
-    val hidden: MutableSet<UUID> = synchronizedSetOf()
+    /** Players muted in the social interactions screen (ui/social-accessibility 1.8). */
+    val hidden: MutableSet<UUID> get() = session.social.manager.muted
 
     /** Called with a released player message's signature and whether it was shown, for chat acknowledgement. */
     var acknowledge: (signature: ByteArray?, shown: Boolean) -> Unit = { signature, shown -> session.secureChat.track(signature, shown) }
@@ -133,7 +132,11 @@ class SessionChat(private val session: PlaySession) {
         }
     }
 
-    fun blocked(uuid: UUID) = blocked(uuid, session.player.uuid, hidden)
+    /** Muted, or account blocked in online mode (ui/social-accessibility 1.9). */
+    fun blocked(uuid: UUID): Boolean {
+        val local = session.player.uuid
+        return blocked(uuid, local, hidden) || (uuid != NIL && uuid != local && session.social.isAccountBlocked(uuid))
+    }
 
     fun friendOnly(uuid: UUID) = friendOnly(uuid, session.player.uuid, false, null)
 
@@ -166,6 +169,7 @@ class SessionChat(private val session: PlaySession) {
         val content = if (filter is SemiFilter) ChatText.filtered(text, filter.bitset, session.language.forceTranslate(minecraft("chat.filtered"))) else displayed
         val message = SignedChatMessage(session, text, packet.type, session.getMessageSender(packet.sender), parameters(packet.senderName, packet.targetName, content), filter, signed.body.timestamp, arrival, signature, trust)
         display(message)
+        session.social.signedMessage(packet.sender, session.tabList.uuid[packet.sender]?.name ?: ChatText.raw(packet.senderName))
         narrator.narrate(ChatNarrator.Kind.CHAT, ChatText.raw(message.narration))
         acknowledge(signature, true)
         return true

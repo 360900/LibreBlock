@@ -47,6 +47,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.scoreboard.ScoreboardManager
+import org.libreblock.data.social.SocialSession
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
@@ -99,6 +100,7 @@ class PlaySession(
     var clocks = ClockManager()
     val world = World(this)
     val tabList = TabList()
+    val social = SocialSession()
     val scoreboard = ScoreboardManager(this)
     val bossbarManager = BossbarManager()
     val waypoints = WaypointManager()

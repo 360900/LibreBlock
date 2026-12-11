@@ -1,0 +1,42 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.social
+
+import java.util.*
+
+/** Players discovered during one session for the social interactions list (ui/social-accessibility 1.3). */
+class SocialSession(
+    val manager: SocialManager = SocialManager.CLIENT,
+    private val online: () -> Boolean = { false },
+) {
+    /** Remote player entities added to the world during the session. */
+    val seen: MutableMap<UUID, String> = Collections.synchronizedMap(LinkedHashMap())
+
+    /** Senders of signed chat messages, newest first. */
+    private val senders = ArrayDeque<Pair<UUID, String>>()
+
+    fun messageSenders(): List<Pair<UUID, String>> = synchronized(senders) { senders.toList() }
+
+    fun signedMessage(uuid: UUID, name: String) = synchronized(senders) {
+        senders.addFirst(Pair(uuid, name))
+        while (senders.size > MAX_MESSAGES) senders.removeLast()
+    }
+
+    /** The account block list, read only in online mode. */
+    fun isAccountBlocked(uuid: UUID) = online() && manager.accountBlocked(uuid)
+
+    companion object {
+        const val MAX_MESSAGES = 1024
+    }
+}

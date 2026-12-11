@@ -75,6 +75,7 @@ class BlockOutlineRenderer(
         this.profile::outlineColor.observe(this) { reload = true }
         this.profile::debugColors.observe(this) { reload = true }
         this.profile::collisionColor.observe(this) { reload = true }
+        this.profile::highContrast.observe(this) { reload = true }
     }
 
     private fun draw() {
@@ -135,7 +136,10 @@ class BlockOutlineRenderer(
 
         val outline = block.outlineShape ?: block.getOutlineShape(state) ?: target.entity?.let { block.getOutlineShape(session, target.blockPosition, state, it) } ?: block.getOutlineShape(session, target.blockPosition, state)
 
-        outline?.let { mesh.drawShape(it, blockOffset.unsafe, RenderConstants.DEFAULT_LINE_WIDTH, if (profile.debugColors) profile.outlineColor.rgba() else OUTLINE_COLOR) }
+        if (outline != null) {
+            if (profile.debugColors) mesh.drawShape(outline, blockOffset.unsafe, RenderConstants.DEFAULT_LINE_WIDTH, profile.outlineColor.rgba())
+            else for (pass in passes(profile.highContrast)) mesh.drawShape(outline, blockOffset.unsafe, RenderConstants.DEFAULT_LINE_WIDTH * pass.width / DEFAULT_WIDTH, pass.color, if (pass.biased) BIAS else 0.0f)
+        }
 
 
         if (BlockStateFlags.COLLISIONS in state.flags && state.block is CollidableBlock && profile.collisions) { // TODO: block entity
@@ -165,8 +169,17 @@ class BlockOutlineRenderer(
         override val priority get() = 1500
     }
 
+    /** One outline pass with its width in pixels at the default 2.5 pixel line width (ui/social-accessibility 3.2). */
+    data class Pass(val color: RGBAColor, val width: Float, val biased: Boolean = false)
+
     companion object : RendererBuilder<BlockOutlineRenderer> {
+        private const val DEFAULT_WIDTH = 2.5f
+        private const val BIAS = 0.001f
         private val OUTLINE_COLOR = RGBAColor(0, 0, 0, 102)
+        private val STANDARD = listOf(Pass(OUTLINE_COLOR, DEFAULT_WIDTH))
+        private val HIGH_CONTRAST = listOf(Pass(RGBAColor(0, 0, 0, 255), 7.0f), Pass(RGBAColor(0x57, 0xFF, 0xE1, 255), DEFAULT_WIDTH, true))
+
+        fun passes(highContrast: Boolean) = if (highContrast) HIGH_CONTRAST else STANDARD
 
         override fun build(context: RenderContext): BlockOutlineRenderer {
             return BlockOutlineRenderer(context.requireSession(), context)

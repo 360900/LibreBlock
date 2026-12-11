@@ -27,6 +27,9 @@ enum class NarratorModes {
 
     val chat get() = this == ALL || this == CHAT
     val system get() = this == ALL || this == SYSTEM
+    val key get() = "options.narrator.${name.lowercase()}"
+
+    fun next() = byId(ordinal + 1)
 
     companion object : ValuesEnum<NarratorModes> {
         override val VALUES: Array<NarratorModes> = values()

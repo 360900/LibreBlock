@@ -28,11 +28,7 @@ class ScreenDistortion {
         private set
     var insidePortal = false
 
-    val speed: Float
-        get() {
-            val sum = portal + nausea
-            return if (sum > 0.0f) (20.0f * portal + 7.0f * nausea) / sum else 0.0f
-        }
+    val speed get() = speed(portal, nausea)
 
     /** Returns true when the portal trigger sound starts. */
     fun tickPortal(inside: Boolean = insidePortal): Boolean {
@@ -68,6 +64,11 @@ class ScreenDistortion {
     fun angle(partial: Float) = spin + partial * speed
 
     companion object {
+
+        fun speed(portal: Float, nausea: Float): Float {
+            val sum = portal + nausea
+            return if (sum > 0.0f) (20.0f * portal + 7.0f * nausea) / sum else 0.0f
+        }
         const val PORTAL_IN = 0.0125f
         const val PORTAL_OUT = 0.05f
         const val NAUSEA_IN = 150.0f

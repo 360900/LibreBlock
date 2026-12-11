@@ -20,6 +20,7 @@ import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -60,6 +61,7 @@ class EntityObjectSpawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val entity = entity ?: return
         if (!entity.canSpawn()) return
         session.world.entities.add(entityId, entityUUID, entity)
+        if (entity is RemotePlayerEntity) entityUUID?.let { session.social.seen[it] = entity.additional.name }
         val audio = session.world.audio ?: return
         when (entity) {
             is AbstractMinecart -> audio.play(MinecartRollingSound(entity))

@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
@@ -43,6 +44,7 @@ import org.libreblock.modding.event.events.AdvancementsUpdateEvent
 import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.modding.event.events.RecipeNotificationEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.play.CompositeSlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.FurnaceRecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
@@ -78,7 +80,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     private val occupied = BooleanArray(ToastSpec.SLOTS)
     private val advancements = HashMap<ResourceLocation, Advancement>()
     private val progress = HashMap<ResourceLocation, MutableMap<String, Long?>>()
-    private val multiplier = 1.0
+    private val multiplier get() = guiRenderer.environment.profiles.gui.hud.notificationDisplayTime.toDouble()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -88,7 +90,9 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     }
 
     override fun postInit() {
+        context.narrator.toast = { title, message -> add(SystemToast(Kinds.NARRATOR, tr(title), message.firstOrNull()?.let { tr(it) })) }
         val session = context.session ?: return
+        tutorial(session)
         session.events.listen<AdvancementsUpdateEvent> { event -> pending += { update(event) } }
         session.events.listen<SystemToastEvent> { system(it) }
         session.secureChat.toast?.let { system(it) }
@@ -100,6 +104,22 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     fun add(toast: Toast) {
         pending += { enqueue(toast) }
+    }
+
+    private fun tr(key: String) = ScreenText.tr(context, key)
+
+    /** The other players tutorial on the first server join (ui/social-accessibility 1.1). */
+    private fun tutorial(session: PlaySession) {
+        val accessibility = guiRenderer.environment.profiles.gui.accessibility
+        if (accessibility.joinedFirstServer || !SocialInteractionsScreen.available(session)) return
+        val key = context.environment.profiles.controls.bindings[SocialInteractionsScreen.BINDING]?.action?.values?.flatten()?.joinToString(" + ") { it.keyName } ?: "P"
+        add(SystemToast(Kinds.OTHER_PLAYERS, tr("tutorial.other_players.title"), ScreenText.tr(context, "tutorial.other_players.description", key), duration = { ToastSpec.tutorialDuration(multiplier) }))
+        accessibility.joinedFirstServer = true
+    }
+
+    /** Slides out the toast of [kind]. */
+    fun dismiss(kind: Kinds) {
+        pending += { (visible.map { it.toast } + queue).filterIsInstance<SystemToast>().filter { it.kind == kind }.forEach { it.dismissed = true } }
     }
 
     private fun enqueue(toast: Toast) {
@@ -280,7 +300,10 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
     }
 
-    inner class SystemToast(override val kind: Any?, title: ChatComponent, message: ChatComponent?, private val long: Boolean = false) : Toast() {
+    enum class Kinds { NARRATOR, OTHER_PLAYERS }
+
+    inner class SystemToast(override val kind: Any?, title: ChatComponent, message: ChatComponent?, private val long: Boolean = false, private val duration: (() -> Long)? = null) : Toast() {
+        var dismissed = false
         var title = title
             private set
         var message = message
@@ -298,7 +321,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         override val width get() = ToastSpec.System.width(maxOf(titleText.size.x.toInt(), messageText?.size?.x?.toInt() ?: 0))
         override val height get() = ToastSpec.System.height(maxOf(1, lines(titleText)), messageText?.let { lines(it) } ?: 0)
 
-        override fun wanted(time: Long) = if (time < ToastSpec.duration(multiplier, long)) Visibility.SHOW else Visibility.HIDE
+        override fun wanted(time: Long) = if (!dismissed && time < (duration?.invoke() ?: ToastSpec.duration(multiplier, long))) Visibility.SHOW else Visibility.HIDE
 
         override fun draw(canvas: HudCanvas, x: Float, y: Float, time: Long) {
             canvas.sprite(ScreenSprites[guiRenderer, "toast/system"], x, y, width.toFloat(), height.toFloat())

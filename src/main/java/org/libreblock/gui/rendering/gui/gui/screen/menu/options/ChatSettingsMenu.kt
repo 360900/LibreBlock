@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 /** Chat Settings (spec ui/screens statement 45) with the options LibreBlock has. */
 class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.chat.title")) {
     private val chat = guiRenderer.context.environment.profiles.gui.chat
+    private val hud = guiRenderer.context.environment.profiles.gui.hud
 
     init {
         small(
@@ -32,6 +33,8 @@ class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer
             toggle(tr("options.chat.color").message, { chat.chatColors }) { chat.chatColors = it },
             BooleanDelegateButton(guiRenderer, "menu.options.chat.text_filtering".i18n(), delegate = chat::textFiltering),
             toggle(tr("menu.options.chat.hidden").message, { chat.hidden }) { chat.hidden = it },
+            toggle(tr("options.hideMatchedNames").message, { chat.hideMatchedNames }) { chat.hideMatchedNames = it },
+            toggle(tr("options.reducedDebugInfo").message, { hud.reducedDebugInfo }) { hud.reducedDebugInfo = it },
         )
     }
 

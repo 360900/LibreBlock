@@ -45,6 +45,11 @@ import org.libreblock.gui.rendering.system.base.RenderSystemFactory
 import org.libreblock.gui.rendering.system.window.WindowFactory
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.ScreenshotTaker
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -86,6 +91,13 @@ class RenderContext(
     val light = RenderLight(this)
     val mapAtlas = MapDecorationsAtlas(this)
     var mapDrawer: WorldMapDrawer? = null
+
+    val narrator by lazy {
+        val chat = { this.environment.profiles.gui.chat }
+        Narrator(NarratorBackend.system(), { chat().narrator }, { chat().narrator = it }, { this.environment.profiles.audio.volume.gain(SoundCategories.VOICE) }).apply {
+            translator = { key, data -> (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(key), *data).message }
+        }
+    }
 
     lateinit var skeletal: SkeletalManager
 

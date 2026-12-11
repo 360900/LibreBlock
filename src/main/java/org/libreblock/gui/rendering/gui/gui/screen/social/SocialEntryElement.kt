@@ -1,0 +1,141 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.social
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.social.SocialList
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.Narratable
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+
+/** One 208 by 29 player row (ui/social-accessibility 1.7). */
+class SocialEntryElement(
+    guiRenderer: GUIRenderer,
+    val entry: SocialList.Entry,
+    private val status: () -> ChatComponent,
+    private val focus: (SocialEntryElement) -> Unit,
+    private val open: (SocialList.Entry) -> Unit,
+) : Element(guiRenderer), Narratable {
+    private val face = face(guiRenderer, entry)
+    private var hovered = false
+    private var profileHovered = false
+    var focused = false
+        set(value) {
+            field = value
+            cacheUpToDate = false
+        }
+
+    val highlighted get() = hovered || focused
+
+    init {
+        _size = Vec2f(WIDTH, HEIGHT)
+    }
+
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+        val width = size.x.toInt()
+        canvas.fill(0, 1, 26, 27, BORDER)
+        face.render(offset + Vec2f(1, 2), consumer, options)
+        if (entry.removed) canvas.fill(1, 2, 25, 26, OFFLINE_SHADE)
+        if (highlighted) {
+            canvas.fill(1, 2, 25, 26, HIGHLIGHT_SHADE)
+            canvas.sprite(if (profileHovered) "friends/profile_highlighted" else "friends/profile", 1, 2, 24, 24)
+        }
+        canvas.text(TextComponent(entry.name), 31, 5)
+        canvas.text(status(), 31, 16, SocialList.statusColor(entry))
+        val outline = when {
+            focused -> 0xFFFFFFFF.toInt()
+            hovered -> HOVER_OUTLINE
+            else -> return
+        }
+        outline(canvas, -1, 0, width + 1, HEIGHT.toInt() - 1, outline)
+    }
+
+    private fun outline(canvas: HudCanvas, x: Int, y: Int, width: Int, height: Int, color: Int) {
+        canvas.fill(x, y, x + width, y + 1, color)
+        canvas.fill(x, y + height - 1, x + width, y + height, color)
+        canvas.fill(x, y + 1, x + 1, y + height - 1, color)
+        canvas.fill(x + width - 1, y + 1, x + width, y + height - 1, color)
+    }
+
+    override fun narratable() = NarratableEntry(this, focused, hovered) { output ->
+        output.add(NarrationElements.TITLE, entry.name, status().message)
+        val narrator = context.narrator
+        if (focused) output.nest().add(NarrationElements.TITLE, narrator.translate("gui.friends.player_options")) else output.add(NarrationElements.USAGE, narrator.translate("gui.player_interactions.narration.entry", entry.name))
+    }
+
+    override fun forceSilentApply() {
+        cacheUpToDate = false
+    }
+
+    private fun onProfile(position: Vec2f) = position.x in 1.0f..25.0f && position.y in 2.0f..26.0f
+
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
+        if (highlighted && onProfile(position)) open(entry) else focus(this)
+        return true
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (focused && type == KeyChangeTypes.PRESS && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE)) open(entry)
+        return true
+    }
+
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        hovered = true
+        return onMouseMove(position, absolute)
+    }
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        profileHovered = onProfile(position)
+        cacheUpToDate = false
+        return true
+    }
+
+    override fun onMouseLeave(): Boolean {
+        hovered = false
+        profileHovered = false
+        cacheUpToDate = false
+        return true
+    }
+
+    companion object {
+        const val WIDTH = 208.0f
+        const val HEIGHT = 29.0f
+        const val BORDER = 0xFF000000.toInt()
+        const val OFFLINE_SHADE = 0xBE000000.toInt()
+        const val HIGHLIGHT_SHADE = 0xA0909090.toInt()
+        const val HOVER_OUTLINE = 0xFF808080.toInt()
+
+        fun face(guiRenderer: GUIRenderer, entry: SocialList.Entry): DynamicImageElement {
+            val face = DynamicImageElement(guiRenderer, null, uvStart = Vec2f(8.0f / 64, 8.0f / 64), uvEnd = Vec2f(16.0f / 64, 16.0f / 64), size = Vec2f(24, 24))
+            val properties = guiRenderer.context.session?.tabList?.uuid?.get(entry.uuid)?.properties
+            DefaultIOPool += { face.texture = guiRenderer.context.textures.skins.getSkin(entry.uuid, properties, fetch = false, async = false)?.texture }
+            return face
+        }
+    }
+}

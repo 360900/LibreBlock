@@ -51,6 +51,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
+import org.libreblock.data.chat.ChatNarrator
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.NarratorHotkey
+import org.libreblock.gui.narrator.ScreenNarrator
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.input.DraggableHandler
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
@@ -77,6 +82,13 @@ class GUIManager(
     private val panoramaData = lazy { FloatListUtil.direct(512, false) }
     private val panoramaIndex = lazy { IntListUtil.direct(128, false) }
 
+    val narration by lazy { ScreenNarrator(context.narrator) }
+
+    private fun narrateTop() {
+        val top = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? NarratableScreen
+        if (top == null) narration.close(narration.screen) else narration.open(top)
+    }
+
     override fun init() {
         for (element in elementCache.values) {
             element.init()
@@ -85,6 +97,7 @@ class GUIManager(
     }
 
     fun initPlay() {
+        context.session?.chat?.narrator?.speaker = ChatNarrator.Speaker(context.narrator::speak)
         ContainerGUIManager.register(guiRenderer)
         EditScreens.register(guiRenderer)
         RespawnMenu.register(guiRenderer)
@@ -94,6 +107,7 @@ class GUIManager(
     }
 
     fun unloadPlay() {
+        context.narrator.clear()
         for (builder in PLAY_ELEMENTS) {
             val element = elementCache.remove(builder) ?: continue
             if (element in elementOrder) {
@@ -126,6 +140,8 @@ class GUIManager(
             if (context.input.isKeyDown(KeyCodes.KEY_F3)) context.input.debugModifierUsed = true
             popOrPause()
         }
+        SocialInteractionsScreen.register(guiRenderer)
+        NarratorHotkey.register(guiRenderer)
 
 
         for (element in elementCache.values) {
@@ -152,6 +168,7 @@ class GUIManager(
     }
 
     override fun drawAsync() {
+        narration.frame()
         orderLock.acquire()
         this.order = elementOrder.reversed()
         orderLock.release()
@@ -270,14 +287,17 @@ class GUIManager(
     }
 
     override fun onMouseMove(position: Vec2f): Boolean {
+        narration.mouseMove()
         return runForEach { it.onMouseMove(position) }
     }
 
     override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+        if (change != KeyChangeTypes.RELEASE) if (code.name.startsWith("MOUSE")) narration.mouseAction() else narration.keyboardAction()
         return runForEach { it.onKey(code, change) }
     }
 
     override fun onScroll(scrollOffset: Vec2f): Boolean {
+        narration.mouseAction()
         return runForEach { it.onScroll(scrollOffset) }
     }
 
@@ -347,6 +367,7 @@ class GUIManager(
         elementOrder.add(0, element)
         orderLock.unlock()
         element.onOpen()
+        narrateTop()
         onMouseMove(guiRenderer.currentMousePosition)
     }
 
@@ -432,6 +453,7 @@ class GUIManager(
         element.onClose()
         unloadTransient(element)
         first?.onOpen()
+        if (index == 0) narrateTop()
 
         orderLock.acquire()
         val empty = elementOrder.isEmpty()
@@ -472,6 +494,7 @@ class GUIManager(
             orderLock.release()
             toOpen?.onOpen()
         }
+        narrateTop()
     }
 
     /** Opening "no screen" without a world opens the title screen (spec ui/screens statement 7). */
@@ -490,6 +513,7 @@ class GUIManager(
         orderLock.lock()
         elementOrder.clear()
         orderLock.unlock()
+        narration.close(narration.screen)
         guiRenderer.popper.clear()
         guiRenderer.dragged.element = null
         context.input.handler.handler = null

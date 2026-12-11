@@ -76,6 +76,14 @@ class ToastSpecTest {
     }
 
     @Test
+    fun `notification display time 2 (ui social-accessibility 3 10)`() {
+        assertEquals(10000L, ToastSpec.duration(2.0))
+        assertEquals(20000L, ToastSpec.duration(2.0, long = true))
+        assertEquals(16000L, ToastSpec.tutorialDuration(2.0))
+        assertEquals(4000L, ToastSpec.tutorialDuration(0.5))
+    }
+
+    @Test
     fun `system toast geometry`() {
         assertEquals(32, ToastSpec.System.height(1, 0))
         assertEquals(12, ToastSpec.System.titleTop(false))

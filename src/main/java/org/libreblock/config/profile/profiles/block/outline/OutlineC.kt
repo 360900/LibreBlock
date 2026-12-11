@@ -45,6 +45,11 @@ class OutlineC(profile: BlockProfile) {
 
 
     /**
+     * Draws an opaque black and cyan outline instead of the translucent black one
+     */
+    var highContrast by BooleanDelegate(profile, false)
+
+    /**
      * Shows the collision box of the selected block
      */
     var collisions by BooleanDelegate(profile, false)

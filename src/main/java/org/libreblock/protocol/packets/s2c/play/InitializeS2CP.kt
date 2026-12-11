@@ -98,8 +98,9 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.seaLevel = seaLevel
         session.world.create()
 
+        val uuid = session.world.entities.getUUID(playerEntity)
         session.world.entities.clear(session, local = true)
-        session.world.entities.add(entityId, null, playerEntity)
+        session.world.entities.add(entityId, uuid, playerEntity)
         playerEntity.id = entityId
         session.world.border.reset()
         playerEntity.physics().moveToFreeStandingY()

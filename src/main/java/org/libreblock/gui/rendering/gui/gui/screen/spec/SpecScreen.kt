@@ -17,10 +17,14 @@ package org.libreblock.gui.rendering.gui.gui.screen.spec
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -32,7 +36,7 @@ import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** A screen whose widgets sit at absolute GUI pixel positions computed from W and H (spec ui/screens statements 1 to 6). */
-abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrounds = Backgrounds.MENU) : Screen(guiRenderer), AbstractLayout<Element>, AsyncDrawable {
+abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrounds = Backgrounds.MENU) : Screen(guiRenderer), AbstractLayout<Element>, AsyncDrawable, NarratableScreen {
     class Placed(val element: Element, var x: Int = 0, var y: Int = 0, var visible: Boolean = true, var alpha: Float = 1.0f)
 
     enum class Backgrounds { MENU, IN_GAME, DEATH, NONE }
@@ -182,6 +186,13 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     }
 
     val focusedElement get() = focused
+
+    /** Whether a focused text box takes key input. */
+    val typing get() = focused is TextBoxElement || focused is TextInputElement
+
+    override val narrationTitle: String get() = ""
+
+    override fun narratables() = placed.filter { it.visible && it.element.canFocus }.map { NarratableEntry.widget(it.element, it.element === focused, it.element === activeElement) }
 
     override fun onCharPress(char: Int): Boolean {
         (focused ?: activeElement)?.onCharPress(char)

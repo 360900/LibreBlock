@@ -25,6 +25,7 @@ object ToastSpec {
     const val WIDTH = 160
     const val DURATION_MS = 5000.0
     const val LONG_DURATION_MS = 10000.0
+    const val TUTORIAL_MS = 8000.0
 
     enum class Visibility { SHOW, HIDE }
 
@@ -91,6 +92,9 @@ object ToastSpec {
     }
 
     fun duration(multiplier: Double, long: Boolean = false) = ((if (long) LONG_DURATION_MS else DURATION_MS) * multiplier).toLong()
+
+    /** The other players tutorial toast (ui/social-accessibility 1.1 and 3.10). */
+    fun tutorialDuration(multiplier: Double) = floor(TUTORIAL_MS * multiplier).toLong()
 
     object Advancement {
         const val CHALLENGE = 0xFFFF88FF.toInt()

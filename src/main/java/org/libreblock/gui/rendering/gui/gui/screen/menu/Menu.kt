@@ -20,8 +20,14 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.narrator.Narratable
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
@@ -42,7 +48,7 @@ abstract class Menu(
     val preferredElementWidth: Float = 150.0f,
     private val columnMargin: Float = COLUMN_MARGIN,
     private val buttonYMargin: Float = BUTTON_Y_MARGIN,
-) : Screen(guiRenderer), AbstractLayout<Element> {
+) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen {
     private val rows: MutableList<List<Element>> = mutableListOf()
     private val elements: List<Element> get() = rows.flatten()
 
@@ -198,6 +204,20 @@ abstract class Menu(
     }
 
     protected val focusedElement get() = focused
+    protected val contentSize get() = Vec2f(maxElementWidth, totalHeight)
+
+    /** Whether a focused text box takes key input. */
+    val typing get() = focused is TextBoxElement || focused is TextInputElement
+
+    override val narrationTitle get() = (rows.firstOrNull()?.singleOrNull() as? TextElement)?.chatComponent?.message ?: ""
+
+    override fun narratables(): List<NarratableEntry> = elements.flatMap { element ->
+        when {
+            element is ScrollListElement -> element.items.filterIsInstance<Narratable>().map { it.narratable() }
+            element.canFocus -> listOf(NarratableEntry.widget(element, element === focused, element === activeElement))
+            else -> emptyList()
+        }
+    }
 
     fun focus(element: Element?) {
         activeElement?.onMouseLeave()
