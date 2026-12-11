@@ -518,7 +518,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private val SHIELD = minecraft("shield")
         private val DAMAGE_TYPE = minecraft("damage_type")
         private val NO_HURT_SOUND = minecraft("no_hurt_sound")
-        private val BREAK_SLOTS = mapOf(47 to EquipmentSlots.MAIN_HAND, 48 to EquipmentSlots.OFF_HAND, 49 to EquipmentSlots.HEAD, 50 to EquipmentSlots.CHEST, 51 to EquipmentSlots.LEGS, 52 to EquipmentSlots.FEET, 65 to EquipmentSlots.BODY, 68 to EquipmentSlots.SADDLE)
+        private val BREAK_SLOTS = EquipmentSlots.VALUES.associateBy { it.breakEvent }
         const val MAX_POSITION = 3.0E7
         const val SWING_DURATION = 6
         const val WALK_DIRECTION_THRESHOLD = 0.0025000002f

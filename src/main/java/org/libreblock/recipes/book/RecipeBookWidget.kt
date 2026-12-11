@@ -96,7 +96,7 @@ class RecipeBookWidget(
         private set
 
     private var revision = book.revision
-    private var inventory: List<ItemStack?> = emptyList()
+    private var changes = -1
     private var index: Pair<Int, RecipeSearchIndex>? = null
     var searchIndexBuilder: ((List<RecipeCollection>) -> RecipeSearchIndex)? = null
 
@@ -162,7 +162,7 @@ class RecipeBookWidget(
             setVisible(book.isOpen(type))
             sendSettings()
         }
-        if (visible && inventory != snapshot()) {
+        if (visible && changes != session.player.items.inventory.changes) {
             countItems()
             select()
             relist(false)
@@ -181,13 +181,12 @@ class RecipeBookWidget(
         relist(false)
     }
 
-    private fun snapshot() = (PlayerInventory.MAIN_SLOTS_START until PlayerInventory.MAIN_SLOTS_START + PlayerInventory.MAIN_SLOTS).map { session.player.items.inventory.items[it] }
-
     /** Rebuilds the available item counts (rule 19). */
     fun countItems() {
         items.clear()
-        inventory = snapshot()
-        for (stack in inventory) items.add(stack, true)
+        val inventory = session.player.items.inventory
+        changes = inventory.changes
+        for (slot in PlayerInventory.MAIN_SLOTS_START until PlayerInventory.MAIN_SLOTS_START + PlayerInventory.MAIN_SLOTS) items.add(inventory.items[slot], true)
         if (type.furnace) {
             for (slot in 0..2) items.add(container[slot], false)
         } else {

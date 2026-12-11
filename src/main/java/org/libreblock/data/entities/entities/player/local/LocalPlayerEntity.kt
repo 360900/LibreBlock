@@ -155,6 +155,7 @@ class LocalPlayerEntity(
         if (strength.tick(items.inventory[EquipmentSlots.MAIN_HAND])) hands.resetSwap()
         if (autoSpinAttackTicks > 0) autoSpinAttackTicks--
         items.cooldown.tick()
+        items.inventory.tick()
         session.camera.interactions.use.tickUsing()
         super.tick()
         sounds.tick()

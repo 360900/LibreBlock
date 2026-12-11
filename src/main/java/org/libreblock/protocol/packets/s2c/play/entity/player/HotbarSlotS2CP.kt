@@ -23,12 +23,9 @@ import org.libreblock.util.logging.LogMessageType
 class HotbarSlotS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val slot: Int = buffer.readVarInt()
 
-    override fun check(session: PlaySession) {
-        check(slot in 0..PlayerInventory.HOTBAR_SLOTS)
-    }
-
+    /** inventory/player-slots rule 17: any other value is ignored. */
     override fun handle(session: PlaySession) {
-        session.player.items.hotbar = slot
+        if (slot in 0 until PlayerInventory.HOTBAR_SLOTS) session.player.items.hotbar = slot
     }
 
     override fun log(reducedLog: Boolean) {

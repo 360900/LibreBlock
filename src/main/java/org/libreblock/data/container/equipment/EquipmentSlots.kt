@@ -17,24 +17,35 @@ import de.bixilon.kutil.enums.AliasableEnum
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 
-    enum class EquipmentSlots(vararg names: String = arrayOf()) : AliasableEnum {
-        MAIN_HAND("mainhand"),
-        OFF_HAND("offhand"),
-        FEET,
-        LEGS,
-        CHEST,
-        HEAD,
-        BODY,
-        SADDLE,
-        ;
+/** Index spaces of inventory/player-slots rule 11; the ordinal is the set_equipment wire id, main hand is backed by the selected hotbar slot. */
+enum class EquipmentSlots(
+    val component: Int,
+    val backing: Int?,
+    val menu: Int?,
+    val command: Int,
+    val breakEvent: Int,
+    val limit: Int? = 1,
+    vararg names: String = arrayOf(),
+) : AliasableEnum {
+    MAIN_HAND(0, null, null, 98, 47, null, "mainhand"),
+    OFF_HAND(5, 40, 45, 99, 48, null, "offhand"),
+    FEET(1, 36, 8, 100, 52),
+    LEGS(2, 37, 7, 101, 51),
+    CHEST(3, 38, 6, 102, 50),
+    HEAD(4, 39, 5, 103, 49),
+    BODY(6, 41, null, 105, 65),
+    SADDLE(7, 42, null, 106, 68),
+    ;
 
-        override val names: Array<String> = names.unsafeCast()
+    override val names: Array<String> = names.unsafeCast()
 
-        companion object : ValuesEnum<EquipmentSlots> {
-            override val VALUES = values()
-            override val NAME_MAP: Map<String, EquipmentSlots> = EnumUtil.getEnumValues(VALUES)
+    companion object : ValuesEnum<EquipmentSlots> {
+        override val VALUES = values()
+        override val NAME_MAP: Map<String, EquipmentSlots> = EnumUtil.getEnumValues(VALUES)
 
+        val ARMOR_SLOTS = arrayOf(FEET, LEGS, CHEST, HEAD)
 
-            val ARMOR_SLOTS = arrayOf(FEET, LEGS, CHEST, HEAD)
-        }
+        /** Slots matched by each equipment slot group wire id (rule 14). */
+        val GROUPS = arrayOf(VALUES, arrayOf(MAIN_HAND), arrayOf(OFF_HAND), arrayOf(MAIN_HAND, OFF_HAND), arrayOf(FEET), arrayOf(LEGS), arrayOf(CHEST), arrayOf(HEAD), arrayOf(FEET, LEGS, CHEST, HEAD, BODY), arrayOf(BODY), arrayOf(SADDLE))
     }
+}

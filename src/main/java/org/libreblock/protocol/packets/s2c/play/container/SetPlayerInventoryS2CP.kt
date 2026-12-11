@@ -23,8 +23,10 @@ class SetPlayerInventoryS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val slot = buffer.readVarInt()
     val item = buffer.readItemStack()
 
+    /** inventory/player-slots rule 6. */
     override fun handle(session: PlaySession) {
-        session.player.items.inventory.setInventoryItem(slot, item)
+        require(slot >= 0) { "Negative player inventory slot $slot" }
+        session.player.items.inventory.setBacking(slot, item)
     }
 
     override fun log(reducedLog: Boolean) {

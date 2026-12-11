@@ -46,12 +46,16 @@ class PlayerItemManager(private val player: LocalPlayerEntity) {
 
     val recipes = ClientRecipes()
 
+    /** The menu container packets of a window id apply to: window 0 is always the player inventory, any other id only the open menu (inventory/player-slots rules 22 and 23). */
+    fun menu(id: Int) = if (id == PlayerInventory.CONTAINER_ID) inventory else opened?.takeIf { it.id == id }
+
     val cooldown = ItemCooldowns()
 
 
     fun reset() {
         cooldown.clear()
-        inventory.items.clear()
+        inventory.clear()
+        hotbar = 0
         inventory.floating = null
         opened = null
 

@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.spec
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.i.Vec3i
 import org.libreblock.data.registries.identified.Namespaces
@@ -68,6 +69,14 @@ object HudSpec {
     fun selectionY(guiHeight: Int) = guiHeight - 23
     fun itemX(guiWidth: Int, slot: Int) = guiWidth / 2 - 88 + slot * 20
     fun itemY(guiHeight: Int) = guiHeight - 19
+
+    /** Statement 21: x and y scale of a popping item around (item x + 8, item y + 12), null without a pop. */
+    fun itemPop(popTime: Int, partial: Float): Vec2f? {
+        val pop = popTime - partial
+        if (pop <= 0.0f) return null
+        val squeeze = 1.0f + pop / 5.0f
+        return Vec2f(1.0f / squeeze, (squeeze + 1.0f) / 2.0f)
+    }
     fun offhandPlateX(guiWidth: Int, left: Boolean) = if (left) guiWidth / 2 - 120 else guiWidth / 2 + 91
     fun offhandItemX(guiWidth: Int, left: Boolean) = if (left) guiWidth / 2 - 117 else guiWidth / 2 + 101
     fun offhandY(guiHeight: Int) = guiHeight - 23
