@@ -85,6 +85,7 @@ Answers to questions asked during the session:
 - Agents and merging (2026-12-11, after OOM kills and database locks stopped 28 agents): "no other apps are open anymore. restart the 28 agents. review and merge the 24 finished agents. build the plugin as designed. extra: continuously monitor everything and don't stop until they all do."
 - Agent files (2026-12-11): "Files for agents like MAIN.md or SCOPE.md will no longer be in .gitignore. They will be tracked."
 - Branding (2026-12-11, after the title screen showed the vanilla logo): "We must never have Minecraft asset and seeing such an obvious mistake is concerning. This is not Minecraft, this is LibreBlock. Not Java Edition. LIBREBLOCK." Asked about logo, splashes and panorama: logo "A" (cube icon plus "LibreBlock" in the UI font), splashes "Our own list", panorama "Own panorama. Also, what the fuck do you mean player's game jar? We don't and MUST NEVER ship Mojang assets."
+- Follow-up (2026-12-11, after I explained the client downloads Mojang's client.jar at runtime as a data and asset fallback): panorama "I'll generate a panorama later."; "we must ditch client.jar as soon as we can (not yet if it's really needed)"
 
 ## Order of work
 

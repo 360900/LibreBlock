@@ -133,6 +133,10 @@ I keep Monitors on: `fleet/events` (finished / queued impl / errors), `briefs/ro
 6. When the user reopens their apps, set `~/.local/share/libreblock-tools/lb-share` back to 58.
 7. Keep memory notes current (section 4 path), keep `SCOPE.md` to the user's quotes, keep this file current.
 
+## 7b. Goal: drop client.jar
+
+User, 2026-12-11: "we must ditch client.jar as soon as we can (not yet if it's really needed)". It feeds (1) `VanillaData`: data-generator reports (block states, registry and packet ids, item default components, built-in data pack) and (2) the asset fallbacks `JarAssetsManager` and `IndexAssetsManager` for everything the default pack lacks (`doc/MissingAssets.md`). Removing (2) needs full default-pack coverage (assets session); removing (1) needs own data. Propose the data route to the user before starting.
+
 ## 8. Lessons that cost time
 
 - Agents regenerated ~37 physics test expectations from their own code; caught at review, sent to a verify agent that justified each value by spec rule and fixed 3 code bugs. Always check changed expected values.
