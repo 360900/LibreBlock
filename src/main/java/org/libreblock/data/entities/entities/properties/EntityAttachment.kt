@@ -24,8 +24,10 @@ import java.util.*
 class EntityAttachment(
     private val entity: Entity,
 ) {
+    private val passengerSet: MutableSet<Entity> = Collections.synchronizedSet(LinkedHashSet())
+
     /** Direct passengers in mount order (entity/interpolation-tracking 19). */
-    val passengers: MutableSet<Entity> by observedSet(Collections.synchronizedSet(LinkedHashSet()))
+    val passengers: MutableSet<Entity> by observedSet(passengerSet)
 
     private var _vehicle: Entity? = null // previous vehicle (used for detaching entities)
     var vehicle: Entity? by observed(null)
@@ -71,9 +73,11 @@ class EntityAttachment(
         return vehicle
     }
 
-    val firstPassenger: Entity? get() = synchronized(passengers) { passengers.firstOrNull() }
+    val passengerList: List<Entity> get() = synchronized(passengerSet) { passengerSet.toList() }
 
-    fun indexOf(passenger: Entity) = synchronized(passengers) { passengers.indexOf(passenger) }
+    val firstPassenger: Entity? get() = synchronized(passengerSet) { passengerSet.firstOrNull() }
+
+    fun indexOf(passenger: Entity) = synchronized(passengerSet) { passengerSet.indexOf(passenger) }
 
     fun dismount() {
         vehicle = null
@@ -81,7 +85,7 @@ class EntityAttachment(
 
     /** Ejects the direct passengers, last first (entity/interpolation-tracking 19b). */
     fun eject() {
-        for (passenger in synchronized(passengers) { passengers.toList() }.asReversed()) {
+        for (passenger in passengerList.asReversed()) {
             passenger.attachment.dismount()
             passenger.attachment.boardingCooldown = BOARDING_COOLDOWN
         }

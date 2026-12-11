@@ -23,6 +23,11 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.effects.attributes.AttributeOperations
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.attributes.container.AttributeContainerUpdate
+import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.physics.parts.EntityPushPhysics.pushByEntities
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -203,5 +208,65 @@ class WorldEntitiesTest {
         }
         assertFalse(writer.isAlive)
         assertNull(failure.get())
+    }
+
+    private fun <T> race(write: () -> Unit, read: () -> T) {
+        val running = AtomicBoolean(true)
+        val failure = AtomicReference<Throwable?>()
+        val started = CountDownLatch(1)
+        val writer = thread {
+            started.countDown()
+            try {
+                while (running.get()) write()
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            }
+        }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        try {
+            repeat(20000) { read() }
+        } finally {
+            running.set(false)
+            writer.join(5000)
+        }
+        assertFalse(writer.isAlive)
+        assertNull(failure.get())
+    }
+
+    fun `pushByEntities while a pusher's attributes update does not throw`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        val player = session.player
+        player.forceTeleport(Vec3d(0.5, 1.0, 0.5))
+        session.world.entities.add(1, player.uuid, player)
+        val pig = Pig(session, session.registries.entityType[Pig]!!, EntityData(session), Vec3d(0.8, 1.0, 0.5), EntityRotation.EMPTY).apply { init() }
+        session.world.entities.add(2, null, pig)
+        val modifiers = List(16) { AttributeModifier(id = minecraft("test_$it"), amount = 1.0, operation = AttributeOperations.ADD) }
+        val update = AttributeContainerUpdate(10.0).apply { for (modifier in modifiers) this.modifier[modifier.id] = modifier }
+
+        race({
+            pig.attributes.update(mapOf(MinecraftAttributes.MAX_HEALTH to update, MinecraftAttributes.SCALE to update))
+            for (modifier in modifiers) pig.attributes.remove(MinecraftAttributes.MAX_HEALTH, modifier)
+        }) { player.physics().pushByEntities() }
+        assertEquals(pig.attributes[MinecraftAttributes.MAX_HEALTH], 10.0)
+    }
+
+    fun `passenger reads while riders mount and dismount do not throw`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        val type = session.registries.entityType[Pig]!!
+        fun pig() = Pig(session, type, EntityData(session), Vec3d(0.5, 1.0, 0.5), EntityRotation.EMPTY).apply { init() }
+        val vehicle = pig()
+        val riders = List(16) { pig() }
+        session.world.ticks.state(20.0f, true)
+        session.world.ticks.tick()
+
+        race({
+            for (rider in riders) rider.attachment.vehicle = vehicle
+            for (rider in riders) rider.attachment.vehicle = null
+        }) {
+            vehicle.attachment.passengerList.size
+            vehicle.attachment.firstPassenger
+            vehicle.attachment.indexOf(riders.last())
+            session.world.ticks.isFrozen(vehicle)
+        }
     }
 }

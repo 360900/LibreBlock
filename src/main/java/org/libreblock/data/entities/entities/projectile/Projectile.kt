@@ -58,7 +58,7 @@ abstract class Projectile(session: PlaySession, entityType: EntityType, data: En
 
     protected open fun onHitBlock(hit: BlockHit) = blockHook(hit)
 
-    private fun stackIntersects(entity: Entity, area: AABB): Boolean = entity.physics.aabb?.intersects(area) == true || entity.attachment.passengers.any { stackIntersects(it, area) }
+    private fun stackIntersects(entity: Entity, area: AABB): Boolean = entity.physics.aabb?.intersects(area) == true || entity.attachment.passengerList.any { stackIntersects(it, area) }
 
     /** Left owner check (entity/client-entities 39). */
     protected fun checkLeftOwner(motion: Vec3d) {

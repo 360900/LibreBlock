@@ -88,7 +88,7 @@ abstract class Mob(session: PlaySession, entityType: EntityType, data: EntityDat
             lastStableHead = physics.headYaw
             return
         }
-        if (attachment.passengers.firstOrNull() is Mob) return
+        if (attachment.firstPassenger is Mob) return
         val head = physics.headYaw
         if (abs(head - lastStableHead) > 15.0f) {
             stableTime = 0

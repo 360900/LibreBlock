@@ -45,7 +45,7 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
         return true
     }
 
-    override val primaryPassenger: LivingEntity? get() = if (isSaddled) attachment.passengers.firstOrNull().nullCast() else null
+    override val primaryPassenger: LivingEntity? get() = if (isSaddled) attachment.firstPassenger.nullCast() else null
 
     protected open val rears: Boolean get() = true
 

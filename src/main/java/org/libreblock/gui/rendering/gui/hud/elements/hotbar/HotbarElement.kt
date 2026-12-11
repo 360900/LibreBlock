@@ -331,7 +331,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun frozen(entity: Entity): Boolean = !session.world.runsNormally && entity !is PlayerEntity && !carriesPlayer(entity)
 
-    private fun carriesPlayer(entity: Entity): Boolean = entity.attachment.passengers.toList().any { it is PlayerEntity || carriesPlayer(it) }
+    private fun carriesPlayer(entity: Entity): Boolean = entity.attachment.passengerList.any { it is PlayerEntity || carriesPlayer(it) }
 
     private fun distance(waypoint: WaypointManager.Waypoint, feet: Vec3d): Float = when (val data = waypoint.data) {
         is WaypointS2CP.Data.Position -> HudSpec.positionDistance(data.position, feet)

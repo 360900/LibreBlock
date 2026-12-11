@@ -13,6 +13,9 @@
 
 package org.libreblock.data.registries.effects.attributes.container
 
+import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
+import de.bixilon.kutil.concurrent.lock.RWLock
 import java.util.EnumMap
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
@@ -21,22 +24,23 @@ class AttributeContainer(
     var base: Double = 1.0,
 ) : Iterable<AttributeModifier> {
     private val modifier: MutableMap<ResourceLocation, AttributeModifier> = mutableMapOf()
+    private val lock = RWLock.rwlock()
 
-    fun remove(modifier: ResourceLocation) {
+    fun remove(modifier: ResourceLocation) = lock.locked {
         this.modifier -= modifier
     }
 
     operator fun minusAssign(modifier: ResourceLocation) = remove(modifier)
     operator fun minusAssign(modifier: AttributeModifier) = remove(modifier.id)
 
-    fun add(modifier: AttributeModifier) {
+    fun add(modifier: AttributeModifier) = lock.locked {
         this.modifier[modifier.id] = modifier
     }
 
     operator fun plusAssign(modifier: AttributeModifier) = add(modifier)
 
 
-    fun update(update: AttributeContainerUpdate) {
+    fun update(update: AttributeContainerUpdate) = lock.locked {
         this.base = update.base
         this.modifier.clear()
         for ((id, modifier) in update.modifier) {
@@ -45,21 +49,19 @@ class AttributeContainer(
     }
 
 
-    fun process(): Map<AttributeOperations, Set<AttributeModifier>> {
+    fun process(): Map<AttributeOperations, Set<AttributeModifier>> = lock.acquired {
         // ToDo: Deduplicate ids?
-        if (modifier.isEmpty()) return emptyMap()
+        if (modifier.isEmpty()) return@acquired emptyMap()
         val result: MutableMap<AttributeOperations, MutableSet<AttributeModifier>> = EnumMap(AttributeOperations::class.java)
 
-        for (modifier in this) {
+        for (modifier in this.modifier.values) {
             result.getOrPut(modifier.operation) { mutableSetOf() } += modifier
         }
 
-        return result
+        return@acquired result
     }
 
-    operator fun contains(id: ResourceLocation) = id in modifier
+    operator fun contains(id: ResourceLocation) = lock.acquired { id in modifier }
 
-    override fun iterator(): Iterator<AttributeModifier> {
-        return modifier.values.iterator()
-    }
+    override fun iterator(): Iterator<AttributeModifier> = lock.acquired { modifier.values.toList() }.iterator()
 }

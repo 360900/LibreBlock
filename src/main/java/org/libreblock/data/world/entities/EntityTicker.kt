@@ -27,7 +27,7 @@ class EntityTicker(val entities: WorldEntities) {
             return
         }
 
-        for (passenger in entity.attachment.passengers.toList()) {
+        for (passenger in entity.attachment.passengerList) {
             tickPassenger(entity, passenger)
         }
     }
@@ -42,7 +42,7 @@ class EntityTicker(val entities: WorldEntities) {
 
         entity.tickRiding()
 
-        for (passenger in entity.attachment.passengers.toList()) {
+        for (passenger in entity.attachment.passengerList) {
             tickPassenger(entity, passenger)
         }
     }

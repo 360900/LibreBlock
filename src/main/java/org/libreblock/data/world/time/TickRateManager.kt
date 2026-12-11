@@ -58,7 +58,7 @@ class TickRateManager {
 
     fun isFrozen(entity: Entity) = !runningNormally && entity !is PlayerEntity && !entity.carriesPlayer()
 
-    private fun Entity.carriesPlayer(): Boolean = attachment.passengers.any { it is PlayerEntity || it.carriesPlayer() }
+    private fun Entity.carriesPlayer(): Boolean = attachment.passengerList.any { it is PlayerEntity || it.carriesPlayer() }
 
     companion object {
         const val DEFAULT_RATE = 20.0f

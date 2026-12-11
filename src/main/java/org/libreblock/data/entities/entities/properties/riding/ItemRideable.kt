@@ -21,7 +21,7 @@ interface ItemRideable : ItemSteerable, Saddleable, EntityAttachable {
 
     val primaryPassenger: Entity?
         get() {
-            val passenger = attachment.passengers.firstOrNull() ?: return null
+            val passenger = attachment.firstPassenger ?: return null
 
             if (!isSaddled) {
                 return null

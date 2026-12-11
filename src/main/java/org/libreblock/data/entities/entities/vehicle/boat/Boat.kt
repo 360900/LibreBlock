@@ -79,7 +79,7 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     override var input: PlayerMovementInput = PlayerMovementInput()
 
-    override val primaryPassenger: Entity? get() = attachment.passengers.firstOrNull()
+    override val primaryPassenger: Entity? get() = attachment.firstPassenger
 
 
     override val canRaycast: Boolean get() = true
