@@ -13,6 +13,7 @@
 
 package org.libreblock.config.profile.profiles.audio.volume
 
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.delegate.primitive.FloatDelegate
 import org.libreblock.config.profile.profiles.audio.AudioProfile
 import org.libreblock.data.SoundCategories
@@ -74,5 +75,5 @@ class VolumeC(profile: AudioProfile) {
         SoundCategories.UI -> this::ui
     }
 
-    fun gain(category: SoundCategories): Float = master * get(category)
+    fun gain(category: SoundCategories): Float = OptionsSpec.volume(get(category), master, category == SoundCategories.MASTER)
 }

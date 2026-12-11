@@ -32,12 +32,12 @@ class ChatC(profile: GUIProfile) {
     /**
      * The width of the chat in scaled pixels
      */
-    var width by FloatDelegate(profile, 320f, arrayOf(100f..500f))
+    var width by FloatDelegate(profile, 320f, arrayOf(40f..500f))
 
     /**
      * The height of the chat in scaled pixels
      */
-    var height by FloatDelegate(profile, 180f, arrayOf(40f..500f))
+    var height by FloatDelegate(profile, 180f, arrayOf(20f..500f))
 
     /**
      * The height of the chat in scaled pixels while it is not focused

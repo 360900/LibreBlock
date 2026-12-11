@@ -13,6 +13,7 @@
 
 package org.libreblock.client
 
+import org.libreblock.config.options.GameOptionsManager
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.AbstractLatch
@@ -100,6 +101,7 @@ class Client(
 
     fun start(audio: Boolean = true, assets: Boolean = true, boot: AbstractLatch? = null) {
         state = ClientStates.BOOTING
+        GameOptionsManager.boot(profiles) { session?.settingsManager?.sendClientSettings() }
         context.bootProgress = boot
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
@@ -113,6 +115,8 @@ class Client(
 
         if (progress != null) {
             loadAssets(progress)
+        } else {
+            GameOptionsManager.finishStartup()
         }
     }
 
@@ -123,6 +127,7 @@ class Client(
                 if (environment != null) {
                     applyEnvironment(environment)
                 }
+                GameOptionsManager.finishStartup()
             } finally {
                 progress.finish()
             }

@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
@@ -52,6 +53,11 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     val buttons get() = grid
+
+    override fun onClose() {
+        super.onClose()
+        GameOptionsManager.save()
+    }
 
     override fun layout(width: Int, height: Int) {
         val layout = OptionsSpec.options(width, height)

@@ -59,6 +59,11 @@ class InputManager(
     /** A debug action ran while the debug modifier (F3) was held since it was pressed */
     var debugModifierUsed = false
 
+    /** Wall clock time of the last keyboard, mouse or scroll input, for the inactivity framerate limit. */
+    @Volatile
+    var lastInput = System.currentTimeMillis()
+        private set
+
 
     fun init() {
         context.events.listen<CharInputEvent> { onChar(it.char) }
@@ -87,6 +92,7 @@ class InputManager(
     }
 
     private fun onMouse(delta: Vec2f, position: Vec2f) {
+        lastInput = System.currentTimeMillis()
         this.mousePosition = position
         if (handler.onMouse(position)) return
         if (context.session == null) return
@@ -94,6 +100,7 @@ class InputManager(
     }
 
     private fun onKey(code: KeyCodes, change: KeyChangeTypes) {
+        lastInput = System.currentTimeMillis()
         val handler = this.handler.handler
         this.handler.onKey(code, change)
 
@@ -127,10 +134,12 @@ class InputManager(
     }
 
     private fun onChar(char: Int) {
+        lastInput = System.currentTimeMillis()
         handler.onChar(char)
     }
 
     private fun scroll(scrollOffset: Vec2f) {
+        lastInput = System.currentTimeMillis()
         val mouse = context.environment.profiles.controls.mouse
         handler.onScroll(Vec2f(ScrollInput.scale(scrollOffset.x.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat(), ScrollInput.scale(scrollOffset.y.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat()))
     }

@@ -24,9 +24,8 @@ import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 
-class CloudSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
+class CloudSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRenderer, PREFERRED_WIDTH) {
     private val cloudProfile = guiRenderer.context.profile.sky.clouds
 
     private val cloudsEnabledButton: ButtonElement

@@ -39,7 +39,6 @@ import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -51,7 +50,7 @@ import org.libreblock.input.controls.ScrollInput
 import kotlin.math.roundToInt
 import kotlin.reflect.KMutableProperty0
 
-class ControlsSettingsMenu(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
+class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRenderer, PREFERRED_WIDTH) {
     private val controlsProfile = guiRenderer.context.environment.profiles.controls
     private val listItems: MutableList<ListItem> = mutableListOf()
     private val keyBindingEntries: MutableList<KeyBindingEntry> = mutableListOf()

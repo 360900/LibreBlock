@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 
 class VolumeTest {
     @Test
-    fun `category volumes multiply the master volume`() {
+    fun `category volumes multiply the master volume, master uses its own`() {
         val volume = AudioProfile().volume
         volume.master = 0.5f
         volume.block = 0.4f
@@ -29,7 +29,7 @@ class VolumeTest {
 
         assertEquals(0.2f, volume.gain(SoundCategories.BLOCK))
         assertEquals(0.5f, volume.gain(SoundCategories.HOSTILE))
-        assertEquals(0.25f, volume.gain(SoundCategories.MASTER))
+        assertEquals(0.5f, volume.gain(SoundCategories.MASTER))
     }
 
     @Test

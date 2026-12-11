@@ -1,0 +1,227 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.config.options
+
+import de.bixilon.kutil.file.PathUtil.div
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
+import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.gui.hud.HudC
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
+import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.SoundCategories
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
+import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import kotlin.reflect.KMutableProperty0
+import kotlin.math.sqrt
+
+/** Owns the client's `options.txt` and keeps the client profiles in step with it. */
+object GameOptionsManager : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
+
+    /** Only the real client reads and writes `options.txt`; tests and tools leave it alone. */
+    var enabled = false
+    var options = GameOptions()
+        private set
+
+    /** Called after each save, for the client information broadcast. */
+    private var onSave: () -> Unit = {}
+
+    private val bindings = ArrayList<Binding<*, *>>()
+    private var syncing = false
+    private var profiles: SelectedProfiles? = null
+
+    private class Binding<T, P>(val option: GameOption<T>, val property: KMutableProperty0<P>, val toProfile: (T) -> P, val fromProfile: (P) -> T) {
+        fun push() = property.set(toProfile(option.value))
+        fun pull(value: P) {
+            syncing = true
+            try {
+                option.set(fromProfile(value))
+            } finally {
+                syncing = false
+            }
+        }
+    }
+
+    private fun <T, P> bind(option: GameOption<T>, property: KMutableProperty0<P>, toProfile: (T) -> P, fromProfile: (P) -> T) {
+        val binding = Binding(option, property, toProfile, fromProfile)
+        bindings += binding
+        property.observe(this) { if (!syncing) binding.pull(it) }
+    }
+
+    private fun <T> bind(option: GameOption<T>, property: KMutableProperty0<T>) = bind(option, property, { it }, { it })
+
+    private fun bindFloat(option: GameOption<Double>, property: KMutableProperty0<Float>) = bind(option, property, { it.toFloat() }, { it.toDouble() })
+
+    /** Startup: loads `options.txt`, runs the clean-boot guard and applies the options to [profiles]. */
+    fun boot(profiles: SelectedProfiles, onSave: () -> Unit = {}) {
+        if (!enabled) return
+        this.onSave = onSave
+        options = GameOptions(RunConfiguration.home / FILE)
+        options.load()
+        options.beginStartup()
+        options.onChange = ::changed
+        attach(profiles)
+    }
+
+    fun attach(profiles: SelectedProfiles) {
+        this.profiles = profiles
+        bindings.clear()
+        val rendering = profiles.rendering
+        val gui = profiles.gui
+        val chat = gui.chat
+        val session = profiles.session
+        with(options) {
+            bind(ao, rendering.light::ambientOcclusion)
+            bind(biomeBlendRadius, rendering.biome.blending::radius)
+            bind(enableVsync, rendering.advanced::swapInterval, { if (it) 1 else 0 }, { it != 0 })
+            bind(fov, rendering.camera::fov, { it.toFloat() }, { it.toInt() })
+            bind(darknessEffectScale, rendering.light::darknessScale, { sqrt(it).toFloat() }, { OptionsSpec.quadraticValue(it.toDouble()) })
+            bindFloat(gamma, rendering.light::gamma)
+            bind(guiScale, gui::scale, { it.toFloat() }, { it.toInt() })
+            bind(debugGuiScale, gui.hud::debugScale)
+            bind(forceUnicodeFont, gui::forceUnicodeFont)
+            bind(japaneseGlyphVariants, gui::japaneseGlyphVariants)
+            bind(improvedFog, rendering.fog::improved)
+            bind(mipmapLevels, rendering.textures::mipmaps)
+            bind(textureFiltering, rendering.textures::filtering, { TextureFiltering.VALUES[it] }, { it.ordinal })
+            bind(maxAnisotropyBit, rendering.textures::anisotropy)
+            bindFloat(glintSpeed, rendering.glint::speed)
+            bindFloat(glintStrength, rendering.glint::strength)
+            bind(cutoutLeaves, profiles.block.rendering::cutoutLeaves)
+            bindFloat(chunkSectionFadeInTime, profiles.block.rendering::chunkFade)
+            bind(highContrastBlockOutline, profiles.block.outline::highContrast)
+            bindFloat(panoramaScrollSpeed, gui.accessibility::panoramaSpeed)
+            bind(hideSplashTexts, gui.accessibility::hideSplashTexts)
+            bind(narratorHotkey, gui.accessibility::narratorHotkey)
+            bind(joinedFirstServer, gui.accessibility::joinedFirstServer)
+            bind(particles, profiles.particle::status, { SettingsC2SP.ParticleStatuses.VALUES[it] }, { it.ordinal })
+            bind(renderClouds, rendering.sky.clouds::enabled, { it != "false" }, { if (!it) "false" else if (rendering.sky.clouds.flat) "fast" else "true" })
+            bind(renderClouds, rendering.sky.clouds::flat, { it == "fast" }, { if (!rendering.sky.clouds.enabled) "false" else if (it) "fast" else "true" })
+            bind(cloudRange, rendering.sky.clouds::range)
+            bind(renderDistance, profiles.block::viewDistance)
+            bind(simulationDistance, profiles.block::simulationDistance)
+            bind(vignette, rendering.overlay::vignette)
+            bind(weatherRadius, rendering.overlay.weather::radius)
+            bind(hideLightningFlashes, rendering.sky::hideLightningFlash)
+            bind(bobView, rendering.camera.shaking::walking)
+            bind(showSubtitles, gui.hud::subtitles)
+            bind(showAutosaveIndicator, gui.hud::autosaveIndicator)
+            bind(attackIndicator, gui.hud::attackIndicator, { HudC.AttackIndicators.VALUES[it] }, { it.ordinal })
+            bindFloat(notificationDisplayTime, gui.hud::notificationDisplayTime)
+            bind(chatVisibility, chat::chatMode, { SettingsC2SP.ChatModes.VALUES[it] }, { it.ordinal })
+            bind(chatColors, chat::chatColors)
+            bindFloat(chatOpacity, chat::opacity)
+            bindFloat(chatLineSpacing, chat::lineSpacing)
+            bindFloat(textBackgroundOpacity, chat::textBackgroundOpacity)
+            bind(backgroundForChatOnly, chat::backgroundForChatOnly)
+            bindFloat(chatScale, chat::scale)
+            bind(chatWidth, chat::width, { HudSpec.chatWidth(it.toFloat()).toFloat() }, { ((it - 40.0) / 280.0).coerceIn(0.0, 1.0) })
+            bind(chatHeightFocused, chat::height, { HudSpec.chatHeight(it.toFloat()).toFloat() }, { ((it - 20.0) / 160.0).coerceIn(0.0, 1.0) })
+            bind(chatHeightUnfocused, chat::unfocusedHeight, { HudSpec.chatHeight(it.toFloat()).toFloat() }, { ((it - 20.0) / 160.0).coerceIn(0.0, 1.0) })
+            bind(mouseSensitivity, profiles.controls.mouse::sensitivity)
+            bind(mouseWheelSensitivity, profiles.controls.mouse::scrollSensitivity)
+            bind(discreteMouseScroll, profiles.controls.mouse::discreteScroll)
+            bind(invertXMouse, profiles.controls.mouse::invertX)
+            bind(invertYMouse, profiles.controls.mouse::invertY)
+            bind(toggleCrouch, profiles.controls.toggle::sneak)
+            bind(toggleSprint, profiles.controls.toggle::sprint)
+            bind(toggleAttack, profiles.controls.toggle::attack)
+            bind(toggleUse, profiles.controls.toggle::use)
+            bind(pauseOnLostFocus, profiles.controls::pauseOnLostFocus)
+            bind(mainHand, session::mainArm, { if (it == "left") Arms.LEFT else Arms.RIGHT }, { it.name.lowercase() })
+            bind(allowServerListing, session::playerListing)
+            bind(lang, profiles.eros.general::language, { it }, { it.lowercase() })
+            bind(useNativeTransport, profiles.other::nativeNetwork)
+            for (category in SoundCategories.VALUES) {
+                bindFloat(sounds[category.name.lowercase()] ?: continue, when (category) {
+                    SoundCategories.MASTER -> profiles.audio.volume::master
+                    SoundCategories.MUSIC -> profiles.audio.volume::music
+                    SoundCategories.RECORD -> profiles.audio.volume::record
+                    SoundCategories.WEATHER -> profiles.audio.volume::weather
+                    SoundCategories.BLOCK -> profiles.audio.volume::block
+                    SoundCategories.HOSTILE -> profiles.audio.volume::hostile
+                    SoundCategories.NEUTRAL -> profiles.audio.volume::neutral
+                    SoundCategories.PLAYER -> profiles.audio.volume::player
+                    SoundCategories.AMBIENT -> profiles.audio.volume::ambient
+                    SoundCategories.VOICE -> profiles.audio.volume::voice
+                    SoundCategories.UI -> profiles.audio.volume::ui
+                })
+            }
+            val skin = session.skin
+            bind(skinParts["cape"]!!, skin::cape)
+            bind(skinParts["jacket"]!!, skin::jacket)
+            bind(skinParts["left_sleeve"]!!, skin::leftSleeve)
+            bind(skinParts["right_sleeve"]!!, skin::rightSleeve)
+            bind(skinParts["left_pants_leg"]!!, skin::leftPants)
+            bind(skinParts["right_pants_leg"]!!, skin::rightPants)
+            bind(skinParts["hat"]!!, skin::hat)
+        }
+        push()
+    }
+
+    private fun push() {
+        syncing = true
+        try {
+            for (binding in bindings) push(binding)
+        } finally {
+            syncing = false
+        }
+    }
+
+    private fun push(binding: Binding<*, *>) {
+        try {
+            binding.push()
+        } catch (exception: Exception) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not apply option ${binding.option.key}: $exception" }
+        }
+    }
+
+    private fun changed(option: GameOption<*>) {
+        if (!syncing) {
+            syncing = true
+            try {
+                for (binding in bindings) if (binding.option === option) push(binding)
+            } finally {
+                syncing = false
+            }
+        }
+        if (option.cycle) save()
+    }
+
+    /** After the window exists: apply the graphics preset (fast, fancy and fabulous overwrite the quality options). */
+    fun afterWindow(anisotropyQuirk: Boolean = false) {
+        if (!enabled) return
+        options.applyPreset(anisotropyQuirk = anisotropyQuirk)
+    }
+
+    /** Initial game and resource loading finished. */
+    fun finishStartup() {
+        if (!enabled) return
+        options.finishStartup()
+    }
+
+    fun save() {
+        if (!enabled) return
+        options.save()
+        onSave()
+    }
+
+    const val FILE = "options.txt"
+}

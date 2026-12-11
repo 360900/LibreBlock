@@ -13,6 +13,7 @@
 
 package org.libreblock.data.world.view
 
+import org.libreblock.config.options.OptionsSpec
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
@@ -27,11 +28,11 @@ open class WorldView(
                 return
             }
             field = value
-            viewDistance = minOf(value, session.profiles.block.viewDistance)
+            viewDistance = OptionsSpec.effectiveRenderDistance(session.profiles.block.viewDistance, value)
         }
     var viewDistance = session.profiles.block.viewDistance
         set(value) {
-            val realValue = minOf(value, serverViewDistance)
+            val realValue = OptionsSpec.effectiveRenderDistance(value, serverViewDistance)
             if (field == realValue) {
                 return
             }

@@ -13,6 +13,7 @@
 
 package org.libreblock
 
+import org.libreblock.config.options.GameOptionsManager
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
@@ -73,6 +74,7 @@ object LibreBlock {
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { Jackson.init(); LibreBlockPropertiesLoader.init() }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { KUtil.initBootClasses() }
         CommandLineArguments.parse(args)
+        GameOptionsManager.enabled = true
         Log.log(LogMessageType.OTHER, LogLevels.INFO) { "Starting LibreBlock..." }
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "We are running on ${PlatformInfo.OS.name.lowercase()} with an ${PlatformInfo.ARCHITECTURE.name.lowercase()} cpu. Java version is ${Runtime.version()}!" }
 

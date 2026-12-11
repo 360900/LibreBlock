@@ -1,0 +1,306 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.config.options
+
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.*
+
+/** The vanilla option set persisted in `options.txt` (ui/options-video). */
+class GameOptions(
+    val file: Path? = null,
+    maxHeap: Long = Runtime.getRuntime().maxMemory(),
+    locale: Locale = Locale.getDefault(),
+    windows: Boolean = PlatformInfo.OS == OSTypes.WINDOWS,
+) {
+    private val ordered = ArrayList<GameOption<*>>()
+    private var applyingPreset = false
+
+    /** Called after any option changed through [GameOption.set]. */
+    var onChange: (GameOption<*>) -> Unit = {}
+
+    /** Current maximum GUI scale (the auto scale while a window exists). */
+    var maxGuiScale: () -> Int = { Int.MAX_VALUE - 1 }
+
+    val maxDistance = OptionsSpec.maxDistance(maxHeap)
+
+    private fun <O : GameOption<*>> add(option: O, preset: Boolean = false) = option.also { it.owner = this; it.presetControlled = preset; ordered += it }
+    private fun bool(key: String, initial: Boolean, preset: Boolean = false) = add(BoolOption(key, initial), preset)
+    private fun unit(key: String, initial: Double) = add(UnitOption(key, initial))
+    private fun int(key: String, initial: Int, min: Int, max: Int, preset: Boolean = false) = add(IntOption(key, initial, min, max), preset)
+    private fun mod(key: String, initial: Int, size: Int, preset: Boolean = false) = add(ModIntOption(key, initial, size), preset)
+    private fun enum(key: String, initial: String, vararg values: String) = add(EnumOption(key, initial, values.toList()))
+    private fun rawBool(key: String, initial: Boolean) = add(RawBoolOption(key, initial))
+
+    val ao = bool("ao", true, true)
+    val biomeBlendRadius = int("biomeBlendRadius", 2, 0, 7, true)
+    val chunkSectionFadeInTime = add(SteppedOption.linear("chunkSectionFadeInTime", 0.75, 0, 40, 20.0))
+    val cutoutLeaves = bool("cutoutLeaves", true, true)
+    val enableVsync = bool("enableVsync", true)
+    val entityDistanceScaling = add(SteppedOption.linear("entityDistanceScaling", 1.0, 2, 20, 4.0), true)
+    val entityShadows = bool("entityShadows", true, true)
+    val forceUnicodeFont = bool("forceUnicodeFont", false)
+    val japaneseGlyphVariants = bool("japaneseGlyphVariants", locale.language.equals("ja", ignoreCase = true))
+    val fov = add(FovOption("fov", 70))
+    val fovEffectScale = add(DoubleOption("fovEffectScale", 1.0, 0.0, 1.0))
+    val darknessEffectScale = add(SquaredUnitOption("darknessEffectScale", 1.0))
+    val glintSpeed = unit("glintSpeed", 0.5)
+    val glintStrength = unit("glintStrength", 0.75)
+    val preferredGraphicsBackend = enum("preferredGraphicsBackend", "default", "default", "opengl", "vulkan")
+    val preferDXGIPresent = bool("preferDXGIPresent", false)
+    val graphicsPreset = enum("graphicsPreset", FANCY, FAST, FANCY, FABULOUS, CUSTOM)
+    val prioritizeChunkUpdates = mod("prioritizeChunkUpdates", 0, 3, true)
+    val fullscreen = bool("fullscreen", false)
+    val exclusiveFullscreen = bool("exclusiveFullscreen", false)
+    val macFullscreenMenuVisibility = bool("macFullscreenMenuVisibility", false)
+    val gamma = unit("gamma", 0.5)
+    val guiScale = add(ClampedIntOption("guiScale", 0, 0) { maxGuiScale() })
+    val debugGuiScale = add(ClampedIntOption("debugGuiScale", 0, -1) { maxGuiScale() })
+    val maxAnisotropyBit = int("maxAnisotropyBit", 2, 1, 3, true)
+    val textureFiltering = mod("textureFiltering", 0, 3, true)
+    val maxFps = add(SteppedIntOption("maxFps", 120, 10, OptionsSpec.UNLIMITED_FPS, 10))
+    val improvedFog = bool("improvedFog", true, true)
+    val improvedTransparency = bool("improvedTransparency", false, true)
+    val inactivityFpsLimit = enum("inactivityFpsLimit", AFK, "minimized", AFK)
+    val mipmapLevels = int("mipmapLevels", 4, 0, 4, true)
+    val narrator = mod("narrator", 0, 4)
+    val particles = mod("particles", 0, 3, true)
+    val reducedDebugInfo = bool("reducedDebugInfo", false)
+    val renderClouds = add(CloudsOption("renderClouds", "true"), true)
+    val cloudRange = int("cloudRange", 128, 2, 128, true)
+    val renderDistance = int("renderDistance", 12, 2, maxDistance, true)
+    val simulationDistance = int("simulationDistance", 12, 5, maxDistance, true)
+    val screenEffectScale = unit("screenEffectScale", 1.0)
+    val soundDevice = add(StringOption("soundDevice", ""))
+    val vignette = bool("vignette", true)
+    val weatherRadius = int("weatherRadius", 10, 3, 10, true)
+
+    val autoJump = bool("autoJump", false)
+    val rotateWithMinecart = bool("rotateWithMinecart", false)
+    val operatorItemsTab = bool("operatorItemsTab", false)
+    val autoSuggestions = bool("autoSuggestions", true)
+    val chatColors = bool("chatColors", true)
+    val chatLinks = bool("chatLinks", true)
+    val chatLinksPrompt = bool("chatLinksPrompt", true)
+    val discreteMouseScroll = bool("discrete_mouse_scroll", false)
+    val invertXMouse = bool("invertXMouse", false)
+    val invertYMouse = bool("invertYMouse", false)
+    val realmsNotifications = bool("realmsNotifications", true)
+    val showSubtitles = bool("showSubtitles", false)
+    val directionalAudio = bool("directionalAudio", false)
+    val bobView = bool("bobView", true)
+    val toggleCrouch = bool("toggleCrouch", false)
+    val toggleSprint = bool("toggleSprint", false)
+    val toggleAttack = bool("toggleAttack", false)
+    val toggleUse = bool("toggleUse", false)
+    val sprintWindow = int("sprintWindow", 7, 0, 10)
+    val darkMojangStudiosBackground = bool("darkMojangStudiosBackground", false)
+    val hideLightningFlashes = bool("hideLightningFlashes", false)
+    val hideSplashTexts = bool("hideSplashTexts", false)
+    val mouseSensitivity = unit("mouseSensitivity", 0.5)
+    val damageTiltStrength = unit("damageTiltStrength", 1.0)
+    val highContrast = bool("highContrast", false)
+    val highContrastBlockOutline = bool("highContrastBlockOutline", false)
+    val narratorHotkey = bool("narratorHotkey", true)
+    val resourcePacks = add(StringListOption("resourcePacks"))
+    val incompatibleResourcePacks = add(StringListOption("incompatibleResourcePacks"))
+    val lastServer = add(RawStringOption("lastServer", ""))
+    val lang = add(RawStringOption("lang", "en_us"))
+    val chatVisibility = mod("chatVisibility", 0, 3)
+    val chatOpacity = unit("chatOpacity", 1.0)
+    val chatLineSpacing = unit("chatLineSpacing", 0.0)
+    val textBackgroundOpacity = unit("textBackgroundOpacity", 0.5)
+    val backgroundForChatOnly = bool("backgroundForChatOnly", true)
+    val hideServerAddress = rawBool("hideServerAddress", false)
+    val advancedItemTooltips = rawBool("advancedItemTooltips", false)
+    val pauseOnLostFocus = rawBool("pauseOnLostFocus", true)
+    val overrideWidth = add(RawIntOption("overrideWidth", 0))
+    val overrideHeight = add(RawIntOption("overrideHeight", 0))
+    val chatHeightFocused = unit("chatHeightFocused", 1.0)
+    val chatDelay = add(SteppedOption.linear("chatDelay", 0.0, 0, 60, 10.0))
+    val chatHeightUnfocused = unit("chatHeightUnfocused", 70.0 / 160.0)
+    val chatScale = unit("chatScale", 1.0)
+    val chatWidth = unit("chatWidth", 1.0)
+    val notificationDisplayTime = add(SteppedOption.linear("notificationDisplayTime", 1.0, 5, 100, 10.0))
+    val useNativeTransport = rawBool("useNativeTransport", true)
+    val mainHand = enum("mainHand", "right", "left", "right")
+    val attackIndicator = mod("attackIndicator", 1, 3)
+    val tutorialStep = add(TutorialStepOption("tutorialStep"))
+    val mouseWheelSensitivity = add(SteppedOption.logarithmic("mouseWheelSensitivity", 1.0, -200, 100))
+    val allowCursorChanges = bool("allowCursorChanges", true)
+    val quitShortcuts = bool("quitShortcuts", true)
+    val ctrlClickEmulatesRightClick = bool("ctrlClickEmulatesRightClick", false)
+    val glDebugVerbosity = add(RawIntOption("glDebugVerbosity", 1))
+    val skipMultiplayerWarning = rawBool("skipMultiplayerWarning", false)
+    val hideMatchedNames = bool("hideMatchedNames", true)
+    val joinedFirstServer = rawBool("joinedFirstServer", false)
+    val syncChunkWrites = rawBool("syncChunkWrites", windows)
+    val showAutosaveIndicator = bool("showAutosaveIndicator", true)
+    val allowServerListing = bool("allowServerListing", true)
+    val inGameNotification = bool("inGameNotification", false)
+    val sharePresence = enum("sharePresence", "all", "none", "limited", "all")
+    val onlyShowSecureChat = bool("onlyShowSecureChat", false)
+    val saveChatDrafts = bool("saveChatDrafts", false)
+    val panoramaScrollSpeed = unit("panoramaScrollSpeed", 1.0)
+    val telemetryOptInExtra = bool("telemetryOptInExtra", false)
+    val onboardAccessibility = rawBool("onboardAccessibility", true)
+    val menuBackgroundBlurriness = int("menuBackgroundBlurriness", 5, 0, 10, true)
+    val startedCleanly = rawBool("startedCleanly", true)
+    val musicToast = enum("musicToast", "never", "never", "pause", "pause_and_toast")
+    val musicFrequency = enum("musicFrequency", "DEFAULT", "DEFAULT", "FREQUENT", "CONSTANT")
+
+    val keys: Map<String, KeyOption> = KEYS.associate { (id, name) -> id to add(KeyOption(id, name)) }
+    val sounds: Map<String, UnitOption> = SOUND_CATEGORIES.associateWith { add(UnitOption("soundCategory_$it", 1.0)) }
+    val skinParts: Map<String, RawBoolOption> = SKIN_PARTS.associateWith { rawBool("modelPart_$it", true) }
+    val fullscreenResolution = add(FullscreenResolutionOption("fullscreenResolution"))
+
+    val options: List<GameOption<*>> get() = ordered
+
+    operator fun get(key: String) = ordered.find { it.key == key }
+
+    internal fun changed(option: GameOption<*>) {
+        if (option.presetControlled && !applyingPreset) graphicsPreset.value = CUSTOM
+        onChange(option)
+    }
+
+    /** Overwrites the 18 preset-controlled options with the values of [preset]; `custom` changes nothing. */
+    fun applyPreset(preset: String = graphicsPreset.value, anisotropyQuirk: Boolean = false) {
+        val values = OptionsSpec.preset(preset, anisotropyQuirk) ?: return
+        applyingPreset = true
+        try {
+            biomeBlendRadius.set(values.biomeBlendRadius)
+            renderDistance.set(values.renderDistance)
+            prioritizeChunkUpdates.set(values.prioritizeChunkUpdates)
+            simulationDistance.set(values.simulationDistance)
+            ao.set(values.smoothLighting)
+            renderClouds.set(values.clouds)
+            particles.set(values.particles)
+            mipmapLevels.set(values.mipmapLevels)
+            entityShadows.set(values.entityShadows)
+            entityDistanceScaling.set(values.entityDistanceScaling)
+            menuBackgroundBlurriness.set(values.menuBackgroundBlurriness)
+            cloudRange.set(values.cloudRange)
+            cutoutLeaves.set(values.cutoutLeaves)
+            improvedFog.set(values.improvedFog)
+            improvedTransparency.set(values.improvedTransparency)
+            weatherRadius.set(values.weatherRadius)
+            maxAnisotropyBit.set(values.maxAnisotropyBit)
+            textureFiltering.set(values.textureFiltering)
+        } finally {
+            applyingPreset = false
+        }
+    }
+
+    /** Reads `options.txt` lines; returns false when a JSON syntax error aborted the rest of the load. */
+    fun load(lines: List<String>): Boolean {
+        val raw = LinkedHashMap<String, String>()
+        for (line in lines) {
+            val colon = line.indexOf(':')
+            if (colon < 0) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping bad option: $line" }
+                continue
+            }
+            raw[line.substring(0, colon)] = line.substring(colon + 1)
+        }
+        OptionsFixer.upgrade(raw, raw[VERSION]?.toIntOrNull() ?: 0)
+        try {
+            for (option in ordered) option.read(raw[option.key] ?: continue)
+        } catch (exception: OptionsSyntaxException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: ${exception.message}" }
+            return false
+        }
+        return true
+    }
+
+    fun lines(): List<String> {
+        val lines = ArrayList<String>(ordered.size + 1)
+        lines += "$VERSION:$DATA_VERSION"
+        for (option in ordered) {
+            if (option === fullscreenResolution && option.value == null) continue
+            lines += "${option.key}:${option.write()}"
+        }
+        return lines
+    }
+
+    fun load(): Boolean {
+        val file = file ?: return true
+        if (!Files.exists(file)) return true
+        return load(Files.readAllLines(file, Charsets.UTF_8))
+    }
+
+    fun save() {
+        val file = file ?: return
+        try {
+            file.parent?.let { Files.createDirectories(it) }
+            Files.writeString(file, lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()), Charsets.UTF_8)
+        } catch (exception: Exception) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to save options: $exception" }
+        }
+    }
+
+    /** Clean-boot guard run right after loading at startup; returns the previous clean-startup flag. */
+    fun beginStartup(): Boolean {
+        val clean = startedCleanly.value
+        startedCleanly.value = false
+        if (!clean) {
+            fullscreen.value = false
+            fullscreenResolution.value = null
+        }
+        save()
+        return clean
+    }
+
+    fun finishStartup() {
+        startedCleanly.value = true
+        save()
+    }
+
+    companion object {
+        const val VERSION = "version"
+        const val DATA_VERSION = 5136
+        const val FAST = "fast"
+        const val FANCY = "fancy"
+        const val FABULOUS = "fabulous"
+        const val CUSTOM = "custom"
+        const val AFK = "afk"
+
+        val SOUND_CATEGORIES = listOf("master", "music", "record", "weather", "block", "hostile", "neutral", "player", "ambient", "voice", "ui")
+        val SKIN_PARTS = listOf("cape", "jacket", "left_sleeve", "right_sleeve", "left_pants_leg", "right_pants_leg", "hat")
+
+        val KEYS = listOf(
+            "key.attack" to "key.mouse.left", "key.use" to "key.mouse.right", "key.forward" to "key.keyboard.w", "key.left" to "key.keyboard.a",
+            "key.back" to "key.keyboard.s", "key.right" to "key.keyboard.d", "key.jump" to "key.keyboard.space", "key.sneak" to "key.keyboard.left.shift",
+            "key.sprint" to "key.keyboard.left.control", "key.drop" to "key.keyboard.q", "key.inventory" to "key.keyboard.e", "key.chat" to "key.keyboard.t",
+            "key.playerlist" to "key.keyboard.tab", "key.pickItem" to "key.mouse.middle", "key.command" to "key.keyboard.slash", "key.friends" to "key.keyboard.o",
+            "key.otherPlayers" to "key.keyboard.p", "key.toggleGui" to "key.keyboard.f1", "key.toggleSpectatorShaderEffects" to "key.keyboard.f4", "key.screenshot" to "key.keyboard.f2",
+            "key.togglePerspective" to "key.keyboard.f5", "key.smoothCamera" to KeyNames.UNKNOWN, "key.fullscreen" to "key.keyboard.f11", "key.spectatorOutlines" to KeyNames.UNKNOWN,
+            "key.spectatorHotbar" to "key.mouse.middle", "key.swapOffhand" to "key.keyboard.f", "key.repeatRecipeOrTrade" to "key.keyboard.r", "key.saveToolbarActivator" to "key.keyboard.c",
+            "key.loadToolbarActivator" to "key.keyboard.x", "key.advancements" to "key.keyboard.l", "key.quickActions" to "key.keyboard.g",
+            "key.debug.overlay" to "key.keyboard.f3", "key.debug.modifier" to "key.keyboard.f3",
+        ) + (1..9).map { "key.hotbar.$it" to "key.keyboard.$it" } + listOf(
+            "key.debug.reloadChunk" to "key.keyboard.a", "key.debug.showHitboxes" to "key.keyboard.b", "key.debug.clearChat" to "key.keyboard.d", "key.debug.crash" to "key.keyboard.c",
+            "key.debug.showChunkBorders" to "key.keyboard.g", "key.debug.showAdvancedTooltips" to "key.keyboard.h", "key.debug.copyRecreateCommand" to "key.keyboard.i",
+            "key.debug.spectate" to "key.keyboard.n", "key.debug.switchGameMode" to "key.keyboard.f4", "key.debug.debugOptions" to "key.keyboard.f6", "key.debug.focusPause" to "key.keyboard.p",
+            "key.debug.dumpDynamicTextures" to "key.keyboard.s", "key.debug.reloadResourcePacks" to "key.keyboard.t", "key.debug.profiling" to "key.keyboard.l",
+            "key.debug.copyLocation" to "key.keyboard.c", "key.debug.dumpVersion" to "key.keyboard.v", "key.debug.profilingChart" to "key.keyboard.1", "key.debug.fpsCharts" to "key.keyboard.2",
+            "key.debug.networkCharts" to "key.keyboard.3", "key.debug.lightmapTexture" to "key.keyboard.4", "key.debug.improvedTransparency" to "key.keyboard.x",
+        )
+    }
+}

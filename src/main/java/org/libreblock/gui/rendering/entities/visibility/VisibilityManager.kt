@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.entities.visibility
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
@@ -43,7 +45,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         renderer.profile.general::renderDistance.observe(this, true) { updateViewDistance(entity = it) }
     }
 
-    private fun updateViewDistance(entity: Int = renderer.profile.general.renderDistance, server: Int = renderer.session.world.view.serverViewDistance) {
+    private fun updateViewDistance(entity: Int = renderer.profile.general.renderDistance, server: Int = renderer.session.world.view.viewDistance) {
         var distance = if (entity < 0) (server - 1) else entity
         distance *= ChunkSize.SECTION_LENGTH
         this.renderDistance = distance * distance // length^2
@@ -72,7 +74,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         if (distance >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
 
         val entity = renderer.entity
-        if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, this.renderer.session.camera.entity.renderInfo.eyePosition), viewScale)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
+        if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, this.renderer.session.camera.entity.renderInfo.eyePosition), viewScale * GameOptionsManager.options.entityDistanceScaling.value)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
         if (isFading(entity.physics.position.y, entity.physics.positionInfo.position)) return EntityVisibilityLevels.OUT_OF_FRUSTUM
         val aabb = if (!renderer.isVisible()) entity.physics.aabb else entity.renderInfo.cameraAABB // cameraAABB is only updated if entity is visible
 
@@ -88,9 +90,6 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     companion object {
 
         /** Entity view scale of ui/options-video at entity distance scaling 1. */
-        fun viewScale(client: Int, server: Int): Double {
-            val effective = if (client < 0) server else if (server > 0) minOf(client, server) else client
-            return (effective / 8.0).coerceIn(1.0, 2.5)
-        }
+        fun viewScale(client: Int, server: Int) = OptionsSpec.entityViewScale(if (client < 0) server else OptionsSpec.effectiveRenderDistance(client, server), 1.0)
     }
 }

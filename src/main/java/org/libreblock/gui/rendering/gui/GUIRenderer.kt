@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui
 
+import org.libreblock.config.options.GameOptionsManager
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
@@ -159,6 +160,8 @@ class GUIRenderer(
 
     private fun updateResolution(windowSize: Vec2f = Vec2f(context.window.size), scale: Float = profile.scale, systemScale: Vec2f = context.window.systemScale) {
         val framebuffer = windowSize / systemScale
+        val options = GameOptionsManager.options
+        options.maxGuiScale = { HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt()).scale }
         val size = HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt(), scale.toInt(), profile.forceUnicodeFont)
         guiScale = size.scale
         scaledSize = Vec2f(size.width, size.height)

@@ -1,0 +1,301 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.config.options
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.*
+import kotlin.math.sqrt
+
+class GameOptionsTest {
+
+    private fun options() = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false)
+
+    private fun loaded(vararg lines: String) = options().apply { load(listOf("version:5136", *lines)) }
+
+    private fun saved(options: GameOptions) = options.lines().associate { it.substringBefore(':') to it.substringAfter(':') }
+
+    @Test
+    fun `fov encodes 70, 30 and 110 degrees as 0, -1 and 1`() {
+        val options = options()
+        for ((fov, stored) in listOf(70 to "0.0", 30 to "-1.0", 110 to "1.0")) {
+            options.fov.set(fov)
+            assertEquals(stored, saved(options)["fov"])
+        }
+    }
+
+    @Test
+    fun `fov 0_5 decodes to 90 degrees`() {
+        assertEquals(90, loaded("fov:0.5").fov.value)
+    }
+
+    @Test
+    fun `darkness effect scale squares on load while fov effect scale stays linear`() {
+        val options = loaded("darknessEffectScale:0.5", "fovEffectScale:0.5")
+        assertEquals(0.25, options.darknessEffectScale.value)
+        assertEquals(0.5, OptionsSpec.quadraticSlider(options.darknessEffectScale.value))
+        assertEquals(0.5, options.fovEffectScale.value)
+        assertEquals(sqrt(0.5), OptionsSpec.quadraticSlider(options.fovEffectScale.value), 1e-12)
+        assertEquals("0.5", saved(options)["darknessEffectScale"])
+    }
+
+    @Test
+    fun `darkness effect scale takes booleans, fov effect scale does not`() {
+        val options = loaded("darknessEffectScale:false", "fovEffectScale:false")
+        assertEquals(0.0, options.darknessEffectScale.value)
+        assertEquals(1.0, options.fovEffectScale.value)
+    }
+
+    @Test
+    fun `stepped values quantize on load`() {
+        val options = loaded("maxFps:125", "entityDistanceScaling:1.1")
+        assertEquals(120, options.maxFps.value)
+        assertEquals(1.0, options.entityDistanceScaling.value)
+    }
+
+    @Test
+    fun `unknown keys are dropped and max plus one resets to the default`() {
+        val options = loaded("someModOption:true", "mipmapLevels:5")
+        assertEquals(4, options.mipmapLevels.value)
+        val lines = options.lines()
+        assertTrue("mipmapLevels:4" in lines)
+        assertFalse(lines.any { it.startsWith("someModOption") })
+    }
+
+    @Test
+    fun `integer slider maps 2 of 0 to 4 to the middle and back`() {
+        assertEquals(0.5, OptionsSpec.sliderPosition(2, 0, 4))
+        assertEquals(2, OptionsSpec.sliderValue(0.5, 0, 4))
+        assertEquals(0.0, OptionsSpec.sliderPosition(0, 0, 4))
+        assertEquals(1.0, OptionsSpec.sliderPosition(4, 0, 4))
+        assertEquals(4, OptionsSpec.sliderValue(1.0, 0, 4))
+    }
+
+    @Test
+    fun `save writes the version first and every option in canonical order`() {
+        val lines = options().lines()
+        assertEquals("version:5136", lines[0])
+        assertEquals("ao:true", lines[1])
+        assertEquals("biomeBlendRadius:2", lines[2])
+        assertEquals("chunkSectionFadeInTime:0.75", lines[3])
+        assertEquals("weatherRadius:10", lines[42])
+        assertEquals("autoJump:false", lines[43])
+        assertEquals("musicFrequency:\"DEFAULT\"", lines[115])
+        assertEquals("key_key.attack:key.mouse.left", lines[116])
+        assertEquals("key_key.debug.improvedTransparency:key.keyboard.x", lines[116 + 63 - 1])
+        assertEquals("soundCategory_master:1.0", lines[116 + 63])
+        assertEquals("modelPart_hat:true", lines.last())
+        assertEquals(116 + 63 + 11 + 7, lines.size)
+        val saved = saved(options())
+        assertEquals("\"fancy\"", saved["graphicsPreset"])
+        assertEquals("0.4375", saved["chatHeightUnfocused"])
+        assertEquals("[]", saved["resourcePacks"])
+        assertEquals("en_us", saved["lang"])
+        assertEquals("", saved["lastServer"])
+        assertEquals("movement", saved["tutorialStep"])
+        assertEquals("false", saved["syncChunkWrites"])
+    }
+
+    @Test
+    fun `fullscreen resolution is written last only when set`() {
+        val options = loaded("fullscreenResolution:{\"width\":1920,\"height\":1080,\"red_bits\":8,\"green_bits\":8,\"blue_bits\":8,\"refresh_rate\":60.0}")
+        assertEquals(FullscreenResolutionOption.VideoMode(1920, 1080, 8, 8, 8, 60.0f), options.fullscreenResolution.mode())
+        assertTrue(options.lines().last().startsWith("fullscreenResolution:{"))
+        assertNull(loaded("fullscreenResolution:1920x1080").fullscreenResolution.mode())
+    }
+
+    @Test
+    fun `lines split on the first colon, lines without one are skipped and later lines win`() {
+        val options = loaded("lastServer:127.0.0.1:25565", "garbage", "gamma:0.2", "gamma:0.7")
+        assertEquals("127.0.0.1:25565", options.lastServer.value)
+        assertEquals(0.7, options.gamma.value)
+    }
+
+    @Test
+    fun `a json syntax error aborts the rest of the load`() {
+        val options = loaded("gamma:[1", "renderDistance:4", "key_key.jump:key.keyboard.j", "soundCategory_music:0.5")
+        assertEquals(0.5, options.gamma.value)
+        assertEquals(12, options.renderDistance.value)
+        assertEquals("key.keyboard.space", options.keys["key.jump"]!!.value)
+        assertEquals(1.0, options.sounds["music"]!!.value)
+    }
+
+    @Test
+    fun `a codec type mismatch keeps only that option at its default`() {
+        val options = loaded("ao:7", "renderDistance:4", "renderClouds:fast", "particles:5", "narrator:-1")
+        assertTrue(options.ao.value)
+        assertEquals(4, options.renderDistance.value)
+        assertEquals("fast", options.renderClouds.value)
+        assertEquals(2, options.particles.value)
+        assertEquals(3, options.narrator.value)
+    }
+
+    @Test
+    fun `malformed resource pack lists abort the load`() {
+        val options = loaded("resourcePacks:[vanilla]", "lang:de_de")
+        assertEquals(emptyList<String>(), options.resourcePacks.value)
+        assertEquals("en_us", options.lang.value)
+        assertEquals(listOf("vanilla", "file/x.zip"), loaded("resourcePacks:[\"vanilla\",\"file/x.zip\"]").resourcePacks.value)
+    }
+
+    @Test
+    fun `raw booleans are true only for lowercase true`() {
+        val options = loaded("pauseOnLostFocus:True", "hideServerAddress:true", "modelPart_cape:1")
+        assertFalse(options.pauseOnLostFocus.value)
+        assertTrue(options.hideServerAddress.value)
+        assertFalse(options.skinParts["cape"]!!.value)
+    }
+
+    @Test
+    fun `raw integers keep their default on bad text`() {
+        val options = loaded("overrideWidth:abc", "overrideHeight:600")
+        assertEquals(0, options.overrideWidth.value)
+        assertEquals(600, options.overrideHeight.value)
+    }
+
+    @Test
+    fun `unit doubles take booleans and reject values outside 0 to 1`() {
+        assertEquals(1.0, loaded("gamma:true").gamma.value)
+        assertEquals(0.5, loaded("gamma:1.5").gamma.value)
+        assertEquals(0.0, loaded("chatOpacity:false").chatOpacity.value)
+    }
+
+    @Test
+    fun `gui scale clamps to the current maximum`() {
+        val options = options()
+        options.maxGuiScale = { 3 }
+        options.load(listOf("guiScale:9", "debugGuiScale:-1"))
+        assertEquals(3, options.guiScale.value)
+        assertEquals(-1, options.debugGuiScale.value)
+    }
+
+    @Test
+    fun `tutorial step maps unknown text to none`() {
+        assertEquals("punch_tree", loaded("tutorialStep:punch_tree").tutorialStep.value)
+        assertEquals("none", loaded("tutorialStep:dance").tutorialStep.value)
+    }
+
+    @Test
+    fun `key bindings resolve names, numeric values and unknown text`() {
+        val options = loaded("key_key.jump:key.keyboard.61", "key_key.attack:key.mouse.5", "key_key.use:key.mouse.3", "key_key.drop:nonsense", "key_key.chat:key.keyboard.x", "key_key.left:key.keyboard.4", "key_key.right:key.keyboard.999")
+        assertEquals("key.keyboard.f4", options.keys["key.jump"]!!.value)
+        assertEquals("key.keyboard.4", options.keys["key.left"]!!.value)
+        assertEquals("key.keyboard.999", options.keys["key.right"]!!.value)
+        assertEquals("key.mouse.5", options.keys["key.attack"]!!.value)
+        assertEquals("key.mouse.right", options.keys["key.use"]!!.value)
+        assertEquals(KeyNames.UNKNOWN, options.keys["key.drop"]!!.value)
+        assertEquals("key.keyboard.x", options.keys["key.chat"]!!.value)
+    }
+
+    @Test
+    fun `old graphics mode splits into the new options`() {
+        val fast = options().apply { load(listOf("version:4000", "graphicsMode:0")) }
+        assertEquals("custom", fast.graphicsPreset.value)
+        assertFalse(fast.cutoutLeaves.value)
+        assertEquals(5, fast.weatherRadius.value)
+        assertFalse(fast.vignette.value)
+        assertFalse(fast.improvedTransparency.value)
+        val fabulous = options().apply { load(listOf("version:4000", "graphicsMode:2")) }
+        assertTrue(fabulous.cutoutLeaves.value)
+        assertEquals(10, fabulous.weatherRadius.value)
+        assertTrue(fabulous.improvedTransparency.value)
+        val fancy = options().apply { load(listOf("version:4000")) }
+        assertEquals("custom", fancy.graphicsPreset.value)
+        assertFalse(fancy.improvedTransparency.value)
+    }
+
+    @Test
+    fun `old music toast, graphics backend and social key are migrated`() {
+        val options = options().apply { load(listOf("version:4655", "showNowPlayingToast:false", "preferredGraphicsBackend:\"vulkan\"", "key_key.socialInteractions:key.keyboard.y")) }
+        assertEquals("never", options.musicToast.value)
+        assertEquals("default", options.preferredGraphicsBackend.value)
+        assertEquals("key.keyboard.y", options.keys["key.otherPlayers"]!!.value)
+        assertEquals("pause_and_toast", options().apply { load(listOf("version:4655", "showNowPlayingToast:true")) }.musicToast.value)
+        assertEquals("vulkan", loaded("preferredGraphicsBackend:\"vulkan\"").preferredGraphicsBackend.value)
+    }
+
+    @Test
+    fun `startup preset overwrites the quality options`() {
+        val options = loaded("graphicsPreset:\"fancy\"", "renderDistance:4")
+        assertEquals(4, options.renderDistance.value)
+        options.applyPreset()
+        assertEquals(16, options.renderDistance.value)
+        assertEquals("fancy", options.graphicsPreset.value)
+        assertEquals(1, options.textureFiltering.value)
+        options.applyPreset(GameOptions.FABULOUS, anisotropyQuirk = true)
+        assertEquals(1, options.textureFiltering.value)
+        assertEquals(32, options.renderDistance.value)
+    }
+
+    @Test
+    fun `changing a quality option switches the preset to custom`() {
+        val options = options()
+        options.vignette.set(false)
+        assertEquals("fancy", options.graphicsPreset.value)
+        options.improvedFog.set(false)
+        assertEquals("custom", options.graphicsPreset.value)
+    }
+
+    @Test
+    fun `render distance range depends on the heap`() {
+        assertEquals(32, options().renderDistance.max)
+        assertEquals(16, GameOptions(maxHeap = 999_999_999L).renderDistance.max)
+        assertEquals(12, GameOptions(maxHeap = 999_999_999L).apply { load(listOf("renderDistance:20")) }.renderDistance.value)
+    }
+
+    @Test
+    fun `japanese glyph variants follow the locale`() {
+        assertTrue(GameOptions(locale = Locale.JAPANESE).japaneseGlyphVariants.value)
+        assertFalse(options().japaneseGlyphVariants.value)
+    }
+
+    @Test
+    fun `a crashed startup clears fullscreen`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "version:5136\nfullscreen:true\nstartedCleanly:false\nfullscreenResolution:{}\nfoo:bar\n")
+        val options = GameOptions(file)
+        options.load()
+        assertFalse(options.beginStartup())
+        assertFalse(options.fullscreen.value)
+        assertNull(options.fullscreenResolution.value)
+        val written = Files.readAllLines(file)
+        assertTrue("startedCleanly:false" in written)
+        assertFalse(written.any { it.startsWith("foo") })
+        options.finishStartup()
+        assertTrue("startedCleanly:true" in Files.readAllLines(file))
+
+        val clean = GameOptions(file).apply { load() }
+        clean.fullscreen.set(true)
+        assertTrue(clean.beginStartup())
+        assertTrue(clean.fullscreen.value)
+    }
+
+    @Test
+    fun `saved values load back unchanged`() {
+        val options = options()
+        options.chunkSectionFadeInTime.set(0.15)
+        options.chatDelay.set(2.3)
+        options.notificationDisplayTime.set(0.7)
+        options.soundDevice.set("OpenAL Soft on \"Speakers\"")
+        val again = options().apply { load(options.lines()) }
+        assertEquals(options.lines(), again.lines())
+    }
+}

@@ -27,6 +27,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.EntityAnimations
@@ -479,8 +480,8 @@ abstract class Entity(
     /** Average edge length of the bounding box, 1 when not a number. */
     protected val boxSize: Double get() = ((dimensions.x * 2.0f + dimensions.y) / 3.0f).toDouble().let { if (it.isNaN()) 1.0 else it }
 
-    /** Render distance check at the squared camera distance [distance2]; the default leaves it to the renderer. */
-    open fun rendersAt(distance2: Double, viewScale: Double) = true
+    /** Render distance check at the squared camera distance [distance2]: within 64 box sizes, scaled by [viewScale] (ui/options-video). */
+    open fun rendersAt(distance2: Double, viewScale: Double) = OptionsSpec.entityVisible(distance2, boxSize, viewScale)
 
     open fun isVisibleTo(camera: Entity) = when {
         camera is PlayerEntity && camera.gamemode == Gamemodes.SPECTATOR -> true

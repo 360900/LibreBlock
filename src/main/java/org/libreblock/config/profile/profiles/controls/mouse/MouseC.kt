@@ -20,7 +20,7 @@ import org.libreblock.config.profile.profiles.controls.ControlsProfile
 class MouseC(profile: ControlsProfile) {
 
     /**
-     * Mouse sensitivity from 0 to 1
+     * Mouse sensitivity from 0 to 1, turned into a cubic look speed (ui/options-video)
      * Controls how fast the mouse rotates the player around
      */
     var sensitivity by DoubleDelegate(profile, 0.5, arrayOf(0.0..1.0))

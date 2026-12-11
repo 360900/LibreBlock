@@ -13,6 +13,10 @@
 
 package org.libreblock.gui
 
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.config.options.GameOptions
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionsSpec
 import de.bixilon.kutil.math.simple.DoubleMath.rounded10
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
@@ -105,7 +109,7 @@ class RenderLoop(
         }
 
         context.profiler("end") { context.window.end() }
-
+        pace(frameStart)
 
         if (context.state == RenderingStates.BACKGROUND && slowRendering) {
             sleep(100.milliseconds)
@@ -151,6 +155,18 @@ class RenderLoop(
         }
     }
 
+
+    /** Frame pacer of ui/options-video: waits out the rest of the frame for the effective framerate limit. */
+    private fun pace(frameStart: Long) {
+        if (!GameOptionsManager.enabled) return
+        val options = GameOptionsManager.options
+        val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.isNotEmpty() == true
+        val idle = System.currentTimeMillis() - context.input.lastInput
+        val limit = OptionsSpec.framerateLimit(options.maxFps.value, options.inactivityFpsLimit.value == GameOptions.AFK, context.window.iconified, idle, context.session != null, screen)
+        if (limit >= OptionsSpec.UNLIMITED_FPS) return
+        val remaining = 1_000_000_000L / limit - (System.nanoTime() - frameStart)
+        if (remaining > 0) Thread.sleep(remaining / 1_000_000L, (remaining % 1_000_000L).toInt())
+    }
 
     fun startLoop() {
         Log.log(LogMessageType.RENDERING) { "Starting loop" }

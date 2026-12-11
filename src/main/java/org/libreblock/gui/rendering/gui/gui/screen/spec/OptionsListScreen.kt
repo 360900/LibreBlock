@@ -15,6 +15,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -31,6 +33,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     private val rows = ArrayList<Row>()
     private val headers = ArrayList<Pair<ChatComponent, Int>>()
+    private val pending = LinkedHashMap<String, Pair<Long, () -> Unit>>()
     private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }
     private var scroll = 0
     private var contentHeight = 0
@@ -65,6 +68,38 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     }
 
     protected fun slider(caption: String, min: Float, max: Float, value: Float, format: (Float) -> String, set: (Float) -> Unit) = SliderElement(guiRenderer, caption, min, max, value, format, set)
+
+    /** An integer slider over `[min, max]` using the integer slider mapping of ui/options-video. */
+    protected fun intSlider(caption: String, min: Int, max: Int, initial: Int, format: (Int) -> String, apply: (Int) -> Unit): SliderElement {
+        fun value(position: Float) = VideoOptionsSpec.sliderValue(((position - min) / (max - min)).toDouble(), min, max)
+        val start = min + VideoOptionsSpec.sliderPosition(initial.coerceIn(min, max), min, max).toFloat() * (max - min)
+        return SliderElement(guiRenderer, caption, min.toFloat(), max.toFloat(), start, { format(value(it)) }) { apply(value(it)) }
+    }
+
+    protected fun delayed(key: String, apply: () -> Unit) {
+        pending[key] = Pair(System.currentTimeMillis(), apply)
+    }
+
+    private fun flush(now: Long = Long.MAX_VALUE) {
+        val iterator = pending.values.iterator()
+        while (iterator.hasNext()) {
+            val (time, apply) = iterator.next()
+            if (now - time < VideoOptionsSpec.SLIDER_DELAY_MS) continue
+            iterator.remove()
+            apply()
+        }
+    }
+
+    override fun tick() {
+        super.tick()
+        flush(System.currentTimeMillis())
+    }
+
+    override fun onClose() {
+        super.onClose()
+        flush()
+        GameOptionsManager.save()
+    }
 
     override fun layout(width: Int, height: Int) {
         val top = ScreenSpec.HEADER

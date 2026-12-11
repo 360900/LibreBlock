@@ -47,7 +47,7 @@ class HudC(profile: GUIProfile) {
     /**
      * Scale of the debug overlay; -1 uses the gui scale, 0 half of the largest scale that fits
      */
-    var debugScale by IntDelegate(profile, 0, arrayOf(-1..10))
+    var debugScale by IntDelegate(profile, 0, arrayOf(-1..Int.MAX_VALUE - 1))
 
     /**
      * Hides most debug overlay entries and debug shortcuts, as when the server reduces debug info

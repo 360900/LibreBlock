@@ -41,7 +41,7 @@ class GUIProfile(
     /**
      * The maximum gui scale, 0 picks the largest scale that fits
      */
-    var scale by FloatDelegate(this, 0.0f, arrayOf(0.0f..10.0f))
+    var scale by FloatDelegate(this, 0.0f, arrayOf(0.0f..Int.MAX_VALUE.toFloat()))
     var allowCursorChanges by BooleanDelegate(this, true)
 
     /**

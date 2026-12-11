@@ -29,7 +29,7 @@ object ControlsProfileMigration {
     }
 
     /**
-     * Mouse sensitivity changed from a multiplier (default 1) to the 0 to 1 option (default 0.5); drop the stored old value
+     * Mouse sensitivity changed from a multiplier (default 1) to the 0 to 1 option (default 0.5, ui/options-video); drop the stored old value
      */
     fun migrate2(data: ObjectNode) {
         data["mouse"]?.nullCast<ObjectNode>()?.remove("sensitivity")

@@ -13,6 +13,9 @@
 
 package org.libreblock.gui.rendering
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionsSpec
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
@@ -65,6 +68,11 @@ object RenderLoader {
         renderer.registerBase()
 
         window.init(environment.profiles.rendering)
+        GameOptionsManager.options.let { options ->
+            if (options.overrideWidth.value > 0 && options.overrideHeight.value > 0) window.size = OptionsSpec.windowSize(window.size.x, window.size.y, options.overrideWidth.value, options.overrideHeight.value).let { Vec2i(it.first, it.second) }
+            if (GameOptionsManager.enabled && options.fullscreen.value) window.fullscreen = true
+        }
+        GameOptionsManager.afterWindow()
         ignoreAll { window.setDefaultIcon(environment.assets) }
 
 

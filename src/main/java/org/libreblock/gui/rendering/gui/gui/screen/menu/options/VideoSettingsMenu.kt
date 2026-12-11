@@ -13,6 +13,11 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
@@ -22,7 +27,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.profile.ProfilesScreen
-import kotlin.math.roundToInt
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import kotlin.math.sign
 
 /** Video Settings (spec ui/screens statement 40) with the options LibreBlock has; its debug and profile screens sit at the end. */
 class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.videoTitle")) {
@@ -33,14 +39,21 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     init {
         header(tr("options.video.display"))
         small(
-            toggle(tr("options.fullscreen").message, { window.fullscreen }) { window.fullscreen = it },
+            toggle(tr("options.fullscreen").message, { window.fullscreen }) {
+                window.fullscreen = it
+                GameOptionsManager.options.fullscreen.set(it)
+            },
             ButtonElement(guiRenderer, tr("menu.options.video.gui")) { guiRenderer.gui.push(GUISettingsMenu) },
             slider(tr("options.gamma").message, 0.0f, 1.0f, rendering.light.gamma, { OptionsSpec.brightness(it.toDouble()) }) { rendering.light.gamma = it },
         )
         header(tr("options.video.quality"))
         small(
-            slider(tr("options.biomeBlendRadius").message, 0.0f, 7.0f, rendering.biome.blending.radius.toFloat(), { biomeBlend(it.roundToInt()) }) { rendering.biome.blending.radius = it.roundToInt() },
-            slider(tr("options.renderDistance").message, 2.0f, 32.0f, block.viewDistance.toFloat(), { OptionsSpec.chunks(tr("options.renderDistance").message, it.roundToInt()) }) { block.viewDistance = it.roundToInt() },
+            intSlider(tr("options.biomeBlendRadius").message, 0, 7, rendering.biome.blending.radius, ::biomeBlend) {
+                delayed("biomeBlendRadius") { rendering.biome.blending.radius = it }
+            },
+            intSlider(tr("options.renderDistance").message, 2, GameOptionsManager.options.maxDistance, block.viewDistance, { OptionsSpec.chunks(tr("options.renderDistance").message, it) }) {
+                delayed("renderDistance") { block.viewDistance = it }
+            },
             ButtonElement(guiRenderer, tr("menu.options.video.clouds")) { guiRenderer.gui.push(CloudSettingsMenu) },
             toggle(tr("menu.options.video.fog").message, { rendering.fog.enabled }) { rendering.fog.enabled = it },
             toggle(tr("menu.options.video.fullbright").message, { rendering.light.fullbright }) { rendering.light.fullbright = it },
@@ -58,6 +71,15 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         val key = OptionsSpec.biomeBlendKey(value)
         val label = ScreenText.trOrNull(context, key)?.message ?: "${2 * value + 1}x${2 * value + 1}"
         return OptionsSpec.generic(tr("options.biomeBlendRadius").message, label)
+    }
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        val control = if (PlatformInfo.OS == OSTypes.MAC) ModifierKeys.SUPER else ModifierKeys.CONTROL
+        if (scrollOffset.y != 0.0f && guiRenderer.context.input.isKeyDown(control)) {
+            val options = GameOptionsManager.options
+            VideoOptionsSpec.guiScaleStep(options.guiScale.value, options.maxGuiScale(), sign(scrollOffset.y).toInt())?.let { options.guiScale.set(it); return true }
+        }
+        return super.onScroll(position, scrollOffset)
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<VideoSettingsMenu>> {

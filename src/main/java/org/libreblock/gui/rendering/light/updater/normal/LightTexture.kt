@@ -61,11 +61,16 @@ object LightTexture {
             color[channel] += (color[channel] * factor - color[channel]) * inputs.bossDarkening
             color[channel] = (color[channel] - inputs.darknessScale).coerceIn(0.0f, 1.0f)
         }
+        return brighten(color, inputs.brightness)
+    }
+
+    /** The nonlinear brightness curve of ui/options-video: blends [color] towards `c × S / M` by [brightness]. */
+    fun brighten(color: FloatArray, brightness: Float): FloatArray {
         val max = maxOf(color[0], color[1], color[2])
         if (max <= 0.0f) return color
         val inverse = 1.0f - max
         val lift = (1.0f - inverse * inverse * inverse * inverse) / max
-        for (channel in 0 until 3) color[channel] += (color[channel] * lift - color[channel]) * inputs.brightness
+        for (channel in 0 until 3) color[channel] += (color[channel] * lift - color[channel]) * brightness
         return color
     }
 

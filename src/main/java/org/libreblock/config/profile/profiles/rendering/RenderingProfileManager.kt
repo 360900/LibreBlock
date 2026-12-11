@@ -13,9 +13,16 @@
 
 package org.libreblock.config.profile.profiles.rendering
 
+import com.fasterxml.jackson.databind.node.ObjectNode
+import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.config.profile.storage.StorageProfileManager
 
 object RenderingProfileManager : StorageProfileManager<RenderingProfile>() {
     override val type get() = RenderingProfile
-    override val latestVersion get() = 1
+    override val latestVersion get() = 2
+
+    override fun migrate(version: Int, data: ObjectNode) = when (version) {
+        1 -> data["biome"]?.nullCast<ObjectNode>()?.get("blending")?.nullCast<ObjectNode>()?.remove("algorithm").let { }
+        else -> Unit
+    }
 }

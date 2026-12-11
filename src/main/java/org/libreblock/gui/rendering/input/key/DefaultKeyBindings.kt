@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.input.key
 
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -44,6 +45,7 @@ object DefaultKeyBindings {
             if (context.input.isKeyDown(KeyCodes.KEY_F3)) return@register
             val next = !window.fullscreen
             window.fullscreen = next
+            GameOptionsManager.options.fullscreen.set(next)
             context.session?.util?.sendDebugMessage("Fullscreen: ${next.format()}")
         }
     }

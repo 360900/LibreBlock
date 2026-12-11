@@ -165,6 +165,7 @@ class ChunkRenderer(
         profile.light::ambientOcclusion.observe(this) { world.biomes.clearTints(); invalidate(world) }
         profile.biome.blending::radius.observe(this) { world.biomes.clearTints(); invalidate(world) }
         profile.biome.blending::enabled.observe(this) { world.biomes.clearTints(); invalidate(world) }
+        profile.biome.blending::algorithm.observe(this) { world.biomes.clearTints(); invalidate(world) }
         profile.sky.clouds::range.observe(this) { world.biomes.clearTints(); invalidate(world) }
         profile.fog::improved.observe(this) { world.biomes.clearTints(); invalidate(world) }
         context.events.listen<ViewDistanceChangeEvent> { world.biomes.clearTints() }

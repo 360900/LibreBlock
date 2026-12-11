@@ -53,7 +53,7 @@ class BlockProfile(
      * For calculation see viewDistance
      * @see viewDistance
      */
-    var simulationDistance by IntDelegate(this, 8, arrayOf(0..World.MAX_VIEW_DISTANCE))
+    var simulationDistance by IntDelegate(this, 12, arrayOf(0..World.MAX_VIEW_DISTANCE))
 
     val outline = OutlineC(this)
     val rendering = RenderingC(this)
