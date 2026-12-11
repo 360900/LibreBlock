@@ -21,6 +21,7 @@ import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
@@ -36,6 +37,7 @@ import org.libreblock.data.registries.item.handler.item.LongItemUseHandler
 import org.libreblock.data.registries.item.handler.item.LongUseResults
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.ItemParticleData
+import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec
 import org.libreblock.input.interaction.InteractionComponents
@@ -52,6 +54,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.util.math.SineTable
+import java.util.Random
 
 /** The use key, item use over time and cooldowns (combat/interaction, Use key and Using an item over time). */
 class UseHandler(
@@ -342,14 +345,15 @@ class UseHandler(
         stopUsing()
     }
 
-    /** Statement 61: entity event 2. */
+    /** Statement 61: entity event 2; the hit sound follows the entity (entity/combat-visuals 30). */
     fun kineticHit(entity: LivingEntity) {
-        if (entity.age - entity.lastKineticHit <= 10) return
-        entity.lastKineticHit = entity.age
+        val time = session.world.time.age
+        if (time - entity.lastKineticHit <= 10) return
+        entity.lastKineticHit = time
         val hand = entity.usingHand ?: return
         val stack = entity.equipment[if (hand == Hands.MAIN) EquipmentSlots.MAIN_HAND else EquipmentSlots.OFF_HAND] ?: return
-        val sound = InteractionComponents.map(stack, InteractionComponents.KINETIC_WEAPON)?.get("hit_sound") ?: return
-        playSound(sound, entity.physics.position)
+        val sound = EntityEffects.soundId(session, InteractionComponents.map(stack, InteractionComponents.KINETIC_WEAPON)?.get("hit_sound")) ?: return
+        session.world.audio?.play(EntityFollowingSound(sound, entity.soundSource, 1.0f, 1.0f, entity, Random(session.world.random.nextLong())))
     }
 
     fun playSound(sound: Any, position: Vec3d, volume: Float = 1.0f, pitch: Float = 1.0f) {

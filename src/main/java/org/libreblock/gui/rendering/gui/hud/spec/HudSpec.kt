@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.validate
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.util.math.SineTable
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
@@ -207,10 +208,10 @@ object HudSpec {
     }
 
     fun damageTiltZ(hurtTime: Int, hurtDuration: Int, strength: Float): Float {
-        if (hurtTime < 0) return 0.0f
+        if (hurtTime <= 0 || hurtDuration <= 0) return 0.0f
         val h = hurtTime.toFloat() / hurtDuration
-        val s = sin(h * h * h * h * PI.toFloat())
-        return -s * 14.0f * strength
+        val s = SineTable.sin((h * h * h * h * 3.1415927f).toDouble())
+        return (-(s.toDouble() * 14.0 * strength.toDouble())).toFloat()
     }
 
     fun deathTiltZ(deathTicks: Int): Float = 40.0f - 8000.0f / (min(deathTicks, 20) + 200)

@@ -22,12 +22,13 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ThrownSnowball(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ThrowableItemProjectile(session, entityType, data, position, rotation) {
     override fun handleEvent(id: Int): Boolean {
         if (id != 3) return true
-        val data = item?.let { itemData(it) }
+        val data = itemData(item ?: throw PacketHandleException(IllegalStateException("Entity event 3 for $type without an item")))
         repeat(8) { particle(EntityEffects.ITEM, physics.position, data = data) }
         return true
     }

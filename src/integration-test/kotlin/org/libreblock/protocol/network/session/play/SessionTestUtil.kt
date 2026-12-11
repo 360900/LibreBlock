@@ -42,6 +42,7 @@ import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.input.interaction.BlockPredictions
+import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.play.tick.DeferredPackets
@@ -89,6 +90,7 @@ object SessionTestUtil {
     private val DIALOGS = PlaySession::dialogs.field
     private val SERVER_LINKS = PlaySession::serverLinks.field
     private val REPORT_DETAILS = PlaySession::reportDetails.field
+    private val TOTEM_ACTIVATION = PlaySession::totemActivation.field
 
     private val language = LanguageManager()
 
@@ -130,6 +132,7 @@ object SessionTestUtil {
         DIALOGS.set(session, DialogRegistry())
         SERVER_LINKS.set(session, emptyList<ServerLink>())
         REPORT_DETAILS.set(session, emptyMap<String, String>())
+        TOTEM_ACTIVATION.set(session, TotemActivation())
 
         session.camera.init()
         if (worldSize > 0) {

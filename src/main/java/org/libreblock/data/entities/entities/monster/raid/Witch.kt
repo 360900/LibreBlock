@@ -33,7 +33,7 @@ class Witch(session: PlaySession, entityType: EntityType, data: EntityData, posi
                 val top = position.y + dimensions.y
                 var i = 0
                 while (i < random.nextInt(35) + 10) {
-                    particle(WITCH, Vec3d(position.x + random.nextGaussian() * 0.13, top + 0.5 + random.nextGaussian() * 0.13, position.z + random.nextGaussian() * 0.13))
+                    particle(WITCH, Vec3d(position.x + random.nextGaussian() * SPREAD, top + 0.5 + random.nextGaussian() * SPREAD, position.z + random.nextGaussian() * SPREAD))
                     i++
                 }
             }
@@ -56,6 +56,7 @@ class Witch(session: PlaySession, entityType: EntityType, data: EntityData, posi
         override val identifier = minecraft("witch")
         private val IS_DRINKING_POTION_DATA = EntityDataField("WITCH_IS_DRINKING_POTION")
         private val LEGACY_IS_AGGRESSIVE_DATA = EntityDataField("LEGACY_WITCH_IS_AGGRESSIVE")
+        private val SPREAD = 0.13f.toDouble()
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Witch {
             return Witch(session, entityType, data, position, rotation)

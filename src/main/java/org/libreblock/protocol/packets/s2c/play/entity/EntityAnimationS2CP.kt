@@ -13,8 +13,10 @@
 package org.libreblock.protocol.packets.s2c.play.entity
 
 import org.libreblock.data.entities.EntityAnimations
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.particle.types.TrackingEmitter
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -24,7 +26,8 @@ import org.libreblock.util.logging.LogMessageType
 
 class EntityAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int = buffer.readVarInt()
-    val animation: EntityAnimations? = when (buffer.readUnsignedByte()) {
+    val actionId: Int = buffer.readUnsignedByte()
+    val animation: EntityAnimations? = when (actionId) {
         0 -> EntityAnimations.LEAVE_BED
         1 -> EntityAnimations.CRITICAL_HIT
         2 -> EntityAnimations.ENCHANTED_HIT
@@ -40,6 +43,7 @@ class EntityAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val entity = session.world.entities[entityId] ?: return
         val animation = animation ?: return
         when (animation) {
+            EntityAnimations.LEAVE_BED -> (entity as? PlayerEntity ?: throw PacketHandleException(ClassCastException("Animate action 0 requires a player entity, got ${entity.type.identifier}"))).stopSleepingWithoutWakeUpdate()
             EntityAnimations.CRITICAL_HIT -> session.world.particle?.add(TrackingEmitter(session, entity, CRIT))
             EntityAnimations.ENCHANTED_HIT -> session.world.particle?.add(TrackingEmitter(session, entity, ENCHANTED_HIT))
             else -> Unit

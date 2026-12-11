@@ -32,8 +32,20 @@ class Creaking(session: PlaySession, entityType: EntityType, data: EntityData, p
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {
-            4 -> attackTicks = 15
-            66 -> invulnerabilityAnimation = 8
+            4 -> {
+                attackTicks = 15
+                repeat(2) { random.nextFloat() }
+            }
+
+            66 -> {
+                invulnerabilityAnimation = 8
+                ambientSoundTime = -80
+                val generic = session.registries.damageType[GENERIC_DAMAGE]
+                if (generic == null || !session.tags.isIn(DAMAGE_TYPE, NO_HURT_SOUND, generic)) {
+                    repeat(2) { random.nextFloat() }
+                }
+            }
+
             else -> return super.handleEvent(id)
         }
         return true
@@ -44,6 +56,24 @@ class Creaking(session: PlaySession, entityType: EntityType, data: EntityData, p
     override fun walkTarget(distance: Float) = min(distance * 25.0f, 3.0f)
 
     override fun useBodyControl() = canMove
+
+    var eyesGlowing = true
+    var ambientSoundTime = 0
+
+    override val redOverlay: Boolean get() = !isTearingDown && super.redOverlay
+
+    override val deathFlipAngle: Float get() = if (home != null && isTearingDown) 0.0f else super.deathFlipAngle
+
+    override fun tickDeath() {
+        if (home != null && isTearingDown) {
+            deathTime++
+            if (deathTime % 4 == 0) {
+                eyesGlowing = !eyesGlowing
+            }
+            return
+        }
+        super.tickDeath()
+    }
 
     @get:SynchronizedEntityData
     val canMove: Boolean
@@ -67,6 +97,9 @@ class Creaking(session: PlaySession, entityType: EntityType, data: EntityData, p
         private val ACTIVE_DATA = EntityDataField("CREAKING_ACTIVE")
         private val TEARING_DOWN_DATA = EntityDataField("CREAKING_TEARING_DOWN")
         private val HOME_DATA = EntityDataField("CREAKING_HOME")
+        private val GENERIC_DAMAGE = minecraft("generic")
+        private val DAMAGE_TYPE = minecraft("damage_type")
+        private val NO_HURT_SOUND = minecraft("no_hurt_sound")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Creaking {
             return Creaking(session, entityType, data, position, rotation)

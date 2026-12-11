@@ -13,8 +13,6 @@
 
 package org.libreblock.protocol.packets.s2c.play.entity
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -28,7 +26,7 @@ class DamageTiltS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
 
     override fun handle(session: PlaySession) {
-        session.world.entities[entityId]?.nullCast<LivingEntity>()?.animateHurt(yaw)
+        session.world.entities[entityId]?.animateHurt(yaw)
     }
 
     override fun log(reducedLog: Boolean) {

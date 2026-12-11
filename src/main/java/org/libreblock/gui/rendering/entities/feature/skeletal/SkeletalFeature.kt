@@ -85,7 +85,7 @@ open class SkeletalFeature(
     override fun draw() {
         var tint = renderer.light.value
         if (renderer is LivingEntityRenderer<*>) {
-            tint *= renderer.damage.value
+            tint = renderer.applyOverlay(tint)
         }
         instance.draw(tint)
     }

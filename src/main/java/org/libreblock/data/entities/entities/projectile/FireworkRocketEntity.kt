@@ -22,13 +22,22 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.event.events.FireworkExplosionEvent
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.particle.types.FireworkParticles
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Projectile(session, entityType, data, position, rotation) {
-    override fun handleEvent(id: Int) = id == 17 || super.handleEvent(id)
+    /** Event 17: the explosion of rendering/particles rule 99 (entity/combat-visuals 33). */
+    override fun handleEvent(id: Int): Boolean {
+        if (id != 17) return super.handleEvent(id)
+        val position = physics.position
+        val velocity = physics.velocity
+        FireworkParticles.explode(session, position.x, position.y, position.z, velocity.x, velocity.y, velocity.z, FireworkExplosionEvent.explosions(fireworkItem), !isSilent)
+        return true
+    }
 
     var life = 0
         private set
@@ -96,7 +105,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
     companion object : EntityFactory<FireworkRocketEntity> {
         private val FIREWORK = minecraft("firework")
         override val identifier = minecraft("firework_rocket")
-        private val ITEM_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_ITEM")
+        val ITEM_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_ITEM")
         val ATTACHED_ENTITY_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_ATTACHED_ENTITY")
         private val SHOT_AT_ANGLE_DATA = EntityDataField("FIREWORK_ROCKET_ENTITY_SHOT_AT_ANGLE")
 

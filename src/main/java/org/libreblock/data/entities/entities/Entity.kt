@@ -29,6 +29,7 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.EntityAnimations
+import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
@@ -41,6 +42,8 @@ import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.InterpolationPath
 import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -64,7 +67,7 @@ abstract class Entity(
     private var initialied = false
     private val lock = Lock.lock()
     private var flags: Int by data(FLAGS_DATA, 0x00) { it.toInt() }
-    val random = Random()
+    var random: Random = Random()
     open val soundSource: SoundCategories get() = SoundCategories.NEUTRAL
     var _id: Int? = null
     var _uuid: UUID? = null
@@ -329,6 +332,8 @@ abstract class Entity(
 
     open fun onAttack(attacker: Entity) = true
 
+    open fun animateHurt(yaw: Float) = Unit
+
     open fun createPhysics(): EntityPhysics<*> = EntityPhysics(this)
 
     open fun physics(): EntityPhysics<*> = physics.unsafeCast()
@@ -336,7 +341,18 @@ abstract class Entity(
     open fun handleAnimation(animation: EntityAnimations) = Unit
 
     /** Entity event status (entity/client-entities 52); false when no type in the hierarchy handles [id]. */
-    open fun handleEvent(id: Int): Boolean = id == HONEY_SLIDE_EVENT
+    open fun handleEvent(id: Int): Boolean {
+        if (id != HONEY_SLIDE_EVENT) return false
+        honey(5)
+        return true
+    }
+
+    /** Honey slide and jump particles (entity/combat-visuals 33). */
+    protected fun honey(count: Int) {
+        val type = session.registries.particleType[BLOCK_PARTICLE] ?: return
+        val data = BlockParticleData(session.registries.block[HONEY_BLOCK]?.states?.default, type)
+        repeat(count) { particle(BLOCK_PARTICLE, physics.position, data = data) }
+    }
 
     override fun init() {
         assert(!initialied) { "Already initialized!" }
@@ -369,6 +385,8 @@ abstract class Entity(
         private val INTERPOLATOR = Entity::interpolator.field
 
         const val HONEY_SLIDE_EVENT = 53
+        private val BLOCK_PARTICLE = minecraft("block")
+        private val HONEY_BLOCK = minecraft("honey_block")
         val FLAGS_DATA = EntityDataField("ENTITY_FLAGS")
         val AIR_SUPPLY_DATA = EntityDataField("ENTITY_AIR_SUPPLY")
         val CUSTOM_NAME_DATA = EntityDataField("ENTITY_CUSTOM_NAME")

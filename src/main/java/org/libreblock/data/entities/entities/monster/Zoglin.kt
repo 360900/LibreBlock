@@ -28,7 +28,11 @@ class Zoglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {
-            4 -> attackTicks = 10
+            4 -> {
+                attackTicks = 10
+                repeat(2) { random.nextFloat() }
+            }
+
             else -> return super.handleEvent(id)
         }
         return true

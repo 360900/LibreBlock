@@ -178,8 +178,46 @@ class LocalPlayerEntity(
         super.draw(time)
     }
 
+    override val usingTicks: Int get() = using?.tick ?: 0
+
     override val health: Double
         get() = healthCondition.hp.toDouble()
+
+    fun applySetHealth(packetHealth: Float, hunger: Int, saturation: Float) {
+        val maxHealth = attributes[org.libreblock.data.registries.effects.attributes.MinecraftAttributes.MAX_HEALTH].toFloat()
+        val clamped = when {
+            packetHealth < 0.0f -> 0.0f
+            packetHealth > maxHealth -> maxHealth
+            else -> packetHealth
+        }
+        val stored = healthCondition.hp
+        healthCondition = HealthCondition(hp = clamped, hunger = hunger, saturation = saturation)
+        if (!healthReceived) {
+            healthReceived = true
+            return
+        }
+        val delta = stored - packetHealth
+        if (delta <= 0.0f) {
+            if (delta < 0.0f) {
+                damageCooldown = HEAL_COOLDOWN
+            }
+        } else {
+            lastHurt = delta
+            damageCooldown = DAMAGE_COOLDOWN
+            hurtDuration = HURT_DURATION
+            hurtTime = HURT_DURATION
+        }
+    }
+
+    fun resetCombatStateForSpawn() {
+        healthReceived = false
+        hurtTime = 0
+        hurtDuration = 0
+        damageCooldown = 0
+        deathTime = 0
+        dead = false
+        lastHurt = 0.0f
+    }
 
     override val mainArm: Arms
         get() = session.profiles.session.mainArm

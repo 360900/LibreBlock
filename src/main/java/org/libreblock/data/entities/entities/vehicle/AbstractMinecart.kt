@@ -23,6 +23,7 @@ import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.math.SineTable
 
 abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
     var lastMotion = Vec3d.EMPTY
@@ -50,16 +51,32 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
     override val canRaycast: Boolean get() = true
 
     @get:SynchronizedEntityData
-    val shakingPower: Int
+    var shakingPower: Int
         get() = data.get(SHAKING_POWER_DATA, 0)
+        set(value) { data[SHAKING_POWER_DATA] = value }
 
     @get:SynchronizedEntityData
-    val shakingDirection: Int
-        get() = data.get(SHAKING_DIRECTION_DATA, 0)
+    var shakingDirection: Int
+        get() = data.get(SHAKING_DIRECTION_DATA, 1)
+        set(value) { data[SHAKING_DIRECTION_DATA] = value }
 
     @get:SynchronizedEntityData
-    val shakingMultiplier: Float
+    var shakingMultiplier: Float
         get() = data.get(SHAKING_MULTIPLIER_DATA, 0.0f)
+        set(value) { data[SHAKING_MULTIPLIER_DATA] = value }
+
+    override fun animateHurt(yaw: Float) {
+        shakingDirection = -shakingDirection
+        shakingPower = 10
+        shakingMultiplier += shakingMultiplier * 10.0f
+    }
+
+    fun wobbleRotation(partial: Float): Float {
+        val t = shakingPower - partial
+        if (t <= 0.0f) return 0.0f
+        val d = maxOf(shakingMultiplier - partial, 0.0f)
+        return SineTable.sin(t.toDouble()) * t * d / 10.0f * shakingDirection
+    }
 
     @get:SynchronizedEntityData
     val blockId: BlockState?

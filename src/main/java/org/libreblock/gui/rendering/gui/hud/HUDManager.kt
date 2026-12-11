@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.SleepOverlayElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.TotemActivationElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugChartsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.scoreboard.ScoreboardSideElement
@@ -164,6 +165,7 @@ class HUDManager(
         )
 
         val DEFAULT_ELEMENTS = listOf(
+            TotemActivationElement,
             CrosshairHUDElement,
             HotbarElement,
             EffectsElement,

@@ -21,7 +21,14 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class SpawnerMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecart(session, entityType, data, position, rotation) {
-    override fun handleEvent(id: Int) = true
+    var minSpawnDelay = 200
+    var spawnDelay = 20
+
+    /** Only event 1 resets the spawner delay; every other id is ignored (entity/combat-visuals 33). */
+    override fun handleEvent(id: Int): Boolean {
+        if (id == 1) spawnDelay = minSpawnDelay
+        return true
+    }
 
     override val defaultBlock
         get() = session.registries.block[minecraft("spawner")]?.states?.default

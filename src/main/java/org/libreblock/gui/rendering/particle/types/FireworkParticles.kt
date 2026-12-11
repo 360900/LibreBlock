@@ -169,7 +169,7 @@ class FireworkStarterParticle(session: PlaySession, x: Double, y: Double, z: Dou
     }
 
     companion object {
-        val DEFAULT_COLORS = intArrayOf(0x000000)
+        val DEFAULT_COLORS = intArrayOf(0x1E1B1B)
         val CREEPER = arrayOf(
             doubleArrayOf(0.0, 0.2), doubleArrayOf(0.2, 0.2), doubleArrayOf(0.2, 0.6), doubleArrayOf(0.6, 0.6), doubleArrayOf(0.6, 0.2), doubleArrayOf(0.2, 0.2),
             doubleArrayOf(0.2, 0.0), doubleArrayOf(0.4, 0.0), doubleArrayOf(0.4, -0.6), doubleArrayOf(0.2, -0.6), doubleArrayOf(0.2, -0.4), doubleArrayOf(0.0, -0.4),

@@ -44,7 +44,7 @@ open class PlayerModel(
 
         shader.use()
         shader.texture = renderer.skin?.shaderId ?: renderer.renderer.context.textures.debugTexture.shaderId
-        shader.tint = renderer.light.value.mix(renderer.damage.value)
+        shader.tint = renderer.applyOverlay(renderer.light.value)
         shader.skinParts = this.skinParts
 
 

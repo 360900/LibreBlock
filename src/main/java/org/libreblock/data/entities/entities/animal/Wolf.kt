@@ -49,6 +49,13 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
         return true
     }
 
+    override fun die() {
+        shaking = false
+        shakeProgress = 0.0f
+        oldShakeProgress = 0.0f
+        super.die()
+    }
+
 
     @get:SynchronizedEntityData
     val isBegging: Boolean

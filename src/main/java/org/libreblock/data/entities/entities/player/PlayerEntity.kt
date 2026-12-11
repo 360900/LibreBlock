@@ -127,6 +127,51 @@ abstract class PlayerEntity(
 
     override fun createPhysics(): PlayerPhysics<*> = PlayerPhysics(this)
 
+    enum class ArmPose {
+        EMPTY,
+        ITEM,
+        BLOCK,
+        BOW_AND_ARROW,
+        THROW_TRIDENT,
+        CROSSBOW_CHARGE,
+        CROSSBOW_HOLD,
+        SPYGLASS,
+        TOOT_HORN,
+        BRUSH,
+        SPEAR,
+    }
+
+    fun armPose(hand: Hands): ArmPose {
+        val stack = equipment[hand.slot] ?: return ArmPose.EMPTY
+        val isUsingThis = usingHand == hand
+        val id = stack.item.identifier
+        val hasBlocksAttacks = BLOCKS_ATTACKS !in stack.components.removed && (BLOCKS_ATTACKS in stack.components.added || id == SHIELD)
+        if (isUsingThis && hasBlocksAttacks) return ArmPose.BLOCK
+        if (id == CROSSBOW) {
+            val charged = (stack.components[CHARGED_PROJECTILES] as? List<*>)?.isNotEmpty() == true
+            if (charged && swing.active == null) return ArmPose.CROSSBOW_HOLD
+            if (isUsingThis) return ArmPose.CROSSBOW_CHARGE
+        }
+        if (isUsingThis) {
+            return when (id) {
+                BOW -> ArmPose.BOW_AND_ARROW
+                TRIDENT -> ArmPose.THROW_TRIDENT
+                SPYGLASS -> ArmPose.SPYGLASS
+                GOAT_HORN -> ArmPose.TOOT_HORN
+                BRUSH -> ArmPose.BRUSH
+                else -> if (KINETIC_WEAPON in stack.components.added && KINETIC_WEAPON !in stack.components.removed) ArmPose.SPEAR else ArmPose.ITEM
+            }
+        }
+        return ArmPose.ITEM
+    }
+
+    fun stopSleepingWithoutWakeUpdate() {
+        data[BED_POSITION_DATA] = null
+        if (pose == Poses.SLEEPING) {
+            data[POSE_DATA] = Poses.STANDING
+        }
+    }
+
     fun swingHand(hand: Hands) {
         val arm = hand.getArm(mainArm)
         renderer?.nullCast<PlayerRenderer<*>>()?.model?.arm?.swing(arm)
@@ -157,8 +202,6 @@ abstract class PlayerEntity(
 
     override val maxBodyDifference: Float get() = if (isBlocking) 15.0f else super.maxBodyDifference
 
-    private val isBlocking: Boolean get() = usingHand?.let { equipment[if (it == Hands.MAIN) EquipmentSlots.MAIN_HAND else EquipmentSlots.OFF_HAND] }?.item?.identifier == SHIELD
-
     override fun isVisibleTo(camera: Entity): Boolean {
         return when {
             super.isVisibleTo(camera) -> true
@@ -182,7 +225,16 @@ abstract class PlayerEntity(
         val MAIN_ARM_DATA = Avatar.MAIN_ARM_DATA
 
         private val SNEAKING = Vec2f(0.6f, 1.5f)
+        private val BLOCKS_ATTACKS = minecraft("blocks_attacks")
+        private val CHARGED_PROJECTILES = minecraft("charged_projectiles")
+        private val KINETIC_WEAPON = minecraft("kinetic_weapon")
         private val SHIELD = minecraft("shield")
+        private val BOW = minecraft("bow")
+        private val CROSSBOW = minecraft("crossbow")
+        private val TRIDENT = minecraft("trident")
+        private val SPYGLASS = minecraft("spyglass")
+        private val GOAT_HORN = minecraft("goat_horn")
+        private val BRUSH = minecraft("brush")
         const val PLAYER_STEPS = 3
         const val PLAYER_WEIGHT = 2
 

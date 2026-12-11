@@ -56,6 +56,9 @@ object HandTransforms {
         matrix.translateAssign(s * 5.6f, 0.0f, 0.0f)
     }
 
+    /** The auto-spin pose replaces the held item unless it is in use; a crossbow never takes it (entity/combat-visuals 20). */
+    fun spinPose(crossbow: Boolean, using: Boolean, riptide: Boolean) = riptide && !using && !crossbow
+
     /** Rule 54. */
     fun itemArm(matrix: MMat4f, s: Float, v: Float) {
         matrix.translateAssign(s * 0.56f, -0.52f - v * 0.6f, -0.72f)

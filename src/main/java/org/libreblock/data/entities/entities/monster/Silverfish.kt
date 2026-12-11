@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Silverfish(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Monster(session, entityType, data, position, rotation) {
+    override val deathFlipAngle: Float get() = 180.0f
 
     companion object : EntityFactory<Silverfish> {
         override val identifier = minecraft("silverfish")

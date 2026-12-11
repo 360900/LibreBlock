@@ -27,8 +27,10 @@ import org.libreblock.data.entities.EntityEffects.itemData
 import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityEffects.poof
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.player.Hands
@@ -141,6 +143,9 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     val arrowCount: Int by data(ARROW_COUNT_DATA, 0)
 
     @get:SynchronizedEntityData
+    val stingerCount: Int by data(STINGER_COUNT_DATA, 0)
+
+    @get:SynchronizedEntityData
     val absorptionHearts: Int by data(ABSORPTION_HEARTS_DATA, 0)
 
     @get:SynchronizedEntityData
@@ -161,16 +166,19 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     val swing = Swing()
 
     var hurtTime = 0
-        private set
-    var hurtDuration = HURT_DURATION
-        private set
+    var hurtDuration = 0
     var hurtDirection = 0.0f
-        private set
     var deathTime = 0
-        private set
     var damageCooldown = 0
-        private set
     var dead = false
+    var lastHurt = 0.0f
+    private var _lastDamageSource: DamageSource? = null
+    var lastDamageTime = 0L
+    val lastDamageSource: DamageSource?
+        get() {
+            if (session.world.time.age - lastDamageTime > LAST_DAMAGE_EXPIRY) _lastDamageSource = null
+            return _lastDamageSource
+        }
 
     var bodyYaw = 0.0f
     var oldBodyYaw = 0.0f
@@ -199,10 +207,33 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     open val swingDuration: Int get() = SWING_DURATION
 
     open val isDeadOrDying: Boolean get() = health <= 0.0 || dead
+
+    open val redOverlay: Boolean get() = hurtTime > 0 || deathTime > 0
+
+    open val deathFlipAngle: Float get() = 90.0f
+
+    val usingItem: ItemStack? get() = usingHand?.let { equipment[it.slot] }
+
+    private var remoteUsingTicks = 0
+    open val usingTicks: Int get() = remoteUsingTicks
+
+    /** Using an item with `minecraft:blocks_attacks` for at least its block delay (entity/combat-visuals 22). */
+    val isBlocking: Boolean
+        get() {
+            val stack = usingItem ?: return false
+            if (BLOCKS_ATTACKS in stack.components.removed) return false
+            val blocks = stack.components[BLOCKS_ATTACKS]?.nullCast<Map<String, Any?>>()
+            val delay = when {
+                blocks != null -> (blocks["block_delay_seconds"] as? Number)?.toFloat() ?: 0.0f
+                stack.item.identifier == SHIELD -> 0.25f
+                else -> return false
+            }
+            return usingTicks >= Math.round(delay * 20.0f)
+        }
     val isAlive: Boolean get() = !removed && health > 0.0
 
     /** Max difference between head and body yaw (entity/client-entities 26). */
-    protected open val maxBodyDifference: Float get() = 50.0f
+    open val maxBodyDifference: Float get() = 50.0f
     protected open val walkOmnidirectional: Boolean get() = false
     protected open val walkFactor: Float get() = 0.4f
     protected open val walkScale: Float get() = if (isBabyForSize) 3.0f else 1.0f
@@ -276,7 +307,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         tickSwing()
         if (hurtTime > 0) hurtTime--
         if (damageCooldown > 0) damageCooldown--
-        if (isDeadOrDying && isInDeathRange()) deathTime++
+        if (isDeadOrDying && isInDeathRange()) tickDeath()
         oldHeadYaw = physics.headYaw
         oldBodyYaw = bodyYaw
         oldSwimAmount = swimAmount
@@ -317,10 +348,11 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     protected open fun tickAfterBody() = Unit
 
-    var lastKineticHit = -1000
+    var lastKineticHit = Int.MIN_VALUE.toLong()
 
     override fun tick() {
         baseTick()
+        if (usingHand != null) remoteUsingTicks++ else remoteUsingTicks = 0
         super.tick()
         effects.tick()
         swing.tick()
@@ -334,17 +366,19 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     }
 
     /** Spec rendering/camera rules 48 and 49. */
-    fun startSwing(hand: Hands, type: SwingTypes, duration: Int): Boolean {
+    fun startSwing(hand: Hands, type: SwingTypes = SwingTypes.WHACK, duration: Int = SwingTypes.DEFAULT_DURATION): Boolean {
         val haste = listOfNotNull(effects[MiningEffect.Haste]?.amplifier, effects[OtherEffect.ConduitPower]?.amplifier).maxOrNull()
         return swing.start(hand, type, duration, Swing.adjust(duration, haste, effects[MiningEffect.MiningFatigue]?.amplifier))
     }
 
-    fun hurt() {
-        hurtTime = HURT_DURATION
+    protected open fun tickDeath() {
+        deathTime++
     }
 
-    fun animateHurt(yaw: Float) {
-        hurtDirection = yaw
+    /** Hurt animation packet (entity/combat-visuals 5). */
+    override fun animateHurt(yaw: Float) {
+        if (this is PlayerEntity) hurtDirection = yaw
+        hurtDuration = HURT_DURATION
         hurtTime = HURT_DURATION
     }
 
@@ -357,35 +391,39 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         this.renderer?.nullCast<DamageListener>()?.onDamage(type)
     }
 
-    /** Damage event packet (entity/client-entities 33). */
-    open fun onDamageEvent() {
+    /** Damage event packet (entity/client-entities 33, entity/combat-visuals 4). */
+    open fun onDamageEvent(source: DamageSource? = null) {
         walk.hurt()
-        damageCooldown = 20
+        damageCooldown = DAMAGE_COOLDOWN
         hurtDuration = HURT_DURATION
         hurtTime = HURT_DURATION
-        hurtSound?.let { entitySound(it, 1.0f, (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f) }
+        if (source != null) {
+            _lastDamageSource = source
+            lastDamageTime = session.world.time.age
+            if (session.tags.isIn(DAMAGE_TYPE, NO_HURT_SOUND, source.type)) return
+        }
+        val sound = hurtSound ?: return
+        val pitch = (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f
+        entitySound(if (this is PlayerEntity) HURT_SOUNDS[source?.type?.effects] ?: sound else sound, 1.0f, pitch)
     }
 
     open val hurtSound: ResourceLocation? get() = minecraft("entity.${type.identifier.path}.hurt")
     open val deathSound: ResourceLocation? get() = minecraft("entity.${type.identifier.path}.death")
-    var lastKineticFeedback = Long.MIN_VALUE
-        private set
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {
-            2 -> {
-                val time = session.world.time.age
-                if (time - lastKineticFeedback > 10) lastKineticFeedback = time
-            }
-
+            2 -> Unit
             3 -> {
                 deathSound?.let { entitySound(it, 1.0f, (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f) }
-                if (this !is PlayerEntity) die()
+                if (this !is PlayerEntity) {
+                    data[HEALTH_DATA] = 0.0f
+                    if (!dead && !removed) die()
+                }
             }
 
             46 -> teleportParticles()
             47, 48, 49, 50, 51, 52, 65, 68 -> breakItem(BREAK_SLOTS[id]!!)
-            54 -> Unit
+            54 -> honey(10)
             55 -> {
                 val main = equipment[EquipmentSlots.MAIN_HAND]
                 equipment[EquipmentSlots.MAIN_HAND] = equipment[EquipmentSlots.OFF_HAND]
@@ -409,10 +447,10 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         return true
     }
 
-    private fun die() {
-        data[HEALTH_DATA] = 0.0f
+    /** Local death state of entity event 3 (entity/combat-visuals 30). */
+    protected open fun die() {
         data[BED_POSITION_DATA] = null
-        data[FLAGS_DATA] = 0
+        data[LIVING_FLAGS_DATA] = 0
         dead = true
         data[POSE_DATA] = Poses.DYING
     }
@@ -432,11 +470,12 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         }
     }
 
-    /** Item break (entity/client-entities 53). */
+    /** Item break (entity/client-entities 53, entity/combat-visuals 31). */
     private fun breakItem(slot: EquipmentSlots) {
         val stack = equipment[slot] ?: return
         val position = physics.position
-        if (stack.durability != null && !isSilent) localSound(ITEM_BREAK, position, 0.8f, 0.8f + random.nextFloat() * 0.4f)
+        val sound = if (BREAK_SOUND in stack.components.removed) null else EntityEffects.soundId(session, stack.components[BREAK_SOUND]) ?: if (stack.durability != null) ITEM_BREAK else null
+        if (sound != null && !isSilent) localSound(sound, position, 0.8f, 0.8f + random.nextFloat() * 0.4f)
         val data = itemData(stack)
         val pitch = physics.rotation.pitch
         val yaw = physics.rotation.yaw
@@ -453,10 +492,24 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     companion object {
         const val HURT_DURATION = 10
+        const val DAMAGE_COOLDOWN = 20
+        const val HEAL_COOLDOWN = 10
+        const val LAST_DAMAGE_EXPIRY = 40L
         const val HEAD_STEPS = 3
         private val BUBBLE = minecraft("bubble")
         private val PORTAL = minecraft("portal")
         private val ITEM_BREAK = minecraft("entity.item.break")
+        private val BREAK_SOUND = minecraft("break_sound")
+        private val BLOCKS_ATTACKS = minecraft("blocks_attacks")
+        private val SHIELD = minecraft("shield")
+        private val DAMAGE_TYPE = minecraft("damage_type")
+        private val NO_HURT_SOUND = minecraft("no_hurt_sound")
+        private val HURT_SOUNDS = mapOf(
+            "drowning" to minecraft("entity.player.hurt_drown"),
+            "burning" to minecraft("entity.player.hurt_on_fire"),
+            "poking" to minecraft("entity.player.hurt_sweet_berry_bush"),
+            "freezing" to minecraft("entity.player.hurt_freeze"),
+        )
         private val BREAK_SLOTS = mapOf(47 to EquipmentSlots.MAIN_HAND, 48 to EquipmentSlots.OFF_HAND, 49 to EquipmentSlots.HEAD, 50 to EquipmentSlots.CHEST, 51 to EquipmentSlots.LEGS, 52 to EquipmentSlots.FEET, 65 to EquipmentSlots.BODY, 68 to EquipmentSlots.SADDLE)
         const val MAX_POSITION = 3.0E7
         const val SWING_DURATION = 6
@@ -466,11 +519,12 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private val HAPPY_GHAST = org.libreblock.data.registries.identified.Namespaces.minecraft("happy_ghast")
         private val ENDER_DRAGON = org.libreblock.data.registries.identified.Namespaces.minecraft("ender_dragon")
         val LIVING_FLAGS_DATA = EntityDataField("LIVING_ENTITY_FLAGS")
-        private val HEALTH_DATA = EntityDataField("LIVING_ENTITY_HEALTH")
+        internal val HEALTH_DATA = EntityDataField("LIVING_ENTITY_HEALTH")
         private val EFFECT_COLOR_DATA = EntityDataField("LIVING_ENTITY_EFFECT_COLOR")
         private val EFFECT_AMBIENT_DATA = EntityDataField("LIVING_ENTITY_EFFECT_AMBIENCE")
         private val ARROW_COUNT_DATA = EntityDataField("LIVING_ENTITY_ARROW_COUNT")
+        private val STINGER_COUNT_DATA = EntityDataField("LIVING_ENTITY_STINGER_COUNT")
         private val ABSORPTION_HEARTS_DATA = EntityDataField("LIVING_ENTITY_ABSORPTION_HEARTS")
-        private val BED_POSITION_DATA = EntityDataField("LIVING_ENTITY_BED_POSITION")
+        internal val BED_POSITION_DATA = EntityDataField("LIVING_ENTITY_BED_POSITION")
     }
 }

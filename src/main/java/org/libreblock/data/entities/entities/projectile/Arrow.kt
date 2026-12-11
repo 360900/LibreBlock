@@ -64,7 +64,7 @@ class Arrow(session: PlaySession, entityType: EntityType, data: EntityData, posi
 
     companion object : EntityFactory<Arrow> {
         override val identifier = minecraft("arrow")
-        private val EFFECT_COLOR_DATA = EntityDataField("ARROW_EFFECT_COLOR")
+        val EFFECT_COLOR_DATA = EntityDataField("ARROW_EFFECT_COLOR")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Arrow {
             return Arrow(session, entityType, data, position, rotation)

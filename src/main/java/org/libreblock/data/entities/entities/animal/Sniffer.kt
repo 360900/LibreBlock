@@ -31,6 +31,11 @@ class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     override val maxHeadTurn: Float get() = 50.0f
 
+    override fun die() {
+        data[STATE] = States.IDLE
+        super.die()
+    }
+
     @get:SynchronizedEntityData
     val state: States
         get() = data.get(STATE, States.IDLE)

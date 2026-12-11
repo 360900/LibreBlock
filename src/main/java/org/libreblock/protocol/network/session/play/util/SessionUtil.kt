@@ -101,6 +101,7 @@ class SessionUtil(
         session.player.experienceCondition = ExperienceCondition()
         session.player.experienceDisplayStart = HudSpec.EXPERIENCE_UNSET
         session.player.postEffects = emptyList()
+        session.player.resetCombatStateForSpawn()
         session.camera.set(session.player)
     }
 

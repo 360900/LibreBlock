@@ -51,8 +51,8 @@ class CameraShaking(
         val matrix = MMat4f()
         var shaking = false
         if (entity is LivingEntity) {
-            val death = if (entity.health <= 0.0) entity.deathTime + partial else null
-            shaking = damageTilt(matrix, entity.hurtTime - partial, LivingEntity.HURT_DURATION, entity.hurtDirection, death, profile.shaking.damageTilt)
+            val death = if (entity.isDeadOrDying) entity.deathTime + partial else null
+            shaking = damageTilt(matrix, entity.hurtTime - partial, entity.hurtDuration, entity.hurtDirection, death, profile.shaking.damageTilt)
         }
         val physics = entity.physics
         if (profile.shaking.walking && entity is PlayerEntity && physics is PlayerPhysics<*>) {
@@ -71,14 +71,14 @@ class CameraShaking(
     companion object {
         private val AXIS = (sqrt(2.0) / 2.0).toFloat()
 
-        /** Spec ui/hud statement 13 with rule 28; returns whether anything was applied. */
+        /** Spec ui/hud statement 13 with rule 28 and entity/combat-visuals 8; returns whether anything was applied. */
         fun damageTilt(matrix: MMat4f, hurt: Float, duration: Int, direction: Float, deathTicks: Float?, strength: Float): Boolean {
             if (deathTicks != null) matrix.rotateZAssign((40.0f - 8000.0f / (minOf(deathTicks, 20.0f) + 200.0f)).rad)
             if (hurt < 0.0f) return deathTicks != null
             val h = hurt / duration
             val s = SineTable.sin((h * h * h * h * PI.toFloat()).toDouble())
             matrix.rotateYAssign((-direction).rad)
-            matrix.rotateZAssign((-s * 14.0f * strength).rad)
+            matrix.rotateZAssign((-(s * 14.0 * strength)).toFloat().rad)
             matrix.rotateYAssign(direction.rad)
             return true
         }

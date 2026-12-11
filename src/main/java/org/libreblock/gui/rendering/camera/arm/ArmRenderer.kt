@@ -233,6 +233,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val (animation, duration) = UseAnimations.of(stack)
         val remaining = using?.let { duration - it.tick } ?: 0
         val time = duration - (remaining - partial + 1.0f)
+        if (HandTransforms.spinPose(stack.item.identifier == UseAnimations.CROSSBOW_ITEM, using != null && remaining > 0, player.isRiptideAttacking)) return HandTransforms.spinAttack(matrix, s, v)
         if (stack.item.identifier == UseAnimations.CROSSBOW_ITEM) {
             val charged = UseAnimations.isChargedCrossbow(stack)
             HandTransforms.itemArm(matrix, s, v)
@@ -245,7 +246,6 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             return
         }
         if (using == null || remaining <= 0) {
-            if (player.isRiptideAttacking) return HandTransforms.spinAttack(matrix, s, v)
             HandTransforms.itemArm(matrix, s, v)
             HandTransforms.itemSwing(matrix, s, type, a)
             return
@@ -254,7 +254,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             UseAnimations.EAT, UseAnimations.DRINK -> HandTransforms.eat(matrix, s, remaining - partial + 1.0f, duration, v)
             UseAnimations.SPEAR -> {
                 matrix.translateAssign(s * 0.56f, -0.52f, -0.72f)
-                spearUse(stack, time)?.let { SpearAnimation.firstPersonUse(matrix, s, it, 0.0f) }
+                spearUse(stack, time)?.let { SpearAnimation.firstPersonUse(matrix, s, it, SpearAnimation.hitFeedback(if (player.lastKineticHit < 0) 0.0f else player.session.world.time.age - player.lastKineticHit + partial)) }
             }
 
             else -> {

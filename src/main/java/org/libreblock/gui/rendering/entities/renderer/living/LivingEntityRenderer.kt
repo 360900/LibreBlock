@@ -13,41 +13,40 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living
 
-import de.bixilon.kutil.math.interpolation.Interpolator
+import de.bixilon.kutil.math.simple.FloatMath.clamp
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.event.events.damage.DamageEvent
-import org.libreblock.data.entities.event.events.damage.DamageListener
-import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.text.formatting.color.ColorInterpolation
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.protocol.network.session.play.tick.TickUtil
+import kotlin.math.sqrt
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
+import kotlin.time.TimeSource
 
-abstract class LivingEntityRenderer<E : LivingEntity>(renderer: EntitiesRenderer, entity: E) : EntityRenderer<E>(renderer, entity), DamageListener {
-    val damage = Interpolator(ChatColors.WHITE.rgb(), ColorInterpolation::interpolateRGB) // TODO delta^2 or no interpolation at all?
+abstract class LivingEntityRenderer<E : LivingEntity>(renderer: EntitiesRenderer, entity: E) : EntityRenderer<E>(renderer, entity) {
+    open val whiteOverlayProgress: Float get() = 0.0f
+    val packedOverlay: Int get() = OverlayTexture.pack(whiteOverlayProgress, entity.redOverlay)
 
+    fun applyOverlay(base: RGBColor): RGBColor = OverlayTexture.mix(base, OverlayTexture.sample(packedOverlay))
 
     override fun updateMatrix(delta: Duration) {
         super.updateMatrix(delta)
+        if (entity.deathTime > 0 && entity.deathFlipAngle != 0.0f) {
+            val partial = ((TimeSource.Monotonic.markNow() - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().clamp(0.0f, 1.0f)
+            val f = minOf(1.0f, sqrt((entity.deathTime + partial - 1.0f) / 20.0f * 1.6f))
+            if (f > 0.0f) {
+                val yaw = entity.renderInfo.rotation.yaw.rad
+                matrix.rotateYAssign(-yaw)
+                matrix.rotateZAssign((f * entity.deathFlipAngle).rad)
+                matrix.rotateYAssign(yaw)
+            }
+        }
         when (entity.pose) {
             Poses.SLEEPING -> matrix.apply { rotateXAssign(90.0f.rad) } // TODO
             else -> Unit
         }
-    }
-
-    override fun update(time: ValueTimeMark, delta: Duration) {
-        if (damage.delta >= 1.0f) {
-            damage.push(ChatColors.WHITE.rgb())
-        }
-        damage.add((delta / 1.seconds).toFloat(), 0.1f) // TODO: 1 second?
-        super.update(time, delta)
-    }
-
-    override fun onDamage(type: DamageEvent) {
-        damage.push(ChatColors.RED.rgb())
     }
 }

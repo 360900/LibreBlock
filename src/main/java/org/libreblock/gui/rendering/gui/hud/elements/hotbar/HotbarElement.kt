@@ -87,7 +87,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     override fun tick() {
         guiTick++
-        health.tick(guiTick, ceil(player.healthCondition.hp).toInt(), player.hurtTime > 0, System.currentTimeMillis())
+        health.tick(guiTick, ceil(player.healthCondition.hp).toInt(), player.damageCooldown > 0, System.currentTimeMillis())
         val language = session.language
         selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b -> a.item == b.item && a.getDisplayName(language) == b.getDisplayName(language) }, profile.notificationDisplayTime)
 

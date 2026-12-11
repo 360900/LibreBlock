@@ -54,6 +54,7 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.world.World
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
+import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
 import org.libreblock.modding.event.events.session.play.PlaySessionCreateEvent
@@ -100,6 +101,7 @@ class PlaySession(
     val scoreboard = ScoreboardManager(this)
     val bossbarManager = BossbarManager()
     val waypoints = WaypointManager()
+    val totemActivation = TotemActivation()
     val debugSamples = DebugSamples()
     val debugSubscriber = DebugSubscriber()
     val util = SessionUtil(this)

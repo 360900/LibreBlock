@@ -41,6 +41,10 @@ object SpearAnimation {
     }
 
     fun outCubic(x: Float) = 1.0f - (1.0f - x).pow(3)
+    fun outQuart(x: Float) = 1.0f - (1.0f - x).pow(4)
+
+    /** Spear hit feedback of entity/combat-visuals 30 (event 2), [t] ticks after the last kinetic hit. */
+    fun hitFeedback(t: Float) = 0.4f * (outQuart(((t - 1.0f) / 2.0f).coerceIn(0.0f, 1.0f)) - inOutSine(((t - 3.0f) / 7.0f).coerceIn(0.0f, 1.0f)))
     fun inOutElastic(x: Float): Float {
         if (x <= 0.0f) return 0.0f
         if (x >= 1.0f) return 1.0f

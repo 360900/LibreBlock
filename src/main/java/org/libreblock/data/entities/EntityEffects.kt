@@ -26,6 +26,8 @@ import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 
 /** Particles and sounds entities make on the client (entity/client-entities). */
@@ -45,9 +47,18 @@ object EntityEffects {
         return ItemParticleData(ItemStackTemplate(session.registries.item.getId(stack.item), 1, ItemComponents.EMPTY), stack, type)
     }
 
-    /** A sound played locally at [position] regardless of the entity (entity/client-entities 50). */
+    /** A sound played locally at [position] regardless of the entity (entity/client-entities 50); its seed comes from the level source (entity/combat-visuals). */
     fun Entity.localSound(id: ResourceLocation, position: Vec3d, volume: Float, pitch: Float, category: SoundCategories = soundSource) {
-        session.world.audio?.playLevel(id, position, category, volume, pitch, seed = random.nextLong())
+        session.world.audio?.playLevel(id, position, category, volume, pitch, seed = session.world.random.nextLong())
+    }
+
+    /** A sound event of an item component: a registry id or an inline event. */
+    fun soundId(session: PlaySession, value: Any?): ResourceLocation? = when (value) {
+        is ResourceLocation -> value
+        is String -> ResourceLocation.of(value)
+        is Codecs.IdOr<*> -> if (value.id >= 0) session.registries.soundEvent.getOrNull(value.id) else soundId(session, value.value)
+        is Map<*, *> -> (value["sound_name"] ?: value["sound_id"])?.let { ResourceLocation.of(it.toString()) }
+        else -> null
     }
 
     /** An ordinary entity sound: only the local player hears its own (entity/client-entities 50). */

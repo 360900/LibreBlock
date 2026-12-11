@@ -24,6 +24,7 @@ class DamageType(
     val exhaustion: Double,
     val messageId: String?,
     val scaling: String?,
+    val effects: String? = null,
 ) : RegistryItem() {
 
 
@@ -34,6 +35,7 @@ class DamageType(
                 exhaustion = data["exhaustion"]?.toDouble() ?: 0.0,
                 messageId = data["message_id"]?.toString(),
                 scaling = data["scaling"]?.toString(),
+                effects = data["effects"]?.toString(),
             )
         }
     }

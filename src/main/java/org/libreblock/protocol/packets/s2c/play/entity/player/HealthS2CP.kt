@@ -14,7 +14,6 @@ package org.libreblock.protocol.packets.s2c.play.entity.player
 
 import de.bixilon.kutil.math.simple.FloatMath.clamp
 import de.bixilon.kutil.math.simple.IntMath.clamp
-import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
@@ -30,11 +29,8 @@ class HealthS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val saturation: Float = buffer.readFloat()
 
     override fun handle(session: PlaySession) {
-        val player = session.player
-        if (player.healthReceived && hp < player.healthCondition.hp) player.hurt()
-        player.healthReceived = true
-        session.player.healthCondition = HealthCondition(
-            hp = maxOf(0.0f, hp),
+        session.player.applySetHealth(
+            packetHealth = hp,
             hunger = hunger.clamp(0, 20),
             saturation = saturation.clamp(0.0f, 20.0f),
         )

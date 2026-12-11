@@ -85,7 +85,7 @@ class MatrixHandler(
         val entity = session.camera.entity
         val effects = profile.fovEffects
         val partial = ((now() - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
-        val death = (entity as? LivingEntity)?.takeIf { it.health <= 0.0 }?.let { it.deathTime + partial }
+        val death = (entity as? LivingEntity)?.takeIf { it.isDeadOrDying }?.let { it.deathTime + partial }
         val fluid = camera.fog.state.type == FogType.WATER || camera.fog.state.type == FogType.LAVA
         fov = FieldOfView.world(profile.fov, camera.ticker.fov(camera.ticker.partial), effects, death, fluid) / (zoom + 1.0f)
         handFov = FieldOfView.apply(FieldOfView.HAND, effects, death, fluid)

@@ -82,16 +82,25 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
     override val mountHeightOffset: Double get() = if (material == BoatMaterials.BAMBOO) 0.3 else -0.1
 
     @get:SynchronizedEntityData
-    val timeSinceLastHit: Int
+    var timeSinceLastHit: Int
         get() = data.get(TIME_SINCE_LAST_HIT_DATA, 0)
+        set(value) { data[TIME_SINCE_LAST_HIT_DATA] = value }
 
     @get:SynchronizedEntityData
-    val hitDirection: Int
+    var hitDirection: Int
         get() = data.get(HIT_DIRECTION_DATA, 1)
+        set(value) { data[HIT_DIRECTION_DATA] = value }
 
     @get:SynchronizedEntityData
-    val damageTaken: Float
+    var damageTaken: Float
         get() = data.get(DAMAGE_TAKEN_DATA, 0.0f)
+        set(value) { data[DAMAGE_TAKEN_DATA] = value }
+
+    override fun animateHurt(yaw: Float) {
+        hitDirection = -hitDirection
+        timeSinceLastHit = 10
+        damageTaken *= 11.0f
+    }
 
     @get:SynchronizedEntityData
     val material: BoatMaterials

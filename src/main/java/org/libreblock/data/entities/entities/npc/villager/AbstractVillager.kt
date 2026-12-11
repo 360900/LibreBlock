@@ -23,6 +23,13 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class AbstractVillager(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AgeableMob(session, entityType, data, position, rotation) {
 
+    var trading = false
+
+    override fun die() {
+        super.die()
+        trading = false
+    }
+
     @get:SynchronizedEntityData
     val unhappyTimer: Int
         get() = data.get(UNHAPPY_TIMER_DATA, 0)
