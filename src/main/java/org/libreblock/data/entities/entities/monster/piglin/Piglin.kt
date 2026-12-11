@@ -16,7 +16,9 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animal.hoglin.Hoglin
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -34,6 +36,13 @@ class Piglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
 
     override val isBabyForSize: Boolean get() = isBaby
 
+    /** entity/interpolation-tracking 40e. */
+    override fun redirectMount(vehicle: Entity): Entity {
+        if (!isBaby || vehicle.type.identifier != Hoglin.identifier) return vehicle
+        val first = vehicle.attachment.firstPassenger ?: return vehicle
+        return first.attachment.firstPassenger ?: first
+    }
+
     @get:SynchronizedEntityData
     val isChargingCrossbow: Boolean
         get() = data.getBoolean(IS_CHARGING_CROSSBOW_DATA, false)
@@ -50,7 +59,7 @@ class Piglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
     companion object : EntityFactory<Piglin> {
         override val identifier = minecraft("piglin")
         private val IMMUNE_TO_ZOMBIFICATION_DATA = EntityDataField("PIGLIN_IMMUNE_TO_ZOMBIFICATION")
-        private val IS_BABY_DATA = EntityDataField("PIGLIN_IS_BABY")
+        val IS_BABY_DATA = EntityDataField("PIGLIN_IS_BABY")
         private val IS_CHARGING_CROSSBOW_DATA = EntityDataField("PIGLIN_IS_CHARGING_CROSSBOW")
         private val IS_DANCING_DATA = EntityDataField("PIGLIN_IS_DANCING")
 

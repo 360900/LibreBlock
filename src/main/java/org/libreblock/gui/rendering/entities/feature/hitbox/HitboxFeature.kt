@@ -84,7 +84,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
 
         val vehicle = entity.attachment.vehicle
         if (vehicle != null) {
-            val riding = vehicle.physics.position.plus(y = vehicle.mountHeightOffset) + interpolation
+            val riding = vehicle.physics.position + vehicle.passengerAttachment(entity) + interpolation
             mesh.box(HitboxGeometry.riding(riding, vehicle.dimensions.x.toDouble(), entity.dimensions.x.toDouble()), HitboxGeometry.YELLOW)
         }
         if (entity is LivingEntity) mesh.box(HitboxGeometry.eye(aabb, entity.eyeHeight.toDouble()), HitboxGeometry.RED)

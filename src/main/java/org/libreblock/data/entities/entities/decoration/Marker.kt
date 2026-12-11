@@ -16,19 +16,20 @@ package org.libreblock.data.entities.entities.decoration
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
-import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
-class Marker(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : LivingEntity(session, entityType, data, position, rotation) {
+class Marker(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val acceptsPassengers: Boolean get() = false
 
-    companion object : EntityFactory<ItemFrame> {
+    companion object : EntityFactory<Marker> {
         override val identifier = minecraft("marker")
 
-        override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ItemFrame {
-            return ItemFrame(session, entityType, data, position, rotation)
+        override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Marker {
+            return Marker(session, entityType, data, position, rotation)
         }
     }
 }

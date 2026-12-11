@@ -13,7 +13,9 @@
 package org.libreblock.protocol.packets.s2c.play.entity.move
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -32,11 +34,10 @@ class MoveMinecartAlongTrackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         )
     }.toList()
 
+    /** entity/interpolation-tracking 16. */
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId] ?: return
-        val step = steps.lastOrNull() ?: return
-        entity.forceTeleport(step.position)
-        entity.forceRotate(step.rotation)
+        val entity = session.world.entities[entityId].nullCast<AbstractMinecart>() ?: return
+        entity.addTrack(steps.map { AbstractMinecart.TrackStep(it.position, it.velocity, it.rotation.yaw, it.rotation.pitch, it.weight) })
     }
 
     override fun log(reducedLog: Boolean) {

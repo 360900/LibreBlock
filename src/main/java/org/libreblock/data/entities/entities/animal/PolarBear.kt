@@ -42,6 +42,8 @@ class PolarBear(session: PlaySession, entityType: EntityType, data: EntityData, 
     override val dimensions: Vec2f
         get() = Vec2f(super.dimensions.x, super.dimensions.y * (1.0f + sizeAmount / 6.0f))
 
+    override fun passengerPoint(index: Int) = super.passengerPoint(index).let { if (isBabyForSize) it.plus(y = it.y * (sizeAmount / 6.0f).toDouble()) else it }
+
     fun stand(partial: Float) = EntityAngles.lerp(partial, oldStand.toFloat(), stand.toFloat()) / 6.0f
 
     /** Polar bear client tick (entity/mob-client-ticks 41). */

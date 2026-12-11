@@ -16,6 +16,7 @@ package org.libreblock.data.world.entities
 import de.bixilon.kutil.collections.iterator.AsyncIteration.async
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.PlayerEntity
 
 class EntityTicker(val entities: WorldEntities) {
 
@@ -31,11 +32,13 @@ class EntityTicker(val entities: WorldEntities) {
         }
     }
 
+    /** Passenger recursion (entity/interpolation-tracking 8c). */
     private fun tickPassenger(vehicle: Entity, entity: Entity) {
         if (entity.removed || entity.attachment.vehicle !== vehicle) {
-            if (entity.attachment.vehicle === vehicle) entity.attachment.vehicle = null
+            if (entity.attachment.vehicle === vehicle) entity.attachment.dismount()
             return
         }
+        if (entity !is PlayerEntity && !entity.isTicking) return
 
         entity.tickRiding()
 
@@ -47,7 +50,7 @@ class EntityTicker(val entities: WorldEntities) {
 
     fun tick() {
         entities.snapshot().async(priority = ThreadPool.Priorities.HIGH) {
-            if (it.attachment.vehicle != null) {
+            if (it.attachment.vehicle != null || !it.isTicking) {
                 return@async
             }
             tickEntity(it)

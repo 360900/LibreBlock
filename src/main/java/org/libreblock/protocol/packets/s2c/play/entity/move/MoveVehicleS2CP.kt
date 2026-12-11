@@ -13,7 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.entity.move
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import org.libreblock.data.entities.EntityRotation
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -21,24 +21,29 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import kotlin.math.sqrt
 
 class MoveVehicleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position: Vec3d = buffer.readVec3d()
     val yaw: Float = buffer.readFloat()
     val pitch: Float = buffer.readFloat()
 
-
+    /** entity/interpolation-tracking 15. */
     override fun handle(session: PlaySession) {
         val vehicle = session.player.attachment.getRootVehicle() ?: return
-        if (!vehicle.clientControlled) {
-            return
+        if (!vehicle.isLocallyAuthoritative) return
+        if (sqrt(Vec3dUtil.distance2(vehicle.currentPosition, position)) > SNAP_DISTANCE) {
+            vehicle.interpolator?.cancel()
+            vehicle.clampSnap(position, yaw, pitch)
         }
-        vehicle.forceTeleport(position)
-        vehicle.forceRotate(EntityRotation(yaw, pitch))
         session.connection.send(MoveVehicleC2SP(vehicle.physics.position, vehicle.physics.rotation, vehicle.physics.onGround))
     }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Vehicle move (position=$position, yaw=$yaw, pitch=$pitch)" }
+    }
+
+    companion object {
+        const val SNAP_DISTANCE = 1.0E-5f.toDouble()
     }
 }

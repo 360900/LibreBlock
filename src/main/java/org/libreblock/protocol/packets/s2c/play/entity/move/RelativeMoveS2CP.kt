@@ -26,12 +26,7 @@ class RelativeMoveS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val movement: EntityMovement = buffer.readEntityMovement()
 
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId] ?: return
-        if (entity.clientControlled) return
-
-        // steps carry tick offsets, but we have nowhere to schedule them
-        for (step in movement.steps) entity.forceMove(step.delta)
-        entity.physics.onGround = movement.onGround
+        session.world.entities[entityId]?.move(movement, null, movement.onGround)
     }
 
     override fun log(reducedLog: Boolean) {

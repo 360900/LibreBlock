@@ -40,6 +40,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.animation.ElytraAnimation
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.entities.properties.StatusEffectProperty
 import org.libreblock.data.entities.entities.swing.Swing
 import org.libreblock.data.entities.entities.swing.SwingTypes
@@ -89,6 +90,12 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         }
 
     open val isBabyForSize: Boolean get() = false
+
+    override val attachmentScale: Float get() = if (isBabyForSize) sizeScale * EntityAttachments.ageScale(type) else sizeScale
+
+    override fun passengerPoint(index: Int) = EntityAttachments.passenger(type, dimensions.y, index, sizeScale, isBabyForSize)
+
+    override fun vehicleAttachment(vehicle: Entity) = EntityAttachments.vehicle(type, sizeScale, isBabyForSize)
 
     override val dimensions: Vec2f
         get() {
@@ -186,6 +193,8 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
             return _lastDamageSource
         }
 
+    private var appliedScale = 1.0f
+
     var bodyYaw = 0.0f
     var oldBodyYaw = 0.0f
     var oldHeadYaw = 0.0f
@@ -253,8 +262,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     }
 
     override fun onSpawn(headYaw: Float) {
-        val position = physics.position
-        snap(Vec3d(position.x.coerceIn(-MAX_POSITION, MAX_POSITION), position.y, position.z.coerceIn(-MAX_POSITION, MAX_POSITION)), physics.rotation.yaw, physics.rotation.pitch.coerceIn(-90.0f, 90.0f))
+        clampSnap(physics.position, physics.rotation.yaw, physics.rotation.pitch)
         bodyYaw = headYaw
         oldBodyYaw = headYaw
         setHeadRotation(headYaw)
@@ -398,6 +406,11 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         if (pose == Poses.SLEEPING) physics.setRotation(physics.rotation.yaw, 0.0f)
         elytra.tick(this)
         tickAfterBody()
+        val scale = sizeScale
+        if (scale != appliedScale) {
+            appliedScale = scale
+            refreshDimensions()
+        }
     }
 
     /** Spec rendering/camera rules 48 and 49. */
@@ -547,7 +560,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private val DAMAGE_TYPE = minecraft("damage_type")
         private val NO_HURT_SOUND = minecraft("no_hurt_sound")
         private val BREAK_SLOTS = EquipmentSlots.VALUES.associateBy { it.breakEvent }
-        const val MAX_POSITION = 3.0E7
         const val SWING_DURATION = 6
         const val WALK_DIRECTION_THRESHOLD = 0.0025000002f
         private val SLEEPING_SIZE = Vec2f(0.2f, 0.2f)

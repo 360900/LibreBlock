@@ -27,6 +27,9 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.*
 
 class WorldEntities : Iterable<Entity> {
@@ -39,23 +42,36 @@ class WorldEntities : Iterable<Entity> {
 
     val lock = RWLock.rwlock()
 
+    /** Id of the removed vehicle that carried the local player (entity/interpolation-tracking 11a). */
+    var formerVehicle: Int? = null
+
     val size: Int
         get() = lock.acquired { entities.size }
 
     fun snapshot(): List<Entity> = lock.acquired { entities.toList() }
 
-    fun add(entityId: Int?, entityUUID: UUID?, entity: Entity) = lock.locked {
-        entity.removed = false
-        if (entityId != null) {
-            idEntityMap[entityId] = entity
-            entityIdMap[entity] = entityId
-        }
-        if (entityUUID != null) {
-            uuidEntityMap[entityUUID] = entity
-            entityUUIDMap[entity] = entityUUID
+    /** entity/interpolation-tracking 2 and 3: the same id replaces, a tracked uuid keeps the newcomer out of the lookups. */
+    fun add(entityId: Int?, entityUUID: UUID?, entity: Entity) {
+        this[entityId]?.let { if (it !== entity && it !is LocalPlayerEntity) remove(it) }
+        lock.locked {
+            entity.removed = false
+            entity._id = entityId
             entity._uuid = entityUUID
+            val tracked = entityUUID?.let { uuidEntityMap[it] }
+            if (tracked != null && tracked !== entity) {
+                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Entity with uuid $entityUUID is already tracked!" }
+            } else {
+                if (entityId != null) {
+                    idEntityMap[entityId] = entity
+                    entityIdMap[entity] = entityId
+                }
+                if (entityUUID != null) {
+                    uuidEntityMap[entityUUID] = entity
+                    entityUUIDMap[entity] = entityUUID
+                }
+            }
+            entities += entity
         }
-        entities += entity
     }
 
     operator fun get(id: Int?): Entity? {
@@ -69,32 +85,34 @@ class WorldEntities : Iterable<Entity> {
 
     fun getUUID(entity: Entity): UUID? = lock.acquired { entityUUIDMap[entity] }
 
-    fun remove(entity: Entity) = lock.locked {
-        entity._id = null
-        entity._uuid = null
-        if (entity !is LocalPlayerEntity) entity.removed = true
-        if (entity !is LocalPlayerEntity && !entities.remove(entity)) {
-            return@locked
+    /** Removal with reason discarded (entity/interpolation-tracking 5 and 6). */
+    fun remove(entity: Entity) {
+        val tracked = lock.locked {
+            entity._id = null
+            entity._uuid = null
+            if (entity !is LocalPlayerEntity) {
+                entity.removed = true
+                if (!entities.remove(entity)) return@locked false
+            }
+            if (entityIdMap.containsKey(entity)) idEntityMap.remove(entityIdMap.removeInt(entity))
+            entityUUIDMap.remove(entity)?.let { uuidEntityMap -= it }
+            return@locked entity !is LocalPlayerEntity
         }
-        entityIdMap.remove(entity)?.let { idEntityMap -= it }
-        entityUUIDMap.remove(entity)?.let { uuidEntityMap -= it }
+        if (!tracked || entity.attachment == null) return // unsafeNull
+        entity.attachment.dismount()
+        entity.attachment.eject()
+        entity.onRemove()
     }
 
-    fun remove(entityId: Int) = lock.locked {
-        val entity = idEntityMap.remove(entityId) ?: return@locked
+    fun remove(entityId: Int) {
+        val entity = this[entityId] ?: return
+        if (entity !is LocalPlayerEntity) return remove(entity)
         entity._id = null
         entity._uuid = null
-        if (entity is LocalPlayerEntity) {
-            idEntityMap.put(entityId, entity)
-            return@locked
-        }
-        entities -= entity
-        entityIdMap.removeInt(entity)
-        val uuid = entityUUIDMap.remove(entity)
-        if (uuid != null) {
-            uuidEntityMap.remove(uuid)
-        }
     }
+
+    /** In the ticking set (entity/interpolation-tracking 4). */
+    fun isTicking(entity: Entity) = entity is PlayerEntity || entity.session.world.chunks[entity.physics.positionInfo.chunkPosition] != null
 
     override fun iterator(): Iterator<Entity> = snapshot().iterator()
 

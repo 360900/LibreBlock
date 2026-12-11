@@ -16,6 +16,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -23,6 +24,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class Spider(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Monster(session, entityType, data, position, rotation) {
+    protected open val ridingOffset: Float get() = 0.3125f
+
+    /** entity/interpolation-tracking 39. */
+    override fun vehicleAttachment(vehicle: Entity) = if (vehicle.dimensions.x <= dimensions.x) Vec3d(0.0, (ridingOffset * attachmentScale).toDouble(), 0.0) else Vec3d.EMPTY
+
     override val deathFlipAngle: Float get() = 180.0f
     private fun getSpiderFlag(bitMask: Int): Boolean {
         return data.getBitMask(FLAGS_DATA, bitMask, 0x00)

@@ -94,6 +94,9 @@ class LocalPlayerEntity(
     var inputActions = MovementInputActions()
 
     override val clientControlled get() = true
+
+    /** Minecart rotation option (entity/interpolation-tracking 40b). */
+    var rotateWithMinecart = false
     override val canRaycast get() = false
 
     override var pose: Poses? = Poses.STANDING

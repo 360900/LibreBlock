@@ -14,10 +14,12 @@
 package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.math.interpolation.FloatInterpolation.interpolateLinear
 import org.libreblock.data.Tickable
 import org.libreblock.data.entities.EntityRotation.Companion.interpolateYaw
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import kotlin.time.Duration.Companion.milliseconds
@@ -51,19 +53,24 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     }
 
 
+    /** Offset of a passenger of an experimental minecart (entity/interpolation-tracking 27d). */
+    private fun trackOffset(): Vec3d? {
+        val cart = entity.attachment.vehicle.nullCast<AbstractMinecart>()?.takeIf { it.track.isNotEmpty() } ?: return null
+        return cart.trackLerp(partial).position - Vec3dUtil.interpolateLinear(partial.toDouble(), cart.physics.oldPosition, cart.physics.position)
+    }
+
     private fun interpolatePosition(delta: Float) {
         val position1 = this.position1
         val eyeHeight1 = this.eyeHeight1
+        val offset = trackOffset()
 
-        if (position == position1 && eyeHeight0 == eyeHeight1) {
+        if (offset == null && position == position1 && eyeHeight0 == eyeHeight1) {
             interpolateAABB(false)
             return
         }
 
-        position = Vec3dUtil.interpolateLinear(delta.toDouble(), position0, position1)
-
+        position = Vec3dUtil.interpolateLinear(delta.toDouble(), position0, position1).let { if (offset == null) it else it + offset }
         eyePosition = position.plus(y = interpolateLinear(delta, eyeHeight0, eyeHeight1).toDouble())
-
         interpolateAABB(true)
     }
 
@@ -87,27 +94,24 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     var partial = 0.0f
         private set
 
+    /** Partial tick, old and current values of entity/interpolation-tracking 30. */
     fun draw(time: ValueTimeMark) {
-        val delta = ((time - entity.lastTickTime) / entity.session.ticker.timer.target.toDouble().milliseconds).toFloat()
+        val frozen = entity.isFrozen
+        if (entity.age == 0) entity.physics.resetOldPosition()
+        if (frozen || entity.age == 0) sync()
+        val delta = if (frozen) 1.0f else ((time - entity.lastTickTime) / entity.session.ticker.timer.target.toDouble().milliseconds).toFloat()
         partial = delta.coerceIn(0.0f, 1.0f)
         interpolatePosition(delta)
         interpolateRotation(delta)
     }
 
-    private fun tickPosition() {
-        val entityPosition = entity.physics.position
-        if (position0 == entityPosition && position1 == entityPosition) return
-
-        position0 = position1
-        position1 = entityPosition
-    }
-
-    private fun tickRotation() {
-        val entityRotation = entity.physics.rotation
-        if (rotation0 === entityRotation && rotation1 === entityRotation) return
-
-        rotation0 = rotation1
-        rotation1 = entityRotation
+    /** Takes the old and current position and rotation from the physics. */
+    fun sync() {
+        val physics = entity.physics
+        position0 = physics.oldPosition
+        position1 = physics.position
+        rotation0 = physics.oldRotation
+        rotation1 = physics.rotation
     }
 
     private fun tickEyeHeight() {
@@ -119,9 +123,8 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     }
 
     override fun tick() {
-        tickPosition()
+        sync()
         tickEyeHeight()
-        tickRotation()
     }
 
     fun reset() {

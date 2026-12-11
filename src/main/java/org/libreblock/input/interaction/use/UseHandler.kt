@@ -25,6 +25,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
+import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -137,6 +138,7 @@ class UseHandler(
         session.connection.send(EntityInteractPositionC2SP(id, target.position - target.entity.physics.position, hand, player.isSneaking))
         if (player.gamemode == Gamemodes.SPECTATOR) return Results.PASS
         (target.entity as? Villager)?.let { if (it.isBaby) it.unhappyCounter = 40 }
+        if (target.entity is Minecart && !player.isSneaking) target.entity.use()
         if (target.entity is CommandBlockMinecart && canUseGameMasterBlocks()) {
             session.events.fire(OpenBlockEditorEvent(session, null, target.entity))
             return Results.SUCCESS

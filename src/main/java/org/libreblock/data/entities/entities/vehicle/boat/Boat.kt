@@ -19,8 +19,13 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animal.Animal
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.entities.leash.QuadLeash
@@ -30,6 +35,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.PI
 
 open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), InputSteerable {
@@ -79,7 +85,32 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
     override val canRaycast: Boolean get() = true
 
 
-    override val mountHeightOffset: Double get() = if (material == BoatMaterials.BAMBOO) 0.3 else -0.1
+    private val raft: Boolean get() = type.identifier.path.endsWith("raft")
+    protected open val capacity: Int get() = 2
+    protected open val seatOffset: Float get() = 0.0f
+
+    /** entity/interpolation-tracking 38a. */
+    override fun passengerAttachment(passenger: Entity): Vec3d {
+        val height = if (raft) dimensions.y * 0.8888889f else dimensions.y / 3.0f
+        var z = seatOffset
+        if (attachment.passengers.size > 1) {
+            z = if (attachment.indexOf(passenger) == 0) 0.2f else -0.6f
+            if (passenger is Animal) z += 0.2f
+        }
+        return EntityAttachments.rotate(Vec3d(0.0, height.toDouble(), z.toDouble()), physics.rotation.yaw)
+    }
+
+    /** entity/interpolation-tracking 40a. */
+    override fun couple(passenger: Entity) {
+        if (session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, CAN_TURN, passenger.type)) return
+        val yaw = physics.rotation.yaw
+        val body = if (passenger is Animal && attachment.passengers.size == capacity) yaw + (if ((passenger.id ?: 0) % 2 == 0) 90.0f else 270.0f) else yaw
+        if (passenger is LivingEntity) passenger.bodyYaw = body
+        val rotation = passenger.physics.rotation
+        if (passenger is Mob) return passenger.physics.setRotation(body, rotation.pitch)
+        val difference = EntityAngles.wrap(rotation.yaw - body)
+        passenger.physics.forceSetRotation(EntityRotation(rotation.yaw + difference.coerceIn(-MAX_TURN, MAX_TURN) - difference, rotation.pitch))
+    }
 
     @get:SynchronizedEntityData
     var timeSinceLastHit: Int
@@ -147,6 +178,8 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
     companion object : EntityFactory<Boat> {
         override val identifier = minecraft("boat")
         const val PADDLE_STEP = (PI / 8.0).toFloat()
+        const val MAX_TURN = 105.0f
+        private val CAN_TURN = minecraft("can_turn_in_boats")
 
         /** entity/client-entities behavior 47: 10 × sin(0.5 × tick count) × multiplier degrees, with the table sine. */
         fun bubbleAngle(ticks: Int, multiplier: Float) = 10.0f * VanillaMath.sin(0.5f * ticks) * multiplier

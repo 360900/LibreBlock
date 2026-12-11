@@ -17,16 +17,8 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.interpolation.InterpolationPath
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_PITCH
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_VELOCITY_X
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_VELOCITY_Y
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_VELOCITY_Z
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_X
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_Y
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_YAW
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.RELATIVE_Z
-import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP.Companion.ROTATE_VELOCITY
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -40,25 +32,27 @@ class TeleportS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val flags: Int = buffer.readInt()
     val onGround: Boolean = buffer.readBoolean()
 
-    private fun relative(value: Double, current: Double, flag: Int) = if (flags and flag != 0) current + value else value
-    private fun relative(value: Float, current: Float, flag: Int) = if (flags and flag != 0) current + value else value
-
+    /** entity/interpolation-tracking 14. */
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId] ?: return
-        val physics = entity.physics
-        val target = Vec3d(relative(position.x, physics.position.x, RELATIVE_X), relative(position.y, physics.position.y, RELATIVE_Y), relative(position.z, physics.position.z, RELATIVE_Z))
-
-        if (entity.clientControlled) return entity.forceTeleport(target)
-
-        val rotation = EntityRotation(relative(rotation.yaw, physics.rotation.yaw, RELATIVE_YAW), relative(rotation.pitch, physics.rotation.pitch, RELATIVE_PITCH))
-        val current = physics.velocity.unsafe.let { if (flags and ROTATE_VELOCITY != 0) PositionRotationS2CP.rotate(it, physics.rotation, rotation) else it }
-        physics.velocity.put(Vec3d(relative(velocity.x, current.x, RELATIVE_VELOCITY_X), relative(velocity.y, current.y, RELATIVE_VELOCITY_Y), relative(velocity.z, current.z, RELATIVE_VELOCITY_Z)))
-        if (Vec3dUtil.distance2(physics.position, target) <= EntityPositionSyncS2CP.SNAP_DISTANCE) {
-            entity.moveOrInterpolate(InterpolationPath.linear(target), rotation.yaw, rotation.pitch)
-        } else {
-            entity.snap(target, rotation.yaw, rotation.pitch)
+        val entities = session.world.entities
+        val entity = entities[entityId]
+        if (entity == null) {
+            if (entities.formerVehicle == entityId) PositionRotationS2CP.teleport(session.player, position, velocity, rotation, flags, exact = true)
+            return
         }
-        physics.onGround = onGround
+        val source = Triple(entity.currentPosition, entity.knownMovement, entity.currentRotation)
+        val (target, velocity, rotation) = PositionRotationS2CP.resolve(source.first, source.second, source.third, position, velocity, rotation, flags, true)
+        val interpolate = (entity.isTicking || !entity.isLocallyAuthoritative || flags and RELATIVE_POSITION != 0) && Vec3dUtil.distance2(source.first, target) <= EntityPositionSyncS2CP.SNAP_DISTANCE
+        if (interpolate) {
+            entity.moveOrInterpolate(InterpolationPath.linear(target), rotation.yaw, rotation.pitch)
+            entity.setVelocity(velocity)
+        } else {
+            PositionRotationS2CP.teleport(entity, position, this.velocity, this.rotation, flags, source, true)
+        }
+        entity.setOnGround(onGround)
+        if (interpolate || !session.player.isPassengerOf(entity)) return
+        entity.repositionPlayer()
+        if (entity.isLocallyAuthoritative) session.connection.send(MoveVehicleC2SP(entity.physics.position, entity.physics.rotation, entity.physics.onGround))
     }
 
     override fun log(reducedLog: Boolean) {
@@ -66,5 +60,9 @@ class TeleportS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             return
         }
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity teleport (entityId=$entityId, position=$position, velocity=$velocity, rotation=$rotation, flags=$flags, onGround=$onGround)" }
+    }
+
+    private companion object {
+        const val RELATIVE_POSITION = PositionRotationS2CP.RELATIVE_X or PositionRotationS2CP.RELATIVE_Y or PositionRotationS2CP.RELATIVE_Z
     }
 }

@@ -20,9 +20,11 @@ import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.Animal
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.entities.properties.riding.Saddleable
 import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityType
@@ -44,6 +46,27 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
     }
 
     override val primaryPassenger: LivingEntity? get() = if (isSaddled) attachment.passengers.firstOrNull().nullCast() else null
+
+    protected open val rears: Boolean get() = true
+
+    /** entity/interpolation-tracking 38c. */
+    override fun passengerAttachment(passenger: Entity): Vec3d {
+        val base = super.passengerAttachment(passenger)
+        if (!rears) return base
+        val stand = oldStand.toDouble()
+        val scale = attachmentScale.toDouble()
+        return base + EntityAttachments.rotate(Vec3d(0.0, 0.15 * stand * scale, -0.7 * stand * scale), physics.rotation.yaw)
+    }
+
+    /** entity/interpolation-tracking 40c. */
+    override fun onPassengerMount(passenger: Entity) {
+        passenger.physics.setRotation(oldHeadYaw, physics.oldRotation.pitch)
+        passenger.physics.resetOldRotation()
+    }
+
+    override fun couple(passenger: Entity) {
+        if (passenger is LivingEntity) passenger.bodyYaw = bodyYaw
+    }
 
     private fun getAbstractHorseFlag(bitMask: Int): Boolean {
         return data.getBitMask(FLAGS_DATA, bitMask, 0x00)
@@ -88,9 +111,7 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
     var oldEat = 0.0f
         private set
     var stand = 0.0f
-        private set
     var oldStand = 0.0f
-        private set
     var mouth = 0.0f
         private set
     var oldMouth = 0.0f

@@ -60,6 +60,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
 import kotlin.math.PI
 import kotlin.math.floor
+import kotlin.time.Duration
 
 /** Behavior 66: creeper renderer with swell scale and charged energy swirl layer. */
 class CreeperRenderer(renderer: EntitiesRenderer, entity: Creeper) : LivingModelRenderer<Creeper>(renderer, entity) {
@@ -547,6 +548,11 @@ class RavagerRenderer(renderer: EntitiesRenderer, entity: Ravager) : LivingModel
 /** Behavior 84: shulker renderer with 16 dye colours and attach face rotation. */
 class ShulkerRenderer(renderer: EntitiesRenderer, entity: Shulker) : LivingModelRenderer<Shulker>(renderer, entity) {
     private val pose = ModelPose(UNCOLORED.mesh)
+
+    override fun updateMatrix(delta: Duration) {
+        super.updateMatrix(delta)
+        entity.renderOffset(entity.renderInfo.partial)?.let { matrix.translateAssign(Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat())) }
+    }
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         super.rotations(matrix, placement.copy(bodyRotation = placement.bodyRotation + 180.0f))

@@ -13,6 +13,7 @@
 package org.libreblock.data.entities.entities.decoration
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -25,6 +26,7 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.abs
 
 class Painting(
     session: PlaySession,
@@ -57,7 +59,9 @@ class Painting(
         }
 
     override fun setObjectData(data: Int) {
-        this.data[DIRECTION_DATA] = Directions[data]
+        val direction = Directions.VALUES[abs(data % 6)]
+        require(direction.axis != Axes.Y) { "Painting facing $direction" }
+        this.data[DIRECTION_DATA] = direction
     }
 
     companion object : EntityFactory<Painting> {

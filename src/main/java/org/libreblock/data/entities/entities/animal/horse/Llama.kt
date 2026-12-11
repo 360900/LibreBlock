@@ -18,7 +18,6 @@ import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
-import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
@@ -30,7 +29,7 @@ open class Llama(session: PlaySession, entityType: EntityType, data: EntityData,
     override val leashOffset: Vec3d get() = leashOffset(0.75f * eyeHeight, 0.5f * dimensions.x)
     override val quadLeash: QuadLeash? get() = null
 
-    override val primaryPassenger: LivingEntity? get() = null
+    override val rears: Boolean get() = false
 
     @get:SynchronizedEntityData
     val strength: Int

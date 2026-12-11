@@ -48,14 +48,21 @@ class EntityPositionSyncS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         onGround = buffer.readBoolean()
     }
 
+    /** entity/interpolation-tracking 13. */
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
-        entity.forceTeleport(steps.last().position)
+        val path = InterpolationPath(steps.map { InterpolationPath.Step(it.position, it.tickOffset) }, pathType == PathTypes.STEPPED, startImmediately)
+        entity.positionBase = path.end
+        if (entity.isLocallyAuthoritative) return
 
-        if (entity.clientControlled) return
-
-        entity.forceRotate(rotation)
-        entity.physics.onGround = onGround
+        entity.lerpHeadTo(headRotation)
+        if (entity.isTicking && Vec3dUtil.distance2(entity.physics.position, path.end) <= SNAP_DISTANCE) {
+            entity.moveOrInterpolate(path, rotation.yaw, rotation.pitch)
+        } else {
+            entity.snap(path.end, rotation.yaw, rotation.pitch)
+        }
+        if (entity.interpolator?.interpolating != true) entity.repositionPlayer()
+        entity.setOnGround(onGround)
     }
 
     override fun log(reducedLog: Boolean) {

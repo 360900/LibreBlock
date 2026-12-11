@@ -58,6 +58,15 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
 
     override fun canSpawn() = owner is PlayerEntity
 
+    override fun setObjectData(data: Int) {
+        super.setObjectData(data)
+        owner.nullCast<PlayerEntity>()?.fishing = this
+    }
+
+    override fun onRemove() {
+        owner.nullCast<PlayerEntity>()?.let { if (it.fishing === this) it.fishing = null }
+    }
+
     @get:SynchronizedEntityData
     val hookedEntityId: Int?
         get() = data.get(HOOKED_ENTITY_DATA, null)
