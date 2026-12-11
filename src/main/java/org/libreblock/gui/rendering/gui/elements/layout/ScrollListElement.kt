@@ -70,6 +70,9 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
         forceSilentApply()
     }
 
+    /** Whether the row at [index] overlaps the viewport, edges included. */
+    fun isVisible(index: Int) = index in offset - 1..offset + rows
+
     fun scrollTo(item: Element) {
         val index = items.indexOf(item).takeIf { it >= 0 } ?: return
         scroll = (index - rows / 2).toFloat()

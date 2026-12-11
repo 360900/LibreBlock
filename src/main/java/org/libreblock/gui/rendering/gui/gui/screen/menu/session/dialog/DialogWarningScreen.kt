@@ -24,7 +24,9 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.singleplayer.SingleplayerSessions
 
 /** Explains that dialogs come from the server; Back returns to the screen below */
 class DialogWarningScreen(
@@ -36,8 +38,10 @@ class DialogWarningScreen(
         this += TextElement(guiRenderer, "menu.custom_screen_info.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f))
         this += TextElement(guiRenderer, "menu.custom_screen_info.contents".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
+        val local = SingleplayerSessions.manager(session) != null
         add(
-            ButtonElement(guiRenderer, "menu.pause.disconnect".i18n()) {
+            ButtonElement(guiRenderer, (if (local) "menu.returnToMenu" else "menu.disconnect").i18n()) {
+                if (local) return@ButtonElement PauseMenu.leaveWorld(guiRenderer)
                 val reason = ChatComponent.of("menu.custom_screen_info.disconnect".i18n())
                 guiRenderer.context.rendering.client?.leave(session, reason) ?: session.terminate()
             },

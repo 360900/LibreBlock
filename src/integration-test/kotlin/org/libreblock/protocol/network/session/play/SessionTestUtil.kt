@@ -94,6 +94,7 @@ object SessionTestUtil {
     private val REPORT_DETAILS = PlaySession::reportDetails.field
     private val TOTEM_ACTIVATION = PlaySession::totemActivation.field
     private val LOAD = PlaySession::load.field
+    private val CONNECT_STATUS = PlaySession::connectStatus.field
 
     private val language = LanguageManager()
 
@@ -138,6 +139,7 @@ object SessionTestUtil {
         TOTEM_ACTIVATION.set(session, TotemActivation())
         LOAD.set(session, ClientLoad(session))
         session.features = setOf(minecraft("vanilla"))
+        CONNECT_STATUS.set(session, DataObserver<String?>(null))
 
         session.camera.init()
         if (worldSize > 0) {

@@ -17,83 +17,322 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.LibreBlockSIT
-import org.libreblock.client.server.ServerListService
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerList
+import org.libreblock.client.server.ServerPingState
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.RenderLoader.loadBase
 import org.libreblock.gui.rendering.RenderUtil.unload
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
+import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.CodeOfConductScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogWarningScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.WaitingForResponseScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
-import org.libreblock.protocol.versions.Versions
+import org.libreblock.protocol.network.session.play.ServerLink
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.nio.file.Files
 
 @Test(groups = ["rendering", "gui"])
 class MultiplayerScreenTest {
 
-    fun `multiplayer screens build and render without a session`() {
+    private fun servers(vararg names: String): ServerList {
+        val list = ServerList(Files.createTempDirectory("libreblock-servers"))
+        for (name in names) list.add(ServerData(name, "127.0.0.1:${25700 + list.size}"), false)
+        list.save()
+        return list
+    }
+
+    private fun environment(account: Boolean = true): RenderEnvironment {
         LibreBlockSIT.setup()
         val environment = ClientAssets.create(createProfiles())
-        val account = OfflineAccount("Test", null)
-        environment.profiles.account.entries[account.id] = account
-        environment.profiles.account.selected = account
-        val server = ServerListService.add(environment.profiles.eros, "Local", "127.0.0.1:25565", Versions.AUTOMATIC, emptyMap(), false)
+        if (account) {
+            val offline = OfflineAccount("Test", null)
+            environment.profiles.account.entries[offline.id] = offline
+            environment.profiles.account.selected = offline
+        }
+        return environment
+    }
 
+    private inline fun <reified T> top(guiRenderer: GUIRenderer) = (guiRenderer.gui.elementOrder.first() as LayoutedGUIElement<*>).layout as? T
+
+    fun `screens build, select, join and render`() = withRendering(environment()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+
+        assertEquals(2, screen.entries.size)
+        assertTrue(screen.entries[1] is LANHeaderElement)
+        val entry = screen.entries.first() as ServerEntryElement
+        entry.onMouseAction(Vec2f(100.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertSame(screen.selected, entry)
+        assertTrue(entry.selected)
+
+        val joined = ArrayList<ServerData>()
+        screen.join = { joined += it }
+        entry.onMouseAction(Vec2f(100.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 2)
+        screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertEquals(listOf("Local", "Local"), joined.map { it.name })
+
+        screen.entries[1].onMouseAction(Vec2f(100.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 2)
+        assertEquals(2, joined.size)
+
+        render(context)
+        ServerEditScreen.open(guiRenderer, entry.server)
+        render(context)
+        DeleteServerScreen.open(guiRenderer, entry.server.name) {}
+        render(context)
+        DirectConnectScreen.open(guiRenderer, screen.servers) {}
+        render(context)
+        guiRenderer.gui.push(MultiplayerWarningScreen(guiRenderer))
+        render(context)
+    }
+
+    fun `status changes rebuild the entry`() = withRendering(environment()) { guiRenderer, _ ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        val entry = screen.entries.first() as ServerEntryElement
+        entry.cacheUpToDate = true
+
+        entry.server.state = ServerPingState.SUCCESSFUL
+        entry.server.status = TextComponent("7/20")
+        entry.tick()
+
+        assertFalse(entry.cacheUpToDate)
+    }
+
+    fun `adding a server saves it and unhiding keeps its policy`() = withRendering(environment()) { guiRenderer, _ ->
+        val servers = servers()
+        servers.add(ServerData("Old", "hidden.example").apply { resourcePackPolicy = ServerData.ResourcePackPolicy.DISABLED; acceptedCodeOfConduct = 9 }, true)
+        servers.save()
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers)
+        guiRenderer.gui.push(screen)
+
+        screen.onKey(KeyCodes.KEY_F5, KeyChangeTypes.PRESS)
+        addServer(guiRenderer, screen, "New", "new.example")
+        addServer(guiRenderer, screen, "", "hidden.example")
+
+        val loaded = ServerList(servers.directory).apply { load() }
+        assertEquals(listOf("New", "LibreBlock Server"), loaded.visible.map { it.name })
+        assertEquals(ServerData.ResourcePackPolicy.DISABLED, loaded[1].resourcePackPolicy)
+        assertEquals(9, loaded[1].acceptedCodeOfConduct)
+        assertTrue(loaded.hiddenServers.isEmpty())
+        assertEquals(3, screen.entries.size)
+    }
+
+    private fun addServer(guiRenderer: GUIRenderer, screen: MultiplayerScreen, name: String, address: String) {
+        screen.addButton.submit()
+        val edit = top<ServerEditScreen>(guiRenderer)!!
+        edit.name.value = name
+        edit.tick()
+        assertTrue(edit.done.disabled)
+        edit.address.value = address
+        edit.tick()
+        assertFalse(edit.done.disabled)
+        edit.done.submit()
+        assertSame(top<MultiplayerScreen>(guiRenderer), screen)
+    }
+
+    fun `edit, delete and reorder`() = withRendering(environment()) { guiRenderer, _ ->
+        val servers = servers("A", "B", "C")
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers)
+        guiRenderer.gui.push(screen)
+
+        val first = screen.entries[0] as ServerEntryElement
+        first.onMouseAction(Vec2f(2.0f + 4.0f, 2.0f + 20.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(listOf("B", "A", "C"), ServerList(servers.directory).apply { load() }.visible.map { it.name })
+
+        val moved = screen.selected as ServerEntryElement
+        assertEquals("A", moved.server.name)
+
+        moved.server.state = ServerPingState.SUCCESSFUL
+        screen.editButton.submit()
+        val edit = top<ServerEditScreen>(guiRenderer)!!
+        edit.name.value = "Renamed"
+        edit.resourcePack.submit()
+        edit.done.submit()
+        assertEquals(ServerPingState.INITIAL, moved.server.state)
+        assertEquals(ServerData.ResourcePackPolicy.ENABLED, moved.server.resourcePackPolicy)
+
+        screen.select(screen.entries.first { it is ServerEntryElement && it.server.name == "C" })
+        screen.deleteButton.submit()
+        top<DeleteServerScreen>(guiRenderer)!!.confirm.submit()
+        assertNull(screen.selected)
+        assertTrue(screen.editButton.disabled)
+        assertEquals(listOf("B", "Renamed"), ServerList(servers.directory).apply { load() }.visible.map { it.name })
+        assertEquals(3, screen.entries.size)
+    }
+
+    fun `direct connection remembers the address and hides new servers`() = withRendering(environment()) { guiRenderer, _ ->
+        val servers = servers("Saved")
+        val connected = ArrayList<ServerData>()
+        val screen = DirectConnectScreen(guiRenderer, servers) { connected += it }
+        guiRenderer.gui.push(screen)
+
+        "127.0.0.1:25799".forEach { guiRenderer.gui.onCharPress(it.code) }
+        assertEquals(screen.address.value, "127.0.0.1:25799")
+        guiRenderer.gui.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+
+        assertEquals(listOf("127.0.0.1:25799"), connected.map { it.ip })
+        assertEquals("127.0.0.1:25799", guiRenderer.environment.profiles.eros.server.list.lastServer)
+        assertEquals(listOf("127.0.0.1:25799"), ServerList(servers.directory).apply { load() }.hiddenServers.map { it.ip })
+
+        val again = DirectConnectScreen(guiRenderer, servers) { connected += it }
+        guiRenderer.gui.push(again)
+        assertEquals("127.0.0.1:25799", again.address.value)
+        guiRenderer.gui.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertSame(connected[0], connected[1])
+
+        val saved = DirectConnectScreen(guiRenderer, servers) { connected += it }
+        guiRenderer.gui.push(saved)
+        saved.address.value = "127.0.0.1:25700"
+        guiRenderer.gui.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertEquals("Saved", connected[2].name)
+    }
+
+    fun `the safety warning can be skipped`() = withRendering(environment()) { guiRenderer, _ ->
+        val profile = guiRenderer.environment.profiles.eros.server.list
+        MultiplayerWarningScreen.openMultiplayer(guiRenderer)
+        val warning = top<MultiplayerWarningScreen>(guiRenderer)!!
+        warning.check.state = true
+        warning.proceed()
+        assertTrue(profile.skipMultiplayerWarning)
+        assertTrue(top<MultiplayerScreen>(guiRenderer) != null)
+
+        guiRenderer.gui.clear()
+        MultiplayerWarningScreen.openMultiplayer(guiRenderer)
+        assertTrue(top<MultiplayerScreen>(guiRenderer) != null)
+    }
+
+    private fun menuButtons(menu: Menu): List<AbstractButtonElement> {
+        val rows = Menu::class.java.getDeclaredField("rows").apply { isAccessible = true }.get(menu) as List<*>
+        return rows.flatMap { it as List<*> }.filterIsInstance<AbstractButtonElement>()
+    }
+
+    private fun text(key: String, vararg data: Any?) = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data).message
+
+    fun `reconfiguring enables disconnect after 600 ticks`() = withRendering(environment()) { guiRenderer, _ ->
+        val screen = ReconfigureScreen(guiRenderer, createSession())
+        guiRenderer.gui.push(screen)
+        assertFalse(screen.canPop)
+        val disconnect = menuButtons(screen).single()
+        assertEquals(disconnect.textElement.chatComponent.message, text("menu.disconnect"))
+        repeat(599) { screen.tick() }
+        assertTrue(disconnect.disabled)
+        screen.tick()
+        assertFalse(disconnect.disabled)
+    }
+
+    fun `waiting for a response counts down`() = withRendering(environment()) { guiRenderer, _ ->
+        val screen = WaitingForResponseScreen(guiRenderer, createSession())
+        guiRenderer.gui.push(screen)
+        val back = menuButtons(screen).single()
+        repeat(21) { screen.tick() }
+        assertTrue(back.disabled)
+        assertEquals(back.textElement.chatComponent.message, text("gui.waitingForResponse.button.inactive", 4))
+        repeat(79) { screen.tick() }
+        assertTrue(back.disabled)
+        assertEquals(back.textElement.chatComponent.message, text("gui.waitingForResponse.button.inactive", 1))
+        assertFalse(screen.canPop)
+        screen.tick()
+        assertFalse(back.disabled)
+        assertTrue(screen.canPop)
+        assertEquals(back.textElement.chatComponent.message, text("gui.back"))
+    }
+
+    private fun linksSession(vararg urls: String) = createSession().apply {
+        server = ServerData("A", "a")
+        serverLinks = urls.withIndex().mapNotNull { (index, url) -> ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(index), url)) }
+    }
+
+    fun `session screens build and render`() = withRendering(environment()) { guiRenderer, context ->
+        val session = linksSession(*Array(5) { "https://example.org/$it" })
+        val links = DialogScreen(guiRenderer, session, DialogShortcuts.serverLinks(session)!!)
+        assertEquals(menuButtons(links).map { it.textElement.chatComponent.message }, session.serverLinks.map { it.name(session.language).message } + text("gui.back"))
+        guiRenderer.gui.push(links)
+        render(context)
+        CodeOfConductScreen.open(guiRenderer, session, "Be nice")
+        assertFalse(top<CodeOfConductScreen>(guiRenderer)!!.canPop)
+        render(context)
+        DisconnectedScreen.open(guiRenderer, TextComponent("Lost"), TextComponent("Reason"), "gui.toMenu".i18n()) {}
+        assertFalse(top<DisconnectedScreen>(guiRenderer)!!.canPop)
+        assertEquals(top<DisconnectedScreen>(guiRenderer)!!.back.textElement.chatComponent.message, text("gui.toMenu"))
+        render(context)
+    }
+
+    fun `server links warning and link options`() = withRendering(environment()) { guiRenderer, context ->
+        val session = linksSession("https://example.org/bugs")
+        val chat = guiRenderer.environment.profiles.gui.chat
+        val screen = DialogScreen(guiRenderer, session, DialogShortcuts.serverLinks(session)!!)
+        guiRenderer.gui.push(screen)
+        render(context)
+        val link = menuButtons(screen).first()
+
+        chat.webLinks = false
+        link.submit()
+        assertNotNull(top<DialogScreen>(guiRenderer))
+        chat.webLinks = true
+        link.submit()
+        assertEquals(top<URLConfirmationDialog>(guiRenderer)!!.url.toString(), "https://example.org/bugs")
+        top<URLConfirmationDialog>(guiRenderer)!!.close()
+
+        DialogWarningScreen.open(guiRenderer, session)
+        val info = top<DialogWarningScreen>(guiRenderer)!!
+        assertEquals(menuButtons(info).map { it.textElement.chatComponent.message }, listOf(text("menu.disconnect"), text("gui.back")))
+        render(context)
+    }
+
+    fun `joining without an account opens the accounts screen`() = withRendering(environment(account = false)) { guiRenderer, _ ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        var joined = false
+        screen.join = { joined = true }
+        screen.entries.first().onMouseAction(Vec2f(100.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 2)
+
+        assertFalse(joined)
+        assertNull(top<MultiplayerScreen>(guiRenderer))
+    }
+
+    private fun withRendering(environment: RenderEnvironment, action: (GUIRenderer, RenderContext) -> Unit) {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
         val rendering = Rendering(environment)
         val context = rendering.context
         context.window.size = Vec2i(1920, 1080)
-        assertTrue(context.window is DummyWindow)
-        assertNull(context.session)
-
         try {
             Rendering.runInContext(context) {
                 val latch = SimpleLatch(1)
                 context.loadBase(latch)
                 latch.dec()
                 latch.await()
-
-                val guiRenderer = context.renderer[GUIRenderer]
-                assertNotNull(guiRenderer)
-                guiRenderer!!
-
-                val screen = MultiplayerScreen(guiRenderer, autoPing = false)
-                guiRenderer.gui.push(screen)
-
-                assertEquals(1, screen.entries.size)
-                val entry = screen.entries.first()
-                entry.onMouseAction(Vec2f(1.0f, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
-                assertSame(screen.selected, entry)
-                assertTrue(entry.selected)
-
-                var joined = false
-                screen.join = { joined = true }
-                entry.onMouseAction(Vec2f(1.0f, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, 2)
-                assertTrue(joined)
-                entry.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
-
-                render(context)
-
-                ServerEditScreen.open(guiRenderer, server)
-                render(context)
-                ServerProfilesScreen.open(guiRenderer, server.profiles)
-                render(context)
-                VersionSelectScreen.open(guiRenderer, null) {}
-                render(context)
-                DeleteServerScreen.open(guiRenderer, server) {}
-                render(context)
-
+                action(context.renderer[GUIRenderer]!!, context)
                 context.unload()
             }
         } finally {

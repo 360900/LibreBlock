@@ -51,9 +51,9 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
 import org.libreblock.protocol.protocol.ProtocolStates
-import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.DNSUtil
 import io.netty.handler.timeout.ReadTimeoutException
+import java.io.File
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.URI
@@ -85,9 +85,15 @@ class Client(
     @Volatile
     private var lastReason: ChatComponent? = null
     @Volatile
-    private var lastTitle: ChatComponent? = null
-    @Volatile
     private var reportLink: URI? = null
+    @Volatile
+    private var reportFile: File? = null
+    @Volatile
+    private var connected = false
+    @Volatile
+    private var configured = false
+    @Volatile
+    private var quickPlay = false
 
     private val environmentLock = Any()
     private var pendingEnvironment: RenderEnvironment? = null
@@ -179,28 +185,37 @@ class Client(
         applyEnvironment(environment)
     }
 
-    fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }) {
+    fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false) {
         check(this.session == null) { "A session is already connecting" }
-        val retry = { connect(supplier, starter) }
+        val retry = { connect(supplier, starter, quickPlay) }
         val session = try {
             supplier()
         } catch (error: Throwable) {
+            this.quickPlay = quickPlay
             fail(error, retry)
             return
         }
-        connect(session, retry, starter)
+        connect(session, retry, starter, quickPlay)
     }
 
-    fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }) {
+    fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false) {
         check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
         check(this.session == null) { "A session is already connecting" }
         this.session = session
         PackService.run { PackService.bind(session) }
         retryAction = retry
         lastReason = null
-        lastTitle = null
         reportLink = null
+        reportFile = null
+        connected = false
+        configured = false
+        this.quickPlay = quickPlay
         state = ClientStates.CONNECTING
+
+        (session.connection as? NetworkConnection)?.let { connection ->
+            connection::active.observe(this) { if (it) connected = true }
+            connection::state.observe(this) { if (it == ProtocolStates.CONFIGURATION || it == ProtocolStates.PLAY) configured = true }
+        }
 
         session::state.observe(this, instant = true) { onSessionState(session, it) }
         session::error.observe(this) { error ->
@@ -208,10 +223,7 @@ class Client(
             setError(error)
             report(session, error)
         }
-        kickListener = session.events.listen<KickEvent> { event ->
-            lastReason = event.reason
-            lastTitle = ChatComponent.of("session.kick.title".i18n())
-        }
+        kickListener = session.events.listen<KickEvent> { event -> lastReason = event.reason }
         session.transferHandler = { host, port, properties ->
             DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { transfer(session, host, port, properties) }
         }
@@ -237,7 +249,10 @@ class Client(
         if (this.session !== session) return
         when {
             // never block the observer lock on the render thread
-            sessionState == PlaySessionStates.PLAYING -> DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { attach(session) }
+            sessionState == PlaySessionStates.PLAYING -> {
+                configured = true
+                DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { attach(session) }
+            }
             sessionState.disconnected -> {
                 if (session.transferring) return
                 if (sessionState == PlaySessionStates.ERROR && session.error != null) {
@@ -284,10 +299,9 @@ class Client(
             AddressBuilder.validateTransfer(host, port)
         } catch (error: Throwable) {
             report(session, error)
-            val link = reportLink
             retryAction = null
             state = ClientStates.DISCONNECTED
-            context.queue += { gui()?.let { DisconnectedScreen.open(it, ChatComponent.of("disconnect.title".i18n()), ChatComponent.of("disconnect.transfer".i18n()), null, reportLink = link, back = ::backToTitle) } }
+            showDisconnected(DisconnectMessages.title(transfer = false, configured = true), ChatComponent.of("disconnect.transfer".i18n()), session.server != null)
             return
         }
         val cookies = session.cookies.copy()
@@ -297,9 +311,10 @@ class Client(
             val native = (session.connection as? NetworkConnection)?.native ?: false
             val next = PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles, cookies)
             next.secureChat.toastShown = session.secureChat.toastShown
-            connect(next)
+            next.server = session.server
+            connect(next, quickPlay = quickPlay)
         } catch (error: Throwable) {
-            fail(error, null, ChatComponent.of(TRANSFER_FAILED.i18n()))
+            fail(error, null, transfer = true, server = session.server != null)
         }
     }
 
@@ -310,49 +325,44 @@ class Client(
         session.terminate()
         state = ClientStates.DISCONNECTED
 
-        val transfer = (session.connection as? NetworkConnection)?.transfer == true && !session.loggedIn
-        val title = if (transfer) ChatComponent.of(TRANSFER_FAILED.i18n()) else lastTitle ?: ChatComponent.of("disconnect.title".i18n())
-        val reason = lastReason ?: ChatComponent.of("disconnect.generic".i18n())
-        val retry = retryAction
-        val serverList = SingleplayerSessions.manager(session) == null
+        val title = DisconnectMessages.title((session.connection as? NetworkConnection)?.transfer == true, configured, quickPlay && !connected)
+        val reason = lastReason ?: DisconnectMessages.reason(null)
+        showDisconnected(title, reason, session.server != null, retryAction)
+    }
+
+    private fun showDisconnected(title: ChatComponent, reason: ChatComponent, server: Boolean, retry: (() -> Unit)? = null) {
+        val quickPlay = quickPlay
         val link = reportLink
+        val reports = reportFile?.parentFile?.toPath()
         context.queue += {
             if (state == ClientStates.DISCONNECTED) {
-                gui()?.let { DisconnectedScreen.open(it, title, reason, retry, serverList, link) { if (serverList) backToServerList() else backToTitle() } }
+                gui()?.let { DisconnectedScreen.open(it, title, reason, (if (server && !quickPlay) "gui.toMenu" else "gui.toTitle").i18n(), retry, link, reports) { if (server && !quickPlay) backToServerList() else backToTitle() } }
             }
         }
     }
 
-    private fun fail(error: Throwable, retry: (() -> Unit)?, title: ChatComponent? = null) {
+    private fun fail(error: Throwable, retry: (() -> Unit)?, transfer: Boolean = false, server: Boolean = true) {
         retryAction = retry
         state = ClientStates.DISCONNECTED
-        val message = DisconnectMessages.of(error)
-        context.queue += {
-            gui()?.let { DisconnectedScreen.open(it, title ?: message.title, message.reason, retry, true, back = ::backToServerList) }
-        }
+        showDisconnected(DisconnectMessages.title(transfer, false, quickPlay), DisconnectMessages.connectFailed(error), server, retry)
     }
 
+    /** Writes a disconnection report for packet handling errors and internal exceptions once configuration or play was reached. */
     private fun report(session: PlaySession, error: Throwable) {
         val pipeline = (session.connection as? NetworkConnection)?.client != null && error !is NetworkException && generateSequence(error) { it.cause }.none { it is ReadTimeoutException || it is ConnectException || it is UnknownHostException || it is NoRouteToHostException }
         if (error !is PacketHandleException && !pipeline) return
-        DisconnectReport.save(session, error)
+        if (!configured || !DisconnectMessages.reportable(error)) return
+        reportFile = DisconnectReport.save(session, error)
         reportLink = session.serverLinks.find(ServerLink.REPORT_BUG)?.uri
     }
 
     private fun setError(error: Throwable) {
         generateSequence(error) { it.cause }.filterIsInstance<ChatDisconnectException>().firstOrNull()?.let { chat ->
-            lastTitle = ChatComponent.of("disconnect.connection_lost".i18n())
             lastReason = runCatching { session!!.language.forceTranslate(minecraft(chat.reason), data = *chat.arguments) }.getOrElse { ChatComponent.of(chat.reason) }
             return
         }
-        if (error is PacketHandleException) {
-            lastTitle = ChatComponent.of("disconnect.failed".i18n())
-            lastReason = ChatComponent.of("disconnect.packetError".i18n())
-            return
-        }
-        val message = DisconnectMessages.of(error)
-        lastTitle = message.title
-        lastReason = message.reason
+        val connection = session?.connection as? NetworkConnection
+        lastReason = if (connected || error is PacketHandleException) DisconnectMessages.reason(error) else DisconnectMessages.connectFailed(error, connection?.address?.toString(), connection?.address?.hostname)
     }
 
     private fun cancel(session: PlaySession) {
@@ -361,7 +371,7 @@ class Client(
         session.terminate()
         state = ClientStates.TITLE
         retryAction = null
-        openTitle()
+        if (session.server != null && !quickPlay) openMultiplayer() else openTitle()
     }
 
     fun retry() {
@@ -373,7 +383,7 @@ class Client(
         release(session)
         state = ClientStates.TITLE
         retryAction = null
-        rendering.runOnRenderThread { gui()?.gui?.open(MultiplayerScreen) }
+        openMultiplayer()
     }
 
     fun backToTitle() {
@@ -392,23 +402,19 @@ class Client(
 
     /** Disconnects from [session] and shows [reason] on the disconnect screen */
     fun leave(session: PlaySession, reason: ChatComponent) {
-        if (this.session === session) {
-            lastTitle = null
-            lastReason = reason
-        }
+        if (this.session === session) lastReason = reason
         session.terminate()
     }
 
     fun disconnectToMultiplayer() {
         val active = session
         retryAction = null
-        lastTitle = null
         lastReason = null
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
             release(active)
             active?.terminate()
             state = ClientStates.TITLE
-            rendering.runOnRenderThread { gui()?.gui?.open(MultiplayerScreen) }
+            openMultiplayer()
         }
     }
 
@@ -428,6 +434,14 @@ class Client(
 
     private fun openTitle() {
         rendering.runOnRenderThread { gui()?.gui?.open(TitleScreen) }
+    }
+
+    private fun openMultiplayer() {
+        rendering.runOnRenderThread {
+            val gui = gui()?.gui ?: return@runOnRenderThread
+            gui.open(TitleScreen)
+            gui.push(MultiplayerScreen)
+        }
     }
 
     private fun release(session: PlaySession?, transfer: Boolean = false) {
@@ -465,8 +479,6 @@ class Client(
     }
 
     companion object {
-        private const val TRANSFER_FAILED = "connect.failed.transfer"
-
         @Volatile
         private var instance: Client? = null
 

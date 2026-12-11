@@ -18,7 +18,8 @@ import org.libreblock.assets.pack.server.ServerPackStatus
 import org.libreblock.assets.pack.server.ServerPackUi
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
-import org.libreblock.config.profile.profiles.eros.server.entries.ErosServer
+import org.libreblock.client.server.ServerData.ResourcePackPolicy
+import org.libreblock.client.server.ServerList
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -80,7 +81,8 @@ class ClientPacks(private val client: Client) : ServerPackUi {
     }
 
     override fun saveStatus(status: ServerPackStatus?) {
-        val server = client.session?.serverEntry as? ErosServer ?: return
-        if (status != null) server.acceptTextures = status.accept
+        val server = client.session?.server ?: return
+        if (status != null) server.resourcePackPolicy = ResourcePackPolicy.of(status.accept)
+        ServerList.saveSingle(server)
     }
 }

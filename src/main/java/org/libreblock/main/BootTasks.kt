@@ -19,7 +19,6 @@ enum class BootTasks {
     VERSIONS,
     ASSETS_PROPERTIES,
     DEFAULT_REGISTRIES,
-    LAN_SERVERS,
     KEYS,
     ASSETS_OVERRIDE,
     CLI,

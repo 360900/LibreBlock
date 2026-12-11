@@ -93,7 +93,6 @@ class ParityClient(server: VanillaServer, val version: Version = version(server.
 
             val builder = TaskTreeBuilder()
             LibreBlockBoot.register(builder)
-            builder -= BootTasks.LAN_SERVERS
             builder -= BootTasks.CLI
             TreeWorker(builder.build()).work(LibreBlockBoot.LATCH)
             LibreBlockBoot.LATCH.dec()

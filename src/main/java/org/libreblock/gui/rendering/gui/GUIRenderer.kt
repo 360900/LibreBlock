@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeToastLayer
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerListSprites
 import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -88,6 +89,7 @@ class GUIRenderer(
         HudSprites.register(this)
         ScreenSprites.register(this)
         ContainerSprites.register(this)
+        ServerListSprites.register(this)
         if (context.session != null) {
             atlas.load()
         }
@@ -116,6 +118,7 @@ class GUIRenderer(
         HudSprites.register(this)
         ScreenSprites.register(this)
         ContainerSprites.register(this)
+        ServerListSprites.register(this)
         gui.loadBaseAtlases()
         loadAtlas()
         resolutionUpdate = true

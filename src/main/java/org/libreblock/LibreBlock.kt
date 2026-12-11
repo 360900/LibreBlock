@@ -108,7 +108,6 @@ object LibreBlock {
                 BootTasks.PROFILES,
                 BootTasks.ASSETS_PROPERTIES,
                 BootTasks.DEFAULT_REGISTRIES,
-                BootTasks.LAN_SERVERS,
                 BootTasks.KEYS,
                 BootTasks.ASSETS_OVERRIDE,
                 BootTasks.LANGUAGE_FILES,

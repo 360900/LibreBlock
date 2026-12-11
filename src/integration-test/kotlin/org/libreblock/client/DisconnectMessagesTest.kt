@@ -23,10 +23,8 @@ import java.net.SocketTimeoutException
 class DisconnectMessagesTest {
 
     fun `read timeout reads as timed out`() {
-        val timeout = DisconnectMessages.of(ReadTimeoutException.INSTANCE)
-        val expected = DisconnectMessages.of(SocketTimeoutException())
-        assertEquals(timeout.title.message, expected.title.message)
-        assertEquals(timeout.reason.message, expected.reason.message)
-        assertEquals(DisconnectMessages.of(io.netty.handler.codec.DecoderException(ReadTimeoutException.INSTANCE)).reason.message, expected.reason.message)
+        val expected = DisconnectMessages.reason(SocketTimeoutException())
+        assertEquals(DisconnectMessages.reason(ReadTimeoutException.INSTANCE).message, expected.message)
+        assertEquals(DisconnectMessages.reason(io.netty.handler.codec.DecoderException(ReadTimeoutException.INSTANCE)).message, expected.message)
     }
 }

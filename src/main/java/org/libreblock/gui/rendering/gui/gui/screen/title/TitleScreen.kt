@@ -43,7 +43,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TransformedGuiConsumer
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
-import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerWarningScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -66,7 +66,7 @@ class TitleScreen(
     private val progress: AssetsProgress? = null,
 ) : SpecScreen(guiRenderer, Backgrounds.NONE) {
     val singleplayer = add(TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) { SelectWorldScreen.open(guiRenderer) })
-    val multiplayer = add(TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerScreen.open(guiRenderer) })
+    val multiplayer = add(TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerWarningScreen.openMultiplayer(guiRenderer) })
     val modsPacks = add(TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) { ModsPacksScreen.open(guiRenderer) })
     val friends = add(IconButtonElement(guiRenderer, "friends/friends", Title.FRIENDS_ICON, Title.FRIENDS_ICON, disabled = true, tooltip = tr("gui.friends.open.tooltip")) {})
     val language = add(IconButtonElement(guiRenderer, "icon/language", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.language.tooltip")) { guiRenderer.gui.push(LanguageSettingsMenu) })

@@ -24,12 +24,12 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
 import org.libreblock.protocol.packets.c2s.status.StatusRequestC2SP
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.status.ServerStatus
 import org.libreblock.protocol.status.StatusPing
 import org.libreblock.protocol.status.StatusPong
 import org.libreblock.protocol.versions.Version
-import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogMessageType
 
@@ -76,7 +76,7 @@ class StatusSession(
                 ProtocolStates.HANDSHAKE -> {
                     // send handshake
                     val handshake = AddressBuilder.typed(hostname, this.address.hostname, this.address.port)
-                    send(HandshakeC2SP(handshake.host, handshake.port, HandshakeC2SP.Actions.STATUS, forcedVersion?.protocolId ?: Versions.AUTOMATIC.protocolId))
+                    send(HandshakeC2SP(handshake.host, handshake.port, HandshakeC2SP.Actions.STATUS, forcedVersion?.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION))
                     state = ProtocolStates.STATUS
                 }
 
@@ -85,7 +85,7 @@ class StatusSession(
                     send(StatusRequestC2SP())
                 }
 
-                null -> Unit // done
+                null -> if (this@StatusSession.state != StatusSessionStates.PING_DONE && error == null) error = IllegalStateException("Connection closed")
 
                 else -> throw IllegalStateException("Illegal status state: $it")
             }
@@ -94,8 +94,9 @@ class StatusSession(
 
     override fun terminate() {
         timeout.cancel()
-        this.connection?.disconnect()
+        val connection = this.connection
         this.connection = null
+        connection?.disconnect()
         state = StatusSessionStates.WAITING
     }
 
@@ -109,7 +110,7 @@ class StatusSession(
     }
 
     private fun tryNext(): Boolean {
-        val network = resolver!!.tryNext() ?: return false
+        val network = resolver?.tryNext() ?: return false
         this.connection = network
 
         if (state == StatusSessionStates.ESTABLISHING) {

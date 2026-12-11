@@ -25,7 +25,6 @@ import org.libreblock.data.registries.fallback.FallbackRegistries
 import org.libreblock.data.registries.fallback.tags.FallbackTags
 import org.libreblock.datafixer.DataFixer
 import org.libreblock.modding.loader.phase.DefaultModPhases
-import org.libreblock.client.server.LANServerListener
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.updater.UpdateKey
@@ -41,8 +40,6 @@ object LibreBlockBoot {
         tree += TreeTask(identifier = BootTasks.ASSETS_PROPERTIES, dependencies = arrayOf(BootTasks.VERSIONS), executor = AssetsVersionProperties::load)
         tree += TreeTask(identifier = BootTasks.DEFAULT_REGISTRIES, dependencies = arrayOf(BootTasks.VERSIONS), executor = { FallbackTags.load(); FallbackRegistries.load(); EntityEvents.load() })
 
-
-        tree += TreeTask(identifier = BootTasks.LAN_SERVERS, dependencies = arrayOf(BootTasks.PROFILES), executor = LANServerListener::listen)
 
         tree += TreeTask(identifier = BootTasks.KEYS, executor = { YggdrasilUtil.load(); UpdateKey.load() })
 

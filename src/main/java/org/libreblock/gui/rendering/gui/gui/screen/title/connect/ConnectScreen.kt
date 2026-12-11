@@ -25,29 +25,33 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 
-/** The connecting screen (spec ui/screens statement 28); LibreBlock's own loading states show their own text. */
+/** The connecting screen (spec ui/screens statement 28, ui/multiplayer-realms section 7.1); LibreBlock's own loading states show their own text. */
 class ConnectScreen(
     guiRenderer: GUIRenderer,
     val session: PlaySession,
     private val transfer: Boolean = false,
     private val onCancel: () -> Unit = { session.terminate() },
 ) : SpecScreen(guiRenderer) {
-    val status = add(TextElement(guiRenderer, status(session.state), background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
+    val status = add(TextElement(guiRenderer, status(), background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
     private val cancel = button(tr("gui.cancel"), 200) { onCancel() }
 
     init {
         canPop = false
         session::state.observe(this) { state ->
             if (state == PlaySessionStates.PLAYING) return@observe
-            context.queue += {
-                status.text = status(state)
-                forceSilentApply()
-            }
+            context.queue += { update() }
         }
+        session::connectStatus.observe(this) { context.queue += { update() } }
     }
 
-    private fun status(state: PlaySessionStates): Any {
-        val key = if (transfer && (state == PlaySessionStates.WAITING || state == PlaySessionStates.ESTABLISHING || state == PlaySessionStates.HANDSHAKING)) "connect.transferring" else KEYS[state]
+    private fun update() {
+        status.text = status()
+        forceSilentApply()
+    }
+
+    private fun status(): Any {
+        val state = session.state
+        val key = session.connectStatus ?: if (transfer && state in CONNECTING) "connect.transferring" else KEYS[state]
         return key?.let { ScreenText.trOrNull(context, it) } ?: state
     }
 
@@ -64,10 +68,12 @@ class ConnectScreen(
     }
 
     companion object {
+        private val CONNECTING = setOf(PlaySessionStates.WAITING, PlaySessionStates.ESTABLISHING, PlaySessionStates.HANDSHAKING, PlaySessionStates.LOGGING_IN)
         private val KEYS = mapOf(
+            PlaySessionStates.WAITING to "connect.connecting",
             PlaySessionStates.ESTABLISHING to "connect.connecting",
             PlaySessionStates.HANDSHAKING to "connect.connecting",
-            PlaySessionStates.LOGGING_IN to "connect.authorizing",
+            PlaySessionStates.LOGGING_IN to "connect.connecting",
             PlaySessionStates.JOINING to "connect.joining",
         )
 

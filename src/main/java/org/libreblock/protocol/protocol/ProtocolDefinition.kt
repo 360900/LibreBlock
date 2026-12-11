@@ -19,6 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 object ProtocolDefinition {
     const val STRING_MAX_LENGTH = 32767
     const val DEFAULT_PORT = 25565
+    const val PROTOCOL_VERSION = 778
     val SOCKET_TIMEOUT = 30.seconds
     const val STATUS_PROTOCOL_PACKET_MAX_SIZE = 1 shl 16
     const val FRAME_MAX_SIZE = 0x1FFFFF

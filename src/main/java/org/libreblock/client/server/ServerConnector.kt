@@ -20,38 +20,41 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.DNSUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.net.UnknownHostException
 
 object ServerConnector {
 
-    fun connect(guiRenderer: GUIRenderer, card: ServerCard, create: (ServerCard) -> PlaySession = { createSession(guiRenderer.environment.profiles, it) }) {
+    fun connect(guiRenderer: GUIRenderer, server: ServerData, create: (ServerData) -> PlaySession = { createSession(guiRenderer.environment.profiles, it) }) {
         val client = guiRenderer.context.rendering.client ?: run {
-            Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not join ${card.server.address}: the client is not running" }
+            Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not join ${server.ip}: the client is not running" }
             return
         }
-        client.connect({ create(card) })
+        client.connect({ create(server).also { it.server = server } })
     }
 
-    private fun createSession(profiles: SelectedProfiles, card: ServerCard): PlaySession {
+    private fun createSession(profiles: SelectedProfiles, server: ServerData): PlaySession {
         val account = requireNotNull(profiles.account.selected) { "No account selected" }
-        val overrides: MutableMap<ProfileType<*>, String> = mutableMapOf()
-        addOverrides(overrides, profiles.eros.general.profileOverrides)
-        addOverrides(overrides, card.server.profiles)
-        val selected = profiles.overriding(overrides)
+        val version = Versions.getByProtocol(server.protocol) ?: Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
+        val address = DNSUtil.resolve(server.ip).firstOrNull() ?: throw UnknownHostException(server.ip)
         return PlaySession(
-            connection = NetworkConnection(card.ping.address ?: DNSUtil.getServerAddress(card.server.address), selected.other.nativeNetwork, card.server.address),
+            connection = NetworkConnection(address, profiles.other.nativeNetwork, server.ip),
             account = account,
-            version = card.version,
-            profiles = selected,
-        ).also { it.serverEntry = card.server }
+            version = version,
+            profiles = profiles.overriding(overrides(profiles.eros.general.profileOverrides)),
+        )
     }
 
-    private fun addOverrides(overrides: MutableMap<ProfileType<*>, String>, profiles: Map<ResourceLocation, String>) {
+    private fun overrides(profiles: Map<ResourceLocation, String>): Map<ProfileType<*>, String> {
+        val overrides: MutableMap<ProfileType<*>, String> = mutableMapOf()
         for ((type, name) in profiles) {
             overrides[ProfileManagers[type]?.type ?: continue] = name
         }
+        return overrides
     }
 }

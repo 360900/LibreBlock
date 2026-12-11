@@ -96,6 +96,7 @@ open class DynamicImageElement(
 
     override fun onDynamicTextureChange(texture: DynamicTexture): Boolean {
         if (texture === this.texture) {
+            cacheUpToDate = false
             forceApply()
             return false
         }

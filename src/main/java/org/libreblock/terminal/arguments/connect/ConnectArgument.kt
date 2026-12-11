@@ -18,6 +18,7 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.client.server.ServerData
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -50,7 +51,7 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
             connection = NetworkConnection(ping.address!!, true, address), // TODO: native network (from config)
             account = account,
             version = ping.serverVersion!!,
-        )
+        ).apply { server = ServerData(address, address) }
     }
 
     override fun create(version: Version, account: Account): PlaySession {
@@ -62,6 +63,6 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
             connection = NetworkConnection(DNSUtil.resolve(address).first(), true, address), // TODO: native network (from config)
             account = account,
             version = version,
-        )
+        ).apply { server = ServerData(address, address) }
     }
 }

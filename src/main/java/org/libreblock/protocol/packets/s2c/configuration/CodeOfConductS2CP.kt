@@ -30,6 +30,7 @@ class CodeOfConductS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
+        if (CodeOfConductScreen.accept(session, codeOfConduct)) return
         Client.active?.openScreen { CodeOfConductScreen.open(it, session, codeOfConduct) }
     }
 

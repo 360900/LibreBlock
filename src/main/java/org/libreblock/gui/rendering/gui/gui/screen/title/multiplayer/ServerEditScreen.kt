@@ -13,59 +13,55 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.client.server.ServerListModel
-import org.libreblock.config.profile.profiles.eros.server.entries.ErosServer
-import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerPinger
 import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.protocol.protocol.ProtocolDefinition
-import org.libreblock.protocol.versions.Version
-import org.libreblock.protocol.versions.Versions
-import org.libreblock.util.DNSUtil
 
+/** Add and Edit server (spec ui/multiplayer-realms section 3.3). */
 class ServerEditScreen(
     guiRenderer: GUIRenderer,
-    private val server: ErosServer? = null,
-    private val onSaved: () -> Unit = {},
-) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val model = ServerListModel(guiRenderer.environment.profiles.eros)
-    private var forcedVersion: Version? = server?.forcedVersion?.takeIf { it != Versions.AUTOMATIC }
-    private var profiles: MutableMap<ResourceLocation, String> = server?.profiles?.toMutableMap() ?: mutableMapOf()
+    server: ServerData? = null,
+    private val onDone: (ServerData) -> Unit = {},
+) : Menu(guiRenderer, WIDTH) {
+    private var policy = server?.resourcePackPolicy ?: ServerData.ResourcePackPolicy.PROMPT
 
-    private val nameBox = TextBoxElement(guiRenderer, server?.name?.legacy?.removeSuffix("§r") ?: "", translated("addServer.enterName"))
-    private val addressBox = TextBoxElement(guiRenderer, server?.address ?: "", translated("addServer.enterIp"))
-    private val queryVersion = SwitchElement(guiRenderer, "modify_server.profiles.option_query_version".i18n(), server?.queryVersion ?: true, parent = null) {}
-    private val versionButton = ButtonElement(guiRenderer, versionText()) { openVersionSelect() }
-    private val profilesButton = ButtonElement(guiRenderer, profilesText()) { ServerProfilesScreen.open(guiRenderer, profiles) }
-    private val doneButton = ButtonElement(guiRenderer, "addServer.add".i18n(), disabled = true) { save() }
-    private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
+    val name = TextBoxElement(guiRenderer, server?.name ?: ServerPinger.translate("selectServer.defaultName").message, ServerPinger.translate("selectServer.defaultName").message, maxLength = 32)
+    val address = TextBoxElement(guiRenderer, server?.ip ?: "", maxLength = 128)
+    val resourcePack = ButtonElement(guiRenderer, policyText()) { policy = policy.next(); updatePolicy() }
+    val done = ButtonElement(guiRenderer, "gui.done".i18n(), disabled = true) { save() }
 
     init {
-        this += TextElement(guiRenderer, "addServer.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += nameBox
-        this += addressBox
-        add(versionButton, queryVersion)
-        this += profilesButton
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-        add(doneButton, cancelButton)
+        this += TextElement(guiRenderer, (if (server == null) "manageServer.add.title" else "manageServer.edit.title").i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += label("manageServer.enterName")
+        this += name
+        this += label("manageServer.enterIp")
+        this += address
+        this += resourcePack
+        this += done
+        this += ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
+    }
+
+    private fun label(key: String) = TextElement(guiRenderer, ServerPinger.translate(key), background = null)
+
+    private fun policyText(): ChatComponent = BaseComponent(ServerPinger.translate("manageServer.resourcePack"), ": ", ServerPinger.translate(policy.key))
+
+    private fun updatePolicy() {
+        resourcePack.textElement.text = policyText()
     }
 
     override fun onOpen() {
         super.onOpen()
-        versionButton.textElement.text = versionText()
-        profilesButton.textElement.text = profilesText()
         updateDone()
+        focus(name)
     }
 
     override fun tick() {
@@ -74,48 +70,22 @@ class ServerEditScreen(
     }
 
     private fun updateDone() {
-        doneButton.disabled = addressBox.value.isBlank()
-    }
-
-    private fun openVersionSelect() {
-        VersionSelectScreen.open(guiRenderer, forcedVersion) {
-            forcedVersion = it
-            if (it == null) queryVersion.state = true
-            versionButton.textElement.text = versionText()
-        }
+        done.disabled = !ServerData.validAddress(address.value)
     }
 
     private fun save() {
-        val address = DNSUtil.fixAddress(addressBox.value.trim().replace(ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX.toString(), ""))
-        if (address.isBlank()) return
-        val name = nameBox.value.trim().ifBlank { address }
-        val query = queryVersion.state || forcedVersion == null
-
-        if (server == null) {
-            model.add(name, address, forcedVersion, profiles, query)
-        } else {
-            model.edit(server, name, address, forcedVersion, profiles, query)
-        }
-        onSaved()
+        if (!ServerData.validAddress(address.value)) return
+        val server = ServerData(name.value.ifEmpty { ServerPinger.translate("selectServer.defaultName").message }, address.value)
+        server.resourcePackPolicy = policy
+        onDone(server)
         guiRenderer.gui.pop()
     }
 
-    private fun versionText(): String {
-        val version = forcedVersion?.name ?: translated(libreblock("modify_server.forced_version.automatic"))
-        return translated(libreblock("server_edit.version"), version)
-    }
-
-    private fun profilesText(): String = "${translated(libreblock("modify_server.profiles.label"))}... (${profiles.size})"
-
     companion object {
-        private const val PREFERRED_WIDTH = 310.0f
+        private const val WIDTH = 200.0f
 
-        fun open(guiRenderer: GUIRenderer, server: ErosServer? = null, onSaved: () -> Unit = {}) {
-            guiRenderer.gui.push(ServerEditScreen(guiRenderer, server, onSaved))
+        fun open(guiRenderer: GUIRenderer, server: ServerData? = null, onDone: (ServerData) -> Unit = {}) {
+            guiRenderer.gui.push(ServerEditScreen(guiRenderer, server, onDone))
         }
     }
 }
-
-private fun translated(key: String, vararg data: Any?) = translated(libreblock(key), *data)
-
-private fun translated(key: ResourceLocation, vararg data: Any?) = IntegratedLanguage.LANGUAGE.forceTranslate(key, *data).message

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.session
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -34,14 +35,14 @@ class ReconfigureScreen(
     val session: PlaySession,
 ) : Menu(guiRenderer) {
     private var ticks = 0
-    private val disconnect = ButtonElement(guiRenderer, "menu.pause.disconnect".i18n(), disabled = true) {
-        guiRenderer.context.rendering.client?.disconnectToMultiplayer() ?: session.terminate()
+    private val disconnect = ButtonElement(guiRenderer, "menu.disconnect".i18n(), disabled = true) {
+        guiRenderer.context.rendering.client?.leave(session, ChatComponent.of("connect.aborted".i18n())) ?: session.terminate()
     }
 
     init {
         canPop = false
         this += TextElement(guiRenderer, "connect.reconfiguring".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f))
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
+        this += SpacerElement(guiRenderer, Vec2f(0.0f, PADDING))
         this += disconnect
         (session.connection as? NetworkConnection)?.let { connection ->
             connection::state.observe(this) { if (it != ProtocolStates.CONFIGURATION) context.queue += { close() } }
@@ -60,6 +61,7 @@ class ReconfigureScreen(
 
     companion object {
         const val DISCONNECT_DELAY = 600
+        const val PADDING = 10.0f
 
         fun disconnectEnabled(ticks: Int) = ticks >= DISCONNECT_DELAY
 

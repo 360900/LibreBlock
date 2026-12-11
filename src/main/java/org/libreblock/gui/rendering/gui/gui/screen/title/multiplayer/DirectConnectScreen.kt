@@ -13,46 +13,47 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
-import org.libreblock.client.server.ServerCard
-import org.libreblock.client.server.ServerConnector
-import org.libreblock.config.profile.profiles.eros.server.entries.LANServer
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerList
+import org.libreblock.client.server.ServerPinger
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.GUIBuilder
-import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.protocol.protocol.ProtocolDefinition
-import org.libreblock.util.DNSUtil
 
-class DirectConnectScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val account = guiRenderer.environment.profiles.account
-    val address = TextBoxElement(guiRenderer, "", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("addServer.enterIp")).message, onChangeCallback = ::updateJoin)
+/** Direct Connection (spec ui/multiplayer-realms section 3.4). */
+class DirectConnectScreen(
+    guiRenderer: GUIRenderer,
+    private val servers: ServerList,
+    var connect: (ServerData) -> Unit,
+) : Menu(guiRenderer, WIDTH) {
+    private val profile = guiRenderer.environment.profiles.eros.server.list
+    val address = TextBoxElement(guiRenderer, profile.lastServer, maxLength = 128)
     private val join = ButtonElement(guiRenderer, "selectServer.select".i18n(), true) { submit() }
-    private val cancel = ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
-
-    var connect: (String) -> Unit = { ServerConnector.connect(guiRenderer, ServerCard(LANServer(it))) }
 
     init {
-        this += TextElement(guiRenderer, "multiplayer.direct.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += TextElement(guiRenderer, "selectServer.direct".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, ServerPinger.translate("manageServer.enterIp"), background = null)
         this += address
-        add(join, cancel)
+        this += join
+        this += ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
     }
 
     override fun onOpen() {
         super.onOpen()
-        address.value = ""
         updateJoin()
         focus(address)
+    }
+
+    override fun onClose() {
+        super.onClose()
+        profile.lastServer = address.value
     }
 
     override fun tick() {
@@ -61,7 +62,7 @@ class DirectConnectScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRE
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (key == KeyCodes.KEY_ENTER && type != KeyChangeTypes.RELEASE && focusedElement === address) {
+        if ((key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER) && type != KeyChangeTypes.RELEASE && focusedElement === address) {
             submit()
             return true
         }
@@ -69,25 +70,25 @@ class DirectConnectScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRE
     }
 
     private fun updateJoin() {
-        join.disabled = address.value.isBlank()
+        join.disabled = !ServerData.validAddress(address.value)
     }
 
     private fun submit() {
-        if (address.value.isBlank()) return
-        if (account.selected == null) {
-            AccountsScreen.open(guiRenderer)
-            return
+        val ip = address.value
+        if (!ServerData.validAddress(ip)) return
+        val server = servers[ip] ?: ServerData(ServerPinger.translate("selectServer.defaultName").message, ip).also {
+            servers.add(it, true)
+            servers.save()
         }
-        val value = DNSUtil.fixAddress(address.value.trim().replace(ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX.toString(), ""))
-        if (value.isBlank()) return
-        connect(value)
+        guiRenderer.gui.pop()
+        connect(server)
     }
 
-    companion object : GUIBuilder<LayoutedGUIElement<DirectConnectScreen>> {
-        private const val PREFERRED_WIDTH = 300.0f
+    companion object {
+        private const val WIDTH = 200.0f
 
-        fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(this)
-
-        override fun build(guiRenderer: GUIRenderer) = LayoutedGUIElement(DirectConnectScreen(guiRenderer))
+        fun open(guiRenderer: GUIRenderer, servers: ServerList, connect: (ServerData) -> Unit) {
+            guiRenderer.gui.push(DirectConnectScreen(guiRenderer, servers, connect))
+        }
     }
 }

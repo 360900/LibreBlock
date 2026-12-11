@@ -20,6 +20,7 @@ import org.libreblock.data.dialog.AfterAction
 import org.libreblock.data.dialog.DialogAction
 import org.libreblock.data.dialog.DialogTemplate
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatLayout
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -97,12 +98,15 @@ object DialogActions {
             }
 
             is DialogAction.OpenURL -> {
-                if (!screen.guiRenderer.environment.profiles.gui.confirmation.openURL) {
-                    SystemUtil.api?.openURL(action.url.toURL())
-                    return
+                val chat = screen.guiRenderer.environment.profiles.gui.chat
+                when (ChatLayout.link(chat.webLinks, chat.promptLinks)) {
+                    ChatLayout.LinkActions.NOTHING -> Unit
+                    ChatLayout.LinkActions.OPEN -> SystemUtil.api?.openURL(action.url.toURL())
+                    ChatLayout.LinkActions.CONFIRM -> {
+                        target(screen, after)
+                        URLConfirmationDialog(screen.guiRenderer, action.url.toURL()).show()
+                    }
                 }
-                target(screen, after)
-                URLConfirmationDialog(screen.guiRenderer, action.url.toURL()).show()
             }
 
             is DialogAction.CopyToClipboard -> {

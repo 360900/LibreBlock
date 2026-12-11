@@ -14,12 +14,17 @@
 package org.libreblock.client
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import io.netty.handler.codec.DecoderException
+import io.netty.handler.timeout.ReadTimeoutException
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import java.io.EOFException
 import java.net.ConnectException
-import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -35,49 +40,35 @@ class DisconnectMessagesTest {
     }
 
     @Test
-    fun `connection refused`() {
-        val message = DisconnectMessages.of(ConnectException("Connection refused"))
-
-        assertEquals("Failed to connect to the server", message.title.message)
-        assertEquals("Connection refused", message.reason.message)
+    fun `titles by phase`() {
+        assertEquals("Couldn't connect to the server.", DisconnectMessages.title(transfer = false, configured = false).message)
+        assertEquals("Failed to transfer to the server", DisconnectMessages.title(transfer = true, configured = false).message)
+        assertEquals("Lost connection to the server", DisconnectMessages.title(transfer = true, configured = true).message)
+        assertEquals("Couldn't start Quick Play", DisconnectMessages.title(transfer = false, configured = false, quickPlay = true).message)
+        assertEquals("Lost connection to the server", DisconnectMessages.title(transfer = false, configured = true, quickPlay = true).message)
     }
 
     @Test
-    fun `unknown host`() {
-        val message = DisconnectMessages.of(UnknownHostException("example.invalid"))
-
-        assertEquals("Failed to connect to the server", message.title.message)
-        assertEquals("Unknown host", message.reason.message)
+    fun `reports only packet errors and internal exceptions`() {
+        assertTrue(DisconnectMessages.reportable(PacketHandleException(IllegalStateException())))
+        assertTrue(DisconnectMessages.reportable(RuntimeException("boom")))
+        assertFalse(DisconnectMessages.reportable(null))
+        assertFalse(DisconnectMessages.reportable(SocketTimeoutException()))
+        assertFalse(DisconnectMessages.reportable(RuntimeException(EOFException())))
+        assertFalse(DisconnectMessages.reportable(DecoderException(ReadTimeoutException.INSTANCE)))
     }
 
     @Test
-    fun `no route to host`() {
-        val message = DisconnectMessages.of(NoRouteToHostException())
-
-        assertEquals("Failed to connect to the server", message.title.message)
-        assertEquals("No route to host", message.reason.message)
+    fun `connect failures strip the address`() {
+        assertEquals("Connection refused: ", DisconnectMessages.connectFailed(RuntimeException("wrapper", ConnectException("Connection refused: /127.0.0.1:25700")), "/127.0.0.1:25700").message)
+        assertEquals("Can't resolve that server address", DisconnectMessages.connectFailed(UnknownHostException("example.invalid")).message)
     }
 
     @Test
-    fun `timeout is a lost connection`() {
-        val message = DisconnectMessages.of(SocketTimeoutException())
-
-        assertEquals("Connection Lost", message.title.message)
-        assertEquals("Timed out", message.reason.message)
-    }
-
-    @Test
-    fun `unknown errors never leak exception text`() {
-        val message = DisconnectMessages.of(RuntimeException("boom"))
-
-        assertEquals("Failed to connect to the server", message.title.message)
-        assertEquals("An unexpected error occurred", message.reason.message)
-    }
-
-    @Test
-    fun `uses the known cause`() {
-        val message = DisconnectMessages.of(RuntimeException("wrapper", ConnectException("Connection refused")))
-
-        assertEquals("Connection refused", message.reason.message)
+    fun `established connection reasons`() {
+        assertEquals("You were disconnected", DisconnectMessages.reason(null).message)
+        assertEquals("The connection timed out", DisconnectMessages.reason(SocketTimeoutException()).message)
+        assertEquals("The server closed the connection", DisconnectMessages.reason(RuntimeException(EOFException())).message)
+        assertEquals("Internal Exception: java.lang.RuntimeException: boom", DisconnectMessages.reason(RuntimeException("boom")).message)
     }
 }

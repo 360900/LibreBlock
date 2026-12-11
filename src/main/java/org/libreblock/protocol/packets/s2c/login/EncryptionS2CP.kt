@@ -15,6 +15,9 @@ package org.libreblock.protocol.packets.s2c.login
 import de.bixilon.kutil.base64.Base64Util.toBase64
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.accounts.AccountCapabilities
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
@@ -57,6 +60,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val client = client(session)
         check(!client.loginKeyReceived) { "Duplicate login key" }
         client.loginKeyReceived = true
+        session.connectStatus = "connect.authorizing"
 
         if (authenticate && AccountCapabilities.ENCRYPTION !in session.account.capabilities && !session.profiles.account.ignoreNotEncryptedAccount) {
             throw IllegalAccessError("Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
@@ -72,7 +76,8 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 authenticationRequested = authenticate,
             )
             client.pendingLoginExchange = exchange
-            if (authenticate) session.account.join(exchange.authenticationDigest())
+            if (authenticate && !join(session) { session.account.join(exchange.authenticationDigest()) }) return
+            session.connectStatus = "connect.encrypting"
             session.connection.send(EncryptionC2SP(exchange.clientKey.encoded, signature = exchange.integrityDigest()))
             client.loginKeySent = true
             return
@@ -81,12 +86,13 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val secretKey = CryptManager.createNewSharedKey()
         val decodedKey = CryptManager.decodePublicKey(publicKey)
         val serverHash = BigInteger(CryptManager.getServerHash(serverId, decodedKey, secretKey)).toString(16)
-        if (authenticate) session.account.join(serverHash)
+        if (authenticate && !join(session) { session.account.join(serverHash) }) return
 
         val encryptCipher = CryptManager.createNetCipherInstance(Cipher.ENCRYPT_MODE, secretKey)
         val decryptCipher = CryptManager.createNetCipherInstance(Cipher.DECRYPT_MODE, secretKey)
 
         val encryptedSecretKey = CryptManager.encryptData(decodedKey, secretKey.encoded)
+        session.connectStatus = "connect.encrypting"
         session.connection.send(EncryptionC2SP(encryptedSecretKey, CryptManager.encryptData(decodedKey, nonce)))
 
         session.connection.unsafeCast<NetworkConnection>().client!!.setupEncryption(encryptCipher, decryptCipher)
@@ -100,6 +106,22 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     companion object {
         const val MODERN_PROTOCOL = 778
+
+        /** Joins the session service; a LAN server goes on after a failure, any other disconnects (spec ui/multiplayer-realms sections 6.7 and 7.1). */
+        fun join(session: PlaySession, join: () -> Unit): Boolean {
+            try {
+                join()
+            } catch (error: Exception) {
+                if (session.server?.isLan == true) {
+                    Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not authenticate with the session service, going on with the LAN world: $error" }
+                    return true
+                }
+                session.events.fire(KickEvent(session, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), error.message ?: error.toString())))
+                session.terminate()
+                return false
+            }
+            return true
+        }
     }
 }
 

@@ -24,12 +24,15 @@ import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.util.concurrent.ThreadLocalRandom
 
 class StatusS2CP(buffer: InByteBuffer) : StatusS2CPacket {
     val status: ServerStatus = ServerStatus(buffer.readJson())
 
     override fun handle(session: StatusSession) {
+        if (session.status != null) {
+            session.error = IllegalStateException("multiplayer.status.unrequested")
+            return
+        }
         val version: Version? = Versions.getByProtocol(status.protocolId ?: -1)
         if (version == null) {
             Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Server is running on unknown version (protocolId=${status.protocolId})" }
@@ -41,7 +44,7 @@ class StatusS2CP(buffer: InByteBuffer) : StatusS2CPacket {
         val ping = StatusPing()
         session.ping = ping
         session.state = StatusSessionStates.QUERYING_PING
-        session.connection?.send(PingC2SP(ThreadLocalRandom.current().nextLong()))
+        session.connection?.send(PingC2SP(System.nanoTime() / 1_000_000L))
     }
 
     override fun log(reducedLog: Boolean) {

@@ -25,6 +25,7 @@ class ChannelS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val data = buffer.readRemaining()
 
     override fun handle(session: PlaySession) {
+        session.connectStatus = "connect.negotiating"
         session.channels.login.handle(messageId, channel, data)
     }
 

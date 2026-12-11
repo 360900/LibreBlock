@@ -13,44 +13,57 @@
 
 package org.libreblock.client
 
-import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import io.netty.handler.timeout.ReadTimeoutException
 import java.io.EOFException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.channels.ClosedChannelException
 import java.util.concurrent.TimeoutException
 
-data class DisconnectMessage(
-    val title: ChatComponent,
-    val reason: ChatComponent,
-)
-
+/** Titles and reasons of the disconnected screen (spec ui/multiplayer-realms section 7). */
 object DisconnectMessages {
 
-    fun of(error: Throwable?): DisconnectMessage {
-        val cause = generateSequence(error) { it.cause }.firstOrNull { it.isKnown() } ?: error
-        return when (cause) {
-            is ReadTimeoutException -> message("connection_lost", "timed_out")
-            is UnknownHostException -> message("failed", "unknown_host")
-            is NoRouteToHostException -> message("failed", "no_route")
-            is SocketTimeoutException -> message("connection_lost", "timed_out")
-            is TimeoutException -> message("connection_lost", "timed_out")
-            is ConnectException -> message("failed", if (cause.message?.contains("refused", ignoreCase = true) == true) "connection_refused" else "unexpected")
-            is ClosedChannelException, is EOFException -> message("connection_lost", "server_closed")
-            is SocketException -> message("connection_lost", "server_closed")
-            else -> message("failed", "unexpected")
+    private fun translate(key: String, vararg data: Any?): ChatComponent = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data)
+
+    /** `disconnect.lost` once configuration or play was reached, else the connect failure title; [quickPlay] only before the connection opened. */
+    fun title(transfer: Boolean, configured: Boolean, quickPlay: Boolean = false): ChatComponent = translate(
+        when {
+            configured -> "disconnect.lost"
+            transfer -> "connect.failed.transfer"
+            quickPlay -> "quickplay.error.title"
+            else -> "connect.failed"
+        }
+    )
+
+    /** The reason when resolving or opening the connection failed, without the server address. */
+    fun connectFailed(error: Throwable, vararg addresses: String?): ChatComponent {
+        val cause = error.cause ?: error
+        if (cause is UnknownHostException || error is UnknownHostException) return translate("disconnect.genericReason", translate("disconnect.unknownHost"))
+        var message = cause.message ?: cause.toString()
+        for (address in addresses) if (!address.isNullOrEmpty()) message = message.replace(address, "")
+        return translate("disconnect.genericReason", message)
+    }
+
+    private fun cause(error: Throwable?) = generateSequence(error) { it.cause }.firstOrNull { it is PacketHandleException || it is ReadTimeoutException || it is SocketTimeoutException || it is TimeoutException || it is EOFException || it is ClosedChannelException } ?: error
+
+    /** The reason when an established connection ends with [error], or the generic one without. */
+    fun reason(error: Throwable?): ChatComponent {
+        return when (val cause = cause(error)) {
+            null -> translate("multiplayer.disconnect.generic")
+            is PacketHandleException -> translate("disconnect.packetError")
+            is ReadTimeoutException, is SocketTimeoutException, is TimeoutException -> translate("disconnect.timeout")
+            is EOFException, is ClosedChannelException -> translate("disconnect.endOfStream")
+            else -> translate("disconnect.genericReason", "Internal Exception: $cause")
         }
     }
 
-    private fun Throwable.isKnown() = this is ReadTimeoutException || this is UnknownHostException || this is NoRouteToHostException || this is SocketException || this is TimeoutException || this is ClosedChannelException || this is EOFException
-
-    private fun message(title: String, reason: String) = DisconnectMessage(
-        ChatComponent.of("disconnect.$title".i18n()),
-        ChatComponent.of("disconnect.$reason".i18n()),
-    )
+    /** Whether [error] is a packet handling error or an internal exception, which get a disconnection report. */
+    fun reportable(error: Throwable?): Boolean = when (cause(error)) {
+        null, is ReadTimeoutException, is SocketTimeoutException, is TimeoutException, is EOFException, is ClosedChannelException -> false
+        else -> true
+    }
 }

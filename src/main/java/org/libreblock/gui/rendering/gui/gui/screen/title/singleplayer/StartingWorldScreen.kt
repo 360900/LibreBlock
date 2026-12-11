@@ -132,7 +132,7 @@ class StartingWorldScreen(
             guiRenderer,
             ChatComponent.of("singleplayer.error.title".i18n()),
             ChatComponent.of(reason),
-            null,
+            "gui.toTitle".i18n(),
         ) {
             context.rendering.client?.backToTitle() ?: run {
                 guiRenderer.gui.clear()

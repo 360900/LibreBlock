@@ -18,9 +18,8 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.MemoryAssetsManager
-import org.libreblock.client.server.ServerCard
 import org.libreblock.client.server.ServerConnector
-import org.libreblock.client.server.ServerListService
+import org.libreblock.client.server.ServerData
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
@@ -44,10 +43,14 @@ import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
-import org.libreblock.protocol.versions.Versions
+import org.libreblock.protocol.network.session.play.ServerLink
+import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.terminal.RunConfiguration
 import java.net.ConnectException
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
@@ -82,6 +85,12 @@ class ConnectFlowTest {
             session.state = PlaySessionStates.LOADING_ASSETS
             awaitFrames(context, 2)
             assertEquals(screen<ConnectScreen>(guiRenderer)?.status?.text, PlaySessionStates.LOADING_ASSETS)
+            session.state = PlaySessionStates.ESTABLISHING
+            awaitFrames(context, 2)
+            assertEquals((screen<ConnectScreen>(guiRenderer)?.status?.text as ChatComponent).message, "Contacting the server...")
+            session.connectStatus = "connect.authorizing"
+            awaitFrames(context, 2)
+            assertEquals((screen<ConnectScreen>(guiRenderer)?.status?.text as ChatComponent).message, "Signing in...")
             session.state = PlaySessionStates.PLAYING
             awaitState(client, ClientStates.PLAYING)
             assertSame(context.session, session)
@@ -95,7 +104,8 @@ class ConnectFlowTest {
             val disconnected = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(disconnected)
             assertEquals(disconnected!!.reasonText.message, "You were disconnected")
-            assertEquals(disconnected.titleText.message, "Disconnected")
+            assertEquals(disconnected.titleText.message, "Lost connection to the server")
+            assertTrue(!disconnected.canPop)
             assertSame(context.window, window)
 
             session = createPlaySession()
@@ -128,7 +138,7 @@ class ConnectFlowTest {
             val kicked = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(kicked)
             assertEquals(kicked!!.reasonText.message, reason.message)
-            assertEquals(kicked.titleText.message, "Kicked from server")
+            assertEquals(kicked.titleText.message, "Lost connection to the server")
 
             client.backToTitle()
             assertEquals(client.state, ClientStates.TITLE)
@@ -145,8 +155,8 @@ class ConnectFlowTest {
             awaitFrames(context, 2)
             val errored = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(errored)
-            assertEquals(errored!!.reasonText.message, "An unexpected error occurred")
-            assertEquals(errored.titleText.message, "Failed to connect to the server")
+            assertEquals(errored!!.reasonText.message, "boom")
+            assertEquals(errored.titleText.message, "Couldn't connect to the server.")
 
             client.backToTitle()
             awaitFrames(context, 2)
@@ -165,8 +175,7 @@ class ConnectFlowTest {
         val account = OfflineAccount("Test", null)
         profiles.account.entries[account.id] = account
         profiles.account.selected = account
-        val server = ServerListService.add(profiles.eros, "Local", "127.0.0.1:25565", Versions.AUTOMATIC, emptyMap(), false)
-        val card = ServerCard(server)
+        val server = ServerData("Local", "127.0.0.1:25565")
         val client = Client(profiles)
         try {
             client.start(audio = false, assets = false)
@@ -174,7 +183,7 @@ class ConnectFlowTest {
             val guiRenderer = context.renderer[GUIRenderer]!!
 
             var next = createPlaySession()
-            ServerConnector.connect(guiRenderer, card) { next }
+            ServerConnector.connect(guiRenderer, server) { next }
             assertEquals(client.state, ClientStates.CONNECTING)
             awaitFrames(context, 2)
             assertSame(screen<ConnectScreen>(guiRenderer)?.session, next)
@@ -303,20 +312,20 @@ class ConnectFlowTest {
         val account = OfflineAccount("Test", null)
         profiles.account.entries[account.id] = account
         profiles.account.selected = account
-        val server = ServerListService.add(profiles.eros, "Broken", "127.0.0.1:25565", Versions.AUTOMATIC, emptyMap(), false)
+        val server = ServerData("Broken", "127.0.0.1:25565")
         val client = Client(profiles)
         try {
             client.start(audio = false, assets = false)
             val context = client.context
             val guiRenderer = context.renderer[GUIRenderer]!!
 
-            ServerConnector.connect(guiRenderer, ServerCard(server)) { throw RuntimeException("boom") }
+            ServerConnector.connect(guiRenderer, server) { throw RuntimeException("boom") }
             assertEquals(client.state, ClientStates.DISCONNECTED)
             awaitFrames(context, 2)
             val disconnected = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(disconnected)
-            assertEquals(disconnected!!.reasonText.message, "An unexpected error occurred")
-            assertEquals(disconnected.titleText.message, "Failed to connect to the server")
+            assertEquals(disconnected!!.reasonText.message, "boom")
+            assertEquals(disconnected.titleText.message, "Couldn't connect to the server.")
         } finally {
             client.stop()
         }
@@ -338,7 +347,96 @@ class ConnectFlowTest {
             val disconnected = screen<DisconnectedScreen>(guiRenderer)
             assertNotNull(disconnected)
             assertEquals(disconnected!!.reasonText.message, "Connection refused")
-            assertEquals(disconnected.titleText.message, "Failed to connect to the server")
+            assertEquals(disconnected.titleText.message, "Couldn't connect to the server.")
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `quick play titles connector failures but not login disconnects`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+
+            client.connect({ throw ConnectException("Connection refused") }, quickPlay = true)
+            awaitFrames(context, 2)
+            var disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+            assertEquals(disconnected.titleText.message, "Couldn't start Quick Play")
+            assertEquals(disconnected.back.textElement.chatComponent.message, "Back to Title Screen")
+            client.backToTitle()
+
+            var session = createPlaySession().apply { server = ServerData("Quick", "127.0.0.1:25565") }
+            var connection = NetworkConnection(ServerAddress("127.0.0.1", 25565), native = true)
+            session::connection.forceSet(connection)
+            client.connect({ session }, starter = {}, quickPlay = true)
+            session.error = ConnectException("Connection refused")
+            session.state = PlaySessionStates.ERROR
+            awaitState(client, ClientStates.DISCONNECTED)
+            awaitFrames(context, 2)
+            assertEquals(screen<DisconnectedScreen>(guiRenderer)!!.titleText.message, "Couldn't start Quick Play")
+            client.backToTitle()
+
+            session = createPlaySession().apply { server = ServerData("Quick", "127.0.0.1:25565") }
+            connection = NetworkConnection(ServerAddress("127.0.0.1", 25565), native = true)
+            session::connection.forceSet(connection)
+            client.connect({ session }, starter = {}, quickPlay = true)
+            connection.state = ProtocolStates.LOGIN
+            session.events.fire(KickEvent(session, ChatComponent.of("Not whitelisted")))
+            session.state = PlaySessionStates.KICKED
+            awaitState(client, ClientStates.DISCONNECTED)
+            awaitFrames(context, 2)
+            disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+            assertEquals(disconnected.titleText.message, "Couldn't connect to the server.")
+            assertEquals(disconnected.reasonText.message, "Not whitelisted")
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `a packet error while playing saves a report and offers the bug link`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+
+            val session = createPlaySession().apply { server = ServerData("Linked", "127.0.0.1:25565") }
+            session.serverLinks = listOf(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(6), "https://site.example"), ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://bugs.example")).mapNotNull { ServerLink.of(it) }
+            client.connect({ session }, starter = {})
+            session.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            session.error = PacketHandleException(IllegalStateException("bad packet"))
+            session.state = PlaySessionStates.ERROR
+            awaitState(client, ClientStates.DISCONNECTED)
+            awaitFrames(context, 2)
+            val disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+            assertEquals(disconnected.titleText.message, "Lost connection to the server")
+            assertEquals(disconnected.reasonText.message, "A network packet error occurred")
+            assertNotNull(disconnected.report)
+            assertNotNull(disconnected.openReports)
+            assertEquals(menuButtons(disconnected), listOf("Reconnect", "Report bug to the server", "Show Report Folder", "Back to Server List"))
+            val reports = RunConfiguration.home.resolve("debug").toFile().listFiles()!!.filter { it.name.matches(Regex("disconnect-\\d{4}-\\d{2}-\\d{2}_\\d{2}\\.\\d{2}\\.\\d{2}-client\\.txt")) }
+            assertTrue(reports.isNotEmpty())
+            client.backToTitle()
+
+            val kicked = createPlaySession().apply { server = ServerData("Linked", "127.0.0.1:25565") }
+            kicked.serverLinks = session.serverLinks
+            client.connect({ kicked }, starter = {})
+            kicked.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            kicked.events.fire(KickEvent(kicked, ChatComponent.of("Bye")))
+            kicked.state = PlaySessionStates.KICKED
+            awaitState(client, ClientStates.DISCONNECTED)
+            awaitFrames(context, 2)
+            assertEquals(menuButtons(screen<DisconnectedScreen>(guiRenderer)!!), listOf("Reconnect", "Back to Server List"))
         } finally {
             client.stop()
         }

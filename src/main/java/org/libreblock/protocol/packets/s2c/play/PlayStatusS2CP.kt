@@ -12,6 +12,9 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
+import org.libreblock.client.server.ServerIcons
+import org.libreblock.client.server.ServerList
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -21,6 +24,13 @@ import org.libreblock.util.logging.LogMessageType
 class PlayStatusS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val motd = buffer.readNbtChatComponent()
     val favicon = buffer.readOptional { buffer.readByteArray() }
+
+    override fun handle(session: PlaySession) {
+        val server = session.server ?: return
+        server.motd = motd
+        favicon?.takeIf { ServerIcons.validHeader(it) }?.let { server.icon = it }
+        ServerList.saveSingle(server)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Play status (motd=\"$motd§r\", favicon=$favicon)" }

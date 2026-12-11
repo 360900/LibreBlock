@@ -14,38 +14,53 @@
 package org.libreblock.client.server
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class LANServerListenerTest {
 
     @Test
-    fun `parse broadcast`() {
-        val server = LANServerListener.getServerByBroadcast("192.168.0.2", "[MOTD]Test world[/MOTD][AD]25565[/AD]")
-
-        assertEquals("192.168.0.2:25565", server.address)
-        assertTrue(server.name.message.contains("Test world"))
+    fun `parse announcement`() {
+        val listener = LANServerListener()
+        listener.add("192.168.1.5", "[MOTD]Alice - World[/MOTD][AD]25565[/AD]")
+        assertEquals(listOf(LANServerListener.LANServer("Alice - World", "192.168.1.5:25565")), listener.take())
     }
 
     @Test
-    fun `parse broadcast with address`() {
-        val server = LANServerListener.getServerByBroadcast("192.168.0.2", "[MOTD]Test[/MOTD][AD]192.168.0.2:25565[/AD]")
-
-        assertEquals("192.168.0.2:25565", server.address)
+    fun `missing motd start`() {
+        val listener = LANServerListener()
+        listener.add("127.0.0.1", "[/MOTD][AD]25565[/AD]")
+        assertEquals(listOf(LANServerListener.LANServer("missing no", "127.0.0.1:25565")), listener.take())
     }
 
     @Test
-    fun `reject invalid broadcast`() {
-        assertThrows(IllegalArgumentException::class.java) {
-            LANServerListener.getServerByBroadcast("192.168.0.2", "invalid")
-        }
+    fun `duplicate motd end is ignored`() {
+        assertNull(LANServerListener.parseAddress("[MOTD]A[/MOTD]B[/MOTD][AD]25565[/AD]"))
     }
 
     @Test
-    fun `reject invalid port`() {
-        assertThrows(IllegalStateException::class.java) {
-            LANServerListener.getServerByBroadcast("192.168.0.2", "[MOTD]Test[/MOTD][AD]80[/AD]")
-        }
+    fun `missing motd end is ignored`() {
+        assertNull(LANServerListener.parseAddress("[AD]25565[/AD]"))
+        assertNull(LANServerListener.parseAddress("[MOTD]A[/MOTD][AD]25565"))
+        assertNull(LANServerListener.parseAddress("[AD]1[/AD][MOTD]A[/MOTD]"))
+    }
+
+    @Test
+    fun `repeated announcements are deduplicated without updating the motd`() {
+        val listener = LANServerListener()
+        listener.add("10.0.0.2", "[MOTD]First[/MOTD][AD]4000[/AD]")
+        assertTrue(listener.dirty)
+        assertEquals(1, listener.take().size)
+        assertFalse(listener.dirty)
+
+        listener.add("10.0.0.2", "[MOTD]Second[/MOTD][AD]4000[/AD]")
+        assertFalse(listener.dirty)
+        assertEquals("First", listener.take().single().motd)
+
+        listener.add("10.0.0.3", "[MOTD]Other[/MOTD][AD]4000[/AD]")
+        assertTrue(listener.dirty)
+        assertEquals(2, listener.take().size)
     }
 }

@@ -17,6 +17,7 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.dialog.Dialog
+import org.libreblock.data.dialog.DialogButton
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.language.LanguageUtil.i18n
@@ -32,6 +33,8 @@ import org.libreblock.util.logging.LogMessageType
 /** The dialogs reachable from the pause screen and the quick actions key */
 object DialogShortcuts {
     private val QUICK_ACTIONS = libreblock("quick_actions")
+    const val SERVER_LINKS_WIDTH = 310
+    const val SERVER_LINKS_EXIT_WIDTH = 200
 
     data class Shortcut(val label: ChatComponent, val dialog: () -> Dialog?)
 
@@ -57,9 +60,16 @@ object DialogShortcuts {
         return when {
             tagged.size == 1 -> decode(session, tagged.first())?.let { dialog -> Shortcut(dialog.externalTitle) { dialog } }
             tagged.size > 1 -> Shortcut(ChatComponent.of("menu.custom_options".i18n())) { list(session, tagged, DialogRegistry.CUSTOM_OPTIONS, "menu.custom_options".i18n()) }
-            session.serverLinks.isNotEmpty() -> Shortcut(ChatComponent.of("menu.server_links".i18n())) { registered(session, DialogRegistry.SERVER_LINKS, "menu.server_links".i18n()) { emptyList() } }
+            session.serverLinks.isNotEmpty() -> Shortcut(ChatComponent.of("menu.server_links".i18n())) { serverLinks(session) }
             else -> null
         }
+    }
+
+    /** The registered `minecraft:server_links` dialog, else the built-in one (spec ui/multiplayer-realms section 8.4). */
+    fun serverLinks(session: PlaySession): Dialog? {
+        session.dialogs[DialogRegistry.SERVER_LINKS]?.let { return decode(session, it) }
+        val exit = DialogButton(ChatComponent.of("gui.back".i18n()), null, null, SERVER_LINKS_EXIT_WIDTH)
+        return Dialog(DialogRegistry.SERVER_LINKS, ChatComponent.of("menu.server_links.title".i18n()), ChatComponent.of("menu.server_links".i18n()), emptyList(), listOf(exit), emptyList(), true, 1, cancel = exit, buttonWidth = SERVER_LINKS_WIDTH)
     }
 
     fun quickActions(session: PlaySession): Dialog? {

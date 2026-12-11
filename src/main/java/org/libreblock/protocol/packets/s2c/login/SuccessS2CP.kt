@@ -38,6 +38,7 @@ class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val connection = session.connection.unsafeCast<NetworkConnection>()
         val client = connection.client!!
+        session.connectStatus = "connect.joining"
         check(!client.loginKeyReceived || client.loginKeySent) { "Login finished while the key exchange was still running" }
         options?.let { client.applyInboundOptions(it) }
         session.connection.send(ConfigureC2SP())

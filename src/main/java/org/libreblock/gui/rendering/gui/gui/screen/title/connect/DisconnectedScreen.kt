@@ -25,25 +25,28 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Disconnected
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.util.system.SystemUtil
 import java.net.URI
+import java.nio.file.Path
 
-/** The disconnected screen (spec ui/screens statement 29); LibreBlock adds Reconnect above the back button. */
+/** The disconnected screen (spec ui/screens statement 29, ui/multiplayer-realms section 7.7); LibreBlock adds Reconnect above the other buttons. */
 class DisconnectedScreen(
     guiRenderer: GUIRenderer,
     val titleText: ChatComponent,
     val reasonText: ChatComponent,
-    retry: (() -> Unit)?,
-    serverList: Boolean = false,
+    label: Any,
+    retry: (() -> Unit)? = null,
     reportLink: URI? = null,
+    reports: Path? = null,
     back: () -> Unit,
 ) : SpecScreen(guiRenderer) {
     private val title = add(TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
     private val reason = add(TextElement(guiRenderer, reasonText, background = null, properties = ConfirmScreen.WRAPPED))
-    private val buttons: List<Element> = listOfNotNull(
-        retry?.let { button(tr("session.kick.reconnect_button"), Disconnected.BUTTON_WIDTH) { it() } },
-        reportLink?.let { button(tr("gui.report_to_server"), Disconnected.BUTTON_WIDTH) { URLConfirmationDialog(guiRenderer, it.toURL()).show() } },
-        button(tr(if (serverList) "gui.toMenu" else "gui.toTitle"), Disconnected.BUTTON_WIDTH) { back() },
-    )
+    private val reconnect = retry?.let { button(tr("session.kick.reconnect_button"), Disconnected.BUTTON_WIDTH) { it() } }
+    val report = reportLink?.let { button(tr("gui.report_to_server"), Disconnected.BUTTON_WIDTH) { URLConfirmationDialog(guiRenderer, it.toURL()).show() } }
+    val openReports = reports?.let { button(tr("gui.open_report_dir"), Disconnected.BUTTON_WIDTH) { SystemUtil.api?.openFile(it.toFile()) } }
+    val back = button(label, Disconnected.BUTTON_WIDTH) { back() }
+    private val buttons: List<Element> = listOfNotNull(reconnect, report, openReports, this.back)
 
     init {
         canPop = false
@@ -64,9 +67,9 @@ class DisconnectedScreen(
     }
 
     companion object {
-        fun open(guiRenderer: GUIRenderer, title: ChatComponent, reason: ChatComponent, retry: (() -> Unit)?, serverList: Boolean = false, reportLink: URI? = null, back: () -> Unit) {
+        fun open(guiRenderer: GUIRenderer, title: ChatComponent, reason: ChatComponent, label: Any, retry: (() -> Unit)? = null, reportLink: URI? = null, reports: Path? = null, back: () -> Unit) {
             guiRenderer.gui.clear()
-            guiRenderer.gui.push(DisconnectedScreen(guiRenderer, title, reason, retry, serverList, reportLink, back))
+            guiRenderer.gui.push(DisconnectedScreen(guiRenderer, title, reason, label, retry, reportLink, reports, back))
         }
     }
 }

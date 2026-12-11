@@ -87,6 +87,6 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
             }
             return
         }
-        Client.obtain(SelectedProfiles()).connect(::create)
+        Client.obtain(SelectedProfiles()).connect(::create, quickPlay = true)
     }
 }

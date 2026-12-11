@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -12,129 +12,117 @@
  */
 package org.libreblock.client.server
 
-import de.bixilon.kutil.collections.map.bi.MutableBiMap
-import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.latch.AbstractLatch.Companion.child
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import de.bixilon.kutil.string.StringUtil.getBetween
-import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
-import org.libreblock.config.profile.profiles.eros.server.entries.LANServer
-import org.libreblock.config.profile.profiles.other.OtherProfileManager
-import org.libreblock.data.text.BaseComponent
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.net.*
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.InetAddress
+import java.net.MulticastSocket
+import java.net.SocketTimeoutException
 import java.nio.charset.StandardCharsets
 
-object LANServerListener {
-    const val BROADCAST_PORT = 4445
-    const val BROADCAST_ADDRESS = "224.0.2.60"
-    const val MAXIMUM_SERVERS = 100 // maximum number of lan servers, set because otherwise dos attacks would be easy
+/** Discovers LAN worlds announced over IPv4 multicast (spec ui/multiplayer-realms section 6). */
+class LANServerListener {
+    private val servers: MutableList<LANServer> = ArrayList()
+    private var thread: Thread? = null
 
-    val SERVERS: MutableBiMap<InetAddress, AbstractServer> = MutableBiMap()
-    private const val MOTD_START_STRING = "[MOTD]"
-    private const val MOTD_END_STRING = "[/MOTD]"
-    private const val PORT_START_STRING = "[AD]"
-    private const val PORT_END_STRING = "[/AD]"
-    private val BROADCAST_MUST_CONTAIN = arrayOf(MOTD_START_STRING, MOTD_END_STRING, PORT_START_STRING, PORT_END_STRING)
-    private var listeningThread: Thread? = null
-    private var stop = false
+    @Volatile
+    var dirty = false
+        private set
 
-    val listening: Boolean
-        get() = listeningThread != null
+    data class LANServer(
+        val motd: String,
+        val address: String,
+    ) {
+        @Volatile var lastPing = System.currentTimeMillis()
+    }
 
-    fun listen(latch: AbstractLatch?) {
-        OtherProfileManager.selected::listenLAN.observe(this) {
-            if (it && listeningThread == null) {
-                startListener()
-            } else if (!it && listeningThread != null) {
-                stopListening()
+    /** Takes the discovered servers and clears the dirty flag. */
+    fun take(): List<LANServer> = synchronized(servers) {
+        dirty = false
+        servers.toList()
+    }
+
+    fun add(sender: String, payload: String) {
+        val address = parseAddress(payload) ?: return
+        val server = LANServer(parseMotd(payload), "$sender:$address")
+        synchronized(servers) {
+            val existing = servers.firstOrNull { it.address == server.address }
+            if (existing != null) {
+                existing.lastPing = System.currentTimeMillis()
+                return
             }
-        }
-        if (OtherProfileManager.selected.listenLAN) {
-            val innerLatch = latch?.child(1)
-            startListener(innerLatch)
-            innerLatch?.await()
+            servers += server
+            dirty = true
         }
     }
 
-    fun stopListening() {
-        val listeningThread = listeningThread ?: throw IllegalStateException("Not running!")
-        stop = true
-        listeningThread.interrupt()
-    }
-
-    private fun startListener(latch: AbstractLatch? = null) {
-        stop = false
-        val thread = Thread({
-            try {
-                val socket = MulticastSocket(BROADCAST_PORT)
-                val inetAddress = InetAddress.getByName(BROADCAST_ADDRESS)
-                socket.joinGroup(InetSocketAddress(inetAddress, BROADCAST_PORT), NetworkInterface.getByInetAddress(inetAddress))
-                val buffer = ByteArray(256) // this should be enough, if the packet is longer, it is probably invalid
-                Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Listening for LAN servers..." }
-                latch?.dec()
-                while (true) {
-                    try {
-                        val packet = DatagramPacket(buffer, buffer.size)
-                        socket.receive(packet)
-                        val broadcast = String(buffer, 0, packet.length, StandardCharsets.UTF_8)
-                        Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "LAN servers broadcast (${packet.address.hostAddress}:${packet.port}): $broadcast" }
-                        val sender = packet.address
-                        if (SERVERS.containsKey(sender)) {
-                            // This guy sent us already a server, maybe just the regular 1.5 second interval, a duplicate or a DOS attack...We don't care
-                            continue
-                        }
-                        val server = getServerByBroadcast(sender.hostAddress, broadcast)
-                        if (SERVERS.containsValue(server)) {
-                            continue
-                        }
-                        if (SERVERS.size > MAXIMUM_SERVERS) {
-                            continue
-                        }
-                        Log.log(LogMessageType.NETWORK, LogLevels.INFO) { "Discovered LAN servers: ${server.address}" }
-                        SERVERS[sender] = server
-                        LANServerType.servers += server
-                    } catch (ignored: Throwable) {
-                    }
-                    if (stop) {
-                        break
-                    }
-                }
-            } catch (exception: Exception) {
-                exception.printStackTrace()
-                latch?.dec()
-            } finally {
-                this.listeningThread = null
-                SERVERS.clear()
-                Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Stop listening for LAN servers..." }
-            }
-        }, "LAN Server Listener")
+    fun start() {
+        if (thread != null) return
+        val thread = Thread({ listen() }, "LAN Server Detector")
+        thread.isDaemon = true
+        this.thread = thread
         thread.start()
-        this.listeningThread = thread
     }
 
-    fun getServerByBroadcast(hostAddress: String, broadcast: String): AbstractServer {
-        // example: [MOTD]Bixilon - New World[/MOTD][AD]41127[/AD]
-        for (mustContain in BROADCAST_MUST_CONTAIN) {
-            require(broadcast.contains(mustContain)) { "Broadcast is invalid!" }
-        }
-        var rawAddress = broadcast.getBetween(PORT_START_STRING, PORT_END_STRING)
-        if (rawAddress.contains(":")) {
-            // weird, just extract the port
-            rawAddress = rawAddress.split(":").toTypedArray()[1]
-        }
-        val port = rawAddress.toInt()
-        check(port in 1024 until 65535) { "Invalid port: $port" }
-        val motd = broadcast.getBetween(MOTD_START_STRING, MOTD_END_STRING)
-        return LANServer(address = "$hostAddress:$rawAddress", name = BaseComponent("LAN: #${SERVERS.size}: ", ChatComponent.of(motd)))
+    fun stop() {
+        thread?.interrupt()
+        thread = null
     }
 
+    private fun listen() {
+        try {
+            MulticastSocket(PORT).use { socket ->
+                socket.soTimeout = TIMEOUT
+                @Suppress("DEPRECATION")
+                socket.joinGroup(InetAddress.getByName(GROUP))
+                val buffer = ByteArray(BUFFER)
+                while (!Thread.currentThread().isInterrupted) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    try {
+                        socket.receive(packet)
+                    } catch (_: SocketTimeoutException) {
+                        continue
+                    }
+                    val payload = String(packet.data, packet.offset, packet.length, StandardCharsets.UTF_8)
+                    Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "LAN server broadcast from ${packet.address.hostAddress}: $payload" }
+                    add(packet.address.hostAddress, payload)
+                }
+            }
+        } catch (error: IOException) {
+            Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Stopped listening for LAN servers: $error" }
+        }
+    }
 
-    fun clear() {
-        SERVERS.clear()
-        LANServerType.servers.clear()
+    companion object {
+        const val PORT = 4445
+        const val GROUP = "224.0.2.60"
+        const val TIMEOUT = 5000
+        const val BUFFER = 1024
+        const val MISSING_MOTD = "missing no"
+        private const val MOTD_START = "[MOTD]"
+        private const val MOTD_END = "[/MOTD]"
+        private const val ADDRESS_START = "[AD]"
+        private const val ADDRESS_END = "[/AD]"
+
+        fun parseMotd(payload: String): String {
+            val start = payload.indexOf(MOTD_START)
+            if (start < 0) return MISSING_MOTD
+            val end = payload.indexOf(MOTD_END, start + MOTD_START.length)
+            if (end < 0) return MISSING_MOTD
+            return payload.substring(start + MOTD_START.length, end)
+        }
+
+        fun parseAddress(payload: String): String? {
+            val motdEnd = payload.indexOf(MOTD_END)
+            if (motdEnd < 0) return null
+            if (payload.indexOf(MOTD_END, motdEnd + MOTD_END.length) >= 0) return null
+            val start = payload.indexOf(ADDRESS_START, motdEnd + MOTD_END.length)
+            if (start < 0) return null
+            val end = payload.indexOf(ADDRESS_END, start + ADDRESS_START.length)
+            if (end < 0) return null
+            return payload.substring(start + ADDRESS_START.length, end)
+        }
     }
 }

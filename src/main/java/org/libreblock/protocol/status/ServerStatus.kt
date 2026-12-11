@@ -13,12 +13,11 @@
 
 package org.libreblock.protocol.status
 
-import de.bixilon.kutil.image.ImageEncodingUtil.toFavicon
-import de.bixilon.kutil.json.JsonUtil.toJsonObject
-import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponentDecoder
+import java.util.Base64
 
+/** A `minecraft:status_response` (spec ui/multiplayer-realms section 4.4); every field is leniently optional. */
 class ServerStatus(
     data: Map<String, Any>,
 ) {
@@ -31,30 +30,84 @@ class ServerStatus(
         private set
     var slots: Int? = null
         private set
+    var sample: List<Pair<String, String>> = emptyList()
+        private set
 
-    var motd: ChatComponent? = null
+    var motd: ChatComponent = ChatComponent.EMPTY
         private set
 
     var favicon: ByteArray? = null
         private set
+    var enforcesSecureChat = false
+        private set
+    var contact: String? = null
+        private set
 
     init {
-        data["version"]?.toJsonObject()?.let {
-            protocolId = it["protocol"]?.toInt()
-            serverBrand = it["name"]?.toString()
+        runCatching {
+            val version = data["version"] as? Map<*, *> ?: return@runCatching
+            val name = version["name"] as String
+            val protocol = (version["protocol"] as Number).toInt()
+            serverBrand = name
+            protocolId = protocol
         }
-        data["players"]?.toJsonObject()?.let {
-            usedSlots = it["online"]?.toInt()
-            slots = it["max"]?.toInt()
-
-            // ToDo: Players (hover text)
+        runCatching {
+            val players = data["players"] as? Map<*, *> ?: return@runCatching
+            val max = (players["max"] as Number).toInt()
+            val online = (players["online"] as Number).toInt()
+            sample = runCatching { (players["sample"] as? List<*>)?.map { val entry = it as Map<*, *>; Pair(entry["id"] as String, entry["name"] as String) } }.getOrNull() ?: emptyList()
+            slots = max
+            usedSlots = online
         }
-        motd = data["description"]?.let { runCatching { ChatComponent.ofTree(TextComponentDecoder.decode(it, registries = false), null, null, restricted = true) }.getOrNull() } ?: ChatComponent.EMPTY
-
-        data["favicon"]?.toString()?.toFavicon()?.let { this.favicon = it }
+        data["description"]?.let { description -> motd = runCatching { ChatComponent.ofTree(TextComponentDecoder.decode(sanitize(description), registries = false), null, null, restricted = true) }.getOrDefault(ChatComponent.EMPTY) }
+        favicon = (data["favicon"] as? String)?.let(::decodeFavicon)
+        enforcesSecureChat = data["enforcesSecureChat"] as? Boolean ?: false
+        contact = data["contact"] as? String
     }
 
     override fun toString(): String {
         return "ServerStatus(protocolId=$protocolId, usedSlots=$usedSlots, slots=$slots)"
+    }
+
+    companion object {
+        const val FAVICON_PREFIX = "data:image/png;base64,"
+        const val MAX_DEPTH = 16
+        const val MAX_COMPONENTS = 65536
+
+        fun decodeFavicon(favicon: String): ByteArray? {
+            if (!favicon.startsWith(FAVICON_PREFIX)) return null
+            return runCatching { Base64.getDecoder().decode(favicon.substring(FAVICON_PREFIX.length).replace("\n", "")) }.getOrNull()
+        }
+
+        /** Replaces subtrees past depth 16 and components past the budget with `...` and player heads with their fallback. */
+        fun sanitize(component: Any): Any {
+            var budget = MAX_COMPONENTS
+            fun visit(node: Any?, depth: Int): Any? {
+                if (node == null) return null
+                if (depth > MAX_DEPTH || budget <= 0) return "..."
+                budget--
+                return when (node) {
+                    is List<*> -> node.map { visit(it, depth + 1) }
+                    is Map<*, *> -> {
+                        if (node["object"] == "player" || (node["object"] == null && "player" in node && "text" !in node && "translate" !in node)) return node["fallback"]?.let { visit(it, depth + 1) } ?: playerHead(node["player"])
+                        val out = LinkedHashMap<Any?, Any?>(node)
+                        for (key in arrayOf("extra", "with", "fallback")) node[key]?.let { out[key] = visit(it, depth + 1) }
+                        out
+                    }
+
+                    else -> node
+                }
+            }
+            return visit(component, 0)!!
+        }
+
+        private fun playerHead(player: Any?): String {
+            val name = when (player) {
+                is String -> player
+                is Map<*, *> -> player["name"] as? String
+                else -> null
+            } ?: return "[unknown player head]"
+            return "[$name head]"
+        }
     }
 }

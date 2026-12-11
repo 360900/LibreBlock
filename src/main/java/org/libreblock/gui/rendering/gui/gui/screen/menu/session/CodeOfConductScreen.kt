@@ -12,38 +12,74 @@
  */
 package org.libreblock.gui.rendering.gui.gui.screen.menu.session
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerList
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
+import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
 
+/** The code of conduct prompt (spec ui/multiplayer-realms section 7.3); Esc does nothing. */
 class CodeOfConductScreen(
     guiRenderer: GUIRenderer,
-    session: PlaySession,
+    private val session: PlaySession,
     codeOfConduct: String,
-) : Menu(guiRenderer) {
+) : Menu(guiRenderer, 2 * 150.0f + 8.0f, columnMargin = 8.0f) {
+    private val hash = ServerData.codeOfConductHash(codeOfConduct)
+    val check = SwitchElement(guiRenderer, text("multiplayer.codeOfConduct.check"), parent = null) {}
+    val acknowledge = ButtonElement(guiRenderer, "gui.acknowledge".i18n()) { acknowledge() }
+    val disconnect = ButtonElement(guiRenderer, "menu.disconnect".i18n()) { disconnect() }
 
     init {
-        this += TextElement(guiRenderer, ChatComponent.of(codeOfConduct), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-        this += ButtonElement(guiRenderer, "gui.ok".i18n()) {
-            session.connection.send(AcceptCodeOfConductC2SP())
-            guiRenderer.gui.pop()
-        }
-        this += ButtonElement(guiRenderer, "gui.cancel".i18n()) {
-            session.terminate()
-        }
+        canPop = false
+        this += TextElement(guiRenderer, TextComponent(text("multiplayer.codeOfConduct.title").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, TextComponent(codeOfConduct), background = null)
+        this += check
+        add(acknowledge, disconnect)
+    }
+
+    private fun acknowledge() {
+        session.connection.send(AcceptCodeOfConductC2SP())
+        guiRenderer.gui.pop()
+        store(if (check.state) hash else 0)
+    }
+
+    private fun disconnect() {
+        store(0)
+        session.events.fire(KickEvent(session, text("multiplayer.disconnect.code_of_conduct")))
+        session.terminate()
+    }
+
+    private fun store(hash: Int) {
+        val server = session.server ?: return
+        server.acceptedCodeOfConduct = hash
+        ServerList.saveSingle(server)
     }
 
     companion object {
+        private fun text(key: String): ChatComponent = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key))
+
+        /** Accepts at once when the server entry stored this text's hash; false when the prompt is needed. */
+        fun accept(session: PlaySession, codeOfConduct: String): Boolean {
+            check(!session.codeOfConduct) { "Duplicate code of conduct" }
+            session.codeOfConduct = true
+            val server = session.server ?: return false
+            if (server.acceptedCodeOfConduct != ServerData.codeOfConductHash(codeOfConduct)) return false
+            session.connection.send(AcceptCodeOfConductC2SP())
+            return true
+        }
+
         fun open(guiRenderer: GUIRenderer, session: PlaySession, codeOfConduct: String) {
             guiRenderer.gui.push(CodeOfConductScreen(guiRenderer, session, codeOfConduct))
         }

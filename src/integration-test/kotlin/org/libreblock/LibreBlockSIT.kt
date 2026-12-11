@@ -62,7 +62,6 @@ internal object LibreBlockSIT {
         val builder = TaskTreeBuilder()
         LibreBlockBoot.register(builder)
         builder -= BootTasks.PROFILES
-        builder -= BootTasks.LAN_SERVERS
         builder -= BootTasks.MODS
         builder -= BootTasks.CLI
 

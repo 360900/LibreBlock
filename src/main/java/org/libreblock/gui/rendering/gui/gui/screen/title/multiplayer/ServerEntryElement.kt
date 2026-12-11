@@ -15,253 +15,150 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.array.ByteArrayUtil.toHex
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.hash.HashUtil.sha256
-import de.bixilon.kutil.primitive.IntUtil.thousands
-import de.bixilon.kutil.unit.UnitFormatter.format
-import org.libreblock.client.server.FaviconManager.favicon
-import org.libreblock.client.server.FaviconManager.saveFavicon
-import org.libreblock.client.server.ServerCard
-import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerIcons
+import org.libreblock.client.server.ServerPingState
+import org.libreblock.client.server.ServerPinger
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
-import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
-import org.libreblock.gui.rendering.system.window.CursorShapes
-import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
-import org.libreblock.protocol.network.session.status.StatusSessionStates
-import org.libreblock.protocol.status.ServerStatus
-import org.libreblock.protocol.status.StatusPong
 
+/** A saved server row (spec ui/multiplayer-realms section 5). */
 class ServerEntryElement(
     guiRenderer: GUIRenderer,
-    val card: ServerCard,
-    private val onSelect: (ServerEntryElement) -> Unit,
-    private val onJoin: (ServerEntryElement) -> Unit,
-) : Element(guiRenderer) {
-    private val background = ColorElement(guiRenderer, Vec2f.EMPTY, NORMAL_COLOR)
-    private val iconBackground = ColorElement(guiRenderer, ICON_SIZE, ICON_COLOR)
+    screen: MultiplayerScreen,
+    val server: ServerData,
+    val index: Int,
+    private val count: Int,
+) : ServerListEntry(guiRenderer, screen) {
     private val favicon = DynamicImageElement(guiRenderer, defaultFavicon(guiRenderer), size = ICON_SIZE, parent = this)
-    private val name = TextElement(guiRenderer, card.server.name, background = null, parent = this)
-    private val motd = TextElement(guiRenderer, ChatComponent.EMPTY, background = null, parent = this)
-    private val players = TextElement(guiRenderer, ChatComponent.EMPTY, background = null, parent = this)
-    private val version = TextElement(guiRenderer, ChatComponent.EMPTY, background = null, parent = this)
-    private val latency = TextElement(guiRenderer, ChatComponent.EMPTY, background = null, parent = this)
+    private val overlay = ColorElement(guiRenderer, ICON_SIZE, OVERLAY_COLOR)
+    private val name = text(server.name, WHITE)
+    private val motd = text(ChatComponent.EMPTY, GRAY)
+    private val status = text(ChatComponent.EMPTY, GRAY)
+    private var icon: ByteArray? = null
+    private var shown: List<Any?> = emptyList()
 
-    private var lastState: StatusSessionStates = StatusSessionStates.WAITING
-    private var lastStatus: ServerStatus? = null
-    private var lastPong: StatusPong? = null
-    private var lastError: Throwable? = null
-    private var faviconHash: String? = null
-    private var storedFaviconLoaded = false
+    init {
+        update()
+    }
 
-    var selected = false
-        set(value) {
-            if (field == value) return
-            field = value
-            updateBackground()
+    private val statusText: ChatComponent
+        get() = if (server.state == ServerPingState.INCOMPATIBLE) TextComponent(server.version.message).color(ChatColors.RED) else server.status
+
+    override fun tick() {
+        update()
+        if (server.state == ServerPingState.PINGING) cacheUpToDate = false
+    }
+
+    private fun update() {
+        val state = listOf(server.name, server.motd, server.status, server.version, server.state, server.ping)
+        if (state != shown) {
+            shown = state
+            name.text = server.name
+            motd.text = server.motd
+            status.text = statusText
+            cacheUpToDate = false
         }
-
-    private var hovered = false
-        set(value) {
-            if (field == value) return
-            field = value
-            updateBackground()
+        val bytes = server.icon
+        if (bytes === icon) return
+        icon = bytes
+        if (bytes == null) {
+            favicon.texture = defaultFavicon(guiRenderer)
+        } else if (!ServerIcons.uploadable(bytes)) {
+            server.icon = null
+            icon = null
+            favicon.texture = defaultFavicon(guiRenderer)
+            screen.save()
+        } else {
+            favicon.texture = context.textures.dynamic.pushRaw("favicon:${bytes.sha256().toHex()}") { bytes }
         }
-
-    override val canFocus get() = true
+        cacheUpToDate = false
+    }
 
     override var size: Vec2f
         get() = super.size
         set(value) {
             super.size = value
-            background.size = Vec2f(value.x, ROW_HEIGHT)
-            val textWidth = (value.x - TEXT_X - RIGHT_WIDTH).coerceAtLeast(1.0f)
-            name.prefMaxSize = Vec2f(textWidth, 11.0f)
-            motd.prefMaxSize = Vec2f(textWidth, 20.0f)
-            cacheUpToDate = false
+            @Suppress("USELESS_CAST")
+            (motd as TextElement?)?.prefMaxSize = Vec2f(maxOf(1.0f, value.x - 4.0f - 34.0f), 18.0f)
         }
 
-    init {
-        size = Vec2f(0.0f, ROW_HEIGHT)
-        update()
-    }
-
-    override fun forceSilentApply() {
-        background.size = Vec2f(size.x, ROW_HEIGHT)
-        cacheUpToDate = false
-    }
-
-    override fun onChildChange(child: Element) {
-        cacheUpToDate = false
-        super.onChildChange(child)
-    }
-
-    override fun tick() {
-        val ping = card.ping
-        if (ping.state != lastState || ping.status !== lastStatus || ping.pong != lastPong || ping.error !== lastError) {
-            update()
-        }
-    }
-
-    private fun update() {
-        val ping = card.ping
-        lastState = ping.state
-        lastStatus = ping.status
-        lastPong = ping.pong
-        lastError = ping.error
-
-        val status = ping.status
-        val error = ping.error
-        when {
-            error != null -> {
-                motd.text = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayer.status.cannot_connect"))
-                players.text = ChatComponent.EMPTY
-                version.text = ChatComponent.EMPTY
-                latency.text = ChatComponent.EMPTY
-            }
-            status != null -> {
-                motd.text = status.motd ?: ChatComponent.EMPTY
-                players.text = playersText(status.usedSlots, status.slots)
-                version.text = TextComponent(ping.serverVersion?.name ?: status.serverBrand ?: IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayer.status.unknown")).message).color(ChatColors.DARK_GRAY)
-                latency.text = latencyText()
-                status.favicon?.let { bytes -> saveFavicon(bytes) }
-            }
-            else -> {
-                motd.text = IntegratedLanguage.LANGUAGE.translate(ping.state)
-                players.text = ChatComponent.EMPTY
-                version.text = ChatComponent.EMPTY
-                latency.text = ChatComponent.EMPTY
-            }
-        }
-        if (status?.favicon == null && !storedFaviconLoaded) {
-            storedFaviconLoaded = true
-            loadFavicon(card.server.favicon)
-        }
-        cacheUpToDate = false
-    }
-
-    private fun playersText(used: Int?, slots: Int?): ChatComponent {
-        if (used == null || slots == null) return IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayer.status.unknown"))
-        return TextComponent("${used.thousands()} / ${slots.thousands()}").color(ChatColors.GRAY)
-    }
-
-    private fun latencyText(): ChatComponent {
-        val latency = card.ping.pong?.latency ?: return ChatComponent.EMPTY
-        val color = when {
-            latency.inWholeMilliseconds < 150 -> ChatColors.GREEN
-            latency.inWholeMilliseconds < 300 -> ChatColors.YELLOW
-            else -> ChatColors.RED
-        }
-        return TextComponent(latency.format()).color(color)
-    }
-
-    private fun saveFavicon(bytes: ByteArray) {
-        val hash = bytes.sha256().toHex()
-        if (card.server.faviconHash != hash) {
-            DefaultThreadPool += { card.server.saveFavicon(bytes, hash) }
-        }
-        loadFavicon(bytes, hash)
-    }
-
-    private fun loadFavicon(bytes: ByteArray?, hash: String? = null) {
-        bytes ?: return
-        val identifier = hash ?: card.server.faviconHash ?: bytes.sha256().toHex()
-        if (faviconHash == identifier) return
-        faviconHash = identifier
-        favicon.texture = context.textures.dynamic.pushRaw("favicon:$identifier") { bytes }
-        cacheUpToDate = false
-    }
-
-    private fun updateBackground() {
-        background.color = when {
-            selected -> SELECTED_COLOR
-            hovered -> HOVERED_COLOR
-            else -> NORMAL_COLOR
-        }
-        cacheUpToDate = false
-    }
+    private val contentWidth get() = size.x - 4.0f
+    private val iconX get() = contentWidth - 15.0f
+    private val statusX get() = iconX - status.size.x - 5.0f
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        background.render(offset, consumer, options)
-        iconBackground.render(offset + ICON_ORDER, consumer, options)
-        if (favicon.texture != null) {
-            favicon.render(offset + ICON_ORDER, consumer, options)
-        }
-        name.render(offset + Vec2f(TEXT_X, 2.0f), consumer, options)
-        motd.render(offset + Vec2f(TEXT_X, 13.0f), consumer, options)
+        renderBackground(offset, consumer, options)
+        val content = offset + CONTENT
+        if (favicon.texture != null) favicon.render(content, consumer, options)
+        name.render(content + Vec2f(35.0f, 1.0f), consumer, options)
+        motd.render(content + Vec2f(35.0f, 12.0f), consumer, options)
+        ServerListSprites.draw(guiRenderer, ServerListSprites.status(server, System.currentTimeMillis(), index), content, iconX, 0.0f, 10.0f, 8.0f, consumer, options)
+        status.render(content + Vec2f(statusX, 1.0f), consumer, options)
 
-        val size = size
-        players.render(offset + Vec2f(size.x - players.size.x - 3.0f, 2.0f), consumer, options)
-        version.render(offset + Vec2f(size.x - version.size.x - 3.0f, 13.0f), consumer, options)
-        latency.render(offset + Vec2f(size.x - latency.size.x - 3.0f, 24.0f), consumer, options)
+        val mouse = mouse ?: return
+        overlay.render(content, consumer, options)
+        val hovered = ServerListSprites.iconAction((mouse.x - CONTENT.x).toInt(), (mouse.y - CONTENT.y).toInt(), index, count)
+        ServerListSprites.draw(guiRenderer, if (hovered == ServerListSprites.IconActions.JOIN) "server_list/join_highlighted" else "server_list/join", content, 0.0f, 0.0f, 32.0f, 32.0f, consumer, options)
+        if (index > 0) ServerListSprites.draw(guiRenderer, if (hovered == ServerListSprites.IconActions.MOVE_UP) "server_list/move_up_highlighted" else "server_list/move_up", content, 0.0f, 0.0f, 32.0f, 32.0f, consumer, options)
+        if (index < count - 1) ServerListSprites.draw(guiRenderer, if (hovered == ServerListSprites.IconActions.MOVE_DOWN) "server_list/move_down_highlighted" else "server_list/move_down", content, 0.0f, 0.0f, 32.0f, 32.0f, consumer, options)
     }
 
-    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button == MouseButtons.LEFT && action == MouseActions.PRESS) {
-            onSelect(this)
-            if (count >= 2) onJoin(this)
-        }
-        return true
-    }
-
-    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (key == KeyCodes.KEY_ENTER && type == KeyChangeTypes.PRESS) {
-            onJoin(this)
+    override fun click(position: Vec2f, count: Int): Boolean {
+        when (ServerListSprites.iconAction(position.x.toInt(), position.y.toInt(), index, this.count)) {
+            ServerListSprites.IconActions.JOIN -> screen.join(this)
+            ServerListSprites.IconActions.MOVE_UP -> screen.swap(index, index - 1)
+            ServerListSprites.IconActions.MOVE_DOWN -> screen.swap(index, index + 1)
+            null -> return false
         }
         return true
     }
 
-    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        hovered = true
-        context.window.cursorShape = CursorShapes.HAND
-        return true
-    }
-
-    override fun onMouseLeave(): Boolean {
-        hovered = false
-        context.window.resetCursor()
-        return true
+    override fun tooltip(position: Vec2f): ChatComponent? {
+        if (position.y < 0.0f || position.y > 8.0f) return null
+        if (position.x >= iconX && position.x <= iconX + 10.0f) {
+            val (key, argument) = ServerListSprites.tooltip(server)
+            return if (argument == null) ServerPinger.translate(key) else ServerPinger.translate(key, argument)
+        }
+        if (server.state != ServerPingState.SUCCESSFUL && server.state != ServerPingState.INCOMPATIBLE) return null
+        if (position.x < statusX || position.x > statusX + status.size.x || server.players.isEmpty()) return null
+        val lines = BaseComponent()
+        for ((index, line) in server.players.withIndex()) {
+            if (index > 0) lines += TextComponent("\n")
+            lines += line
+        }
+        return lines
     }
 
     companion object {
-        private fun defaultFavicon(guiRenderer: GUIRenderer): DynamicTexture? {
+        private val ICON_SIZE = Vec2f(32.0f, 32.0f)
+        private val OVERLAY_COLOR = RGBAColor(0x90, 0x90, 0x90, 0xA0)
+
+        fun defaultFavicon(guiRenderer: GUIRenderer): DynamicTexture? {
             val assets = try {
                 guiRenderer.context.environment.assets
             } catch (_: Throwable) {
                 return null
             }
-            for (name in listOf(libreblock("misc/unknown_server"), minecraft("misc/unknown_server"))) {
+            for (name in listOf(minecraft("misc/unknown_server"), libreblock("misc/unknown_server"))) {
                 val data = assets.getOrNull(name.texture())?.use { it.readBytes() } ?: continue
-                return guiRenderer.context.textures.dynamic.pushRaw("server-icon:default:$name", async = false) { data }
+                return guiRenderer.context.textures.dynamic.pushRaw("server-icon:default:$name", async = false) { ServerIcons.fit(data) }
             }
             return null
         }
-
-        const val ROW_HEIGHT = 36.0f
-
-        private val ICON_SIZE = Vec2f(32.0f, 32.0f)
-        private val ICON_ORDER = Vec2f(2.0f, 2.0f)
-        private const val TEXT_X = 38.0f
-        private const val RIGHT_WIDTH = 72.0f
-
-        private val NORMAL_COLOR = RGBAColor(0, 0, 0, 60)
-        private val HOVERED_COLOR = RGBAColor(0, 0, 0, 120)
-        private val SELECTED_COLOR = RGBAColor(255, 255, 255, 60)
-        private val ICON_COLOR = RGBAColor(0, 0, 0, 120)
     }
 }

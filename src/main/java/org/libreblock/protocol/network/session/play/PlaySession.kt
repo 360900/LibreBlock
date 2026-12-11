@@ -28,9 +28,9 @@ import org.libreblock.input.interaction.BlockPredictions
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
+import org.libreblock.client.server.ServerData
 import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.config.profile.SelectedProfiles
-import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.bossbar.BossbarManager
 import org.libreblock.data.chat.ChatTextPositions
@@ -126,8 +126,10 @@ class PlaySession(
     val load = ClientLoad(this)
 
     var retry = true
-    var serverEntry: AbstractServer? = null
     var transferHandler: ((String, Int, Map<String, String>) -> Unit)? = null
+    var server: ServerData? = null
+    var connectStatus: String? by observed(null)
+    var codeOfConduct = false
 
     @Volatile
     var transferring = false

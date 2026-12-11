@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerWarningScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -69,7 +70,7 @@ class TitleScreenInputTest {
                 context.events.fire(KeyInputEvent(context, KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE))
             }
             awaitFrames(context, 2)
-            assertNotNull(screen<MultiplayerScreen>(guiRenderer))
+            assertNotNull(screen<MultiplayerWarningScreen>(guiRenderer))
 
             fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.RELEASE)) }
             awaitFrames(context, 2)
@@ -110,7 +111,7 @@ class TitleScreenInputTest {
             window.fire(KeyInputEvent(context, KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS))
             window.fire(KeyInputEvent(context, KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE))
             awaitFrames(context, 2)
-            assertNotNull(screen<MultiplayerScreen>(guiRenderer))
+            assertNotNull(screen<MultiplayerWarningScreen>(guiRenderer))
         } finally {
             replacement?.assets?.unload()
             client.stop()

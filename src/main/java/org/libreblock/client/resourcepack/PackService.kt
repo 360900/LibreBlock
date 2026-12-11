@@ -143,7 +143,7 @@ object PackService {
             } catch (error: Throwable) {
                 Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Can not send server pack response: $error" }
             }
-        }, ServerPackStatus.of(session.serverEntry?.acceptTextures))
+        }, ServerPackStatus.of(session.server?.resourcePackPolicy?.accept))
     }
 
     /** Leaving: packs are kept only for a transfer during play */

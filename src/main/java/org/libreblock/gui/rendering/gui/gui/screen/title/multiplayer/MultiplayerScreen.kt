@@ -13,111 +13,132 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
-import org.libreblock.client.server.ConnectError
-import org.libreblock.client.server.ServerCard
+import org.libreblock.client.server.LANServerListener
 import org.libreblock.client.server.ServerConnector
-import org.libreblock.client.server.ServerFilter
-import org.libreblock.client.server.ServerListModel
-import org.libreblock.client.server.ServerType
-import org.libreblock.client.server.ServerTypes
-import org.libreblock.config.profile.profiles.eros.server.entries.ErosServer
-import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerList
+import org.libreblock.client.server.ServerPingState
+import org.libreblock.client.server.ServerPinger
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.language.translate.Translated
-import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
+/** The server list (spec ui/multiplayer-realms sections 2.4 to 2.9, 5 and 6). */
 class MultiplayerScreen(
     guiRenderer: GUIRenderer,
     private val autoPing: Boolean = true,
-) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val profile = guiRenderer.environment.profiles.eros
+    val servers: ServerList = ServerList(),
+) : Menu(guiRenderer, WIDTH, columnMargin = SPACING, buttonYMargin = SPACING) {
+    private val profile = guiRenderer.environment.profiles.eros.server.list
     private val account = guiRenderer.environment.profiles.account
-    private val model = ServerListModel(profile)
-    private val list = ScrollListElement(guiRenderer, ServerEntryElement.ROW_HEIGHT)
+    private val pinger = ServerPinger()
+    private var lan = LANServerListener()
+    private val list = ScrollListElement(guiRenderer, ServerListEntry.ROW_HEIGHT)
+    private val header = LANHeaderElement(guiRenderer, this)
+    private var initialized = false
 
-    var entries: List<ServerEntryElement> = emptyList()
+    var entries: List<ServerListEntry> = emptyList()
+        private set
+    var selected: ServerListEntry? = null
         private set
 
-    var selected: ServerEntryElement? = null
-        private set
+    var join: (ServerData) -> Unit = { ServerConnector.connect(guiRenderer, it) }
 
-    var join: (ServerCard) -> Unit = { ServerConnector.connect(guiRenderer, it) }
-
-    private val title = TextElement(guiRenderer, "multiplayer.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-    private val onlineTab = TypeButton(libreblock("multiplayer.tab.online"), ServerTypes.CUSTOM)
-    private val lanTab = TypeButton(libreblock("multiplayer.tab.lan"), ServerTypes.LAN)
-
-    private val hideOffline = SwitchElement(guiRenderer, "server_list.hide_offline".i18n(), model.filter.hideOffline, parent = null) {
-        profile.server.list.hideOffline = it
-        applyFilter()
-    }
-    private val hideFull = SwitchElement(guiRenderer, "server_list.hide_full".i18n(), model.filter.hideFull, parent = null) {
-        profile.server.list.hideFull = it
-        applyFilter()
-    }
-    private val hideEmpty = SwitchElement(guiRenderer, "server_list.hide_empty".i18n(), model.filter.hideEmpty, parent = null) {
-        profile.server.list.hideEmpty = it
-        applyFilter()
-    }
-
-    private val joinButton = ButtonElement(guiRenderer, "selectServer.select".i18n()) { selected?.let(::joinEntry) }
-    private val directButton = ButtonElement(guiRenderer, "selectServer.direct".i18n()) { direct() }
-    private val addButton = ButtonElement(guiRenderer, "selectServer.add".i18n()) { ServerEditScreen.open(guiRenderer, onSaved = ::rebuild) }
-    private val editButton = ButtonElement(guiRenderer, "selectServer.edit".i18n()) { editSelected() }
-    private val deleteButton = ButtonElement(guiRenderer, "selectServer.delete".i18n()) { deleteSelected() }
-    private val refreshButton = ButtonElement(guiRenderer, "selectServer.refresh".i18n()) { refresh() }
-    private val cancelButton = ButtonElement(guiRenderer, "gui.back".i18n()) { guiRenderer.gui.pop() }
+    val joinButton = ButtonElement(guiRenderer, "selectServer.select".i18n()) { selected?.let(::join) }
+    val directButton = ButtonElement(guiRenderer, "selectServer.direct".i18n()) { DirectConnectScreen.open(guiRenderer, servers) { join(it) } }
+    val addButton = ButtonElement(guiRenderer, "selectServer.add".i18n()) { ServerEditScreen.open(guiRenderer, null, ::add) }
+    val editButton = ButtonElement(guiRenderer, "selectServer.edit".i18n()) { editSelected() }
+    val deleteButton = ButtonElement(guiRenderer, "selectServer.delete".i18n()) { deleteSelected() }
+    val refreshButton = ButtonElement(guiRenderer, "selectServer.refresh".i18n()) { refresh() }
+    val backButton = ButtonElement(guiRenderer, "gui.back".i18n()) { guiRenderer.gui.pop() }
 
     init {
-        this += title
-        add(onlineTab, lanTab)
+        this += TextElement(guiRenderer, "multiplayer.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += list
-        add(hideOffline, hideFull, hideEmpty)
         add(joinButton, directButton, addButton)
-        add(editButton, deleteButton, refreshButton, cancelButton)
-        onlineTab.selected = true
+        add(editButton, deleteButton, refreshButton, backButton)
         updateButtons()
     }
 
     override fun onOpen() {
         super.onOpen()
+        if (!initialized) refresh() else rebuild()
+    }
+
+    override fun onHide() {
+        super.onHide()
+        leave()
+    }
+
+    override fun onClose() {
+        super.onClose()
+        leave()
+        initialized = false
+    }
+
+    private fun leave() {
+        lan.stop()
+        pinger.cancel()
+    }
+
+    /** Starts over like a new screen: reloads `servers.dat`, resets the pings and restarts LAN discovery. */
+    fun refresh() {
+        leave()
+        initialized = true
+        servers.load()
+        lan = LANServerListener()
+        lan.start()
+        selected = null
         rebuild()
+    }
+
+    private fun rebuild() {
+        val previous = selected
+        val hideAddress = profile.hideServerAddress
+        val saved = servers.visible.mapIndexed { index, server -> ServerEntryElement(guiRenderer, this, server, index, servers.size) }
+        val discovered = lan.take().map { LANEntryElement(guiRenderer, this, it, hideAddress) }
+        entries = saved + header + discovered
+        list.items = entries
+        setSelected(entries.firstOrNull { it.same(previous) })
+        pingVisible()
+    }
+
+    private fun ServerListEntry.same(other: ServerListEntry?) = when {
+        other == null -> false
+        this is ServerEntryElement && other is ServerEntryElement -> server === other.server
+        this is LANEntryElement && other is LANEntryElement -> server == other.server
+        else -> this === other
+    }
+
+    private fun pingVisible() {
+        if (!autoPing) return
+        for ((index, entry) in entries.withIndex()) {
+            if (entry !is ServerEntryElement || entry.server.state != ServerPingState.INITIAL || !list.isVisible(index)) continue
+            pinger.ping(entry.server, save = { context.queue += { save() } })
+        }
     }
 
     override fun tick() {
         super.tick()
-        if (entries.map { it.card.server } != model.visibleCards().map { it.server }) {
-            rebuild()
-        }
+        pinger.tick()
+        if (lan.dirty) rebuild() else pingVisible()
         updateButtons()
     }
 
-    private fun rebuild() {
-        val previous = selected?.card?.server
-        val cards = model.visibleCards()
-        if (autoPing) {
-            for (card in cards) card.ping()
-        }
-        entries = cards.map { ServerEntryElement(guiRenderer, it, ::select, ::joinEntry) }
-        list.items = entries
-        setSelected(entries.firstOrNull { it.card.server === previous })
-    }
+    fun select(entry: ServerListEntry) = setSelected(entry)
 
-    private fun select(entry: ServerEntryElement) = setSelected(entry)
-
-    private fun setSelected(entry: ServerEntryElement?) {
+    private fun setSelected(entry: ServerListEntry?) {
         if (selected === entry) return
         selected?.selected = false
         selected = entry
@@ -125,83 +146,87 @@ class MultiplayerScreen(
         updateButtons()
     }
 
-    private fun joinEntry(entry: ServerEntryElement) {
-        when (entry.card.canConnect(account.selected)) {
-            ConnectError.NO_ACCOUNT -> AccountsScreen.open(guiRenderer)
-            null -> join(entry.card)
-            else -> Unit
+    fun join(entry: ServerListEntry) {
+        val server = when (entry) {
+            is ServerEntryElement -> entry.server
+            is LANEntryElement -> ServerData(entry.server.motd, entry.server.address, ServerData.Kinds.LAN)
+            else -> return
         }
+        join(server)
     }
 
-    private fun direct() {
+    private fun join(server: ServerData) {
         if (account.selected == null) {
             AccountsScreen.open(guiRenderer)
             return
         }
-        DirectConnectScreen.open(guiRenderer)
+        join.invoke(server)
+    }
+
+    fun save() = servers.save()
+
+    fun swap(from: Int, to: Int) {
+        if (from !in 0 until servers.size || to !in 0 until servers.size) return
+        servers.swap(from, to)
+        rebuild()
+        setSelected(entries.getOrNull(to))
+        selected?.let { list.scrollTo(it) }
+    }
+
+    private fun add(server: ServerData) {
+        val hidden = servers.unhide(server.ip)
+        if (hidden != null) hidden.copyNameIconFrom(server) else servers.add(server, false)
+        servers.save()
     }
 
     private fun editSelected() {
-        val server = selected?.card?.server as? ErosServer ?: return
-        ServerEditScreen.open(guiRenderer, server, ::rebuild)
+        val server = (selected as? ServerEntryElement)?.server ?: return
+        ServerEditScreen.open(guiRenderer, server) {
+            server.name = it.name
+            server.ip = it.ip
+            server.resourcePackPolicy = it.resourcePackPolicy
+            server.resetPing()
+            servers.save()
+        }
     }
 
     private fun deleteSelected() {
-        val server = selected?.card?.server ?: return
-        DeleteServerScreen.open(guiRenderer, server) {
-            model.remove(server)
-            rebuild()
+        val server = (selected as? ServerEntryElement)?.server ?: return
+        DeleteServerScreen.open(guiRenderer, server.name) {
+            servers.remove(server)
+            servers.save()
+            setSelected(null)
         }
-    }
-
-    private fun refresh() {
-        model.refresh(entries.map { it.card })
-        rebuild()
-    }
-
-    private fun applyFilter() {
-        model.filter = ServerFilter(hideOffline.state, hideFull.state, hideEmpty.state)
-        rebuild()
-    }
-
-    private fun selectType(type: ServerType) {
-        if (model.type === type) return
-        model.type = type
-        onlineTab.selected = type === ServerTypes.CUSTOM
-        lanTab.selected = type === ServerTypes.LAN
-        rebuild()
     }
 
     private fun updateButtons() {
-        val server = selected?.card?.server
-        val error = selected?.card?.canConnect(account.selected)
-        joinButton.disabled = selected == null || error == ConnectError.ALREADY_CONNECTED
-        addButton.disabled = model.readOnly
-        editButton.disabled = model.readOnly || server !is ErosServer
-        deleteButton.disabled = model.readOnly || server == null
-        refreshButton.disabled = false
+        val selected = selected
+        joinButton.disabled = selected == null || !selected.joinable
+        editButton.disabled = selected !is ServerEntryElement
+        deleteButton.disabled = selected !is ServerEntryElement
     }
 
-    private inner class TypeButton(private val key: ResourceLocation, private val type: ServerType) : ButtonElement(guiRenderer, Translated(key), false, { selectType(type) }) {
-        var selected = false
-            set(value) {
-                if (field == value) return
-                field = value
-                updateText()
-            }
-
-        init {
-            updateText()
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type == KeyChangeTypes.RELEASE) return super.onKey(key, type)
+        if (key == KeyCodes.KEY_F5) {
+            refresh()
+            return true
         }
-
-        private fun updateText() {
-            val name = IntegratedLanguage.LANGUAGE.forceTranslate(key).message
-            textElement.text = if (selected) "» $name «" else name
+        val selected = selected
+        if (selected is ServerEntryElement && guiRenderer.isKeyDown(ModifierKeys.SHIFT) && (key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN)) {
+            swap(selected.index, if (key == KeyCodes.KEY_UP) selected.index - 1 else selected.index + 1)
+            return true
         }
+        if (selected != null && selected.joinable && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER || key == KeyCodes.KEY_SPACE)) {
+            join(selected)
+            return true
+        }
+        return super.onKey(key, type)
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<MultiplayerScreen>> {
-        private const val PREFERRED_WIDTH = 420.0f
+        private const val SPACING = 4.0f
+        private const val WIDTH = 3 * 100.0f + 2 * SPACING
 
         fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(this)
 

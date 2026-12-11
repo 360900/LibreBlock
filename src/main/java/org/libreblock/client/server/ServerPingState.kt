@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2024 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,15 +11,13 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.client.server
 
-import org.libreblock.data.language.translate.Translatable
-import org.libreblock.data.registries.identified.Namespaces.libreblock
-
-enum class ConnectError : Translatable {
-    NO_ACCOUNT,
-    ALREADY_CONNECTED,
-    ;
-
-    override val translationKey = libreblock("server_list.error.${name.lowercase()}")
+enum class ServerPingState {
+    INITIAL,
+    PINGING,
+    UNREACHABLE,
+    INCOMPATIBLE,
+    SUCCESSFUL,
 }

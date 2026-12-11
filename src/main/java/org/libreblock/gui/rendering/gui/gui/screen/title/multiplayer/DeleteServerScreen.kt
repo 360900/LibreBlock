@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
-import org.libreblock.config.profile.profiles.eros.server.entries.AbstractServer
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -26,22 +25,24 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 
 class DeleteServerScreen(
     guiRenderer: GUIRenderer,
-    private val server: AbstractServer,
+    name: String,
     private val onDelete: () -> Unit,
 ) : Menu(guiRenderer) {
+    val confirm = ButtonElement(guiRenderer, "selectServer.deleteButton".i18n()) {
+        onDelete()
+        guiRenderer.gui.pop()
+    }
+
     init {
         add(TextElement(guiRenderer, "selectServer.deleteQuestion".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f)))
-        add(TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("selectServer.deleteWarning"), server.name), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
-        add(ButtonElement(guiRenderer, "selectServer.deleteButton".i18n()) {
-            onDelete()
-            guiRenderer.gui.pop()
-        })
+        add(TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("selectServer.deleteWarning"), name), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
+        add(confirm)
         add(ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() })
     }
 
     companion object {
-        fun open(guiRenderer: GUIRenderer, server: AbstractServer, onDelete: () -> Unit) {
-            guiRenderer.gui.push(DeleteServerScreen(guiRenderer, server, onDelete))
+        fun open(guiRenderer: GUIRenderer, name: String, onDelete: () -> Unit) {
+            guiRenderer.gui.push(DeleteServerScreen(guiRenderer, name, onDelete))
         }
     }
 }

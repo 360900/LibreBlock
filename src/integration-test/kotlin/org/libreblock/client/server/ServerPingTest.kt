@@ -21,6 +21,7 @@ import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
 import java.io.BufferedInputStream
@@ -78,6 +79,73 @@ class ServerPingTest {
         }
     }
 
+    fun `pinger marks a 26_4 server successful with its player sample`() {
+        FakeStatusServer(online = 3, slots = 10, protocol = 778, sample = ""","sample":[{"id":"00000000-0000-0000-0000-000000000000","name":"Anonymous Player"}]""").use { server ->
+            val data = ServerData("Test", "127.0.0.1:${server.port}")
+            val pinger = ServerPinger()
+            pinger.ping(data)
+            assertEquals(ServerPingState.PINGING, data.state)
+            await { data.state == ServerPingState.SUCCESSFUL }
+
+            assertEquals(778, data.protocol)
+            assertEquals("1.20.1", data.version.message)
+            assertEquals("Test server", data.motd.message)
+            assertTrue(data.ping >= 0)
+            assertEquals(2, data.players.size)
+            pinger.tick()
+        }
+    }
+
+    fun `pinger marks other protocols incompatible`() {
+        FakeStatusServer(online = 7, slots = 20).use { server ->
+            val data = ServerData("Test", "127.0.0.1:${server.port}")
+            ServerPinger().ping(data)
+            await { data.state == ServerPingState.INCOMPATIBLE }
+            assertEquals(763, data.protocol)
+        }
+    }
+
+    fun `pinger marks a refused server unreachable`() {
+        val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val port = socket.localPort
+        socket.close()
+
+        val data = ServerData("Test", "127.0.0.1:$port")
+        ServerPinger().ping(data)
+        await { data.state == ServerPingState.UNREACHABLE }
+        assertEquals(ServerPinger.cannotConnect().message, data.motd.message)
+    }
+
+    fun `pinger falls back to the legacy ping`() {
+        val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val thread = Thread({
+            runCatching {
+                socket.accept().use { it.getInputStream().readPacket() }
+                socket.accept().use { connection ->
+                    val input = DataInputStream(connection.getInputStream())
+                    val request = ByteArray(LegacyPing.request("127.0.0.1", socket.localPort).size)
+                    input.readFully(request)
+                    val text = "§1\u0000127\u00001.6.4\u0000Hello\u00003\u000020"
+                    val output = DataOutputStream(connection.getOutputStream())
+                    output.writeByte(0xFF)
+                    output.writeShort(text.length)
+                    output.writeChars(text)
+                    output.flush()
+                }
+            }
+        }, "Fake legacy server").apply { isDaemon = true; start() }
+        try {
+            val data = ServerData("Old", "127.0.0.1:${socket.localPort}")
+            ServerPinger().ping(data)
+            await { data.state == ServerPingState.INCOMPATIBLE }
+            assertEquals("1.6.4", data.version.message)
+            assertEquals("Hello", data.motd.message)
+        } finally {
+            socket.close()
+            thread.join(1000)
+        }
+    }
+
     private fun await(condition: () -> Boolean) {
         val deadline = TimeSource.Monotonic.markNow() + 10.seconds
         while (!condition()) {
@@ -89,6 +157,8 @@ class ServerPingTest {
     private class FakeStatusServer(
         private val online: Int,
         private val slots: Int,
+        private val protocol: Int = 763,
+        private val sample: String = "",
     ) : AutoCloseable {
         private val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port get() = socket.localPort
@@ -106,7 +176,7 @@ class ServerPingTest {
                     input.readPacket() // handshake
                     input.readPacket() // status request
 
-                    val json = """{"version":{"name":"1.20.1","protocol":763},"players":{"max":$slots,"online":$online},"description":{"text":"Test server"}}"""
+                    val json = """{"version":{"name":"1.20.1","protocol":$protocol},"players":{"max":$slots,"online":$online$sample},"description":{"text":"Test server"}}"""
                     val status = ByteArrayOutputStream()
                     writeVarInt(status, 0)
                     writeString(status, json)
