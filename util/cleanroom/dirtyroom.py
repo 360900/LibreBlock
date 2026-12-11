@@ -23,6 +23,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -44,7 +45,7 @@ EX_TEMPFAIL = 75  # usage limit reached
 DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash"
 AUTO = "auto"  # the first ROTATION model with quota left, sticking to the current one
 AUTOS = (AUTO, "agy:auto")  # agy:auto: drivers started before opencode joined the rotation
-ROTATION = ("claude-agent/opus#high", "google-ai-plan/gemini-4-neon#high", "agy:claude-opus-5-5-high")
+ROTATION = ("claude-agent/opus#high", "google-ai-plan/gemini-4-neon#high", "agy:claude-opus-5-5-high", "agy:gemini-4-neon-high")
 LAST_RESORT = ("anthropic/claude-opus-5-5#high",)  # billed per token: only while every ROTATION model is out of quota
 AGY_BUCKETS = {"claude-opus-5-5-high": "3p", "gemini-4-neon-high": "gemini"}  # agy model: its quota bucket prefix
 GATES = ("claude-agent/opus", "claude-opus-5-5", "gemini-4-neon")  # reviewers whose approval promotes under AUTO
@@ -57,6 +58,10 @@ LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*(?:limit|allowance)
 CLEAN_CONFIG = LIMITS.parent / "clean-opencode"  # XDG_CONFIG_HOME of clean opencode agents: no user plugins or instructions
 # hidden from clean opencode agents: the room and agent transcripts that may quote it
 HIDDEN = (DIRTY, Path.home() / ".gemini/antigravity-cli", Path.home() / ".claude/projects")
+AGY_HOME = Path.home() / ".gemini/antigravity-cli"
+AGY_HIDDEN = (DIRTY, Path.home() / ".claude/projects", Path.home() / ".gemini/AGENTS.md", *(AGY_HOME / name for name in (  # agy's transcripts, dirty runs' included; its login stays
+    "brain", "conversations", "log", "implicit", "annotations", "crashes", "presence", "persistent_terminals",
+    "conversation_summaries.db", "jetbox_summaries_proto.pb", "history.jsonl")))
 MODELS = {"dirty": AUTO, "prereview": AUTO, "review": AUTO, "clean": AUTO}
 APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODEL}, session <your session id>"` in the draft\'s front matter, and change nothing else.',
             "prereview": "If approved, change nothing in the draft: a final review decides."}
@@ -231,22 +236,10 @@ def agy_dirty_settings() -> str:
                        "permissions": {"allow": allow, "deny": deny}})
 
 
-def agy_clean_settings(tree: Path) -> str:
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "libreblock"
-    git_dirs = sorted({str(p) for p in (REPO / ".git", (REPO / ".git").resolve())})
-    trees = sorted({str(p) for p in (tree, tree.resolve())})
-    allow = ["command(./gradlew)", f"read_file({SPECS})", f"read_file({DATA / 'libreblock-tools'})", f"read_file({cache})",
-             "read_file(/tmp)", "write_file(/tmp)",
-             *[f"{act}({p})" for p in (*trees, *git_dirs) for act in ("read_file", "write_file")]]
-    deny = [f"{act}({p})" for p in sorted({str(DIRTY), str(DIRTY.resolve())}) for act in ("read_file", "write_file")]
-    return json.dumps({"agentMode": "accept-edits", "enableTerminalSandbox": True, "toolPermission": "proceed-in-sandbox",
-                       "permissions": {"allow": allow, "deny": deny}})
-
-
-def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], settings: str, clean_conv: bool) -> tuple[int, str, str]:
-    """Runs headless agy over stream-json; returns (exit_code, response_text, diagnostics)."""
-    command = ["agy", "--input-format", "stream-json", "--output-format", "stream-json", "--model", agy_slug(model),
-               "--disable-slash-commands", "--sandbox", "--settings", settings]
+def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], flags: list[str], clean_conv: bool, prefix: list[str] = []) -> tuple[int, str, str]:
+    """Runs headless agy over stream-json, after PREFIX (a confinement); returns (exit_code, response_text, diagnostics)."""
+    command = [*prefix, "agy", "--input-format", "stream-json", "--output-format", "stream-json", "--model", agy_slug(model),
+               "--disable-slash-commands", *flags]
     payload = json.dumps({"event": "user", "message": {"content": message}}) + "\n"
     proc = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     def feed():
@@ -354,6 +347,18 @@ def limited(model: str, code: int, diag: str) -> float | None:
     return limit and reset_time(limit.group(0))
 
 
+def bwrap(hidden, empty: Path | None = None) -> list[str]:
+    """A mount namespace that shows each existing HIDDEN path empty: directories as tmpfs, files bound to a blank file in EMPTY."""
+    args = ["bwrap", "--die-with-parent", "--dev-bind", "/", "/"]
+    for path in sorted({p for base in hidden if base.exists() for p in (base, base.resolve())}):
+        if path.is_dir():
+            args += ["--tmpfs", str(path)]
+        else:
+            (blank := empty / path.name).touch()
+            args += ["--bind", str(blank), str(path)]
+    return args + ["--"]
+
+
 def clean_opencode(model: str, name: str, tree: Path, env: dict[str, str]) -> tuple[list[str], dict[str, str]]:
     """A clean opencode agent's command, inside a mount namespace without HIDDEN, and its environment."""
     config, text = CLEAN_CONFIG / "opencode/opencode.json", json.dumps({"$schema": "https://opencode.ai/config.json", "permissions": [
@@ -362,9 +367,7 @@ def clean_opencode(model: str, name: str, tree: Path, env: dict[str, str]) -> tu
         config.parent.mkdir(parents=True, exist_ok=True)
         (temp := config.with_suffix(f".{os.getpid()}")).write_text(text)
         temp.replace(config)
-    hidden = sorted({str(p) for base in HIDDEN if base.exists() for p in (base, base.resolve())})
-    command = ["bwrap", "--die-with-parent", "--dev-bind", "/", "/", *(arg for path in hidden for arg in ("--tmpfs", path)), "--",
-               "opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}"]
+    command = [*bwrap(HIDDEN), "opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}"]
     return command, env | {"XDG_CONFIG_HOME": str(CLEAN_CONFIG), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
 
 
@@ -436,7 +439,8 @@ def run_clean(role: str, name: str, model: str, brief: Path) -> tuple[int, float
     if subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, text=True).stdout.strip():  # a stopped run's work
         message = message.replace("# Task\n\n", "# Task\n\n" + RESUME, 1)
     if is_agy(model):
-        code, response, diag = run_agy(model, message, tree, headless, agy_clean_settings(tree), clean_conv=False)
+        with tempfile.TemporaryDirectory() as empty:  # agy's own sandbox refuses what in-game checks need (ports, displays): bwrap confines it instead
+            code, response, diag = run_agy(model, message, tree, headless, ["--dangerously-skip-permissions"], False, bwrap(AGY_HIDDEN, Path(empty)))
     elif "/" in model:
         command, env = clean_opencode(model, name, tree, headless)
         code, response, diag = run_opencode(command, message, tree, env)
@@ -461,7 +465,7 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
     (DIRTY / "logs").mkdir(exist_ok=True)
     log = DIRTY / "logs" / f"{role}-{name}.log"  # transcripts name the game's code: logged inside, only changed draft ids come out
     if is_agy(model):
-        code, response, diag = run_agy(model, message, DIRTY, environment, agy_dirty_settings(), clean_conv=True)
+        code, response, diag = run_agy(model, message, DIRTY, environment, ["--sandbox", "--settings", agy_dirty_settings()], clean_conv=True)
     elif "/" in model:  # opencode: a private server without the user's config but their providers, confined by the room's; its session is deleted afterwards
         session = f"ses_dirty_{secrets.token_hex(8)}"
         (DIRTY / ".opencode").mkdir(exist_ok=True)

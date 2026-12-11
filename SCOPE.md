@@ -87,6 +87,7 @@ Answers to questions asked during the session:
 - Branding (2026-12-11, after the title screen showed the vanilla logo): "We must never have Minecraft asset and seeing such an obvious mistake is concerning. This is not Minecraft, this is LibreBlock. Not Java Edition. LIBREBLOCK." Asked about logo, splashes and panorama: logo "A" (cube icon plus "LibreBlock" in the UI font), splashes "Our own list", panorama "Own panorama. Also, what the fuck do you mean player's game jar? We don't and MUST NEVER ship Mojang assets."
 - Follow-up (2026-12-11, after I explained the client downloads Mojang's client.jar at runtime as a data and asset fallback): panorama "I'll generate a panorama later."; "we must ditch client.jar as soon as we can (not yet if it's really needed)"
 - client.jar data route (asked: (A) own committed tables from clean-room specs, or (B) server-sent data first): "Start the specs for A but get already open-source ones from projects like Pumkin etc if they are suitable so we don't duplicate any work already done by others."
+- Models and agy (2026-12-11, after Gemini's monthly and agy Opus's weekly quotas ran out; asked what agents do when Claude Agent Opus hits its limit, and whether agy clean agents should run in bwrap so in-game checks work): "Add agy Gemini Neon"; "Yes, use bwrap".
 
 ## Order of work
 

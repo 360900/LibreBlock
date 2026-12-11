@@ -76,20 +76,25 @@ class AgentTest(unittest.TestCase):
         self.assertIn(f"write_file({self.dirty})", dirty_cfg["permissions"]["allow"])
         self.assertIn(f"read_file({dirtyroom.REPO})", dirty_cfg["permissions"]["deny"])
 
-        tree = self.dirty / "worktree"
-        clean_cfg = json.loads(dirtyroom.agy_clean_settings(tree))
-        self.assertTrue(clean_cfg["enableTerminalSandbox"])
-        self.assertEqual(clean_cfg["toolPermission"], "proceed-in-sandbox")
-        self.assertIn("command(./gradlew)", clean_cfg["permissions"]["allow"])
-        self.assertIn(f"write_file({tree})", clean_cfg["permissions"]["allow"])
-        self.assertIn(f"read_file({self.dirty})", clean_cfg["permissions"]["deny"])
-        self.assertIn(f"write_file({self.dirty})", clean_cfg["permissions"]["deny"])
+        (home := self.dirty / "agy").mkdir()
+        (home / "brain").mkdir()
+        (home / "history.jsonl").write_text("dirty")
+        (home / "login").write_text("token")
+        with mock.patch.object(dirtyroom, "AGY_HIDDEN", (self.dirty, home / "brain", home / "history.jsonl", home / "missing")):
+            (empty := self.dirty / "empty").mkdir()
+            args = dirtyroom.bwrap(dirtyroom.AGY_HIDDEN, empty)
+        self.assertEqual(args[:5] + args[-1:], ["bwrap", "--die-with-parent", "--dev-bind", "/", "/", "--"])
+        self.assertIn(["--tmpfs", str(self.dirty)], [args[i:i + 2] for i in range(len(args))])
+        self.assertIn(["--bind", str(empty / "history.jsonl"), str(home / "history.jsonl")], [args[i:i + 3] for i in range(len(args))])
+        self.assertEqual((empty / "history.jsonl").read_text(), "")
+        self.assertNotIn(str(home / "login"), args)
+        self.assertNotIn(str(home / "missing"), args)
 
     def test_pick_rotates_and_sticks(self):
         self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
         self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
-        (claude_agent, neon, agy), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
-        quota = {"3p-5h": [0.9, 100.0], "3p-weekly": [0.9, 100.0]}
+        (claude_agent, neon, agy, agy_neon), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
+        quota = {"3p-5h": [0.9, 100.0], "3p-weekly": [0.9, 100.0], "gemini-5h": [0.9, 100.0], "gemini-weekly": [0.9, 100.0]}
         self.enterContext(mock.patch.object(dirtyroom, "agy_quota", return_value=quota))
         self.assertEqual(dirtyroom.pick(), (claude_agent, 0.0))
         dirtyroom.mark_limited(claude_agent, 1e10)
@@ -100,6 +105,8 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(dirtyroom.pick()[0], agy)
         dirtyroom.mark_limited(claude_agent, 1e10)
         quota["3p-5h"] = [0.0, 2e10]  # agy's Opus out of quota
+        self.assertEqual(dirtyroom.pick()[0], agy_neon)
+        quota["gemini-weekly"] = [0.0, 2e10]  # agy's Gemini too
         self.assertEqual(dirtyroom.pick()[0], anthropic)
         dirtyroom.mark_limited(neon, 1.0)
         self.assertEqual(dirtyroom.pick()[0], neon)  # back off the paid model as soon as a flat-rate one resets
@@ -151,7 +158,7 @@ class AgentTest(unittest.TestCase):
         ]) + "\n"
         fake_proc = mock.MagicMock(stdin=io.StringIO(), stdout=io.StringIO(stream), stderr=io.StringIO(""), returncode=0)
         with mock.patch("subprocess.Popen", return_value=fake_proc), mock.patch("subprocess.run") as clean_run:
-            code, resp, diag = dirtyroom.run_agy("gemini-4-neon-high", "hello", self.dirty, {}, "{}", clean_conv=True)
+            code, resp, diag = dirtyroom.run_agy("gemini-4-neon-high", "hello", self.dirty, {}, [], clean_conv=True)
         self.assertEqual((code, resp, diag), (0, "done", ""))
         clean_run.assert_called_once_with(["agy", "conversations", "clean", "--yes", "conv-123"], capture_output=True)
 

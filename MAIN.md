@@ -148,6 +148,7 @@ User, 2026-12-11: "we must ditch client.jar as soon as we can (not yet if it's r
 - The ui/screens agent drew vanilla's title logo, "Java Edition" and splashes (loaded through the client.jar fallback) because specs aim at parity and no rule named the brand. The roles now forbid Minecraft/Mojang branding, and `impl branding` replaces it and blocks branding assets in the vanilla fallbacks.
 - Agents hit their own 10G cap: the test client's JVM defaults to a quarter of RAM (~7.7G) next to the idle 3G Kotlin daemon. Briefs now start it with `JAVA_OPTS=-Xmx2G`.
 - The Google AI Ultra plan has a monthly allowance ("You've reached your monthly Google AI Ultra allowance"); it wasn't matched as a limit, so agents exited 1. `dirtyroom.py` and the plugin now treat it as a limit until the 1st of next month. Gemini Neon is out until 2027-01-01.
+- agy's headless sandbox refused commands that leave it, so agy clean agents couldn't run in-game checks. They now run in `bwrap` like opencode ones (`AGY_HIDDEN`: dirty room, Claude transcripts, the user's `~/.gemini/AGENTS.md` and agy's conversation stores; login kept) with `--dangerously-skip-permissions`. agy Gemini Neon joined the rotation (user, 2026-12-11). Limits now also come from the error text for agy ("Resets in 152h…"). agy Opus is out until 2026-12-18 03:10.
 - Pumpkin limits: never sets on-fire flag, rejects `/scoreboard objectives setdisplay`, sends no bell events, doesn't resend boss bars on reconnect.
 
 ## 9. Migrated to Antigravity CLI (2026-12-11 01:05)
