@@ -76,7 +76,8 @@ DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [
     {"action": "shell", "resource": "python3 tools/check_spec.py *", "effect": "allow"},
     {"action": "external_directory", "resource": "*", "effect": "deny"},
     *({"action": "edit", "resource": path, "effect": "deny"} for path in ("*.opencode*", "*AGENTS.md", "*.claude*")),
-], "policies": [{"action": "tool.use", "resource": "opencode_*", "effect": "deny"},
+], "plugins": [str(REPO / ".opencode/plugins/model-rotation")],  # moves off a model at its usage limit
+    "policies": [{"action": "tool.use", "resource": "opencode_*", "effect": "deny"},
                 *({"action": action, "resource": "*", "effect": "deny"} for action in ("mcp.use", "skill.use", "websearch.use"))]}
 DECLARATION = re.compile(r"\b(?:class|interface|enum|record)\s+(\w+)|(\w+)\s*\(|(\w+)\s*(?:=|;)")
 IDENTIFIER = re.compile(r"[a-z]+[A-Z]\w*|[A-Z][a-z0-9]+[A-Z]\w*|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[a-z]+(?:_[a-z0-9]+)+")
