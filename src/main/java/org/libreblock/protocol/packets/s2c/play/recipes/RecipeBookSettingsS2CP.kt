@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.recipes
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -27,6 +28,10 @@ class RecipeBookSettingsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val blastFurnaceFiltering = buffer.readBoolean()
     val smokerOpen = buffer.readBoolean()
     val smokerFiltering = buffer.readBoolean()
+
+    override fun handle(session: PlaySession) {
+        session.player.recipeBook.settings(booleanArrayOf(craftingOpen, craftingFiltering, smeltingOpen, smeltingFiltering, blastFurnaceOpen, blastFurnaceFiltering, smokerOpen, smokerFiltering))
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Recipe book settings (crafting=$craftingOpen/$craftingFiltering, smelting=$smeltingOpen/$smeltingFiltering, blastFurnace=$blastFurnaceOpen/$blastFurnaceFiltering, smoker=$smokerOpen/$smokerFiltering)" }

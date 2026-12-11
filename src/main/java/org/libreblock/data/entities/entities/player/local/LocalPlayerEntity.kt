@@ -42,6 +42,7 @@ import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.ItemUsing
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.recipes.book.ClientRecipeBook
 import java.util.*
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -66,6 +67,7 @@ class LocalPlayerEntity(
 
 
     val items = PlayerItemManager(this)
+    var recipeBook = ClientRecipeBook()
     override val equipment: EntityEquipment = EntityEquipment(this, items.inventory.equipment)
 
     var sounds = PlayerSounds(this)

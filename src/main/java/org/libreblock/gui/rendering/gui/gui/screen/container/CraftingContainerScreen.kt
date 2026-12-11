@@ -16,9 +16,11 @@ package org.libreblock.gui.rendering.gui.gui.screen.container
 import org.libreblock.data.container.types.CraftingContainer
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.recipes.book.RecipeBookWidget
 import kotlin.reflect.KClass
 
 class CraftingContainerScreen(guiRenderer: GUIRenderer, container: CraftingContainer) : LabeledContainerScreen<CraftingContainer>(guiRenderer, container, guiRenderer.atlas[ATLAS]?.get("container")) {
+    override val recipeBookAnchor get() = RecipeBookWidget.ToggleAnchor.CRAFTING
 
 
     companion object : ContainerGUIFactory<CraftingContainerScreen, CraftingContainer> {

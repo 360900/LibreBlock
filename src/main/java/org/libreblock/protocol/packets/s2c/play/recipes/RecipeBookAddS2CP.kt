@@ -13,6 +13,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.recipes
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.Codecs.IdSet
@@ -20,6 +21,9 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.RecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.readItemIdSet
 import org.libreblock.protocol.protocol.buffers.play.readRecipeDisplay
+import org.libreblock.recipes.book.RecipeBookCategories
+import org.libreblock.recipes.book.RecipeBookEntry
+import org.libreblock.recipes.book.SlotDisplayResolver
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -36,6 +40,15 @@ class RecipeBookAddS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         )
     }.toList()
     val replace: Boolean = buffer.readBoolean()
+
+    override fun handle(session: PlaySession) {
+        val resolver = SlotDisplayResolver(session)
+        val entries = recipes.map { recipe ->
+            val requirements = recipe.ingredients?.map { set -> resolver.items(set).filterNotNull().toSet() }
+            Pair(RecipeBookEntry(recipe.id, recipe.display, recipe.groupId, RecipeBookCategories[recipe.categoryId], requirements), recipe.flags)
+        }
+        session.player.recipeBook.add(entries, replace)
+    }
 
     override fun log(reducedLog: Boolean) {
         if (reducedLog) {

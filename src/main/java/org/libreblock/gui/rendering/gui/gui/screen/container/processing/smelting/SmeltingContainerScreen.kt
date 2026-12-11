@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.processing.ProcessingContainerScreen
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.recipes.book.RecipeBookWidget
 
 abstract class SmeltingContainerScreen<C : SmeltingContainer>(
     guiRenderer: GUIRenderer,
@@ -37,9 +38,9 @@ abstract class SmeltingContainerScreen<C : SmeltingContainer>(
     private var fuel = 0.0f
     private var process = 0.0f
 
-    override fun forceRenderContainerScreen(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        super.forceRenderContainerScreen(offset, consumer, options)
+    override val recipeBookAnchor get() = RecipeBookWidget.ToggleAnchor.FURNACE
 
+    override fun forceRenderImage(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         if (fuelArea != null) {
             val fuelImage = AtlasImageElement(guiRenderer, fuelAtlasElement, size = fuelArea.size)
             val fuel = fuel

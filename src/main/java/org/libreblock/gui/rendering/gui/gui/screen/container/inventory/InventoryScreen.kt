@@ -18,6 +18,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.Atlas.Companion.get
 import org.libreblock.gui.rendering.gui.gui.screen.container.BackgroundedContainerScreen
+import org.libreblock.recipes.book.RecipeBookWidget
 
 open class InventoryScreen(
     guiRenderer: GUIRenderer,
@@ -27,6 +28,8 @@ open class InventoryScreen(
     container,
     guiRenderer.atlas[ATLAS]["container"],
 ) {
+    override val recipeBookAnchor get() = RecipeBookWidget.ToggleAnchor.INVENTORY
+    override val largeResultGhost get() = false
 
     companion object {
         val ATLAS = minecraft("container/inventory")

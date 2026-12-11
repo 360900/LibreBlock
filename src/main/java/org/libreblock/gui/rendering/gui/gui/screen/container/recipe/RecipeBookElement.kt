@@ -1,0 +1,377 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.libreblock.gui.rendering.gui.gui.screen.container.recipe
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.protocol.buffers.play.FurnaceRecipeDisplay
+import org.libreblock.protocol.protocol.buffers.play.ShapedRecipeDisplay
+import org.libreblock.protocol.protocol.buffers.play.ShapelessRecipeDisplay
+import org.libreblock.protocol.protocol.buffers.play.SlotDisplay
+import org.libreblock.recipes.book.GhostRecipePlacement
+import org.libreblock.recipes.book.RecipeBookEntry
+import org.libreblock.recipes.book.RecipeBookLayout
+import org.libreblock.recipes.book.RecipeBookTypes
+import org.libreblock.recipes.book.RecipeBookWidget
+import org.libreblock.recipes.book.RecipeCollection
+import org.libreblock.recipes.book.RecipeSearchIndex
+import org.libreblock.recipes.book.SlotDisplayResolver
+import java.util.IdentityHashMap
+import kotlin.time.TimeSource
+
+/** Draws a [RecipeBookWidget] and feeds it the screen's input (spec ui/recipe-book, rules 12 to 18 and 26 to 28). */
+class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, private val largeResult: Boolean) {
+    private val session = widget.session
+    private val resolver = SlotDisplayResolver(session)
+    private val resolved = IdentityHashMap<SlotDisplay, List<ItemStack?>>()
+    private var lastFrame = TimeSource.Monotonic.markNow()
+    private var swallowChar = false
+    private var language = session.language
+
+    init {
+        widget.searchIndexBuilder = { collections ->
+            RecipeSearchIndex(collections, { results(it) }, { stack -> RecipeBookCanvas.lines(stack, session.language).map { it.message } })
+        }
+    }
+
+    private val type get() = widget.type
+    private val shift get() = gui.isKeyDown(ModifierKeys.SHIFT)
+
+    fun resolve(display: SlotDisplay) = resolved.getOrPut(display) { resolver.resolve(display) }
+
+    private fun results(entry: RecipeBookEntry) = resolve(entry.display.result)
+
+    /** Per frame: cycle clock, squeezes and refreshes. */
+    fun frame() {
+        val now = TimeSource.Monotonic.markNow()
+        val ticks = ((now - lastFrame).inWholeMicroseconds / 50_000.0).toFloat()
+        lastFrame = now
+        if (session.language !== language) {
+            language = session.language
+            widget.invalidateSearch()
+        }
+        widget.poll()
+        widget.frame(ticks, gui.isKeyDown(ModifierKeys.CONTROL))
+    }
+
+    private val panelX get() = widget.panelX
+    private val panelY get() = widget.panelY
+    private val gridX get() = RecipeBookLayout.gridX(panelX)
+    private val gridY get() = RecipeBookLayout.gridY(panelY)
+
+    private fun inside(x: Int, y: Int, left: Int, top: Int, width: Int, height: Int) = x >= left && y >= top && x < left + width && y < top + height
+
+    private fun tabAt(x: Int, y: Int): Int {
+        for ((shown, category) in widget.tabs.withIndex()) {
+            if (inside(x, y, RecipeBookLayout.tabX(panelX), RecipeBookLayout.tabY(panelY, shown), 35, 27)) return type.tabs.indexOf(category)
+        }
+        return -1
+    }
+
+    private fun buttonAt(x: Int, y: Int): Int {
+        for (position in widget.buttons.indices) {
+            if (inside(x, y, buttonX(position), buttonY(position), RecipeBookLayout.BUTTON, RecipeBookLayout.BUTTON)) return position
+        }
+        return -1
+    }
+
+    private fun buttonX(position: Int) = gridX + RecipeBookLayout.BUTTON * (position % 5)
+    private fun buttonY(position: Int) = gridY + RecipeBookLayout.BUTTON * (position / 5)
+
+    private fun overlayAt(x: Int, y: Int): Int {
+        val overlay = widget.overlay ?: return -1
+        for (index in overlay.entries.indices) {
+            if (inside(x, y, overlay.buttonX(index), overlay.buttonY(index), 24, 24)) return index
+        }
+        return -1
+    }
+
+    private val previousShown get() = widget.page > 0
+    private val nextShown get() = widget.page < widget.pages - 1
+
+    fun toggleHovered(x: Int, y: Int) = inside(x, y, widget.toggleX, widget.toggleY, 20, 18)
+
+    /** The toggle button (inventory/containers Recipe book rule 2). */
+    fun drawToggle(canvas: RecipeBookCanvas, mouseX: Int, mouseY: Int) {
+        canvas.sprite(if (toggleHovered(mouseX, mouseY)) "recipe_book/button_highlighted" else "recipe_book/button", widget.toggleX, widget.toggleY, 20, 18)
+    }
+
+    fun draw(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, mouseX: Int, mouseY: Int) {
+        val canvas = RecipeBookCanvas(gui, offset, consumer, options)
+        val overlay = widget.overlay
+        val hoverX = if (overlay != null) Int.MIN_VALUE else mouseX
+        val hoverY = if (overlay != null) Int.MIN_VALUE else mouseY
+        canvas.region(RecipeBookSprites.PANEL, 256, 256, 1, 1, panelX, panelY, RecipeBookLayout.WIDTH, RecipeBookLayout.HEIGHT)
+        drawTabs(offset, consumer, options, canvas, hoverX, hoverY)
+        drawSearch(canvas)
+        drawFilter(canvas, hoverX, hoverY)
+        drawPage(offset, consumer, options, canvas, hoverX, hoverY)
+        if (overlay != null) drawOverlay(canvas, overlay, mouseX, mouseY)
+    }
+
+    private fun drawTabs(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, canvas: RecipeBookCanvas, mouseX: Int, mouseY: Int) {
+        for ((shown, category) in widget.tabs.withIndex()) {
+            val index = type.tabs.indexOf(category)
+            val x = RecipeBookLayout.tabX(panelX)
+            val y = RecipeBookLayout.tabY(panelY, shown)
+            val selected = index == widget.selected
+            val squeeze = widget.tabSqueeze[index]
+            val scale = if (squeeze > 0.0f) RecipeBookLayout.squeeze(squeeze) else 1.0f
+            val top = y + 13.5f - 13.5f * scale
+            val shift = if (selected) -2 else 0
+            canvas.sprite(if (selected) "recipe_book/tab_selected" else "recipe_book/tab", (x + shift).toFloat(), top, 35.0f, 27.0f * scale)
+            val icons = category?.icons?.toList() ?: listOf("compass")
+            for ((number, icon) in icons.withIndex()) {
+                val item = session.registries.item[minecraft(icon)] ?: continue
+                val iconX = x + shift + if (icons.size == 1) 9 else 3 + 11 * number
+                canvas.item(ItemStack(item), iconX.toFloat(), y + 13.5f + (5 - 13.5f) * scale)
+            }
+        }
+    }
+
+    private fun drawSearch(canvas: RecipeBookCanvas) {
+        val x = panelX + 25
+        val y = panelY + 13
+        canvas.fill(x - 1, y - 1, x + 82, y + 15, if (widget.searchFocused) 0xFFFFFFFF.toInt() else 0xFFA0A0A0.toInt())
+        canvas.fill(x, y, x + 81, y + 14, 0xFF000000.toInt())
+        val cursor = if (widget.searchFocused && System.currentTimeMillis() / 300 % 2 == 0L) "_" else ""
+        if (widget.search.isEmpty()) canvas.text(session.language.forceTranslate(SEARCH_HINT).apply { setFallbackColor(ChatColors.GRAY) }.italic(), x + 4, y + 3, 0xFFA0A0A0.toInt(), false)
+        canvas.text(TextComponent(widget.search + cursor), x + 4, y + 3, 0xFFFFFFFF.toInt())
+    }
+
+    private fun filterName(highlighted: Boolean): String {
+        val base = if (type.furnace) "furnace_filter" else "filter"
+        return "recipe_book/${base}_${if (widget.filterButton) "enabled" else "disabled"}${if (highlighted) "_highlighted" else ""}"
+    }
+
+    private fun filterHovered(x: Int, y: Int) = inside(x, y, panelX + 110, panelY + 12, 26, 16)
+
+    private fun drawFilter(canvas: RecipeBookCanvas, mouseX: Int, mouseY: Int) {
+        canvas.sprite(filterName(filterHovered(mouseX, mouseY)), panelX + 110, panelY + 12, 26, 16)
+    }
+
+    private fun drawPage(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, canvas: RecipeBookCanvas, mouseX: Int, mouseY: Int) {
+        if (widget.pages >= 2) {
+            val text = session.language.forceTranslate(PAGE, data = arrayOf(widget.page + 1, widget.pages))
+            canvas.text(text, RecipeBookLayout.pageNumberX(gridX, canvas.width(text)), gridY + 110)
+        }
+        for ((position, collection) in widget.buttons.withIndex()) {
+            drawButton(offset, consumer, options, position, collection, inside(mouseX, mouseY, buttonX(position), buttonY(position), 25, 25))
+        }
+        if (previousShown) canvas.sprite(if (inside(mouseX, mouseY, panelX + 38, panelY + 137, 12, 17)) "recipe_book/page_backward_highlighted" else "recipe_book/page_backward", panelX + 38, panelY + 137, 12, 17)
+        if (nextShown) canvas.sprite(if (inside(mouseX, mouseY, panelX + 93, panelY + 137, 12, 17)) "recipe_book/page_forward_highlighted" else "recipe_book/page_forward", panelX + 93, panelY + 137, 12, 17)
+    }
+
+    /** The displayed stack of a button (inventory/containers Recipe book rule 7). */
+    private fun displayed(collection: RecipeCollection): ItemStack? = widget.displayed(collection) { results(it) }
+
+    private fun drawButton(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, position: Int, collection: RecipeCollection, hovered: Boolean) {
+        val x = buttonX(position)
+        val y = buttonY(position)
+        val squeeze = widget.buttonSqueeze[position]
+        val scale = if (squeeze > 0.0f) RecipeBookLayout.squeeze(squeeze) else 1.0f
+        val pivot = Vec2f(x + 8, y + 12)
+        val canvas = RecipeBookCanvas(gui, offset + pivot * (1.0f - scale), consumer, options, scale)
+        val shown = widget.shown(collection)
+        val many = shown.size > 1
+        val sprite = when {
+            collection.hasCraftable && many -> "recipe_book/slot_many_craftable"
+            collection.hasCraftable -> "recipe_book/slot_craftable"
+            many -> "recipe_book/slot_many_uncraftable"
+            else -> "recipe_book/slot_uncraftable"
+        }
+        canvas.sprite(sprite, x, y, 25, 25)
+        if (hovered) canvas.sprite("recipe_book/slot_highlight_back", x, y, 25, 25)
+        val stack = displayed(collection)
+        val all = shown.flatMap { results(it) }
+        val copy = many && all.isNotEmpty() && all.all { it != null && all[0] != null && it.item == all[0]!!.item && it.components == all[0]!!.components }
+        if (copy) {
+            canvas.item(stack, x + 5, y + 5)
+            canvas.item(stack, x + 3, y + 3)
+        } else {
+            canvas.item(stack, x + 4, y + 4)
+        }
+        if (hovered) canvas.sprite("recipe_book/slot_highlight_front", x, y, 25, 25)
+    }
+
+    private fun drawOverlay(canvas: RecipeBookCanvas, overlay: RecipeBookWidget.Overlay, mouseX: Int, mouseY: Int) {
+        canvas.nineSlice("recipe_book/overlay_recipe", 24, 6, overlay.x, overlay.y, overlay.width, overlay.height)
+        val base = if (type.furnace) "furnace_overlay" else "crafting_overlay"
+        for ((index, entry) in overlay.entries.withIndex()) {
+            val x = overlay.buttonX(index)
+            val y = overlay.buttonY(index)
+            val craftable = overlay.collection.isCraftable(entry)
+            val hovered = inside(mouseX, mouseY, x, y, 24, 24)
+            canvas.sprite("recipe_book/$base${if (craftable) "" else "_disabled"}${if (hovered) "_highlighted" else ""}", x, y, 24, 24)
+            for ((cell, display) in miniature(entry)) {
+                val stacks = resolve(display)
+                if (stacks.isEmpty()) continue
+                val stack = stacks[widget.cycle % stacks.size]
+                val (centerX, centerY) = RecipeBookLayout.miniature(cell)
+                canvas.item(stack, x + centerX - 3.0f, y + centerY - 3.0f, 0.375f)
+            }
+        }
+    }
+
+    /** Miniature cells (3 columns) of an overlay entry (rule 28). */
+    private fun miniature(entry: RecipeBookEntry): List<Pair<Int, SlotDisplay>> {
+        val cells = ArrayList<Pair<Int, SlotDisplay>>()
+        when (val display = entry.display) {
+            is ShapedRecipeDisplay -> GhostRecipePlacement.shaped(3, 3, display.width, display.height, display.ingredients, Int.MAX_VALUE) { index, ingredient -> cells += Pair(index, ingredient) }
+            is ShapelessRecipeDisplay -> display.ingredients.forEachIndexed { index, ingredient -> cells += Pair(index, ingredient) }
+            is FurnaceRecipeDisplay -> cells += Pair(4, display.ingredient)
+            else -> Unit
+        }
+        return cells
+    }
+
+    /** Ghost slots (inventory/containers Recipe book rule 10); [position] gives a menu slot's item position. */
+    fun drawGhost(canvas: RecipeBookCanvas, position: (Int) -> Pair<Int, Int>?) {
+        val ghost = widget.ghost ?: return
+        for ((slot, stacks) in ghost.slots) {
+            val (x, y) = position(slot) ?: continue
+            val result = slot == ghost.result
+            if (result && largeResult) canvas.fill(x - 4, y - 4, x + 20, y + 20, 0x30FF0000) else canvas.fill(x, y, x + 16, y + 16, 0x30FF0000)
+            canvas.item(stacks[widget.cycle % stacks.size], x, y, result)
+            canvas.fill(x, y, x + 16, y + 16, 0x30FFFFFF)
+        }
+    }
+
+    /** The ghost stack shown in an empty [slot], for its tooltip. */
+    fun ghostStack(slot: Int): ItemStack? {
+        val stacks = widget.ghost?.slots?.get(slot) ?: return null
+        return stacks[widget.cycle % stacks.size]
+    }
+
+    /** Tooltip lines for the pointer over the book, or null. */
+    fun tooltip(mouseX: Int, mouseY: Int): List<ChatComponent>? {
+        val language = session.language
+        if (widget.overlay != null) return null
+        val tab = tabAt(mouseX, mouseY)
+        if (tab >= 0) return listOf(language.forceTranslate(type.tabs[tab]?.let { minecraft(it.translationKey) } ?: TAB_ALL))
+        if (filterHovered(mouseX, mouseY)) {
+            val key = when {
+                !widget.filterButton -> "gui.recipebook.toggleRecipes.all"
+                type == RecipeBookTypes.CRAFTING -> "gui.recipebook.toggleRecipes.craftable"
+                type == RecipeBookTypes.FURNACE -> "gui.recipebook.toggleRecipes.smeltable"
+                type == RecipeBookTypes.BLAST_FURNACE -> "gui.recipebook.toggleRecipes.blastable"
+                else -> "gui.recipebook.toggleRecipes.smokable"
+            }
+            return listOf(language.forceTranslate(minecraft(key)))
+        }
+        if (previousShown && inside(mouseX, mouseY, panelX + 38, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.previous_page")))
+        if (nextShown && inside(mouseX, mouseY, panelX + 93, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.next_page")))
+        val position = buttonAt(mouseX, mouseY)
+        if (position < 0) return null
+        val collection = widget.buttons[position]
+        val stack = displayed(collection) ?: return null
+        val lines = ArrayList(RecipeBookCanvas.lines(stack, language))
+        if (widget.shown(collection).size > 1) lines += language.forceTranslate(minecraft("gui.recipebook.moreRecipes")).apply { setFallbackColor(ChatColors.WHITE) }
+        return lines
+    }
+
+    fun toggleTooltip() = listOf(session.language.forceTranslate(minecraft("gui.recipebook.tooltip")))
+
+    /** A mouse press (rules 13, 16, 18 and 25 and inventory/containers Recipe book rule 8); true when taken. */
+    fun press(x: Int, y: Int, button: MouseButtons): Boolean {
+        if (!widget.visible || widget.spectator) return false
+        if (widget.overlay != null) {
+            val index = overlayAt(x, y)
+            if (button == MouseButtons.LEFT && index >= 0) widget.pressOverlay(index, shift) else widget.closeOverlay()
+            return true
+        }
+        val search = inside(x, y, panelX + 25, panelY + 13, 81, 14)
+        widget.searchFocused = search || (button == MouseButtons.LEFT && inside(x, y, panelX + 8, panelY + 13, 17, 14))
+        if (widget.searchFocused) return true
+        if (button == MouseButtons.LEFT) {
+            if (filterHovered(x, y)) {
+                widget.pressFilter()
+                return true
+            }
+            val tab = tabAt(x, y)
+            if (tab >= 0) {
+                widget.selectTab(tab)
+                return true
+            }
+            if (previousShown && inside(x, y, panelX + 38, panelY + 137, 12, 17)) {
+                widget.changePage(-1)
+                return true
+            }
+            if (nextShown && inside(x, y, panelX + 93, panelY + 137, 12, 17)) {
+                widget.changePage(1)
+                return true
+            }
+        }
+        val position = buttonAt(x, y)
+        if (position >= 0) {
+            when (button) {
+                MouseButtons.LEFT -> widget.pressButton(position, shift)
+                MouseButtons.RIGHT -> widget.openOverlay(position, buttonX(position), buttonY(position))
+                else -> Unit
+            }
+            return true
+        }
+        return !widget.wide || inside(x, y, panelX, panelY, RecipeBookLayout.WIDTH, RecipeBookLayout.HEIGHT)
+    }
+
+    /** Keys on a recipe-book screen (inventory/containers Recipe book rule 9); true when taken. */
+    fun key(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type == KeyChangeTypes.RELEASE || !widget.visible || widget.spectator) return false
+        if (widget.searchFocused) {
+            when (key) {
+                KeyCodes.KEY_ESCAPE -> return false
+                KeyCodes.KEY_BACKSPACE -> widget.setSearch(widget.search.dropLast(1))
+                KeyCodes.KEY_ENTER, KeyCodes.KEY_TAB -> widget.searchFocused = false
+                else -> Unit
+            }
+            return true
+        }
+        if (type != KeyChangeTypes.PRESS) return false
+        if (key == KeyCodes.KEY_T && widget.overlay == null) {
+            widget.searchFocused = true
+            swallowChar = true
+            return true
+        }
+        if (key == KeyCodes.KEY_R) return widget.pressRepeat(shift)
+        return false
+    }
+
+    fun char(char: Int): Boolean {
+        if (!widget.visible || !widget.searchFocused) return false
+        if (swallowChar) {
+            swallowChar = false
+            return true
+        }
+        if (char < 0x20 || char == 0x7F) return true
+        widget.setSearch(widget.search + String(Character.toChars(char)))
+        return true
+    }
+
+    companion object {
+        private val SEARCH_HINT = minecraft("gui.recipebook.search_hint")
+        private val PAGE = minecraft("gui.recipebook.page")
+        private val TAB_ALL = minecraft("gui.recipebook.tab.all")
+    }
+}

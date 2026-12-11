@@ -92,13 +92,16 @@ private val TRIM_PATTERN = Codecs.idOr(Codecs.record(
     "decal" to Codecs.BOOLEAN,
 ))
 
-sealed interface RecipeDisplay
+sealed interface RecipeDisplay {
+    val result: SlotDisplay
+    val craftingStation: SlotDisplay
+}
 
-data class ShapelessRecipeDisplay(val ingredients: List<SlotDisplay>, val result: SlotDisplay, val craftingStation: SlotDisplay) : RecipeDisplay
-data class ShapedRecipeDisplay(val width: Int, val height: Int, val ingredients: List<SlotDisplay>, val result: SlotDisplay, val craftingStation: SlotDisplay) : RecipeDisplay
-data class FurnaceRecipeDisplay(val ingredient: SlotDisplay, val fuel: SlotDisplay, val result: SlotDisplay, val craftingStation: SlotDisplay, val cookingTime: Int, val experience: Float) : RecipeDisplay
-data class StonecutterRecipeDisplay(val ingredient: SlotDisplay, val result: SlotDisplay, val craftingStation: SlotDisplay) : RecipeDisplay
-data class SmithingRecipeDisplay(val template: SlotDisplay, val base: SlotDisplay, val addition: SlotDisplay, val result: SlotDisplay, val craftingStation: SlotDisplay) : RecipeDisplay
+data class ShapelessRecipeDisplay(val ingredients: List<SlotDisplay>, override val result: SlotDisplay, override val craftingStation: SlotDisplay) : RecipeDisplay
+data class ShapedRecipeDisplay(val width: Int, val height: Int, val ingredients: List<SlotDisplay>, override val result: SlotDisplay, override val craftingStation: SlotDisplay) : RecipeDisplay
+data class FurnaceRecipeDisplay(val ingredient: SlotDisplay, val fuel: SlotDisplay, override val result: SlotDisplay, override val craftingStation: SlotDisplay, val cookingTime: Int, val experience: Float) : RecipeDisplay
+data class StonecutterRecipeDisplay(val ingredient: SlotDisplay, override val result: SlotDisplay, override val craftingStation: SlotDisplay) : RecipeDisplay
+data class SmithingRecipeDisplay(val template: SlotDisplay, val base: SlotDisplay, val addition: SlotDisplay, override val result: SlotDisplay, override val craftingStation: SlotDisplay) : RecipeDisplay
 
 sealed interface SlotDisplay
 

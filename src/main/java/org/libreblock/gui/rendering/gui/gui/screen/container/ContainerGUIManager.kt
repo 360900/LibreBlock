@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.creative.CreativeInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.InventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookSprites
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 
 object ContainerGUIManager {
@@ -68,6 +69,7 @@ object ContainerGUIManager {
     fun loadAtlases(guiRenderer: GUIRenderer) {
         guiRenderer.atlas.load(InventoryScreen.ATLAS)
         CreativeInventoryScreen.register(guiRenderer)
+        RecipeBookSprites.register(guiRenderer)
 
         for (factory in ContainerGUIFactories) {
             factory.register(guiRenderer)

@@ -22,6 +22,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.readSpawnInfo
+import org.libreblock.recipes.book.ClientRecipeBook
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -76,6 +77,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val playerEntity = session.player
         playerEntity.healthReceived = false
         playerEntity.reducedDebugInfo = reducedDebugScreen
+        playerEntity.recipeBook = ClientRecipeBook()
         val previousGamemode = playerEntity.additional.gamemode
 
         if (previousGamemode != gamemode) {

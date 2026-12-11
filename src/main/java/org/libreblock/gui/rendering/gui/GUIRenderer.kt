@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeToastLayer
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -49,6 +50,7 @@ class GUIRenderer(
         private set
     val popper = PopperManager(this)
     val dragged = DraggedManager(this)
+    val toasts by lazy { RecipeToastLayer.Manager(this) }
     var halfSize: Vec2f = Vec2f()
         private set
     var guiScale = 1
@@ -178,6 +180,7 @@ class GUIRenderer(
         gui.drawAsync()
         popper.drawAsync()
         dragged.drawAsync()
+        toasts.drawAsync()
     }
 
     override fun draw() {
@@ -185,6 +188,7 @@ class GUIRenderer(
         gui.draw()
         popper.draw()
         dragged.draw()
+        toasts.draw()
         if (this.resolutionUpdate) {
             this.resolutionUpdate = false
         }
@@ -193,6 +197,7 @@ class GUIRenderer(
     override fun unload() {
         hud?.unload()
         gui.unload()
+        toasts.unload()
     }
 
     fun Vec2f.scale(systemScale: Vec2f = context.window.systemScale, scale: Int = guiScale): Vec2f {
