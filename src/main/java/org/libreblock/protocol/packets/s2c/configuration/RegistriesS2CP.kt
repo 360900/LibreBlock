@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.packets.s2c.configuration
 
+import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -37,6 +38,10 @@ class RegistriesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
+        if (registry == DialogRegistry.REGISTRY) {
+            session.dialogs.entries = entries
+            return
+        }
         session.registries.updateNbt(session.version, mapOf(registry.toString() to entries.mapIndexed { id, (name, data) -> mapOf("name" to name.toString(), "id" to id, "element" to data) }))
     }
 

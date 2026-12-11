@@ -28,11 +28,35 @@ object DialogCodec {
     private val INPUT_TYPES = setOf("minecraft:boolean", "minecraft:text", "minecraft:single_option", "minecraft:number_range")
     private val ACTION_TYPES = setOf("minecraft:change_page", "minecraft:copy_to_clipboard", "minecraft:custom", "minecraft:dynamic/custom", "minecraft:dynamic/run_command", "minecraft:open_url", "minecraft:run_command", "minecraft:show_dialog", "minecraft:suggest_command")
 
-    fun decode(tag: Any?, registries: Registries, translator: Translator? = null): Dialog {
-        return dialog(compound(tag, "dialog"), registries, translator)
+    private const val MAX_REFERENCE_DEPTH = 32
+
+    /** Resolves a registry id or #tag to the dialog definitions it stands for, or null when unknown */
+    fun interface Lookup {
+        fun resolve(reference: String): List<Any?>?
     }
 
-    private fun dialog(node: Map<*, *>, registries: Registries, translator: Translator?): Dialog {
+    private class Context(val registries: Registries, val translator: Translator?, val lookup: Lookup?, val depth: Int = 0) {
+        fun deeper() = Context(registries, translator, lookup, depth + 1).also { require(it.depth <= MAX_REFERENCE_DEPTH) { "Dialog references nest too deep" } }
+    }
+
+    fun decode(tag: Any?, registries: Registries, translator: Translator? = null, lookup: Lookup? = null): Dialog {
+        return dialog(compound(tag, "dialog"), Context(registries, translator, lookup))
+    }
+
+    private fun references(node: Any?, context: Context): List<Dialog> {
+        if (node !is String) return listOf(dialog(compound(node, "dialog"), context))
+        val lookup = context.lookup ?: fail("Dialog registry references are not allowed here: $node")
+        val tag = node.startsWith('#')
+        val reference = if (tag) "#" + identifier(node.substring(1)) else identifier(node).toString()
+        val entries = lookup.resolve(reference) ?: fail("Unknown dialog: $node")
+        if (!tag) require(entries.size == 1) { "Unknown dialog: $node" }
+        val deeper = context.deeper()
+        return entries.map { dialog(compound(it, "dialog"), deeper) }
+    }
+
+    private fun dialog(node: Map<*, *>, context: Context): Dialog {
+        val registries = context.registries
+        val translator = context.translator
         val type = identifier(node["type"] ?: fail("Missing dialog type"))
         require(type.toString() in DIALOG_TYPES) { "Unknown dialog type: $type" }
         val title = text(node["title"] ?: fail("Missing dialog title"), registries, translator)
@@ -44,45 +68,58 @@ object DialogCodec {
         val body = node["body"]?.let { values(it, compact = true).map { body(it, registries, translator) } } ?: emptyList()
         val canCloseWithEscape = boolean(node, "can_close_with_escape", true)
         var columns = 2
+        var buttonWidth = 150
         var buttons: List<DialogButton> = emptyList()
         var choices: List<Dialog> = emptyList()
+        var cancel: DialogButton? = null
 
         when (type.toString()) {
             "minecraft:notice" -> {
-                buttons = listOf(node["action"]?.let { button(it, registries, translator) } ?: DialogButton(ChatComponent.of("gui.ok".i18n()), null, null, 150))
+                buttons = listOf(node["action"]?.let { button(it, context) } ?: DialogButton(ChatComponent.of("gui.ok".i18n()), null, null, 150))
+                cancel = buttons.first()
             }
 
             "minecraft:confirmation" -> {
                 buttons = listOf(
-                    button(node["yes"] ?: fail("Missing yes button"), registries, translator),
-                    button(node["no"] ?: fail("Missing no button"), registries, translator),
+                    button(node["yes"] ?: fail("Missing yes button"), context),
+                    button(node["no"] ?: fail("Missing no button"), context),
                 )
+                cancel = buttons.last()
             }
 
             "minecraft:server_links" -> {
-                int(node, "button_width", 150, 1, 1024)
+                buttonWidth = int(node, "button_width", 150, 1, 1024)
                 columns = int(node, "columns", 2, 1, Int.MAX_VALUE)
-                buttons = listOfNotNull(node["exit_action"]?.let { button(it, registries, translator) })
+                cancel = node["exit_action"]?.let { button(it, context) }
+                buttons = listOfNotNull(cancel)
             }
 
             "minecraft:dialog_list" -> {
-                int(node, "button_width", 150, 1, 1024)
+                buttonWidth = int(node, "button_width", 150, 1, 1024)
                 columns = int(node, "columns", 2, 1, Int.MAX_VALUE)
-                choices = values(node["dialogs"] ?: fail("Missing dialogs"), compact = true).map { dialog(compound(it, "dialog"), registries, translator) }
-                buttons = listOfNotNull(node["exit_action"]?.let { button(it, registries, translator) })
+                val dialogs = node["dialogs"] ?: fail("Missing dialogs")
+                choices = if (dialogs is String) references(dialogs, context) else values(dialogs, compact = true).flatMap { references(it, context) }
+                cancel = node["exit_action"]?.let { button(it, context) }
+                buttons = listOfNotNull(cancel)
             }
 
             "minecraft:multi_action" -> {
                 columns = int(node, "columns", 2, 1, Int.MAX_VALUE)
                 val actions = values(node["actions"] ?: fail("Missing actions"), compact = false)
                 require(actions.isNotEmpty()) { "Empty actions" }
-                buttons = actions.map { button(it, registries, translator) }
-                buttons += listOfNotNull(node["exit_action"]?.let { button(it, registries, translator) })
+                buttons = actions.map { button(it, context) }
+                cancel = node["exit_action"]?.let { button(it, context) }
+                buttons += listOfNotNull(cancel)
             }
         }
 
-        node["inputs"]?.let { values(it, compact = false).forEach { input(it, registries, translator) } }
-        return Dialog(type, title, externalTitle, body, buttons, choices, canCloseWithEscape, columns)
+        val inputs = node["inputs"]?.let { values(it, compact = false).map { input(it, registries, translator) } } ?: emptyList()
+        val after = when (afterAction) {
+            "none" -> AfterAction.NONE
+            "wait_for_response" -> AfterAction.WAIT_FOR_RESPONSE
+            else -> AfterAction.CLOSE
+        }
+        return Dialog(type, title, externalTitle, body, buttons, choices, canCloseWithEscape, columns, pause, after, inputs, cancel, buttonWidth)
     }
 
     private fun body(node: Any?, registries: Registries, translator: Translator?): ChatComponent {
@@ -136,86 +173,87 @@ object DialogCodec {
         require(identifier.toString() != "minecraft:air") { "Template item is air" }
     }
 
-    private fun input(node: Any?, registries: Registries, translator: Translator?) {
+    private fun input(node: Any?, registries: Registries, translator: Translator?): DialogInput {
         val compound = compound(node, "input")
         val key = string(compound["key"] ?: fail("Missing input key")) ?: fail("Missing input key")
         require(key.all { Character.isLetter(it) || Character.isDigit(it) || it == '_' }) { "Invalid input key: $key" }
-        when (identifier(compound["type"] ?: fail("Missing input type")).toString()) {
+        return when (identifier(compound["type"] ?: fail("Missing input type")).toString()) {
             "minecraft:boolean" -> {
-                text(compound["label"] ?: fail("Missing boolean label"), registries, translator)
-                boolean(compound, "initial", false)
-                string(compound["on_false"]) ?: "false"
-                string(compound["on_true"]) ?: "true"
+                val label = text(compound["label"] ?: fail("Missing boolean label"), registries, translator)
+                val initial = boolean(compound, "initial", false)
+                val onFalse = string(compound["on_false"]) ?: "false"
+                val onTrue = string(compound["on_true"]) ?: "true"
+                DialogInput.Toggle(key, label, 200, initial, onTrue, onFalse)
             }
 
             "minecraft:text" -> {
-                text(compound["label"] ?: fail("Missing text label"), registries, translator)
+                val label = text(compound["label"] ?: fail("Missing text label"), registries, translator)
                 val initial = string(compound["initial"]) ?: ""
-                boolean(compound, "label_visible", true)
+                val labelVisible = boolean(compound, "label_visible", true)
                 val maxLength = int(compound, "max_length", 32, 1, Int.MAX_VALUE)
                 require(initial.length <= maxLength) { "Initial text is longer than max_length" }
-                compound["multiline"]?.let { multiline ->
+                val multiline = compound["multiline"]?.let { multiline ->
                     val value = compound(multiline, "multiline")
-                    value["height"]?.let { int(value, "height", null, 1, 512) }
-                    value["max_lines"]?.let { int(value, "max_lines", null, 1, Int.MAX_VALUE) }
+                    DialogInput.Text.Multiline(value["max_lines"]?.let { int(value, "max_lines", null, 1, Int.MAX_VALUE) }, value["height"]?.let { int(value, "height", null, 1, 512) })
                 }
-                int(compound, "width", 200, 1, 1024)
+                DialogInput.Text(key, label, int(compound, "width", 200, 1, 1024), labelVisible, initial, maxLength, multiline)
             }
 
             "minecraft:single_option" -> {
-                text(compound["label"] ?: fail("Missing option label"), registries, translator)
-                val options = values(compound["options"] ?: fail("Missing options"), compact = false)
-                require(options.isNotEmpty()) { "Empty options" }
-                var initial = 0
-                for (option in options) {
+                val label = text(compound["label"] ?: fail("Missing option label"), registries, translator)
+                val values = values(compound["options"] ?: fail("Missing options"), compact = false)
+                require(values.isNotEmpty()) { "Empty options" }
+                val options = values.map { option ->
                     when (option) {
-                        is String -> Unit
-                        is Map<*, *> -> {
-                            string(option["id"] ?: fail("Missing option id"))
-                            option["display"]?.let { text(it, registries, translator) }
-                            if (boolean(option, "initial", false)) initial++
-                        }
+                        is String -> DialogInput.SingleOption.Option(option, null, false)
+                        is Map<*, *> -> DialogInput.SingleOption.Option(
+                            string(option["id"] ?: fail("Missing option id")) ?: fail("Missing option id"),
+                            option["display"]?.let { text(it, registries, translator) },
+                            boolean(option, "initial", false),
+                        )
 
                         else -> fail("Invalid option")
                     }
                 }
-                require(initial <= 1) { "More than one initial option" }
-                boolean(compound, "label_visible", true)
-                int(compound, "width", 200, 1, 1024)
+                require(options.count { it.initial } <= 1) { "More than one initial option" }
+                val labelVisible = boolean(compound, "label_visible", true)
+                DialogInput.SingleOption(key, label, int(compound, "width", 200, 1, 1024), labelVisible, options)
             }
 
             "minecraft:number_range" -> {
                 val end = float(compound["end"] ?: fail("Missing range end"), "end")
-                text(compound["label"] ?: fail("Missing range label"), registries, translator)
+                val label = text(compound["label"] ?: fail("Missing range label"), registries, translator)
                 val start = float(compound["start"] ?: fail("Missing range start"), "start")
-                compound["initial"]?.let {
+                val initial = compound["initial"]?.let {
                     val initial = float(it, "initial")
                     val min = minOf(start, end)
                     val max = maxOf(start, end)
                     require(!(initial < min || initial > max)) { "Initial value outside range" }
+                    initial
                 }
-                string(compound["label_format"]) ?: "options.generic_value"
-                compound["step"]?.let {
+                val format = string(compound["label_format"]) ?: "options.generic_value"
+                val step = compound["step"]?.let {
                     val step = float(it, "step")
                     require(step > 0 && step.isFinite()) { "Invalid step" }
+                    step
                 }
-                int(compound, "width", 200, 1, 1024)
+                DialogInput.NumberRange(key, label, int(compound, "width", 200, 1, 1024), format, start, end, initial, step)
             }
 
             else -> fail("Unknown input type")
         }
     }
 
-    private fun button(node: Any?, registries: Registries, translator: Translator?): DialogButton {
+    private fun button(node: Any?, context: Context): DialogButton {
         val compound = compound(node, "button")
-        val label = text(compound["label"] ?: fail("Missing button label"), registries, translator)
-        val action = compound["action"]?.let { action(it, registries, translator) }
-        val tooltip = compound["tooltip"]?.let { text(it, registries, translator) }
+        val label = text(compound["label"] ?: fail("Missing button label"), context.registries, context.translator)
+        val action = compound["action"]?.let { action(it, context) }
+        val tooltip = compound["tooltip"]?.let { text(it, context.registries, context.translator) }
         val width = int(compound, "width", 150, 1, 1024)
         return DialogButton(label, action, tooltip, width)
     }
 
-    private fun action(node: Any?, registries: Registries, translator: Translator?): DialogAction {
+    private fun action(node: Any?, context: Context): DialogAction {
         val compound = compound(node, "action")
         val type = identifier(compound["type"] ?: fail("Missing action type"))
         require(type.toString() in ACTION_TYPES) { "Unknown action type: $type" }
@@ -223,7 +261,7 @@ object DialogCodec {
             "minecraft:change_page" -> DialogAction.ChangePage(int(compound, "page", null, 1, Int.MAX_VALUE))
             "minecraft:copy_to_clipboard" -> DialogAction.CopyToClipboard(string(compound["value"] ?: fail("Missing clipboard value")) ?: fail("Missing clipboard value"))
             "minecraft:custom" -> DialogAction.Custom(identifier(compound["id"] ?: fail("Missing custom action id")), compound["payload"])
-            "minecraft:dynamic/custom" -> DialogAction.DynamicCustom(identifier(compound["id"] ?: fail("Missing dynamic action id")), compound["additions"]?.let { compound(it, "additions") } ?: emptyMap<Any?, Any?>())
+            "minecraft:dynamic/custom" -> DialogAction.DynamicCustom(identifier(compound["id"] ?: fail("Missing dynamic action id")), compound["additions"]?.let { compound(it, "additions") })
             "minecraft:dynamic/run_command" -> {
                 val template = string(compound["template"] ?: fail("Missing command template")) ?: fail("Missing command template")
                 validateTemplate(template)
@@ -246,7 +284,7 @@ object DialogCodec {
                 DialogAction.RunCommand(command)
             }
 
-            "minecraft:show_dialog" -> DialogAction.ShowDialog(dialog(compound(compound["dialog"] ?: fail("Missing dialog"), "dialog"), registries, translator))
+            "minecraft:show_dialog" -> DialogAction.ShowDialog(references(compound["dialog"] ?: fail("Missing dialog"), context).singleOrNull() ?: fail("Show dialog needs one dialog"))
             "minecraft:suggest_command" -> {
                 val command = string(compound["command"] ?: fail("Missing command")) ?: fail("Missing command")
                 validateCommand(command)

@@ -19,7 +19,7 @@ sealed interface DialogAction {
     data class ChangePage(val page: Int) : DialogAction
     data class CopyToClipboard(val value: String) : DialogAction
     data class Custom(val id: ResourceLocation, val payload: Any?) : DialogAction
-    data class DynamicCustom(val id: ResourceLocation, val additions: Map<*, *>) : DialogAction
+    data class DynamicCustom(val id: ResourceLocation, val additions: Map<*, *>?) : DialogAction
     data class DynamicRunCommand(val template: String) : DialogAction
     data class OpenURL(val url: java.net.URI) : DialogAction
     data class RunCommand(val command: String) : DialogAction
@@ -34,6 +34,13 @@ data class DialogButton(
     val width: Int,
 )
 
+enum class AfterAction {
+    CLOSE,
+    NONE,
+    WAIT_FOR_RESPONSE,
+    ;
+}
+
 data class Dialog(
     val type: ResourceLocation,
     val title: ChatComponent,
@@ -43,4 +50,11 @@ data class Dialog(
     val choices: List<Dialog>,
     val canCloseWithEscape: Boolean,
     val columns: Int,
-)
+    val pause: Boolean = true,
+    val afterAction: AfterAction = AfterAction.CLOSE,
+    val inputs: List<DialogInput> = emptyList(),
+    val cancel: DialogButton? = null,
+    val buttonWidth: Int = 150,
+) {
+    val serverLinks get() = type.toString() == "minecraft:server_links"
+}

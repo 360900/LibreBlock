@@ -34,11 +34,20 @@ import org.libreblock.util.logging.LogMessageType
 class ClientPacks(private val client: Client) : ServerPackUi {
     @Volatile
     private var screen: ResourcePackScreen? = null
+    private val reloadListener = ::onReload
 
     fun install() {
         PackService.ui = this
-        PackService.reloadListeners += ::onReload
+        PackService.reloadListeners += reloadListener
         PackService.abort = { client.leavePlay() }
+    }
+
+    fun uninstall() {
+        PackService.reloadListeners -= reloadListener
+        if (PackService.ui === this) {
+            PackService.ui = PackService.NOOP_UI
+            PackService.abort = {}
+        }
     }
 
     private fun onReload() {

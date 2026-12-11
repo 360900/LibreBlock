@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.common
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -23,6 +24,10 @@ class CustomReportDetailsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val count = buffer.readVarInt()
         check(count in 0..MAX_DETAILS) { "Custom report details count $count outside 0..$MAX_DETAILS" }
         repeat(count) { put(buffer.readStringMax(MAX_TITLE), buffer.readStringMax(MAX_DESCRIPTION)) }
+    }
+
+    override fun handle(session: PlaySession) {
+        session.reportDetails = details
     }
 
     override fun log(reducedLog: Boolean) {

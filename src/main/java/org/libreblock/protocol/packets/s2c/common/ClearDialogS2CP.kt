@@ -12,6 +12,9 @@
  */
 package org.libreblock.protocol.packets.s2c.common
 
+import org.libreblock.client.Client
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -19,6 +22,11 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ClearDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+
+    override fun handle(session: PlaySession) {
+        Client.active?.openScreen { DialogStack.clear(it) }
+    }
+
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Clear dialog" }
     }

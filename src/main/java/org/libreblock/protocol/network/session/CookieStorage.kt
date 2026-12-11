@@ -16,14 +16,18 @@ package org.libreblock.protocol.network.session
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.util.concurrent.ConcurrentHashMap
 
-object CookieStorage {
-    private val cookies = ConcurrentHashMap<ResourceLocation, ByteArray>()
+class CookieStorage(cookies: Map<ResourceLocation, ByteArray> = emptyMap()) {
+    private val cookies = ConcurrentHashMap(cookies)
 
-    fun get(key: ResourceLocation): ByteArray? = cookies[key]
+    operator fun get(key: ResourceLocation): ByteArray? = cookies[key]
 
-    fun set(key: ResourceLocation, value: ByteArray) {
+    operator fun set(key: ResourceLocation, value: ByteArray) {
         cookies[key] = value
     }
 
-    fun clear() = cookies.clear()
+    fun copy() = CookieStorage(cookies)
+
+    companion object {
+        const val MAX_PAYLOAD = 5120
+    }
 }

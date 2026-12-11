@@ -38,7 +38,9 @@ class TransferS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         check(session.connection is NetworkConnection) { "The current connection has no multiplayer server entry" }
-        session.transferHandler?.invoke(host, port, properties)
+        val handler = session.transferHandler ?: return
+        session.transferring = true
+        handler(host, port, properties)
     }
 
     override fun log(reducedLog: Boolean) {

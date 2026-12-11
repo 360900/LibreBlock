@@ -40,6 +40,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.inventory.LocalInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -87,6 +89,7 @@ class GUIManager(
         TerrainScreen.register(guiRenderer)
         BookScreen.register(guiRenderer)
         CreditsScreen.register(guiRenderer)
+        DialogShortcuts.register(guiRenderer)
     }
 
     fun unloadPlay() {
@@ -235,11 +238,8 @@ class GUIManager(
         val session = context.session ?: return
         if (elementOrder.isNotEmpty()) return
         session.camera.interactions.use.cancel()
-        if (ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))) {
-            open(PauseMenu)
-        } else {
-            push(PauseMenu(guiRenderer, false))
-        }
+        clear()
+        push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))))
     }
 
     private fun runForEach(run: (element: GUIElement) -> Boolean): Boolean {
@@ -312,6 +312,8 @@ class GUIManager(
         if (elementOrder.isEmpty()) {
             return pause()
         }
+        val dialog = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.element as? DialogScreen
+        if (dialog != null && guiRenderer.dragged.element == null) return dialog.cancel()
         pop()
     }
 
@@ -345,6 +347,55 @@ class GUIManager(
         layouted.postInit()
         transient += layouted
         _push(layouted)
+    }
+
+    /** Wraps a screen so it can be put into the stack with [rearrange] */
+    fun layout(element: LayoutedElement): GUIElement {
+        val layouted = LayoutedGUIElement(element)
+        layouted.init()
+        layouted.postInit()
+        transient += layouted
+        return layouted
+    }
+
+    /** The open screens from top to bottom */
+    val screens: List<Any>
+        get() {
+            orderLock.acquire()
+            val screens = elementOrder.map { (it as? LayoutedGUIElement<*>)?.element ?: it }
+            orderLock.release()
+            return screens
+        }
+
+    /** Edits the stack of open screens (top first), ignoring [GUIElement.canPop] */
+    fun rearrange(edit: (MutableList<GUIElement>) -> Unit) {
+        orderLock.lock()
+        val before = elementOrder.toList()
+        try {
+            edit(elementOrder)
+        } finally {
+            orderLock.unlock()
+        }
+        orderLock.acquire()
+        val after = elementOrder.toList()
+        orderLock.release()
+        val top = before.firstOrNull()
+        val next = after.firstOrNull()
+        if (top !== next && top != null && top in after) top.onHide()
+        for (element in before) {
+            if (element in after) continue
+            if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
+            unloadTransient(element)
+        }
+        if (top !== next) next?.onOpen()
+        if (after.isEmpty()) {
+            context.input.handler.handler = null
+            guiRenderer.popper.clear()
+            guiRenderer.dragged.element = null
+        } else {
+            context.input.handler.handler = guiRenderer
+            if (top !== next) onMouseMove(guiRenderer.currentMousePosition)
+        }
     }
 
     private fun unloadTransient(element: GUIElement) {
@@ -422,7 +473,7 @@ class GUIManager(
     fun clear() {
         orderLock.acquire()
         for (element in elementOrder) {
-            element.onClose()
+            if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
             unloadTransient(element)
         }
         transient.clear()

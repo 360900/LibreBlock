@@ -43,7 +43,7 @@ class BlockProfile(
      * Other profiles (like entities, ...) also have view distance, but this value is the only one that gets sent to the server.
      * The server may limit the other view distances according to this value
      */
-    var viewDistance by IntDelegate(this, 10, arrayOf(0..World.MAX_VIEW_DISTANCE))
+    var viewDistance by IntDelegate(this, 12, arrayOf(0..World.MAX_VIEW_DISTANCE))
 
     /**
      * Ticking (entity, block, particle) is just applied in this distance.

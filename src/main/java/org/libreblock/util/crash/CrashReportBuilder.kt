@@ -16,7 +16,10 @@ package org.libreblock.util.crash
 import org.libreblock.util.crash.CrashReportUtil.removeTrailingNewline
 import org.libreblock.util.crash.section.AbstractCrashSection
 
-class CrashReportBuilder {
+class CrashReportBuilder(
+    private val title: String = "LibreBlock Crash Report",
+    private val comments: List<String> = listOf(CrashReportUtil.CRASH_REPORT_COMMENTS.random()),
+) {
     private val sections: MutableList<AbstractCrashSection> = mutableListOf()
 
     operator fun plusAssign(section: AbstractCrashSection) {
@@ -26,8 +29,8 @@ class CrashReportBuilder {
 
     fun build(): String {
         val builder = StringBuilder()
-        builder += """----- LibreBlock Crash Report -----"""
-        builder.append("// ").append(CrashReportUtil.CRASH_REPORT_COMMENTS.random())
+        builder += "----- $title -----"
+        builder.append(comments.joinToString("\n") { "// $it" })
 
 
         for (section in sections) {

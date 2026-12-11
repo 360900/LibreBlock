@@ -17,6 +17,8 @@ import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observeSet
+import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -30,11 +32,31 @@ class ClientSettingsManager(
     private val profile = session.profiles.session
     private var language = profile.language ?: session.profiles.eros.general.language
 
+    @Volatile
+    private var sent: Information? = null
+
+    data class Information(
+        val locale: String,
+        val viewDistance: Int,
+        val chatMode: SettingsC2SP.ChatModes,
+        val chatColors: Boolean,
+        val skinParts: Int,
+        val mainArm: Arms,
+        val textFiltering: Boolean,
+        val allowListing: Boolean,
+        val particleStatus: SettingsC2SP.ParticleStatuses,
+    ) {
+        fun packet() = SettingsC2SP(locale, chatColors, viewDistance, chatMode, SkinParts.VALUES.filter { skinParts and it.bitmask != 0 }.toTypedArray(), mainArm, textFiltering, allowListing, particleStatus)
+    }
+
     init {
         val blocks = session.profiles.block
         blocks::viewDistance.observe(this) {
             session.world.view.viewDistance = it
             sendClientSettings()
+        }
+        session.connection.nullCast<NetworkConnection>()?.let { connection ->
+            connection::state.observe(this) { if (it == ProtocolStates.PLAY) reset() }
         }
 
         blocks::simulationDistance.observe(this) { session.world.view.simulationDistance = it }
@@ -69,26 +91,41 @@ class ClientSettingsManager(
         sendClientSettings()
     }
 
-    private fun canSendSettings(): Boolean {
-        // TODO: what if not a NetworkConnection
-        if (session.connection.nullCast<NetworkConnection>()?.state == ProtocolStates.PLAY) return true
-        if (session.connection.nullCast<NetworkConnection>()?.state == ProtocolStates.CONFIGURATION) return true
-        return false
+    fun information() = Information(
+        locale = language,
+        viewDistance = session.profiles.block.viewDistance.coerceIn(MIN_VIEW_DISTANCE, maxViewDistance()),
+        chatMode = session.profiles.gui.chat.chatMode,
+        chatColors = session.profiles.gui.chat.chatColors,
+        skinParts = profile.skin.parts.fold(0) { mask, part -> mask or part.bitmask },
+        mainArm = profile.mainArm,
+        textFiltering = session.profiles.gui.chat.textFiltering,
+        allowListing = profile.playerListing,
+        particleStatus = session.profiles.particle.status,
+    )
+
+    /** A new play phase starts without a cached record, so its first options change always sends */
+    fun reset() {
+        sent = null
     }
 
-    fun sendClientSettings() {
-        if (!canSendSettings()) return
+    /** Sent once right after login, before configuration starts */
+    fun sendInitial() {
+        session.connection.send(information().packet())
+    }
 
-        session.connection.send(SettingsC2SP(
-            locale = language,
-            chatColors = session.profiles.gui.chat.chatColors,
-            viewDistance = session.profiles.block.viewDistance,
-            chatMode = session.profiles.gui.chat.chatMode,
-            skinParts = profile.skin.parts.toTypedArray(),
-            mainArm = profile.mainArm,
-            disableTextFiltering = !session.profiles.gui.chat.textFiltering,
-            allowListing = profile.playerListing,
-            particleStatus = session.profiles.particle.status,
-        ))
+    /** Called whenever options change; only play sends, and only when the information differs from what this play phase last sent */
+    fun sendClientSettings() {
+        val state = session.connection.nullCast<NetworkConnection>()?.state
+        if (session.connection is NetworkConnection && state != ProtocolStates.PLAY) return
+        val information = information()
+        if (information == sent) return
+        sent = information
+        session.connection.send(information.packet())
+    }
+
+    companion object {
+        const val MIN_VIEW_DISTANCE = 2
+
+        fun maxViewDistance(heap: Long = Runtime.getRuntime().maxMemory()) = if (heap < 1000000000L) 16 else 32
     }
 }

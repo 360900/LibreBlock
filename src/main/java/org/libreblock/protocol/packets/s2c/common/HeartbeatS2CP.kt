@@ -25,7 +25,7 @@ class HeartbeatS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     var id: Long = buffer.readLong()
 
     override fun handle(session: PlaySession) {
-        session.connection.send(HeartbeatC2SP(id))
+        session.deferred.send(HeartbeatC2SP(id))
     }
 
     override fun log(reducedLog: Boolean) {

@@ -22,15 +22,14 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class StoreCookieS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val key: ResourceLocation = buffer.readResourceLocation()
-    val payload = buffer.readByteArray()
-
-    init {
-        require(payload.size <= 5120) { "Cookie too large: ${payload.size}" }
+    val key: ResourceLocation = buffer.readIdentifier()
+    val payload: ByteArray = buffer.readVarInt().let {
+        require(it in 0..CookieStorage.MAX_PAYLOAD) { "Cookie payload length $it outside 0..${CookieStorage.MAX_PAYLOAD}" }
+        buffer.readByteArray(it)
     }
 
     override fun handle(session: PlaySession) {
-        CookieStorage.set(key, payload)
+        session.cookies[key] = payload
     }
 
     override fun log(reducedLog: Boolean) {

@@ -49,6 +49,7 @@ import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
+import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.world.World
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
@@ -60,10 +61,12 @@ import org.libreblock.modding.loader.phase.DefaultModPhases
 import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.channel.DefaultChannelHandlers
 import org.libreblock.protocol.network.session.play.channel.SessionChannelHandler
 import org.libreblock.protocol.network.session.play.settings.ClientSettingsManager
+import org.libreblock.protocol.network.session.play.tick.DeferredPackets
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
@@ -84,6 +87,7 @@ class PlaySession(
     val account: Account,
     override val version: Version,
     val profiles: SelectedProfiles = SelectedProfiles(),
+    val cookies: CookieStorage = CookieStorage(),
 ) : Session() {
     val sessionId = KUtil.secureRandomUUID()
     val settingsManager = ClientSettingsManager(this)
@@ -100,6 +104,8 @@ class PlaySession(
     val channels = SessionChannelHandler(this)
     val serverInfo = ServerInfo()
     val predictions = BlockPredictions(this)
+    val deferred = DeferredPackets { connection.send(it) }
+    val dialogs = DialogRegistry()
 
 
     lateinit var assets: SessionAssetsManager
@@ -113,6 +119,19 @@ class PlaySession(
     var retry = true
     var serverEntry: AbstractServer? = null
     var transferHandler: ((String, Int, Map<String, String>) -> Unit)? = null
+
+    @Volatile
+    var transferring = false
+
+    @Volatile
+    var serverLinks: List<ServerLink> = emptyList()
+
+    @Volatile
+    var reportDetails: Map<String, String> = emptyMap()
+
+    @Volatile
+    var loggedIn = false
+        private set
 
     @Volatile
     var closed = false
@@ -178,6 +197,7 @@ class PlaySession(
                         connection.send(StartC2SP(this.player, this.sessionId))
                     }
 
+                    ProtocolStates.CONFIGURATION -> loggedIn = true
                     ProtocolStates.PLAY -> this.state = PlaySessionStates.JOINING
                     else -> Unit
                 }

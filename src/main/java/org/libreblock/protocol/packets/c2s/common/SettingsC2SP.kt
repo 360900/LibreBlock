@@ -30,7 +30,7 @@ class SettingsC2SP(
     val chatMode: ChatModes,
     val skinParts: Array<SkinParts>,
     val mainArm: Arms,
-    val disableTextFiltering: Boolean,
+    val textFiltering: Boolean,
     val allowListing: Boolean,
     val particleStatus: ParticleStatuses = ParticleStatuses.ALL,
 ) : PlayC2SPacket {
@@ -42,7 +42,7 @@ class SettingsC2SP(
         chatColors = buffer.readBoolean(),
         skinParts = readSkinParts(buffer),
         mainArm = Arms.VALUES.getOrElse(buffer.readVarInt()) { Arms.LEFT },
-        disableTextFiltering = buffer.readBoolean(),
+        textFiltering = buffer.readBoolean(),
         allowListing = buffer.readBoolean(),
         particleStatus = ParticleStatuses.VALUES[Math.floorMod(buffer.readVarInt(), ParticleStatuses.VALUES.size)],
     )
@@ -58,13 +58,13 @@ class SettingsC2SP(
         }
         buffer.writeByte(skinParts)
         buffer.writeVarInt(mainArm.ordinal)
-        buffer.writeBoolean(disableTextFiltering)
+        buffer.writeBoolean(textFiltering)
         buffer.writeBoolean(allowListing)
         buffer.writeVarInt(particleStatus.ordinal)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Settings (locale=$locale, viewDistance=$viewDistance, chatMode=$chatMode, chatColors=$chatColors, skinParts=${skinParts.contentToString()}, mainHand=$mainArm, disableTextFiltering=$disableTextFiltering, allowListing=$allowListing, particleStatus=$particleStatus)" }
+        Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Settings (locale=$locale, viewDistance=$viewDistance, chatMode=$chatMode, chatColors=$chatColors, skinParts=${skinParts.contentToString()}, mainHand=$mainArm, textFiltering=$textFiltering, allowListing=$allowListing, particleStatus=$particleStatus)" }
     }
 
     companion object {

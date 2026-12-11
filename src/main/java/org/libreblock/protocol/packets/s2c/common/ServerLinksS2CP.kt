@@ -13,6 +13,8 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -42,6 +44,10 @@ class ServerLinksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             return Label.BuiltIn(if (id in 0..9) id else 0)
         }
         return Label.Custom(readNbtChatComponent(512, registryAccess = false))
+    }
+
+    override fun handle(session: PlaySession) {
+        session.serverLinks = links.mapNotNull { ServerLink.of(it) }
     }
 
     override fun log(reducedLog: Boolean) {

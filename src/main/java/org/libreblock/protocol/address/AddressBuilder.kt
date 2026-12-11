@@ -62,6 +62,7 @@ object AddressBuilder {
     fun validateTransfer(host: String, port: Int) {
         require(port in 0..65535) { "Port out of range: $port" }
         require(!containsPort(host)) { "Host already contains a port: $host" }
+        require(!host.startsWith("[") || host.indexOf(']') == host.length - 1) { "Malformed bracketed host: $host" }
     }
 
     private fun containsPort(host: String): Boolean {

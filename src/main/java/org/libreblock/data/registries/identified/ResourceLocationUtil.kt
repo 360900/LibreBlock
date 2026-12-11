@@ -55,7 +55,15 @@ object ResourceLocationUtil {
         return this
     }
 
-
+    /** Parses a namespaced identifier strictly, defaulting the namespace to minecraft when there is no colon or it leads */
+    fun identifier(string: String): ResourceLocation {
+        val colon = string.indexOf(':')
+        val namespace = if (colon <= 0) Namespaces.DEFAULT else string.substring(0, colon)
+        val path = if (colon < 0) string else string.substring(colon + 1)
+        require(namespace != ".." && namespace.all { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '.' || it == '-' }) { "Invalid identifier namespace: $string" }
+        require(path.all { it in 'a'..'z' || it in '0'..'9' || it == '/' || it == '.' || it == '_' || it == '-' }) { "Invalid identifier path: $string" }
+        return ResourceLocation(namespace, path)
+    }
     fun ResourceLocation.extend(prefix: String? = null, suffix: String? = null): ResourceLocation {
         if (prefix == null && suffix == null) return this
         var path = ""

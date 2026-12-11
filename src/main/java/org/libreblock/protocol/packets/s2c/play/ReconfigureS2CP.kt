@@ -12,7 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.client.Client
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.ReconfigureC2SP
@@ -33,6 +34,7 @@ class ReconfigureS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.maps.clearAll()
         session.connection.send(ReconfigureC2SP())
         (session.connection as? NetworkConnection)?.state = ProtocolStates.CONFIGURATION
+        Client.active?.openScreen { ReconfigureScreen.open(it, session) }
     }
 
     override fun log(reducedLog: Boolean) {

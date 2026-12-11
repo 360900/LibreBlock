@@ -27,6 +27,7 @@ import org.libreblock.data.bossbar.BossbarManager
 import org.libreblock.data.chat.SessionChat
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
+import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
@@ -40,6 +41,8 @@ import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.input.interaction.BlockPredictions
 import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.CookieStorage
+import org.libreblock.protocol.network.session.play.tick.DeferredPackets
 import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.tags.TagManager
@@ -77,6 +80,11 @@ object SessionTestUtil {
     private val DEBUG_SUBSCRIBER = PlaySession::debugSubscriber.field
     private val BOSSBARS = PlaySession::bossbarManager.field
     private val CHAT = PlaySession::chat.field
+    private val COOKIES = PlaySession::cookies.field
+    private val DEFERRED = PlaySession::deferred.field
+    private val DIALOGS = PlaySession::dialogs.field
+    private val SERVER_LINKS = PlaySession::serverLinks.field
+    private val REPORT_DETAILS = PlaySession::reportDetails.field
 
     private val language = LanguageManager()
 
@@ -111,6 +119,11 @@ object SessionTestUtil {
         DEBUG_SUBSCRIBER.set(session, DebugSubscriber())
         BOSSBARS.set(session, BossbarManager())
         CHAT.set(session, SessionChat(session))
+        COOKIES.set(session, CookieStorage())
+        DEFERRED.set(session, DeferredPackets { session.connection.send(it) })
+        DIALOGS.set(session, DialogRegistry())
+        SERVER_LINKS.set(session, emptyList<ServerLink>())
+        REPORT_DETAILS.set(session, emptyMap<String, String>())
 
         session.camera.init()
         if (worldSize > 0) {

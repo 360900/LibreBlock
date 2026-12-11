@@ -14,6 +14,7 @@
 package org.libreblock.protocol.packets.c2s.common
 
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.util.logging.Log
@@ -23,6 +24,7 @@ import org.libreblock.util.logging.LogMessageType
 class CookieResponseC2SP(val key: ResourceLocation, val payload: ByteArray?) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
+        require(payload == null || payload.size <= CookieStorage.MAX_PAYLOAD) { "Cookie payload too large: ${payload?.size}" }
         buffer.writeResourceLocation(key)
         buffer.writeOptional(payload) { buffer.writeByteArray(it) }
     }

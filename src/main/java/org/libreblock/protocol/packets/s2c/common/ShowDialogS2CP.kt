@@ -12,6 +12,10 @@
  */
 package org.libreblock.protocol.packets.s2c.common
 
+import org.libreblock.client.Client
+import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -20,7 +24,16 @@ import org.libreblock.util.logging.LogMessageType
 
 class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val dialogId = buffer.readVarInt()
-    val dialog = if (dialogId == 0) buffer.readNBT() else null
+    val tag: Any? = when {
+        dialogId == 0 -> buffer.readNbt(Int.MAX_VALUE, 512, accounted = false)
+        dialogId > 0 -> buffer.session.dialogs.entries.getOrNull(dialogId - 1)?.second ?: throw IllegalArgumentException("Unknown dialog id: $dialogId")
+        else -> throw IllegalArgumentException("Negative dialog id: $dialogId")
+    }
+    val dialog = DialogCodec.decode(tag, buffer.session.registries, buffer.session.language, buffer.session.dialogs.lookup)
+
+    override fun handle(session: PlaySession) {
+        Client.active?.openScreen { DialogStack.show(it, session, dialog) }
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Show dialog (dialogId=$dialogId, dialog=$dialog)" }

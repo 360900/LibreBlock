@@ -14,7 +14,6 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.CookieResponseC2SP
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -24,10 +23,10 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CookieRequestS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val key: ResourceLocation = buffer.readResourceLocation()
+    val key: ResourceLocation = buffer.readIdentifier()
 
     override fun handle(session: PlaySession) {
-        session.connection.send(CookieResponseC2SP(key, CookieStorage.get(key)))
+        session.connection.send(CookieResponseC2SP(key, session.cookies[key]))
     }
 
     override fun log(reducedLog: Boolean) {

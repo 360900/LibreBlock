@@ -29,6 +29,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 class ConnectScreen(
     guiRenderer: GUIRenderer,
     val session: PlaySession,
+    private val transfer: Boolean = false,
     private val onCancel: () -> Unit = { session.terminate() },
 ) : SpecScreen(guiRenderer) {
     val status = add(TextElement(guiRenderer, status(session.state), background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
@@ -45,7 +46,10 @@ class ConnectScreen(
         }
     }
 
-    private fun status(state: PlaySessionStates): Any = KEYS[state]?.let { ScreenText.trOrNull(context, it) } ?: state
+    private fun status(state: PlaySessionStates): Any {
+        val key = if (transfer && (state == PlaySessionStates.WAITING || state == PlaySessionStates.ESTABLISHING || state == PlaySessionStates.HANDSHAKING)) "connect.transferring" else KEYS[state]
+        return key?.let { ScreenText.trOrNull(context, it) } ?: state
+    }
 
     override fun layout(width: Int, height: Int) {
         move(status, ScreenSpec.centeredLeft(width / 2, status.size.x.toInt()), Connect.status(height))
@@ -53,6 +57,11 @@ class ConnectScreen(
     }
 
     fun cancel() = onCancel()
+
+    override fun tick() {
+        session.deferred.tick()
+        super.tick()
+    }
 
     companion object {
         private val KEYS = mapOf(
@@ -62,9 +71,9 @@ class ConnectScreen(
             PlaySessionStates.JOINING to "connect.joining",
         )
 
-        fun open(guiRenderer: GUIRenderer, session: PlaySession, onCancel: (() -> Unit)? = null) {
+        fun open(guiRenderer: GUIRenderer, session: PlaySession, transfer: Boolean = false, onCancel: (() -> Unit)? = null) {
             guiRenderer.gui.clear()
-            guiRenderer.gui.push(ConnectScreen(guiRenderer, session, onCancel ?: { session.terminate() }))
+            guiRenderer.gui.push(ConnectScreen(guiRenderer, session, transfer, onCancel ?: { session.terminate() }))
         }
     }
 }

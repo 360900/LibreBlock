@@ -15,6 +15,7 @@ package org.libreblock.client
 
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.text.ChatComponent
+import io.netty.handler.timeout.ReadTimeoutException
 import java.io.EOFException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -34,6 +35,7 @@ object DisconnectMessages {
     fun of(error: Throwable?): DisconnectMessage {
         val cause = generateSequence(error) { it.cause }.firstOrNull { it.isKnown() } ?: error
         return when (cause) {
+            is ReadTimeoutException -> message("connection_lost", "timed_out")
             is UnknownHostException -> message("failed", "unknown_host")
             is NoRouteToHostException -> message("failed", "no_route")
             is SocketTimeoutException -> message("connection_lost", "timed_out")
@@ -45,7 +47,7 @@ object DisconnectMessages {
         }
     }
 
-    private fun Throwable.isKnown() = this is UnknownHostException || this is NoRouteToHostException || this is SocketException || this is TimeoutException || this is ClosedChannelException || this is EOFException
+    private fun Throwable.isKnown() = this is ReadTimeoutException || this is UnknownHostException || this is NoRouteToHostException || this is SocketException || this is TimeoutException || this is ClosedChannelException || this is EOFException
 
     private fun message(title: String, reason: String) = DisconnectMessage(
         ChatComponent.of("disconnect.$title".i18n()),

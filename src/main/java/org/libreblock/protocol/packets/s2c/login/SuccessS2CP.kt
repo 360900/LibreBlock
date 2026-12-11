@@ -45,7 +45,7 @@ class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         connection.state = ProtocolStates.CONFIGURATION
         session.sendBrand()
         session.connection.send(ModListC2SP(emptyMap()))
-        session.settingsManager.sendClientSettings()
+        session.settingsManager.sendInitial()
 
         val playerEntity = session.player
         playerEntity.additional.name = name

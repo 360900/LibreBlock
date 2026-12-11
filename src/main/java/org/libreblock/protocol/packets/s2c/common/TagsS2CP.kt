@@ -13,6 +13,7 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.fluid.Fluid
@@ -95,6 +96,7 @@ class TagsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         session.tags = tags
         session.player.items.creative.onTags()
+        raw[DialogRegistry.REGISTRY]?.let { session.dialogs.tags = it }
     }
 
     override fun log(reducedLog: Boolean) {

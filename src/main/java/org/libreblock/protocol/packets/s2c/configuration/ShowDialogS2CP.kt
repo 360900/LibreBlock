@@ -14,7 +14,7 @@ package org.libreblock.protocol.packets.s2c.configuration
 
 import org.libreblock.client.Client
 import org.libreblock.data.dialog.DialogCodec
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -26,7 +26,7 @@ class ShowDialogS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val dialog = DialogCodec.decode(buffer.readNbt(Int.MAX_VALUE, 512, accounted = false), buffer.session.registries, buffer.session.language)
 
     override fun handle(session: PlaySession) {
-        Client.active?.openScreen { DialogScreen.open(it, dialog) }
+        Client.active?.openScreen { DialogStack.show(it, session, dialog) }
     }
 
     override fun log(reducedLog: Boolean) {

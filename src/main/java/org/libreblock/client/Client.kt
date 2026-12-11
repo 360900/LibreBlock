@@ -39,13 +39,21 @@ import org.libreblock.modding.event.listener.CallbackEventListener
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.exceptions.NetworkException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
+import org.libreblock.protocol.network.session.play.ServerLink
+import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.DNSUtil
+import io.netty.handler.timeout.ReadTimeoutException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.URI
+import java.net.UnknownHostException
 
 class Client(
     val profiles: SelectedProfiles = SelectedProfiles(),
@@ -69,10 +77,13 @@ class Client(
     @Volatile
     private var retryAction: (() -> Unit)? = null
     private var kickListener: CallbackEventListener<KickEvent>? = null
+    private var packs: ClientPacks? = null
     @Volatile
     private var lastReason: ChatComponent? = null
     @Volatile
     private var lastTitle: ChatComponent? = null
+    @Volatile
+    private var reportLink: URI? = null
 
     private val environmentLock = Any()
     private var pendingEnvironment: RenderEnvironment? = null
@@ -83,7 +94,7 @@ class Client(
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
         state = ClientStates.TITLE
-        ClientPacks(this).install()
+        packs = ClientPacks(this).also { it.install() }
 
         val progress = if (assets) AssetsProgress() else null
         context.assetsProgress = progress
@@ -183,12 +194,14 @@ class Client(
         retryAction = retry
         lastReason = null
         lastTitle = null
+        reportLink = null
         state = ClientStates.CONNECTING
 
         session::state.observe(this, instant = true) { onSessionState(session, it) }
         session::error.observe(this) { error ->
             if (error == null) return@observe
             setError(error)
+            report(session, error)
         }
         kickListener = session.events.listen<KickEvent> { event ->
             lastReason = event.reason
@@ -200,7 +213,8 @@ class Client(
 
         context.queue += {
             if (this.session === session && state == ClientStates.CONNECTING) {
-                gui()?.let { ConnectScreen.open(it, session) { cancel(session) } }
+                val transfer = (session.connection as? NetworkConnection)?.transfer == true
+                gui()?.let { ConnectScreen.open(it, session, transfer) { cancel(session) } }
             }
         }
 
@@ -220,6 +234,7 @@ class Client(
             // never block the observer lock on the render thread
             sessionState == PlaySessionStates.PLAYING -> DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { attach(session) }
             sessionState.disconnected -> {
+                if (session.transferring) return
                 if (sessionState == PlaySessionStates.ERROR && session.error != null) {
                     setError(session.error!!)
                 }
@@ -262,13 +277,22 @@ class Client(
         this.session = null
         try {
             AddressBuilder.validateTransfer(host, port)
-            val address = if (host.contains(':')) "[$host]:$port" else "$host:$port"
+        } catch (error: Throwable) {
+            report(session, error)
+            val link = reportLink
+            retryAction = null
+            state = ClientStates.DISCONNECTED
+            context.queue += { gui()?.let { DisconnectedScreen.open(it, ChatComponent.of("disconnect.title".i18n()), ChatComponent.of("disconnect.transfer".i18n()), null, reportLink = link, back = ::backToTitle) } }
+            return
+        }
+        val cookies = session.cookies.copy()
+        try {
+            val address = if (host.contains(':') && !host.startsWith('[')) "[$host]:$port" else "$host:$port"
             val resolved = DNSUtil.resolve(address).first()
             val native = (session.connection as? NetworkConnection)?.native ?: false
-            val next = PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles)
-            connect(next)
+            connect(PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles, cookies))
         } catch (error: Throwable) {
-            fail(error, null)
+            fail(error, null, ChatComponent.of(TRANSFER_FAILED.i18n()))
         }
     }
 
@@ -279,24 +303,33 @@ class Client(
         session.terminate()
         state = ClientStates.DISCONNECTED
 
-        val title = lastTitle ?: ChatComponent.of("disconnect.title".i18n())
+        val transfer = (session.connection as? NetworkConnection)?.transfer == true && !session.loggedIn
+        val title = if (transfer) ChatComponent.of(TRANSFER_FAILED.i18n()) else lastTitle ?: ChatComponent.of("disconnect.title".i18n())
         val reason = lastReason ?: ChatComponent.of("disconnect.generic".i18n())
         val retry = retryAction
         val serverList = SingleplayerSessions.manager(session) == null
+        val link = reportLink
         context.queue += {
             if (state == ClientStates.DISCONNECTED) {
-                gui()?.let { DisconnectedScreen.open(it, title, reason, retry, serverList) { if (serverList) backToServerList() else backToTitle() } }
+                gui()?.let { DisconnectedScreen.open(it, title, reason, retry, serverList, link) { if (serverList) backToServerList() else backToTitle() } }
             }
         }
     }
 
-    private fun fail(error: Throwable, retry: (() -> Unit)?) {
+    private fun fail(error: Throwable, retry: (() -> Unit)?, title: ChatComponent? = null) {
         retryAction = retry
         state = ClientStates.DISCONNECTED
         val message = DisconnectMessages.of(error)
         context.queue += {
-            gui()?.let { DisconnectedScreen.open(it, message.title, message.reason, retry, true, ::backToServerList) }
+            gui()?.let { DisconnectedScreen.open(it, title ?: message.title, message.reason, retry, true, back = ::backToServerList) }
         }
+    }
+
+    private fun report(session: PlaySession, error: Throwable) {
+        val pipeline = (session.connection as? NetworkConnection)?.client != null && error !is NetworkException && generateSequence(error) { it.cause }.none { it is ReadTimeoutException || it is ConnectException || it is UnknownHostException || it is NoRouteToHostException }
+        if (error !is PacketHandleException && !pipeline) return
+        DisconnectReport.save(session, error)
+        reportLink = session.serverLinks.find(ServerLink.REPORT_BUG)?.uri
     }
 
     private fun setError(error: Throwable) {
@@ -345,6 +378,15 @@ class Client(
         backToTitle()
     }
 
+    /** Disconnects from [session] and shows [reason] on the disconnect screen */
+    fun leave(session: PlaySession, reason: ChatComponent) {
+        if (this.session === session) {
+            lastTitle = null
+            lastReason = reason
+        }
+        session.terminate()
+    }
+
     fun disconnectToMultiplayer() {
         val active = session
         retryAction = null
@@ -382,6 +424,8 @@ class Client(
         val active = session
         release(active)
         active?.terminate()
+        packs?.uninstall()
+        packs = null
         rendering.stop()
         environment.assets.unload()
         pendingEnvironment?.assets?.unload()
@@ -395,6 +439,8 @@ class Client(
     }
 
     companion object {
+        private const val TRANSFER_FAILED = "connect.failed.transfer"
+
         @Volatile
         private var instance: Client? = null
 

@@ -37,7 +37,7 @@ open class SessionNode : RootNode {
         thrown?.let { throw it }
     }
 
-    /** Parses without sending. */
+    /** Parses a command (without its prefix) without sending it. */
     fun parse(reader: CommandReader, stack: CommandStack) = super.execute(reader, stack)
 
     companion object {

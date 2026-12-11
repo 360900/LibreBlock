@@ -31,6 +31,7 @@ class CommandStack(
 ) {
     private val stack: MutableList<CommandStackEntry> = mutableListOf()
     val size: Int get() = stack.size
+    val nodes: List<NamedNode> get() = stack.map { it.node }
 
     var print = print
         private set

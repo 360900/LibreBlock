@@ -25,6 +25,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.ChunkPosition
@@ -117,6 +118,10 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
 
     fun readResourceLocation(): ResourceLocation {
         return ResourceLocation.of(readString())
+    }
+
+    fun readIdentifier(): ResourceLocation {
+        return ResourceLocationUtil.identifier(readString())
     }
 
     fun readChunkPosition(): ChunkPosition {

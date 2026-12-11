@@ -14,6 +14,7 @@
 package org.libreblock.protocol.address
 
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
 
 @Test(groups = ["network"])
@@ -59,6 +60,16 @@ class AddressBuilderTest {
             val actual = AddressBuilder.transfer(case.host, case.port, case.properties, case.resolvedHost, case.resolvedPort)
             assertEquals(actual.host, case.expectedHost, case.host)
             assertEquals(actual.port, case.expectedPort, case.host)
+        }
+    }
+
+    fun `transfer targets`() {
+        AddressBuilder.validateTransfer("h", 0)
+        AddressBuilder.validateTransfer("h", 65535)
+        AddressBuilder.validateTransfer("[::1]", 25565)
+        AddressBuilder.validateTransfer("::1", 25565)
+        for ((host, port) in listOf("h" to -1, "h" to 65536, "h:25565" to 25565, "[::1]:25565" to 25565, "[::1" to 25565, "[::1]x" to 25565)) {
+            assertThrows(IllegalArgumentException::class.java) { AddressBuilder.validateTransfer(host, port) }
         }
     }
 

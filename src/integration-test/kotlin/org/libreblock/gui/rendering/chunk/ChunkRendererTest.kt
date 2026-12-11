@@ -137,8 +137,8 @@ class ChunkRendererTest {
         session::profiles.forceSet(createProfiles())
         session::assets.forceSet(SessionAssetsManager(AssetsManagerProperties(PackProperties(IT.VERSION.packFormat))))
         session::account.forceSet(TestAccount)
-        session::world.forceSet(World((session)).apply { view.viewDistance = 10 })
         session::events.forceSet(EventMaster())
+        session::world.forceSet(World((session)).apply { view.viewDistance = 10 })
         session::state.forceSet(DataObserver(PlaySessionStates.PLAYING))
         session::registries.forceSet(Registries(version = IT.VERSION).apply { parent = IT.REGISTRIES })
 

@@ -20,10 +20,12 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Disconnected
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import java.net.URI
 
 /** The disconnected screen (spec ui/screens statement 29); LibreBlock adds Reconnect above the back button. */
 class DisconnectedScreen(
@@ -31,13 +33,15 @@ class DisconnectedScreen(
     val titleText: ChatComponent,
     val reasonText: ChatComponent,
     retry: (() -> Unit)?,
-    serverList: Boolean,
+    serverList: Boolean = false,
+    reportLink: URI? = null,
     back: () -> Unit,
 ) : SpecScreen(guiRenderer) {
     private val title = add(TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
     private val reason = add(TextElement(guiRenderer, reasonText, background = null, properties = ConfirmScreen.WRAPPED))
     private val buttons: List<Element> = listOfNotNull(
         retry?.let { button(tr("session.kick.reconnect_button"), Disconnected.BUTTON_WIDTH) { it() } },
+        reportLink?.let { button(tr("gui.report_to_server"), Disconnected.BUTTON_WIDTH) { URLConfirmationDialog(guiRenderer, it.toURL()).show() } },
         button(tr(if (serverList) "gui.toMenu" else "gui.toTitle"), Disconnected.BUTTON_WIDTH) { back() },
     )
 
@@ -60,9 +64,9 @@ class DisconnectedScreen(
     }
 
     companion object {
-        fun open(guiRenderer: GUIRenderer, title: ChatComponent, reason: ChatComponent, retry: (() -> Unit)?, serverList: Boolean = false, back: () -> Unit) {
+        fun open(guiRenderer: GUIRenderer, title: ChatComponent, reason: ChatComponent, retry: (() -> Unit)?, serverList: Boolean = false, reportLink: URI? = null, back: () -> Unit) {
             guiRenderer.gui.clear()
-            guiRenderer.gui.push(DisconnectedScreen(guiRenderer, title, reason, retry, serverList, back))
+            guiRenderer.gui.push(DisconnectedScreen(guiRenderer, title, reason, retry, serverList, reportLink, back))
         }
     }
 }

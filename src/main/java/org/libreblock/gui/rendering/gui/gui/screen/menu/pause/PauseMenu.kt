@@ -20,6 +20,8 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
+import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Pause
@@ -46,6 +48,11 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                 add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13, disabled = true) {}),
                 add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20, disabled = true) {}),
             )
+            context.session?.let { session ->
+                DialogShortcuts.pause(session)?.let { shortcut ->
+                    rows[Pause.Row.CUSTOM] = listOf(button(shortcut.label, 204) { shortcut.dialog()?.let { DialogStack.show(guiRenderer, session, it) } })
+                }
+            }
             rows[Pause.Row.OPTIONS] = listOf(
                 button(tr("menu.options"), 98) { guiRenderer.gui.push(OptionsMenu) },
                 button(tr("options.worldOptions.button"), 98) { PlaceholderScreen.open(guiRenderer, tr("options.worldOptions.button")) },
@@ -65,7 +72,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
 
     override fun layout(width: Int, height: Int) {
         if (!showMenu) return
-        val layout = Pause.layout(width, height, false, true)
+        val layout = Pause.layout(width, height, Pause.Row.CUSTOM in rows, true)
         for ((row, elements) in rows) {
             val positions = if (row == Pause.Row.ICONS) layout.icons else layout.widgets[row] ?: continue
             for ((index, element) in elements.withIndex()) move(element, positions[index].x, positions[index].y)

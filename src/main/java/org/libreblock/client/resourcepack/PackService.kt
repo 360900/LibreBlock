@@ -76,11 +76,12 @@ object PackService {
     private var profile: ResourcesProfile? = null
     private val options get() = profile?.assets?.let { PackOptions(it.selectedPacks, it.incompatiblePacks) }
 
-    var ui: ServerPackUi = object : ServerPackUi {
+    val NOOP_UI: ServerPackUi = object : ServerPackUi {
         override fun prompt(prompt: PackPrompt) = Unit
         override fun closePrompt() = Unit
         override fun disconnect(reason: String) = Unit
     }
+    var ui: ServerPackUi = NOOP_UI
     var progress: () -> DownloadProgress = { LogProgress }
 
     /** Leaves any world and opens the title screen (failed recovery) */
@@ -149,6 +150,7 @@ object PackService {
     fun leave(session: PlaySession, keep: Boolean) = run {
         if (this.session !== session) return@run
         this.session = null
+        headers = { emptyMap() }
         handler.leave(keep)
     }
 

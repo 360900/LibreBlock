@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
+import org.libreblock.gui.rendering.system.window.EventPolling
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
@@ -54,7 +55,7 @@ class RenderLoop(
 
         while (context.state == RenderingStates.PAUSED) {
             sleep(20.milliseconds)
-            context.window.pollEvents()
+            EventPolling.poll(context.window)
             context.queue.work()
         }
 
@@ -62,7 +63,7 @@ class RenderLoop(
         context.profiler = if (RenderingOptions.profileFrames || context.profilerPieActive) StackedProfiler() else null
         context.renderStats.startFrame()
 
-        context.profiler("window poll events") { context.window.pollEvents() }
+        context.profiler("window poll events") { EventPolling.poll(context.window) }
 
         context.profiler("begin") { context.window.begin() }
 
