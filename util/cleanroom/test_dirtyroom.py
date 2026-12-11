@@ -84,20 +84,49 @@ class AgentTest(unittest.TestCase):
         self.assertIn(f"read_file({self.dirty})", clean_cfg["permissions"]["deny"])
         self.assertIn(f"write_file({self.dirty})", clean_cfg["permissions"]["deny"])
 
-    def test_pick_agy_rotates_and_sticks(self):
-        current = self.dirty / "agy-model"
-        self.enterContext(mock.patch.object(dirtyroom, "CURRENT", current))
-        full, empty = [0.9, 100.0], [0.0, 200.0]
-        quota = lambda gemini, claude: {"gemini-5h": gemini, "gemini-weekly": full, "3p-5h": claude, "3p-weekly": full}
-        with mock.patch.object(dirtyroom, "agy_quota", return_value=quota(empty, full)):
-            self.assertEqual(dirtyroom.pick_agy(), ("claude-opus-5-5-high", 0.0))
-        with mock.patch.object(dirtyroom, "agy_quota", return_value=quota(full, full)):
-            self.assertEqual(dirtyroom.pick_agy()[0], "claude-opus-5-5-high")  # sticks while it has quota
-        with mock.patch.object(dirtyroom, "agy_quota", return_value=quota(full, empty)):
-            self.assertEqual(dirtyroom.pick_agy()[0], "gemini-4-neon-high")
-        self.assertEqual(current.read_text(), "gemini-4-neon-high")
-        with mock.patch.object(dirtyroom, "agy_quota", return_value=quota(empty, [0.01, 150.0])):
-            self.assertEqual(dirtyroom.pick_agy(), (None, 150.0))
+    def test_pick_rotates_and_sticks(self):
+        self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
+        self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
+        (claude_agent, neon, agy), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
+        quota = {"3p-5h": [0.9, 100.0], "3p-weekly": [0.9, 100.0]}
+        self.enterContext(mock.patch.object(dirtyroom, "agy_quota", return_value=quota))
+        self.assertEqual(dirtyroom.pick(), (claude_agent, 0.0))
+        dirtyroom.mark_limited(claude_agent, 1e10)
+        self.assertEqual(dirtyroom.pick()[0], neon)
+        dirtyroom.mark_limited(claude_agent, 1.0)  # reset: neon stays current
+        self.assertEqual(dirtyroom.pick()[0], neon)
+        dirtyroom.mark_limited(neon, 1e10)
+        self.assertEqual(dirtyroom.pick()[0], agy)
+        dirtyroom.mark_limited(claude_agent, 1e10)
+        quota["3p-5h"] = [0.0, 2e10]  # agy's Opus out of quota
+        self.assertEqual(dirtyroom.pick()[0], anthropic)
+        dirtyroom.mark_limited(neon, 1.0)
+        self.assertEqual(dirtyroom.pick()[0], neon)  # back off the paid model as soon as a flat-rate one resets
+        dirtyroom.mark_limited(neon, 1e10)
+        dirtyroom.mark_limited(anthropic, 3e10)
+        self.assertEqual(dirtyroom.pick(), (None, 1e10))
+
+    def test_agent_moves_to_the_next_model_on_a_limit(self):
+        self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
+        self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
+        self.enterContext(mock.patch.dict(os.environ, {"LIBREBLOCK_AGENT_MODEL": "auto"}))
+        runs = mock.MagicMock(side_effect=[(1, 1e10), (0, None)])
+        with mock.patch.object(dirtyroom, "run_clean", runs), self.assertRaises(SystemExit) as end, redirect_stderr(io.StringIO()):
+            dirtyroom.agent("clean", "impl-x", Path("brief.md"))
+        self.assertEqual(end.exception.code, 0)
+        self.assertEqual([call.args[2] for call in runs.call_args_list], list(dirtyroom.ROTATION[:2]))
+
+    def test_run_opencode_parses_json_and_detects_limits(self):
+        events = [{"type": "step_start"}, {"type": "text", "part": {"text": "working"}}, {"type": "step_start"},
+                  {"type": "text", "part": {"text": "report"}}, {"type": "step_start"},
+                  {"type": "error", "error": {"message": "You've hit your 5-hour limit · resets in 2h"}}]
+        done = mock.MagicMock(returncode=1, stdout="\n".join(map(json.dumps, events)), stderr="")
+        with mock.patch("subprocess.run", return_value=done):
+            code, response, diag = dirtyroom.run_opencode(["opencode", "run"], "hi", self.dirty, {})
+        self.assertEqual((code, response), (1, "report"))
+        self.assertAlmostEqual(dirtyroom.limited("claude-agent/opus#high", code, diag), dirtyroom.time.time() + 7200, delta=5)
+        self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 1, "Model unavailable: x"))
+        self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 0, diag))
 
     def test_run_agy_parses_stream_and_cleans_conversation(self):
         stream = "\n".join([

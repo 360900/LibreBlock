@@ -42,11 +42,18 @@ VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
 EX_TEMPFAIL = 75  # usage limit reached
 DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash"
-AUTO = "agy:auto"  # the first rotation model with quota left, sticking to the current one
-ROTATION = {"claude-opus-5-5-high": "3p", "gemini-4-neon-high": "gemini"}  # agy model: its quota bucket prefix
-GATES = ("claude-opus-5-5", "gemini-4-neon")  # reviewers whose approval promotes under AUTO
+AUTO = "auto"  # the first ROTATION model with quota left, sticking to the current one
+AUTOS = (AUTO, "agy:auto")  # agy:auto: drivers started before opencode joined the rotation
+ROTATION = ("claude-agent/opus#high", "google-ai-plan/gemini-4-neon#high", "agy:claude-opus-5-5-high")
+LAST_RESORT = ("anthropic/claude-opus-5-5#high",)  # billed per token: only while every ROTATION model is out of quota
+AGY_BUCKETS = {"claude-opus-5-5-high": "3p", "gemini-4-neon-high": "gemini"}  # agy model: its quota bucket prefix
+GATES = ("claude-agent/opus", "claude-opus-5-5", "gemini-4-neon")  # reviewers whose approval promotes under AUTO
 FLOOR = 0.02  # quota fraction below which a model counts as exhausted
-USAGE, CURRENT = LIMITS.parent / "agy-usage.json", LIMITS.parent / "agy-model"
+USAGE, CURRENT = LIMITS.parent / "agy-usage.json", LIMITS.parent / "agent-model"
+LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*limit|usage limit|rate.?limit|quota|resource_exhausted|\b429\b)[^\n]*")
+CLEAN_CONFIG = LIMITS.parent / "clean-opencode"  # XDG_CONFIG_HOME of clean opencode agents: no user plugins or instructions
+# hidden from clean opencode agents: the room and agent transcripts that may quote it
+HIDDEN = (DIRTY, Path.home() / ".gemini/antigravity-cli", Path.home() / ".claude/projects")
 MODELS = {"dirty": AUTO, "prereview": AUTO, "review": AUTO, "clean": AUTO}
 APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODEL}, session <your session id>"` in the draft\'s front matter, and change nothing else.',
             "prereview": "If approved, change nothing in the draft: a final review decides."}
@@ -127,7 +134,7 @@ def promote(spec: str):
     text = draft.read_text()
     field = lambda key: (re.search(rf"^{key}:\s*\"?([^\"\n]*)", text, re.M) or [None, ""])[1].strip()
     gate = os.environ.get("LIBREBLOCK_REVIEW_MODEL") or MODELS["review"]
-    gates = GATES if gate == AUTO else (agy_slug(gate),)
+    gates = GATES if gate in AUTOS else (agy_slug(gate),)
     if field("source") != "decompiled" or field("status") != "approved" or not any(g in field("reviewer") for g in gates):
         sys.exit(f"only reviewed drafts (source: decompiled, status: approved, reviewer {' or '.join(gates)}) can be promoted")
     check = [sys.executable, str(HERE / "check_spec.py")]
@@ -173,23 +180,37 @@ def agy_quota(fresh: bool = False) -> dict[str, list[float]]:
 
 def agy_left(model: str, buckets: dict[str, list[float]]) -> tuple[float, float]:
     """A model's remaining quota (the tighter of its 5-hour and weekly buckets) and, when exhausted, when it resets."""
-    prefix = ROTATION.get(agy_slug(model)) or ("gemini" if agy_slug(model).startswith("gemini") else "3p")
+    prefix = AGY_BUCKETS.get(agy_slug(model)) or ("gemini" if agy_slug(model).startswith("gemini") else "3p")
     windows = [buckets[f"{prefix}-{w}"] for w in ("5h", "weekly") if f"{prefix}-{w}" in buckets]
     left = min((f for f, _ in windows), default=1.0)
     return left, max((r for f, r in windows if f <= FLOOR), default=0.0)
 
 
-def pick_agy(fresh: bool = False) -> tuple[str | None, float]:
+def limits() -> dict[str, float]:
+    return json.loads(LIMITS.read_text()) if LIMITS.exists() else {}
+
+
+def mark_limited(model: str, reset: float):
+    LIMITS.parent.mkdir(parents=True, exist_ok=True)
+    temp = LIMITS.with_suffix(f".{os.getpid()}")
+    temp.write_text(json.dumps({m: r for m, r in limits().items() if r > time.time()} | {model: reset}))
+    temp.replace(LIMITS)
+
+
+def pick(fresh: bool = False) -> tuple[str | None, float]:
     """The rotation model to run: the current one while it has quota, else the next one with quota; else none and the earliest reset."""
-    buckets, order = agy_quota(fresh), list(ROTATION)
+    order, until = list(ROTATION), limits()
     current = CURRENT.read_text().strip() if CURRENT.exists() else order[0]
     if current in order:
         order = order[order.index(current):] + order[:order.index(current)]
     resets = []
-    for model in order:
-        left, reset = agy_left(model, buckets)
-        if left > FLOOR:
-            if model != current:
+    for model in order + list(LAST_RESORT):
+        reset = until.get(model, 0.0)
+        if reset <= time.time() and is_agy(model):
+            left, reset = agy_left(model, agy_quota(fresh))
+            reset = 0.0 if left > FLOOR else reset
+        if reset <= time.time():
+            if model != current and model in ROTATION:
                 CURRENT.parent.mkdir(parents=True, exist_ok=True)
                 CURRENT.write_text(model)
             return model, 0.0
@@ -269,52 +290,75 @@ def run_agy(model: str, message: str, cwd: Path, env: dict[str, str], settings: 
     return code, response, "\n".join(part for part in (error, stderr.strip()) if part)
 
 
+def run_opencode(command: list[str], message: str, cwd: Path, env: dict[str, str]) -> tuple[int, str, str]:
+    """Runs headless opencode with --format json; returns (exit_code, final step's text, errors)."""
+    proc = subprocess.run(command + ["--format", "json", "--log-level", "error"], input=message, capture_output=True, text=True, cwd=cwd, env=env)
+    steps, errors = [[]], []
+    for line in proc.stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            errors += [line] if line.strip() else []
+            continue
+        if event.get("type") == "step_start":
+            steps.append([])
+        elif event.get("type") == "text":
+            steps[-1].append(event["part"].get("text", ""))
+        elif event.get("type") == "error":
+            errors.append((event.get("error") or {}).get("message") or json.dumps(event))
+    response = next(("".join(step) for step in reversed(steps) if "".join(step).strip()), "")
+    return proc.returncode, response, "\n".join(errors + [proc.stderr.strip()]).strip()
+
+
+def limited(model: str, code: int, diag: str) -> float | None:
+    """When a failed run hit the model's usage limit, the time it resets."""
+    if not code:
+        return None
+    if is_agy(model):
+        left, reset = agy_left(model, agy_quota(fresh=True))
+        return (reset or time.time() + 600) if left <= FLOOR else None
+    limit = LIMIT.search(diag)
+    return limit and reset_time(limit.group(0))
+
+
+def clean_opencode(model: str, name: str, tree: Path, env: dict[str, str]) -> tuple[list[str], dict[str, str]]:
+    """A clean opencode agent's command, inside a mount namespace without HIDDEN, and its environment."""
+    config, text = CLEAN_CONFIG / "opencode/opencode.json", json.dumps({"$schema": "https://opencode.ai/config.json", "permissions": [
+        {"action": "question", "resource": "*", "effect": "deny"}]})  # nobody answers
+    if not config.exists() or config.read_text() != text:
+        config.parent.mkdir(parents=True, exist_ok=True)
+        (temp := config.with_suffix(f".{os.getpid()}")).write_text(text)
+        temp.replace(config)
+    hidden = sorted({str(p) for base in HIDDEN if base.exists() for p in (base, base.resolve())})
+    command = ["bwrap", "--dev-bind", "/", "/", *(arg for path in hidden for arg in ("--tmpfs", path)), "--",
+               "opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}"]
+    return command, env | {"XDG_CONFIG_HOME": str(CLEAN_CONFIG), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
+
+
 def agent(role: str, name: str, brief: Path, spec: str | None = None):
-    model = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or os.environ.get("LIBREBLOCK_AGENT_MODEL") or MODELS.get(role) \
-        or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to an agy, opencode or Claude model")
-    fallback = os.environ.get("LIBREBLOCK_FALLBACK_MODEL")  # opencode provider/model used while an opencode model's usage limit lasts
-    resets = json.loads(LIMITS.read_text()) if LIMITS.exists() else {}
-    if fallback and "/" in model and resets.get(model, 0) > time.time():
-        model = fallback
-    if model == AUTO:
-        picked, reset = pick_agy()
-        if not picked:
-            print(f"agy quotas exhausted until {datetime.datetime.fromtimestamp(reset):%H:%M}", file=sys.stderr)
+    requested = os.environ.get(f"LIBREBLOCK_{role.upper()}_MODEL") or os.environ.get("LIBREBLOCK_AGENT_MODEL") or MODELS.get(role) \
+        or sys.exit(f"set LIBREBLOCK_{role.upper()}_MODEL or LIBREBLOCK_AGENT_MODEL to auto, an agy, opencode or Claude model")
+    fallback = os.environ.get("LIBREBLOCK_FALLBACK_MODEL")  # used while the requested model's usage limit lasts
+    before = {} if role == "clean" else {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
+    while True:  # on a usage limit, the next model goes on where the last one stopped
+        model = requested
+        if model in AUTOS:
+            model, reset = pick()
+            if not model:
+                print(f"every model's quota is exhausted until {datetime.datetime.fromtimestamp(reset):%H:%M}", file=sys.stderr)
+                sys.exit(EX_TEMPFAIL)
+        elif fallback and limits().get(model, 0) > time.time():
+            model = fallback
+        code, reset = (run_clean if role == "clean" else run_agent)(role, name, model, brief)
+        if not reset:
+            break
+        reset = max(reset, time.time() + 60)
+        mark_limited(model, reset)
+        print(f"{model}: usage limit until {datetime.datetime.fromtimestamp(reset):%H:%M}", file=sys.stderr)
+        if requested not in AUTOS and (not fallback or model == fallback):
             sys.exit(EX_TEMPFAIL)
-        model = "agy:" + picked
     if role == "clean":
-        # prompts go through stdin: a command line is visible to every process
-        headless = {key: value for key, value in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}  # windows go to their own Xvfb, never the user's screen
-        if "/" in model:
-            sys.exit(subprocess.run(["opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}", "-w", name],
-                                    input=prompt(role, model, brief), text=True, cwd=REPO, env=headless).returncode)
-        tree = WORKTREES / name
-        if not tree.exists():
-            subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(tree)], cwd=REPO, check=True)
-        if is_agy(model):
-            message = prompt(role, agy_slug(model), brief)
-            if subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, text=True).stdout.strip():  # a stopped run's work
-                message = message.replace("# Task\n\n", "# Task\n\n" + RESUME, 1)
-            code, response, diag = run_agy(model, message, tree, headless, agy_clean_settings(tree), clean_conv=False)
-            if response:
-                sys.stdout.write(response if response.endswith("\n") else response + "\n")
-            if code and diag:
-                print(diag, file=sys.stderr)
-            sys.exit(EX_TEMPFAIL if code and agy_left(model, agy_quota(fresh=True))[0] <= FLOOR else code)
-        sys.exit(subprocess.run(["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk",
-                                 "--permission-prompts", "none", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--add-dir", str(SPECS),
-                                 "--settings", json.dumps(CLEAN_CLAUDE_SETTINGS)],
-                                input=prompt(role, model, brief), text=True, cwd=tree,
-                                env=headless | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}).returncode)
-    before = {path: (path.read_text(), path.stat()) for path in (DIRTY / "drafts").rglob("*.md")}
-    code, reset = run_agent(role, name, model, brief)
-    if reset and fallback and "/" in model and model != fallback:
-        LIMITS.parent.mkdir(parents=True, exist_ok=True)
-        LIMITS.write_text(json.dumps(resets | {model: reset}))
-        print(f"{model}: usage limit until {datetime.datetime.fromtimestamp(reset):%H:%M}, using {fallback}", file=sys.stderr)
-        code, reset = run_agent(role, name, fallback, brief)
-    if reset:
-        sys.exit(EX_TEMPFAIL)
+        sys.exit(code)
     for path in sorted((DIRTY / "drafts").rglob("*.md")):
         text, stat = before.get(path, (None, None))
         if text == path.read_text():
@@ -342,22 +386,44 @@ def prompt(role: str, model: str, brief: Path) -> str:
         .replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
 
 
+def run_clean(role: str, name: str, model: str, brief: Path) -> tuple[int, float | None]:
+    """Runs a clean agent in its worktree; returns its exit code and, if it hit a usage limit, when that resets."""
+    headless = {key: value for key, value in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}  # windows go to their own Xvfb, never the user's screen
+    tree = WORKTREES / name
+    if not tree.exists():
+        subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(tree)], cwd=REPO, check=True)
+    # prompts go through stdin: a command line is visible to every process
+    message = prompt(role, agy_slug(model), brief)
+    if subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, text=True).stdout.strip():  # a stopped run's work
+        message = message.replace("# Task\n\n", "# Task\n\n" + RESUME, 1)
+    if is_agy(model):
+        code, response, diag = run_agy(model, message, tree, headless, agy_clean_settings(tree), clean_conv=False)
+    elif "/" in model:
+        command, env = clean_opencode(model, name, tree, headless)
+        code, response, diag = run_opencode(command, message, tree, env)
+    else:
+        return subprocess.run(["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk",
+                               "--permission-prompts", "none", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--add-dir", str(SPECS),
+                               "--settings", json.dumps(CLEAN_CLAUDE_SETTINGS)], input=message, text=True, cwd=tree,
+                              env=headless | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}).returncode, None
+    if response:
+        sys.stdout.write(response if response.endswith("\n") else response + "\n")
+        sys.stdout.flush()
+    if code and diag:
+        print(diag, file=sys.stderr)
+    return code, limited(model, code, diag)
+
+
 def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float | None]:
     """Runs a dirty-room agent; returns its exit code and, if it hit a usage limit, when that resets."""
     environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
     instructions = INSTRUCTIONS.read_text() if INSTRUCTIONS.exists() else ""
+    message = (instructions + "\n\n" if instructions else "") + prompt(role, agy_slug(model), brief)
     (DIRTY / "logs").mkdir(exist_ok=True)
-    log = DIRTY / "logs" / f"{role}-{name}.log"
+    log = DIRTY / "logs" / f"{role}-{name}.log"  # transcripts name the game's code: logged inside, only changed draft ids come out
     if is_agy(model):
-        message = (instructions + "\n\n" if instructions else "") + prompt(role, agy_slug(model), brief)
         code, response, diag = run_agy(model, message, DIRTY, environment, agy_dirty_settings(), clean_conv=True)
-        log.write_text("\n".join(part for part in (response, diag if code else "") if part) + "\n")
-        left, reset = agy_left(model, agy_quota(fresh=True)) if code else (1.0, 0.0)
-        if left <= FLOOR:
-            print(f"{agy_slug(model)}: quota exhausted until {datetime.datetime.fromtimestamp(reset):%H:%M}", file=sys.stderr)
-        return code, (reset or time.time() + 600) if left <= FLOOR else None
-    home = None
-    if "/" in model:  # opencode provider/model: a private server without the user's config but their providers, confined by the room's; its session is deleted afterwards
+    elif "/" in model:  # opencode: a private server without the user's config but their providers, confined by the room's; its session is deleted afterwards
         session = f"ses_dirty_{secrets.token_hex(8)}"
         (DIRTY / ".opencode").mkdir(exist_ok=True)
         for stale in [*(DIRTY / ".opencode").iterdir(), DIRTY / "AGENTS.md"]:  # nothing an agent left may load
@@ -371,27 +437,22 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
         environment |= {"XDG_CONFIG_HOME": str(home), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
         if providers := user_providers():  # through the environment: agents can read the room's files
             environment["OPENCODE_CONFIG_CONTENT"] = json.dumps({"provider": providers})
-        command = ["opencode", "run", "--standalone", "-m", model, "--session", session, "--archived", "--auto", "--log-level", "error",
-                   "--title", f"{role}: {name}"]
-        message = (instructions + "\n\n" if instructions else "") + prompt(role, model, brief)
+        try:
+            code, response, diag = run_opencode(["opencode", "run", "--standalone", "-m", model, "--session", session, "--archived", "--auto",
+                                                 "--title", f"{role}: {name}"], message, DIRTY, environment)
+        finally:
+            subprocess.run(["opencode", "session", "delete", session], cwd=DIRTY, capture_output=True)
+            shutil.rmtree(home, ignore_errors=True)
     else:
         command = ["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk", "--permission-prompts", "none",
                    "--tools", "Read,Grep,Glob,Edit,Write,Bash", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash(python3 tools/check_spec.py *)",
                    "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--settings", json.dumps(CLAUDE_SETTINGS)]
         command += ["--append-system-prompt", instructions] if instructions else []
-        message = prompt(role, model, brief)
-    # transcripts name the game's code: logged inside, only changed draft ids come out
-    try:
         with open(log, "w") as output:
-            code = subprocess.run(command, cwd=DIRTY, env=environment, input=message, text=True, stdout=output, stderr=subprocess.STDOUT).returncode
-    finally:
-        if home:
-            subprocess.run(["opencode", "session", "delete", session], cwd=DIRTY, capture_output=True)
-            shutil.rmtree(home, ignore_errors=True)
-    limit = re.search(r"(?:hit|reached) your [^\n]*limit[^\n]*", log.read_text(errors="replace"))
-    if limit:
-        print(limit.group(0), file=sys.stderr)
-    return code, limit and reset_time(limit.group(0))
+            code = subprocess.run(command, cwd=DIRTY, env=environment, input=prompt(role, model, brief), text=True, stdout=output, stderr=subprocess.STDOUT).returncode
+        return code, limited(model, code, log.read_text(errors="replace"))
+    log.write_text("\n".join(part for part in (response, diag if code else "") if part) + "\n")
+    return code, limited(model, code, diag)
 
 
 def reset_time(message: str) -> float:
@@ -401,7 +462,9 @@ def reset_time(message: str) -> float:
         now = datetime.datetime.now(zoneinfo.ZoneInfo(at[4]))
         time_of_day = now.replace(hour=int(at[1]) % 12 + 12 * (at[3].lower() == "pm"), minute=int(at[2] or 0), second=0, microsecond=0)
         return (time_of_day if time_of_day > now else time_of_day + datetime.timedelta(days=1)).timestamp()
-    return time.time() + 3600
+    if (at := re.search(r"resets in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", message, re.I)) and any(at.groups()):
+        return time.time() + 3600 * int(at[1] or 0) + 60 * int(at[2] or 0) + int(at[3] or 0)
+    return time.time() + 1800
 
 
 def user_providers() -> dict:

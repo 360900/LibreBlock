@@ -8,6 +8,6 @@ Rules:
 - Do not search or list the file system outside your worktree and the temporary directories your task names (no find, ls -R, grep or locate over your home directory, caches or /); every file you need is in one of those places, and a broad search can surface the game's jars or the dirty room.
 - Reference the spec ids you implemented in your commit messages and set each spec's `implemented-in`.
 - Add tests that encode the spec's test vectors. If you observe behavior through the parity tests, you may write or update a public spec (`source: test`, evidence = the parity tests) in `doc/specs/` and run `python3 util/cleanroom/check_spec.py --public doc/specs`.
-- Run Gradle as a plain `./gradlew TASK... [--flags]` command: no pipes, redirects, `;`, `&&` or `$(...)`. Anything else is denied and ends your run; long output is saved to a file for you.
+- Run Gradle as a plain `./gradlew TASK... [--flags]` command, without pipes, redirects, `;`, `&&` or `$(...)`: some runners deny anything else and end your run.
 - Follow the repository's code style; do not commit or push unless the task says so.
 - Other agents run servers, displays and clients on this machine. Stop only the processes you started, by the PIDs you saved when starting them; never kill a process you found through ps, pgrep or a name pattern, and never use pkill or killall.
