@@ -35,7 +35,7 @@ class RecipeBookAddS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             id = buffer.readVarInt(),
             display = buffer.readRecipeDisplay(),
             groupId = buffer.readOptionalVarInt(),
-            categoryId = buffer.readVarInt(),
+            categoryId = buffer.readVarInt().also { requireNotNull(RecipeBookCategories[it]) { "Unknown recipe book category $it" } },
             ingredients = buffer.readOptional { buffer.readArray { buffer.readItemIdSet(allowEmpty = false) }.toList() },
             flags = buffer.readByte().toInt(),
         )

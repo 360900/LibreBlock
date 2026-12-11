@@ -16,6 +16,8 @@ package org.libreblock.protocol.protocol.buffers.codec
 import java.util.*
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderOr
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderSet
 
 /** Building blocks for [NetworkCodec]s, named after the public protocol documentation's data types. */
 @Suppress("UNCHECKED_CAST")
@@ -48,10 +50,7 @@ object Codecs {
 
     /** `ID Set`: a tag or listed registry ids. */
     val ID_SET = object : NetworkCodec<IdSet> {
-        override fun read(buffer: InByteBuffer): IdSet {
-            val type = buffer.readVarInt()
-            return if (type == 0) IdSet(buffer.readString(), null) else IdSet(null, IntArray(type - 1) { buffer.readVarInt() })
-        }
+        override fun read(buffer: InByteBuffer) = buffer.readHolderSet()
 
         override fun write(buffer: OutByteBuffer, value: IdSet) {
             val ids = value.ids
@@ -89,7 +88,7 @@ object Codecs {
     })
 
     /** `ID or X`: a registry id ([IdOr.id] >= 0) or an inline value. */
-    fun <T> idOr(codec: NetworkCodec<T>) = of({ val id = readVarInt(); if (id == 0) IdOr(-1, codec.read(this)) else IdOr(id - 1, null) }, {
+    fun <T> idOr(codec: NetworkCodec<T>) = of({ readHolderOr(null) { codec.read(this) } }, {
         writeVarInt(it.id + 1); if (it.id < 0) codec.write(this, it.value as T)
     })
 

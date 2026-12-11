@@ -24,20 +24,19 @@ import org.libreblock.util.logging.LogMessageType
 
 class BlockDataS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readBlockPosition()
-    val type = buffer.readRegistryItemOrNull(buffer.session.registries.blockEntityType)
+    val type = buffer.readRegistryItem(buffer.session.registries.blockEntityType)
     val nbt = buffer.readNBT().toJsonObject()
 
     override fun handle(session: PlaySession) {
         if (nbt == null) return
 
         val entity = session.world.getBlockEntity(position) ?: return
-        val type = this.type ?: return
         if (entity.typeOrNull()?.identifier != type.identifier) return
         entity.load(nbt)
         if (entity is CommandBlockEntity) CommandBlockEditor.refresh(session, entity)
     }
 
     override fun log(reducedLog: Boolean) {
-        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Block data (position=$position, type=${type?.identifier}, nbt=$nbt)" }
+        Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Block data (position=$position, type=${type.identifier}, nbt=$nbt)" }
     }
 }

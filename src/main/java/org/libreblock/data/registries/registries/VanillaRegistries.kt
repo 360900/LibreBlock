@@ -17,6 +17,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.Rarities
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.vanilla.VanillaData
@@ -24,7 +25,7 @@ import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.versions.Version
 import org.libreblock.util.json.Jackson
 
-/** Registries of a release built from its data generator, in the entry format [Registries.load] reads. */
+/** Registries of a release in the entry format [Registries.load] reads: [BuiltinRegistries], and the release's data generator for what no table replaces yet. */
 object VanillaRegistries {
     private val ENTITIES = libreblock("entities/types.json")
 
@@ -51,12 +52,12 @@ object VanillaRegistries {
     }
 
     private fun VanillaData.entries(): Map<String, Any> {
-        fun ids(registry: String) = registries["minecraft:$registry"]!!.mapValues { mapOf("id" to it.value) }
+        fun ids(registry: String) = BuiltinRegistries[registry].entries.withIndex().associate { (id, entry) -> entry.toString() to mapOf("id" to id) }
         return mapOf(
             "blocks" to blocks(),
             "items" to items(),
             "entities" to entities(),
-            "sound_events" to ids("sound_event"),
+            "sound_events" to registries["minecraft:sound_event"]!!.mapValues { mapOf("id" to it.value) },
             "particles" to ids("particle_type"),
             "status_effects" to ids("mob_effect"),
             "fluids" to ids("fluid"),
@@ -64,6 +65,8 @@ object VanillaRegistries {
             "villager_types" to ids("villager_type"),
             "game_events" to GAME_EVENTS.withIndex().associate { "minecraft:${it.value}" to mapOf("id" to it.index) },
             "vibration_source" to ids("position_source_type"),
+            "vibration_events" to ids("game_event"),
+            "point_of_interest_types" to ids("point_of_interest_type"),
             "attributes" to ids("attribute"),
             "recipe_display" to ids("recipe_display"),
             "slot_display" to ids("slot_display"),

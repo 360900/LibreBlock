@@ -142,6 +142,10 @@ class Registries(
     val jukeboxSong: JukeboxSongRegistry = register("jukebox_song", JukeboxSongRegistry())
     val vibrationSource: ResourceLocationRegistry = ResourceLocationRegistry()
 
+    /** `minecraft:game_event`, the events vibrations carry; [gameEvent] has the ids of the game event packet. */
+    val vibrationEvent: ResourceLocationRegistry = register("game_event", ResourceLocationRegistry())
+    val pointOfInterestType: ResourceLocationRegistry = register("point_of_interest_type", ResourceLocationRegistry())
+
     val argumentType: ResourceLocationRegistry = ResourceLocationRegistry()
     val dataComponentType: ResourceLocationRegistry = register("data_component_type", ResourceLocationRegistry())
     val attribute: ResourceLocationRegistry = ResourceLocationRegistry()
@@ -196,6 +200,8 @@ class Registries(
         worker += TreeTask(this::gameEvent.i) { gameEvent.updatePixlyzer(pixlyzerData["game_events"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::worldEvent.i) { worldEvent.updatePixlyzer(pixlyzerData["world_events"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::vibrationSource.i) { vibrationSource.updatePixlyzer(pixlyzerData["vibration_source"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::vibrationEvent.i) { vibrationEvent.updatePixlyzer(pixlyzerData["vibration_events"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::pointOfInterestType.i) { pointOfInterestType.updatePixlyzer(pixlyzerData["point_of_interest_types"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::argumentType.i) { argumentType.updatePixlyzer(pixlyzerData["argument_type"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::dataComponentType.i) { dataComponentType.updatePixlyzer(pixlyzerData["data_component_types"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::potion.i) { potion.updatePixlyzer(pixlyzerData["potions"]?.toJsonObject(), version, this) }

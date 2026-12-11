@@ -35,7 +35,7 @@ class VanillaData(val release: VanillaRelease) {
     /** `reports/blocks.json` by block id. */
     val blocks: Map<String, Block> by lazy { report("blocks.json").properties().associate { (id, json) -> id to Block(json) } }
 
-    /** Built-in registries: registry id -> entry id -> protocol id. */
+    /** Built-in registries: registry id -> entry id -> protocol id. Only read for those `BuiltinRegistries` has no table of. */
     val registries: Map<String, Map<String, Int>> by lazy { report("registries.json").properties().associate { (registry, json) -> registry to json["entries"].properties().associate { (id, entry) -> id to entry["protocol_id"].asInt() } } }
 
     /** Packet ids: protocol state -> direction (`clientbound`, `serverbound`) -> packet id -> numeric id. */

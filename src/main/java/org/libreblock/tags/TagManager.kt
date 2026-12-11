@@ -18,13 +18,16 @@ import org.libreblock.data.registries.registries.registry.RegistryItem
 
 class TagManager(
     private val tags: Map<ResourceLocation, TagList<RegistryItem>> = emptyMap(),
-    /** Registry ids of every tag, by registry and tag. */
+    /** Registry ids of every tag, by registry and tag; those of built-in registries without the ids out of range. */
     val ids: Map<ResourceLocation, Map<ResourceLocation, IntArray>> = emptyMap(),
 ) {
 
     operator fun get(type: ResourceLocation): TagList<RegistryItem>? {
         return tags[type]
     }
+
+    /** Whether the registry [type] has the tag [name]. */
+    fun bound(type: ResourceLocation, name: ResourceLocation): Boolean = tags[type]?.get(name) != null || ids[type]?.containsKey(name) == true
 
     fun isIn(type: ResourceLocation, name: ResourceLocation?, value: RegistryItem?): Boolean {
         return this[type]?.isIn(name, value) ?: false

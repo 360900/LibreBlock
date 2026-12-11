@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.block
 
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.world.blockevents.BlockEvents
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -24,7 +25,7 @@ class BlockActionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readBlockPosition()
     val type = buffer.readUnsignedByte()
     val data = buffer.readUnsignedByte()
-    val block = buffer.readRegistryItem(buffer.session.registries.block)
+    val block = buffer.session.registries.block.let { buffer.readRegistryItem(it, it[BuiltinRegistries["block"].default!!]) }
 
     override fun handle(session: PlaySession) {
         BlockEvents.handle(session, position, type, data)
