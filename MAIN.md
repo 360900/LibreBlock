@@ -1,6 +1,6 @@
 # MAIN: orchestrator handoff (port/26.4)
 
-State as of 2026-12-11 03:30. Tracked in git (along with `SCOPE.md`). Whoever picks this up: read this file, `SCOPE.md` (the user's own words; only the user's quotes go there), `doc/CleanRoom.md` and the user's global `~/.claude/CLAUDE.md` first. Update this file when anything below changes.
+State as of 2026-12-11 04:30. Tracked in git (along with `SCOPE.md`). Whoever picks this up: read this file, `SCOPE.md` (the user's own words; only the user's quotes go there), `doc/CleanRoom.md` and the user's global `~/.claude/CLAUDE.md` first. Update this file when anything below changes.
 
 ## 1. Project in one paragraph
 
@@ -11,7 +11,7 @@ LibreBlock (repo github.com/360900/LibreBlock, package `org.libreblock`) is a GP
 - **Dirty-side orchestrator.** I may read the dirty room (decompiled 26.4). I write **no client implementation code**. I never read decompiled code in the main session and never copy dirty-room text anywhere clean.
 - I write briefs, run the spec pipeline, launch clean implementation agents, review their results (diff, screenshots, report), merge, test, commit, and keep tooling, docs and memory current.
 - The user decides everything (scope, approach, naming). I propose; I don't expand scope.
-- **Models:** user, 2026-12-11: "No need to wait for opus anymore now that you are here. Replace Opus 5.5 with antigravity-cli subagents. Spawn them as you wish." Every role uses Antigravity CLI (`agy`) inside its OS terminal sandbox. User, 2026-12-11: "opus 5.5 high, if/when their limits run out, wait for gemini neon to reset and go back and forth like that". Implemented as model `agy:auto` in `dirtyroom.py`: `pick_agy` reads `agy usage` (cached 60 s in `~/.local/state/libreblock/agy-usage.json`), sticks to the current model (`agy-model` there) while its 5h and weekly quotas are above 2%, else switches; with both exhausted the agent exits 75 (rounds.py waits 10 min; the fleet requeues impl jobs and holds 10 min). Clean agents resuming a worktree with changes get a "continue" note automatically.
+- **Models:** user, 2026-12-11: "rotate between these for both the orchestrator and all agents, all opencode" (Claude Agent Opus 5.5 high, Anthropic Opus 5.5 high, Google AI Ultra Neon high, Google AI Ultra Opus 5.5 high); Ultra Opus stays on agy; Anthropic (API key, per token) is last resort only (see `SCOPE.md`). Implemented as model `auto` in `dirtyroom.py` (`agy:auto` is an alias): `ROTATION` = `claude-agent/opus#high`, `google-ai-plan/gemini-4-neon#high`, `agy:claude-opus-5-5-high`; `LAST_RESORT` = `anthropic/claude-opus-5-5#high`. `pick` sticks to the current model (`~/.local/state/libreblock/agent-model`) until a run hits its limit; the reset time goes to `limits.json` there (agy also checks `agy usage`), and the same task continues on the next model in the same process. Anthropic runs only while all three are out and is never sticky. With everything out the agent exits 75 (rounds.py waits 10 min; the fleet requeues impl jobs and holds 10 min). Clean opencode agents run in `bwrap` with the dirty room, `~/.gemini/antigravity-cli` and `~/.claude/projects` empty, with `XDG_CONFIG_HOME=~/.local/state/libreblock/clean-opencode` (no user plugins or AGENTS.md, question tool denied). Resuming a worktree with changes adds a "continue" note. Orchestrator rotation: an opencode plugin, design pending the user's OK.
 - **Agent count:** user, 2026-12-10: up to 100 agents at once, scale dynamically to resources, "you are in charge". The fleet scheduler (section 5) does this.
 
 ## 3. Hard rules (from the user, all still in force)
@@ -54,13 +54,13 @@ LibreBlock (repo github.com/360900/LibreBlock, package `org.libreblock`) is a GP
 ### 5a. Specs (dirty side)
 
 1. I write `briefs/dirty-NAME.md` (what the spec must cover, `id area/id`, cite promoted specs) and `briefs/review-NAME.md` (what the reviewer checks, rejection rule, rulings). Generate them with `python3 orchestrator/briefgen.py some.json` where each entry is `"name": ["area/id", "covers...", "checks..."]`. Areas must be in `check_spec.py` AREAS (rendering, ui, inventory, physics, world, entity, protocol, data, command, sound, light, combat, ...).
-2. `rounds.py` drives a spec: `agy` (`agy:auto`) first draft, then review and revise until a review approves; then it promotes into `~/.local/share/libreblock-specs`. Log lines go to `briefs/rounds.out` ("promoted", "questions from dirty/review", "stuck").
+2. `rounds.py` drives a spec: `auto` first draft, then review and revise until a review approves; then it promotes into `~/.local/share/libreblock-specs`. Log lines go to `briefs/rounds.out` ("promoted", "questions from dirty/review", "stuck").
 3. **Questions from agents:** answer by appending `Ruling (do not reopen): ...` to both `dirty-NAME.md` and `review-NAME.md`; the driver rereads briefs each step. Delete stale rulings that cause loops.
-4. Manual run: `cd repo; setsid nohup ~/.local/share/libreblock-tools/lb-run.sh roundsN 8G python3 util/cleanroom/rounds.py --briefs ~/.local/share/libreblock-dirtyroom/orchestrator/briefs --workers N --parallel N --model agy:auto --draft-models agy:auto name=area/id ... >> briefs/rounds.out 2>&1 < /dev/null &`.
+4. Manual run: `cd repo; setsid nohup ~/.local/share/libreblock-tools/lb-run.sh roundsN 8G python3 util/cleanroom/rounds.py --briefs ~/.local/share/libreblock-dirtyroom/orchestrator/briefs --workers N --parallel N --model auto --draft-models auto name=area/id ... >> briefs/rounds.out 2>&1 < /dev/null &`.
 
 ### 5b. Implementation (clean side)
 
-- Launch: `env -u DISPLAY -u WAYLAND_DISPLAY LIBREBLOCK_CLEAN_MODEL=agy:auto setsid nohup ~/.local/share/libreblock-tools/lb-run.sh NAME 10G python3 util/cleanroom/dirtyroom.py agent clean impl-NAME briefs/clean-NAME.md > briefs/clean-NAME.out 2>&1 < /dev/null &` from the repo. `dirtyroom.py` makes the worktree, runs `agy` over `stream-json` inside its OS terminal sandbox with the dirty room unmounted and denied (`read_file`/`write_file` deny rules), headless.
+- Launch: `env -u DISPLAY -u WAYLAND_DISPLAY LIBREBLOCK_CLEAN_MODEL=auto setsid nohup ~/.local/share/libreblock-tools/lb-run.sh NAME 10G python3 util/cleanroom/dirtyroom.py agent clean impl-NAME briefs/clean-NAME.md > briefs/clean-NAME.out 2>&1 < /dev/null &` from the repo. `dirtyroom.py` makes the worktree, runs the picked model headless with the dirty room hidden (opencode: `bwrap`; agy: its sandbox with deny rules).
 - `dirtyroom.py` streams events and writes the final response to stdout when the agent finishes; `.out` stays empty until then. Liveness = PID alive.
 - Brief template: `orchestrator/clean-template.md` (SPEC placeholder). Every brief says: stay in the worktree, don't touch SCOPE.md or MAIN.md, don't commit, apply only named patches, stop only own PIDs, one gradle build at a time, Pumpkin via `pumpkin-local.sh` on ports 25700-25799, Xvfb displays 120-199, run `./gradlew test integrationTest`, report differences, tests, in-game check, unclear spec points.
 - Briefs never contain dirty-room text or paths.
@@ -118,7 +118,7 @@ I keep Monitors on: `fleet/events` (finished / queued impl / errors), `briefs/ro
 - `impl-fixes-2`: merged and pushed as `4b62a2bb3`.
 - `impl-fixes-3` (running in fleet): dragon head offsets, first-person held items, 3D campfire/shelf items, command parser `.`/spaces, armor.chest slot mapping.
 
-### Specs in the dirty-room pipeline (`agy` / `agy:auto` via fleet)
+### Specs in the dirty-room pipeline (`auto` via fleet)
 
 - Batch 1+2 (25 specs) + Batch 3 (25 specs in `specs-3.json`: item/client-behavior, ui/social-accessibility, ui/advancements-stats, ui/debug-overlay, ui/multiplayer-realms, ui/options-video, ui/book-sign-edit, ui/title-loading, rendering/skins-capes, rendering/shaders-core, rendering/block-breaking-outline, rendering/item-glint-dye, world/time-weather-sync, world/waypoints, world/biome-blending, entity/interpolation-tracking, entity/combat-visuals, fluid/client-rendering, block/client-prediction, data/translations-fonts, data/nbt-text-components, protocol/cookies-transfers-links, ui/dialogs, sound/music-jukebox, other/client-lifecycle-telemetry).
 - Plus 7 implementation jobs queued (`fixes-2`, `sky-port`, `maps`, `particles`, `containers`, `entity-models`, `fixes-3`); each promoted spec auto-queues its implementation agent.
@@ -151,7 +151,7 @@ I keep Monitors on: `fleet/events` (finished / queued impl / errors), `briefs/ro
 
 ## 10. Both agy quotas ran out (2026-12-11 03:18)
 
-- Gemini 5h resets 05:45, Opus 5h 08:09 (local). The fleet (PID in `fleet/pid`) holds impl starts and requeues on exit 75; the 8 running spec drivers retry every 10 min. Nothing to restart.
+- Gemini 5h resets 05:45, Opus 5h 08:09 (local) on agy. At 04:24 the fleet was restarted on the opencode rotation (`MODEL = "auto"`). The 8 spec drivers started earlier (`--model agy:auto`) aren't tracked by the new fleet instance; they pick up the rotation on their next step.
 - Snapshot of every worktree with uncommitted work: `orchestrator/backups/2026-12-11-0330/` (`impl-*.patch` + `BASES`, the commit each applies to).
 - `impl containers` died twice (exit 1, not requeued): Gradle can't write `~/.gradle` inside the sandbox, so the agent bypassed it with `./gradlew ... > /tmp/x 2>&1; echo $?`, which `command(./gradlew)` doesn't cover, and headless agy ends the run on a denial. `roles/clean.md` now says to run plain `./gradlew` commands. Requeued `impl containers`.
 - Exit 1 after a denial isn't requeued by the fleet; after each `finished ... exit 1`, check `briefs/clean-NAME.out` for `denied_actions` and requeue.

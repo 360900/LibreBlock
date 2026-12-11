@@ -81,6 +81,7 @@ Answers to questions asked during the session:
 - Models (2026-12-11, after Opus hit its 5-hour usage limit): "No need to wait for opus anymore now that you are here. Replace Opus 5.5 with antigravity-cli subagents. Spawn them as you wish." Pushing local commits: "2. Yes." RAM cap (`lb-share`): "3. However you think would be the best."
 - Agent count (2026-12-11): "run as many subagents as possible to accelerate the development of LibreBlock. Hard subagent cap is 100. NEVER underutilize the resources you have."
 - Models when the Gemini quota ran out (2026-12-11, asked whether to switch to Opus via agy, DeepSeek, or pause): "opus 5.5 high, if/when their limits run out, wait for gemini neon to reset and go back and forth like that". Pushing: "yes".
+- Models (2026-12-11, after both agy quotas ran out): "opencode has all agents. rotate between these for both the orchestrator and all agents, all opencode: Claude Agent Opus 5.5 high, Anthropic Opus 5.5 high, Google AI Ultra Plan Neon high, Google AI Ultra Plan Opus 5.5 high". Asked how to handle Ultra-plan Opus (opencode's Google AI Ultra provider only has Gemini): "Keep it via agy". Asked how the orchestrator should rotate: "Small opencode plugin". Asked where Anthropic (API key, billed per token) goes: "Last resort only".
 - Agent files (2026-12-11): "Files for agents like MAIN.md or SCOPE.md will no longer be in .gitignore. They will be tracked."
 
 ## Order of work
