@@ -16,7 +16,7 @@ LibreBlock (repo github.com/360900/LibreBlock, package `org.libreblock`) is a GP
 
 ## 3. Hard rules (from the user, all still in force)
 
-- Never push without the user's confirmation. They approve each push.
+- Pushing: user, 2026-12-11 on thinx: "You can push and merge on your own" (tested merges into `port/26.4` and its push). Anything else (force push, other branches, tags, releases) still needs their confirmation.
 - Conventional Commits, split by topic. No co-author, "assisted by" or AI attribution anywhere.
 - Never create CLAUDE.md or AGENTS.md. `MAIN.md` and `SCOPE.md` are tracked in git (not ignored). SCOPE.md holds only the user's quotes; subagents must never touch `SCOPE.md` or `MAIN.md`. Check them after agents finish.
 - No em dashes in anything written to the user. Talk to the user tersely, end with what changed and what they must decide.
@@ -41,7 +41,7 @@ LibreBlock (repo github.com/360900/LibreBlock, package `org.libreblock`) is a GP
 | Spec-writer instructions | `~/.config/libreblock/dirtyroom.md` (adjusted copy of the user's CLAUDE.md) |
 | Orchestrator (mine, inside the dirty room) | `~/.local/share/libreblock-dirtyroom/orchestrator/`: `briefs/` (dirty-NAME.md, review-NAME.md, clean-NAME.md, their `.out` logs, `rounds.out`), `fleet.py` + `fleet/` (queue, events, state.json, pid, fleet.out), `briefgen.py` + `specs-2.json`, `clean-template.md`, `future-specs.md` (follow-up backlog), misc helper scripts |
 | Promoted specs (clean agents read these) | `~/.local/share/libreblock-specs/<area>/<id>.md` (front matter `status`, `implemented-in: ["hash", ...]`) |
-| Agent-facing tools (clean agents may use; never name dirty paths in briefs) | `~/.local/share/libreblock-tools/`: `lb-run.sh`, `lb-share` (percent of RAM for lb.slice, now 85; restore to 58 when the user reopens apps), `pumpkin-local.sh PORT DIR` (local 26.4 Pumpkin, offline, op level 4), `lb-xvfb.sh DIR` (Xvfb on a free display 120-199; agents used to share displays and type into each other's clients), `agent-inputs/` (patches handed to agents), `reports/`, `water-ref/` |
+| Agent-facing tools (clean agents may use; never name dirty paths in briefs) | `~/.local/share/libreblock-tools/`: `lb-run.sh`, `lb-share` (percent of RAM for lb.slice, per machine; 65 on thinx, which leaves room for the audio model), `pumpkin-local.sh PORT DIR` (local 26.4 Pumpkin, offline, op level 4), `lb-xvfb.sh DIR` (Xvfb on a free display 120-199; agents used to share displays and type into each other's clients), `agent-inputs/` (patches handed to agents), `reports/`, `water-ref/` |
 | Clean agent worktrees | `~/.local/share/libreblock-worktrees/impl-NAME` (detached at the HEAD they started from) |
 | Memory notes | `~/.claude/projects/<repo-slug>/memory/` (index MEMORY.md) |
 | Scratchpad | session scratchpad under `/tmp` (tmpfs, lost on reboot; clean agents can read it, so no Mojang data there) |

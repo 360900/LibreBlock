@@ -92,6 +92,7 @@ Answers to questions asked during the session:
 - Google (2026-12-11): "Remove gemini and google related stuff from this project"; "antigravity etc I cancelled it all".
 - Paid fallback (2026-12-11, asked whether agents use the paid Anthropic API or pause when Claude Agent Opus hits its limit): "Agents should use paid Anthropic API (opencode), I'll probably buy another Claude subscription soon since a project this big obviously needs it."
 - Cloud agent (2026-12-11): "I have access to another claude agent on the claude with $500 weekly credits for a while. Give me instructions to hand over to it so it can accelerate our work. It has a separate cloud machine that it works in." Asked how the specs reach it: "Private GitHub repo". Asked whether to push port/26.4 after each tested merge: "Yes, push after merges".
+- Pushing on thinx (2026-12-11, asked whether to push port/26.4 after each tested merge): "You can do that, yes. [...] You can push and merge on your own."
 
 ## Order of work
 
