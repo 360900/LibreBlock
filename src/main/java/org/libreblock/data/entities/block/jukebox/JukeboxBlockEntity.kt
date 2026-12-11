@@ -27,10 +27,11 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.jukebox.JukeboxSong
+import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.KUtil.toResourceLocation
-import kotlin.math.ceil
 
 class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     var item: ItemStack? = null
@@ -42,8 +43,8 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     var playlistPosition: Int? = null
 
     data class Song(val id: ResourceLocation, val lengthSeconds: Float) {
-        val lengthTicks get() = ceil(lengthSeconds * 20.0f).toInt()
-        val finishedAt get() = lengthTicks + 20
+        val lengthTicks get() = JukeboxSong.lengthTicks(lengthSeconds)
+        val finishedAt get() = lengthTicks + JukeboxSong.END_PADDING
     }
 
     private val playable get() = minecraft("jukebox_playable")
@@ -80,7 +81,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         } ?: return null
         val length = (value as? Map<*, *>)?.let {
             (it["length_in_seconds"] as? Number)?.toFloat() ?: (it["length"] as? Number)?.toFloat()
-        } ?: SONG_LENGTHS[id] ?: 0.0f
+        } ?: session.registries.jukeboxSong[id.toResourceLocation()]?.lengthSeconds ?: 0.0f
         return Song(id.toResourceLocation(), length)
     }
 
@@ -150,6 +151,8 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         }
     }
 
+    override fun onRemoved() = LevelEventHandler.handle(session, LevelEventHandler.RECORD_STOP, position, 0, false)
+
     private fun songChanged() {
         BlockEntityNeighbours.changed(session.world, position)
     }
@@ -159,9 +162,6 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     companion object : BlockEntityFactory<JukeboxBlockEntity> {
         override val identifier = minecraft("jukebox")
         private val JUKEBOX_CONTAINERS = setOf("chest", "trapped_chest", "barrel", "hopper", "dispenser", "dropper", "shulker_box")
-
-        // Song lengths come from the jukebox_song registry, which the client does not load yet.
-        private val SONG_LENGTHS = emptyMap<String, Float>()
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = JukeboxBlockEntity(session, position, state)
     }

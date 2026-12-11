@@ -22,7 +22,10 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.BlockPositionUtil.center
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ShoulderRidingAnimal(session, entityType, data, position, rotation) {
@@ -32,6 +35,19 @@ class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, pos
 
     var jukeboxPosition: BlockPosition? = null
     var jukeboxPlaying = false
+
+    fun setJukebox(position: BlockPosition, playing: Boolean) {
+        jukeboxPosition = position
+        jukeboxPlaying = playing
+    }
+
+    override fun tick() {
+        super.tick()
+        val jukebox = jukeboxPosition
+        if (jukebox != null && Vec3dUtil.distance2(physics.position, jukebox.center) < DANCE_DISTANCE * DANCE_DISTANCE && session.world[jukebox]?.block?.identifier == MinecraftBlocks.JUKEBOX) return
+        jukeboxPlaying = false
+        jukeboxPosition = null
+    }
 
     @get:SynchronizedEntityData
     val variant: ParrotVariants
@@ -54,6 +70,7 @@ class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, pos
     companion object : EntityFactory<Parrot> {
         override val identifier = minecraft("parrot")
         private val VARIANT_DATA = EntityDataField("PARROT_VARIANT")
+        const val DANCE_DISTANCE = 3.46
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Parrot {
             return Parrot(session, entityType, data, position, rotation)

@@ -25,11 +25,11 @@ import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.MusicManager
+import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.border.WorldBorder
 import org.libreblock.data.world.chunk.chunk.Chunk
@@ -95,8 +95,8 @@ class World(
     val music = MusicManager(session)
     var particle: AbstractParticleRenderer? = null
 
-    /** Songs started by level events 1010, tracked per jukebox block position. */
-    val levelEventSongs: MutableMap<BlockPosition, JukeboxSong> = mutableMapOf()
+    /** Record sounds started by level events 1010, tracked per jukebox block position. */
+    val records: MutableMap<BlockPosition, SoundInstance> = mutableMapOf()
     var nowPlaying: ChatComponent? = null
 
     var occlusion by observed(0)
@@ -120,7 +120,7 @@ class World(
         ticks.reset()
         environment.reset()
         border.reset()
-        levelEventSongs.clear()
+        records.clear()
         nowPlaying = null
         lock.unlock()
     }

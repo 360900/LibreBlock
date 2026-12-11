@@ -45,6 +45,8 @@ class SoundEngineTest {
                 "test.sound" to mapOf("subtitle" to "subtitles.test", "sounds" to listOf("a")),
                 "quiet" to mapOf("subtitle" to "subtitles.quiet", "sounds" to listOf(mapOf("name" to "a", "volume" to 0.8))),
                 "loud" to mapOf("sounds" to listOf(mapOf("name" to "a", "volume" to 0.75))),
+                "half" to mapOf("sounds" to listOf(mapOf("name" to "a", "volume" to 0.5))),
+                "fifth" to mapOf("sounds" to listOf(mapOf("name" to "a", "volume" to 0.2))),
                 "low" to mapOf("sounds" to listOf(mapOf("name" to "a", "pitch" to 0.3))),
                 "zero" to mapOf("sounds" to listOf(mapOf("name" to "a", "attenuation_distance" to 0))),
                 "negative" to mapOf("sounds" to listOf(mapOf("name" to "a", "attenuation_distance" to -8))),
@@ -83,6 +85,18 @@ class SoundEngineTest {
         assertEquals(64.0f, voice.distance)
         assertEquals(1.0f, voice.gain)
         assertEquals(listOf(0.5, 0.25, 0.0), listOf(32, 48, 64).map { output(voice.gain, it.toDouble(), voice) })
+    }
+
+    /** sound/music-jukebox rule 22: a quieter disc variant narrows the range. */
+    @Test
+    fun `record variant volume`() {
+        for ((id, gain, range) in listOf(Triple("half", 1.0f, 32.0f), Triple("fifth", 0.8f, 16.0f))) {
+            engine.play(SoundInstance.record(minecraft(id), org.libreblock.data.world.positions.BlockPosition(10, 64, 20)))
+            val voice = voice()
+            assertEquals(gain, voice.gain)
+            assertEquals(range, voice.distance)
+            assertEquals(Vec3d(10.5, 64.5, 20.5), voice.position)
+        }
     }
 
     @Test

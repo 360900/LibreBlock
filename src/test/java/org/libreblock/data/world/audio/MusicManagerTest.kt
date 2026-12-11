@@ -16,6 +16,7 @@ package org.libreblock.data.world.audio
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.AttributeMap
@@ -26,22 +27,29 @@ import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.environment.MusicTrack
 import org.libreblock.data.world.environment.ShippedBiomes
+import java.util.*
 import kotlin.math.pow
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+/** world/ambient rules 69 to 76 and the test vectors of sound/music-jukebox. */
 class MusicManagerTest {
 
     private class Audio : AbstractAudioPlayer {
         var silent = false
+        var fail = false
         val started = mutableListOf<SoundInstance>()
         val active = mutableSetOf<SoundInstance>()
+        val stops = mutableListOf<SoundInstance>()
+        val gains = mutableListOf<Float>()
         var gain = 1.0f
         override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) = Unit
         override fun start(sound: SoundInstance): SoundStartResult {
+            if (fail) return SoundStartResult.NOT_STARTED
             started += sound
             active += sound
             return if (silent) SoundStartResult.STARTED_SILENTLY else SoundStartResult.STARTED
@@ -49,21 +57,23 @@ class MusicManagerTest {
 
         override fun isActive(sound: SoundInstance) = sound in active
 
+        /** Like the engine, a stopped sound stays active until the engine removes it. */
         override fun stop(sound: SoundInstance) {
-            active -= sound
+            stops += sound
         }
 
         override fun setCategoryGain(category: SoundCategories, gain: Float) {
             this.gain = gain
+            gains += gain
         }
 
         override fun stopAll() = Unit
         override fun stop(sound: ResourceLocation) = Unit
     }
 
-    private class Setup(var music: MusicTrack?, var volume: Float = 1.0f) {
+    private class Setup(var music: MusicTrack?, var volume: Float = 1.0f, random: Random = Random()) {
         val audio = Audio()
-        val manager = MusicManager({ audio }, { music }, { volume })
+        val manager = MusicManager({ audio }, { music }, { volume }, random)
 
         /** Ticks until a new track starts, returns the number of ticks. */
         fun untilStart(limit: Int = 100000): Int {
@@ -74,6 +84,14 @@ class MusicManagerTest {
             }
             error("no track started")
         }
+    }
+
+    private class NoDraw : Random() {
+        override fun next(bits: Int): Int = throw AssertionError("drew from the random source")
+    }
+
+    private class Fixed(val value: (Int) -> Int) : Random() {
+        override fun nextInt(bound: Int) = value(bound)
     }
 
     private fun music(dimension: ResourceLocation, biome: AttributeMap = emptyMap()): BackgroundMusic {
@@ -101,11 +119,68 @@ class MusicManagerTest {
     }
 
     @Test
+    fun `screen music wins over dragon music at full volume`() {
+        assertEquals(MusicTrack(minecraft("music.credits"), 0, 0, true), MusicManager.select(MusicManager.CREDITS, true, true, true, music(DimensionEnvironment.END), false, false))
+        assertEquals(1.0f, MusicManager.volume(true, 0.0f))
+        assertEquals(0.3f, MusicManager.volume(false, 0.3f))
+    }
+
+    @Test
+    fun `menu and dragon entries`() {
+        assertEquals(MusicTrack(minecraft("music.menu"), 20, 600, true), MusicManager.MENU)
+        assertEquals(MusicTrack(minecraft("music.dragon"), 0, 0, true), MusicManager.DRAGON)
+        assertEquals(MusicTrack(minecraft("music.end"), 6000, 24000, true), music(DimensionEnvironment.END).default)
+    }
+
+    @Test
+    fun `dragon music needs the end`() {
+        assertEquals(minecraft("music.game"), select(biome = "plains", dragon = true))
+    }
+
+    @Test
+    fun `creative needs instant build and may fly`() {
+        assertTrue(MusicManager.creative(Gamemodes.CREATIVE.abilities))
+        assertFalse(MusicManager.creative(Gamemodes.SPECTATOR.abilities))
+        assertFalse(MusicManager.creative(Gamemodes.SURVIVAL.abilities))
+        assertEquals(minecraft("music.game"), select(biome = "plains", creative = MusicManager.creative(Gamemodes.SPECTATOR.abilities)))
+    }
+
+    @Test
+    fun `pale garden has volume 0`() {
+        val biome = ShippedBiomes[minecraft("pale_garden")]
+        val input = EnvironmentInput(DimensionEnvironment.SHIPPED[DimensionEnvironment.OVERWORLD]!!, DimensionEnvironment.OVERWORLD, true, { x, _, _ -> if (x == 3) biome else emptyMap() }, biome.keys, 6000L)
+        assertEquals(0.0f, Environment.evaluate(EnvironmentAttributes.MUSIC_VOLUME, input, Vec3d(3.0, 64.0, 0.0)))
+        assertEquals(1.0f, Environment.evaluate(EnvironmentAttributes.MUSIC_VOLUME, input, Vec3d(2.99, 64.0, 0.0)), "not spatially interpolated")
+    }
+
+    @Test
     fun `menu music starts on the 100th tick`() {
         val setup = Setup(MusicManager.MENU)
         assertEquals(100, setup.untilStart())
         assertEquals(minecraft("music.menu"), setup.audio.started.single().sound)
         assertEquals(SoundCategories.MUSIC, setup.audio.started.single().category)
+        assertEquals(Int.MAX_VALUE, setup.manager.delay)
+        assertTrue(setup.manager.toastShown)
+    }
+
+    @Test
+    fun `dragon music starts on the first tick`() {
+        val setup = Setup(MusicManager.DRAGON)
+        assertEquals(1, setup.untilStart())
+    }
+
+    @Test
+    fun `failed start clears the track and hides the toast`() {
+        val setup = Setup(MusicManager.DRAGON)
+        val toasts = mutableListOf<MusicTrack?>()
+        setup.manager.toast = { toasts += it }
+        setup.audio.fail = true
+        setup.manager.tick()
+        assertEquals(Int.MAX_VALUE, setup.manager.delay)
+        assertNull(setup.manager.instance)
+        assertEquals(listOf<MusicTrack?>(null), toasts)
+        setup.manager.tick()
+        assertEquals(Int.MAX_VALUE, setup.manager.delay, "clamped to 0, decremented to -1 and started again")
     }
 
     @Test
@@ -117,11 +192,20 @@ class MusicManagerTest {
         setup.untilStart()
         assertFalse(setup.manager.toastShown)
         assertEquals(0, toasts)
+        setup.manager.volumeChanged(1.0f * 0.0f)
+        assertFalse(setup.manager.toastShown)
         setup.manager.volumeChanged(0.5f * 1.0f)
         assertTrue(setup.manager.toastShown)
         assertEquals(1, toasts)
         setup.manager.volumeChanged(0.7f)
         assertEquals(1, toasts)
+    }
+
+    @Test
+    fun `volume raise without a track sets the toast flag`() {
+        val setup = Setup(null)
+        setup.manager.volumeChanged(0.5f)
+        assertTrue(setup.manager.toastShown)
     }
 
     private val game = MusicTrack(minecraft("music.game"), 12000, 24000)
@@ -136,6 +220,7 @@ class MusicManagerTest {
         for (tick in 1..1000) {
             setup.manager.tick()
             if (tick <= 3) assertEquals(0.97f.pow(tick), setup.manager.gain, 1.0E-6f)
+            if (tick == 302) assertEquals(0.00010117f, setup.manager.gain, 2.0E-8f)
             if (setup.manager.instance == null) {
                 stopped = tick
                 break
@@ -144,6 +229,7 @@ class MusicManagerTest {
         assertEquals(303, stopped)
         assertEquals(0.0f, setup.manager.gain)
         assertEquals(24100, setup.manager.delay)
+        assertEquals(0.00010117f, setup.audio.gains.last(), 2.0E-8f, "the stopping step does not set the category gain")
 
         setup.music = game
         setup.volume = 1.0f
@@ -163,6 +249,39 @@ class MusicManagerTest {
         assertEquals(204, full)
     }
 
+    @Test
+    fun `fade out to half volume`() {
+        val setup = Setup(MusicManager.MENU)
+        setup.untilStart()
+        setup.volume = 0.5f
+        setup.manager.tick()
+        assertEquals(0.985f, setup.manager.gain)
+        setup.manager.tick()
+        assertEquals(0.97045f, setup.manager.gain, 1.0E-6f)
+    }
+
+    @Test
+    fun `fade out snaps within 0_0001`() {
+        val setup = Setup(MusicManager.MENU)
+        setup.untilStart()
+        setup.volume = 0.5f
+        setup.manager.gain = 0.500102f
+        setup.manager.tick()
+        assertEquals(0.5f, setup.manager.gain)
+        assertNotNull(setup.manager.instance)
+    }
+
+    @Test
+    fun `fade in toward 0_0001 stops`() {
+        val setup = Setup(MusicManager.MENU)
+        setup.untilStart()
+        setup.manager.gain = 0.0f
+        setup.volume = 0.0001f
+        setup.manager.tick()
+        assertEquals(0.0001f, setup.manager.gain)
+        assertNull(setup.manager.instance)
+    }
+
     private fun nextAfterEnd(frequency: MusicFrequencies, track: MusicTrack): Int {
         val setup = Setup(track)
         setup.manager.changeFrequency(frequency)
@@ -179,5 +298,116 @@ class MusicManagerTest {
         assertEquals(100, nextAfterEnd(MusicFrequencies.CONSTANT, game))
         val end = MusicTrack(minecraft("music.end"), 6000, 24000, true)
         repeat(5) { assertTrue(nextAfterEnd(MusicFrequencies.FREQUENT, end) in 6000..12000) }
+    }
+
+    private fun delays(frequency: MusicFrequencies, random: Random): MusicManager {
+        val manager = MusicManager({ null }, { null }, { 1.0f }, random)
+        manager.changeFrequency(frequency)
+        return manager
+    }
+
+    @Test
+    fun `next delay`() {
+        val end = MusicTrack(minecraft("music.end"), 6000, 24000, true)
+        assertEquals(12000, delays(MusicFrequencies.DEFAULT, Fixed { 0 }).nextDelay(game))
+        assertEquals(24000, delays(MusicFrequencies.DEFAULT, Fixed { it - 1 }).nextDelay(game))
+        assertEquals(12000, delays(MusicFrequencies.FREQUENT, NoDraw()).nextDelay(game))
+        assertEquals(100, delays(MusicFrequencies.CONSTANT, NoDraw()).nextDelay(game))
+        assertEquals(6000, delays(MusicFrequencies.FREQUENT, Fixed { 0 }).nextDelay(end))
+        assertEquals(12000, delays(MusicFrequencies.FREQUENT, Fixed { it - 1 }).nextDelay(end))
+        assertEquals(24000, MusicManager({ null }, { null }, { 1.0f }, NoDraw()).nextDelay(null))
+        assertEquals(12000, delays(MusicFrequencies.FREQUENT, NoDraw()).nextDelay(null))
+        assertEquals(0, delays(MusicFrequencies.CONSTANT, NoDraw()).nextDelay(null))
+    }
+
+    @Test
+    fun `constant frequency on option change and on stop`() {
+        val setup = Setup(game)
+        setup.manager.changeFrequency(MusicFrequencies.CONSTANT)
+        assertEquals(100, setup.manager.delay)
+        setup.manager.stopTrack()
+        assertEquals(200, setup.manager.delay)
+    }
+
+    @Test
+    fun `closing the credits stops credits music`() {
+        for ((frequency, expected) in listOf(MusicFrequencies.DEFAULT to 100, MusicFrequencies.FREQUENT to 100, MusicFrequencies.CONSTANT to 200)) {
+            lateinit var manager: MusicManager
+            val audio = Audio()
+            manager = MusicManager({ audio }, { if (manager.credits) MusicManager.CREDITS else game }, { 1.0f })
+            manager.changeFrequency(frequency)
+            manager.credits = true
+            repeat(50) { manager.tick() }
+            val credits = audio.started.single()
+            assertEquals(minecraft("music.credits"), credits.sound)
+            manager.credits = false
+            assertNull(manager.instance)
+            assertEquals(listOf(credits), audio.stops)
+            assertEquals(expected, manager.delay)
+        }
+    }
+
+    @Test
+    fun `closing the credits keeps other music`() {
+        val setup = Setup(MusicManager.MENU)
+        setup.untilStart()
+        setup.manager.credits = true
+        setup.manager.credits = false
+        assertSame(setup.audio.started.single(), setup.manager.instance)
+    }
+
+    @Test
+    fun `credits screen ticks the manager twice`() {
+        val setup = Setup(MusicManager.MENU)
+        setup.manager.credits = true
+        setup.manager.tick()
+        assertEquals(98, setup.manager.delay)
+    }
+
+    @Test
+    fun `replace check stops the current track`() {
+        val setup = Setup(game)
+        setup.manager.changeFrequency(MusicFrequencies.CONSTANT)
+        setup.untilStart()
+        val playing = setup.audio.started.single()
+        var hidden = 0
+        setup.manager.toast = { if (it == null) hidden++ }
+        setup.music = MusicManager.MENU
+        setup.manager.tick()
+        assertEquals(listOf(playing), setup.audio.stops)
+        assertTrue(setup.manager.delay in 0..10)
+        assertEquals(0, hidden)
+        assertSame(playing, setup.manager.instance)
+        setup.audio.active.clear()
+        setup.manager.tick()
+        assertTrue(setup.manager.instance !== playing)
+    }
+
+    @Test
+    fun `replace delay draws up to half the minimum delay`() {
+        val draws = HashSet<Int>()
+        for (seed in 0L until 200L) {
+            val setup = Setup(game, random = Random(seed))
+            setup.manager.changeFrequency(MusicFrequencies.CONSTANT)
+            setup.untilStart()
+            setup.music = MusicManager.MENU
+            setup.manager.tick()
+            draws += setup.manager.delay
+        }
+        assertEquals((0..10).toSet(), draws)
+    }
+
+    @Test
+    fun `no music keeps the delay at least 100`() {
+        val setup = Setup(null)
+        setup.manager.delay = 5
+        setup.manager.tick()
+        assertEquals(100, setup.manager.delay)
+    }
+
+    @Test
+    fun `toast translation key`() {
+        assertEquals("music.game.calm1", MusicManager.toastKey(minecraft("music/game/calm1")))
+        assertEquals("custom.music.theme", MusicManager.toastKey(ResourceLocation("custom", "music/theme")))
     }
 }

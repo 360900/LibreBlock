@@ -14,7 +14,9 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -25,12 +27,14 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.mods.RestartRequiredScr
 
 /** Music and Sounds (spec ui/screens statement 42); LibreBlock adds its Vanilla Sounds toggle at the end. */
 class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.sounds.title")) {
-    private val volume = guiRenderer.context.environment.profiles.audio.volume
+    private val audio = guiRenderer.context.environment.profiles.audio
+    private val volume = audio.volume
     private val resources = guiRenderer.context.environment.profiles.resources
 
     init {
         big(slider(SoundCategories.MASTER))
         small(*SoundCategories.entries.filter { it != SoundCategories.MASTER }.map { slider(it) }.toTypedArray())
+        small(frequency())
         small(toggle(tr("menu.options.vanilla_sounds").message, { resources.assets.vanillaSounds }) {
             resources.assets.vanillaSounds = it
             RestartRequiredScreen.open(guiRenderer)
@@ -40,6 +44,17 @@ class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private fun slider(category: SoundCategories): SliderElement {
         val caption = tr("soundCategory.${category.name.lowercase()}").message
         return slider(caption, 0.0f, 1.0f, volume[category], { OptionsSpec.percentOrOff(caption, it.toDouble()) }) { volume[category] = it }
+    }
+
+    private fun frequency(): ButtonElement {
+        val caption = tr("options.music_frequency").message
+        fun text() = OptionsSpec.generic(caption, tr("options.music_frequency.${audio.musicFrequency.name.lowercase()}").message)
+        lateinit var button: ButtonElement
+        button = ButtonElement(guiRenderer, text()) {
+            audio.musicFrequency = MusicFrequencies.VALUES[(audio.musicFrequency.ordinal + 1) % MusicFrequencies.VALUES.size]
+            button.textElement.text = text()
+        }
+        return button
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<MusicSettingsMenu>> {

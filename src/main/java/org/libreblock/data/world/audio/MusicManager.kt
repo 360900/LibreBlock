@@ -16,7 +16,10 @@ package org.libreblock.data.world.audio
 import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.entities.entities.player.local.Abilities
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.BackgroundMusic
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.environment.EnvironmentAttributes
@@ -42,6 +45,7 @@ class MusicManager(
     private val audio: () -> AbstractAudioPlayer?,
     private val situational: () -> MusicTrack?,
     private val volume: () -> Float,
+    private val random: Random = Random(),
 ) {
     var frequency = MusicFrequencies.DEFAULT
         private set
@@ -50,13 +54,12 @@ class MusicManager(
     var instance: SoundInstance? = null
         private set
     var gain = 1.0f
-        private set
+        internal set
     var delay = 100
     var toastShown = false
         private set
     var levelLoading: () -> Boolean = { false }
     var toast: (MusicTrack?) -> Unit = {}
-    private val random = Random()
 
     /** Whether the credits screen is open: it adds a manager tick and plays the credits music. */
     var credits = false
@@ -65,7 +68,7 @@ class MusicManager(
             field = value
         }
 
-    constructor(session: PlaySession) : this({ session.world.audio }, { situational(session) }, { if (session.world.music.credits) 1.0f else session.world.environment[EnvironmentAttributes.MUSIC_VOLUME, 1.0f] })
+    constructor(session: PlaySession) : this({ session.world.audio }, { situational(session) }, { volume(session.world.music.credits, session.world.environment[EnvironmentAttributes.MUSIC_VOLUME, 1.0f]) })
 
     /** Changing the frequency option redraws the wait without the stop's extra 100 ticks (rule 73). */
     fun changeFrequency(frequency: MusicFrequencies) {
@@ -159,7 +162,7 @@ class MusicManager(
 
     /** The master or music volume option changed (rule 74). */
     fun volumeChanged(combined: Float) {
-        if (combined <= 0.0f || toastShown || instance == null) return
+        if (combined <= 0.0f || toastShown) return
         toast(track)
         toastShown = true
     }
@@ -179,6 +182,12 @@ class MusicManager(
         val CREDITS = MusicTrack(minecraft("music.credits"), 0, 0, true)
         val DRAGON = MusicTrack(minecraft("music.dragon"), 0, 0, true)
 
+        /** The now-playing toast's translation key for the chosen variant file (sound/music-jukebox rule 13). */
+        fun toastKey(variant: ResourceLocation): String {
+            val key = if (variant.namespace == Namespaces.MINECRAFT) variant.path else "${variant.namespace}.${variant.path}"
+            return key.replace('/', '.')
+        }
+
         /** The situational music (rule 69). */
         fun select(screen: MusicTrack?, player: Boolean, end: Boolean, dragon: Boolean, background: BackgroundMusic, underwater: Boolean, creative: Boolean): MusicTrack? = when {
             screen != null -> screen
@@ -187,13 +196,18 @@ class MusicManager(
             else -> background.select(underwater, creative)
         }
 
+        /** Target music volume: 1 while the credits screen plays its own music (rule 3). */
+        fun volume(credits: Boolean, attribute: Float) = if (credits) 1.0f else attribute
+
+        /** Creative music needs both instant build and may fly, so not spectators (rule 1). */
+        fun creative(abilities: Abilities) = abilities.infiniteMaterials && abilities.allowFly
+
         fun situational(session: PlaySession): MusicTrack? {
             val player = session.player
             val world = session.world
-            val abilities = player.abilities
             return select(
                 if (world.music.credits) CREDITS else null, true, world.name == DimensionEnvironment.END, session.bossbarManager.bossbars.values.any { it.flags.dragonBar },
-                world.environment[EnvironmentAttributes.BACKGROUND_MUSIC, 1.0f], player.underWater, abilities.infiniteMaterials && abilities.allowFly,
+                world.environment[EnvironmentAttributes.BACKGROUND_MUSIC, 1.0f], player.underWater, creative(player.abilities),
             )
         }
     }

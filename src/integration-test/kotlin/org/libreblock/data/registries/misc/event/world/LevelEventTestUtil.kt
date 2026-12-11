@@ -29,6 +29,7 @@ import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.world.World
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.SoundAttenuation
+import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.particle.types.Particle
@@ -78,6 +79,14 @@ object LevelEventTestUtil {
 
     class Audio : AbstractAudioPlayer {
         val played = mutableListOf<Played>()
+        val started = mutableListOf<SoundInstance>()
+        val stopped = mutableSetOf<SoundInstance>()
+        override fun play(sound: SoundInstance) {
+            started += sound
+        }
+        override fun stop(sound: SoundInstance) {
+            stopped += sound
+        }
         override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) = Unit
         override fun playLevel(sound: ResourceLocation, position: Vec3d?, category: SoundCategories, volume: Float, pitch: Float, attenuation: SoundAttenuation, delay: Int, seed: Long?) {
             played += Played(sound, position, category, volume, pitch, attenuation, delay, seed)

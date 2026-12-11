@@ -61,7 +61,7 @@ object WorldTestUtil {
         world::biomes.forceSet(WorldBiomes(world))
         world::weather.forceSet(DataObserver(WorldWeather.SUNNY))
         world::random.forceSet(java.util.Random())
-        world::levelEventSongs.forceSet(mutableMapOf())
+        world::records.forceSet(mutableMapOf())
         world::nowPlaying.forceSet(null)
         world::hardcore.forceSet(DataObserver(false))
         world::difficulty.forceSet(DataObserver(null))

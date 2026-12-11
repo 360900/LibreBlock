@@ -49,7 +49,7 @@ import org.libreblock.data.registries.entities.villagers.VillagerProfession
 import org.libreblock.data.registries.fluid.FluidRegistry
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.ItemRegistry
-import org.libreblock.data.registries.jukebox.JukeboxSong
+import org.libreblock.data.registries.jukebox.JukeboxSongRegistry
 import org.libreblock.data.registries.materials.Material
 import org.libreblock.data.registries.misc.MiscData
 import org.libreblock.data.registries.particle.ParticleType
@@ -132,7 +132,7 @@ class Registries(
     val containerType: Registry<ContainerType> = Registry(codec = ContainerType, fixer = ContainerTypeFixer)
     val gameEvent: ResourceLocationRegistry = ResourceLocationRegistry()
     val worldEvent: ResourceLocationRegistry = ResourceLocationRegistry()
-    val jukeboxSong: Registry<JukeboxSong> = register("jukebox_song", Registry(codec = JukeboxSong))
+    val jukeboxSong: JukeboxSongRegistry = register("jukebox_song", JukeboxSongRegistry())
     val vibrationSource: ResourceLocationRegistry = ResourceLocationRegistry()
 
     val argumentType: ResourceLocationRegistry = ResourceLocationRegistry()

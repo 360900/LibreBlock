@@ -66,6 +66,7 @@ import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.blocks.types.portal.NetherPortalBlock
 import org.libreblock.data.registries.blocks.types.pvp.CobwebBlock
 import org.libreblock.data.registries.blocks.types.wood.*
+import org.libreblock.data.registries.blocks.types.entity.jukebox.JukeboxBlock
 import org.libreblock.data.registries.factory.DefaultFactory
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
@@ -102,6 +103,7 @@ object BlockFactories : DefaultFactory<BlockFactory<*>>(
     Dripstone.Block,
 
     Gravel,
+    JukeboxBlock,
 
     Sandstone.Block, Sandstone.Slab, Sandstone.Stairs,
     CutSandstone.Block, CutSandstone.Slab,

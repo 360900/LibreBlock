@@ -49,6 +49,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.audio.SoundAttenuation
+import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.data.world.positions.BlockPositionUtil.entityPosition
@@ -70,6 +71,8 @@ import kotlin.math.sin
 
 /** Client handling of clientbound level events, see spec `world/level-events`. */
 object LevelEventHandler {
+    const val RECORD_START = 1010
+    const val RECORD_STOP = 1011
     private val GLOBAL = setOf(1023, 1028, 1038)
 
     private val SMOKE = minecraft("smoke")
@@ -199,8 +202,8 @@ object LevelEventHandler {
         }
         if (eventId in GLOBAL) return
         when (eventId) {
-            1010 -> recordStart(session, position, data)
-            1011 -> recordStop(session, position)
+            RECORD_START -> recordStart(session, position, data)
+            RECORD_STOP -> recordStop(session, position)
             1032 -> portalTravel(session)
             1500 -> composter(session, position, data)
             1501 -> lavaExtinguish(session, position)
@@ -297,29 +300,21 @@ object LevelEventHandler {
     private fun recordStart(session: PlaySession, position: BlockPosition, data: Int) {
         val song = session.registries.jukeboxSong.getOrNull(data) ?: return
         stopTracked(session, position)
-        session.world.levelEventSongs[position] = song
+        val sound = SoundInstance.record(song.soundEvent, position)
+        session.world.records[position] = sound
+        session.world.audio?.play(sound)
         session.world.nowPlaying = song.translatedDescription(session.language)
-        session.world.audio?.playLevel(song.soundEvent, position.center, SoundCategories.RECORD, 4.0f, 1.0f)
-        notifyEntities(session, position) { parrot ->
-            parrot.jukeboxPosition = position
-            parrot.jukeboxPlaying = true
-        }
+        notifyEntities(session, position) { it.setJukebox(position, true) }
     }
 
     private fun recordStop(session: PlaySession, position: BlockPosition) {
         stopTracked(session, position)
-        if (session.world.levelEventSongs.isEmpty()) {
-            session.world.nowPlaying = null
-        }
-        notifyEntities(session, position) { parrot ->
-            parrot.jukeboxPosition = position
-            parrot.jukeboxPlaying = false
-        }
+        notifyEntities(session, position) { it.setJukebox(position, false) }
     }
 
     private fun stopTracked(session: PlaySession, position: BlockPosition) {
-        val previous = session.world.levelEventSongs.remove(position) ?: return
-        session.world.audio?.stop(previous.soundEvent)
+        val previous = session.world.records.remove(position) ?: return
+        session.world.audio?.stop(previous)
     }
 
     private fun notifyEntities(session: PlaySession, position: BlockPosition, notify: (Parrot) -> Unit) {

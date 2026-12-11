@@ -63,7 +63,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
         val changed = this.dimension != session.world.dimension || this.world != session.world.name
         if (changed) {
-            session.world.music.stopTrack()
+            if (this.world != session.world.name) session.world.music.stopTrack()
             session.util.resetWorld()
         }
 

@@ -23,6 +23,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionResults
+import org.libreblock.test.IT
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.util.KUtil.toResourceLocation
@@ -105,36 +107,126 @@ class LevelEventsTest {
         assertNull(portal.seed)
     }
 
+    private class NoDraw : Random() {
+        override fun next(bits: Int): Int = throw AssertionError("drew from the level random")
+    }
+
+    private fun songs(session: PlaySession): JukeboxSong {
+        val cat = JukeboxSong(minecraft("cat"), minecraft("music_disc.cat"), ChatComponent.of("jukebox_song.minecraft.cat"), 185.0f, 2)
+        session.registries.jukeboxSong.add(1, cat)
+        return cat
+    }
+
     fun `1010 and 1011 records`() {
         val session = util.session()
         val (_, audio) = util.setup(session)
-        val song = JukeboxSong(minecraft("5"), minecraft("music_disc.5"), ChatComponent.of("jukebox_song.minecraft.5"), 10.0f, 0)
-        session.registries.jukeboxSong.add(5, song)
-        val inside = util.parrot(session, Vec3d(0.0, 0.0, 0.0))
-        val outside = util.parrot(session, Vec3d(10.0, 10.0, 10.0))
-        session.world.levelEventSongs[BlockPosition(1, 2, 3)] = JukeboxSong(minecraft("old"), minecraft("music_disc.old"), ChatComponent.EMPTY, 1.0f, 0)
-        val keep = JukeboxSong(minecraft("keep"), minecraft("music_disc.keep"), ChatComponent.EMPTY, 1.0f, 0)
-        session.world.levelEventSongs[BlockPosition(4, 5, 6)] = keep
-        sound(session, 1010, BlockPosition(1, 2, 3), 5)
-        assertEquals(audio.played.last().sound, minecraft("music_disc.5"))
-        assertEquals(audio.played.last().position, Vec3d(1.5, 2.5, 3.5))
-        assertEquals(audio.played.last().category, SoundCategories.RECORD)
-        assertEquals(audio.played.last().volume, 4.0f)
-        assertEquals(audio.played.last().pitch, 1.0f)
-        assertEquals(session.world.nowPlaying?.message, "jukebox_song.minecraft.5")
-        assertEquals(inside.jukeboxPosition, BlockPosition(1, 2, 3))
+        songs(session)
+        util.setRandom(session, NoDraw())
+        val position = BlockPosition(10, 64, 20)
+        val inside = util.parrot(session, Vec3d(10.5, 64.0, 23.0))
+        val outside = util.parrot(session, Vec3d(30.0, 64.0, 30.0))
+        sound(session, 1010, position, 1)
+        val started = audio.started.single()
+        assertEquals(started.sound, minecraft("music_disc.cat"))
+        assertEquals(started.position, Vec3d(10.5, 64.5, 20.5))
+        assertEquals(started.category, SoundCategories.RECORD)
+        assertEquals(started.volume, 4.0f)
+        assertEquals(started.pitch, 1.0f)
+        assertEquals(started.attenuation, org.libreblock.data.world.audio.SoundAttenuation.LINEAR)
+        assertFalse(started.relative)
+        assertFalse(started.looping)
+        assertTrue(audio.played.isEmpty())
+        assertEquals(session.world.records[position], started)
+        assertEquals(session.world.nowPlaying?.message, "jukebox_song.minecraft.cat")
+        assertEquals(inside.jukeboxPosition, position)
         assertTrue(inside.jukeboxPlaying)
         assertNull(outside.jukeboxPosition)
-        assertEquals(session.world.levelEventSongs[BlockPosition(4, 5, 6)], keep)
-        sound(session, 1010, BlockPosition(1, 2, 3), 999)
-        assertEquals(session.world.levelEventSongs.size, 2)
-        sound(session, 1011, BlockPosition(1, 2, 3))
-        assertNull(session.world.levelEventSongs[BlockPosition(1, 2, 3)])
-        assertEquals(session.world.levelEventSongs[BlockPosition(4, 5, 6)], keep)
+
+        val description = session.world.nowPlaying
+        sound(session, 1011, position)
+        assertTrue(started in audio.stopped)
+        assertNull(session.world.records[position])
         assertFalse(inside.jukeboxPlaying)
+        assertEquals(inside.jukeboxPosition, position)
+        assertTrue(session.world.nowPlaying === description)
+    }
+
+    fun `1010 out of range data is ignored`() {
+        val session = util.session()
+        val (_, audio) = util.setup(session)
+        songs(session)
+        val parrot = util.parrot(session, Vec3d(10.5, 64.0, 21.0))
+        for (data in intArrayOf(-1, 999)) sound(session, 1010, BlockPosition(10, 64, 20), data)
+        assertTrue(audio.started.isEmpty())
+        assertTrue(session.world.records.isEmpty())
+        assertNull(session.world.nowPlaying)
+        assertNull(parrot.jukeboxPosition)
+    }
+
+    fun `1010 tracks songs per block position`() {
+        val session = util.session()
+        val (_, audio) = util.setup(session)
+        songs(session)
+        val a = BlockPosition(1, 64, 1)
+        val b = BlockPosition(20, 64, 1)
+        sound(session, 1010, a, 1)
+        sound(session, 1010, b, 1)
+        val (first, second) = audio.started
+        assertTrue(audio.stopped.isEmpty())
+        sound(session, 1010, a, 1)
+        assertEquals(audio.stopped, setOf(first))
+        assertEquals(session.world.records[a], audio.started[2])
+        assertEquals(session.world.records[b], second)
+    }
+
+    fun `record notification uses strict box overlap`() {
+        val session = util.session()
+        util.setup(session)
+        songs(session)
         val touching = util.parrot(session, Vec3d(5.25, 2.0, 3.0))
         sound(session, 1011, BlockPosition(1, 2, 3))
         assertNull(touching.jukeboxPosition)
+    }
+
+    fun `parrot stops dancing at 3_46 blocks`() {
+        val session = util.session()
+        util.setup(session)
+        val position = BlockPosition(10, 64, 20)
+        session.block(position, "jukebox")
+        val near = util.parrot(session, Vec3d(10.5, 64.5, 23.95))
+        val far = util.parrot(session, Vec3d(10.5, 64.5, 23.96))
+        near.setJukebox(position, true)
+        far.setJukebox(position, true)
+        near.tick()
+        far.tick()
+        assertTrue(near.jukeboxPlaying)
+        assertEquals(near.jukeboxPosition, position)
+        assertFalse(far.jukeboxPlaying)
+        assertNull(far.jukeboxPosition)
+        session.block(position, "stone")
+        near.tick()
+        assertFalse(near.jukeboxPlaying)
+    }
+
+    fun `jukebox use predicts only a swing`() {
+        val session = util.session()
+        val position = BlockPosition(10, 64, 20)
+        val block = util.state(session, "jukebox").block
+        assertTrue(block is org.libreblock.data.registries.blocks.types.entity.jukebox.JukeboxBlock)
+        val disc = org.libreblock.data.container.stack.ItemStack(session.registries.item[minecraft("music_disc_cat")] ?: IT.REGISTRIES.item[minecraft("music_disc_cat")]!!)
+        val stone = org.libreblock.data.container.stack.ItemStack(session.registries.item[minecraft("stone")] ?: IT.REGISTRIES.item[minecraft("stone")]!!)
+        fun interact(state: org.libreblock.data.registries.blocks.state.BlockState, stack: org.libreblock.data.container.stack.ItemStack?): InteractionResults {
+            val target = org.libreblock.camera.target.targets.BlockTarget(Vec3d(10.5, 65.0, 20.5), 1.0, Directions.UP, state, null, position)
+            return (state.block as org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler).interact(session, target, org.libreblock.data.entities.entities.player.Hands.MAIN, stack)
+        }
+        val empty = util.state(session, "jukebox", BlockProperties.JUKEBOX_HAS_RECORD to false)
+        val full = util.state(session, "jukebox", BlockProperties.JUKEBOX_HAS_RECORD to true)
+        assertEquals(interact(empty, disc), InteractionResults.SUCCESS)
+        assertEquals(interact(empty, stone), InteractionResults.IGNORED)
+        assertEquals(interact(empty, null), InteractionResults.IGNORED)
+        assertEquals(interact(full, null), InteractionResults.SUCCESS)
+        assertEquals(interact(full, stone), InteractionResults.SUCCESS)
+        assertTrue(session.world.records.isEmpty())
     }
 
     fun `global sounds`() {

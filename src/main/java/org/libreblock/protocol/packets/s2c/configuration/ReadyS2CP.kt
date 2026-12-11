@@ -29,6 +29,7 @@ import org.libreblock.util.logging.LogMessageType
 class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
+        session.registries.jukeboxSong.validate(session.registries)
         session.util.prepareSpawn()
         session.clocks = ClockManager()
         session.connection.send(ReadyC2SP())

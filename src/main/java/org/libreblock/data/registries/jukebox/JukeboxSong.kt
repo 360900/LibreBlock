@@ -13,17 +13,21 @@
  */
 package org.libreblock.data.registries.jukebox
 
-import de.bixilon.kutil.primitive.FloatUtil.toFloat
-import de.bixilon.kutil.primitive.IntUtil.toInt
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.protocol.versions.Version
 import org.libreblock.util.KUtil.toResourceLocation
+import kotlin.math.ceil
 
-/** A jukebox song registry entry; level event 1010 selects one by registry id. */
+/** A jukebox song registry entry; level event 1010 selects one by registry id (sound/music-jukebox rules 18 to 20). */
 data class JukeboxSong(
     override val identifier: ResourceLocation,
     val soundEvent: ResourceLocation,
@@ -31,24 +35,95 @@ data class JukeboxSong(
     val lengthSeconds: Float,
     val comparatorOutput: Int,
     private val rawDescription: Any? = null,
+    val soundReference: Boolean = false,
 ) : RegistryItem() {
+    val lengthTicks get() = lengthTicks(lengthSeconds)
+
     fun translatedDescription(translator: Translator): ChatComponent {
         return rawDescription?.let { ChatComponent.of(it, translator = translator) } ?: description
     }
 
+    fun finished(ticks: Long) = finished(lengthTicks, ticks)
+
     override fun toString() = identifier.toString()
 
     companion object : IdentifierCodec<JukeboxSong> {
+        const val END_PADDING = 20
+
+        /** The 23 built-in songs every server has to send. */
+        val REQUIRED = listOf(
+            "13", "cat", "blocks", "chirp", "far", "mall", "mellohi", "stal", "strad", "ward", "11", "wait", "pigstep", "otherside",
+            "5", "relic", "precipice", "creator", "creator_music_box", "tears", "lava_chicken", "bounce", "flurry",
+        ).map { minecraft(it) }
+
+        private val PLAYABLE = minecraft("jukebox_playable")
+
+        /** The song a built-in music disc item binds by default. */
+        fun defaultSong(item: ResourceLocation): ResourceLocation? {
+            if (item.namespace != Namespaces.MINECRAFT || !item.path.startsWith("music_disc_")) return null
+            return minecraft(item.path.removePrefix("music_disc_")).takeIf { it in REQUIRED }
+        }
+
+        fun playable(stack: ItemStack): Boolean {
+            if (stack.components[PLAYABLE] != null) return true
+            return PLAYABLE !in stack.components.removed && defaultSong(stack.item.identifier) != null
+        }
+
+        fun lengthTicks(seconds: Float) = ceil(seconds * 20.0f).toInt()
+
+        fun finished(lengthTicks: Int, ticks: Long) = ticks >= (lengthTicks + END_PADDING).toLong()
+
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): JukeboxSong {
-            val description = data["description"]
+            val sound = data["sound_event"]
+            val soundEvent = when (sound) {
+                is Map<*, *> -> sound["sound_id"]
+                else -> sound
+            }?.toString()?.toResourceLocation() ?: throw IllegalArgumentException("Jukebox song $identifier has no sound event")
+            val description = data["description"] ?: throw IllegalArgumentException("Jukebox song $identifier has no description")
+            val length = (data["length_in_seconds"] as? Number)?.toFloat() ?: throw IllegalArgumentException("Jukebox song $identifier has no length")
+            require(length > 0.0f && length <= Float.MAX_VALUE) { "Invalid length of jukebox song $identifier: $length" }
+            val comparator = (data["comparator_output"] as? Number)?.toInt() ?: throw IllegalArgumentException("Jukebox song $identifier has no comparator output")
+            require(comparator in 0..15) { "Invalid comparator output of jukebox song $identifier: $comparator" }
             return JukeboxSong(
                 identifier = identifier,
-                soundEvent = data["sound_event"].toString().toResourceLocation(),
+                soundEvent = soundEvent,
                 description = ChatComponent.of(description),
-                lengthSeconds = data["length_in_seconds"]?.toFloat() ?: 0.0f,
-                comparatorOutput = data["comparator_output"]?.toInt() ?: 0,
+                lengthSeconds = length,
+                comparatorOutput = comparator,
                 rawDescription = description,
+                soundReference = sound !is Map<*, *>,
             )
+        }
+    }
+}
+
+/** Remembers invalid synced entries, so finishing the configuration can fail (sound/music-jukebox rule 19). */
+class JukeboxSongRegistry : Registry<JukeboxSong>(codec = JukeboxSong) {
+    var error: Throwable? = null
+        private set
+
+    override fun clear() {
+        super.clear()
+        error = null
+    }
+
+    override fun updateNbt(data: List<Map<String, Any>>, version: Version, registries: Registries?) {
+        try {
+            super.updateNbt(data, version, registries)
+        } catch (error: Throwable) {
+            this.error = error
+            throw error
+        }
+    }
+
+    fun validate(registries: Registries) {
+        error?.let { throw IllegalStateException("Invalid jukebox song registry", it) }
+        val sounds = registries.soundEvent
+        for (song in identifierMap.values) {
+            if (song.soundReference && sounds.size > 0 && sounds.getId(song.soundEvent) < 0) throw IllegalStateException("Unknown sound event of jukebox song $song: ${song.soundEvent}")
+        }
+        for (required in JukeboxSong.REQUIRED) {
+            if (this[required] == null) throw IllegalStateException("Missing jukebox song $required")
         }
     }
 }
