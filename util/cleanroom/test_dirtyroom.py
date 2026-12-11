@@ -84,6 +84,21 @@ class AgentTest(unittest.TestCase):
         self.assertIn(f"read_file({self.dirty})", clean_cfg["permissions"]["deny"])
         self.assertIn(f"write_file({self.dirty})", clean_cfg["permissions"]["deny"])
 
+    def test_pick_agy_rotates_and_sticks(self):
+        current = self.dirty / "agy-model"
+        self.enterContext(mock.patch.object(dirtyroom, "CURRENT", current))
+        full, empty = [0.9, 100.0], [0.0, 200.0]
+        quota = lambda gemini, claude: {"gemini-5h": gemini, "gemini-weekly": full, "3p-5h": claude, "3p-weekly": full}
+        with mock.patch.object(dirtyroom, "agy_quota", return_value=quota(empty, full)):
+            self.assertEqual(dirtyroom.pick_agy(), ("claude-opus-5-5-high", 0.0))
+        with mock.patch.object(dirtyroom, "agy_quota", return_value=quota(full, full)):
+            self.assertEqual(dirtyroom.pick_agy()[0], "claude-opus-5-5-high")  # sticks while it has quota
+        with mock.patch.object(dirtyroom, "agy_quota", return_value=quota(full, empty)):
+            self.assertEqual(dirtyroom.pick_agy()[0], "gemini-4-neon-high")
+        self.assertEqual(current.read_text(), "gemini-4-neon-high")
+        with mock.patch.object(dirtyroom, "agy_quota", return_value=quota(empty, [0.01, 150.0])):
+            self.assertEqual(dirtyroom.pick_agy(), (None, 150.0))
+
     def test_run_agy_parses_stream_and_cleans_conversation(self):
         stream = "\n".join([
             json.dumps({"event": "init", "conversation_id": "conv-123"}),

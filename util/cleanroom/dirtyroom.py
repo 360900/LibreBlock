@@ -42,8 +42,12 @@ VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
 EX_TEMPFAIL = 75  # usage limit reached
 DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash"
-AGY_MODEL = "gemini-4-neon-high"
-MODELS = {"dirty": AGY_MODEL, "prereview": AGY_MODEL, "review": AGY_MODEL, "clean": AGY_MODEL}
+AUTO = "agy:auto"  # the first rotation model with quota left, sticking to the current one
+ROTATION = {"claude-opus-5-5-high": "3p", "gemini-4-neon-high": "gemini"}  # agy model: its quota bucket prefix
+GATES = ("claude-opus-5-5", "gemini-4-neon")  # reviewers whose approval promotes under AUTO
+FLOOR = 0.02  # quota fraction below which a model counts as exhausted
+USAGE, CURRENT = LIMITS.parent / "agy-usage.json", LIMITS.parent / "agy-model"
+MODELS = {"dirty": AUTO, "prereview": AUTO, "review": AUTO, "clean": AUTO}
 APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODEL}, session <your session id>"` in the draft\'s front matter, and change nothing else.',
             "prereview": "If approved, change nothing in the draft: a final review decides."}
 # dirty-room roles run on Claude Code: no user memory or instructions, file tools and the spec check only, confined and offline
@@ -122,9 +126,10 @@ def promote(spec: str):
         sys.exit(f"no draft {spec}")
     text = draft.read_text()
     field = lambda key: (re.search(rf"^{key}:\s*\"?([^\"\n]*)", text, re.M) or [None, ""])[1].strip()
-    gate = agy_slug(os.environ.get("LIBREBLOCK_REVIEW_MODEL") or MODELS["review"])
-    if field("source") != "decompiled" or field("status") != "approved" or gate not in field("reviewer"):
-        sys.exit(f"only reviewed drafts (source: decompiled, status: approved, reviewer {gate}) can be promoted")
+    gate = os.environ.get("LIBREBLOCK_REVIEW_MODEL") or MODELS["review"]
+    gates = GATES if gate == AUTO else (agy_slug(gate),)
+    if field("source") != "decompiled" or field("status") != "approved" or not any(g in field("reviewer") for g in gates):
+        sys.exit(f"only reviewed drafts (source: decompiled, status: approved, reviewer {' or '.join(gates)}) can be promoted")
     check = [sys.executable, str(HERE / "check_spec.py")]
     for index in sorted((DIRTY / "versions").glob("*/symbols.txt")):
         check += ["--symbols", str(index)]
@@ -146,6 +151,50 @@ def is_agy(model: str) -> bool:
 
 def agy_slug(model: str) -> str:
     return model.removeprefix("agy:")
+
+
+def agy_quota(fresh: bool = False) -> dict[str, list[float]]:
+    """Remaining fraction and reset time per agy quota bucket, cached for a minute across agents."""
+    cached = json.loads(USAGE.read_text()) if USAGE.exists() else {}
+    if fresh or time.time() - cached.get("at", 0) > 60:
+        try:
+            data = json.loads(subprocess.run(["agy", "usage", "--output-format", "json"], capture_output=True, text=True, timeout=60).stdout)
+            buckets = {b["id"]: [b["remaining_fraction"], datetime.datetime.fromisoformat(b["reset_time"].replace("Z", "+00:00")).timestamp()]
+                       for g in data["command"]["data"]["groups"] for b in g["buckets"]}
+            cached = {"at": time.time(), "buckets": buckets}
+            USAGE.parent.mkdir(parents=True, exist_ok=True)
+            temp = USAGE.with_suffix(f".{os.getpid()}")
+            temp.write_text(json.dumps(cached))
+            temp.replace(USAGE)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            pass  # keep the stale numbers
+    return cached.get("buckets", {})
+
+
+def agy_left(model: str, buckets: dict[str, list[float]]) -> tuple[float, float]:
+    """A model's remaining quota (the tighter of its 5-hour and weekly buckets) and, when exhausted, when it resets."""
+    prefix = ROTATION.get(agy_slug(model)) or ("gemini" if agy_slug(model).startswith("gemini") else "3p")
+    windows = [buckets[f"{prefix}-{w}"] for w in ("5h", "weekly") if f"{prefix}-{w}" in buckets]
+    left = min((f for f, _ in windows), default=1.0)
+    return left, max((r for f, r in windows if f <= FLOOR), default=0.0)
+
+
+def pick_agy(fresh: bool = False) -> tuple[str | None, float]:
+    """The rotation model to run: the current one while it has quota, else the next one with quota; else none and the earliest reset."""
+    buckets, order = agy_quota(fresh), list(ROTATION)
+    current = CURRENT.read_text().strip() if CURRENT.exists() else order[0]
+    if current in order:
+        order = order[order.index(current):] + order[:order.index(current)]
+    resets = []
+    for model in order:
+        left, reset = agy_left(model, buckets)
+        if left > FLOOR:
+            if model != current:
+                CURRENT.parent.mkdir(parents=True, exist_ok=True)
+                CURRENT.write_text(model)
+            return model, 0.0
+        resets.append(reset)
+    return None, min(resets)
 
 
 def agy_dirty_settings() -> str:
@@ -227,6 +276,12 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
     resets = json.loads(LIMITS.read_text()) if LIMITS.exists() else {}
     if fallback and "/" in model and resets.get(model, 0) > time.time():
         model = fallback
+    if model == AUTO:
+        picked, reset = pick_agy()
+        if not picked:
+            print(f"agy quotas exhausted until {datetime.datetime.fromtimestamp(reset):%H:%M}", file=sys.stderr)
+            sys.exit(EX_TEMPFAIL)
+        model = "agy:" + picked
     if role == "clean":
         # prompts go through stdin: a command line is visible to every process
         headless = {key: value for key, value in os.environ.items() if key not in ("DISPLAY", "WAYLAND_DISPLAY")}  # windows go to their own Xvfb, never the user's screen
@@ -237,12 +292,15 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
         if not tree.exists():
             subprocess.run(["git", "worktree", "add", "--quiet", "--detach", str(tree)], cwd=REPO, check=True)
         if is_agy(model):
-            code, response, diag = run_agy(model, prompt(role, agy_slug(model), brief), tree, headless, agy_clean_settings(tree), clean_conv=False)
+            message = prompt(role, agy_slug(model), brief)
+            if subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, text=True).stdout.strip():  # a stopped run's work
+                message = message.replace("# Task\n\n", "# Task\n\n" + RESUME, 1)
+            code, response, diag = run_agy(model, message, tree, headless, agy_clean_settings(tree), clean_conv=False)
             if response:
                 sys.stdout.write(response if response.endswith("\n") else response + "\n")
             if code and diag:
                 print(diag, file=sys.stderr)
-            sys.exit(code)
+            sys.exit(EX_TEMPFAIL if code and agy_left(model, agy_quota(fresh=True))[0] <= FLOOR else code)
         sys.exit(subprocess.run(["claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk",
                                  "--permission-prompts", "none", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--add-dir", str(SPECS),
                                  "--settings", json.dumps(CLEAN_CLAUDE_SETTINGS)],
@@ -276,6 +334,9 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
     sys.exit(code)
 
 
+RESUME = "An earlier run of this task stopped midway and left uncommitted changes in this worktree. Inspect them with git status and git diff first, keep what is right, fix what is incomplete or broken, and finish the task.\n\n"
+
+
 def prompt(role: str, model: str, brief: Path) -> str:
     return (HERE / "roles" / f"{'review' if role == 'prereview' else role}.md").read_text().replace("{APPROVAL}", APPROVAL.get(role, "")).replace("{MODEL}", model) \
         .replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
@@ -291,10 +352,10 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
         message = (instructions + "\n\n" if instructions else "") + prompt(role, agy_slug(model), brief)
         code, response, diag = run_agy(model, message, DIRTY, environment, agy_dirty_settings(), clean_conv=True)
         log.write_text("\n".join(part for part in (response, diag if code else "") if part) + "\n")
-        limit = code and re.search(r"(?:hit|reached) your [^\n]*limit[^\n]*|quota[^\n]*exhausted[^\n]*|RESOURCE_EXHAUSTED[^\n]*|rate.?limit[^\n]*", diag, re.I)
-        if limit:
-            print(limit.group(0), file=sys.stderr)
-        return code, limit and reset_time(limit.group(0))
+        left, reset = agy_left(model, agy_quota(fresh=True)) if code else (1.0, 0.0)
+        if left <= FLOOR:
+            print(f"{agy_slug(model)}: quota exhausted until {datetime.datetime.fromtimestamp(reset):%H:%M}", file=sys.stderr)
+        return code, (reset or time.time() + 600) if left <= FLOOR else None
     home = None
     if "/" in model:  # opencode provider/model: a private server without the user's config but their providers, confined by the room's; its session is deleted afterwards
         session = f"ses_dirty_{secrets.token_hex(8)}"
