@@ -152,6 +152,15 @@ class EditBoxModel(
         listener(text)
     }
 
+    /** Sets the size and scrolls the view from the start to the cursor (statement 49), so a value set before the box had its size shows. */
+    fun resize(width: Int, height: Int) {
+        if (width == this.width && height == this.height) return
+        this.width = width
+        this.height = height
+        viewStart = 0
+        scrollTo(cursor)
+    }
+
     private fun scrollTo(position: Int) {
         viewStart = min(viewStart, value.length)
         val end = viewStart + visibleText.length

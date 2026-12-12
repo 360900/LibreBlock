@@ -83,8 +83,7 @@ open class TextBoxElement(
         get() = super.size
         set(value) {
             super.size = value
-            model.width = value.x.toInt()
-            model.height = value.y.toInt()
+            model.resize(value.x.toInt(), value.y.toInt())
             cacheUpToDate = false
         }
 

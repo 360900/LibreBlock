@@ -42,6 +42,22 @@ class EditBoxTest {
     }
 
     @Test
+    fun `value set before the size shows after resize`() {
+        val short = EditBoxModel(0, 0, 0, 20, GlyphWidths { 6 }) { now }
+        short.setValue("127.0.0.1")
+        assertEquals("", short.visibleText)
+        short.resize(68, 20)
+        assertEquals(Pair(9, 0), Pair(short.cursor, short.viewStart))
+        assertEquals("127.0.0.1", short.visibleText)
+
+        val long = EditBoxModel(0, 0, 0, 20, GlyphWidths { 6 }) { now }
+        long.setValue("a".repeat(15))
+        long.resize(68, 20)
+        assertEquals(5, long.viewStart)
+        assertEquals("a".repeat(10), long.visibleText)
+    }
+
+    @Test
     fun `E1 E2 typing and deleting`() {
         val box = box()
         box.type("a".repeat(10))

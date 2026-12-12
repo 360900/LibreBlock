@@ -23,10 +23,12 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 
 /** An option sub-screen (spec ui/screens statements 38 and 39): title header, scrolling options list whose rows are clipped to it (ui/widgets statement 73), Done footer. Keep class with the list resize step (spec ui/gaps A4, A5). */
 abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: ChatComponent) : SpecScreen(guiRenderer) {
@@ -200,8 +202,27 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         move(done, layout.centerX(200), layout.footerButtonY)
     }
 
+    /** The list background of ui/widgets statement 73. */
+    override fun drawBackground(canvas: HudCanvas) {
+        super.drawBackground(canvas)
+        val list = if (context.session != null) LanguageSettingsMenu.LIST_IN_WORLD else LanguageSettingsMenu.LIST
+        ScreenBackground.tile(canvas, list, 0, ScreenSpec.HEADER, width, OptionsSpec.listHeight(height), ScreenSpec.MENU_TILE, 0, -(scroll.toInt() % ScreenSpec.MENU_TILE))
+    }
+
+    /** The title, then the list separators and scroll bar of ui/widgets statements 70 and 73. */
     override fun drawForeground(canvas: HudCanvas) {
         canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
+        val top = ScreenSpec.HEADER
+        val bottom = height - ScreenSpec.FOOTER
+        val inWorld = context.session != null
+        ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, bottom, width, 2, ScreenSpec.MENU_TILE)
+        val bar = ScrollArea(0, top, width, bottom - top, heights().sum() + ScreenRelayout.PADDING)
+        bar.amount = scroll
+        if (!bar.canScroll) return
+        val barX = OptionsSpec.scrollBarX(width).toFloat()
+        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX, top.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), (bottom - top).toFloat())
+        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX, bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
     }
 
     private fun maxScroll() = ScreenRelayout.maxScroll(heights().sum(), OptionsSpec.listHeight(height))

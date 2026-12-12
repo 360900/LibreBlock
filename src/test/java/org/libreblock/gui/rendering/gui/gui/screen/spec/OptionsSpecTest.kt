@@ -114,6 +114,8 @@ class OptionsSpecTest {
         assertEquals(105, fullscreen + 2 * OptionsSpec.ROW_HEIGHT + 2)
         assertEquals(Point(58, 37), Point(OptionsSpec.rowLeft(427), first + 2))
         assertEquals(62, first + OptionsSpec.ROW_HEIGHT + 2)
+        assertEquals(376, OptionsSpec.scrollBarX(427))
+        assertEquals(403, OptionsSpec.scrollBarX(480))
     }
 
     @Test

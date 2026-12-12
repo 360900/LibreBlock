@@ -129,6 +129,9 @@ object OptionsSpec {
     fun entryDrawn(entryTop: Int, entryHeight: Int, listTop: Int, listBottom: Int) = entryTop + entryHeight >= listTop && entryTop <= listBottom
     fun listHeight(height: Int) = height - 2 * ScreenSpec.HEADER
 
+    /** ui/widgets statement 70: a list's scroll bar column starts 8 right of the row's right edge. */
+    fun scrollBarX(width: Int) = rowLeft(width) + ROW_WIDTH + 8
+
     /** Key binds list (statement 44). */
     fun keyRowLeft(width: Int) = width / 2 - KEY_ROW_WIDTH / 2
     fun keyButtonX(width: Int) = width / 2 + 38

@@ -17,6 +17,7 @@ import org.libreblock.data.registries.statistics.Statistic
 import org.libreblock.data.registries.statistics.StatisticUnits
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -33,13 +34,13 @@ class StatisticsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         for (i in 0 until count) {
             val type = buffer.readRegistryItem(buffer.session.registries.statistic)
             val keyId = buffer.readVarInt()
+            val value = buffer.readVarInt()
             val key: Any = when (type.unit) {
                 StatisticUnits.BLOCK -> buffer.session.registries.block[keyId]
-                StatisticUnits.ITEM -> buffer.session.registries.item[keyId]
+                StatisticUnits.ITEM -> if (keyId == ProtocolDefinition.AIR_ID) continue else buffer.session.registries.item[keyId]
                 StatisticUnits.ENTITY_TYPE -> buffer.session.registries.entityType[keyId]
                 StatisticUnits.CUSTOM -> keyId
             }
-            val value = buffer.readVarInt()
             statistics.getOrPut(type) { mutableMapOf() }[key] = value
         }
 

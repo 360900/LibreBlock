@@ -64,4 +64,15 @@ class StatisticsIntakeTest {
         assertEquals(loaded, 2)
         assertNull(counter.keys(minecraft("mined")).firstOrNull())
     }
+
+    fun `award stats keyed by air decodes`() {
+        val session = SessionTestUtil.createSession().also { it.registries.parent = registries }
+        val packet = readVector(session, "04 03 01 00 03 01 01 04 00 00 02", ::StatisticsS2CP)
+        val counter = StatisticsCounter()
+        session.player.statistics = counter
+        packet.handle(session)
+        assertEquals(counter.keys(minecraft("crafted")), listOf(registries.item[1]))
+        assertEquals(counter[minecraft("crafted"), registries.item[1]], 4)
+        assertEquals(counter[minecraft("mined"), registries.block[0]], 2)
+    }
 }
