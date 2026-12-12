@@ -42,10 +42,8 @@ import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocksSegment
 import org.libreblock.physics.properties.SwimmingVehicle
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.SteerBoatC2SP
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
     var location: Boat.BoatLocations = Boat.BoatLocations.AIR
@@ -357,26 +355,6 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         }
     }
 
-    private fun pushOtherEntities() {
-        val box = aabb ?: return
-        val expanded = AABB(box.min.x - 0.2f, box.min.y + 0.01f, box.min.z - 0.2f, box.max.x + 0.2f, box.max.y - 0.01f, box.max.z + 0.2f)
-        for (other in entity.session.world.entities) {
-            if (other === entity || other is org.libreblock.data.entities.entities.player.local.LocalPlayerEntity) continue
-            if (other.attachment.vehicle != null) continue
-            val otherBox = other.physics.aabb ?: continue
-            if (!expanded.intersects(otherBox)) continue
-            val canPush = if (other is Boat) otherBox.min.y < box.max.y else otherBox.min.y <= box.min.y
-            if (!canPush) continue
-            val dx = other.physics.position.x - position.x
-            val dz = other.physics.position.z - position.z
-            val sep = max(abs(dx), abs(dz))
-            if (sep < 0.01f) continue
-            val scale = 0.05f / if (sep >= 1.0) sep else sqrt(sep)
-            other.physics.velocity.x += dx * scale
-            other.physics.velocity.z += dz * scale
-        }
-    }
-
     override fun tick() {
         oldLocation = location
         location = getStatus()
@@ -403,8 +381,6 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
             lastYd = velocity.y
         }
         applyInsideBlocksSegment(oldPosition, position)
-
-        pushOtherEntities()
     }
 
     companion object {

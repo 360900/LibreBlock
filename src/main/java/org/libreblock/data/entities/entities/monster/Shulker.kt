@@ -52,6 +52,8 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
 
     override fun setVelocity(velocity: Vec3d) = Unit
 
+    override fun isCollidableWith(other: Entity?) = !removed && health > 0.0
+
     @get:SynchronizedEntityData
     val attachmentFace: Directions
         get() = data.get(ATTACH_FACE_DATA, Directions.DOWN)

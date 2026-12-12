@@ -312,18 +312,20 @@ class InterpolationTrackingTest {
         assertNull(cart.trackStep(0.5f))
     }
 
-    /** item/client-behavior 29a.2: what a boat placed at a point collides with (physics/movement 104 and 5a, world border). */
-    fun `a new boat collides with collidable entities and the world border`() {
+    /** item/client-behavior 29a.2: what a boat placed at a point collides with (block/signals-pushable 26.1, world border). */
+    fun `a new boat collides with collidable and pushable entities and the world border`() {
         val session = createSession()
         val world = session.world
         val box = AABB(-0.6875, 64.0, -0.6875, 0.6875, 64.5625, 0.6875)
         session.player.physics.forceTeleport(Vec3d(50.0, 64.0, 0.0))
-        spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0), id = 1)
+        spawn<Entity>(session, "armor_stand", Vec3d(0.0, 64.0, 0.0), id = 1)
         assertFalse(world.hasBoatCollision(box))
         spawn<Entity>(session, BOAT, Vec3d(1.0, 64.0, 0.0), id = 2)
         assertTrue(world.hasBoatCollision(box))
         assertFalse(world.hasBoatCollision(box.offset(Vec3d(10.0, 0.0, 0.0))))
         assertTrue(world.hasBoatCollision(box.offset(Vec3d(50.0, 0.0, 0.0))))
+        spawn<Entity>(session, "zombie", Vec3d(10.0, 64.0, 0.0), id = 3)
+        assertTrue(world.hasBoatCollision(box.offset(Vec3d(10.0, 0.0, 0.0))))
 
         assertFalse(world.hasBorderCollision(0.0, 0.0, box))
         world.border.setSize(20.0)

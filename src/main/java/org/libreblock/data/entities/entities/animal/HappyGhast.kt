@@ -53,16 +53,10 @@ class HappyGhast(session: PlaySession, entityType: EntityType, data: EntityData,
         }
 
     override fun isCollidableWith(other: Entity?): Boolean {
-        if (health <= 0.0 || isBaby) return false
-        if (other == null || other === this) return false
-        if (attachment.hasIndirectPassenger(other) || other.attachment.hasIndirectPassenger(this)) return false
+        if (isBaby || removed || health <= 0.0) return false
         if (staysStill) return true
-        if (other is HappyGhast && attachment.passengers.isNotEmpty()) return true
-        if (other is PlayerEntity) {
-            val box = physics.aabb ?: return false
-            if (other.physics.position.y >= box.max.y) return true
-        }
-        return false
+        if (other is HappyGhast) return attachment.passengers.isNotEmpty()
+        return other is PlayerEntity && physics.aabb?.let { other.physics.position.y >= it.max.y } == true
     }
 
     @get:SynchronizedEntityData

@@ -280,6 +280,9 @@ class ShapeUpdatesTest {
         assertValues(update(s("note_block"), Directions.UP, s("zombie_head")), "instrument" to "zombie")
         assertValues(update(s("note_block", "instrument" to "zombie"), Directions.DOWN, s("zombie_head")), "instrument" to "harp")
         s("note_block").let { assertEquals(update(it, Directions.NORTH, s("zombie_head"), A to s("zombie_head")), it) }
+        assertValues(update(s("note_block"), Directions.DOWN, s("gold_block")), "instrument" to "bell")
+        assertValues(update(s("note_block"), Directions.UP, s("zombie_wall_head"), B to s("white_wool")), "instrument" to "guitar")
+        assertValues(update(s("note_block", "instrument" to "bell"), Directions.UP, s("piglin_head"), B to s("gold_block")), "instrument" to "piglin")
 
         val chest = s("chest", "facing" to "north")
         assertValues(level().also { it.containers += A }.update(s("jukebox"), Directions.UP, chest), "playlist_mode" to "true")

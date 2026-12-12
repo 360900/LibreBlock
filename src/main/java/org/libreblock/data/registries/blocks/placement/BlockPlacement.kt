@@ -19,9 +19,13 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.ComparatorBlockEntity
 import org.libreblock.data.entities.block.container.ContainerBlockEntity
+import org.libreblock.data.entities.block.jukebox.JukeboxBlockEntity
+import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
+import org.libreblock.data.registries.blocks.signals.BlockInstruments
+import org.libreblock.data.registries.blocks.signals.BlockSignals
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
@@ -33,7 +37,6 @@ import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionMath
-import kotlin.math.max
 import kotlin.math.min
 
 /** The block state a client predicts for a block item placement, see spec `block/placement-state`. */
@@ -43,7 +46,6 @@ object BlockPlacement {
     private const val SCAFFOLDING_WALK = 7
     private const val TRIPWIRE_SCAN = 41
     private val HORIZONTAL = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST)
-    private val SIGNAL_ORDER = arrayOf(Directions.DOWN, Directions.UP, Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST)
     private val REPLACEABLE = setOf(
         "air", "cave_air", "void_air", "water", "lava", "bubble_column", "short_grass", "fern", "dead_bush", "bush", "red_shrub", "short_dry_grass", "tall_dry_grass",
         "seagrass", "tall_seagrass", "tall_grass", "large_fern", "fire", "soul_fire", "snow", "vine", "glow_lichen", "resin_clump", "light", "structure_void",
@@ -68,11 +70,6 @@ object BlockPlacement {
     internal val MUSHROOM_BLOCKS = setOf("brown_mushroom_block", "red_mushroom_block", "mushroom_stem")
     internal val SNOWY = setOf("grass_block", "podzol", "mycelium")
     private val COPPER_STAGES = listOf("", "exposed_", "weathered_", "oxidized_")
-    private val HEAD_INSTRUMENTS = mapOf("zombie" to "zombie", "skeleton" to "skeleton", "creeper" to "creeper", "dragon" to "dragon", "wither_skeleton" to "wither_skeleton", "piglin" to "piglin", "player" to "custom_head")
-    private val SOURCES = setOf(
-        "lever", "redstone_torch", "redstone_wall_torch", "redstone_block", "repeater", "comparator", "observer", "detector_rail", "daylight_detector", "tripwire_hook",
-        "trapped_chest", "lectern", "jukebox", "target", "sculk_sensor", "calibrated_sculk_sensor",
-    )
 
     /** What the placement rules read of the client level besides survival (statements 2, 10, 46.9, 47, 48.2, 51, 57). */
     interface Level : BlockSurvival.Level {
@@ -80,6 +77,12 @@ object BlockPlacement {
         val maxY: Int
         fun hasContainer(position: BlockPosition): Boolean = false
         fun comparatorOutput(position: BlockPosition): Int = 0
+
+        /** Whether the jukebox entity at [position] has a song set (block/signals-pushable 14). */
+        fun songSet(position: BlockPosition): Boolean = false
+
+        /** The `powered` value of the test block entity at [position] (block/signals-pushable 15). */
+        fun testPowered(position: BlockPosition): Boolean = false
         fun insideBorder(position: BlockPosition): Boolean = true
         fun creakingActive(position: BlockPosition): Boolean = false
 
@@ -94,6 +97,8 @@ object BlockPlacement {
         override val maxY get() = world.dimension.maxY
         override fun hasContainer(position: BlockPosition) = world.getBlockEntityOrNull(position) is ContainerBlockEntity
         override fun comparatorOutput(position: BlockPosition) = (world.getBlockEntityOrNull(position) as? ComparatorBlockEntity)?.outputSignal ?: 0
+        override fun songSet(position: BlockPosition) = (world.getBlockEntityOrNull(position) as? JukeboxBlockEntity)?.song != null
+        override fun testPowered(position: BlockPosition) = (world.getBlockEntityOrNull(position) as? TestBlockBlockEntity)?.powered == true
         override fun insideBorder(position: BlockPosition) = world.border.isInside(position)
         override fun creakingActive(position: BlockPosition) = world.environment.evaluateAtBlock(EnvironmentAttributes.CREAKING_ACTIVE, position)
         override fun random(bound: Int) = world.random.nextInt(bound)
@@ -522,12 +527,7 @@ object BlockPlacement {
     }
 
     private fun Level.locked(position: BlockPosition, facing: Directions): Boolean = with(BlockSurvival) {
-        return arrayOf(clockwise(facing), counterClockwise(facing)).any { direction ->
-            val at = position + direction
-            val side = this@locked[at]
-            val path = side.path()
-            (path == "repeater" || path == "comparator") && side!!.facing() == direction && side.value("powered") == "true" && (if (path == "repeater") 15 else comparatorOutput(at)) > 0
-        }
+        return arrayOf(clockwise(facing), counterClockwise(facing)).any { direction -> with(BlockSignals) { sideInput(position + direction, direction.inverted, true) } > 0 }
     }
 
     private fun Level.creakingHeart(default: BlockState, position: BlockPosition, axis: Axes): BlockState? = with(BlockSurvival) {
@@ -714,19 +714,12 @@ object BlockPlacement {
             "redstone_wire" -> true
             "repeater" -> state!!.facing().axis == from.axis
             "observer" -> state!!.facing() == from
-            else -> source(path)
+            else -> BlockSignals.source(path)
         }
     }
 
-    private fun source(path: String) = path in SOURCES || path.endsWith("_pressure_plate") || path.endsWith("_button") || path.endsWith("lightning_rod")
-
-    private fun head(state: BlockState?): String? = with(BlockSurvival) {
-        val path = state.path()
-        HEAD_INSTRUMENTS.entries.firstOrNull { (head, _) -> path == "${head}_head" || path == "${head}_skull" || path == "${head}_wall_head" || path == "${head}_wall_skull" }?.value
-    }
-
-    /** The `instrument` of a note block at [position] (statement 46.8); the instrument of the block below is in no spec (Open questions), so it is harp. */
-    internal fun Level.instrument(position: BlockPosition): String = head(this[position + Directions.UP]) ?: "harp"
+    /** The `instrument` of a note block at [position] (statement 46.8). */
+    internal fun Level.instrument(position: BlockPosition): String = BlockInstruments.at(this[position + Directions.UP], this[position + Directions.DOWN])
 
     /** The `playlist_mode` of a jukebox at [position] (statement 46.9). */
     internal fun Level.playlist(position: BlockPosition): Boolean = with(BlockSurvival) {
@@ -826,50 +819,8 @@ object BlockPlacement {
         }
     }
 
-    /** Neighbour signal at [position] (statement 10). */
-    fun Level.signal(position: BlockPosition): Boolean = SIGNAL_ORDER.any { direction -> power(position + direction, direction.inverted) > 0 }
-
-    private fun Level.power(position: BlockPosition, toward: Directions): Int {
-        val state = this[position]
-        val own = output(state, position, toward, false)
-        if (state?.stateFlags?.conductor != true) return own
-        return max(own, Directions.VALUES.maxOf { direction -> output(this[position + direction], position + direction, direction.inverted, true) })
-    }
-
-    /** The signal [state] at [position] sends toward [toward], or its direct signal when [direct]; outputs per block are outside the spec (Open questions). */
-    private fun Level.output(state: BlockState?, position: BlockPosition, toward: Directions, direct: Boolean): Int = with(BlockSurvival) {
-        val path = state.path()
-        val powered = state.value("powered") == "true"
-        val power = state.value("power")?.toIntOrNull()
-        return when {
-            path == "redstone_block" -> if (direct) 0 else 15
-            path == "redstone_torch" -> if (state.value("lit") != "true") 0 else if (direct) (if (toward == Directions.UP) 15 else 0) else if (toward != Directions.DOWN) 15 else 0
-            path == "redstone_wall_torch" -> if (state.value("lit") != "true") 0 else if (direct) (if (toward == Directions.UP) 15 else 0) else if (toward != state!!.facing().inverted) 15 else 0
-            path == "lever" || path.endsWith("_button") -> if (!powered) 0 else if (!direct) 15 else if (toward == attached(state!!)) 15 else 0
-            path.endsWith("_pressure_plate") -> (power ?: if (powered) 15 else 0).let { if (!direct || toward == Directions.DOWN) it else 0 }
-            path == "repeater" || path == "observer" -> if (powered && toward == state!!.facing().inverted) 15 else 0
-            path == "comparator" -> if (powered && toward == state!!.facing().inverted) comparatorOutput(position) else 0
-            path == "redstone_wire" -> when {
-                power == null || power == 0 || toward == Directions.UP -> 0
-                toward == Directions.DOWN -> power
-                else -> if (state.value(toward.lowerName()) != "none") power else 0
-            }
-
-            path == "detector_rail" || path == "lectern" -> if (powered && (!direct || toward == Directions.DOWN)) 15 else 0
-            path == "tripwire_hook" || path.endsWith("lightning_rod") -> if (powered && (!direct || toward == state!!.facing().inverted)) 15 else 0
-            path == "daylight_detector" || path == "target" -> if (direct) 0 else power ?: 0
-            path == "sculk_sensor" || path == "calibrated_sculk_sensor" -> (power ?: 0).let { if (!direct || toward == Directions.DOWN) it else 0 }
-            else -> 0
-        }
-    }
-
-    private fun attached(state: BlockState): Directions = with(BlockSurvival) {
-        when (state.value("face")) {
-            "floor" -> Directions.DOWN
-            "ceiling" -> Directions.UP
-            else -> state.facing().inverted
-        }
-    }
+    /** Neighbour signal at [position] (statement 10, block/signals-pushable 7). */
+    fun Level.signal(position: BlockPosition): Boolean = with(BlockSignals) { hasSignal(position) }
 
     private val SCAFFOLDING = minecraft("scaffolding")
 }

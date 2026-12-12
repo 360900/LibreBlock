@@ -47,6 +47,7 @@ import org.libreblock.data.world.positions.BlockPosition.Companion.clampY
 import org.libreblock.data.world.positions.BlockPosition.Companion.clampZ
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.physics.parts.EntityPushPhysics
 
 class CollisionShape(
     val world: World,
@@ -106,13 +107,13 @@ class CollisionShape(
         }
 
         val entityContext = context as? EntityCollisionContext
-        val queryBox = aabb.extend(movement).grow(1.0E-7)
+        val area = aabb.extend(movement)
+        val queryBox = area.grow(1.0E-7)
         val entityBoxes = ArrayList<AABB>(0)
-        if (entityContext != null) {
+        if (entityContext != null && EntityPushPhysics.hasArea(area)) {
             for (other in world.entities) {
-                if (other === entityContext.entity || !other.isCollidableWith(entityContext.entity)) continue
                 val otherBox = other.physics.aabb ?: continue
-                if (queryBox.intersects(otherBox)) entityBoxes += otherBox
+                if (queryBox.intersects(otherBox) && EntityPushPhysics.isCandidate(entityContext.entity, other)) entityBoxes += otherBox
             }
         }
         this.entityBoxes = entityBoxes

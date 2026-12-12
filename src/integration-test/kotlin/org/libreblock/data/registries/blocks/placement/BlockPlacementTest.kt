@@ -308,6 +308,11 @@ class BlockPlacementTest {
         assertValues(place(level(A to s("snow")), "grass_block"), "snowy" to "true")
         assertValues(place(level(A to s("zombie_head")), "note_block"), "instrument" to "zombie")
         assertValues(place(level(B to s("air")), "note_block", side(Directions.NORTH)), "instrument" to "harp")
+        assertValues(place(level(), "note_block"), "instrument" to "basedrum")
+        assertValues(place(level(B to s("oak_planks")), "note_block"), "instrument" to "bass")
+        assertValues(place(level(B to s("skeleton_skull")), "note_block", side(Directions.NORTH)), "instrument" to "harp")
+        assertValues(place(level(A to s("creeper_head"), B to s("dragon_head")), "note_block", side(Directions.NORTH)), "instrument" to "creeper")
+        assertValues(place(level(A to s("zombie_wall_head")), "note_block"), "instrument" to "basedrum")
         val chest = level(A to s("chest"))
         chest.containers += A
         assertValues(place(chest, "jukebox"), "playlist_mode" to "true")
