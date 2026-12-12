@@ -142,6 +142,11 @@ sealed interface SpecialModel {
         }
     }
 
+    /** Trident: the entity trident model, untinted (rendering/items, special model `minecraft:trident`). */
+    data object Trident : SpecialModel {
+        override fun submissions() = listOf(Submission(BlockEntityModels.TRIDENT))
+    }
+
     companion object {
         /** The texture file of a sprite path, keeping its namespace. */
         fun sprite(path: String): ResourceLocation = ResourceLocation.of(path).texture()
@@ -153,6 +158,7 @@ sealed interface SpecialModel {
             add(sprite("entity/shield/shield_base"))
             add(sprite("entity/shield/shield_base_nopattern"))
             add(sprite("entity/shield/base"))
+            add(sprite("entity/trident/trident"))
             for (pattern in BlockEntityModelRegistry.BANNER_PATTERNS) add(sprite("entity/shield/$pattern"))
             add(ResourceLocation.of(BlockEntityRenderLogic.skullTexture("player")))
         }

@@ -131,7 +131,11 @@ object ItemRules {
         else -> emptyList()
     }
 
-    fun withBundleContents(stack: ItemStack, contents: List<ItemStack>): ItemStack = stack.copy(components = stack.components.copy(added = stack.components.added + (BUNDLE_CONTENTS to contents)))
+    /** The bundle with [contents] in the component's wire form, item stack templates, so the changed slot hashes (Changed slots and the click packet, rule 1). */
+    fun withBundleContents(session: PlaySession, stack: ItemStack, contents: List<ItemStack>): ItemStack {
+        val templates = contents.map { ItemStackTemplate(session.registries.item.getId(it.item), it.count, it.components) }
+        return stack.copy(components = stack.components.copy(added = stack.components.added + (BUNDLE_CONTENTS to templates)))
+    }
 
     /** Bundle weight as an exact fraction (tooltip rule 6); null when the arithmetic overflows. */
     fun bundleWeight(session: PlaySession, contents: List<ItemStack>): Fraction? {

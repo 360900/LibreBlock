@@ -44,7 +44,7 @@ object BundleClicks {
             val space = ItemRules.bundleSpace(session, contents, stack)
             val taken = if (space > 0) slot.tryRemove(stack.count, space) else null
             if (taken != null) {
-                container.floating = ItemRules.withBundleContents(bundle, ItemRules.inserted(session, contents, taken))
+                container.floating = ItemRules.withBundleContents(session, bundle, ItemRules.inserted(session, contents, taken))
                 sound(container, INSERT)
             } else {
                 sound(container, INSERT_FAIL)
@@ -57,7 +57,7 @@ object BundleClicks {
             val removed = contents[index]
             val left = slot.safeInsert(removed)
             val rest = contents.filterIndexed { i, _ -> i != index }
-            container.floating = ItemRules.withBundleContents(bundle, if (left == null) rest else ItemRules.inserted(session, rest, left))
+            container.floating = ItemRules.withBundleContents(session, bundle, if (left == null) rest else ItemRules.inserted(session, rest, left))
             container.carriedBundleSelection = -1
             if (left == null) sound(container, REMOVE_ONE)
             return true
@@ -76,7 +76,7 @@ object BundleClicks {
             }
             val space = ItemRules.bundleSpace(session, contents, carried)
             if (space > 0) {
-                slot.stack = ItemRules.withBundleContents(bundle, ItemRules.inserted(session, contents, carried.with(count = space)!!))
+                slot.stack = ItemRules.withBundleContents(session, bundle, ItemRules.inserted(session, contents, carried.with(count = space)!!))
                 container.floating = carried.with(count = carried.count - space)
                 sound(container, INSERT)
             } else {
@@ -89,7 +89,7 @@ object BundleClicks {
             if (contents.isNotEmpty()) {
                 val index = selected(container.bundleSelection[slot.index] ?: -1, contents.size)
                 container.floating = contents[index]
-                slot.stack = ItemRules.withBundleContents(bundle, contents.filterIndexed { i, _ -> i != index })
+                slot.stack = ItemRules.withBundleContents(session, bundle, contents.filterIndexed { i, _ -> i != index })
                 sound(container, REMOVE_ONE)
             }
             container.bundleSelection -= slot.index

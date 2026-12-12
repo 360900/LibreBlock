@@ -419,15 +419,12 @@ abstract class Entity(
         }
     }
 
+    /** One entity tick per client tick (world/time-weather-sync rule 20), also when the timer runs several ticks in one frame. */
     fun tryTick(): Boolean {
-        val time = now()
-
-        if (time - lastTickTime < TickUtil.INTERVAL) return false
         if (!lock.lock(TickUtil.INTERVAL / 2)) return false
 
         try {
-            if (time - lastTickTime < TickUtil.INTERVAL) return false
-            forceTick(time)
+            forceTick()
             return true
         } finally {
             lock.unlock()

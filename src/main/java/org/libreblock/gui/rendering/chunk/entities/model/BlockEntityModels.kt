@@ -248,6 +248,24 @@ object BlockEntityModels {
         ),
     )
 
+    private const val TRIDENT_TEXTURE = "entity/trident/trident"
+    private val TRIDENT_RESOLUTION = Vec2i(32, 32)
+
+    /** The trident of rendering/entity-models (Trident), for the `minecraft:trident` special item model. */
+    val TRIDENT = BlockEntityModel(
+        mapOf(
+            "pole" to ModelPart(
+                cubes = listOf(cube(TRIDENT_TEXTURE, TRIDENT_RESOLUTION, 0, 6, Vec3f(-0.5f, 2.0f, -0.5f), Vec3f(1.0f, 25.0f, 1.0f))),
+                children = mapOf(
+                    "base" to ModelPart(cubes = listOf(cube(TRIDENT_TEXTURE, TRIDENT_RESOLUTION, 4, 0, Vec3f(-1.5f, 0.0f, -0.5f), Vec3f(3.0f, 2.0f, 1.0f)))),
+                    "left_spike" to ModelPart(cubes = listOf(cube(TRIDENT_TEXTURE, TRIDENT_RESOLUTION, 4, 3, Vec3f(-2.5f, -3.0f, -0.5f), Vec3f(1.0f, 4.0f, 1.0f)))),
+                    "middle_spike" to ModelPart(cubes = listOf(cube(TRIDENT_TEXTURE, TRIDENT_RESOLUTION, 0, 0, Vec3f(-0.5f, -4.0f, -0.5f), Vec3f(1.0f, 4.0f, 1.0f)))),
+                    "right_spike" to ModelPart(cubes = listOf(cube(TRIDENT_TEXTURE, TRIDENT_RESOLUTION, 4, 3, Vec3f(1.5f, -3.0f, -0.5f), Vec3f(1.0f, 4.0f, 1.0f), mirror = true))),
+                ),
+            ),
+        ),
+    )
+
 
     private val DRAGON_RESOLUTION = Vec2i(256, 256)
     val DRAGON_HEAD = BlockEntityModel(

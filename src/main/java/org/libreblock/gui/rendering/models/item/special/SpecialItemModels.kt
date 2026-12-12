@@ -49,6 +49,7 @@ object SpecialItemModels {
         "decorated_pot" -> SpecialModel.Pot(potSides(components, registries))
         "copper_golem_statue" -> SpecialModel.Golem(data["pose"]?.toString() ?: return null, ResourceLocation.of(data["texture"]?.toString() ?: return null))
         "shield" -> SpecialModel.Shield((components[BASE_COLOR] as? Int)?.let { DyeColors.entries.getOrNull(it) }, patterns(components, registries))
+        "trident" -> SpecialModel.Trident
         else -> null
     }
 
@@ -56,7 +57,6 @@ object SpecialItemModels {
 
     /** Whether item model data [type] and [data] bakes (rendering/items rule 14); false sends the node to the missing model. */
     fun valid(type: ResourceLocation, data: JsonObject): Boolean = type.namespace == "minecraft" && when (type.path) {
-        "trident" -> true
         "end_cube" -> data["effect"]?.toString() in setOf("portal", "gateway")
         "head" -> data["kind"]?.toString() in HEAD_KINDS
         else -> create(type.path, data, ItemComponents(), null) != null

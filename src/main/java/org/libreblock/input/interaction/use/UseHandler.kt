@@ -293,10 +293,11 @@ class UseHandler(
         session.world.audio?.play(EntityFollowingSound(sound, entity.soundSource, 1.0f, 1.0f, entity, Random(session.world.random.nextLong())))
     }
 
+    /** A local-player sound at [position] in the player's sound category (item/client-behavior statement 1). */
     fun playSound(sound: Any, position: Vec3d, volume: Float = 1.0f, pitch: Float = 1.0f) {
         val id = sound as? Codecs.IdOr<*> ?: return
         val name: ResourceLocation = if (id.id >= 0) session.registries.soundEvent[id.id] ?: return else ResourceLocation.of(((id.value as Map<*, *>)["sound_name"] ?: return).toString())
-        session.world.audio?.play(name, position, volume, pitch)
+        session.world.audio?.play(name, position, volume, pitch, player.soundSource)
     }
 
     internal fun canUseGameMasterBlocks() = EditScreenSpec.gameMasterAllowed(player.abilities.infiniteMaterials, player.permissionLevel)

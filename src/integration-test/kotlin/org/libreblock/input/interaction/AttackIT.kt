@@ -15,6 +15,7 @@ package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.EntityTarget
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -45,6 +46,7 @@ import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP.Actions
 import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -107,8 +109,13 @@ class AttackIT {
         assertEquals(player.clientTick(), emptyList<Any>())
 
         player.attackCounter = 19
+        val piercing = mapOf("sound" to Codecs.IdOr(-1, mapOf("sound_name" to "minecraft:item.spear.attack")))
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = ItemStack(item(player.session, "iron_spear"), components = ItemComponents(mapOf(InteractionComponents.PIERCING_WEAPON to piercing)))
+        val sounds = ItemUseGapsIT.Sounds().also { player.session.world.audio = it }
         player.press(Keys.ATTACK)
         val packets = player.clientTick()
+        val stab = sounds.played.single { it.sound.path == "item.spear.attack" }
+        assertEquals(stab.category, SoundCategories.PLAYER)
         assertEquals(packets.size, 1)
         assertEquals(action(packets[0]), action(Actions.STAB, BlockPosition(0, 0, 0), Directions.DOWN, 0))
         assertEquals(player.swing.active!!.type, SwingTypes.STAB)

@@ -204,6 +204,17 @@ class WorldEntitiesTest {
         assertNull(failure.get())
     }
 
+    fun `every client tick ticks the entities, also several in one frame`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        val entities = session.world.entities
+        val player = session.player
+        player.forceTeleport(Vec3d(0.5, 1.0, 0.5))
+        entities.add(1, player.uuid, player)
+        val age = player.age
+        repeat(3) { entities.tick() }
+        assertEquals(player.age, age + 3)
+    }
+
     fun `entity tick and pushByEntities with concurrent spawns does not throw or deadlock`() {
         val session = SessionTestUtil.createSession(worldSize = 1)
         val entities = session.world.entities

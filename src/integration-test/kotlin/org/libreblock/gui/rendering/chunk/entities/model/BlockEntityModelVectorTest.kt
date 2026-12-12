@@ -340,6 +340,18 @@ class BlockEntityModelVectorTest {
         assertEquals(BlockEntityModels.SHIELD.parts.keys, setOf("plate", "handle"))
     }
 
+    fun `trident item draws the entity trident`() {
+        assertEquals(SpecialItemModels.create("trident", emptyMap(), ItemComponents.EMPTY, null), SpecialModel.Trident)
+        val quads = quads(SpecialModel.Trident)
+        assertEquals(quads.size, 5 * 6)
+        assertTrue(quads.all { it.texture == sprite("entity/trident/trident") })
+        assertTrue(sprite("entity/trident/trident") in SpecialModel.TEXTURES)
+        val ys = quads.flatMap { quad -> (0 until 4).map { quad.positions[it * 3 + 1] } }
+        assertClose(-0.25f, ys.min())
+        assertClose(1.6875f, ys.max())
+        assertEquals(quads.map { it.part }.toSet(), setOf("pole", "pole.base", "pole.left_spike", "pole.middle_spike", "pole.right_spike"))
+    }
+
     fun `signs`() {
         assertEquals(BlockEntityRenderLogic.signText(DyeColors.WHITE, true, true), BlockEntityRenderLogic.SignText(-1, -10066330, true))
         assertEquals(BlockEntityRenderLogic.signText(DyeColors.WHITE, true, false), BlockEntityRenderLogic.SignText(-1, null, true))

@@ -40,6 +40,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.test
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.protocol.ProtocolStates
@@ -580,6 +581,22 @@ class ContainerRecipeAndTooltipVectorsTest {
         assertEquals(sounds.played.size, before + 1)
         lastSound(BundleClicks.INSERT_FAIL, false)
         s.drain()
+    }
+
+    fun `a bundle changed by a click hashes and the click packet is sent`() {
+        val s = session()
+        s.sounds()
+        val inv = s.player.items.inventory
+        inv.floating = s.item("bundle", 1, ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to emptyList<ItemStack>())))
+        inv.setItem(36, s.item("stone", 64))
+        s.drain()
+        ContainerClicks.click(inv, 36, 0, Container.PICKUP)
+        assertEquals(ItemRules.bundleContents(s, inv.floating!!).single().count, 64)
+        assertNull(ContainerClicks.hashError(inv, inv.floating))
+        val click = s.test().take() as ContainerClickC2SP
+        assertEquals(click.slot, 36)
+        assertTrue(click.changes.containsKey(36))
+        assertNull(click.changes[36])
     }
 
     private companion object {
