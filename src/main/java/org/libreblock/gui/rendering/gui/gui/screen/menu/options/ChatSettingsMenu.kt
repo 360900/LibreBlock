@@ -31,6 +31,8 @@ class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer
         small(
             EnumDelegateButton(guiRenderer, "menu.options.chat.mode".i18n(), delegate = chat::chatMode),
             toggle(tr("options.chat.color").message, { chat.chatColors }) { chat.chatColors = it },
+            toggle(tr("options.chat.links").message, { chat.webLinks }) { chat.webLinks = it },
+            toggle(tr("options.chat.links.prompt").message, { chat.promptLinks }) { chat.promptLinks = it },
             BooleanDelegateButton(guiRenderer, "menu.options.chat.text_filtering".i18n(), delegate = chat::textFiltering),
             toggle(tr("menu.options.chat.hidden").message, { chat.hidden }) { chat.hidden = it },
             toggle(tr("options.hideMatchedNames").message, { chat.hideMatchedNames }) { chat.hideMatchedNames = it },

@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
+import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 import org.libreblock.util.system.SystemUtil
 
 /** Rule 13: Confirmation screen for unattended commands. */
@@ -51,7 +52,7 @@ class ConfirmCommandDialog(
 
     init {
         val title = tr(outcome.titleKey)
-        val commandLiteral = TextComponent("/${outcome.command}").color(ChatColors.YELLOW)
+        val commandLiteral = TextComponent(outcome.command).color(ChatColors.YELLOW)
         val body = tr(outcome.messageKey, commandLiteral)
 
         add(TextElement(guiRenderer, title, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f)))
@@ -61,7 +62,7 @@ class ConfirmCommandDialog(
         val primary = when (val btn = outcome.primaryButton) {
             is UnattendedCommandOutcome.Confirm.PrimaryButton.RunCommand -> {
                 ButtonElement(guiRenderer, tr(btn.key)) {
-                    guiRenderer.context.requireSession().util.sendCommandUnsigned(outcome.command)
+                    guiRenderer.context.requireSession().connection.send(CommandC2SP(outcome.command))
                     close()
                     followUp?.invoke()
                 }
@@ -75,7 +76,7 @@ class ConfirmCommandDialog(
             }
 
             is UnattendedCommandOutcome.Confirm.PrimaryButton.CopyToClipboard -> {
-                ButtonElement(guiRenderer, "Copy to clipboard") {
+                ButtonElement(guiRenderer, tr("chat.copy")) {
                     SystemUtil.api?.setClipboard(btn.copyText)
                     close()
                     followUp?.invoke()

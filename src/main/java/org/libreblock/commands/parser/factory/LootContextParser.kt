@@ -14,6 +14,9 @@
 
 package org.libreblock.commands.parser.factory
 
+import org.libreblock.commands.arguments.BrigadierReader
+import org.libreblock.commands.arguments.CommandSyntaxError
+import org.libreblock.commands.arguments.SnbtGrammar
 import org.libreblock.commands.errors.parser.ParserError
 import org.libreblock.commands.parser.ArgumentParser
 import org.libreblock.commands.suggestion.Suggestion
@@ -24,7 +27,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 /**
- * Inline-or-reference argument types with a loot context set property (command/arguments rule 50): an identifier, else an SNBT value.
+ * Inline-or-reference argument types with a loot context set property (command/arguments rule 50): an identifier, else an SNBT value read with the grammar of rules 64 to 72.
  * [slots] adds the slot range pre-check of slot_source.
  */
 class LootContextParser(private val slots: Boolean = false) : ArgumentParser<Any> {
@@ -37,8 +40,13 @@ class LootContextParser(private val slots: Boolean = false) : ArgumentParser<Any
             reader.pointer = start
         }
         reader.readResourceLocation()?.let { return it }
-        val result = reader.readResult { readSnbt() }
-        return result.result ?: throw InvalidInlineValueError(reader, result)
+        val start = reader.pointer
+        val snbt = BrigadierReader(reader.string, start)
+        try {
+            return SnbtGrammar.parseValue(snbt).also { reader.pointer = snbt.cursor }
+        } catch (error: CommandSyntaxError) {
+            throw InvalidInlineValueError(reader, ReadResult(start, start, "", null))
+        }
     }
 
     override fun getSuggestions(reader: CommandReader): Collection<Suggestion> = emptyList()

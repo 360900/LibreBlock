@@ -125,7 +125,7 @@ object DialogActions {
             session.connection.send(CommandC2SP(command))
             DialogScreens.switch(screen, target)
         }
-        val check = CommandCheck.check(session.commands, command, session)
+        val check = CommandCheck.check(session, command)
         if (check == CommandCheck.Results.NO_ISSUES) return send()
         val guiRenderer = screen.guiRenderer
         val key = when (check) {
@@ -137,7 +137,7 @@ object DialogActions {
         val back = { DialogScreens.close(guiRenderer, confirm) }
         val accept: Pair<ChatComponent, () -> Unit> = when {
             check != CommandCheck.Results.SIGNATURE_REQUIRED -> DialogScreens.translate(guiRenderer, "multiplayer.confirm_command.run_command") to send
-            DialogScreens.targetIsNone(screen, target) -> DialogScreens.translate(guiRenderer, "multiplayer.confirm_command.suggest_command") to {
+            DialogScreens.targetIsNone(screen, target) && session.createCommandContext().canSendCommands() -> DialogScreens.translate(guiRenderer, "multiplayer.confirm_command.suggest_command") to {
                 DialogScreens.switch(screen, target)
                 ChatElement.open(guiRenderer, "/$command")
             }

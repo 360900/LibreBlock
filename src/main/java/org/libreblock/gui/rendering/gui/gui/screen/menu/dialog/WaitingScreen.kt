@@ -55,6 +55,7 @@ class WaitingScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), EscapeHandl
             lastTick += TickUtil.TIME_PER_TICK
             step()
         } while (!state.active && time - lastTick >= TickUtil.TIME_PER_TICK)
+        DialogScreens.tickPortal(guiRenderer, this, pause)
     }
 
     private fun step() {

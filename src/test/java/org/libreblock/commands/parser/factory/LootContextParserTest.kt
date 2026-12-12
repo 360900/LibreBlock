@@ -47,6 +47,12 @@ class LootContextParserTest {
     }
 
     @Test
+    fun `inline values follow the snbt grammar`() {
+        assertEquals(Pair(mapOf("type" to "minecraft:notice", "title" to "Hi"), null), parse("{ type : \"minecraft:notice\" , title : \"Hi\" , }"))
+        assertEquals(Pair(mapOf("a" to listOf(1, 2), "b" to -5, "c" to "x.y", "d" to (-1).toByte()), null), parse("{a:[1,2,],b:- 5,c:x.y,d:255ub}"))
+    }
+
+    @Test
     fun `unfinished inline value fails`() {
         assertThrows<LootContextParser.InvalidInlineValueError> { parse("{pools: [") }
     }

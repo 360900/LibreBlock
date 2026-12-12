@@ -31,7 +31,6 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import kotlin.reflect.KMutableProperty0
-import kotlin.math.sqrt
 
 /** Owns the client's `options.txt` and keeps the client profiles in step with it. */
 object GameOptionsManager : ObserverOwner {
@@ -98,7 +97,7 @@ object GameOptionsManager : ObserverOwner {
             bind(menuBackgroundBlurriness, gui::menuBackgroundBlur)
             bind(fov, rendering.camera::fov, { it.toFloat() }, { it.toInt() })
             bindFloat(fovEffectScale, rendering.camera::fovEffects)
-            bind(darknessEffectScale, rendering.light::darknessScale, { sqrt(it).toFloat() }, { OptionsSpec.quadraticValue(it.toDouble()) })
+            bindFloat(darknessEffectScale, rendering.light::darknessScale)
             bindFloat(gamma, rendering.light::gamma)
             bind(guiScale, gui::scale, { it.toFloat() }, { it.toInt() })
             bind(debugGuiScale, gui.hud::debugScale)
@@ -133,6 +132,8 @@ object GameOptionsManager : ObserverOwner {
             bindFloat(notificationDisplayTime, gui.hud::notificationDisplayTime)
             bind(chatVisibility, chat::chatMode, { SettingsC2SP.ChatModes.VALUES[it] }, { it.ordinal })
             bind(chatColors, chat::chatColors)
+            bind(chatLinks, chat::webLinks)
+            bind(chatLinksPrompt, chat::promptLinks)
             bindFloat(chatOpacity, chat::opacity)
             bindFloat(chatLineSpacing, chat::lineSpacing)
             bindFloat(textBackgroundOpacity, chat::textBackgroundOpacity)

@@ -14,12 +14,11 @@
 
 package org.libreblock.commands
 
-import org.libreblock.commands.nodes.SessionNode
-import org.libreblock.commands.stack.CommandStack
-import org.libreblock.commands.util.CommandReader
+import org.libreblock.commands.arguments.CommandDispatcher
+import org.libreblock.commands.arguments.CommandParseContext
 import org.libreblock.protocol.network.session.play.PlaySession
 
-/** Checks a run_command click against the server's command tree (spec ui/chat statement 36). */
+/** Checks a clicked run_command against the server's command tree (spec ui/chat statement 36, command/arguments rule 13). */
 object CommandCheck {
 
     enum class Results {
@@ -30,26 +29,20 @@ object CommandCheck {
         ;
     }
 
-    fun parse(root: SessionNode, command: String, session: PlaySession?, restrictedUsable: Boolean): CommandStack? {
-        val stack = CommandStack(session).apply { this.restrictedUsable = restrictedUsable }
-        return try {
-            root.parse(CommandReader(command), stack)
-            stack
-        } catch (error: Throwable) {
-            null
-        }
-    }
-
-    fun check(root: SessionNode?, command: String, session: PlaySession? = null): Results {
-        root ?: return Results.PARSE_ERRORS
-        val stack = parse(root, command, session, true) ?: return Results.PARSE_ERRORS
-        if (stack.signed(false)) return Results.SIGNATURE_REQUIRED
-        if (parse(root, command, session, false) == null) return Results.PERMISSIONS_REQUIRED
+    fun check(dispatcher: CommandDispatcher, command: String, context: CommandParseContext): Results {
+        val parse = dispatcher.parse(command, context)
+        if (!parse.isValid()) return Results.PARSE_ERRORS
+        if (parse.collectMessageArguments(stopAtRootRedirect = true).isNotEmpty()) return Results.SIGNATURE_REQUIRED
+        if (!dispatcher.parse(command, context.asRestricted()).isValid()) return Results.PERMISSIONS_REQUIRED
         return Results.NO_ISSUES
     }
 
-    /** Whether [command] parses to a message argument, following redirects to the root (statement 26). */
-    fun needsMessages(root: SessionNode?, command: String, session: PlaySession? = null): Boolean {
-        return parse(root ?: return false, command, session, true)?.signed(true) == true
+    fun check(session: PlaySession, command: String) = check(session.commandDispatcher, command, session.createCommandContext())
+
+    /** Whether [command] parses to a message argument, following redirects to the root (ui/chat statement 26, command/arguments rule 29). */
+    fun needsMessages(dispatcher: CommandDispatcher, command: String, context: CommandParseContext): Boolean {
+        return dispatcher.parse(command, context).collectMessageArguments(stopAtRootRedirect = false).isNotEmpty()
     }
+
+    fun needsMessages(session: PlaySession, command: String) = needsMessages(session.commandDispatcher, command, session.createCommandContext())
 }

@@ -298,7 +298,7 @@ open class BookViewScreen(guiRenderer: GUIRenderer, pages: List<ChatComponent>, 
 
     protected fun runCommand(command: String) {
         close()
-        SendMessageClickEvent("/" + BookViewModel.command(command)).onClick(guiRenderer, Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS)
+        SendMessageClickEvent.run(guiRenderer, command)
     }
 
     override fun drawBackground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) = drawBook(offset, consumer, options)

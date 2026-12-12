@@ -152,6 +152,9 @@ object DialogLogic {
 
     fun stripCommand(command: String) = command.removePrefix("/")
 
+    /** Statement 7: a non-pausing dialog (and the waiting screen, statement 34) is closed to no screen inside a nether portal. */
+    fun closesInPortal(pause: Boolean, inPortal: Boolean) = !pause && inPortal
+
     fun footerHeight(dialog: Dialog): Int = when (val type = dialog.type) {
         is DialogType.Notice, is DialogType.Confirmation -> FOOTER_HEIGHT
         is DialogType.MultiAction -> if (type.exit != null) FOOTER_HEIGHT else EMPTY_FOOTER_HEIGHT

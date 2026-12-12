@@ -340,19 +340,20 @@ open class TextInputElement(
         if (action != MouseActions.PRESS) {
             return true
         }
-        val leftText = TextElement(guiRenderer, value, background = null, properties = TextRenderProperties.DEFAULT.copy(wordWrap = false))
+        val properties = textElement.properties
+        val leftText = TextElement(guiRenderer, value, background = null, properties = properties.copy(wordWrap = false))
         leftText.prefMaxSize = Vec2f(position.x, size.y)
         var pointer = 0
         var heightLeft = position.y
         for (line in leftText.info.lines) {
             val message = line.text.message
             pointer += message.length // ToDo: No formatting
-            heightLeft -= TextRenderProperties.DEFAULT.lineHeight
+            heightLeft -= properties.lineHeight
             if (heightLeft > 0) {
                 continue
             }
             val charDelta = position.x - line.width
-            val width = guiRenderer.context.font.default[value.codePointAtOrNull(pointer) ?: break]?.advance ?: break
+            val width = (properties.font ?: guiRenderer.context.font.default)[value.codePointAtOrNull(pointer) ?: break]?.advance ?: break
             if (charDelta != 0.0f && charDelta >= width / 2) {
                 pointer++
             }

@@ -15,17 +15,14 @@ package org.libreblock.data.text.events.click
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.commands.arguments.UnattendedCommandChecker
 import org.libreblock.commands.arguments.UnattendedCommandOutcome
-import org.libreblock.commands.nodes.SessionNode
 import org.libreblock.data.registries.factory.name.MultiNameFactory
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SendMessageDialog
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SignatureRequiredDialog
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 
 class SendMessageClickEvent(
     val message: String,
@@ -35,13 +32,7 @@ class SendMessageClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
-        val command = "/" + message.removePrefix("/")
-        if (!guiRenderer.environment.profiles.gui.confirmation.sendMessage) {
-            send(guiRenderer, command)
-            return
-        }
-        val dialog = SendMessageDialog(guiRenderer, command)
-        dialog.show()
+        run(guiRenderer, message)
     }
 
     override fun hashCode(): Int {
@@ -55,19 +46,14 @@ class SendMessageClickEvent(
 
     companion object : ClickEventFactory<SendMessageClickEvent>, MultiNameFactory<SendMessageClickEvent> {
 
-        fun send(guiRenderer: GUIRenderer, message: String) {
-            val session = guiRenderer.context.requireSession()
-            if (!message.startsWith(SessionNode.COMMAND_PREFIX)) return session.util.typeChat(message)
-            val command = message.removePrefix(SessionNode.COMMAND_PREFIX.toString())
-            val dispatcher: CommandDispatcher? = session.commandDispatcher
-            if (dispatcher != null && dispatcher.root.children.isNotEmpty()) {
-                when (val outcome = UnattendedCommandChecker.check(command, dispatcher, session.createCommandContext(), hasFollowUpScreen = false, hadOpenScreen = true)) {
-                    is UnattendedCommandOutcome.SendUnsigned -> session.util.sendCommandUnsigned(outcome.command)
-                    is UnattendedCommandOutcome.Confirm -> ConfirmCommandDialog(guiRenderer, outcome).show()
-                }
-                return
+        /** A clicked run_command (rendering/text statement 52, ui/chat statement 36): one leading '/' is removed and the command is checked against the server's tree before it is sent unsigned. */
+        fun run(guiRenderer: GUIRenderer, command: String) {
+            val session = guiRenderer.context.session ?: return
+            val screen = guiRenderer.gui.elementOrder.isNotEmpty()
+            when (val outcome = UnattendedCommandChecker.check(command, session.commandDispatcher, session.createCommandContext(), hasFollowUpScreen = screen)) {
+                is UnattendedCommandOutcome.SendUnsigned -> session.connection.send(CommandC2SP(outcome.command))
+                is UnattendedCommandOutcome.Confirm -> ConfirmCommandDialog(guiRenderer, outcome).show()
             }
-            if (!session.util.runCommand(command)) SignatureRequiredDialog(guiRenderer, command).show()
         }
 
         override val name: String = "send_message"

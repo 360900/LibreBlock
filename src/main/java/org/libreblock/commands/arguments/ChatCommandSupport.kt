@@ -13,6 +13,7 @@
 
 package org.libreblock.commands.arguments
 
+import org.libreblock.commands.CommandCheck
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -420,42 +421,18 @@ object UnattendedCommandChecker {
     ): UnattendedCommandOutcome {
         val command = rawCommand.removePrefix("/")
         val cancelKey = if (hadOpenScreen) UnattendedCommandOutcome.BACK_KEY else UnattendedCommandOutcome.CANCEL_KEY
-
-        val normalParse = dispatcher.parse(command, normalContext, 0)
-        if (!normalParse.isValid()) {
-            return UnattendedCommandOutcome.Confirm(
-                messageKey = UnattendedCommandOutcome.PARSE_ERRORS_KEY,
-                command = command,
-                primaryButton = UnattendedCommandOutcome.Confirm.PrimaryButton.RunCommand(),
-                cancelButtonKey = cancelKey,
-            )
-        }
-
-        if (normalParse.collectMessageArguments(stopAtRootRedirect = true).isNotEmpty()) {
-            val button = if (!hasFollowUpScreen && normalContext.canSendCommands()) {
-                UnattendedCommandOutcome.Confirm.PrimaryButton.SuggestCommand(chatText = "/$command")
-            } else {
-                UnattendedCommandOutcome.Confirm.PrimaryButton.CopyToClipboard(copyText = "/$command")
-            }
-            return UnattendedCommandOutcome.Confirm(
+        val run = UnattendedCommandOutcome.Confirm.PrimaryButton.RunCommand()
+        return when (CommandCheck.check(dispatcher, command, normalContext)) {
+            CommandCheck.Results.NO_ISSUES -> UnattendedCommandOutcome.SendUnsigned(command)
+            CommandCheck.Results.PARSE_ERRORS -> UnattendedCommandOutcome.Confirm(messageKey = UnattendedCommandOutcome.PARSE_ERRORS_KEY, command = command, primaryButton = run, cancelButtonKey = cancelKey)
+            CommandCheck.Results.PERMISSIONS_REQUIRED -> UnattendedCommandOutcome.Confirm(messageKey = UnattendedCommandOutcome.PERMISSIONS_REQUIRED_KEY, command = command, primaryButton = run, cancelButtonKey = cancelKey)
+            CommandCheck.Results.SIGNATURE_REQUIRED -> UnattendedCommandOutcome.Confirm(
                 messageKey = UnattendedCommandOutcome.SIGNATURE_REQUIRED_KEY,
                 command = command,
-                primaryButton = button,
+                primaryButton = if (!hasFollowUpScreen && normalContext.canSendCommands()) UnattendedCommandOutcome.Confirm.PrimaryButton.SuggestCommand(chatText = "/$command") else UnattendedCommandOutcome.Confirm.PrimaryButton.CopyToClipboard(copyText = "/$command"),
                 cancelButtonKey = cancelKey,
             )
         }
-
-        val restrictedParse = dispatcher.parse(command, normalContext.asRestricted(), 0)
-        if (!restrictedParse.isValid()) {
-            return UnattendedCommandOutcome.Confirm(
-                messageKey = UnattendedCommandOutcome.PERMISSIONS_REQUIRED_KEY,
-                command = command,
-                primaryButton = UnattendedCommandOutcome.Confirm.PrimaryButton.RunCommand(),
-                cancelButtonKey = cancelKey,
-            )
-        }
-
-        return UnattendedCommandOutcome.SendUnsigned(command)
     }
 }
 

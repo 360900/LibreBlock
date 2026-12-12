@@ -81,7 +81,7 @@ class NodeTextInputElement(
 
     private fun applyController(controller: CommandBoxController) {
         currentSuggestionItems = controller.suggestions
-        suggestions.suggestions = controller.suggestions.map { Suggestion(it.start, it.text) }
+        suggestions.suggestions = controller.suggestions.map { Suggestion(it.start, it.text, tooltip = it.tooltip) }
         errorElement.usageLines = controller.usageLines
         showError = controller.usageLines.isNotEmpty()
         cacheUpToDate = false

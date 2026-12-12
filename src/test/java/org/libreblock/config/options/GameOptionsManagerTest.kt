@@ -83,6 +83,26 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `darkness effect scale reaches the renderer as the stored square`() {
+        val options = attach("darknessEffectScale:0.5")
+        assertEquals(0.25f, profiles.rendering.light.darknessScale)
+        profiles.rendering.light.darknessScale = 0.64f
+        assertEquals(0.64, options.darknessEffectScale.value, 1e-6)
+        assertEquals(0.8, saved(options), 1e-6)
+    }
+
+    @Test
+    fun `chat link options reach the chat and dialog link handling`() {
+        val options = attach("chatLinks:false", "chatLinksPrompt:false")
+        assertFalse(profiles.gui.chat.webLinks)
+        assertFalse(profiles.gui.chat.promptLinks)
+        profiles.gui.chat.webLinks = true
+        assertEquals(true, options.chatLinks.value)
+    }
+
+    private fun saved(options: GameOptions) = options.lines().first { it.startsWith("darknessEffectScale:") }.substringAfter(':').toDouble()
+
+    @Test
     fun `fast preset overwrites the quality options the renderer reads`() {
         val options = attach("graphicsPreset:\"fast\"", "renderDistance:4", "menuBackgroundBlurriness:9")
         options.applyPreset()

@@ -20,4 +20,5 @@ data class Suggestion(
     val offset: Int,
     val text: String,
     val name: ChatComponent = TextComponent(text),
+    val tooltip: ChatComponent? = null,
 )

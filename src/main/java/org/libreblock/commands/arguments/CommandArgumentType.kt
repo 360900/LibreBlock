@@ -214,6 +214,7 @@ class CommandParseContext(
     val targetedEntityUuid: () -> UUID? = { null },
     val canSendCommands: () -> Boolean = { true },
     val canSendMessages: () -> Boolean = { true },
+    val translate: (String) -> ChatComponent? = { null },
 ) {
     fun hasPermission(permission: String): Boolean = permissionCheck(permission)
     fun canUseRestricted(): Boolean = hasPermission(CommandPermissions.RESTRICTED)
@@ -233,6 +234,7 @@ class CommandParseContext(
         targetedEntityUuid = targetedEntityUuid,
         canSendCommands = canSendCommands,
         canSendMessages = canSendMessages,
+        translate = translate,
     )
 
     companion object {
@@ -250,6 +252,7 @@ class CommandParseContext(
             targetedEntityUuid: () -> UUID? = { null },
             canSendCommands: () -> Boolean = { true },
             canSendMessages: () -> Boolean = { true },
+            translate: (String) -> ChatComponent? = { null },
         ): CommandParseContext = CommandParseContext(
             permissionCheck = { permission ->
                 when (permission) {
@@ -273,6 +276,7 @@ class CommandParseContext(
             targetedEntityUuid = targetedEntityUuid,
             canSendCommands = canSendCommands,
             canSendMessages = canSendMessages,
+            translate = translate,
         )
 
         fun restricted(registries: CommandRegistryView = CommandRegistryView.EMPTY): CommandParseContext =

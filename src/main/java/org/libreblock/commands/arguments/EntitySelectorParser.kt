@@ -495,6 +495,8 @@ class EntitySelectorParser(
         return builder.build()
     }
 
+    private fun tooltipComponent(key: String): ChatComponent = context.translate(key) ?: LanguageUtil.getFallbackTranslation(minecraft(key), null, false)
+
     private fun suggestSelector(builder: SuggestionCollector): SuggestionResult.Local {
         fillSelectorSuggestions(builder)
         return builder.build()
@@ -623,8 +625,5 @@ class EntitySelectorParser(
             "@e" to "argument.entity.selector.allEntities",
             "@n" to "argument.entity.selector.nearestEntity",
         )
-
-        private fun tooltipComponent(key: String): ChatComponent =
-            LanguageUtil.getFallbackTranslation(minecraft(key), null, false)
     }
 }

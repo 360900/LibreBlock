@@ -18,6 +18,9 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.net.URI
 
 /** Decodes dialog definitions (spec ui/dialogs). Without a [DialogLookup] (configuration), registry references fail. */
@@ -50,7 +53,7 @@ object DialogCodec {
         val pause = boolean(node, "pause", true)
         require(!pause || afterAction != DialogAfterAction.NONE) { "Dialog with pause cannot use after_action none" }
         val externalTitle = node["external_title"]?.let { text(it) }
-        val body = node["body"]?.let { values(it, compact = true).map { body(it) } } ?: emptyList()
+        val body = node["body"]?.let { values(it, compact = true).mapNotNull { body(it) } } ?: emptyList()
         val canCloseWithEscape = boolean(node, "can_close_with_escape", true)
 
         val kind = when (type.toString()) {
@@ -71,7 +74,7 @@ object DialogCodec {
             }
         }
 
-        val inputs = node["inputs"]?.let { values(it, compact = false).map { input(it) } } ?: emptyList()
+        val inputs = node["inputs"]?.let { values(it, compact = false).mapNotNull { input(it) } } ?: emptyList()
         return Dialog(kind, title, externalTitle, canCloseWithEscape, pause, afterAction, body, inputs)
     }
 
@@ -95,9 +98,10 @@ object DialogCodec {
         return DialogSet.Direct(values(node, compact = true).map { holder(it) })
     }
 
-    private fun Context.body(node: Any?): DialogBody {
+    /** Statement 16: an unknown body type is skipped with a warning. */
+    private fun Context.body(node: Any?): DialogBody? {
         val compound = compound(node, "body")
-        return when (identifier(compound["type"] ?: fail("Missing body type")).toString()) {
+        return when (val type = identifier(compound["type"] ?: fail("Missing body type")).toString()) {
             "minecraft:item" -> {
                 val (item, count, components) = templateItem(compound["item"] ?: fail("Missing item"))
                 val height = int(compound, "height", 16, 1, 256)
@@ -109,7 +113,7 @@ object DialogCodec {
             }
 
             "minecraft:plain_message" -> plainMessage(compound)
-            else -> fail("Unknown body type")
+            else -> skip("body", type)
         }
     }
 
@@ -149,11 +153,12 @@ object DialogCodec {
         return Triple(identifier, count, components)
     }
 
-    private fun Context.input(node: Any?): DialogInput {
+    /** Statement 20: an unknown input type is skipped with a warning. */
+    private fun Context.input(node: Any?): DialogInput? {
         val compound = compound(node, "input")
         val key = string(compound["key"] ?: fail("Missing input key")) ?: fail("Missing input key")
         require(DialogTemplate.isValidVariable(key)) { "Invalid input key: $key" }
-        val control = when (identifier(compound["type"] ?: fail("Missing input type")).toString()) {
+        val control = when (val type = identifier(compound["type"] ?: fail("Missing input type")).toString()) {
             "minecraft:boolean" -> DialogInputControl.Toggle(
                 text(compound["label"] ?: fail("Missing boolean label")),
                 boolean(compound, "initial", false),
@@ -208,7 +213,7 @@ object DialogCodec {
                 DialogInputControl.NumberRange(int(compound, "width", DEFAULT_INPUT_WIDTH, 1, 1024), label, format, start, end, initial, step)
             }
 
-            else -> fail("Unknown input type")
+            else -> return skip("input", type)
         }
         return DialogInput(key, control)
     }
@@ -310,6 +315,11 @@ object DialogCodec {
         val full = if (string.contains(':')) string else "minecraft:$string"
         require(IDENTIFIER.matches(full)) { "Invalid identifier: $string" }
         return ResourceLocation.of(full)
+    }
+
+    private fun skip(kind: String, type: String): Nothing? {
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping unknown dialog $kind type: $type" }
+        return null
     }
 
     private fun fail(message: String): Nothing = throw IllegalArgumentException(message)

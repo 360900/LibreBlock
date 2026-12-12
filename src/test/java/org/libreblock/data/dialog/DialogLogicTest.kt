@@ -259,4 +259,11 @@ class DialogLogicTest {
         assertEquals("say hi", DialogLogic.stripCommand("/say hi"))
         assertEquals("/say hi", DialogLogic.stripCommand("//say hi"))
     }
+
+    @Test
+    fun `only non-pausing dialogs close inside a portal`() {
+        assertEquals(true, DialogLogic.closesInPortal(pause = false, inPortal = true))
+        assertEquals(false, DialogLogic.closesInPortal(pause = true, inPortal = true))
+        assertEquals(false, DialogLogic.closesInPortal(pause = false, inPortal = false))
+    }
 }

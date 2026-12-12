@@ -27,6 +27,12 @@ object ChatWrapper {
         val text: String get() = pieces.joinToString("") { it.message }
 
         fun component(): ChatComponent = BaseComponent(pieces.toMutableList<ChatComponent>())
+
+        /** The pieces after the indent space. */
+        val content: List<TextComponent> get() = if (indent) pieces.drop(1) else pieces
+
+        /** Statement 17e and f: the content in display order by [reorder], with the indent space kept at the visual left. */
+        fun display(reorder: (List<TextComponent>) -> List<TextComponent>): List<TextComponent> = if (indent) listOf(pieces.first()) + reorder(content) else reorder(pieces)
     }
 
     fun interface Advance {

@@ -47,7 +47,9 @@ class ScreenDistortionTest {
         distortion.insidePortal = true
         assertTrue(distortion.tickPortal())
         assertFalse(distortion.insidePortal)
+        assertTrue(distortion.inPortal)
         distortion.tickPortal()
+        assertFalse(distortion.inPortal)
         assertEquals(0.0f, distortion.portal)
     }
 

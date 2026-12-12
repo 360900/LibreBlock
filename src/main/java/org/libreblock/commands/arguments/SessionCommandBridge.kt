@@ -155,6 +155,7 @@ object SessionCommandContexts {
             },
             canSendCommands = { session.profiles.gui.chat.chatMode != ChatModes.NOTHING },
             canSendMessages = { session.profiles.gui.chat.chatMode == ChatModes.EVERYTHING },
+            translate = { key -> try { session.language.forceTranslate(minecraft(key)) } catch (_: Throwable) { null } },
         )
     }
 }

@@ -26,11 +26,16 @@ class ScreenDistortion {
         private set
     var insidePortal = false
 
+    /** Whether the last portal tick was inside a nether portal. */
+    var inPortal = false
+        private set
+
     val speed get() = speed(portal, nausea)
 
     /** Returns true when the portal trigger sound starts. */
     fun tickPortal(inside: Boolean = insidePortal): Boolean {
         insidePortal = false
+        inPortal = inside
         portal0 = portal
         var trigger = false
         if (inside) {

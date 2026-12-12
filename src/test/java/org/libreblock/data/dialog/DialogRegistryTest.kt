@@ -14,11 +14,11 @@ package org.libreblock.data.dialog
 
 import org.junit.jupiter.api.Test
 import org.libreblock.commands.CommandCheck
-import org.libreblock.commands.nodes.ArgumentNode
-import org.libreblock.commands.nodes.LiteralNode
-import org.libreblock.commands.nodes.SessionNode
-import org.libreblock.commands.parser.brigadier.string.StringParser
-import org.libreblock.commands.parser.minecraft.message.MessageParser
+import org.libreblock.commands.arguments.CommandDispatcher
+import org.libreblock.commands.arguments.CommandNode26
+import org.libreblock.commands.arguments.CommandParseContext
+import org.libreblock.commands.arguments.MessageArgumentType
+import org.libreblock.commands.arguments.WordArgumentType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
@@ -81,16 +81,18 @@ class DialogRegistryTest {
 
     @Test
     fun `command checks`() {
-        val gamemode = LiteralNode("gamemode").addChild(ArgumentNode("mode", StringParser(), executable = true))
-        (gamemode as LiteralNode).restricted = true
-        val root = SessionNode()
-        root.addChild(gamemode, LiteralNode("say").addChild(ArgumentNode("message", MessageParser, executable = true)), LiteralNode("spawn", executable = true))
-        assertEquals(CommandCheck.Results.NO_ISSUES, CommandCheck.check(root, "spawn"))
-        assertEquals(CommandCheck.Results.PERMISSIONS_REQUIRED, CommandCheck.check(root, "gamemode creative"))
-        assertEquals(CommandCheck.Results.SIGNATURE_REQUIRED, CommandCheck.check(root, "say hi"))
-        assertEquals(CommandCheck.Results.PARSE_ERRORS, CommandCheck.check(root, "gamemode"))
-        assertEquals(CommandCheck.Results.PARSE_ERRORS, CommandCheck.check(root, "spawn now"))
-        assertEquals(CommandCheck.Results.PARSE_ERRORS, CommandCheck.check(root, "unknown"))
-        assertEquals(CommandCheck.Results.PARSE_ERRORS, CommandCheck.check(null, "spawn"))
+        val root = CommandNode26.Root()
+        root.addChild(CommandNode26.Literal("gamemode", restricted = true).addChild(CommandNode26.Argument("mode", WordArgumentType, executable = true)))
+        root.addChild(CommandNode26.Literal("say").addChild(CommandNode26.Argument("message", MessageArgumentType, executable = true)))
+        root.addChild(CommandNode26.Literal("spawn", executable = true))
+        val dispatcher = CommandDispatcher(root)
+        val context = CommandParseContext.normal(playerPermissionLevel = { 0 })
+        assertEquals(CommandCheck.Results.NO_ISSUES, CommandCheck.check(dispatcher, "spawn", context))
+        assertEquals(CommandCheck.Results.PERMISSIONS_REQUIRED, CommandCheck.check(dispatcher, "gamemode creative", context))
+        assertEquals(CommandCheck.Results.SIGNATURE_REQUIRED, CommandCheck.check(dispatcher, "say hi", context))
+        assertEquals(CommandCheck.Results.PARSE_ERRORS, CommandCheck.check(dispatcher, "gamemode", context))
+        assertEquals(CommandCheck.Results.PARSE_ERRORS, CommandCheck.check(dispatcher, "spawn now", context))
+        assertEquals(CommandCheck.Results.PARSE_ERRORS, CommandCheck.check(dispatcher, "unknown", context))
+        assertEquals(CommandCheck.Results.PARSE_ERRORS, CommandCheck.check(CommandDispatcher(), "spawn", context))
     }
 }

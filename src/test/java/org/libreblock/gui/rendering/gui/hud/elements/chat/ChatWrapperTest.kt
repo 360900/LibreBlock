@@ -19,6 +19,7 @@ import org.libreblock.commands.CommandCheck
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
@@ -76,6 +77,16 @@ class ChatWrapperTest {
         assertEquals(listOf("aaa"), wrap("aaa ", 20).map { it.text })
         assertEquals(listOf("a", " b"), wrap("ab", 1).map { it.text })
         assertEquals(listOf("a", " b"), wrap("ab", 0).map { it.text })
+    }
+
+    @Test
+    fun `lines are reordered after the indent space`() {
+        val lines = wrap("\u05d0\u05d1 \u05d2\u05d3", 20)
+        assertEquals(listOf("\u05d0\u05d1", " \u05d2\u05d3"), lines.map { it.text })
+        val reorder = { pieces: List<TextComponent> -> BidiUtil.visualPieces(pieces, true) }
+        assertEquals(listOf("\u05d1\u05d0"), lines[0].display(reorder).map { it.message })
+        assertEquals(listOf(" ", "\u05d3\u05d2"), lines[1].display(reorder).map { it.message })
+        assertEquals(listOf("\u05d3\u05d2", " "), BidiUtil.visualPieces(lines[1].pieces, true).map { it.message })
     }
 
     @Test

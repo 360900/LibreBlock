@@ -155,7 +155,17 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     private fun split(entry: ChatLog.Entry<ChatComponent>): List<Line> {
         val text = if (chatProfile.chatColors) entry.message else ChatText.withoutColors(entry.message)
         val properties = properties()
-        return ChatWrapper.wrap(text, ChatLayout.wrapWidth(chatProfile.width, scale, entry.tag), ::advance).map { Line(it.pieces, TextElement(guiRenderer, it.component(), background = null, properties = properties)) }
+        return ChatWrapper.wrap(text, ChatLayout.wrapWidth(chatProfile.width, scale, entry.tag), ::advance).map {
+            val element = TextElement(guiRenderer, BaseComponent(it.content.toMutableList<ChatComponent>()), background = null, properties = properties)
+            Line(it.display(::visual), element, if (it.indent) advance(' '.code, it.pieces.first()) else 0.0f)
+        }
+    }
+
+    /** Statement 17e: [pieces] in the display order of the current language (rendering/text statement 38), as the text element draws them. */
+    private fun visual(pieces: List<TextComponent>): List<TextComponent> {
+        val language = context.font.language() ?: return pieces
+        if (language.preReload || !language.rightToLeft && !TextLayout.requiresReordering(pieces.joinToString("") { it.message })) return pieces
+        return TextLayout.visualOrder(pieces, language.rightToLeft)
     }
 
     private fun receive(message: ChatMessage) {
@@ -318,13 +328,13 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val entryTop = entryBottom - entry
             val textTop = entryBottom - textOffset
             val textAlpha = ChatLayout.alpha(alpha, textOpacity)
-            if (textAlpha > 0) canvas.element(line.content.element, 0.0f, textTop.toFloat(), textAlpha / 255.0f)
+            if (textAlpha > 0) canvas.element(line.content.element, line.content.indent, textTop.toFloat(), textAlpha / 255.0f)
             if (mouse != null && mouse.y >= textTop && mouse.y < textTop + 9) styleAt(line.content.pieces, mouse.x)?.let { hovered = it }
             val tag = line.entry.tag ?: continue
             canvas.fill(-4, entryTop, -2, entryBottom, HudCanvas.alpha(textAlpha, tag.indicator))
             if (mouse == null) continue
 
-            val textWidth = (line.content.element.size.x / scale).toInt()
+            val textWidth = (line.content.element.size.x / scale + line.content.indent).toInt()
             if (mouse.x >= 0 && mouse.x < textWidth && mouse.y >= entryTop && mouse.y < entryBottom) hoveringMessage = true
             val iconX = textWidth + 4
             val iconY = textTop - 1
@@ -336,12 +346,12 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         if (showQueue) {
             val text = queueText(queue)
             canvas.text(text, 0, bottom + 1, HudCanvas.alpha(ChatLayout.queueAlpha(textOpacity)))
-            if (mouse != null && mouse.y >= bottom + 1 && mouse.y < bottom + 10) styleAt(ChatWrapper.flatten(text), mouse.x)?.let { hovered = it }
+            if (mouse != null && mouse.y >= bottom + 1 && mouse.y < bottom + 10) styleAt(visual(ChatWrapper.flatten(text)), mouse.x)?.let { hovered = it }
         }
         if (restricted != null) {
             val textTop = above + entry - textOffset - 1
             canvas.text(restricted, 0, textTop, HudCanvas.alpha(ChatLayout.alpha(1.0f, textOpacity)))
-            if (mouse != null && mouse.y >= textTop && mouse.y < textTop + 9) styleAt(ChatWrapper.flatten(restricted), mouse.x)?.let { hovered = it }
+            if (mouse != null && mouse.y >= textTop && mouse.y < textTop + 9) styleAt(visual(ChatWrapper.flatten(restricted)), mouse.x)?.let { hovered = it }
         }
         updateCursor(hovered)
         val hover = ChatLayout.hoverTooltip(hovered?.hoverEvent)
@@ -383,10 +393,10 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             if (y >= textTop && y < textTop + 9) styleAt(page[index].content.pieces, x)?.let { style = it }
         }
         val queue = session?.chat?.queue?.size ?: 0
-        if (queue > 0 && (page.isNotEmpty() || restricted != null) && y >= bottom + 1 && y < bottom + 10) styleAt(ChatWrapper.flatten(queueText(queue)), x)?.let { style = it }
+        if (queue > 0 && (page.isNotEmpty() || restricted != null) && y >= bottom + 1 && y < bottom + 10) styleAt(visual(ChatWrapper.flatten(queueText(queue))), x)?.let { style = it }
         restricted?.let {
             val textTop = bottom - (page.size + 1) * entry + entry - textOffset - 1
-            if (y >= textTop && y < textTop + 9) styleAt(ChatWrapper.flatten(it), x)?.let { style = it }
+            if (y >= textTop && y < textTop + 9) styleAt(visual(ChatWrapper.flatten(it)), x)?.let { style = it }
         }
         return style
     }
@@ -513,7 +523,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val messages = chatProfile.chatMode == ChatModes.EVERYTHING
         val commands = chatProfile.chatMode != ChatModes.NOTHING
         if (raw.startsWith('/')) {
-            if (!commands || !messages && CommandCheck.needsMessages(session.commands, raw.substring(1), session)) return
+            if (!commands || !messages && CommandCheck.needsMessages(session, raw.substring(1))) return
         } else if (raw.isNotBlank() && !messages) return
         val text = ChatText.normalize(raw)
         if (text.isNotEmpty()) {
@@ -638,7 +648,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val session = session ?: return
         val back = { guiRenderer.gui.pop() }
         val send = { session.connection.send(CommandC2SP(command)) }
-        val result = CommandCheck.check(session.commands, command, session)
+        val result = CommandCheck.check(session, command)
         val (message, accept) = ChatLayout.commandConfirmation(result) ?: run {
             send()
             return reopen()
@@ -705,7 +715,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         input.tick()
     }
 
-    class Line(val pieces: List<TextComponent>, val element: TextElement)
+    /** A wrapped line: [pieces] in display order for hit testing, [element] draws the text after the [indent] of statement 17f. */
+    class Line(val pieces: List<TextComponent>, val element: TextElement, val indent: Float = 0.0f)
 
     companion object : HUDBuilder<LayoutedGUIElement<ChatElement>>, GUIBuilder<LayoutedGUIElement<ChatElement>> {
         override val identifier = libreblock("chat_hud")

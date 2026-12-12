@@ -61,6 +61,17 @@ class DialogCodecTest {
         assertNull(button.action)
     }
 
+    fun `unknown body and input types are skipped`() {
+        val dialog = decode(notice(
+            "body" to listOf(mapOf("type" to "minecraft:future_body"), mapOf("type" to "minecraft:plain_message", "contents" to "m")),
+            "inputs" to listOf(mapOf("type" to "minecraft:future_input", "key" to "a"), mapOf("type" to "minecraft:boolean", "key" to "b", "label" to "l")),
+        ))
+        assertEquals(dialog.body.size, 1)
+        assertEquals(dialog.inputs.map { it.key }, listOf("b"))
+        assertEquals(decode(notice("body" to mapOf("type" to "minecraft:future_body"))).body.size, 0)
+        fails(notice("body" to mapOf("type" to "minecraft:plain_message")))
+    }
+
     fun `pause with after action none fails`() {
         fails(notice("after_action" to "none"))
         fails(notice("pause" to 1.toByte(), "after_action" to "none"))

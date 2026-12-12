@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -32,6 +33,8 @@ class NodeSuggestionsElement(guiRenderer: GUIRenderer, position: Vec2f, val inpu
     private var suggestionText = Array(MAX_SUGGESTIONS) { TextElement(guiRenderer, ChatComponent.EMPTY).apply { prefMaxSize = Vec2f(300.0f, TextRenderProperties.DEFAULT.lineHeight) } }
     private var textCount = 0
     private var offset = 0
+    private var first = 0
+    private var tooltip: Pair<Suggestion, TextPopper>? = null
     var suggestions: List<Suggestion>? = null
         set(value) {
             if (field == value) {
@@ -85,7 +88,9 @@ class NodeSuggestionsElement(guiRenderer: GUIRenderer, position: Vec2f, val inpu
         var textCount = 0
         val offset = offset
 
-        val startCutAt = maxOf(0, minOf(suggestions.size - MAX_SUGGESTIONS, offset))
+        val last = maxOf(0, suggestions.size - MAX_SUGGESTIONS)
+        val startCutAt = (if (offset < first) offset else if (offset >= first + MAX_SUGGESTIONS) offset - MAX_SUGGESTIONS + 1 else first).coerceIn(0, last)
+        first = startCutAt
         val endCutAt = minOf(startCutAt + MAX_SUGGESTIONS, suggestions.size)
         for ((index, suggestion) in suggestions.withIndex()) {
             if (index < startCutAt) {
@@ -141,13 +146,45 @@ class NodeSuggestionsElement(guiRenderer: GUIRenderer, position: Vec2f, val inpu
         return offset != 0
     }
 
+    /** Hovering a row selects it and shows its tooltip (ui/screens statement 57). */
+    private fun hover(position: Vec2f, absolute: Vec2f): Boolean {
+        val suggestions = suggestions ?: return false
+        val local = position - layoutOffset
+        val row = (local.y / TextRenderProperties.DEFAULT.lineHeight).toInt()
+        if (local.x < 0.0f || local.y < 0.0f || local.x >= size.x || row >= textCount) return hideTooltip()
+        val index = first + row
+        if (index != offset) {
+            offset = index
+            updateSuggestions(suggestions)
+        }
+        val active = suggestions[offset]
+        if (tooltip?.first == active) return true
+        hideTooltip()
+        active.tooltip?.let { tooltip = Pair(active, TextPopper(guiRenderer, absolute, it).apply { show() }) }
+        return true
+    }
+
+    private fun hideTooltip(): Boolean {
+        tooltip?.second?.hide()
+        tooltip = null
+        return false
+    }
+
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f) = hover(position, absolute)
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f) = hover(position, absolute)
+
+    override fun onMouseLeave() = hideTooltip()
+
     override fun onClose() {
+        hideTooltip()
         reset()
     }
 
     fun reset() {
+        hideTooltip()
         suggestions = null
         offset = 0
+        first = 0
     }
 
     fun applySuggestion(): Boolean {
