@@ -538,12 +538,9 @@ object ItemTooltipGenerator {
         for (i in 0 until count) {
             val layer = layers[i] as? Map<*, *> ?: continue
             val patternRaw = layer["pattern"]
-            val key = when (patternRaw) {
-                is Codecs.IdOr<*> -> (patternRaw.value as? Map<*, *>)?.get("translation_key")?.toString()
-                is Map<*, *> -> patternRaw["translation_key"]?.toString()
-                is String -> "block.minecraft.banner.${patternRaw.removePrefix("minecraft:")}"
-                else -> null
-            } ?: continue
+            val key = ctx.synced("banner_pattern", patternRaw)?.get("translation_key")?.toString()
+                ?: (patternRaw as? String)?.let { "block.minecraft.banner.${it.removePrefix("minecraft:")}" }
+                ?: continue
             val color = dyeName(layer["color"]) ?: continue
             lines += styled(ctx.translate("$key.$color"), ChatColors.GRAY)
         }

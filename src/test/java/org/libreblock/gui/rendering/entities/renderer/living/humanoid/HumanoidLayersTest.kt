@@ -16,8 +16,11 @@ package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.ModelCube
@@ -301,6 +304,16 @@ class HumanoidLayersTest {
         assertEquals("creeper", WornHead.kind("creeper_head"))
         assertEquals("player", WornHead.kind("player_head"))
         assertSame(BlockEntityModels.HUMANOID_HEAD, WornHead.definition("player"))
+        // entity-models 41: a skull block item is a worn skull whatever class the version's registry built it with; other head items are drawn as items
+        val profile = mapOf("name" to "a")
+        val head = ItemStack(object : Item(minecraft("player_head")) {}, components = ItemComponents(added = mapOf(minecraft("profile") to profile)))
+        assertEquals("player", WornHead.skull(head)!!.kind)
+        assertEquals(profile, WornHead.skull(head)!!.profile)
+        assertNull(WornHead.item(head))
+        assertEquals("wither_skeleton", WornHead.skull(ItemStack(object : Item(minecraft("wither_skeleton_skull")) {}))!!.kind)
+        val pumpkin = ItemStack(object : Item(minecraft("carved_pumpkin")) {})
+        assertNull(WornHead.skull(pumpkin))
+        assertSame(pumpkin, WornHead.item(pumpkin))
 
         val dragon = ModelPose(BlockEntityModels.DRAGON_HEAD)
         WornHead.animate(dragon, "dragon", 0.0f)

@@ -461,6 +461,14 @@ class SyncedRegistriesTest {
         assertEquals(colors(horn[0]).toSet(), setOf(ChatColors.GRAY))
     }
 
+    fun `banner pattern tooltip from registry ids`() {
+        val registries = registries()
+        collector().apply { addEntries(rl("banner_pattern"), listOf(rl("creeper") to mapOf("asset_id" to "minecraft:creeper", "translation_key" to "block.minecraft.banner.creeper"))) }.finish(registries)
+        val lines = tooltip("white_banner", registries, TagManager(), "banner_patterns" to listOf(mapOf("pattern" to Codecs.IdOr<Any?>(0, null), "color" to 15)))
+        assertEquals(lines.map { it.message }, listOf("block.minecraft.banner.creeper.black"))
+        assertEquals(colors(lines[0]).toSet(), setOf(ChatColors.GRAY))
+    }
+
     fun `goat horn uses its synchronized instrument`() {
         val registries = registries()
         collector().apply { addEntries(rl("instrument"), listOf(rl("ponder_goat_horn") to mapOf("sound_event" to "minecraft:horn", "description" to "a", "use_duration" to 7.0f, "range" to 256.0f))) }.finish(registries)

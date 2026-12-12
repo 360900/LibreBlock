@@ -17,9 +17,9 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.blocks.types.pixlyzer.entity.SkullBlock
+import org.libreblock.data.entities.block.BlockEntityTypes
+import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
@@ -61,9 +61,11 @@ object WornHead {
         else -> "player"
     }
 
+    /** A block item shares its block's identifier, so the item names a skull block when that block's entity is a skull. */
     fun skull(stack: ItemStack?): Skull? {
-        val block = (stack?.item as? BlockItem<*>)?.block as? SkullBlock ?: return null
-        return Skull(kind(block.identifier.path), stack.components[PROFILE])
+        val item = stack?.item ?: return null
+        if (BlockEntityTypes.typeOf(item.identifier) != SkullBlockEntity) return null
+        return Skull(kind(item.identifier.path), stack.components[PROFILE])
     }
 
     /** The head item drawn as an item: neither a skull nor drawn by the humanoid armor layer in the head slot. */

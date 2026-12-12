@@ -85,6 +85,8 @@ class ContainerRecipeAndTooltipVectorsTest {
 
     /** Renders a key as its path and its arguments, or as a fixed text from [names] (keyed by the full key). */
     private class Keys(private val names: Map<String, String>) : Translator {
+        override fun template(key: ResourceLocation?) = names[key.toString()]
+
         override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? {
             if (key == null) return null
             names[key.toString()]?.let { return TextComponent(it) }
@@ -431,6 +433,18 @@ class ContainerRecipeAndTooltipVectorsTest {
         assertEquals(color(lines[5]), ChatColors.GRAY)
     }
 
+    fun `container tooltips run every component provider`() {
+        val s = session()
+        // item/client-behavior 44.2 and 46.9: the shield name follows its base colour; a written book lists author and generation after its title
+        val shield = s.item("shield", 1, ItemComponents(added = mapOf(minecraft("base_color") to 11)))
+        assertEquals(ContainerTooltips.buildLines(s, shield).map { it.message }, listOf("item.minecraft.shield.blue"))
+        val book = s.item("written_book", 1, ItemComponents(added = mapOf(ContainerTooltips.WRITTEN_BOOK_CONTENT to mapOf("title" to mapOf("raw" to "T"), "author" to "A", "generation" to 1, "pages" to emptyList<Any>()))))
+        val lines = ContainerTooltips.buildLines(s, book, extraLines = listOf(TextComponent("x")), trailingLines = listOf(TextComponent("y")))
+        assertEquals(lines.map { it.message }, listOf("T", "x", "book.byAuthor(A)", "book.generation.1", "y"))
+        assertEquals(color(lines[2]), ChatColors.GRAY)
+        assertEquals(color(lines[3]), ChatColors.GRAY)
+    }
+
     fun `bundle preview and advanced tooltip vectors 732 to 735 and 741`() {
         val s = session()
         val measure = { c: ChatComponent -> c.message.length * 6 }
@@ -447,11 +461,7 @@ class ContainerRecipeAndTooltipVectorsTest {
         assertTrue(description.all { measure(it) <= 96 && color(it) == ChatColors.GRAY })
 
         // Vector 734: stone with no added components, advanced: "Stone", dark-gray id, dark-gray item.components with the default count
-        val stoneItem = s.registries.item[minecraft("stone")]!!
-        if (s.registries.misc.getComponents(stoneItem).isEmpty()) {
-            s.registries.misc.rawUpdate(mapOf("item_components" to mapOf("minecraft:stone" to mapOf("minecraft:max_stack_size" to 64, "minecraft:rarity" to "common"))), s.registries)
-        }
-        val defaults = s.registries.misc.getComponents(stoneItem).size
+        val defaults = s.registries.item[minecraft("stone")]!!.defaults.size
         assertTrue(defaults > 0)
         val stoneLines = ContainerTooltips.buildLines(s, s.item("stone"), advanced = true)
         assertEquals(stoneLines.map { it.message }, listOf("Stone", "minecraft:stone", "item.components($defaults)"))

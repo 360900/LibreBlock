@@ -15,7 +15,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import org.libreblock.data.Rarities
-import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.StatusEffectInstance
@@ -31,6 +30,7 @@ import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -38,7 +38,6 @@ import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -105,29 +104,25 @@ object ContainerTooltips {
         Rarities.EPIC -> ChatColors.LIGHT_PURPLE
     }
 
+    /** The tooltip context of [session] (item/client-behavior statements 43 to 49). */
+    fun tooltipContext(session: PlaySession, advanced: Boolean = false, creative: Boolean = false) = ItemTooltipGenerator.TooltipContext(
+        translator = session.language,
+        registries = session.registries,
+        tags = session.tags,
+        advanced = advanced,
+        creative = creative,
+        gamemasterPermission = session.player.permissionLevel >= 2,
+        tickRate = session.world.ticks.rate,
+        difficulty = session.world.difficulty?.difficulty ?: Difficulties.NORMAL,
+        isFeatureEnabled = { ItemRules.enabled(session, ItemStack(it)) },
+        mapData = { id -> session.world.maps[id]?.let { ItemTooltipGenerator.MapData(it.scale.toInt(), it.locked) } },
+    )
+
     /** The styled hover name (tooltip rule 1.1). */
     fun hoverName(session: PlaySession, stack: ItemStack): ChatComponent {
-        val color = rarityColor(effectiveRarity(session, stack))
-        val custom = stack.components.customName ?: stack.display.displayName
-        if (custom != null) return custom.copy().setFallbackColor(color).italic()
-        val bookTitle = writtenBookTitle(session, stack)
-        if (!bookTitle.isNullOrBlank()) return TextComponent(bookTitle, color = color)
-        ItemTooltipGenerator.potionNameKey(stack, session.registries)?.let { return session.language.tr(it).setFallbackColor(color) }
-        val itemName = stack.components.itemName
-        if (itemName != null) return itemName.copy().setFallbackColor(color)
-        val translated = session.language.forceTranslate(stack.item.translationKey)
-        translated.setFallbackColor(color)
-        return translated
-    }
-
-    private fun writtenBookTitle(session: PlaySession, stack: ItemStack): String? {
-        val map = ItemRules.component(session, stack, WRITTEN_BOOK_CONTENT) as? Map<*, *> ?: return null
-        val title = map["title"]
-        return when (title) {
-            is String -> title
-            is Map<*, *> -> (title["raw"] as? String) ?: (title["filtered"] as? String)
-            else -> null
-        }
+        val legacy = stack.display.displayName
+        if (stack.components.customName == null && legacy != null) return legacy.copy().setFallbackColor(rarityColor(effectiveRarity(session, stack))).italic()
+        return ItemTooltipGenerator.styledHoverName(stack, tooltipContext(session))
     }
 
     private fun tooltipDisplay(session: PlaySession, stack: ItemStack): Map<*, *>? = ItemRules.component(session, stack, TOOLTIP_DISPLAY) as? Map<*, *>
@@ -159,124 +154,14 @@ object ContainerTooltips {
         return Pair(damage, maxDamage)
     }
 
-    /** Total component count of [stack] (defaults + added - removed, tooltip rule 1.15). */
-    fun componentCount(session: PlaySession, stack: ItemStack): Int {
-        val keys = HashSet<String>(session.registries.misc.getComponents(stack.item).keys)
-        for (added in stack.components.added.keys) keys += added.toString()
-        for (removed in stack.components.removed) keys -= removed.toString()
-        return keys.size
-    }
-
     /** Builds the tooltip lines of [stack] (tooltip rules 1 to 4); [extraLines] follow the name, [trailingLines] end the tooltip. */
     fun buildLines(session: PlaySession, stack: ItemStack, advanced: Boolean = false, creative: Boolean = false, extraLines: List<ChatComponent> = emptyList(), trailingLines: List<ChatComponent> = emptyList()): List<ChatComponent> {
-        if (hideTooltip(session, stack) && !creative) return emptyList()
-        val lang = session.language
-        val lines = ArrayList<ChatComponent>()
-        // 1.1 Styled hover name
-        lines += hoverName(session, stack)
-        lines += extraLines
-
-        // 1.3 Component tooltip providers (ordered per spec)
-        if (!isHidden(session, stack, CONTAINER)) addContainerLines(session, stack, lines)
-        if (!isHidden(session, stack, POTION_CONTENTS)) {
-            val context = ItemTooltipGenerator.TooltipContext(lang, session.registries, session.tags, tickRate = session.world.ticks.rate)
-            ItemTooltipGenerator.appendPotionContents(stack, context, lines)
-        }
-        if (!isHidden(session, stack, ItemRules.STORED_ENCHANTMENTS)) addEnchantmentLines(session, stack, ItemRules.STORED_ENCHANTMENTS, lines)
-        if (!isHidden(session, stack, ItemRules.ENCHANTMENTS)) addEnchantmentLines(session, stack, ItemRules.ENCHANTMENTS, lines)
-        if (!isHidden(session, stack, DYED_COLOR)) {
-            val dyed = (ItemRules.component(session, stack, DYED_COLOR) as? Number)?.toInt()
-            if (dyed != null) {
-                lines += if (advanced) lang.tr("item.color", "#%06X".format(dyed)).colored(ChatColors.GRAY)
-                else lang.tr("item.dyed").italic().colored(ChatColors.GRAY)
-            }
-        }
-        if (!isHidden(session, stack, LORE)) {
-            val lore = stack.components.lore
-            for (line in lore) lines += line.copy().setFallbackColor(ChatColors.DARK_PURPLE).italic()
-        }
-
-        // 1.4 Attribute modifiers grouped by equipment slot group
-        if (!isHidden(session, stack, ATTRIBUTE_MODIFIERS)) addAttributeLines(session, stack, lines)
-
-        // 1.5 Intangible projectile
-        if (!isHidden(session, stack, INTANGIBLE_PROJECTILE) && ItemRules.has(session, stack, INTANGIBLE_PROJECTILE)) {
-            lines += lang.tr("item.intangible_projectile").colored(ChatColors.GRAY)
-        }
-
-        // 1.6 Unbreakable
-        if (!isHidden(session, stack, UNBREAKABLE) && ItemRules.has(session, stack, UNBREAKABLE)) {
-            lines += lang.tr("item.unbreakable").colored(ChatColors.BLUE)
-        }
-
-        // 1.8 Ominous bottle amplifier
-        if (!isHidden(session, stack, OMINOUS_BOTTLE_AMPLIFIER)) {
-            val amp = (ItemRules.component(session, stack, OMINOUS_BOTTLE_AMPLIFIER) as? Number)?.toInt()
-            if (amp != null) {
-                val base = lang.tr("effect.minecraft.bad_omen")
-                val suffix = ContainerFormulas.effectLevelSuffix(amp)
-                lines += (if (suffix != null) BaseComponent(base, TextComponent(" "), lang.tr(suffix)) else base).colored(ChatColors.BLUE)
-            }
-        }
-
-        // 1.15 Advanced tooltips
-        if (advanced) {
-            durability(session, stack)?.takeIf { !isHidden(session, stack, DAMAGE) }?.let { (damage, maxDamage) -> lines += lang.tr("item.durability", maxDamage - damage, maxDamage) }
-            lines += TextComponent(stack.item.identifier.toString(), color = ChatColors.DARK_GRAY)
-            val count = componentCount(session, stack)
-            if (count > 0) lines += lang.tr("item.components", count).colored(ChatColors.DARK_GRAY)
-        }
-
-        // 1.16 Disabled item
-        if (!ItemRules.enabled(session, stack)) {
-            lines += lang.tr("item.disabled").colored(ChatColors.RED)
-        }
-
+        val lines = ItemTooltipGenerator.generate(stack, tooltipContext(session, advanced, creative)).toMutableList()
+        if (hideTooltip(session, stack) && !creative) return lines
+        lines[0] = hoverName(session, stack)
+        lines.addAll(1, extraLines)
         lines += trailingLines
         return lines
-    }
-
-    private fun addContainerLines(session: PlaySession, stack: ItemStack, lines: MutableList<ChatComponent>) {
-        val raw = ItemRules.component(session, stack, CONTAINER) as? List<*> ?: return
-        val stacks = raw.mapNotNull { entry ->
-            when (entry) {
-                is ItemStack -> entry
-                is ItemStackTemplate -> session.registries.item.getOrNull(entry.item)?.let { ItemStackUtil.of(it, entry.count, session, entry.components) }
-                is Map<*, *> -> (entry["item"] as? ItemStack) ?: (entry["item"] as? ItemStackTemplate)?.let { t -> session.registries.item.getOrNull(t.item)?.let { ItemStackUtil.of(it, t.count, session, t.components) } }
-                else -> null
-            }
-        }
-        val shown = minOf(stacks.size, 5)
-        for (i in 0 until shown) {
-            val item = stacks[i]
-            lines += session.language.tr("item.container.item_count", hoverName(session, item), item.count)
-        }
-        if (stacks.size > 5) {
-            lines += session.language.tr("item.container.more_items", stacks.size - 5).italic()
-        }
-    }
-
-    private fun addEnchantmentLines(session: PlaySession, stack: ItemStack, component: ResourceLocation, lines: MutableList<ChatComponent>) {
-        val lang = session.language
-        val raw = ItemRules.component(session, stack, component) as? Map<*, *>
-        if (raw != null && raw.isNotEmpty()) {
-            for ((k, v) in raw) {
-                val level = (v as? Number)?.toInt() ?: 1
-                val id = when (k) {
-                    is Int -> session.registries.enchantment.getOrNull(k)?.identifier
-                    is ResourceLocation -> k
-                    is String -> ResourceLocation.of(k)
-                    else -> null
-                } ?: continue
-                lines += enchantmentLine(lang, id, level)
-            }
-            return
-        }
-        if (component == ItemRules.ENCHANTMENTS) {
-            for ((ench, level) in stack.enchanting.enchantments) {
-                lines += enchantmentLine(lang, ench.identifier, level)
-            }
-        }
     }
 
     fun enchantmentLine(lang: Translator, id: ResourceLocation, level: Int): ChatComponent {
@@ -284,37 +169,6 @@ object ContainerTooltips {
         val text = if (level > 1 || id.path != "mending") BaseComponent(name, TextComponent(" "), lang.tr("enchantment.level.$level")) else name
         val color = if (id.path.endsWith("_curse")) ChatColors.RED else ChatColors.GRAY
         return text.colored(color)
-    }
-
-    private fun addAttributeLines(session: PlaySession, stack: ItemStack, lines: MutableList<ChatComponent>) {
-        val raw = ItemRules.component(session, stack, ATTRIBUTE_MODIFIERS)
-        val entries = when (raw) {
-            is List<*> -> raw
-            is Map<*, *> -> raw["modifiers"] as? List<*> ?: return
-            else -> return
-        }.filterIsInstance<Map<*, *>>()
-        if (entries.isEmpty()) return
-
-        val lang = session.language
-        for (group in SLOT_GROUPS) {
-            val visible = entries.filter { entry ->
-                val slot = when (val s = entry["slot"]) {
-                    is String -> s
-                    is Number -> SLOT_GROUPS.getOrNull(s.toInt())
-                    else -> "any"
-                }
-                if (slot != group) return@filter false
-                val display = entry["display"] as? Map<*, *>
-                val type = display?.get("type")
-                if (type == "hidden" || type == 1) return@filter false
-                if (entry["show_in_tooltip"] == false) return@filter false
-                true
-            }
-            if (visible.isEmpty()) continue
-            lines += ChatComponent.EMPTY
-            lines += lang.tr("item.modifiers.$group").colored(ChatColors.GRAY)
-            for (entry in visible) modifierLine(lang, entry)?.let { lines += it }
-        }
     }
 
     /** One attribute modifier line (item/client-behavior statement 47.4), for a non-null player. */
