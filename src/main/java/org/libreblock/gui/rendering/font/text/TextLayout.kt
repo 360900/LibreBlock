@@ -65,6 +65,9 @@ object TextLayout {
     }
 
     /** The code points a piece draws: an object draws only its placeholder (spec statement 47). */
+    /** Whether any drawn piece is obfuscated, so its glyphs change every time it is drawn (rendering/text statement 31) */
+    fun obfuscated(text: ChatComponent) = pieces(text).any { FormattingCodes.OBFUSCATED in it.formatting }
+
     fun glyphs(text: TextComponent): String = if (text is ObjectComponent) ObjectComponent.PLACEHOLDER.toString() else text.message
 
     fun advance(fonts: FontManager, text: TextComponent, codePoint: Int): Float {

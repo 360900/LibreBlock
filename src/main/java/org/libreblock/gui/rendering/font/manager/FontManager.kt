@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.font.manager
 
 import de.bixilon.kutil.latch.AbstractLatch
+import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -93,6 +94,18 @@ class FontManager(default: FontType? = null) {
         val resolved = FontLoader.resolve(definitions, latch) { it.factory.build(context, this, it.data) }
         fonts = resolved.mapValues { (_, providers) -> Font(providers, missingGlyph, options) }
         default = fonts[FontLoader.DEFAULT] ?: missing.also { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "The default font is missing or failed to load!" } }
+    }
+
+    /** Rebuilds every font and its glyph textures from the current assets, on the render thread */
+    fun reload(context: RenderContext) {
+        val latch = SimpleLatch(1)
+        context.textures.font.clear()
+        load(context, latch)
+        context.textures.font.load(latch)
+        context.textures.font.upload(latch)
+        postInit(latch)
+        latch.dec()
+        latch.await()
     }
 
     companion object {

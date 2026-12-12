@@ -172,6 +172,7 @@ class Client(
                 context.models.updateEnvironment()
                 val gui = context.renderer[GUIRenderer]
                 try {
+                    context.reloadFonts()
                     if (state == ClientStates.TITLE) {
                         gui?.unload()
                         gui?.reloadAtlas()

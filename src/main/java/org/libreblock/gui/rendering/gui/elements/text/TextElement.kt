@@ -22,7 +22,6 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.component.TextRenderResults
 import org.libreblock.gui.rendering.font.renderer.element.LineRenderInfo
@@ -38,7 +37,10 @@ import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.horizontal
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.offset
@@ -158,7 +160,7 @@ open class TextElement(
             info.rewind()
         }
         layoutText = layout
-        obfuscated = !empty && TextLayout.pieces(layout).any { FormattingCodes.OBFUSCATED in it.formatting }
+        obfuscated = !empty && TextLayout.obfuscated(layout)
         _size = MVec2f(info.size).withBackgroundSize().unsafe
         this.info = info
     }
@@ -169,11 +171,6 @@ open class TextElement(
     }
 
     override fun onChildChange(child: Element) = Broken("A TextElement can not have a child!")
-
-    override fun tick() {
-        super.tick()
-        if (obfuscated) cacheUpToDate = false
-    }
 
     private fun GuiVertexConsumer.renderBackground(background: TextBackground, properties: TextRenderProperties, info: TextRenderInfo, offset: Vec2f, options: GUIVertexOptions?) {
         val start = MVec2f()
@@ -195,6 +192,7 @@ open class TextElement(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         if (empty) return
+        if (obfuscated) GuiAnimation.mark()
         val info = this.info
         val properties = this.properties
         val initialOffset = offset + margin.offset
@@ -209,6 +207,15 @@ open class TextElement(
 
         ChatComponentRenderer.renderVisual(TextOffset(textOffset.unsafe), context.font, properties, info, consumer, options, layoutText)
         info.rewind()
+    }
+
+    /** Draws the text as a scrolling label in the box ([left], [top]) to ([right], [bottom]) relative to [offset]: centred when it fits, else moving and clipped to the box (ui/widgets statement 29) */
+    fun renderLabel(offset: Vec2f, left: Int, right: Int, top: Int, bottom: Int, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val width = size.x.toInt()
+        val position = offset + Vec2f(ScrollingLabel.textLeft(left, right, (left + right) / 2, width, ScrollingLabel.clock()), ScrollingLabel.textTop(top, bottom))
+        if (width <= right - left) return render(position, consumer, options)
+        GuiAnimation.mark()
+        render(position, consumer.scissor(offset.x + left, offset.y + top, offset.x + right, offset.y + bottom), options)
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {

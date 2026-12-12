@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRendere
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -44,9 +45,11 @@ open class BillboardTextFeature(
         set(value) {
             if (field == value) return
             field = value
+            obfuscated = value != null && TextLayout.obfuscated(value)
             info = null
             unload = true
         }
+    private var obfuscated = text != null && TextLayout.obfuscated(text)
     var offset: Float = offset
         set(value) {
             if (field == value) return
@@ -57,7 +60,7 @@ open class BillboardTextFeature(
 
     override fun update(delta: Duration) {
         super.update(delta)
-        if (unload || this.mesh == null) {
+        if (unload || this.mesh == null || obfuscated) {
             val text = this.text ?: return
             if (text.length == 0) return
             createMesh(text)

@@ -19,8 +19,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
@@ -116,10 +114,8 @@ class SliderElement(
         handle.size = Vec2f(SliderModel.HANDLE.toFloat(), size.y)
         handle.render(offset + Vec2f(model.handleX, 0), consumer, options)
 
-        val textSize = textElement.size
-        val textX = if (textSize.x > size.x - 2 * ScrollingLabel.MARGIN) HorizontalAlignments.CENTER.getOffset(size.x, textSize.x) else ScrollingLabel.buttonTextLeft(0, size.x.toInt(), textSize.x.toInt(), 0L).toFloat()
         val textOptions = if (disabled) options.copy(tint = INACTIVE_TINT) else options
-        textElement.render(offset + Vec2f(textX, ScrollingLabel.textTop(0, size.y.toInt()).toFloat()), consumer, textOptions)
+        textElement.renderLabel(offset, ScrollingLabel.MARGIN, size.x.toInt() - ScrollingLabel.MARGIN, 0, size.y.toInt(), consumer, textOptions)
     }
 
     private fun updateCursor() {

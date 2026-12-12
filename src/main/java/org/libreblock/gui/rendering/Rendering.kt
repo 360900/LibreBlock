@@ -188,6 +188,7 @@ class Rendering(
             )
             context.models.updateEnvironment()
             try {
+                context.reloadFonts()
                 context.attachPlay()
             } catch (error: Throwable) {
                 session.events.removeParent(context.events)
@@ -200,6 +201,7 @@ class Rendering(
                 context.session = null
                 context.environment = environment
                 context.models.updateEnvironment()
+                ignoreAll { context.reloadFonts() }
                 throw error
             }
             playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
@@ -227,6 +229,7 @@ class Rendering(
                 context.session = null
                 context.environment = environment
                 context.models.updateEnvironment()
+                context.queue += { ignoreAll { context.reloadFonts() } }
             }
         }
     }

@@ -25,7 +25,7 @@ import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
-import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 
@@ -45,7 +45,7 @@ class ScreenCanvas(
     fun translate(x: Float, y: Float) = ScreenCanvas(gui, offset + Vec2f(x, y), consumer, options)
 
     /** A canvas drawing only inside the rectangle (x, y) of size w by h. */
-    fun clip(x: Int, y: Int, width: Int, height: Int) = ScreenCanvas(gui, offset, ClippedGuiVertexConsumer(consumer, offset.x + x, offset.y + y, offset.x + x + width, offset.y + y + height), options)
+    fun clip(x: Int, y: Int, width: Int, height: Int) = ScreenCanvas(gui, offset, consumer.scissor(offset.x + x, offset.y + y, offset.x + x + width, offset.y + y + height), options)
 
     fun fill(x0: Int, y0: Int, x1: Int, y1: Int, color: Int) = hud.fill(x0, y0, x1, y1, color)
 

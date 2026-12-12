@@ -47,6 +47,14 @@ abstract class FontTextureArray(
         lock.unlock()
     }
 
+    /** Drops every texture, so fonts rebuilt after a pack change can push theirs and load and upload again */
+    open fun clear() {
+        lock.lock()
+        textures.clear()
+        lock.unlock()
+        state = TextureArrayStates.PREPARING
+    }
+
     companion object {
 
         /** Glyph textures as RGBA: colored glyphs keep their colors, grayscale coverage goes into all four channels */

@@ -17,10 +17,15 @@ package org.libreblock.gui.rendering.gui.mesh.consumer
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 
-/** Clips axis-aligned quads to the rectangle (x0, y0)..(x1, y1), cutting texture coordinates in proportion; other quads draw only when fully inside. */
+/**
+ * A GUI scissor: everything drawn is cut to the rectangle (x0, y0)..(x1, y1) in GUI pixels, texture coordinates cut in proportion.
+ * Use [scissor] to nest scissors; a nested one is intersected with the active one (ui/widgets statements 29 and 73).
+ */
 class ClippedGuiVertexConsumer(
     val parent: GuiVertexConsumer,
     val x0: Float,
@@ -31,11 +36,70 @@ class ClippedGuiVertexConsumer(
 
     override fun ensureSize(primitives: Int) = parent.ensureSize(primitives)
 
-    override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
-        for (index in positions.indices step 2) {
-            if (positions[index] < x0 || positions[index] > x1 || positions[index + 1] < y0 || positions[index + 1] > y1) return
+    /** The cached consumer below the scissor, which children can add their own caches to through [add] */
+    val cached: CachedGuiVertexConsumer? = parent as? CachedGuiVertexConsumer ?: (parent as? ClippedGuiVertexConsumer)?.cached
+
+    /** Appends the quads of a child's [cache], cut to the scissor in mesh space */
+    fun add(cache: CachedGuiVertexConsumer) {
+        val target = cached?.data ?: return
+        val data = cache.data.toArray()
+        val half = cache.halfSize
+        val stride = GuiMeshBuilder.GUIMeshStruct.floats
+        val left = x0 / half.x - 1.0f
+        val right = x1 / half.x - 1.0f
+        val bottom = 1.0f - y1 / half.y
+        val top = 1.0f - y0 / half.y
+        for (quad in 0..data.size - QUAD * stride step QUAD * stride) {
+            var polygon = List(QUAD) { val vertex = quad + it * stride; floatArrayOf(data[vertex], data[vertex + 1], data[vertex + 2], data[vertex + 3]) }
+            if (polygon.all { it[0] in left..right && it[1] in bottom..top }) {
+                target.add(data, quad, QUAD * stride)
+                continue
+            }
+            polygon = cut(cut(cut(cut(polygon, 0, left, 1.0f), 0, right, -1.0f), 1, bottom, 1.0f), 1, top, -1.0f)
+            for (index in 1 until polygon.size - 1 step 2) {
+                for (corner in intArrayOf(0, index, index + 1, minOf(index + 2, polygon.size - 1))) {
+                    val vertex = polygon[corner]
+                    target.add(vertex[0], vertex[1], vertex[2], vertex[3], data[quad + 4], data[quad + 5])
+                }
+            }
         }
-        parent.addQuad(positions, uv, texture, tint, options)
+    }
+
+    override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
+        if ((positions.indices step 2).all { positions[it] in x0..x1 && positions[it + 1] in y0..y1 }) return parent.addQuad(positions, uv, texture, tint, options)
+        var polygon = List(positions.size / 2) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v) }
+        polygon = cut(cut(cut(cut(polygon, 0, x0, 1.0f), 0, x1, -1.0f), 1, y0, 1.0f), 1, y1, -1.0f)
+        for (index in 1 until polygon.size - 1 step 2) {
+            val corners = intArrayOf(0, index, index + 1, minOf(index + 2, polygon.size - 1))
+            val clipped = FloatArray(positions.size)
+            val clippedUV = PackedUVArray()
+            for ((corner, vertex) in corners.withIndex()) {
+                clipped[corner * 2] = polygon[vertex][0]
+                clipped[corner * 2 + 1] = polygon[vertex][1]
+                clippedUV[corner] = PackedUV(polygon[vertex][2], polygon[vertex][3])
+            }
+            parent.addQuad(clipped, clippedUV, texture, tint, options)
+        }
+    }
+
+    /** One step of polygon clipping: keeps the side of [limit] on [axis] where (value − limit) × [sign] ≥ 0 */
+    private fun cut(polygon: List<FloatArray>, axis: Int, limit: Float, sign: Float): List<FloatArray> {
+        fun inside(vertex: FloatArray) = (vertex[axis] - limit) * sign >= 0.0f
+        fun between(from: FloatArray, to: FloatArray): FloatArray {
+            val t = (limit - from[axis]) / (to[axis] - from[axis])
+            return FloatArray(from.size) { from[it] + (to[it] - from[it]) * t }
+        }
+        val output = ArrayList<FloatArray>(polygon.size + 2)
+        fun push(vertex: FloatArray) {
+            if (output.lastOrNull()?.contentEquals(vertex) != true) output += vertex
+        }
+        for ((index, vertex) in polygon.withIndex()) {
+            val previous = polygon[(index + polygon.size - 1) % polygon.size]
+            if (inside(vertex) != inside(previous)) push(between(previous, vertex))
+            if (inside(vertex)) push(vertex)
+        }
+        if (output.size > 1 && output.first().contentEquals(output.last())) output.removeAt(output.lastIndex)
+        return output
     }
 
     override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
@@ -67,5 +131,15 @@ class ClippedGuiVertexConsumer(
         val nsy = if (sy <= ey) top else bottom
         val ney = if (sy <= ey) bottom else top
         return floatArrayOf(nsx, nsy, nex, ney, u(nsx), v(nsy), u(nex), v(ney))
+    }
+
+    companion object {
+        private const val QUAD = 4
+
+        /** Draws only inside (x0, y0)..(x1, y1), intersected with the scissor of this consumer if it has one */
+        fun GuiVertexConsumer.scissor(x0: Float, y0: Float, x1: Float, y1: Float): ClippedGuiVertexConsumer {
+            if (this !is ClippedGuiVertexConsumer) return ClippedGuiVertexConsumer(this, x0, y0, x1, y1)
+            return ClippedGuiVertexConsumer(parent, maxOf(x0, this.x0), maxOf(y0, this.y0), minOf(x1, this.x1), minOf(y1, this.y1))
+        }
     }
 }

@@ -177,6 +177,9 @@ class GUIRenderer(
         dragged.onScreenChange()
     }
 
+    /** The fonts were rebuilt: cached glyphs and text sizes are stale, so the GUI is laid out again (data/translations-fonts statement 24) */
+    fun onFontsChanged() = updateResolution()
+
     fun setup() {
         context.system.reset(
             blending = true,

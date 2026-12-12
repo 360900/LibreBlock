@@ -32,6 +32,9 @@ class GuiMeshCache(
     var offset: Vec2f = Vec2f.EMPTY
     var options: GUIVertexOptions? = null
 
+    /** Whether the cached drawing changes every frame, see [GuiAnimation] */
+    var animated = false
+
     fun clear() {
         data.clear()
         revision++

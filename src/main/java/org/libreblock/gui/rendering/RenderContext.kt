@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.frame.FpsCounter
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.glint.GlintManager
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
@@ -85,6 +86,7 @@ class RenderContext(
             queue += {
                 textures.reload()
                 system.shader.reload()
+                reloadFonts()
             }
         },
     )
@@ -118,6 +120,15 @@ class RenderContext(
         private set
 
     var font: FontManager = unsafeNull()
+
+    /**
+     * Rebuilds the fonts and their glyph textures from the current assets, on the render thread.
+     * Font definitions come from every enabled pack (rendering/text statements 1 to 3, data/translations-fonts statements 20 to 23), so this runs whenever the pack stack or the assets change.
+     */
+    fun reloadFonts() {
+        font.reload(this)
+        renderer[GUIRenderer]?.onFontsChanged()
+    }
 
 
     val thread: Thread = unsafeNull()

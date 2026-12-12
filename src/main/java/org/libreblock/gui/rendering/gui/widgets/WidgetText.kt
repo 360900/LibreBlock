@@ -118,6 +118,9 @@ object ScrollingLabel {
 
     fun period(overflow: Int) = max(overflow * 0.5, 3.0)
 
+    /** The monotonic millisecond clock labels scroll by */
+    fun clock() = System.nanoTime() / 1_000_000L
+
     fun offset(overflow: Int, timeMs: Long): Int {
         val t = timeMs / 1000.0
         val a = sin(PI / 2 * cos(2 * PI * t / period(overflow))) / 2 + 0.5

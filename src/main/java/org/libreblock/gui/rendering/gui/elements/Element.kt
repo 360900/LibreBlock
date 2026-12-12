@@ -22,9 +22,11 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.DragTarget
 import org.libreblock.gui.rendering.gui.input.InputElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isGreater
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
@@ -154,7 +156,8 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
             direct = true
         }
 
-        if (RenderConstants.DISABLE_GUI_CACHE || !cacheEnabled || consumer !is CachedGuiVertexConsumer) {
+        val clipped = consumer as? ClippedGuiVertexConsumer
+        if (RenderConstants.DISABLE_GUI_CACHE || !cacheEnabled || (consumer !is CachedGuiVertexConsumer && clipped?.cached == null)) {
             if (direct) {
                 cache.clear()
             }
@@ -165,18 +168,18 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
             return
         }
 
-        if (!cacheUpToDate || cache.offset != offset || guiRenderer.resolutionUpdate || cache.options != options || cache.halfSize != guiRenderer.halfSize) {
+        if (!cacheUpToDate || cache.animated || cache.offset != offset || guiRenderer.resolutionUpdate || cache.options != options || cache.halfSize != guiRenderer.halfSize) {
             this.cache.clear()
             cache.halfSize = guiRenderer.halfSize
             cache.offset = offset
             cache.options = options
+            val outer = GuiAnimation.enter()
             forceRender(offset, cache, options)
+            cache.animated = GuiAnimation.leave(outer)
             cacheUpToDate = true
         }
 
-        if (!direct) {
-            consumer.add(cache)
-        }
+        if (clipped != null) clipped.add(cache) else if (!direct) (consumer as CachedGuiVertexConsumer).add(cache)
     }
 
     /**

@@ -55,6 +55,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             LanguageUtil.reload(session.profiles.session.language ?: session.profiles.eros.general.language, session.assets) { code -> client.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
         }
         client.rendering.runOnRenderThread {
+            client.context.reloadFonts()
             if (client.state == ClientStates.TITLE) client.context.renderer[GUIRenderer]?.reloadAtlas()
         }
     }

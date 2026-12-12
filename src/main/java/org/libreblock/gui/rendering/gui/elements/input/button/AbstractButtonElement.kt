@@ -20,10 +20,6 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments.Companion.getOffset
-import org.libreblock.gui.rendering.gui.elements.VerticalAlignments
-import org.libreblock.gui.rendering.gui.elements.VerticalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -115,16 +111,10 @@ abstract class AbstractButtonElement(
         val size = size
         val background = AtlasImageElement(guiRenderer, texture)
         background.size = size
-        val textSize = textElement.size
 
         background.render(offset, consumer, options)
-        val textOffset = if (textSize.x > size.x - 2 * ScrollingLabel.MARGIN) {
-            Vec2f(HorizontalAlignments.CENTER.getOffset(size.x, textSize.x), VerticalAlignments.CENTER.getOffset(size.y, textSize.y))
-        } else {
-            Vec2f(ScrollingLabel.buttonTextLeft(0, size.x.toInt(), textSize.x.toInt(), 0L), ScrollingLabel.textTop(0, size.y.toInt()))
-        }
         val textOptions = if (disabled && (textElement.chatComponent as? TextComponent)?.color == null) options.copy(tint = INACTIVE_TINT) else options
-        textElement.render(offset + textOffset, consumer, textOptions)
+        textElement.renderLabel(offset, ScrollingLabel.MARGIN, size.x.toInt() - ScrollingLabel.MARGIN, 0, size.y.toInt(), consumer, textOptions)
     }
 
     override fun forceSilentApply() {

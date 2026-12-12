@@ -73,6 +73,15 @@ class OpenGlFontTextureArray(
         state = TextureArrayStates.UPLOADED
     }
 
+    override fun clear() {
+        if (handle >= 0) {
+            gl { glDeleteTextures(handle) }
+            if (system.boundTexture == handle) system.boundTexture = -1
+            handle = -1
+        }
+        super.clear()
+    }
+
     override fun use(shader: TextureShader, name: String) {
         if (state != TextureArrayStates.UPLOADED) throw IllegalStateException("Texture array is not uploaded yet! Are you trying to load a shader in the init phase?")
         shader.use()

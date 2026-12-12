@@ -1,0 +1,124 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.libreblock.gui.rendering.gui.mesh.consumer
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import kotlin.math.abs
+
+/** GUI scissors (ui/widgets statements 29 and 73, rendering/shaders-core statement 7) */
+class ClippedGuiVertexConsumerTest {
+    private object Plain : ShaderTexture {
+        override val shaderId = 0
+        override val transparency = TextureTransparencies.OPAQUE
+        override fun transformUV(uv: Vec2f) = uv
+        override fun transformUV(u: Float, v: Float) = PackedUV(u, v)
+        override fun transformU(u: Float) = u
+        override fun transformV(v: Float) = v
+        override fun transformUV(uv: PackedUV) = uv
+    }
+
+    private val texture = Plain
+    private val white = RGBAColor(255, 255, 255, 255)
+
+    private class Recorder : GuiVertexConsumer {
+        val quads = ArrayList<List<FloatArray>>()
+
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
+            quads += List(4) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v) }
+        }
+
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            quads += listOf(floatArrayOf(startX, startY, uvStartX, uvStartY), floatArrayOf(endX, endY, uvEndX, uvEndY))
+        }
+
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+    }
+
+    private class Cache : CachedGuiVertexConsumer {
+        override val data = HeapFloatList(64)
+        override val halfSize = Vec2f(50, 50)
+        override val white: ShaderTexture = Plain
+        override fun ensureSize(primitives: Int) = Unit
+
+        /** Vertices in GUI pixels */
+        fun vertices() = data.toArray().let { data -> (data.indices step GuiMeshBuilder.GUIMeshStruct.floats).map { Vec2f((data[it] + 1.0f) * 50, (1.0f - data[it + 1]) * 50) } }
+    }
+
+    private fun near(a: Float, b: Float) = abs(a - b) < 0.001f
+
+    @Test
+    fun `nested scissors intersect`() {
+        val recorder = Recorder()
+        val inner = recorder.scissor(0.0f, 0.0f, 10.0f, 10.0f).scissor(5.0f, 5.0f, 20.0f, 20.0f)
+        assertSame(recorder, inner.parent)
+        assertEquals(listOf(5.0f, 5.0f, 10.0f, 10.0f), listOf(inner.x0, inner.y0, inner.x1, inner.y1))
+    }
+
+    @Test
+    fun `quads are cut with their texture coordinates`() {
+        val recorder = Recorder()
+        recorder.scissor(5.0f, 0.0f, 10.0f, 10.0f).addQuad(0.0f, 0.0f, 20.0f, 10.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        val (start, end) = recorder.quads.single()
+        assertEquals(listOf(5.0f, 0.0f, 0.25f, 0.0f), start.toList())
+        assertEquals(listOf(10.0f, 10.0f, 0.5f, 1.0f), end.toList())
+    }
+
+    @Test
+    fun `outside draws nothing`() {
+        val recorder = Recorder()
+        recorder.scissor(0.0f, 0.0f, 10.0f, 10.0f).addQuad(20.0f, 0.0f, 30.0f, 10.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        recorder.scissor(0.0f, 0.0f, 10.0f, 10.0f).scissor(20.0f, 0.0f, 30.0f, 10.0f).addQuad(0.0f, 0.0f, 30.0f, 10.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        assertTrue(recorder.quads.isEmpty())
+    }
+
+    @Test
+    fun `projected quads are cut to a polygon`() {
+        val recorder = Recorder()
+        val positions = floatArrayOf(5.0f, 0.0f, 10.0f, 5.0f, 5.0f, 10.0f, 0.0f, 5.0f)
+        val uv = PackedUVArray().apply { set(0, PackedUV(0.5f, 0.0f)); set(1, PackedUV(1.0f, 0.5f)); set(2, PackedUV(0.5f, 1.0f)); set(3, PackedUV(0.0f, 0.5f)) }
+        recorder.scissor(0.0f, 0.0f, 5.0f, 10.0f).addQuad(positions, uv, texture, white, null)
+        val quad = recorder.quads.single()
+        assertTrue(quad.all { it[0] <= 5.0f })
+        val corners = listOf(Vec2f(5, 0), Vec2f(5, 10), Vec2f(0, 5))
+        assertTrue(quad.all { vertex -> corners.any { near(it.x, vertex[0]) && near(it.y, vertex[1]) } })
+        assertTrue(corners.all { corner -> quad.any { near(corner.x, it[0]) && near(corner.y, it[1]) } })
+        val bottom = quad.first { near(it[1], 10.0f) }
+        assertTrue(abs(bottom[2] - 0.5f) < 0.01f && abs(bottom[3] - 1.0f) < 0.01f)
+    }
+
+    @Test
+    fun `cached child quads are cut in mesh space`() {
+        val parent = Cache()
+        val child = Cache()
+        child.addQuad(0.0f, 0.0f, 20.0f, 10.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        child.addQuad(0.0f, 20.0f, 4.0f, 30.0f, texture, 0.0f, 0.0f, 1.0f, 1.0f, white, null)
+        parent.scissor(5.0f, 0.0f, 10.0f, 10.0f).add(child)
+        val vertices = parent.vertices()
+        assertEquals(4, vertices.size)
+        assertTrue(vertices.all { (near(it.x, 5.0f) || near(it.x, 10.0f)) && it.y in -0.001f..10.001f })
+    }
+}

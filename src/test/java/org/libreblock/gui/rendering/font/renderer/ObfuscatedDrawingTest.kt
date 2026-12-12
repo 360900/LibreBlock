@@ -1,0 +1,88 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+package org.libreblock.gui.rendering.font.renderer
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
+import org.libreblock.gui.rendering.font.renderer.element.TextOffset
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
+import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
+import org.libreblock.gui.rendering.font.types.font.Font
+import org.libreblock.gui.rendering.font.types.font.FontProvider
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.util.KUtil.toResourceLocation
+
+/** Obfuscated glyphs drawn by the text renderer: test vectors of rendering/text statement 31 (font T, with a, c and e as visible bitmap glyphs). */
+class ObfuscatedDrawingTest {
+    private val missing = MissingGlyph.create(null)
+
+    /** Cells a, c and e of 8 × 8: a and c 4 opaque columns (advance 5), e 3 (advance 4) */
+    private val buffer = RGBA8Buffer(Vec2i(24, 8)).apply {
+        for ((cell, width) in listOf(4, 4, 3).withIndex()) for (x in 0 until width) setRGBA(cell * 8 + x, 0, 0xFF, 0xFF, 0xFF, 0xFF)
+    }
+    private val bitmap = BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), BitmapFontType.Definition("font/t.png".toResourceLocation(), 8, 7, listOf("ace".codePoints().toArray())), missing)
+    private val fonts = FontManager(Font(listOf(FontProvider(bitmap), FontProvider(EmptyFontType.of(' '.code to 4.0f))), missing))
+
+    private class Recorder : CharVertexConsumer {
+        val cells = ArrayList<Char>()
+        override fun layer(z: Float) = Unit
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            cells += "ace"[(uvStart.x * 3.0f + 0.5f).toInt().coerceAtMost(2)]
+        }
+    }
+
+    /** The glyphs drawn for obfuscated [text], one entry per frame ('-' for a blank glyph) */
+    private fun frames(text: String, count: Int = 200): Set<Char> {
+        val properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false)
+        return List(count) {
+            val component = TextComponent(text).obfuscate()
+            val info = TextRenderInfo(Vec2f.MAX)
+            ChatComponentRenderer.render(TextOffset(), fonts, properties, info, null, null, component)
+            info.rewind()
+            val recorder = Recorder()
+            ChatComponentRenderer.render(TextOffset(), fonts, properties, info, recorder, null, component)
+            recorder.cells.singleOrNull() ?: '-'
+        }.toSet()
+    }
+
+    @Test
+    fun `a becomes a or c`() {
+        assertEquals(setOf('a', 'c'), frames("a"))
+    }
+
+    @Test
+    fun `e becomes e or a blank space`() {
+        assertEquals(setOf('e', '-'), frames("e"))
+    }
+
+    @Test
+    fun `a space stays a space`() {
+        assertEquals(setOf('-'), frames(" "))
+    }
+}
