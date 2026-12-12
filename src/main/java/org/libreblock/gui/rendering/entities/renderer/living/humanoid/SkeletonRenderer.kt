@@ -46,6 +46,7 @@ class SkeletonRenderer<E : AbstractSkeleton>(renderer: EntitiesRenderer, entity:
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val aggressive = entity.isAggressive
         val bow = MobItems.mainHand(entity, MobItems.BOW)
+        MobItems.poses(entity, input, state.mainArm)
         SkeletonAnimation.animate(pose, state, input, aggressive, bow)
         mushrooms(pose, entity is Bogged && entity.isSheared)
         submitBase(skin.base.name, skin.base.mesh, pose, base)
@@ -89,10 +90,11 @@ class SkeletonRenderer<E : AbstractSkeleton>(renderer: EntitiesRenderer, entity:
 object SkeletonAnimation {
     private const val PI_F = PI.toFloat()
 
+    /** [input] carries the behavior 44 arm poses; the main arm takes the bow pose while aggressive with a bow. */
     fun animate(pose: ModelPose, state: LivingRenderState, input: HumanoidAnimation.Input = HumanoidAnimation.Input(), aggressive: Boolean, bow: Boolean) {
-        val main = if (aggressive && bow) ArmPose.BOW_AND_ARROW else ArmPose.EMPTY
-        input.rightArm = if (state.mainArm == Arms.RIGHT) main else ArmPose.EMPTY
-        input.leftArm = if (state.mainArm == Arms.LEFT) main else ArmPose.EMPTY
+        if (aggressive && bow) {
+            if (state.mainArm == Arms.RIGHT) input.rightArm = ArmPose.BOW_AND_ARROW else input.leftArm = ArmPose.BOW_AND_ARROW
+        }
         val swinging = aggressive && !bow
         HumanoidAnimation.setup(pose, state, input, bob = !swinging)
         if (!swinging) return

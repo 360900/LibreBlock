@@ -76,15 +76,11 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
 
     private fun animate(pose: ModelPose, state: LivingRenderState) {
         val main = entity.equipment[EquipmentSlots.MAIN_HAND]
-        input.rightArm = ArmPose.EMPTY
-        input.leftArm = ArmPose.EMPTY
+        MobItems.poses(entity, input, state.mainArm)
         if (entity is Drowned && entity.isAggressive && main?.item?.identifier == TRIDENT) {
             if (state.mainArm == Arms.RIGHT) input.rightArm = ArmPose.THROW_TRIDENT else input.leftArm = ArmPose.THROW_TRIDENT
         }
-        HumanoidAnimation.setup(pose, state, input, bob = false)
-        HumanoidAnimation.zombieArms(pose, entity.isAggressive, !state.baby || main == null, state.swing, input.rightArm, input.leftArm)
-        HumanoidAnimation.bob(pose, Arms.RIGHT, state.age)
-        HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
+        zombie(pose, state, input, entity.isAggressive, !state.baby || main == null)
         if (entity is Drowned && state.swimming) drownedSwim(pose, state.age, 1.0f)
     }
 
@@ -116,6 +112,14 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
         val HUSK = Factory<Husk>(Husk.identifier, { HUSK_SKIN.models }, { HumanoidArmor.register(it, HUSK_SKIN.armor) }) { renderer, entity -> ZombieRenderer(renderer, entity, HUSK_SKIN) }
         val DROWNED = Factory<Drowned>(Drowned.identifier, { DROWNED_SKIN.models }, { HumanoidArmor.register(it, DROWNED_SKIN.armor) }) { renderer, entity -> ZombieRenderer(renderer, entity, DROWNED_SKIN) }
         val FROSTBITE = Factory<Frostbite>(Frostbite.identifier, { FROSTBITE_SKIN.models }, { HumanoidArmor.register(it, FROSTBITE_SKIN.armor) }) { renderer, entity -> ZombieRenderer(renderer, entity, FROSTBITE_SKIN) }
+
+        /** Behaviors 44 and 45: the humanoid animation, the zombie arms unless an arm takes the spear pose, then the arm bob. */
+        fun zombie(pose: ModelPose, state: LivingRenderState, input: HumanoidAnimation.Input, aggressive: Boolean, raised: Boolean) {
+            HumanoidAnimation.setup(pose, state, input, bob = false)
+            if (input.rightArm != ArmPose.SPEAR && input.leftArm != ArmPose.SPEAR) HumanoidAnimation.zombieArms(pose, aggressive, raised, state.swing, input.rightArm, input.leftArm)
+            HumanoidAnimation.bob(pose, Arms.RIGHT, state.age)
+            HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
+        }
 
         /** Behavior 44: drowned swimming arm, leg and head animation. */
         fun drownedSwim(pose: ModelPose, age: Float, swimAmount: Float) {

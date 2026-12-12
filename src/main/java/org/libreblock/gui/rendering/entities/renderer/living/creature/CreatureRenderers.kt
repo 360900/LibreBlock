@@ -67,7 +67,7 @@ class BatRenderer(renderer: EntitiesRenderer, entity: Bat) : LivingModelRenderer
     }
 }
 
-/** Behaviors 75 and 110: bee renderer (angry, then nectar texture; stinger part; roll amount is not tracked and stays 0). */
+/** Behaviors 75 and 110: bee renderer (angry, then nectar texture; stinger part; roll amount of entity/mob-client-ticks 23). */
 class BeeRenderer(renderer: EntitiesRenderer, entity: Bee) : LivingModelRenderer<Bee>(renderer, entity) {
     private val poses = PoseCache()
 
@@ -81,7 +81,7 @@ class BeeRenderer(renderer: EntitiesRenderer, entity: Bee) : LivingModelRenderer
         }
         val model = skin[state.baby]
         val pose = poses[model]
-        CreatureAnimation.bee(pose, state.baby, state.age, entity.physics.onGround, angry, entity.hasStung, 0.0f)
+        CreatureAnimation.bee(pose, state.baby, state.age, entity.physics.onGround, angry, entity.hasStung, entity.roll(state.partial))
         submitBase(model.name, model.mesh, pose, base)
     }
 
@@ -98,15 +98,14 @@ class BeeRenderer(renderer: EntitiesRenderer, entity: Bee) : LivingModelRenderer
     }
 }
 
-/** Behaviors 75 and 111: allay renderer (block light 15, translucent); holding progress is 1 while the main hand holds an item, spinning is not tracked. */
+/** Behaviors 75 and 111: allay renderer (block light 15, translucent), with the holding and spin progress of entity/mob-client-ticks 27. */
 class AllayRenderer(renderer: EntitiesRenderer, entity: Allay) : LivingModelRenderer<Allay>(renderer, entity) {
     private val pose = ModelPose(MODEL.mesh)
     private val held = HeldItems.Layer(this)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        val holding = if (entity.equipment[EquipmentSlots.MAIN_HAND] != null) 1.0f else 0.0f
-        CreatureAnimation.allay(pose, state.headYaw, state.headPitch, state.walkSpeed, state.walkPosition, state.age, entity.isDancing, false, 0.0f, holding)
+        CreatureAnimation.allay(pose, state.headYaw, state.headPitch, state.walkSpeed, state.walkPosition, state.age, entity.isDancing, entity.isSpinning, entity.spinning(state.partial), entity.holding(state.partial))
         submitBase(MODEL.name, MODEL.mesh, pose, base, translucent = true)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, _ -> HeldItems.allay(matrix, pose) }
     }
@@ -143,29 +142,22 @@ class ParrotRenderer(renderer: EntitiesRenderer, entity: Parrot) : LivingModelRe
     }
 }
 
-/**
- * Behaviors 76, 115 and 139: squid and glow squid renderer. The client simulation of the tentacle angle and body
- * pitch and roll is not specified, so they stay 0.
- */
+/** Behaviors 76, 115 and 139: squid and glow squid renderer, with the tentacle angle and body pitch and roll of the client simulation (entity/mob-client-ticks 22). */
 class SquidRenderer<E : Squid>(renderer: EntitiesRenderer, entity: E, private val skin: AgedSkin) : LivingModelRenderer<E>(renderer, entity) {
     private val poses = PoseCache()
-    var tentacleAngle = 0.0f
-    var bodyPitch = 0.0f
-    var bodyRoll = 0.0f
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         matrix.translateAssign(Vec3f(0.0f, if (state.baby) 0.25f else 0.5f, 0.0f))
         matrix.rotateYAssign(rad(180.0f - placement.bodyRotation))
-        matrix.rotateXAssign(rad(bodyPitch))
-        matrix.rotateYAssign(rad(bodyRoll))
+        matrix.rotateXAssign(rad(EntityRenderLogic.lerp(state.partial, entity.oldBodyPitch, entity.bodyPitch)))
+        matrix.rotateYAssign(rad(EntityRenderLogic.lerp(state.partial, entity.oldBodyRoll, entity.bodyRoll)))
         matrix.translateAssign(Vec3f(0.0f, if (state.baby) -0.6f else -1.2f, 0.0f))
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = skin[state.baby]
         val pose = poses[model]
-        CreatureAnimation.squid(pose, tentacleAngle)
-        val entity = entity
+        CreatureAnimation.squid(pose, EntityRenderLogic.lerp(state.partial, entity.oldTentacleAngle, entity.tentacleAngle))
         submitBase(model.name, model.mesh, pose, base)
     }
 

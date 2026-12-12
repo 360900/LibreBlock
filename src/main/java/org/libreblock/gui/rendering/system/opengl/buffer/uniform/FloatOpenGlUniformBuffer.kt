@@ -29,6 +29,7 @@ class FloatOpenGlUniformBuffer(
     override var data: FloatBuffer,
 ) : OpenGlUniformBuffer(system, bindingIndex), FloatUniformBuffer {
     override val size get() = data.limit()
+    override val bytes get() = size.toLong() * Float.SIZE_BYTES
 
     override fun initialUpload() {
         data.position(0)

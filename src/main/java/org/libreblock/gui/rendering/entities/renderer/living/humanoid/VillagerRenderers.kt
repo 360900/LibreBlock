@@ -19,7 +19,6 @@ import org.libreblock.data.entities.entities.monster.ZombieVillager
 import org.libreblock.data.entities.entities.monster.raid.Witch
 import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.npc.villager.WanderingTrader
-import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
@@ -137,10 +136,8 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val pose = if (state.baby) baby else adult
         val model = if (state.baby) BABY else ADULT
-        HumanoidAnimation.setup(pose, state, input, bob = false)
-        HumanoidAnimation.zombieArms(pose, entity.isAggressive, !state.baby || entity.equipment[EquipmentSlots.MAIN_HAND] == null, state.swing)
-        HumanoidAnimation.bob(pose, Arms.RIGHT, state.age)
-        HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
+        MobItems.poses(entity, input, state.mainArm)
+        ZombieRenderer.zombie(pose, state, input, entity.isAggressive, !state.baby || entity.equipment[EquipmentSlots.MAIN_HAND] == null)
         submitBase(model.name, model.mesh, pose, base)
         worn.submit(base, pose, state.baby, state.walkPosition)
         wings.submit(this, base, state.baby, state.partial, state.crouching)

@@ -28,6 +28,9 @@ abstract class OpenGlUniformBuffer(
     val bindingIndex: Int,
 ) : OpenGlGpuBuffer(system), UniformBuffer {
     protected abstract val size: Int
+
+    /** The size in bytes, as the bound range is given in bytes. */
+    abstract val bytes: Long
     protected var initialSize = -1
         private set
 
@@ -36,7 +39,7 @@ abstract class OpenGlUniformBuffer(
 
     override fun init() {
         super.init()
-        gl { glBindBufferRange(glType, bindingIndex, id, 0, size.toLong()) }
+        gl { glBindBufferRange(glType, bindingIndex, id, 0, bytes) }
         initialSize = size
     }
 

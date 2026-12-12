@@ -16,16 +16,35 @@ package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
+import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPose
+import org.libreblock.tags.MinecraftTagTypes
 
 /** Held-item queries of the humanoid mob poses. */
 object MobItems {
     val BOW = minecraft("bow")
     val CROSSBOW = minecraft("crossbow")
+    val SPEARS = minecraft("spears")
 
     fun mainHand(entity: LivingEntity, item: ResourceLocation) = entity.equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier == item
 
     fun mainHandEmpty(entity: LivingEntity) = entity.equipment[EquipmentSlots.MAIN_HAND] == null
 
     fun offHandEmpty(entity: LivingEntity) = entity.equipment[EquipmentSlots.OFF_HAND] == null
+
+    /** Behavior 44: the arm pose of a humanoid mob for the item in [slot], spear for an item in the item tag spears, otherwise empty. */
+    fun pose(entity: LivingEntity, slot: EquipmentSlots): ArmPose {
+        val item = entity.equipment[slot]?.item ?: return ArmPose.EMPTY
+        return if (entity.session.tags[MinecraftTagTypes.ITEM]?.isIn(SPEARS, item) == true) ArmPose.SPEAR else ArmPose.EMPTY
+    }
+
+    /** Behavior 44 for both arms: the main arm takes the main-hand pose, the other arm the off-hand pose. */
+    fun poses(entity: LivingEntity, input: HumanoidAnimation.Input, mainArm: Arms) {
+        val main = pose(entity, EquipmentSlots.MAIN_HAND)
+        val off = pose(entity, EquipmentSlots.OFF_HAND)
+        input.rightArm = if (mainArm == Arms.RIGHT) main else off
+        input.leftArm = if (mainArm == Arms.RIGHT) off else main
+    }
 }
