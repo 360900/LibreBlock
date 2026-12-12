@@ -14,14 +14,17 @@ package org.libreblock.data.world
 
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.RWLock
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.Tickable
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.air.AirBlock
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -46,6 +49,7 @@ import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.gui.rendering.particle.ParticleRandom
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.prediction.BlockPredictionTable
 import org.libreblock.data.world.time.TickRateManager
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.data.world.view.WorldView
@@ -105,6 +109,12 @@ class World(
 
     var occlusion by observed(0)
 
+    private var predictionsBacking: BlockPredictionTable? = null
+    val predictions: BlockPredictionTable
+        get() = predictionsBacking ?: BlockPredictionTable(this).also { predictionsBacking = it }
+
+    var neighborShapeUpdater: ((world: World, neighbor: BlockPosition, from: Directions, changed: BlockPosition, state: BlockState?, depth: Int) -> Unit)? = null
+
 
     operator fun get(position: BlockPosition): BlockState? {
         return chunks[position.chunkPosition]?.get(position.inChunkPosition)
@@ -120,6 +130,7 @@ class World(
         chunks.clear()
         biomes.clearTints()
         lightTasks.reset()
+        predictions.reset()
         time = WorldTime()
         weather = WorldWeather.SUNNY
         ticks.reset()
@@ -157,9 +168,44 @@ class World(
     operator fun set(x: Int, y: Int, z: Int, state: BlockState?) = set(BlockPosition(x, y, z), state)
 
     operator fun set(position: BlockPosition, state: BlockState?) {
-        if (!isValidPosition(position)) return
-        val chunk = chunks[position.chunkPosition] ?: return
-        chunk[position.inChunkPosition] = state
+        setBlock(position, state)
+    }
+
+    fun setBlock(
+        position: BlockPosition,
+        state: BlockState?,
+        playerCaused: Boolean = predictions.isPredicting,
+        updateNeighbors: Boolean = predictions.isPredicting,
+        neighborDepth: Int = MAX_NEIGHBOR_UPDATE_DEPTH,
+    ): Boolean {
+        if (!isValidPosition(position)) return false
+        val chunk = chunks[position.chunkPosition] ?: return false
+        val normalized = if (state?.block is AirBlock) null else state
+        val existingSection = chunk[position.sectionHeight]
+        if (normalized == null && (existingSection == null || existingSection.blocks.count == 0)) return false
+        val previous = existingSection?.blocks?.get(position.inSectionPosition)
+        if (previous == normalized) return false
+        if (!chunk.setBlock(position.inChunkPosition, normalized, playerCaused)) return false
+
+        if (predictions.isPredicting) {
+            val playerPos = session?.player?.physics?.position ?: Vec3d.EMPTY
+            predictions.recordWrite(position, previous, playerPos)
+        }
+        if (updateNeighbors && neighborDepth > 0) {
+            val updater = neighborShapeUpdater
+            if (updater != null) {
+                for (direction in Directions.VALUES) {
+                    updater(this, position + direction, direction.inverted, position, normalized, neighborDepth - 1)
+                }
+            }
+        }
+        return true
+    }
+
+    fun applyServerBlockChange(position: BlockPosition, state: BlockState?): Boolean {
+        val normalized = if (state?.block is AirBlock) null else state
+        if (predictions.intercept(position, normalized)) return false
+        return setBlock(position, normalized, playerCaused = false, updateNeighbors = false)
     }
 
     fun spawnPosition(position: BlockPosition): BlockPosition {
@@ -314,6 +360,7 @@ class World(
         const val MAX_SIZE = BlockPosition.MAX_X
         const val MAX_SIZEf = MAX_SIZE.toFloat()
         const val MAX_SIZEd = MAX_SIZE.toDouble()
+        const val MAX_NEIGHBOR_UPDATE_DEPTH = 512
         const val MAX_VIEW_DISTANCE = 64
         const val MAX_VERTICAL_VIEW_DISTANCE = 12
         const val MAX_CHUNKS_SIZE = MAX_VIEW_DISTANCE * 2 + 1

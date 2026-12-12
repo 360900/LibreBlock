@@ -46,7 +46,6 @@ import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.modding.event.master.EventMaster
-import org.libreblock.input.interaction.BlockPredictions
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.CookieStorage
@@ -68,7 +67,6 @@ object SessionTestUtil {
     private val profiles = createProfiles()
 
     private val LANGUAGE = PlaySession::language.field
-    private val PREDICTIONS = PlaySession::predictions.field
     private val ACCOUNT = PlaySession::account.field
     private val VERSION = PlaySession::version.field
     private val REGISTRIES = PlaySession::registries.field
@@ -114,7 +112,6 @@ object SessionTestUtil {
         val session = PlaySession::class.java.allocate()
         LANGUAGE.set(session, language)
         val version = if (version == null) IT.VERSION else Versions[version] ?: throw IllegalArgumentException("Can not find version: $version")
-        PREDICTIONS.set(session, BlockPredictions(session))
         ACCOUNT.set(session, TestAccount)
         VERSION.set(session, version)
         REGISTRIES.set(session, Registries(version = version))

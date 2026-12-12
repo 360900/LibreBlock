@@ -19,12 +19,9 @@ import de.bixilon.kutil.concurrent.lock.RWLock
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
-import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
-import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
-import org.libreblock.gui.rendering.chunk.queue.meshing.ChunkMeshingCause
-import org.libreblock.gui.rendering.chunk.visible.VisibilityGraphInvalidReason
 
+/** The mesh grid: compiled meshes by section. */
 class LoadedMeshes(
     private val renderer: ChunkRenderer,
 ) {
@@ -38,31 +35,12 @@ class LoadedMeshes(
     fun hasColumn(position: ChunkPosition) = lock.acquired { meshes[position]?.isNotEmpty() == true }
 
     operator fun get(position: SectionPosition) = lock.acquired { meshes[position.chunkPosition]?.get(position.y) }
+
     operator fun plusAssign(mesh: ChunkMeshes) {
-        lock.lock()
-        val chunk = meshes.getOrPut(mesh.position.chunkPosition) { Int2ObjectOpenHashMap() }
-
-        val previous = chunk.put(mesh.position.y, mesh)
-        lock.unlock()
+        val previous = lock.locked { meshes.getOrPut(mesh.position.chunkPosition) { Int2ObjectOpenHashMap() }.put(mesh.position.y, mesh) }
         mesh.fadeStart = previous?.fadeStart ?: System.currentTimeMillis()
-        val meshes = renderer.visibility.meshes
-
-        if (previous != null) {
-            meshes -= previous
-            renderer.unloadingQueue += previous
-        }
-
-
-        val frustum = renderer.visibility.contains(mesh.position, mesh.min, mesh.max)
-        if (frustum == FrustumResults.OUTSIDE) {
-            return
-        }
-
-        meshes.lock.locked {
-            meshes.unsafeAdd(mesh, frustum)
-            meshes.sort() // TODO: replace mesh (no need to sort again)
-        }
-        renderer.visibility.invalidate(VisibilityGraphInvalidReason.MESH_UPDATE)
+        if (previous != null) renderer.unloadingQueue += previous
+        renderer.sections.onInstalled(mesh.position)
     }
 
     operator fun minusAssign(position: SectionPosition) {
@@ -75,94 +53,24 @@ class LoadedMeshes(
             return@locked mesh
         }
 
-        renderer.visibility.meshes -= mesh
-
         renderer.unloadingQueue += mesh
         renderer.cache -= position
+        renderer.sections.changed = true
     }
 
     operator fun minusAssign(position: ChunkPosition) {
         val meshes = lock.locked { meshes.remove(position) } ?: return
-        meshes.values.forEach { renderer.visibility.meshes -= it }
 
         renderer.unloadingQueue += meshes.values
         renderer.cache -= position
+        renderer.sections.changed = true
     }
 
     fun clear() = lock.locked {
-        renderer.visibility.meshes.clear()
         for (meshes in meshes.values) {
             renderer.unloadingQueue += meshes.values
         }
         meshes.clear()
-    }
-
-
-    fun forEachVisible(consumer: (meshes: ChunkMeshes, result: FrustumResults) -> Unit) = lock.acquired {
-        // TODO: somehow cache the sorting
-
-        val frustum = renderer.context.camera.frustum
-
-        val iterator = this.meshes.iterator()
-        while (iterator.hasNext()) {
-            val (position, meshes) = iterator.next()
-
-            if (position !in frustum) continue
-
-            for (mesh in meshes.values) {
-                // TODO: unload if occluded (but we can not distinct between frustum and occlusion)
-                val result = renderer.visibility.contains(mesh.position, mesh.min, mesh.max)
-                if (result == FrustumResults.OUTSIDE) continue
-
-                consumer.invoke(mesh, result)
-            }
-        }
-    }
-
-    fun update() = lock.locked {
-        renderer.meshingQueue.lock.lock()
-
-        val iterator = this.meshes.iterator()
-        while (iterator.hasNext()) {
-            val (chunkPosition, meshes) = iterator.next()
-
-            if (!renderer.visibility.isInViewDistance(chunkPosition)) {
-                iterator.remove()
-                val values = meshes.values
-                val chunk = values.iterator().next().section.chunk // dirty hack
-
-                meshes.values.forEach { renderer.visibility.meshes -= it }
-                renderer.culledQueue += chunk
-                renderer.unloadingQueue += values
-                renderer.cache -= chunkPosition
-                continue
-            }
-
-            val sections = meshes.values.iterator()
-            while (sections.hasNext()) {
-                val mesh = sections.next() ?: continue
-
-                if (!renderer.visibility.isInViewDistance(mesh.position)) {
-                    sections.remove()
-                    renderer.culledQueue += mesh.section
-                    renderer.visibility.meshes -= mesh
-                    renderer.unloadingQueue += mesh
-                    renderer.cache -= chunkPosition
-                    continue
-                }
-
-                val next = ChunkMeshDetails.update(mesh.details, mesh.position, renderer.visibility.sectionPosition) + renderer.mesher.details
-
-                if (next == mesh.details) continue
-
-                renderer.meshingQueue.unsafeAdd(mesh.section, ChunkMeshingCause.LEVEL_OF_DETAIL_UPDATE)
-            }
-
-            if (meshes.isEmpty()) {
-                iterator.remove()
-            }
-        }
-        renderer.meshingQueue.sort()
-        renderer.meshingQueue.lock.unlock()
+        renderer.sections.changed = true
     }
 }

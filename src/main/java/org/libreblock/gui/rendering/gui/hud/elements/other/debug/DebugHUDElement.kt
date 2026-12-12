@@ -232,10 +232,10 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
             DebugEntries.CHUNK_RENDER_STATS -> {
                 val renderer = context.renderer[ChunkRenderer] ?: return
-                val visible = renderer.visibility.meshes.meshes.maxOf { it.size }
+                val visible = renderer.meshes.meshes.maxOf { it.size }
                 builder.fact(DebugGroups.CHUNK_RENDERING, "Chunk Sections", "$visible / ${renderer.loaded.sections}")
                 builder.fact(DebugGroups.CHUNK_RENDERING, "View Distance", world.view.viewDistance.toString())
-                builder.fact(DebugGroups.CHUNK_RENDERING, "Queued", renderer.meshingQueue.size.toString())
+                builder.fact(DebugGroups.CHUNK_RENDERING, "Queued", renderer.sections.queue.size.toString())
             }
 
             DebugEntries.CHUNK_SECTION_STATUS -> {
@@ -376,10 +376,10 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                     val cy = y + (dz + radius) * 5
                     val chunk = chunks[pos]
                     val compiled = renderer.loaded.hasColumn(pos)
-                    val queued = renderer.meshingQueue.hasColumn(pos)
+                    val queued = renderer.sections.queue.hasColumn(pos)
                     val empty = chunk == null || chunk.sections.sections.all { it == null || it.blocks.isEmpty }
                     val color = DebugFormat.chunkSectionCellColor(compiled, queued, empty, lightingEnabled = true)
-                    if (pos in renderer.visibility) {
+                    if (pos in renderer.context.camera.frustum) {
                         canvas.fill(cx - 1, cy - 1, cx + 4, cy + 4, HudCanvas.WHITE)
                     }
                     canvas.fill(cx, cy, cx + 3, cy + 3, color)

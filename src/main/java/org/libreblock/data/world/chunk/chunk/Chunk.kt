@@ -20,6 +20,7 @@ import org.libreblock.data.Tickable
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.air.AirBlock
 import org.libreblock.data.world.World
 import org.libreblock.data.world.biome.source.BiomeSource
 import org.libreblock.data.world.chunk.ChunkSection
@@ -54,7 +55,15 @@ class Chunk(
     }
 
     operator fun set(position: InChunkPosition, state: BlockState?) {
-        sections.create(position.sectionHeight)?.set(position.inSectionPosition, state)
+        setBlock(position, state, false)
+    }
+
+    fun setBlock(position: InChunkPosition, state: BlockState?, playerCaused: Boolean = false): Boolean {
+        val normalized = if (state?.block is AirBlock) null else state
+        val existing = this[position.sectionHeight]
+        if (normalized == null && (existing == null || existing.blocks.count == 0)) return false
+        val section = existing ?: sections.create(position.sectionHeight) ?: return false
+        return section.setBlock(position.inSectionPosition, normalized, playerCaused)
     }
 
     fun getBlockEntity(position: InChunkPosition): BlockEntity? {
@@ -99,7 +108,9 @@ class Chunk(
             val previous = section.blocks.set(position.inSectionPosition, state)
 
             if (previous == update.state) continue
-            light.onBlockChange(position, empty, section.blocks.isEmpty, previous, state)
+            val isEmpty = section.blocks.isEmpty
+            light.onBlockChange(position, empty, isEmpty, previous, state)
+            if (empty != isEmpty) world.chunks?.recordSectionEmptiness(this, sectionHeight, isEmpty)
             if (previous?.block != state?.block) {
                 val keep = previous != null && state != null && BlockEntityTypes.keepsEntity(previous.block.identifier, state.block.identifier)
                 if (!keep) {

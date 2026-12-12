@@ -13,48 +13,46 @@
 
 package org.libreblock.protocol.network.session.play.util
 
-import de.bixilon.kutil.time.TimeUtil
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.NextChunkBatchC2SP
 
+/** Estimates ns/chunk from chunk_batch_start/finished arrival times and sends chunk_batch_received. */
 class ChunkReceiver(
     private val session: PlaySession,
+    private val clock: () -> Long = System::nanoTime,
 ) {
-    private var count = 0
-    private var start = TimeUtil.NULL
-    private var expected = Int.MAX_VALUE
+    var averageNanosPerChunk: Double = INITIAL_NANOS_PER_CHUNK
+        private set
+    var weight: Int = 1
+        private set
+    private var startNanos: Long = clock()
 
     @Synchronized
     fun onBatchStart() {
-        reset()
-        start = now()
+        startNanos = clock()
     }
 
     @Synchronized
     fun onBatchDone(size: Int) {
-        expected = size
-        checkExpected()
+        if (size > 0) {
+            val sample = ((clock() - startNanos).toDouble() / size).coerceIn(averageNanosPerChunk / 3.0, averageNanosPerChunk * 3.0)
+            averageNanosPerChunk = (averageNanosPerChunk * weight + sample) / (weight + 1)
+            weight = minOf(MAX_WEIGHT, weight + 1)
+        }
+        val desired = (REPLY_NUMERATOR / averageNanosPerChunk).toFloat()
+        session.connection.send(NextChunkBatchC2SP(desired))
     }
 
     @Synchronized
-    fun onChunk() {
-        count++
-        checkExpected()
-    }
-
     fun reset() {
-        count = 0
-        start = TimeUtil.NULL
-        expected = Int.MAX_VALUE
+        averageNanosPerChunk = INITIAL_NANOS_PER_CHUNK
+        weight = 1
+        startNanos = clock()
     }
 
-    private fun checkExpected() {
-        if (count < expected) return
-        val end = now()
-        val delta = end - start
-
-        session.connection.send(NextChunkBatchC2SP(100.0f)) // TODO: calculate size
-        reset()
+    companion object {
+        const val INITIAL_NANOS_PER_CHUNK = 2_000_000.0
+        const val MAX_WEIGHT = 49
+        const val REPLY_NUMERATOR = 7_000_000.0
     }
 }

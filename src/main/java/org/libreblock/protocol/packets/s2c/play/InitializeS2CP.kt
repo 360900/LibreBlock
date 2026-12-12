@@ -78,6 +78,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (session.connection is NetworkConnection && session.version >= ProtocolVersions.V_26_4) SyncedRegistryCollector.checkLogin(session.registries)
         session.load.start(WorldLoadReasons.OTHER)
         session.knownDimensions = dimensionNames.distinct()
+        session.util.chunkReceiver.reset()
         session.util.resetWorld()
         session.world.maps.clearRecords()
         session.totemActivation.reset()

@@ -27,6 +27,7 @@ import org.libreblock.data.world.chunk.update.chunk.ChunkDataUpdate
 import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.chunk.update.chunk.NeighbourSetUpdate
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
 import java.lang.Math.floorMod
 import kotlin.math.abs
 
@@ -39,6 +40,10 @@ class ChunkManager(
     val ticker = ChunkTicker(this)
     var revision by observed(0)
 
+    private val recordLock = Any()
+    private var generation = 0
+    private var loadingRecord = ChunkLoadingRecord()
+
     /** `null` until a server view distance arrives, then chunks are kept in fixed slots around [center]. */
     private var slots: Array<Chunk?>? = null
     private var distance: Int? = null
@@ -46,6 +51,20 @@ class ChunkManager(
         private set
     var center = ChunkPosition.EMPTY
         private set
+
+    /** Hands over the current loading record and starts a fresh empty record. */
+    fun takeLoadingRecord(): ChunkLoadingRecord = synchronized(recordLock) {
+        val current = loadingRecord
+        loadingRecord = ChunkLoadingRecord(generation)
+        current
+    }
+
+    fun recordSectionEmptiness(chunk: Chunk, sectionHeight: Int, empty: Boolean) {
+        if (this[chunk.position] !== chunk) return
+        synchronized(recordLock) {
+            loadingRecord.onSectionEmptiness(SectionPosition.of(chunk.position, sectionHeight), empty)
+        }
+    }
 
 
     operator fun get(position: ChunkPosition): Chunk? {
@@ -84,11 +103,15 @@ class ChunkManager(
         val next = arrayOfNulls<Chunk>(width * width)
         val previous = this.slots
         this.slots = next
+        val nextRecord = ChunkLoadingRecord(generation)
         val held = previous?.filterNotNull() ?: chunks.unsafe.values
         for (chunk in held) {
             if (!isInWindow(chunk.position)) continue
             next[slot(chunk.position)] = chunk
+            nextRecord.onColumnAdded(chunk.position)
+            nextRecord.recordSections(chunk)
         }
+        synchronized(recordLock) { loadingRecord = nextRecord }
         revision++
     }
 
@@ -109,6 +132,10 @@ class ChunkManager(
             chunk.light.enabled = false
             size.onUnload(position)
             return@locked chunk
+        }
+        synchronized(recordLock) {
+            loadingRecord.onColumnRemoved(position)
+            loadingRecord.recordAllSectionsEmpty(position, world.dimension.minSection, world.dimension.sections)
         }
         val updates = hashSetOf<AbstractWorldUpdate>(ChunkUnloadUpdate(chunk))
 
@@ -137,6 +164,7 @@ class ChunkManager(
             val width = 2 * radius + 1
             slots = if (distance == null) null else arrayOfNulls(width * width)
         }
+        synchronized(recordLock) { loadingRecord = ChunkLoadingRecord(++generation) }
         size.clear()
         world.view.updateServerDistance()
         revision++
@@ -182,6 +210,11 @@ class ChunkManager(
         }
 
         val affected = data.update(chunk, replace && !created)
+
+        synchronized(recordLock) {
+            if (created) loadingRecord.onColumnAdded(chunk.position)
+            loadingRecord.recordSections(chunk)
+        }
 
         size.onCreate(chunk.position)
         world.view.updateServerDistance()

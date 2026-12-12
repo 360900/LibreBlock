@@ -14,6 +14,7 @@
 package org.libreblock.config.profile.profiles.rendering.performance
 
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 
 class PerformanceC(profile: RenderingProfile) {
@@ -24,4 +25,14 @@ class PerformanceC(profile: RenderingProfile) {
      * If disabled, lag spikes can occur when crossing chunk borders
      */
     var limitChunkTransferTime by BooleanDelegate(profile, true)
+
+    /**
+     * Which dirty sections are rebuilt at once instead of being queued: 0 none, 1 player affected, 2 nearby
+     */
+    var chunkUpdatePriority by IntDelegate(profile, 0)
+
+    /**
+     * Skips sections hidden behind other sections when walking from the camera
+     */
+    var smartCulling by BooleanDelegate(profile, true)
 }

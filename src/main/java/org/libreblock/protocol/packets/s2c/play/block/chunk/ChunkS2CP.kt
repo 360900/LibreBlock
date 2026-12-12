@@ -62,7 +62,6 @@ class ChunkS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             session.world.biomes.invalidateTints(position)
         }
         session.world.lightTasks.chunk(position, light)
-        session.util?.chunkReceiver?.onChunk()
     }
 
     override fun log(reducedLog: Boolean) {

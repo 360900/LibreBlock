@@ -73,6 +73,7 @@ object WorldTestUtil {
         world::seaLevel.forceSet(63)
         world::environment.forceSet(WorldEnvironment(world))
         if (session != null) world::music.forceSet(MusicManager(session))
+        world::neighborShapeUpdater.forceSet(null)
 
         return world
     }

@@ -62,6 +62,9 @@ class Frustum1(
         return FrustumResults.FULLY_INSIDE
     }
 
+    /** This frustum moved by ([x], [y], [z]). */
+    fun translated(x: Float, y: Float, z: Float) = Frustum1(Array(planes.size) { val plane = planes[it]; Vec4f(plane.x, plane.y, plane.z, plane.w - plane.x * x - plane.y * y - plane.z * z) })
+
     companion object {
 
         fun calculate(matrix: Mat4f): Frustum1 {

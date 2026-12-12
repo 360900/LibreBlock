@@ -21,7 +21,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class ChunkCenterS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    private val position = ChunkPosition(buffer.readVarInt(), buffer.readVarInt())
+    val position = ChunkPosition(buffer.readVarInt(), buffer.readVarInt())
 
     override fun handle(session: PlaySession) {
         session.world.chunks.setCenter(position)

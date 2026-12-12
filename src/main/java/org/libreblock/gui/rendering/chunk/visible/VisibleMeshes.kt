@@ -28,7 +28,6 @@ import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.util.KUtil.format
 
 class VisibleMeshes(
-    val visibility: ChunkVisibilityManager,
     val camera: BlockPosition = BlockPosition.EMPTY,
     previous: VisibleMeshes? = null,
 ) {
@@ -72,14 +71,10 @@ class VisibleMeshes(
             this.meshes[type.ordinal] -= mesh
         }
         mesh.entities?.let { entities -= it }
-
-        visibility.invalidate(VisibilityGraphInvalidReason.MESH_UPDATE)
     }
 
     fun clear(): Unit = lock.locked {
         this.meshes.forEach { it.clear() }
         entities.clear()
-
-        visibility.invalidate(VisibilityGraphInvalidReason.MESH_UPDATE)
     }
 }

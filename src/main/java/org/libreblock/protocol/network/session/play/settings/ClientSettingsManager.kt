@@ -18,6 +18,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observeSet
 import org.libreblock.client.Client
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.language.LanguageUtil
@@ -128,6 +129,6 @@ class ClientSettingsManager(
     companion object {
         const val MIN_VIEW_DISTANCE = 2
 
-        fun maxViewDistance(heap: Long = Runtime.getRuntime().maxMemory()) = if (heap < 1000000000L) 16 else 32
+        fun maxViewDistance(heap: Long = Runtime.getRuntime().maxMemory()) = OptionsSpec.maxDistance(heap)
     }
 }

@@ -14,30 +14,32 @@
 package org.libreblock.data.world.view
 
 import org.libreblock.config.options.OptionsSpec
-import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.protocol.network.session.play.PlaySession
-import kotlin.math.abs
 
-@Deprecated("biggest junk ever")
 open class WorldView(
     private val session: PlaySession,
 ) {
-    var serverViewDistance = Int.MAX_VALUE
+    private var clientViewDistance = session.profiles.block.viewDistance
+    private var effectiveViewDistance = clientViewDistance
+
+    var serverViewDistance = 0
         set(value) {
-            if (field == value) {
-                return
-            }
+            if (field == value) return
             field = value
-            viewDistance = OptionsSpec.effectiveRenderDistance(session.profiles.block.viewDistance, value)
+            val next = OptionsSpec.effectiveRenderDistance(clientViewDistance, value)
+            if (effectiveViewDistance == next) return
+            effectiveViewDistance = next
+            session.events?.fire(ViewDistanceChangeEvent(session, next))
         }
-    var viewDistance = session.profiles.block.viewDistance
+
+    var viewDistance: Int
+        get() = effectiveViewDistance
         set(value) {
-            val realValue = OptionsSpec.effectiveRenderDistance(value, serverViewDistance)
-            if (field == realValue) {
-                return
-            }
-            field = realValue
-            session.events.fire(ViewDistanceChangeEvent(session, realValue))
+            clientViewDistance = value
+            val next = OptionsSpec.effectiveRenderDistance(value, serverViewDistance)
+            if (effectiveViewDistance == next) return
+            effectiveViewDistance = next
+            session.events?.fire(ViewDistanceChangeEvent(session, next))
         }
 
     var serverSimulationDistance = Int.MAX_VALUE
@@ -67,11 +69,5 @@ open class WorldView(
         }
 
     @Synchronized
-    open fun updateServerDistance() {
-        val cameraPosition = session.player.physics.positionInfo.chunkPosition
-        val size = session.world.chunks.size.size
-        val min = Vec2i(size.min.x - cameraPosition.x, size.min.y - cameraPosition.z)
-        val max = Vec2i(size.max.x - cameraPosition.x, size.max.y - cameraPosition.z)
-        serverViewDistance = maxOf(3, minOf(abs(min.x), abs(max.x), abs(min.y), abs(max.y)))
-    }
+    open fun updateServerDistance() = Unit
 }

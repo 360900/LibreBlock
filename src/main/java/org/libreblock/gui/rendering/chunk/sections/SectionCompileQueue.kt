@@ -1,0 +1,96 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+
+package org.libreblock.gui.rendering.chunk.sections
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
+
+/** Pending section builds, polled by each worker as it frees: nearest rebuilds first, but at most [QUOTA] in a row ahead of a nearer initial build. */
+class SectionCompileQueue<T> {
+    private val tasks = ArrayList<Task<T>>()
+    private var order = 0L
+    var quota = QUOTA
+        private set
+
+    val size: Int @Synchronized get() = tasks.size
+
+    @Synchronized
+    fun hasColumn(position: ChunkPosition) = tasks.any { !it.cancelled && it.position.chunkPosition == position }
+
+    /** Queues a build, cancelling the pending build of the same section. */
+    @Synchronized
+    fun add(position: SectionPosition, initial: Boolean, payload: T): Task<T> {
+        cancel(position)
+        return Task(position, initial, payload, order++).also { tasks += it }
+    }
+
+    @Synchronized
+    fun cancel(position: SectionPosition) {
+        for (task in tasks) if (task.position == position) task.cancelled = true
+    }
+
+    @Synchronized
+    fun cancelIf(predicate: (SectionPosition) -> Boolean) {
+        for (task in tasks) if (predicate(task.position)) task.cancelled = true
+    }
+
+    @Synchronized
+    fun clear() {
+        tasks.clear()
+    }
+
+    @Synchronized
+    fun poll(camera: Vec3d): Task<T>? {
+        tasks.removeIf { it.cancelled }
+        var initial: Task<T>? = null
+        var initialDistance = 0.0
+        var rebuild: Task<T>? = null
+        var rebuildDistance = 0.0
+        for (task in tasks) {
+            val distance = task.distance2(camera)
+            if (task.initial) {
+                if (initial == null || distance < initialDistance) { initial = task; initialDistance = distance }
+            } else if (rebuild == null || distance < rebuildDistance) {
+                rebuild = task; rebuildDistance = distance
+            }
+        }
+        val taken = if (rebuild != null && (initial == null || (quota > 0 && rebuildDistance < initialDistance))) {
+            quota--
+            rebuild
+        } else {
+            quota = QUOTA
+            initial
+        }
+        taken?.let { tasks -= it }
+        return taken
+    }
+
+    class Task<T>(val position: SectionPosition, val initial: Boolean, val payload: T, val order: Long) {
+        @Volatile
+        var cancelled = false
+
+        fun distance2(camera: Vec3d): Double {
+            val dx = position.x * 16 + 0.5 - camera.x
+            val dy = position.y * 16 + 0.5 - camera.y
+            val dz = position.z * 16 + 0.5 - camera.z
+            return dx * dx + dy * dy + dz * dz
+        }
+    }
+
+    companion object {
+        const val QUOTA = 2
+    }
+}

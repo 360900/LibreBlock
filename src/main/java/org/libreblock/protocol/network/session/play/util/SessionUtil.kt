@@ -124,7 +124,6 @@ class SessionUtil(
 
     fun resetWorld() {
         session.world.audio?.stopAll()
-        chunkReceiver.reset()
         session.world.entities.clear(session)
         session.world.clear()
         session.predictions.reset()

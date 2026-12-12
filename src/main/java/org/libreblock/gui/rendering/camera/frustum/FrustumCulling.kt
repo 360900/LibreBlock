@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.camera.frustum
 
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.primitive.f
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.World
@@ -27,6 +28,7 @@ import org.libreblock.gui.rendering.RenderConstants.FRUSTUM_CULLING_ENABLED
 import org.libreblock.gui.rendering.RenderConstants.FRUSTUM_CULLING_SPHERE
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.MatrixHandler
+import kotlin.math.floor
 
 class FrustumCulling(
     private val camera: Camera,
@@ -89,6 +91,28 @@ class FrustumCulling(
         ) >= FrustumResults.PARTLY_INSIDE
     }
 
+    /** This frustum moved back along [front] in 4 block steps until it fully contains the 8 block cell holding [position]; tests boxes in world coordinates. */
+    fun culling(position: Vec3d, front: Vec3f): BoxTest {
+        val frustum = this.frustum as? Frustum1 ?: return BoxTest { _, _, _, _, _, _ -> FrustumResults.FULLY_INSIDE }
+        val offset = camera.offset.offset
+        val x = (floor(position.x / CELL).toInt() * CELL - offset.x).toFloat()
+        val y = (floor(position.y / CELL).toInt() * CELL - offset.y).toFloat()
+        val z = (floor(position.z / CELL).toInt() * CELL - offset.z).toFloat()
+        var moved = frustum
+        var steps = 0
+        while (steps < MAX_BACK_OFF_STEPS && moved.containsAABB(x, y, z, x + CELL, y + CELL, z + CELL, true) != FrustumResults.FULLY_INSIDE) {
+            val distance = ++steps * BACK_OFF_STEP
+            moved = frustum.translated(-front.x * distance, -front.y * distance, -front.z * distance)
+        }
+        return BoxTest { minX, minY, minZ, maxX, maxY, maxZ ->
+            moved.containsAABB((minX - offset.x).toFloat(), (minY - offset.y).toFloat(), (minZ - offset.z).toFloat(), (maxX - offset.x).toFloat(), (maxY - offset.y).toFloat(), (maxZ - offset.z).toFloat(), true)
+        }
+    }
+
+    fun interface BoxTest {
+        fun test(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): FrustumResults
+    }
+
     private fun containsRegion(min: BlockPosition, max: BlockPosition): Boolean {
         val offset = camera.offset.offset
 
@@ -125,5 +149,8 @@ class FrustumCulling(
     companion object {
         val SECTION_MIN_POSITION = InSectionPosition(0, 0, 0)
         val SECTION_MAX_POSITION = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
+        const val CELL = 8
+        const val BACK_OFF_STEP = 4.0f
+        const val MAX_BACK_OFF_STEPS = 64
     }
 }

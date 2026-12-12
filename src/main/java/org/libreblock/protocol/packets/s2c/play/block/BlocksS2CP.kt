@@ -16,9 +16,9 @@ package org.libreblock.protocol.packets.s2c.play.block
 import de.bixilon.kutil.array.ArrayUtil.cast
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -52,20 +52,16 @@ class BlocksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     /** Entries in order; an unknown state fails at its entry unless pending or out of bounds (block/client-prediction 26). */
     override fun handle(session: PlaySession) {
-        val chunk = session.world.chunks[chunkPosition]
-        val apply = ArrayList<ProposedBlockChange>(updates.size)
+        val world = session.world
         for (update in updates) {
             val position = BlockPosition.of(chunkPosition, update.position)
-            if (session.predictions.intercept(position, update.state, update.unknown)) continue
             if (!update.unknown) {
-                apply += update
+                world.applyServerBlockChange(position, update.state)
                 continue
             }
-            if (!session.world.isValidPosition(position.x, position.y, position.z)) continue
-            chunk?.apply(*apply.toTypedArray())
+            if (world.predictions.intercept(position, null, true) || !world.isValidPosition(position)) continue
             throw NullPointerException("Unknown block state at $position")
         }
-        chunk?.apply(*apply.toTypedArray())
     }
 
     override fun log(reducedLog: Boolean) {

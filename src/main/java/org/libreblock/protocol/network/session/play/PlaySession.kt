@@ -24,7 +24,6 @@ import de.bixilon.kutil.latch.AbstractLatch.Companion.child
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import org.libreblock.input.interaction.BlockPredictions
 import org.libreblock.advancements.Advancement
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
@@ -125,7 +124,7 @@ class PlaySession(
     val ticker = SessionTicker(this)
     val channels = SessionChannelHandler(this)
     val serverInfo = ServerInfo()
-    val predictions = BlockPredictions(this)
+    val predictions get() = world.predictions
     val deferred = DeferredPackets { connection.send(it) }
     val dialogs = DialogRegistry { tag, lookup -> DialogCodec.decode(tag, registries, language, lookup) }
     val advancements: MutableMap<ResourceLocation, Advancement> = mutableMapOf()

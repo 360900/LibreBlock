@@ -23,6 +23,7 @@ import org.libreblock.config.profile.profiles.block.rendering.RenderingC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
+import org.libreblock.protocol.network.session.play.settings.ClientSettingsManager
 import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
@@ -43,7 +44,7 @@ class BlockProfile(
      * Other profiles (like entities, ...) also have view distance, but this value is the only one that gets sent to the server.
      * The server may limit the other view distances according to this value
      */
-    var viewDistance by IntDelegate(this, 12, arrayOf(0..World.MAX_VIEW_DISTANCE))
+    var viewDistance by IntDelegate(this, DEFAULT_VIEW_DISTANCE, arrayOf(ClientSettingsManager.MIN_VIEW_DISTANCE..ClientSettingsManager.maxViewDistance()))
 
     /**
      * Ticking (entity, block, particle) is just applied in this distance.
@@ -65,6 +66,8 @@ class BlockProfile(
     }
 
     companion object : ProfileType<BlockProfile> {
+        const val DEFAULT_VIEW_DISTANCE = 12
+
         override val identifier = libreblock("block")
         override val clazz = BlockProfile::class.java
         override val icon: Ikon get() = FontAwesomeSolid.CUBES

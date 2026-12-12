@@ -84,7 +84,7 @@ class PlayInByteBuffer : InByteBuffer {
         val x = (raw shr 38).toInt()
         val y = (raw shl 52 shr 52).toInt()
         val z = (raw shl 26 shr 38).toInt()
-        return BlockPosition(x, y, z)
+        return BlockPosition.unchecked(x, y, z)
     }
 
     override fun readChatComponent(): ChatComponent {

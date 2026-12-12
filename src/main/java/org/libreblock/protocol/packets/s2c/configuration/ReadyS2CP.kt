@@ -34,6 +34,7 @@ import org.libreblock.util.logging.LogMessageType
 class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
+        session.util.chunkReceiver.reset()
         val configuration = session.configuration
         session.configuration = SyncedRegistryCollector()
         val strict = session.version >= ProtocolVersions.V_26_4

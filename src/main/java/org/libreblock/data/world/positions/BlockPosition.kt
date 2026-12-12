@@ -171,6 +171,8 @@ value class BlockPosition(
 
         val EMPTY = BlockPosition(0, 0, 0)
 
+        fun unchecked(x: Int, y: Int, z: Int) = BlockPosition(((y and MASK_Y).toLong() shl SHIFT_Y) or ((z and MASK_Z).toLong() shl SHIFT_Z) or ((x and MASK_X).toLong() shl SHIFT_X))
+
 
         inline fun of(chunk: ChunkPosition, sectionHeight: SectionHeight) = BlockPosition(chunk.x shl 4, sectionHeight shl 4, chunk.z shl 4)
         inline fun of(chunk: ChunkPosition, inChunk: InChunkPosition) = BlockPosition((chunk.x shl 4) or inChunk.x, inChunk.y, (chunk.z shl 4) or inChunk.z)

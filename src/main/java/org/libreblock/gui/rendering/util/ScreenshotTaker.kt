@@ -93,8 +93,8 @@ class ScreenshotTaker(
             return
         }
         val chunks = context.renderer[ChunkRenderer] ?: return
-        if (chunks.visibility.meshes.meshes[ChunkMeshTypes.OPAQUE.ordinal].size <= THUMBNAIL_MIN_SECTIONS) return
-        if (chunks.culledQueue.size > 0 || chunks.meshingQueue.size > 0 || chunks.meshingQueue.tasks.size > 0 || chunks.loadingQueue.size > 0) return
+        if (chunks.meshes.meshes[ChunkMeshTypes.OPAQUE.ordinal].size <= THUMBNAIL_MIN_SECTIONS) return
+        if (chunks.sections.queue.size > 0 || chunks.sections.activeWorkers > 0 || chunks.loadingQueue.size > 0) return
         thumbnailDone = true
         val framebuffer = context.framebuffer.world.framebuffer
         val previous = context.system.framebuffer

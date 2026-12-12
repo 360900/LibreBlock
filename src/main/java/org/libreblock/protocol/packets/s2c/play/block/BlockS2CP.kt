@@ -31,8 +31,7 @@ class BlockS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        if (session.predictions.intercept(position, state)) return
-        session.world[position] = state
+        session.world.applyServerBlockChange(position, state)
     }
 
     override fun log(reducedLog: Boolean) {

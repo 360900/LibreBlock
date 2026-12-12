@@ -1,0 +1,350 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+
+package org.libreblock.gui.rendering.chunk.sections
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.ThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.world.chunk.manager.ChunkLoadingRecord
+import org.libreblock.data.world.container.block.occlusion.FaceVisibility
+import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
+import org.libreblock.gui.rendering.camera.frustum.FrustumResults
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.floor
+
+/** Which sections get meshed in which order (spec world/client-chunks 6): dirty tracker, reachability graph, visible list, selection and compile queue. */
+class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Source {
+    private val world = renderer.world
+    private val profile get() = renderer.context.environment.profiles.rendering
+
+    override val minSection get() = world.dimension.minSection
+    override val sections get() = world.dimension.sections
+
+    var distance = -1
+        private set
+    var tracker = SectionDirtyTracker(0, 0, 0)
+        private set
+    private val empty: MutableSet<SectionPosition> = ConcurrentHashMap.newKeySet()
+    private val loadedColumns = HashSet<ChunkPosition>()
+    private val emptySections = HashSet<SectionPosition>()
+    private var generation = -1
+    private val records = ArrayList<ChunkLoadingRecord>()
+    @Volatile private var resetRequested = false
+
+    val queue = SectionCompileQueue<Unit>()
+    private val running = ConcurrentHashMap<SectionPosition, SectionCompileQueue.Task<Unit>>()
+    private val workers = AtomicInteger()
+    val maxWorkers = maxOf(minOf(Runtime.getRuntime().availableProcessors() - 1, DefaultThreadPool.threadCount - 1), 1)
+    val activeWorkers get() = workers.get()
+
+    var graph: SectionGraph? = null
+        private set
+    private var epoch = 0
+    private var rebuildDue = true
+    @Volatile private var rebuilding = false
+    @Volatile private var rebuilt: SectionGraph? = null
+    private var rebuildKey: List<Any>? = null
+
+    private var culling: FrustumCulling.BoxTest? = null
+    private var listRequested = true
+    private var angles: Long? = null
+    var visible: List<SectionPosition> = emptyList()
+        private set
+    private val propagation = ConcurrentLinkedQueue<SectionPosition>()
+    private val deferred = ArrayList<SectionPosition>()
+    private val released = ArrayList<ChunkPosition>()
+    @Volatile var changed = true
+
+    @Volatile var camera = Vec3d.EMPTY
+        private set
+    var cameraBlock = BlockPosition.EMPTY
+        private set
+
+    fun mark(position: SectionPosition, playerCaused: Boolean) = tracker.mark(position, playerCaused)
+
+    /** Full reset at the next extraction, keeping the loaded and empty sets. */
+    fun requestReset() {
+        resetRequested = true
+    }
+
+    private fun reset(newWorld: Boolean) {
+        epoch++
+        tracker = SectionDirtyTracker(distance, minSection, sections)
+        queue.clear()
+        for (task in running.values) task.cancelled = true
+        renderer.clearMeshes()
+        empty.clear()
+        graph = null
+        rebuilt = null
+        rebuildDue = true
+        rebuildKey = null
+        visible = emptyList()
+        listRequested = true
+        propagation.clear()
+        deferred.clear()
+        released.clear()
+        changed = true
+        if (newWorld) {
+            loadedColumns.clear()
+            emptySections.clear()
+        }
+    }
+
+    private fun discard(column: ChunkPosition) {
+        renderer.discard(column)
+        empty.removeIf { it.chunkPosition == column }
+        queue.cancelIf { it.chunkPosition == column }
+        for ((position, task) in running) if (position.chunkPosition == column) task.cancelled = true
+        changed = true
+    }
+
+    /** Frame extraction (6.8 step 2). */
+    fun extract() {
+        val view = renderer.context.camera.view.view
+        camera = view.eyePosition
+        cameraBlock = camera.blockPosition
+
+        val record = world.chunks.takeLoadingRecord()
+        val newWorld = record.generation != generation
+        if (newWorld) {
+            generation = record.generation
+            records.clear()
+        }
+        val distance = world.view.viewDistance
+        if (distance != this.distance || newWorld || resetRequested) {
+            this.distance = distance
+            resetRequested = false
+            reset(newWorld)
+        }
+        tracker.recenter(cameraBlock.sectionPosition.chunkPosition, this::discard)
+
+        if (view.updateFrustum) {
+            val rotation = view.rotation
+            val angles = (floor(rotation.pitch / ANGLE_STEP).toLong() shl 32) or (floor(rotation.yaw / ANGLE_STEP).toLong() and 0xFFFFFFFFL)
+            if (listRequested || angles != this.angles) {
+                this.angles = angles
+                collect(view.front)
+            }
+        }
+        records += record
+
+        graph?.let { graph -> for (column in graph.waitingColumns) if (world.chunks[column] != null) released += column }
+
+        select()
+    }
+
+    private fun collect(front: Vec3f) {
+        listRequested = false
+        val graph = graph ?: run { visible = emptyList(); changed = true; return }
+        val culling = renderer.context.camera.frustum.culling(camera, front)
+        this.culling = culling
+        val list = ArrayList<SectionPosition>(graph.tree.count)
+        graph.tree.collect(culling::test, list)
+        visible = list
+        changed = true
+    }
+
+    fun hasMesh(position: SectionPosition) = position in empty || renderer.loaded[position] != null
+
+    fun neighboursReady(position: SectionPosition): Boolean {
+        for (x in -1..1) {
+            for (z in -1..1) {
+                if (x == 0 && z == 0) continue
+                val chunk = world.chunks[ChunkPosition(position.x + x, position.z + z)] ?: return false
+                if (!chunk.light.enabled) return false
+            }
+        }
+        return true
+    }
+
+    private fun select() {
+        val selected = SectionSelection.select(visible, tracker, this::hasMesh, this::neighboursReady)
+        if (selected.isEmpty()) return
+        val priority = ChunkUpdatePriority.of(profile.performance.chunkUpdatePriority)
+        for ((position, playerCaused) in selected) {
+            val initial = !hasMesh(position)
+            running.remove(position)?.cancelled = true
+            if (priority.buildsNow(position, playerCaused, cameraBlock)) {
+                queue.cancel(position)
+                build(SectionCompileQueue.Task(position, initial, Unit, -1))
+            } else {
+                queue.add(position, initial, Unit)
+            }
+        }
+        work()
+    }
+
+    /** Starts workers while builds are queued; each worker polls the queue as it frees. */
+    fun work() {
+        while (true) {
+            val count = workers.get()
+            if (count >= maxWorkers || queue.size == 0 || renderer.loadingQueue.size >= renderer.loadingQueue.max) return
+            if (!workers.compareAndSet(count, count + 1)) continue
+            DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.LOW) { poll() }
+        }
+    }
+
+    private fun poll() {
+        try {
+            while (renderer.loadingQueue.size < renderer.loadingQueue.max) {
+                val task = queue.poll(camera) ?: break
+                if (task.cancelled) continue
+                running[task.position] = task
+                try {
+                    build(task)
+                } finally {
+                    running.remove(task.position, task)
+                }
+            }
+        } finally {
+            workers.decrementAndGet()
+        }
+    }
+
+    private fun build(task: SectionCompileQueue.Task<Unit>) {
+        val position = task.position
+        val section = world.chunks[position.chunkPosition]?.get(position.y)
+        if (section == null || section.blocks.isEmpty) {
+            if (!task.cancelled) installEmpty(position)
+            return
+        }
+        val cache = renderer.cache[position] ?: ChunkMeshCache(renderer.context)
+        val mesh = renderer.mesher.mesh(cache, section)
+        if (!task.cancelled) renderer.loadingQueue -= position
+        if (cache.isEmpty) cache.drop() else renderer.cache[position] = cache
+        if (task.cancelled) return mesh?.drop() ?: Unit
+        if (mesh == null) return installEmpty(position)
+        mesh.visibility = SectionOcclusionTracer.calculateVisibility(section.blocks)
+        renderer.loadingQueue += mesh
+    }
+
+    private fun installEmpty(position: SectionPosition) {
+        renderer.loadingQueue -= position
+        renderer.loaded -= position
+        empty += position
+        propagation += position
+        changed = true
+    }
+
+    /** A compiled mesh replaced the previous one. */
+    fun onInstalled(position: SectionPosition) {
+        empty -= position
+        propagation += position
+        changed = true
+    }
+
+    /** Graph update after the frame's uploads (6.8 step 3). */
+    fun update() {
+        for (record in records) {
+            loadedColumns += record.columnsAdded
+            loadedColumns -= record.columnsRemoved
+            emptySections += record.sectionsEmpty
+            for (position in record.sectionsNonEmpty) if (emptySections.remove(position)) propagation += position
+        }
+        records.clear()
+
+        val center = cameraBlock.sectionPosition
+        val smartCulling = isSmartCulling()
+        val key = listOf(floor(camera.x / REBUILD_CELL), floor(camera.y / REBUILD_CELL), floor(camera.z / REBUILD_CELL), center, profile.camera.fov, smartCulling)
+        if (key != rebuildKey) {
+            rebuildKey = key
+            rebuildDue = true
+        }
+        rebuilt?.let {
+            rebuilt = null
+            it.source = this
+            for (position in deferred) it.propagate(position)
+            deferred.clear()
+            graph = it
+            listRequested = true
+        }
+        if (rebuildDue && !rebuilding) rebuild(center, smartCulling)
+
+        val pending = ArrayList<SectionPosition>()
+        while (true) pending += propagation.poll() ?: break
+        if (rebuilding || rebuilt != null) deferred += pending
+        val graph = graph ?: return released.clear()
+        for (column in released) graph.release(column)
+        released.clear()
+        for (position in pending) graph.propagate(position)
+        graph.run(this::onAdded)
+    }
+
+    private fun onAdded(position: SectionPosition) {
+        if (listRequested) return
+        val culling = culling ?: return
+        val x = position.x * 16
+        val y = position.y * 16
+        val z = position.z * 16
+        if (culling.test(x, y, z, x + 16, y + 16, z + 16) != FrustumResults.OUTSIDE) listRequested = true
+    }
+
+    private fun rebuild(center: SectionPosition, smartCulling: Boolean) {
+        rebuildDue = false
+        rebuilding = true
+        val epoch = epoch
+        val source = Snapshot(HashSet(loadedColumns), HashSet(emptySections))
+        val camera = camera
+        val distance = distance
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.HIGH) {
+            try {
+                val graph = SectionGraph(source, center, camera, distance, smartCulling)
+                graph.build()
+                if (epoch == this.epoch) rebuilt = graph
+            } finally {
+                rebuilding = false
+            }
+        }
+    }
+
+    private fun isSmartCulling(): Boolean {
+        if (!profile.performance.smartCulling) return false
+        val player = renderer.session.player
+        if (player.gamemode == Gamemodes.SPECTATOR && world[cameraBlock]?.let { BlockStateFlags.FULL_OPAQUE in it.flags } == true) return false
+        return true
+    }
+
+    override fun isLoaded(column: ChunkPosition) = column in loadedColumns
+    override fun isEmpty(position: SectionPosition) = position in emptySections
+    override fun inGrid(position: SectionPosition) = position in tracker
+    override fun visibility(position: SectionPosition): FaceVisibility? = if (position in empty) FaceVisibility.ALL else renderer.loaded[position]?.visibility
+    override fun setEmptyMesh(position: SectionPosition) {
+        empty += position
+        changed = true
+    }
+
+    private inner class Snapshot(private val loaded: Set<ChunkPosition>, private val empty: Set<SectionPosition>) : SectionGraph.Source by this {
+        override fun isLoaded(column: ChunkPosition) = column in loaded
+        override fun isEmpty(position: SectionPosition) = position in empty
+    }
+
+    companion object {
+        const val REBUILD_CELL = 8.0
+        const val ANGLE_STEP = 2.0f
+    }
+}

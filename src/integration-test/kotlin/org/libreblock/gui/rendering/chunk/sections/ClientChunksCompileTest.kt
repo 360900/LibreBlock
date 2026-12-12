@@ -1,0 +1,132 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+
+package org.libreblock.gui.rendering.chunk.sections
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+@Test(groups = ["client-chunks"])
+class ClientChunksCompileTest {
+    private val camera = Vec3d(8.0, 72.0, 8.0)
+    private val block = BlockPosition(8, 72, 8)
+
+    private fun tracker(): SectionDirtyTracker {
+        val tracker = SectionDirtyTracker(2, -4, 24)
+        tracker.recenter(ChunkPosition(0, 0)) { }
+        return tracker
+    }
+
+    fun `selection needs stored and lit neighbours without a mesh`() {
+        val tracker = tracker()
+        val section = SectionPosition(0, 4, 0)
+        val lit = HashSet<ChunkPosition>()
+        for (x in -1..1) for (z in -1..1) if (x != 1 || z != 1) lit += ChunkPosition(x, z)
+        val ready = { position: SectionPosition -> (-1..1).all { x -> (-1..1).all { z -> (x == 0 && z == 0) || ChunkPosition(position.x + x, position.z + z) in lit } } }
+
+        assertEquals(SectionSelection.select(listOf(section), tracker, { false }, ready), emptyList<SectionSelection.Selected>())
+        assertTrue(tracker.isDirty(section))
+
+        lit += ChunkPosition(1, 1)
+        assertEquals(SectionSelection.select(listOf(section), tracker, { false }, ready), listOf(SectionSelection.Selected(section, false)))
+        assertFalse(tracker.isDirty(section))
+    }
+
+    fun `selection with a mesh ignores neighbours and keeps list order`() {
+        val tracker = tracker()
+        val a = SectionPosition(1, 4, 0)
+        val b = SectionPosition(0, 4, 0)
+        val clean = SectionPosition(0, 5, 0)
+        tracker.clean(clean)
+        tracker.mark(a, true)
+        val selected = SectionSelection.select(listOf(a, clean, b), tracker, { true }, { false })
+        assertEquals(selected, listOf(SectionSelection.Selected(a, true), SectionSelection.Selected(b, false)))
+    }
+
+    fun `nearby builds at once below 768`() {
+        assertFalse(ChunkUpdatePriority.NEARBY.buildsNow(SectionPosition(1, 5, 1), false, block))
+        assertTrue(ChunkUpdatePriority.NEARBY.buildsNow(SectionPosition(1, 4, 0), false, block))
+        assertTrue(ChunkUpdatePriority.NEARBY.buildsNow(SectionPosition(5, 5, 1), true, block))
+    }
+
+    fun `player affected builds at once only when player-caused`() {
+        assertFalse(ChunkUpdatePriority.PLAYER_AFFECTED.buildsNow(SectionPosition(0, 4, 0), false, block))
+        assertTrue(ChunkUpdatePriority.PLAYER_AFFECTED.buildsNow(SectionPosition(0, 4, 0), true, block))
+        assertFalse(ChunkUpdatePriority.NONE.buildsNow(SectionPosition(0, 4, 0), true, block))
+    }
+
+    fun `priority ids wrap modulo 3`() {
+        assertEquals(ChunkUpdatePriority.of(0), ChunkUpdatePriority.NONE)
+        assertEquals(ChunkUpdatePriority.of(2), ChunkUpdatePriority.NEARBY)
+        assertEquals(ChunkUpdatePriority.of(4), ChunkUpdatePriority.PLAYER_AFFECTED)
+        assertEquals(ChunkUpdatePriority.of(-1), ChunkUpdatePriority.NEARBY)
+    }
+
+    fun `nearer rebuild goes before initial`() {
+        val queue = SectionCompileQueue<Unit>()
+        queue.add(SectionPosition(1, 4, 0), true, Unit)
+        queue.add(SectionPosition(0, 4, 0), false, Unit)
+        assertEquals(queue.poll(camera)!!.position, SectionPosition(0, 4, 0))
+        assertEquals(queue.quota, 1)
+        assertEquals(SectionCompileQueue.Task(SectionPosition(1, 4, 0), true, Unit, 0).distance2(camera), 184.75)
+        assertEquals(SectionCompileQueue.Task(SectionPosition(0, 4, 0), true, Unit, 0).distance2(camera), 168.75)
+    }
+
+    fun `quota lets an initial build through after two rebuilds`() {
+        val queue = SectionCompileQueue<String>()
+        val origin = Vec3d(0.5, 0.5, 0.5)
+        fun at(distance: Int) = SectionPosition(distance, 0, 0)
+        queue.add(at(100), true, "initial")
+        queue.add(at(10), false, "10")
+        queue.add(at(20), false, "20")
+        queue.add(at(30), false, "30")
+        assertEquals(queue.poll(origin)!!.payload, "10"); assertEquals(queue.quota, 1)
+        assertEquals(queue.poll(origin)!!.payload, "20"); assertEquals(queue.quota, 0)
+        assertEquals(queue.poll(origin)!!.payload, "initial"); assertEquals(queue.quota, 2)
+        assertEquals(queue.poll(origin)!!.payload, "30"); assertEquals(queue.quota, 1)
+    }
+
+    fun `empty queue resets the quota`() {
+        val queue = SectionCompileQueue<Unit>()
+        queue.add(SectionPosition(1, 0, 0), false, Unit)
+        queue.add(SectionPosition(2, 0, 0), false, Unit)
+        queue.poll(camera)
+        queue.poll(camera)
+        assertEquals(queue.quota, 0)
+        assertNull(queue.poll(camera))
+        assertEquals(queue.quota, 2)
+    }
+
+    fun `equal distance initial builds go in queue order`() {
+        val queue = SectionCompileQueue<String>()
+        queue.add(SectionPosition(1, 4, 0), true, "first")
+        queue.add(SectionPosition(0, 4, 1), true, "second")
+        assertEquals(queue.poll(camera)!!.payload, "first")
+    }
+
+    fun `adding a build cancels the pending one`() {
+        val queue = SectionCompileQueue<String>()
+        queue.add(SectionPosition(1, 4, 0), true, "old")
+        queue.add(SectionPosition(1, 4, 0), false, "new")
+        assertEquals(queue.poll(camera)!!.payload, "new")
+        assertNull(queue.poll(camera))
+    }
+}

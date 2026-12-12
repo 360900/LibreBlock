@@ -161,8 +161,9 @@ class BlockSectionDataProvider(
     }
 
     override fun unsafeSet(position: InSectionPosition, value: BlockState?): BlockState? {
+        if (emptyOverride && value == null) return null
         val previous = super.unsafeSet(position, value)
-        if (emptyOverride && value != null) emptyOverride = false
+        if (emptyOverride && count != 0) emptyOverride = false
 
         updateFluidCounter(previous, value)
         updateEntitiesCounter(previous, value)

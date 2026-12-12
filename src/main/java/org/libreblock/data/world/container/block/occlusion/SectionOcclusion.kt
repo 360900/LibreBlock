@@ -23,6 +23,8 @@ class SectionOcclusion(
     val provider: BlockSectionDataProvider,
 ) {
     private var occlusion = NOT_OCCLUDED
+    var visibility = FaceVisibility.ALL
+        private set
     var state = OcclusionState.INVALID
         private set
 
@@ -43,13 +45,15 @@ class SectionOcclusion(
 
     fun calculate() {
         if (state == OcclusionState.VALID) return
-        val occlusion = SectionOcclusionTracer.calculate(provider)
-        update(occlusion)
+        val vis = SectionOcclusionTracer.calculateVisibility(provider)
+        this.visibility = vis
+        update(vis.toPairOcclusion())
     }
 
     fun calculateFast() {
         if (state == OcclusionState.VALID) return
         val occlusion = SectionOcclusionTracer.calculateFast(provider) ?: return
+        this.visibility = if (occlusion === ALL_OCCLUDED) FaceVisibility.NONE else FaceVisibility.ALL
         update(occlusion)
     }
 
@@ -59,9 +63,7 @@ class SectionOcclusion(
     }
 
     private fun update(occlusion: BooleanArray) {
-        val same = this.occlusion.contentEquals(occlusion)
         this.occlusion = occlusion
-
         this.state = OcclusionState.VALID
     }
 
@@ -69,8 +71,10 @@ class SectionOcclusion(
      * If it is not possible to look from `in` to `out`
      */
     fun isOccluded(a: Directions, b: Directions): Boolean {
-        if (a == b) return false
-        return isOccluded(CubeDirections.getIndex(a, b))
+        if (state == OcclusionState.INVALID) {
+            calculate()
+        }
+        return !visibility.canSee(a, b)
     }
 
     fun isOccluded(index: Int): Boolean {

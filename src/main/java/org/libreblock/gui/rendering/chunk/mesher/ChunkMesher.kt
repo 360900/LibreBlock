@@ -58,7 +58,7 @@ class ChunkMesher(
 
         if (details == this.details) return
 
-        renderer.invalidate(renderer.world)
+        renderer.sections.requestReset()
     }
 
     fun mesh(cache: ChunkMeshCache, section: ChunkSection): ChunkMeshes? {
@@ -66,10 +66,6 @@ class ChunkMesher(
 
         val neighbours = section.chunk.neighbours
         val sectionNeighbours = section.neighbours
-        if (!neighbours.complete) {
-            renderer.requeue(section)
-            return null
-        }
 
         cache.unmark()
 

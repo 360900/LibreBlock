@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.mesh
 
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import org.libreblock.data.world.chunk.ChunkSection
+import org.libreblock.data.world.container.block.occlusion.FaceVisibility
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
@@ -34,6 +35,8 @@ class ChunkMeshes(
     val entities: Array<BlockEntityRenderer>?,
 ) {
     val center = BlockPosition.of(position, InSectionPosition(8, 8, 8))
+
+    var visibility = FaceVisibility.ALL
 
     var delta = BlockPosition()
     var result = FrustumResults.FULLY_INSIDE

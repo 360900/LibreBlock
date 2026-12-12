@@ -48,7 +48,7 @@ class MeshLoadingQueue(
 
 
     fun sort() = lock.locked {
-        comparator.update(renderer.visibility.eyePosition)
+        comparator.update(renderer.sections.cameraBlock)
         meshes.sortWith(comparator)
     }
 
@@ -82,7 +82,7 @@ class MeshLoadingQueue(
     }
 
 
-    fun removeIf(requeue: Boolean, predicate: (position: SectionPosition) -> Boolean) = lock.locked {
+    fun removeIf(predicate: (position: SectionPosition) -> Boolean) = lock.locked {
         val iterator = meshes.iterator()
         while (iterator.hasNext()) {
             val mesh = iterator.next()
@@ -92,16 +92,11 @@ class MeshLoadingQueue(
             this.positions -= mesh.position
 
             mesh.drop()
-
-            if (requeue) {
-                renderer.invalidate(mesh.section)
-            } else {
-                renderer.cache -= mesh.position
-            }
+            renderer.cache -= mesh.position
         }
     }
 
-    operator fun minusAssign(position: ChunkPosition) = removeIf(false) { it.chunkPosition == position }
+    operator fun minusAssign(position: ChunkPosition) = removeIf { it.chunkPosition == position }
 
     operator fun minusAssign(position: SectionPosition) = lock.locked {
         if (!this.positions.remove(position)) return@locked

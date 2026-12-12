@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.chunk
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
@@ -25,30 +24,24 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
-import org.libreblock.data.world.chunk.ChunkSection
-import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.data.world.positions.SectionHeight
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
-import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkCacheManager
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.mesher.ChunkMesher
-import org.libreblock.gui.rendering.chunk.queue.culled.CulledQueue
 import org.libreblock.gui.rendering.chunk.queue.loading.MeshLoadingQueue
 import org.libreblock.gui.rendering.chunk.queue.loading.MeshUnloadingQueue
-import org.libreblock.gui.rendering.chunk.queue.meshing.ChunkMeshingQueue
+import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
 import org.libreblock.gui.rendering.chunk.shader.ChunkShader
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
-import org.libreblock.gui.rendering.chunk.visible.ChunkVisibilityManager
-import org.libreblock.gui.rendering.chunk.visible.VisibilityGraphInvalidReason
-import org.libreblock.gui.rendering.events.VisibilityGraphChangeEvent
+import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -75,16 +68,17 @@ class ChunkRenderer(
     private val translucentShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
     private val textShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
     val world = session.world
-    val visibility = ChunkVisibilityManager(this)
 
-    val culledQueue = CulledQueue(this)
-    val meshingQueue = ChunkMeshingQueue(this)
     val loadingQueue = MeshLoadingQueue(this)
     val unloadingQueue = MeshUnloadingQueue(this)
 
+    val sections = SectionMeshManager(this)
     val mesher = ChunkMesher(this)
     val loaded = LoadedMeshes(this)
     val cache = ChunkCacheManager(this)
+
+    var meshes = VisibleMeshes()
+        private set
 
 
     var limitChunkTransferTime = true
@@ -93,7 +87,7 @@ class ChunkRenderer(
 
     private fun registerMeshLayer(layer: RenderLayer, shader: ChunkShader, type: ChunkMeshTypes) {
         layers.register(layer, shader, {
-            val meshes = visibility.meshes
+            val meshes = meshes
             val time = System.currentTimeMillis()
             val fade = profile.rendering.chunkFade
             meshes.lock.locked {
@@ -103,7 +97,7 @@ class ChunkRenderer(
                 }
             }
             shader.sectionVisibility = 1.0f
-        }) { visibility.meshes.meshes[type.ordinal].isEmpty() }
+        }) { meshes.meshes[type.ordinal].isEmpty() }
     }
 
     /** Visibility of the section of [position], see [ChunkFade] */
@@ -117,7 +111,7 @@ class ChunkRenderer(
         registerMeshLayer(CutoutLayer, cutoutShader, ChunkMeshTypes.CUTOUT)
         registerMeshLayer(TranslucentLayer, translucentShader, ChunkMeshTypes.TRANSLUCENT)
         registerMeshLayer(TextLayer, textShader, ChunkMeshTypes.TEXT)
-        layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities) { visibility.meshes.entities.isEmpty() }
+        layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities) { meshes.entities.isEmpty() }
     }
 
     override fun postInit(latch: AbstractLatch) {
@@ -127,22 +121,19 @@ class ChunkRenderer(
             shader.load()
         }
 
-
-        context.events.listen<VisibilityGraphChangeEvent> { visibility.invalidate(VisibilityGraphInvalidReason.VISIBILITY_GRAPH) }
-
         ChunkRendererChangeListener.register(this)
 
         var paused = false
         context::state.observe(this) {
             if (it == RenderingStates.PAUSED) {
-                unload(world)
+                unloadMeshes()
                 paused = true
             } else if (paused) {
-                invalidate(world)
+                sections.requestReset()
                 paused = false
             }
         }
-        context.camera.offset::offset.observe(this) { unload(world); invalidate(world) }
+        context.camera.offset::offset.observe(this) { sections.requestReset() }
 
         context.input.bindings.register(libreblock("clear_chunk_cache"), KeyBinding(
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3),
@@ -150,138 +141,75 @@ class ChunkRenderer(
         )) {
             if (context.debugShortcuts?.crashSuppressing() == true) return@register
             world.biomes.clearTints()
-            unload(world); invalidate(world)
+            sections.requestReset()
             session.util.sendDebugMessage("Chunk cache invalidated!")
         }
 
-        profile.rendering::antiMoirePattern.observe(this) { invalidate(world) }
-        profile.rendering::cutoutLeaves.observe(this) { world.biomes.clearTints(); invalidate(world) }
+        profile.rendering::antiMoirePattern.observe(this) { sections.requestReset() }
+        profile.rendering::cutoutLeaves.observe(this) { world.biomes.clearTints(); sections.requestReset() }
 
         val profile = context.environment.profiles.rendering
-        profile.light::ambientOcclusion.observe(this) { world.biomes.clearTints(); invalidate(world) }
-        profile.biome.blending::radius.observe(this) { world.biomes.clearTints(); invalidate(world) }
-        profile.biome.blending::enabled.observe(this) { world.biomes.clearTints(); invalidate(world) }
-        profile.biome.blending::algorithm.observe(this) { world.biomes.clearTints(); invalidate(world) }
-        profile.sky.clouds::range.observe(this) { world.biomes.clearTints(); invalidate(world) }
-        profile.fog::improved.observe(this) { world.biomes.clearTints(); invalidate(world) }
+        profile.light::ambientOcclusion.observe(this) { world.biomes.clearTints(); sections.requestReset() }
+        profile.biome.blending::radius.observe(this) { world.biomes.clearTints(); sections.requestReset() }
+        profile.biome.blending::enabled.observe(this) { world.biomes.clearTints(); sections.requestReset() }
+        profile.biome.blending::algorithm.observe(this) { world.biomes.clearTints(); sections.requestReset() }
+        profile.sky.clouds::range.observe(this) { world.biomes.clearTints(); sections.requestReset() }
+        profile.fog::improved.observe(this) { world.biomes.clearTints(); sections.requestReset() }
         context.events.listen<ViewDistanceChangeEvent> { world.biomes.clearTints() }
         profile.performance::limitChunkTransferTime.observe(this) { this.limitChunkTransferTime = it }
     }
 
-    fun unload(world: World) {
-        culledQueue.clear()
-        meshingQueue.clear()
+    /** Drops every mesh and pending upload. */
+    fun clearMeshes() {
         loadingQueue.clear()
         loaded.clear()
         cache.clear()
-        meshingQueue.tasks.interrupt(false)
+    }
 
+    /** Drops every mesh outside of frames. */
+    fun unloadMeshes() {
+        clearMeshes()
         context.queue += { unloadingQueue.work() }
-        visibility.invalidate(VisibilityGraphInvalidReason.MESH_UPDATE)
     }
 
-    fun unload(chunk: Chunk) {
-        culledQueue -= chunk
-        meshingQueue -= chunk.position
-        meshingQueue.tasks.interrupt(chunk.position)
-
-        loadingQueue -= chunk.position
-
-        loaded -= chunk.position
+    /** Drops the meshes of a column that left the mesh grid. */
+    fun discard(column: ChunkPosition) {
+        loadingQueue -= column
+        loaded -= column
     }
 
-    fun unload(section: ChunkSection) {
-        val position = SectionPosition.of(section.chunk.position, section.height)
-        culledQueue -= section
-        meshingQueue -= position
-        meshingQueue.tasks.interrupt(position)
-
-        loadingQueue -= position
-
-        loaded -= position
-
-        // TODO: potential race condition (what if section is between two stages?)
-    }
-
-    fun invalidate(world: World) = world.lock.acquired {
-        for (chunk in world.chunks.chunks.unsafe.values) {
-            if (world.chunks[chunk.position] !== chunk) {
-                unload(chunk)
-                continue
-            }
-            invalidate(chunk)
-        }
-    }
-
-    fun invalidate(chunk: Chunk) {
-        if (!chunk.neighbours.complete) {
-            unload(chunk)
-            return
-        }
-        if (chunk.position in visibility) {
-            chunk.sections.forEach { invalidate(it) }
-            // no need to unload any other sections, sections can only be created but never deleted
-            return
-        }
-        unload(chunk) // TODO: don't remove from culled queue
-        culledQueue += chunk
-    }
-
-    fun invalidate(section: ChunkSection) {
-        val position = SectionPosition.of(section)
-        if (context.state == RenderingStates.PAUSED || context.state == RenderingStates.STOPPED || context.state == RenderingStates.QUITTING) return
-        if (section.blocks.isEmpty) return unload(section)
-        if (!section.chunk.neighbours.complete) {
-            // keep the section pending until the missing neighbours arrive
-            meshingQueue.tasks.interrupt(position)
-            meshingQueue -= position
-            loadingQueue -= position
-            culledQueue += section
-            return
-        }
-
-        meshingQueue.tasks.interrupt(position)
-
-        if (section in visibility) {
-            meshingQueue += section
-        } else {
-            unload(section) // TODO: don't remove from culled queue
-            culledQueue += section
-        }
-    }
-
-    fun requeue(section: ChunkSection) {
-        if (section.blocks.isEmpty) return unload(section)
-        if (!section.chunk.neighbours.complete) {
-            culledQueue += section
-            return
-        }
-        invalidate(section)
-    }
-
-    fun invalidate(chunk: Chunk?, height: SectionHeight) {
-        val section = chunk?.get(height) ?: return
-        invalidate(section)
-    }
-
-    /** Remeshes the sections of block entities marked by [World.invalidate], so a created or changed entity gets drawn. */
+    /** Marks the sections of block entities marked by [World.invalidate], so a created or changed entity gets drawn. */
     fun invalidateMarked() {
         val marked = world.invalidated
         if (marked.isEmpty()) return
         val positions = synchronized(marked) { marked.toList().also { marked.clear() } }
-        for (position in positions) invalidate(world.chunks[position.chunkPosition], position.sectionHeight)
+        for (position in positions) sections.mark(position.sectionPosition, false)
     }
 
     override fun prepareDrawAsync() {
         invalidateMarked()
-        visibility.update()
-        meshingQueue.work()
+        sections.extract()
     }
 
     override fun postPrepareDraw() {
         context.profiler("unloading") { unloadingQueue.work() }
         context.profiler("loading") { loadingQueue.work() }
         context.profiler("sorting") { resortTranslucent() }
+        context.profiler("graph") { sections.update() }
+        sections.work()
+        if (sections.changed) collectMeshes()
+    }
+
+    private fun collectMeshes() {
+        sections.changed = false
+        val next = VisibleMeshes(sections.cameraBlock, meshes)
+        val frustum = context.camera.frustum
+        for (position in sections.visible) {
+            val mesh = loaded[position] ?: continue
+            next.unsafeAdd(mesh, frustum.containsChunkSection(position, mesh.min, mesh.max, true))
+        }
+        next.sort()
+        meshes = next
     }
 
     private fun resortTranslucent() {
@@ -292,7 +220,7 @@ class ChunkRenderer(
         val moved = block != sortCamera
         sortCamera = block
 
-        val meshes = visibility.meshes
+        val meshes = meshes
         meshes.lock.locked {
             val list = meshes.meshes[ChunkMeshTypes.TRANSLUCENT.ordinal]
             if (list.isEmpty()) return
@@ -319,7 +247,7 @@ class ChunkRenderer(
 
 
     override fun postDraw() {
-        val meshes = visibility.meshes
+        val meshes = meshes
         meshes.lock.locked { meshes.meshes[ChunkMeshTypes.OPAQUE.ordinal].firstOrNull() }?.updateOcclusion() // don't lock all meshes, updateOcclusion is a blocking operation
 
         meshes.lock.locked {
@@ -333,7 +261,7 @@ class ChunkRenderer(
         val session = context.requireSession()
         val camera = session.camera.entity.renderInfo.position
         val distance = session.world.view.viewDistance
-        visibility.meshes.apply {
+        meshes.apply {
             lock.locked {
                 entities.forEach { renderer ->
                     if (!org.libreblock.data.entities.block.BlockEntityRenderGate.passes(renderer.entity, camera, distance)) return@forEach
@@ -345,9 +273,7 @@ class ChunkRenderer(
     }
 
     override fun unload() {
-        culledQueue.clear()
-        meshingQueue.clear()
-        meshingQueue.tasks.interrupt(false)
+        sections.queue.clear()
         loadingQueue.clear()
     }
 

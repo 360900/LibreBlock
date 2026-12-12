@@ -23,4 +23,5 @@ data class SingleBlockUpdate(
     val position: BlockPosition,
     val previous: BlockState?,
     val state: BlockState?,
+    val playerCaused: Boolean = false,
 ) : AbstractWorldUpdate

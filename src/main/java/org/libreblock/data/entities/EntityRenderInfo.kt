@@ -122,6 +122,14 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
         eyeHeight1 = eyeHeight
     }
 
+    fun snapPosition(position: Vec3d) {
+        position0 = position
+        position1 = position
+        this.position = position
+        eyePosition = position.plus(y = eyeHeight1.toDouble())
+        interpolateAABB(true)
+    }
+
     override fun tick() {
         sync()
         tickEyeHeight()

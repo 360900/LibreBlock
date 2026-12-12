@@ -16,6 +16,7 @@ import org.libreblock.data.Tickable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.air.AirBlock
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.light.section.SectionLight
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
@@ -49,13 +50,22 @@ class ChunkSection(
     }
 
     operator fun set(position: InSectionPosition, state: BlockState?) {
-        val empty = blocks.isEmpty
-        if (state == null && empty) return
-        val previous = blocks.set(position, state)
-        if (previous == state) return
+        setBlock(position, state, false)
+    }
 
-        if (previous?.block != state?.block) {
-            val keep = previous != null && state != null && BlockEntityTypes.keepsEntity(previous.block.identifier, state.block.identifier)
+    fun setBlock(position: InSectionPosition, state: BlockState?, playerCaused: Boolean = false): Boolean {
+        val normalized = if (state?.block is AirBlock) null else state
+        val wasEmpty = blocks.isEmpty
+        if (wasEmpty && normalized == null) return false
+        val previous = blocks.set(position, normalized)
+        if (previous == normalized) return false
+        val isEmpty = blocks.isEmpty
+        if (wasEmpty != isEmpty) {
+            chunk.world.chunks?.recordSectionEmptiness(chunk, height, isEmpty)
+        }
+
+        if (previous?.block != normalized?.block) {
+            val keep = previous != null && normalized != null && BlockEntityTypes.keepsEntity(previous.block.identifier, normalized.block.identifier)
             if (!keep) {
                 entities[position]?.onRemoved()
                 entities[position] = null
@@ -63,10 +73,12 @@ class ChunkSection(
         }
         entities.update(position)
 
-        chunk.light.onBlockChange(InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z), empty, blocks.isEmpty, previous, state)
-        chunk.heightmaps?.onBlockChange(InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z))
+        val inChunk = InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z)
+        chunk.light.onBlockChange(inChunk, wasEmpty, isEmpty, previous, normalized)
+        chunk.heightmaps.onBlockChange(inChunk)
 
-        SingleBlockUpdate(chunk, BlockPosition.of(chunk.position, height, position), previous, state).fire(chunk.world.session)
+        SingleBlockUpdate(chunk, BlockPosition.of(chunk.position, height, position), previous, normalized, playerCaused).fire(chunk.world.session)
+        return true
     }
 
     fun traceBlock(offset: BlockPosition): BlockState? {
