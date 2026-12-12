@@ -26,8 +26,7 @@ class ChunkMesh(
     val query: RenderQuery,
     val centres: FloatArray? = null,
     private val triangles: Boolean = true,
-) : Mesh(buffer), Comparable<ChunkMesh> {
-    var distance: Int = 0
+) : Mesh(buffer) {
     var occlusion = OcclusionStates.MAYBE
     var section = SectionPosition()
     var pointOfView: SectionPosition? = null
@@ -38,12 +37,6 @@ class ChunkMesh(
         val centres = centres ?: return
         if (state != MeshStates.LOADED) return
         buffer.updateIndex(TranslucentSorting.indices(TranslucentSorting.order(centres, x, y, z), triangles))
-    }
-
-    override fun compareTo(other: ChunkMesh): Int {
-        if (distance < other.distance) return -1
-        if (distance > other.distance) return 1
-        return 0
     }
 
     override fun load() {

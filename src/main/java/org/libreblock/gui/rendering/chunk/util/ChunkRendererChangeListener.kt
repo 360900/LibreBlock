@@ -30,6 +30,7 @@ object ChunkRendererChangeListener {
 
     private fun ChunkRenderer.mark(position: BlockPosition, playerCaused: Boolean) {
         SectionReach.forEachMarked(position) { sections.mark(it, playerCaused) }
+        global.touch(position.sectionPosition)
     }
 
     private fun ChunkRenderer.handle(update: AbstractWorldUpdate) {

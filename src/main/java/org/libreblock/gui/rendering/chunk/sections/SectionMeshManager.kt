@@ -27,6 +27,7 @@ import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTrace
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
@@ -160,6 +161,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             }
         }
         records += record
+        for (position in record.sectionsNonEmpty) renderer.global.touch(position)
 
         graph?.let { graph -> for (column in graph.waitingColumns) if (world.chunks[column] != null) released += column }
 
@@ -338,7 +340,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     }
 
     private fun isSmartCulling(): Boolean {
-        if (!profile.performance.smartCulling) return false
+        if (!RenderConstants.CPU_OCCLUSION_CULLING || !profile.performance.smartCulling) return false
         val player = renderer.session.player
         if (player.gamemode == Gamemodes.SPECTATOR && world[cameraBlock]?.let { BlockStateFlags.FULL_OPAQUE in it.flags } == true) return false
         return true

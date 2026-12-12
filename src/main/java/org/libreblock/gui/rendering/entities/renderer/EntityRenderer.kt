@@ -146,7 +146,7 @@ abstract class EntityRenderer<E : Entity>(
     open fun isHidden() = !isVisibleTo(renderer.context.requireSession().camera.entity)
 
     open fun isVisibleTo(camera: Entity) = entity.isVisibleTo(camera)
-    open fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && display?.drawn != false && isCameraVisible() // some features are visible through walls, TODO: optimize this case
+    open fun isVisible() = visibility >= EntityVisibilityLevels.VISIBLE && display?.drawn != false && isCameraVisible()
 
     /** Spec rendering/camera rule 38. */
     fun isCameraVisible(): Boolean {

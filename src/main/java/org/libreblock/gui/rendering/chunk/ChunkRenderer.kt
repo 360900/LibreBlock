@@ -33,6 +33,7 @@ import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
+import org.libreblock.gui.rendering.chunk.entities.GlobalBlockEntities
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkCacheManager
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
@@ -80,6 +81,7 @@ class ChunkRenderer(
     val mesher = ChunkMesher(this)
     val loaded = LoadedMeshes(this)
     val cache = ChunkCacheManager(this)
+    val global = GlobalBlockEntities(this)
 
     var meshes = VisibleMeshes()
         private set
@@ -122,7 +124,7 @@ class ChunkRenderer(
         registerMeshLayer(CutoutLayer, cutoutShader, ChunkMeshTypes.CUTOUT)
         registerMeshLayer(TranslucentLayer, translucentShader, ChunkMeshTypes.TRANSLUCENT)
         registerMeshLayer(TextLayer, textShader, ChunkMeshTypes.TEXT)
-        layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities) { meshes.entities.isEmpty() }
+        layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities) { meshes.entities.isEmpty() && global.isEmpty }
     }
 
     override fun postInit(latch: AbstractLatch) {
@@ -213,6 +215,7 @@ class ChunkRenderer(
         context.profiler("loading") { loadingQueue.work() }
         context.profiler("sorting") { resortTranslucent() }
         context.profiler("graph") { sections.update() }
+        global.update()
         sections.work()
         unloadRetired()
     }
@@ -223,9 +226,9 @@ class ChunkRenderer(
         val frustum = context.camera.frustum
         for (position in sections.visible) {
             val mesh = loaded[position] ?: continue
-            next.unsafeAdd(mesh, frustum.containsChunkSection(position, mesh.min, mesh.max, true))
+            next.add(mesh, frustum.containsChunkSection(position, mesh.min, mesh.max, true))
         }
-        next.sort()
+        next.finish()
         meshes = next
     }
 
@@ -287,6 +290,7 @@ class ChunkRenderer(
                 }
             }
         }
+        global.draw(camera, distance)
     }
 
     override fun unload() {
@@ -294,6 +298,7 @@ class ChunkRenderer(
         loadingQueue.close()
         loaded.clear()
         cache.close()
+        global.close()
         meshes = VisibleMeshes()
         unloadingQueue.close()
     }

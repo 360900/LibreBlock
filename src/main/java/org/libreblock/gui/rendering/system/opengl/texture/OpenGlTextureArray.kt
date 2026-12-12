@@ -172,7 +172,7 @@ class OpenGlTextureArray(
                 val texture = slot.texture
                 val size = texture.size
                 val uvEnd = if (size.x == array.resolution && size.y == array.resolution) null else Vec2f(size) / array.resolution
-                texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd, texture.sampler.flags)
+                texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd, texture.sampler.flags(size.x, size.y, array.resolution))
                 glUpload(texture, array.resolution)
                 if (texture.animation == null) {
                     texture.data = TextureData.NULL

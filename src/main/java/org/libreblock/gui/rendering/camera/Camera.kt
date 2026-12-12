@@ -13,18 +13,14 @@
 
 package org.libreblock.gui.rendering.camera
 
-import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
-import org.libreblock.gui.rendering.camera.occlusion.WorldOcclusionManager
 import org.libreblock.gui.rendering.camera.view.ViewManager
-import org.libreblock.gui.rendering.camera.visibility.WorldVisibility
 
 class Camera(
     val context: RenderContext,
@@ -33,8 +29,6 @@ class Camera(
     val matrix = MatrixHandler(context, this)
 
     val frustum = FrustumCulling(this, matrix, context.requireSession().world)
-    val occlusion = WorldOcclusionManager(context, this)
-    val visibility = WorldVisibility(this)
 
     val view = ViewManager(this)
 
@@ -61,9 +55,6 @@ class Camera(
         matrix.updateFov()
         view.draw()
         matrix.draw()
-        val latch = SimpleLatch(1)
-        context.profiler("occlusion") { context.runAsync { occlusion.draw(); latch.dec() } }
         fog.draw()
-        context.profiler("await") { latch.await() }
     }
 }

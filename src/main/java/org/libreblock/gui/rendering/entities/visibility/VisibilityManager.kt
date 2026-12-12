@@ -24,15 +24,12 @@ import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
-import org.libreblock.gui.rendering.events.VisibilityGraphChangeEvent
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3iUtil
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 
 class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
-    private var invalid = false
-    private val graph = renderer.context.camera.occlusion
     private val frustum = renderer.context.camera.frustum
     private var renderDistance = Double.MAX_VALUE
     private var viewScale = 1.0
@@ -40,7 +37,6 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     private var eyePosition = renderer.session.camera.entity.physics.positionInfo.eyePosition
 
     fun init() {
-        renderer.context.events.listen<VisibilityGraphChangeEvent> { invalidate() }
         renderer.context.events.listen<ViewDistanceChangeEvent> { updateViewDistance(server = it.viewDistance) }
         renderer.profile.general::renderDistance.observe(this, true) { updateViewDistance(entity = it) }
     }
@@ -48,11 +44,6 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     private fun updateViewDistance(entity: Int = renderer.profile.general.renderDistance, server: Int = renderer.session.world.view.viewDistance) {
         this.renderDistance = limit(entity)
         this.viewScale = viewScale(entity, server)
-        invalidate()
-    }
-
-    private fun invalidate() {
-        invalid = true // TODO: Use
     }
 
     fun update() {
@@ -67,6 +58,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         return chunks.getSectionVisibility(position) < ChunkFade.ENTITY_VISIBILITY
     }
 
+    /** Entities are culled by their distance, the chunk fade-in and the frustum (ui/debug-overlay 8.3, rendering/terrain rule 91), never by the sections in front of them. */
     fun getVisibilityLevel(renderer: EntityRenderer<*>): EntityVisibilityLevels {
         val distance = Vec3iUtil.distance2(renderer.entity.physics.positionInfo.eyePosition, eyePosition).toDouble()
         if (distance >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
@@ -76,13 +68,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         if (isFading(entity.physics.position.y, entity.physics.positionInfo.position)) return EntityVisibilityLevels.OUT_OF_FRUSTUM
         val aabb = if (!renderer.isVisible()) entity.physics.aabb else entity.renderInfo.cameraAABB // cameraAABB is only updated if entity is visible
 
-        return when {
-            aabb == null -> EntityVisibilityLevels.VISIBLE // TODO: Undecidable...
-            // TODO: renderer/features: renderOccluded -> occlusion culling is faster than frustum culling
-            aabb !in frustum -> EntityVisibilityLevels.OUT_OF_FRUSTUM
-            graph.isAABBOccluded(aabb) -> EntityVisibilityLevels.OCCLUDED
-            else -> EntityVisibilityLevels.VISIBLE
-        }
+        return if (aabb != null && aabb !in frustum) EntityVisibilityLevels.OUT_OF_FRUSTUM else EntityVisibilityLevels.VISIBLE
     }
 
     companion object {

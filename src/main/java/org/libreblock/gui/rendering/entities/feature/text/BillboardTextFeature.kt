@@ -117,9 +117,8 @@ open class BillboardTextFeature(
     }
 
     override fun updateVisibility(level: EntityVisibilityLevels) = when {
-        level < EntityVisibilityLevels.OCCLUDED -> super.updateVisibility(level)
+        level < EntityVisibilityLevels.VISIBLE -> super.updateVisibility(level)
         !isInRenderDistance() -> super.updateVisibility(EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE)
-        level == EntityVisibilityLevels.OCCLUDED -> super.updateVisibility(EntityVisibilityLevels.VISIBLE)
         else -> super.updateVisibility(level)
     }
 

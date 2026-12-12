@@ -23,6 +23,7 @@ import org.libreblock.data.direction.Directions.Companion.O_NORTH
 import org.libreblock.data.direction.Directions.Companion.O_SOUTH
 import org.libreblock.data.direction.Directions.Companion.O_UP
 import org.libreblock.data.direction.Directions.Companion.O_WEST
+import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
@@ -118,7 +119,7 @@ class SolidSectionMesher(
 
                     val model = state.block.model ?: state.model
                     val entity = if (ChunkMeshDetails.ENTITIES in details) section.entities[inSection] else null
-                    val entityRenderer = entity?.let { cache.createEntity(inSection, entity) }
+                    val entityRenderer = entity?.takeUnless(BlockEntityRenderGate::offScreen)?.let { cache.createEntity(inSection, it) }
                     if (model == null && entityRenderer == null) continue
 
                     val position = offset + inSection

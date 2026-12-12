@@ -17,6 +17,5 @@ enum class EntityVisibilityLevels {
     // they are in order, so you can require a minimum visibility with actual >= required
     OUT_OF_VIEW_DISTANCE,
     OUT_OF_FRUSTUM,
-    OCCLUDED,
     VISIBLE,
 }

@@ -43,9 +43,6 @@ class ChunkMeshes(
     var delta = BlockPosition()
     var result = FrustumResults.FULLY_INSIDE
 
-    var distance = 0
-    var sort = 0
-
     /** Wall clock time (ms) the section first got a mesh */
     var fadeStart = 0L
         set(value) {
@@ -74,7 +71,6 @@ class ChunkMeshes(
 
     fun update(camera: BlockPosition, frustum: FrustumResults) {
         val delta = (camera - center)
-        val distance = delta.x * delta.x + (delta.y * delta.y / 4) + delta.z * delta.z
 
         var occlusion = true
         if ((delta - this.delta) == BlockPosition.EMPTY && this.result == FrustumResults.FULLY_INSIDE) {
@@ -85,11 +81,7 @@ class ChunkMeshes(
 
         this.result = frustum
 
-
-        meshes.forEach { type, mesh ->
-            mesh.distance = distance * if (type.inverseDistance) -1 else 1
-            if (occlusion) mesh.occlusion = ChunkMesh.OcclusionStates.MAYBE
-        }
+        if (occlusion) resetOcclusion()
     }
 
     fun resetOcclusion() {

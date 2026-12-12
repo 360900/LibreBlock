@@ -101,7 +101,6 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
 
     override fun updateVisibility(level: EntityVisibilityLevels) = when {
         level >= EntityVisibilityLevels.VISIBLE -> super.updateVisibility(level)
-        level == EntityVisibilityLevels.OCCLUDED && manager.profile.showThroughWalls -> super.updateVisibility(EntityVisibilityLevels.VISIBLE)
         else -> {
             unload = true
             super.updateVisibility(level)

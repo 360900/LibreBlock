@@ -34,7 +34,6 @@ import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
 import org.libreblock.gui.rendering.shader.types.CameraPositionShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 
 class MatrixHandler(
@@ -142,7 +141,6 @@ class MatrixHandler(
         this.matrixPosition = matrixPosition
         shaken = !shaking.isEmpty
         this.front = front
-        val cameraBlockPosition = eyePosition.blockPosition
         calculateProjectionMatrix(fov)
         previousFOV = fov
 
@@ -153,10 +151,7 @@ class MatrixHandler(
         val useMatrixPosition = if (view.updateFrustum) matrixPosition else Vec3f(session.camera.entity.renderInfo.eyePosition - camera.offset.offset)
         val useEyePosition = if (view.updateFrustum) eyePosition else session.camera.entity.renderInfo.eyePosition
 
-        if (view.updateFrustum) {
-            camera.frustum.recalculate()
-            camera.occlusion.update(cameraBlockPosition.sectionPosition)
-        }
+        if (view.updateFrustum) camera.frustum.recalculate()
 
         context.events.fire(CameraPositionChangeEvent(context, useEyePosition))
 

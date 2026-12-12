@@ -15,7 +15,7 @@ package org.libreblock.gui.rendering.system.base.texture.shader
 
 /**
  * Layout of a shader texture id, mirrored in texture.glsl and animation.glsl:
- * texture array (bits 27 to 31), layer (bits 12 to 26), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
+ * texture array (bits 27 to 31), layer (bits 12 to 26), own edge wrapping (bit 10), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
  */
 object ShaderTextureIds {
     const val ARRAY_SHIFT = 27
@@ -32,6 +32,10 @@ object ShaderTextureIds {
     const val CLAMP = 1 shl 6
     const val SAMPLER_MASK = LINEAR or CLAMP
 
+    /** A repeating texture smaller than its layer whose copies do not end at the layer's edge: the shaders wrap it at its own size (TextureSampler.wraps) */
+    const val WRAP = 1 shl 10
+    const val HANDLE_MASK = SAMPLER_MASK or WRAP
+
     const val BLEND_SHIFT = 7
     const val BLEND_MASK = 3 shl BLEND_SHIFT
 
@@ -41,13 +45,13 @@ object ShaderTextureIds {
     fun of(array: Int, layer: Int, flags: Int = 0): Int {
         require(array in 0 until MAX_ARRAYS) { "Texture array $array out of range" }
         require(layer in 0 until MAX_LAYERS) { "Texture layer $layer out of range" }
-        return (array shl ARRAY_SHIFT) or (layer shl LAYER_SHIFT) or (flags and SAMPLER_MASK)
+        return (array shl ARRAY_SHIFT) or (layer shl LAYER_SHIFT) or (flags and HANDLE_MASK)
     }
 
     fun array(id: Int) = id ushr ARRAY_SHIFT
     fun layer(id: Int) = (id ushr LAYER_SHIFT) and LAYER_MASK
     fun flags(id: Int) = id and SAMPLER_MASK
 
-    /** The texture handle of texture.glsl: array (bits 0 to 4) and sampler flags, as animation.glsl extracts it */
-    fun handle(id: Int) = array(id) or flags(id)
+    /** The texture handle of texture.glsl: array (bits 0 to 4), sampler flags and own edge wrapping, as animation.glsl extracts it */
+    fun handle(id: Int) = array(id) or (id and HANDLE_MASK)
 }

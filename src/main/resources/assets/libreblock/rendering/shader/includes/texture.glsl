@@ -17,11 +17,12 @@
 #define FIXED_MIPMAP_LEVEL 0
 #endif
 
-// texture handle: array (bits 0 to 4) and sampler flags (bits 5 and 6) of a shader texture id (animation.glsl), see ShaderTextureIds
+// texture handle: array (bits 0 to 4), sampler flags (bits 5 and 6) and own edge wrapping (bit 10) of a shader texture id (animation.glsl), see ShaderTextureIds
 #define TEXTURE_ARRAY_MASK 31u
 #define TEXTURE_LINEAR 32u
 #define TEXTURE_CLAMP 64u
 #define TEXTURE_SAMPLER_MASK 96u
+#define TEXTURE_WRAP 1024u
 
 uniform sampler2DArray uTextures[TEXTURE_UNITS];
 
@@ -63,11 +64,32 @@ lowp vec4 texture_fetch(uint array, ivec3 coordinate) {
     return vec4(1.0f);
 }
 
+ivec4 texture_bytes(uint array, ivec3 coordinate) {
+    #define TEXTURE_OP(s) ivec4(texelFetch(s, coordinate, 0) * 255.0f + 0.5f)
+    TEXTURE_SELECT(array, TEXTURE_OP)
+    #undef TEXTURE_OP
+    return ivec4(0);
+}
+
 // rendering/textures rule 53, emulated on the layer, which repeats or clamps a smaller texture around it (TextureSampler.fill)
 
 ivec2 texture_address(uint handle, ivec2 coordinate, ivec2 size) {
     if ((handle & TEXTURE_CLAMP) != 0u) return clamp(coordinate, ivec2(0), size - 1);
     return coordinate - size * ivec2(floor(vec2(coordinate) / vec2(size)));
+}
+
+// the texels a repeating texture wraps at: its own size, kept in the last texel of a layer its copies do not fill evenly, else the layer
+ivec2 texture_period(uint handle, int layer, ivec2 size) {
+    if ((handle & TEXTURE_WRAP) == 0u) return size;
+    ivec4 bytes = texture_bytes(handle & TEXTURE_ARRAY_MASK, ivec3(size - 1, layer));
+    return ivec2(bytes.r * 256 + bytes.g, bytes.b * 256 + bytes.a);
+}
+
+lowp vec4 texture_wrapped(uint handle, vec3 uv) {
+    uint array = handle & TEXTURE_ARRAY_MASK;
+    ivec2 size = texture_size(array);
+    int layer = int(uv.z);
+    return texture_fetch(array, ivec3(texture_address(handle, ivec2(floor(uv.xy * vec2(size))), texture_period(handle, layer, size)), layer));
 }
 
 vec3 texture_clamp(uint handle, vec3 uv) {
@@ -84,15 +106,17 @@ lowp vec4 texture_linear(uint handle, vec3 uv) {
     vec2 f = position - base;
     ivec2 corner = ivec2(base);
     int layer = int(uv.z);
-    vec4 a = texture_fetch(array, ivec3(texture_address(handle, corner, size), layer));
-    vec4 b = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 0), size), layer));
-    vec4 c = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(0, 1), size), layer));
-    vec4 d = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 1), size), layer));
+    ivec2 period = texture_period(handle, layer, size);
+    vec4 a = texture_fetch(array, ivec3(texture_address(handle, corner, period), layer));
+    vec4 b = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 0), period), layer));
+    vec4 c = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(0, 1), period), layer));
+    vec4 d = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 1), period), layer));
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
 lowp vec4 getTexture(uint handle, vec3 uv, uint mipmapLevel) {
     if ((handle & TEXTURE_LINEAR) != 0u) return texture_linear(handle, uv);
+    if ((handle & TEXTURE_WRAP) != 0u) return texture_wrapped(handle, uv);
     return texture_lod(handle & TEXTURE_ARRAY_MASK, texture_clamp(handle, uv), float(mipmapLevel));
 }
 
@@ -105,6 +129,7 @@ lowp vec4 getTexture(uint handle, vec3 uv) {
     return getTexture(handle, uv, FIXED_MIPMAP_LEVEL);
     #else
     if ((handle & TEXTURE_LINEAR) != 0u) return texture_linear(handle, uv);
+    if ((handle & TEXTURE_WRAP) != 0u) return texture_wrapped(handle, uv);
     return texture_sample(handle & TEXTURE_ARRAY_MASK, texture_clamp(handle, uv));
     #endif
 }

@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.chunk.mesh.types
 import de.bixilon.kutil.enums.ValuesEnum
 import de.bixilon.kutil.enums.ValuesEnum.Companion.names
 
-enum class ChunkMeshTypes(val inverseDistance: Boolean) {
+enum class ChunkMeshTypes(val farToNear: Boolean) {
     OPAQUE(false),
     CUTOUT(false),
     TRANSLUCENT(true),

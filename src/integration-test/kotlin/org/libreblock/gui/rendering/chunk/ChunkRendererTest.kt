@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk
 
 import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -31,8 +32,10 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.World
+import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.light.LightData
@@ -41,14 +44,23 @@ import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
+import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
+import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
+import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.light.RenderLight
+import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.query.DummyQuery
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -254,6 +266,87 @@ class ChunkRendererTest {
         assertTrue(renderer.frames { renderer.loaded[section] != null })
     }
 
+    private class SlowBuffer(private val buffer: VertexBuffer) : VertexBuffer by buffer {
+        override fun init() = sleep(10.milliseconds)
+    }
+
+    /** world/client-chunks 6.6.4: the old limit stopped after 20 ms, or 3 ms while the player moved. */
+    fun `every finished build is uploaded in the frame`() {
+        val renderer = create()
+        val sections = (0 until 12).map { SectionPosition(it, 4, 0) }
+        for (position in sections) {
+            val meshes = ChunkMeshTypeMap()
+            meshes.data[ChunkMeshTypes.OPAQUE.ordinal] = ChunkMesh(SlowBuffer(DummyVertexBuffer(ChunkMeshBuilder.ChunkMeshStruct)), DummyQuery(QueryTypes.FRAGMENTS))
+            renderer.loadingQueue += ChunkMeshes(ChunkSection::class.java.allocate(), position, InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), meshes, null)
+        }
+        assertEquals(renderer.loadingQueue.size, 12)
+
+        renderer.loadingQueue.work()
+
+        assertEquals(renderer.loadingQueue.size, 0)
+        for (position in sections) assertEquals(renderer.loaded[position]?.meshes?.get(ChunkMeshTypes.OPAQUE)?.state, MeshStates.LOADED, "$position")
+    }
+
+    fun `sections draw in the order of the visible list`() {
+        val renderer = create()
+        renderer.loadAround()
+        val camera = renderer.camera()
+        val sections = listOf(camera, SectionPosition(camera.x + 1, camera.y, camera.z), SectionPosition(camera.x - 1, camera.y, camera.z), SectionPosition(camera.x, camera.y, camera.z + 1), SectionPosition(camera.x + 1, camera.y, camera.z + 1))
+        for (section in sections) renderer.place(section)
+        assertTrue(renderer.frames { sections.all { renderer.loaded[it] != null } })
+        renderer.frames(3)
+
+        val expected = renderer.sections.visible.mapNotNull { renderer.loaded[it]?.meshes?.get(ChunkMeshTypes.OPAQUE) }
+        assertTrue(expected.size >= 2, "${expected.size}")
+        assertEquals(renderer.meshes.meshes[ChunkMeshTypes.OPAQUE.ordinal], expected)
+    }
+
+    /** block/entities, Render gate */
+    fun `beacon is drawn from the level wide set, not from its section`() {
+        val renderer = create()
+        renderer.loadAround()
+        renderer.load(20, 20)
+        val section = renderer.camera()
+        val beacon = BlockPosition.of(section) + BlockPosition(4, 5, 6)
+        val far = BlockPosition(20 * 16 + 3, 70, 20 * 16 + 5)
+        val state = IT.REGISTRIES.block[minecraft("beacon")]!!.states.default
+        renderer.place(section)
+        renderer.world[beacon] = state
+        renderer.world[far] = state
+        assertTrue(renderer.global.isEmpty)
+
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+        assertTrue(beacon in renderer.global)
+        assertTrue(far in renderer.global)
+        assertFalse(far.sectionPosition in renderer.sections.visible)
+        assertNull(renderer.loaded[section]!!.entities)
+
+        renderer.world[beacon] = null
+        renderer.global.update()
+        assertFalse(beacon in renderer.global)
+        assertTrue(far in renderer.global)
+
+        renderer.world.chunks.clear()
+        renderer.global.update()
+        assertTrue(renderer.global.isEmpty)
+    }
+
+    fun `block change in a section that stays non empty reaches the level wide set`() {
+        val renderer = create()
+        ChunkRendererChangeListener.register(renderer)
+        renderer.loadAround()
+        val section = renderer.camera()
+        renderer.place(section)
+        renderer.frame()
+        val position = BlockPosition.of(section) + BlockPosition(5, 5, 5)
+        val state = IT.REGISTRIES.block[minecraft("beacon")]!!.states.default
+        renderer.world[position] = state
+        renderer.context.events.fire(WorldUpdateEvent(renderer.session, SingleBlockUpdate(renderer.world.chunks[position.chunkPosition]!!, position, null, state, playerCaused = false)))
+
+        renderer.global.update()
+        assertTrue(position in renderer.global)
+    }
+
     fun `new world clears the loaded columns`() {
         val renderer = create()
         renderer.loadAround()
@@ -345,11 +438,16 @@ class ChunkRendererTest {
         val renderer = create()
         val section = renderer.meshed()
         val meshes = renderer.loaded[section]!!
+        renderer.world[BlockPosition.of(section) + BlockPosition(4, 5, 6)] = IT.REGISTRIES.block[minecraft("beacon")]!!.states.default
+        renderer.global.touch(section)
+        renderer.global.update()
+        assertFalse(renderer.global.isEmpty)
         renderer.sections.mark(section, false)
         renderer.sections.extract() // a build is queued or running while the renderer unloads
 
         renderer.unload()
 
+        assertTrue(renderer.global.isEmpty)
         meshes.meshes.forEach { _, mesh -> assertEquals(mesh.state, MeshStates.UNLOADED) }
         assertTrue(renderer.drawn().isEmpty())
         assertNull(renderer.loaded[section])

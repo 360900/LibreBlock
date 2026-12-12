@@ -13,13 +13,8 @@
 
 package org.libreblock.gui.rendering.chunk.visible
 
-import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantLock
-import de.bixilon.kutil.concurrent.pool.ThreadPool
-import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalTask
-import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalWorker
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.RenderingThreadPool
 import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
@@ -27,6 +22,7 @@ import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.util.KUtil.format
 
+/** The meshes of the visible sections in draw order (rendering/terrain rule 83): the order of the visible list, turned around for the far to near layers. */
 class VisibleMeshes(
     val camera: BlockPosition = BlockPosition.EMPTY,
     previous: VisibleMeshes? = null,
@@ -40,7 +36,8 @@ class VisibleMeshes(
     val lock = ReentrantLock()
 
 
-    private fun add(mesh: ChunkMeshes, frustum: FrustumResults) {
+    /** Appends the meshes of the next section of the visible list. */
+    fun add(mesh: ChunkMeshes, frustum: FrustumResults) {
         mesh.update(camera, frustum)
 
         mesh.meshes.forEach { type, mesh ->
@@ -52,29 +49,8 @@ class VisibleMeshes(
         mesh.entities?.let { entities += it }
     }
 
-    fun unsafeAdd(mesh: ChunkMeshes, frustum: FrustumResults) = add(mesh, frustum)
-
-
-    fun sort() {
-        val worker = UnconditionalWorker(pool = RenderingThreadPool)
-        lock.locked {
-            for (mesh in meshes) {
-                worker += UnconditionalTask(ThreadPool.Priorities.HIGHER) { mesh.sort() }
-            }
-            // TODO: sort entities
-            worker.work()
-        }
-    }
-
-    operator fun minusAssign(mesh: ChunkMeshes): Unit = lock.locked {
-        mesh.meshes.forEach { type, mesh ->
-            this.meshes[type.ordinal] -= mesh
-        }
-        mesh.entities?.let { entities -= it }
-    }
-
-    fun clear(): Unit = lock.locked {
-        this.meshes.forEach { it.clear() }
-        entities.clear()
+    /** Call once every section is added. */
+    fun finish() {
+        for (type in ChunkMeshTypes) if (type.farToNear) meshes[type.ordinal].reverse()
     }
 }

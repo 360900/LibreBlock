@@ -22,10 +22,11 @@ object BlockEntityRenderGate {
     private const val BOX = 96.0
     private const val GATEWAY = 256.0
     private const val PISTON = 68.0
+    private val OFF_SCREEN = setOf("beacon", "structure_block", "test_instance_block")
 
     fun typeOf(entity: BlockEntity) = entity.typeOrNull()?.identifier?.path ?: entity.state.block.identifier.path
 
-    fun offScreen(entity: BlockEntity) = typeOf(entity) in setOf("beacon", "structure_block", "test_instance_block")
+    fun offScreen(entity: BlockEntity) = typeOf(entity) in OFF_SCREEN
 
     fun viewDistance(entity: BlockEntity, renderDistance: Int) = viewDistance(typeOf(entity), renderDistance)
 

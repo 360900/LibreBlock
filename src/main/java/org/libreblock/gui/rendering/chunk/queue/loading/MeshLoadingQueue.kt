@@ -15,20 +15,16 @@ package org.libreblock.gui.rendering.chunk.queue.loading
 
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
-import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
-import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.Bytes.Companion.bytes
 import de.bixilon.kutil.unit.Bytes.Companion.gigabytes
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
-import org.libreblock.gui.rendering.chunk.util.ChunkRendererUtil.maxBusyTime
 
 class MeshLoadingQueue(
     private val renderer: ChunkRenderer,
 ) {
-    private val comparator = LoadingQueueComparator()
     private val meshes = ArrayDeque<ChunkMeshes>(100)
     private val positions: MutableSet<SectionPosition> = HashSet()
     private val lock = Lock.lock()
@@ -48,25 +44,15 @@ class MeshLoadingQueue(
 
 
 
-    fun sort() = lock.locked {
-        comparator.update(renderer.sections.cameraBlock)
-        meshes.sortWith(comparator)
-    }
-
+    /** Uploads every finished build (world/client-chunks 6.6.4): once per frame, with no limit. */
     fun work() {
         if (meshes.isEmpty()) return
-        val start = now()
-        val maxTime = renderer.maxBusyTime
-
-        var index = 0
         lock.locked {
             while (meshes.isNotEmpty()) {
-                if (++index % BATCH_SIZE == 0 && now() - start >= maxTime) break
-
                 val mesh = this.meshes.removeFirst()
                 this.positions -= mesh.position
 
-                renderer.context.profiler("load$index") { mesh.load() }
+                mesh.load()
 
                 updates++
                 renderer.loaded += mesh
@@ -78,8 +64,6 @@ class MeshLoadingQueue(
     operator fun plusAssign(mesh: ChunkMeshes) = lock.locked {
         if (closed) return@locked mesh.drop()
         this.meshes += mesh
-        sort()
-
         this.positions += mesh.position
     }
 

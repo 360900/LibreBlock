@@ -29,7 +29,15 @@ data class TextureSampler(
 ) {
     val flags: Int get() = (if (linear) ShaderTextureIds.LINEAR else 0) or (if (addressing == Addressing.CLAMP) ShaderTextureIds.CLAMP else 0)
 
-    /** The [size] by [size] layer holding [image] at its origin, the texels around it continued by the addressing, so layer-wide wrapping and filtering match the texture's own. */
+    /** A repeating [width] by [height] texture whose copies do not end at the edge of its [size] by [size] layer: wrapping the layer would not repeat the texture (rule 53). */
+    fun wraps(width: Int, height: Int, size: Int) = addressing == Addressing.REPEAT && width <= size && height <= size && (size % width != 0 || size % height != 0)
+
+    fun flags(width: Int, height: Int, size: Int) = if (wraps(width, height, size)) flags or ShaderTextureIds.WRAP else flags
+
+    /**
+     * The [size] by [size] layer holding [image] at its origin, the texels around it continued by the addressing, so layer-wide wrapping and filtering match the texture's own.
+     * Where they can not ([wraps]) the last texel holds the texture's width and height, two bytes each, and the shaders wrap at them.
+     */
     fun fill(image: TextureBuffer, size: Int): TextureBuffer {
         val width = image.size.x
         val height = image.size.y
@@ -42,6 +50,7 @@ data class TextureSampler(
                 layer.setRGBA(x, y, image.getR(sourceX, sourceY), image.getG(sourceX, sourceY), image.getB(sourceX, sourceY), image.getA(sourceX, sourceY))
             }
         }
+        if (wraps(width, height, size)) layer.setRGBA(size - 1, size - 1, width shr 8, width and 0xFF, height shr 8, height and 0xFF)
         return layer
     }
 

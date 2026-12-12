@@ -20,9 +20,8 @@ import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 class PerformanceC(profile: RenderingProfile) {
 
     /**
-     * Limits the time of chunk transfers to the gpu.
-     * Increases time until far chunks are loaded.
-     * If disabled, lag spikes can occur when crossing chunk borders
+     * Limits the time per frame spent on releasing replaced and dropped chunk meshes from the gpu.
+     * Uploads are never limited: every finished build is uploaded in its frame (world/client-chunks 6.6.4)
      */
     var limitChunkTransferTime by BooleanDelegate(profile, true)
 
