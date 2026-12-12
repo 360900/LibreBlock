@@ -59,6 +59,7 @@ class UseHandler(
     private val player = session.player
     private val inventory get() = player.items.inventory
     val predictions = ItemUsePredictions(this)
+    val reactions = BlockReactions(session)
     private val mounts = MountInteractions(this)
     var delay = 0
         private set
@@ -180,10 +181,15 @@ class UseHandler(
                     return Results.SUCCESS
                 }
             } else {
-                predictions.react(target, hand, stack)?.let { return it }
-                if (block is InteractBlockHandler) {
-                    val result = block.interact(session, target, hand, stack).result
-                    if (result.success) return result
+                val reaction = reactions.use(target, hand, stack)
+                if (reaction != null) {
+                    if (reaction.success) return reaction
+                } else {
+                    predictions.react(target, hand, stack)?.let { return it }
+                    if (block is InteractBlockHandler) {
+                        val result = block.interact(session, target, hand, stack).result
+                        if (result.success) return result
+                    }
                 }
             }
         }

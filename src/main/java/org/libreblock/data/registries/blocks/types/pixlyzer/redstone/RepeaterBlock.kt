@@ -13,24 +13,11 @@
 
 package org.libreblock.data.registries.blocks.types.pixlyzer.redstone
 
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
-import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.input.interaction.InteractionResults
-import org.libreblock.protocol.network.session.play.PlaySession
 
-open class RepeaterBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : RedstoneGateBlock(identifier, registries, data), InteractBlockHandler {
-
-    override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {
-        session.world[target.blockPosition] = target.state.cycle(BlockProperties.REPEATER_DELAY)
-
-        return InteractionResults.SUCCESS
-    }
+open class RepeaterBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : RedstoneGateBlock(identifier, registries, data) {
 
     companion object : PixLyzerBlockFactory<RepeaterBlock> {
         override fun build(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>): RepeaterBlock {

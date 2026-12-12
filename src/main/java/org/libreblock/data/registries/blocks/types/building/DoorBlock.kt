@@ -16,11 +16,8 @@ package org.libreblock.data.registries.blocks.types.building
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.DirectionUtil.rotateY
 import org.libreblock.data.direction.Directions
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.light.TransparentProperty
 import org.libreblock.data.registries.blocks.properties.*
@@ -30,7 +27,6 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.builder.BlockStateBuilder
 import org.libreblock.data.registries.blocks.types.Block
-import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.blocks.types.properties.LightedBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
@@ -44,14 +40,10 @@ import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
 import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
-import org.libreblock.input.interaction.InteractionResults
-import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.Version
 
-abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, ModelChooser, DoubleSizeBlock, InteractBlockHandler, OutlinedBlock, CollidableBlock, LightedBlock {
+abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, ModelChooser, DoubleSizeBlock, OutlinedBlock, CollidableBlock, LightedBlock {
     override val item: Item = this::item.inject(identifier)
 
     override val lightProperties get() = TransparentProperty
@@ -69,26 +61,6 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
         val shape = getShape(hinge, open, facing)
 
         return settings.build(this, collisionShape = shape, outlineShape = shape)
-    }
-
-    fun cycleOpen(session: PlaySession, position: BlockPosition, state: BlockState) {
-        // TODO: move that to DoubleSizeBlock?
-
-        val chunk = session.world.chunks[position.chunkPosition] ?: return
-
-        val inChunk = position.inChunkPosition
-        val top = isTop(state, session)
-
-        val otherPosition = inChunk + if (top) Directions.DOWN else Directions.UP
-        val otherState = chunk[otherPosition] ?: return
-        if (otherState.block !is DoorBlock) return
-
-        val nextOpen = !state[OPEN]
-
-        chunk.apply(
-            ProposedBlockChange(inChunk, state.withProperties(OPEN to nextOpen)),
-            ProposedBlockChange(otherPosition, otherState.withProperties(OPEN to nextOpen)),
-        )
     }
 
     private fun getShape(hinge: Sides, open: Boolean, facing: Directions): AABB {
@@ -115,18 +87,9 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
         )
     }
 
-    abstract class WoodenDoor(identifier: ResourceLocation, settings: BlockSettings) : DoorBlock(identifier, settings), AxeRequirement {
-        override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {
-            cycleOpen(session, target.blockPosition, target.state)
-            return InteractionResults.SUCCESS
-        }
-    }
+    abstract class WoodenDoor(identifier: ResourceLocation, settings: BlockSettings) : DoorBlock(identifier, settings), AxeRequirement
 
     open class IronDoor(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoorBlock(identifier, settings), PickaxeRequirement {
-        override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {
-            return InteractionResults.FAILED
-        }
-
         companion object : BlockFactory<IronDoor> {
             override val identifier = Namespaces.minecraft("iron_door")
 

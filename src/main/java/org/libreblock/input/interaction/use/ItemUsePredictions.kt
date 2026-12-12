@@ -34,7 +34,6 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.signals.ComparatorSignals
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
@@ -314,16 +313,15 @@ class ItemUsePredictions(private val use: UseHandler) {
     }
 
     /**
-     * item/use-gaps statements 23 and 26: the item-use reactions of copper doors, trapdoors and chests, copper golem statues, signs and cave vines with berries,
-     * with the empty-hand path of the main hand, and the comparator's of other/gaps-5 statements 1 and 2; null when the block does not react.
+     * item/use-gaps statements 23 and 26: the item-use reactions of copper chests, copper golem statues, signs and cave vines with berries,
+     * with the empty-hand path of the main hand; null when the block does not react. Doors, trapdoors and comparators react in [BlockReactions].
      */
     fun react(target: BlockTarget, hand: Hands, stack: ItemStack?): UseHandler.Results? {
         val id = target.state.block.identifier
         val position = target.blockPosition
         val axe = stack != null && session.tags.isIn(MinecraftTagTypes.ITEM, AXES, stack.item)
         return when {
-            id in HoneycombBehavior.OPENABLE -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null
-            id == COMPARATOR -> if (ComparatorSignals.use(session, position, target.state, hand)) UseHandler.Results.SUCCESS else null
+            id in HoneycombBehavior.COPPER_CHESTS -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null
             id in HoneycombBehavior.COPPER_GOLEM_STATUES -> if (stack?.item?.identifier == HONEYCOMB || axe || session.world.getBlockEntityOrNull(position) !is CopperGolemStatueBlockEntity) null else cyclePose(target)
             id in HoneycombBehavior.WAXED_COPPER_GOLEM_STATUES -> if (axe) null else cyclePose(target)
             (id == CAVE_VINES || id == CAVE_VINES_PLANT) && target.state.properties.entries.any { it.key.name == "berries" && it.value == true } -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null

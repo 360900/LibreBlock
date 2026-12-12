@@ -13,29 +13,13 @@
 
 package org.libreblock.data.registries.blocks.types.pixlyzer.button
 
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.entities.player.Hands
-import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.properties.BlockProperties.isPowered
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
-import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.input.interaction.InteractionResults
-import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class AbstractButtonBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlock(identifier, registries, data), InteractBlockHandler {
+abstract class AbstractButtonBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlock(identifier, registries, data) {
 
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
-
-    override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {
-        if (target.state.isPowered()) {
-            return InteractionResults.FAILED
-        }
-        session.world[target.blockPosition] = target.state.withProperties(BlockProperties.POWERED to true)
-        return InteractionResults.SUCCESS
-    }
 }
 

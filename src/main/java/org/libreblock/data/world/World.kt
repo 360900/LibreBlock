@@ -71,6 +71,9 @@ class World(
 ) : Tickable {
     val lock = RWLock.rwlock()
     val random: Random = ParticleRandom()
+
+    /** The level's dedicated sound-seed source (block/client-prediction 22.3). */
+    val soundSeeds: Random = Random()
     val biomes = WorldBiomes(this)
     val chunks = ChunkManager(this, 1000)
     val light = LightEngine(this)

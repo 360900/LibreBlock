@@ -13,34 +13,19 @@
  */
 package org.libreblock.data.registries.blocks.types.entity.jukebox
 
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.factory.BlockFactory
-import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.FullBlock
-import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
-import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.input.interaction.InteractionResults
-import org.libreblock.protocol.network.session.play.PlaySession
 
-/** Inserting or ejecting a disc only predicts a hand swing; the server plays and stops the song (sound/music-jukebox rule 26). */
-open class JukeboxBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, AxeRequirement, BlockWithItem<Item>, InteractBlockHandler {
+open class JukeboxBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, AxeRequirement, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
-
-    override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {
-        if (target.state.getOrNull(BlockProperties.JUKEBOX_HAS_RECORD) == true) return InteractionResults.SUCCESS
-        if (stack != null && JukeboxSong.playable(stack)) return InteractionResults.SUCCESS
-        return InteractionResults.IGNORED
-    }
 
     companion object : BlockFactory<JukeboxBlock> {
         override val identifier = minecraft("jukebox")

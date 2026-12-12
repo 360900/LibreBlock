@@ -13,47 +13,11 @@
 
 package org.libreblock.data.registries.blocks.types.pixlyzer.wall
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
-import de.bixilon.kmath.vec.vec3.d.Vec3d
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
-import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
-import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.particle.data.DustParticleData
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.text.formatting.color.Colors
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.input.interaction.InteractionResults
-import org.libreblock.protocol.network.session.play.PlaySession
-import java.util.*
 
-open class LeverBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : WallMountedBlock(identifier, registries, data), InteractBlockHandler {
-    private val dustParticleType = registries.particleType[minecraft("dust")]
-
-    private fun spawnParticles(session: PlaySession, blockState: BlockState, blockPosition: BlockPosition, scale: Float) {
-        val particle = session.world.particle ?: return
-        if (dustParticleType == null) return
-        val direction = blockState.getFacing().inverted
-        val mountDirection = getRealFacing(blockState)
-
-        val position = (Vec3d(blockPosition) + 0.5).plus((direction.vectord * 0.1) + (mountDirection.vectord * 0.2))
-
-        particle.insert(session, dustParticleType, position, MVec3d(), DustParticleData(Colors.TRUE_RED.rgba(), scale, dustParticleType))
-    }
-
-    override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?): InteractionResults {
-        val nextState = target.state.cycle(BlockProperties.POWERED)
-        session.world[target.blockPosition] = nextState
-        spawnParticles(session, nextState, target.blockPosition, 1.0f)
-
-        return InteractionResults.SUCCESS
-    }
+open class LeverBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : WallMountedBlock(identifier, registries, data) {
 
     companion object : PixLyzerBlockFactory<LeverBlock> {
         override fun build(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>): LeverBlock {

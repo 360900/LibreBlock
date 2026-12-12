@@ -23,7 +23,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.input.interaction.InteractionResults
+import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.test.IT
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
@@ -215,17 +215,17 @@ class LevelEventsTest {
         assertTrue(block is org.libreblock.data.registries.blocks.types.entity.jukebox.JukeboxBlock)
         val disc = org.libreblock.data.container.stack.ItemStack(session.registries.item[minecraft("music_disc_cat")] ?: IT.REGISTRIES.item[minecraft("music_disc_cat")]!!)
         val stone = org.libreblock.data.container.stack.ItemStack(session.registries.item[minecraft("stone")] ?: IT.REGISTRIES.item[minecraft("stone")]!!)
-        fun interact(state: org.libreblock.data.registries.blocks.state.BlockState, stack: org.libreblock.data.container.stack.ItemStack?): InteractionResults {
+        fun interact(state: org.libreblock.data.registries.blocks.state.BlockState, stack: org.libreblock.data.container.stack.ItemStack?): UseHandler.Results? {
             val target = org.libreblock.camera.target.targets.BlockTarget(Vec3d(10.5, 65.0, 20.5), 1.0, Directions.UP, state, null, position)
-            return (state.block as org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler).interact(session, target, org.libreblock.data.entities.entities.player.Hands.MAIN, stack)
+            return session.camera.interactions.use.reactions.use(target, org.libreblock.data.entities.entities.player.Hands.MAIN, stack)
         }
         val empty = util.state(session, "jukebox", BlockProperties.JUKEBOX_HAS_RECORD to false)
         val full = util.state(session, "jukebox", BlockProperties.JUKEBOX_HAS_RECORD to true)
-        assertEquals(interact(empty, disc), InteractionResults.SUCCESS)
-        assertEquals(interact(empty, stone), InteractionResults.IGNORED)
-        assertEquals(interact(empty, null), InteractionResults.IGNORED)
-        assertEquals(interact(full, null), InteractionResults.SUCCESS)
-        assertEquals(interact(full, stone), InteractionResults.SUCCESS)
+        assertEquals(interact(empty, disc), UseHandler.Results.SUCCESS)
+        assertEquals(interact(empty, stone), UseHandler.Results.PASS)
+        assertEquals(interact(empty, null), UseHandler.Results.PASS)
+        assertEquals(interact(full, null), UseHandler.Results.SUCCESS)
+        assertEquals(interact(full, stone), UseHandler.Results.SUCCESS)
         assertTrue(session.world.records.isEmpty())
     }
 

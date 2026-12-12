@@ -483,7 +483,7 @@ class ItemUseGapsIT {
         val door = session.state("copper_door", "facing" to "north", "half" to "lower", "hinge" to "left", "open" to "false", "powered" to "false")
         session.world[position] = door
         session.useStart(position, Directions.NORTH)
-        assertEquals(session.world[position], door)
+        assertEquals(session.world[position], session.state("copper_door", "facing" to "north", "half" to "lower", "hinge" to "left", "open" to "true", "powered" to "false"))
         assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 5)
         assertEquals(player.swing.active?.hand, Hands.MAIN)
     }

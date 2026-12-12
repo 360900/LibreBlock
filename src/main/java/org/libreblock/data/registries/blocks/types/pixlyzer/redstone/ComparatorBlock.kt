@@ -13,21 +13,11 @@
 
 package org.libreblock.data.registries.blocks.types.pixlyzer.redstone
 
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
-import org.libreblock.data.registries.blocks.signals.ComparatorSignals
-import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.input.interaction.InteractionResults
-import org.libreblock.protocol.network.session.play.PlaySession
 
-/** The local use of spec `other/gaps-5` statements 1 and 2. */
-open class ComparatorBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : RedstoneGateBlock(identifier, registries, data), InteractBlockHandler {
-
-    override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?) = if (ComparatorSignals.use(session, target.blockPosition, target.state, hand)) InteractionResults.SUCCESS else InteractionResults.IGNORED
+open class ComparatorBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : RedstoneGateBlock(identifier, registries, data) {
 
     companion object : PixLyzerBlockFactory<ComparatorBlock> {
         override fun build(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>): ComparatorBlock {

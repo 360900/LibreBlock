@@ -102,6 +102,7 @@ class BreakHandler(
         if (destroying) send(PlayerActionC2SP.Actions.CANCELLED_DIGGING, this.position, face, 0)
         session.predictions.predict {
             val state = session.world[position]
+            if (state != null && !isAir(state) && progress == 0.0f) interactions.use.reactions.attack(position, state)
             if (state != null && !isAir(state) && progress(state) >= 1.0f) {
                 destroy(position)
             } else {
