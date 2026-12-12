@@ -1,0 +1,5 @@
+{
+"cold":{"asset_id":"minecraft:entity/frog/frog_cold"},
+"temperate":{"asset_id":"minecraft:entity/frog/frog_temperate"},
+"warm":{"asset_id":"minecraft:entity/frog/frog_warm"}
+}

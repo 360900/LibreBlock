@@ -17,7 +17,6 @@ import de.bixilon.kutil.file.PathUtil.div
 import java.nio.file.Files
 import java.nio.file.Path
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.terminal.RunConfiguration
 
 object ParityUtil {

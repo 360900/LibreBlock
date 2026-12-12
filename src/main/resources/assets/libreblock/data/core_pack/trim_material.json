@@ -1,0 +1,13 @@
+{
+"amethyst":{"palette_id":"minecraft:trim/amethyst","description":{"translate":"trim_material.minecraft.amethyst","color":"#9A5CC6"}},
+"copper":{"palette_id":"minecraft:trim/copper","description":{"translate":"trim_material.minecraft.copper","color":"#B4684D"}},
+"diamond":{"palette_id":"minecraft:trim/diamond","description":{"translate":"trim_material.minecraft.diamond","color":"#6EECD2"}},
+"emerald":{"palette_id":"minecraft:trim/emerald","description":{"translate":"trim_material.minecraft.emerald","color":"#11A036"}},
+"gold":{"palette_id":"minecraft:trim/gold","description":{"translate":"trim_material.minecraft.gold","color":"#DEB12D"}},
+"iron":{"palette_id":"minecraft:trim/iron","description":{"translate":"trim_material.minecraft.iron","color":"#ECECEC"}},
+"lapis":{"palette_id":"minecraft:trim/lapis","description":{"translate":"trim_material.minecraft.lapis","color":"#416E97"}},
+"netherite":{"palette_id":"minecraft:trim/netherite","description":{"translate":"trim_material.minecraft.netherite","color":"#625859"}},
+"quartz":{"palette_id":"minecraft:trim/quartz","description":{"translate":"trim_material.minecraft.quartz","color":"#E3D4C4"}},
+"redstone":{"palette_id":"minecraft:trim/redstone","description":{"translate":"trim_material.minecraft.redstone","color":"#971607"}},
+"resin":{"palette_id":"minecraft:trim/resin","description":{"translate":"trim_material.minecraft.resin","color":"#FC7812"}}
+}

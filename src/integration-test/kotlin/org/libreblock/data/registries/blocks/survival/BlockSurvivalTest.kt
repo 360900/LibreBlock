@@ -463,7 +463,7 @@ class BlockSurvivalTest {
     }
 
     fun `would survive predicate`() {
-        val predicate = mapOf("type" to "minecraft:would_survive", "state" to mapOf("Name" to "minecraft:torch"), "offset" to listOf(0, 1, 0))
+        val predicate = mapOf("type" to "minecraft:would_survive", "state" to mapOf("id" to "minecraft:torch"), "offset" to listOf(0, 1, 0))
         assertEquals(BlockPredicates.test(predicate, level(P to stone), P), true)
         assertEquals(BlockPredicates.test(predicate, level(), P), false)
     }

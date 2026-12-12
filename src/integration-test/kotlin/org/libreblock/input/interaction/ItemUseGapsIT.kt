@@ -101,7 +101,7 @@ class ItemUseGapsIT {
     private fun tag(tag: String, offset: List<Int>? = null) = mapOf("type" to "minecraft:matching_block_tag", "tag" to tag) + (offset?.let { mapOf("offset" to it) } ?: emptyMap())
     private fun blocks(blocks: Any, offset: List<Int>? = null) = mapOf("type" to "minecraft:matching_blocks", "blocks" to blocks) + (offset?.let { mapOf("offset" to it) } ?: emptyMap())
     private fun allOf(vararg predicates: Map<String, Any?>) = mapOf("type" to "minecraft:all_of", "predicates" to predicates.toList())
-    private fun simple(name: String) = mapOf("type" to "minecraft:simple", "state" to mapOf("Name" to name))
+    private fun simple(name: String) = mapOf("type" to "minecraft:simple", "state" to mapOf("id" to name))
     private val airAbove = tag("minecraft:air", listOf(0, 1, 0))
     private fun rules(vararg rules: Pair<Map<String, Any?>, Any>) = mapOf("type" to "minecraft:rule_based", "rules" to rules.map { mapOf("if_true" to it.first, "then" to it.second) })
 
@@ -165,7 +165,7 @@ class ItemUseGapsIT {
         assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:all_of", "predicates" to emptyList<Any>()), level, at), true)
         assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:any_of", "predicates" to emptyList<Any>()), level, at), false)
         assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:not", "predicate" to mapOf("type" to "minecraft:true")), level, at), false)
-        assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:would_survive", "state" to mapOf("Name" to "minecraft:stone")), level, at), true)
+        assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:would_survive", "state" to mapOf("id" to "minecraft:stone")), level, at), true)
     }
 
     fun `offset out of range fails decoding`() {

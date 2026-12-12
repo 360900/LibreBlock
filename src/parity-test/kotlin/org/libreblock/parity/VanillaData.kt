@@ -11,7 +11,7 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.data.vanilla
+package org.libreblock.parity
 
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.util.logging.Log
@@ -22,16 +22,13 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
-/** Output of the release's own data generator, run once on this machine. The client reads only its built-in data pack, for the known packs (`KnownPackRepository`); the parity tests compare with its reports. */
+/** Output of the release's own data generator, run once on this machine; the parity tests compare the client with its reports. */
 class VanillaData(val release: VanillaRelease) {
     val dir: Path = release.dir / "generated"
 
     init {
         if (!Files.isDirectory(dir)) generate() // moved in atomically, so present means complete
     }
-
-    /** A file of the built-in data pack, e.g. `minecraft/dimension_type/overworld.json`. */
-    fun data(path: String): Path = dir / "data" / path
 
     private fun generate() {
         Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "Generating data for ${release.name}, only needed once" }

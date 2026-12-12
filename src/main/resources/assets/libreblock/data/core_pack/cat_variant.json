@@ -1,0 +1,13 @@
+{
+"all_black":{"asset_id":"minecraft:entity/cat/cat_all_black","baby_asset_id":"minecraft:entity/cat/cat_all_black_baby"},
+"black":{"asset_id":"minecraft:entity/cat/cat_black","baby_asset_id":"minecraft:entity/cat/cat_black_baby"},
+"british_shorthair":{"asset_id":"minecraft:entity/cat/cat_british_shorthair","baby_asset_id":"minecraft:entity/cat/cat_british_shorthair_baby"},
+"calico":{"asset_id":"minecraft:entity/cat/cat_calico","baby_asset_id":"minecraft:entity/cat/cat_calico_baby"},
+"jellie":{"asset_id":"minecraft:entity/cat/cat_jellie","baby_asset_id":"minecraft:entity/cat/cat_jellie_baby"},
+"persian":{"asset_id":"minecraft:entity/cat/cat_persian","baby_asset_id":"minecraft:entity/cat/cat_persian_baby"},
+"ragdoll":{"asset_id":"minecraft:entity/cat/cat_ragdoll","baby_asset_id":"minecraft:entity/cat/cat_ragdoll_baby"},
+"red":{"asset_id":"minecraft:entity/cat/cat_red","baby_asset_id":"minecraft:entity/cat/cat_red_baby"},
+"siamese":{"asset_id":"minecraft:entity/cat/cat_siamese","baby_asset_id":"minecraft:entity/cat/cat_siamese_baby"},
+"tabby":{"asset_id":"minecraft:entity/cat/cat_tabby","baby_asset_id":"minecraft:entity/cat/cat_tabby_baby"},
+"white":{"asset_id":"minecraft:entity/cat/cat_white","baby_asset_id":"minecraft:entity/cat/cat_white_baby"}
+}

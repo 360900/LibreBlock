@@ -15,6 +15,7 @@ import unittest
 
 import block_states
 import builtin_registries
+import core_pack
 import entity_types
 import item_defaults
 import packet_ids
@@ -564,6 +565,56 @@ class EntityTypesTest(unittest.TestCase):
             types(TYPES.replace("`minecraft:pig` | 2", "`minecraft:cow` | 2").replace("`minecraft:pig`, ", "`minecraft:cow`, "))
 
 
+class CorePackTest(unittest.TestCase):
+    def test_camel_rule(self):
+        vectors = {"bad_respawn_point": "badRespawnPoint", "out_of_world": "outOfWorld", "sulfur_cube_hot": "sulfurCubeHot", "wither": "wither", "in_fire": "inFire"}
+        self.assertEqual({path: core_pack.camel(path) for path in vectors}, vectors)
+
+    def test_copper_names(self):
+        self.assertEqual(core_pack.stage("copper_bulb", 2), "weathered_copper_bulb")
+        self.assertEqual([core_pack.stage("block", number) for number in range(4)], ["copper_block", "exposed_copper", "weathered_copper", "oxidized_copper"])
+        self.assertEqual(core_pack.family_rules(core_pack.SCRAPE, "copper_chest"), [("exposed_copper_chest", "copper_chest"), ("weathered_copper_chest", "exposed_copper_chest"), ("oxidized_copper_chest", "weathered_copper_chest")])
+        self.assertEqual(core_pack.family_rules(core_pack.WAX_OFF, "block")[0], ("waxed_copper_block", "copper_block"))
+        self.assertEqual(core_pack.family_rules("wax-on", "block")[3], ("oxidized_copper", "waxed_oxidized_copper"))
+        self.assertEqual(core_pack.family_rules("wax-on", "copper_bulb")[2], ("weathered_copper_bulb", "waxed_weathered_copper_bulb"))
+
+    def test_order(self):
+        for paths in (["11", "13", "5", "blocks"], ["aztec", "aztec2"], ["creator", "creator_music_box"], ["mud", "mud_bricks", "muddy_mangrove_roots"], ["nether_wood_hanging_sign", "netherite_block", "netherrack"], ["triangle_top", "triangles_top"]):
+            self.assertEqual(list(core_pack.ordered(dict.fromkeys(paths), "paths")), paths)
+        for paths in (["5", "13"], ["aztec2", "aztec"], ["triangles_top", "triangle_top"]):
+            with self.assertRaisesRegex(ValueError, "not in ascending order"):
+                core_pack.ordered(dict.fromkeys(paths), "paths")
+        with self.assertRaisesRegex(ValueError, "row 1 is numbered 2"):
+            core_pack.numbered([["0"], ["2"]], "Rows")
+
+    def test_scalars(self):
+        self.assertEqual([core_pack.scalar(text) for text in ("−64", "1.0", "true", "`minecraft:a`", "9.999999747378752E-6")], [-64, 1.0, True, "minecraft:a", 9.999999747378752e-06])
+        self.assertIsInstance(core_pack.scalar("384"), int)
+        self.assertIsInstance(core_pack.scalar("8.0"), float)
+        self.assertEqual(core_pack.fields("`sound` `minecraft:ambient.cave`, `tick_delay` 6000, `offset` 2.0. No `loop`"), {"sound": "minecraft:ambient.cave", "tick_delay": 6000, "offset": 2.0})
+
+    def test_effect_notation(self):
+        parse = core_pack.Expression.parse
+        self.assertEqual(parse("{minecraft:knockback: [{effect: ADD(L(1.0, 1.0))}]}"), {"minecraft:knockback": [{"effect": {"type": "minecraft:add", "value": {"type": "minecraft:linear", "base": 1.0, "per_level_above_first": 1.0}}}]})
+        self.assertEqual(parse("DMG(TAGS[+is_fire, -bypasses_invulnerability])"), {"type": "minecraft:damage_source_properties", "predicate": {"tags": [{"id": "#minecraft:is_fire", "expected": True}, {"id": "#minecraft:bypasses_invulnerability", "expected": False}]}})
+        self.assertEqual(parse("ALL[NOT(ENT(this, {minecraft:vehicle: {}})), ANY[]]"), {"type": "minecraft:all_of", "terms": [{"type": "minecraft:inverted", "term": {"type": "minecraft:entity_properties", "entity": "this", "predicate": {"minecraft:vehicle": {}}}}, {"type": "minecraft:any_of", "terms": []}]})
+        self.assertEqual(parse("ATTR(oxygen_bonus, L(1.0, 1.0), add_value)", "respiration")["id"], "minecraft:enchantment.respiration")
+        self.assertEqual(parse('{age: "0", offset: [0, -1, 0], min: -0.15, items: #minecraft:enchantable/armor, a: SOUL}', constants={"SOUL": {"b": 1}}), {"age": "0", "offset": [0, -1, 0], "min": -0.15, "items": "#minecraft:enchantable/armor", "a": {"b": 1}})
+        for text in ("{a: 1} b", "{a 1}", "UNKNOWN(1)", "TAGS[is_fire]"):
+            with self.assertRaises(ValueError):
+                parse(text)
+
+    def test_float_providers(self):
+        self.assertEqual(core_pack.float_provider("1.2"), 1.2)
+        self.assertEqual(core_pack.float_provider("`minecraft:trapezoid` with min 0.8, max 1.2, plateau 0.0"), {"type": "minecraft:trapezoid", "min": 0.8, "max": 1.2, "plateau": 0.0})
+        self.assertEqual(core_pack.float_provider("`minecraft:uniform` with `min_inclusive` 0.33333334, `max_exclusive` 0.5"), {"type": "minecraft:uniform", "min_inclusive": 0.33333334, "max_exclusive": 0.5})
+
+    def test_files(self):
+        files = core_pack.files({"worldgen/biome": {"plains": {"downfall": 0.4}}, "world_clock": {"overworld": {}}}, {"core": ["minecraft", "core", "26.4"], "features": []})
+        self.assertEqual(list(files), ["known_packs", "core_pack/worldgen/biome", "core_pack/world_clock"])
+        self.assertEqual(files["core_pack/worldgen/biome"], '{\n"plains":{"downfall":0.4}\n}\n')
+
+
 GENERATORS = (builtin_registries, sound_events, block_states, item_defaults, packet_ids, entity_types)
 
 
@@ -577,6 +628,39 @@ class IntegratedTest(unittest.TestCase):
         for generator in GENERATORS:
             data = generator.load() if hasattr(generator, "load") else generator.parse(spec.read(generator.SPEC))
             self.assertEqual((spec.DATA / f"{generator.NAME}.json").read_text(encoding="utf-8"), getattr(generator, "dump", spec.dump)(data), generator.NAME)
+
+
+@unittest.skipUnless(all((spec.SPECS / f"{name}.md").exists() for name in core_pack.SPECS), "needs the reviewed specs")
+class IntegratedCorePackTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.registries, cls.packs = core_pack.load()
+
+    def test_integrated_files_are_current(self):
+        files = core_pack.files(self.registries, self.packs)
+        for name, text in files.items():
+            self.assertEqual((spec.DATA / f"{name}.json").read_text(encoding="utf-8"), text, name)
+        integrated = {file.relative_to(spec.DATA).with_suffix("").as_posix() for file in (spec.DATA / core_pack.NAME).rglob("*.json")}
+        self.assertEqual(integrated, set(files) - {core_pack.PACKS})
+
+    def test_counts(self):
+        self.assertEqual(len(self.registries), 34)
+        self.assertEqual(sum(len(entries) for entries in self.registries.values()), 601)
+        self.assertEqual(self.packs, {"core": ["minecraft", "core", "26.4"], "features": [["minecraft", name, "26.4"] for name in ("minecart_improvements", "redstone_experiments", "trade_rebalance")]})
+
+    def test_totals(self):
+        biomes = self.registries["worldgen/biome"].values()
+        self.assertEqual(sum(not biome["has_precipitation"] for biome in biomes), 18)
+        self.assertEqual([sum(key in biome["effects"] for biome in biomes) for key in ("foliage_color", "dry_foliage_color", "grass_color")], [8, 5, 7])
+        damage = self.registries["damage_type"]
+        self.assertEqual(sum(entry["message_id"] == core_pack.camel(path) for path, entry in damage.items()), 37)
+        self.assertEqual(sum(entry["scaling"] == "always" for entry in damage.values()), 4)
+        enchantments = self.registries["enchantment"].values()
+        self.assertEqual([sum(key in entry for entry in enchantments) for key in ("effects", "exclusive_set", "primary_items")], [42, 18, 5])
+        rules = {path: [len(record["block_state_provider"]["rules"]) for record in records] for path, records in self.registries["block_transformer"].items()}
+        self.assertEqual(rules, {"axe": [25, 39, 3, 3, 52, 4, 4], "hoe": [2, 1], "honeycomb": [52, 4, 4], "shovel": [1]})
+        regular = sum(entry == {f"{action}_sound": f"minecraft:block.{path}.{action}" for action in core_pack.ACTIONS} for path, entry in self.registries["block_sound_set"].items())
+        self.assertEqual(regular, 119)
 
 
 if __name__ == "__main__":

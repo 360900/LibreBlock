@@ -74,8 +74,8 @@ class ItemClientBehaviorIT {
         val player = create()
         val registries = player.session.registries
         player.transformers(
-            record(mapOf("Name" to "minecraft:dirt"), "disallowed_faces" to listOf("down"), "particle" to "scrape", "consume_on_use" to false),
-            record(mapOf("type" to "minecraft:copy_properties", "source" to mapOf("Name" to "minecraft:dirt")), "particle" to "wax_off", "transform_type" to "copper_chest"),
+            record(mapOf("id" to "minecraft:dirt"), "disallowed_faces" to listOf("down"), "particle" to "scrape", "consume_on_use" to false),
+            record(mapOf("type" to "minecraft:copy_properties", "source" to mapOf("id" to "minecraft:dirt")), "particle" to "wax_off", "transform_type" to "copper_chest"),
         )
         val records = BlockTransformerBehavior.records(player.stack("stick", components = mapOf("block_transformer" to 0)), registries)!!
         assertEquals(BlockTransformerBehavior.match(records, Directions.UP, registries) { true }, BlockTransformerBehavior.Transform(null, 3005, false, false))
@@ -88,7 +88,7 @@ class ItemClientBehaviorIT {
         val registries = player.session.registries
         val level = player.session.camera.interactions.use.predictions.level
         fun match(provider: Any?) = BlockTransformerBehavior.match(listOf(record(provider)), Directions.UP, registries) { BlockPredicates.test(it, level, BlockPosition(0, 64, 0)) }
-        val dirt = mapOf("Name" to "minecraft:dirt")
+        val dirt = mapOf("id" to "minecraft:dirt")
         assertEquals(match(mapOf("type" to "minecraft:rule_based", "rules" to listOf(mapOf("if_true" to mapOf("type" to "minecraft:true"), "then" to dirt))))?.consume, true)
         assertNull(match(mapOf("type" to "minecraft:rule_based", "rules" to emptyList<Any>())))
         assertEquals(match(mapOf("type" to "minecraft:rule_based", "rules" to emptyList<Any>(), "fallback" to dirt))?.consume, true)
@@ -102,7 +102,7 @@ class ItemClientBehaviorIT {
         val session = player.session
         val position = BlockPosition(3, 63, 3)
         session.world[position] = stone(session)
-        player.transformers(record(mapOf("Name" to "minecraft:dirt"), "particle" to "scrape"))
+        player.transformers(record(mapOf("id" to "minecraft:dirt"), "particle" to "scrape"))
         player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("stick", 2, mapOf("block_transformer" to 0))
         assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.SUCCESS)
         assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 1)

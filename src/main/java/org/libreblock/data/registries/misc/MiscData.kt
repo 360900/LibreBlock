@@ -37,7 +37,7 @@ class MiscData(override var parent: MiscData? = null) : Parentable<MiscData> {
         return time
     }
 
-    /** The item's default data components from the data generator report, by component id. */
+    /** The item's default data components, by component id. */
     fun getComponents(item: Item): Map<String, Any?> = components[item] ?: parent?.getComponents(item) ?: emptyMap()
 
     fun rawUpdate(data: JsonObject?, registries: Registries) {

@@ -11,11 +11,10 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.data.vanilla
+package org.libreblock.parity
 
 import com.fasterxml.jackson.databind.JsonNode
 import de.bixilon.kutil.file.PathUtil.div
-import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -33,7 +32,7 @@ import java.security.DigestInputStream
 import java.security.MessageDigest
 
 /** A release from Mojang's version manifest. Its files are downloaded on first use, verified and cached in [dir]. */
-class VanillaRelease(val name: String, val dir: Path = AssetsOptions.path / "vanilla" / name) {
+class VanillaRelease(val name: String, val dir: Path) {
     val json: JsonNode by lazy { cached(dir / "version.json") { manifest()["versions"].firstOrNull { it["id"].asText() == name }?.get("url")?.asText() ?: throw IllegalArgumentException("Unknown release: $name") } }
     val javaVersion: Int get() = json["javaVersion"]?.get("majorVersion")?.asInt() ?: 8
 

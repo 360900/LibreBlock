@@ -80,7 +80,7 @@ object BlockTransformerBehavior {
             null -> return null
             else -> registries.syncedData[PROVIDERS]?.get(ResourceLocation.of(holder.toString())) as? Map<*, *>
         } ?: return null
-        val type = provider["type"]?.toString() ?: return provider["Name"] != null
+        val type = provider["type"]?.toString() ?: return provider["id"] != null
         fun nested(key: String) = yields(provider[key], registries, predicate, depth + 1)
         return when (type.removePrefix("minecraft:")) {
             "simple", "weighted", "noise", "noise_threshold", "dual_noise" -> true

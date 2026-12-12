@@ -15,7 +15,6 @@ package org.libreblock.parity
 
 import com.fasterxml.jackson.databind.JsonNode
 import de.bixilon.kutil.file.PathUtil.div
-import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.util.json.Jackson
 import java.nio.file.Files
 

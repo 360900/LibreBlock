@@ -20,7 +20,6 @@ import java.nio.file.Path
 import java.util.*
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.parity.ParityUtil.await
 import org.libreblock.parity.ParityUtil.deleteRecursively
 

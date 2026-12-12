@@ -1,0 +1,4 @@
+{
+"classic":{"ambient_sound":"minecraft:entity.cow.ambient","hurt_sound":"minecraft:entity.cow.hurt","death_sound":"minecraft:entity.cow.death","step_sound":"minecraft:entity.cow.step"},
+"moody":{"ambient_sound":"minecraft:entity.cow_moody.ambient","hurt_sound":"minecraft:entity.cow_moody.hurt","death_sound":"minecraft:entity.cow_moody.death","step_sound":"minecraft:entity.cow_moody.step"}
+}

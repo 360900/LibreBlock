@@ -53,8 +53,6 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.nio.file.Files
-import java.nio.file.Path
 
 @Test(groups = ["registries"])
 class SyncedRegistriesTest {
@@ -63,7 +61,7 @@ class SyncedRegistriesTest {
     private val item = minecraft("item")
 
     private val cost = mapOf("base" to 1, "per_level_above_first" to 1)
-    private val sharpness = mapOf("description" to "Sharpness", "supported_items" to "#minecraft:swords", "weight" to 10, "max_level" to 5, "min_cost" to cost, "max_cost" to cost, "anvil_cost" to 1, "slots" to listOf("mainhand"))
+    private val sharpness = mapOf("description" to "Sharpness", "supported_items" to emptyList<String>(), "weight" to 10, "max_level" to 5, "min_cost" to cost, "max_cost" to cost, "anvil_cost" to 1, "slots" to listOf("mainhand"))
     private val pattern = mapOf("asset_id" to "minecraft:a", "description" to "a")
 
     private fun registries() = Registries(version = IT.VERSION)
@@ -76,7 +74,8 @@ class SyncedRegistriesTest {
         "wolf_sound_variant", "pig_sound_variant", "cat_sound_variant", "chicken_sound_variant" -> mapOf("adult_sounds" to emptyMap<String, Any>(), "baby_sounds" to emptyMap<String, Any>())
         "damage_type" -> mapOf("message_id" to "a", "scaling" to "never", "exhaustion" to 0.0f)
         "trim_material" -> mapOf("palette_id" to "minecraft:a", "description" to "a")
-        "block_transformer" -> listOf(mapOf("block_state_provider" to mapOf("Name" to "minecraft:dirt")))
+        "block_transformer" -> listOf(mapOf("block_state_provider" to mapOf("type" to "minecraft:rule_based", "rules" to emptyList<Any>())))
+        "dispense_behavior" -> listOf(mapOf("type" to "minecraft:drop_item"))
         "jukebox_song" -> mapOf("sound_event" to "minecraft:a", "description" to "a", "length_in_seconds" to 1.0f, "comparator_output" to 0)
         "instrument" -> mapOf("sound_event" to "minecraft:a", "description" to "a", "use_duration" to 1.0f, "range" to 1.0f)
         else -> mapOf("asset_id" to "minecraft:a", "baby_asset_id" to "minecraft:a")
@@ -106,18 +105,16 @@ class SyncedRegistriesTest {
     }
 
     fun `known packs select exact triples in server order`() {
-        val repository = KnownPackRepository(mapOf(KnownPack("minecraft", "core", "26.4") to Path.of("core"), KnownPack("minecraft", "redstone_experiments", "26.4") to Path.of("redstone")))
+        val none = KnownPackSource { _, _ -> null }
+        val repository = KnownPackRepository(mapOf(KnownPack("minecraft", "core", "26.4") to none, KnownPack("minecraft", "redstone_experiments", "26.4") to none))
         val offered = listOf(KnownPack("custom", "p", "1"), KnownPack("minecraft", "core", "26.4"), KnownPack("minecraft", "core", "26.3"))
         assertEquals(repository.select(offered), listOf(KnownPack("minecraft", "core", "26.4")))
     }
 
     fun `known packs load absent entries from the last selected pack`() {
-        val first = Files.createTempDirectory("known-pack")
-        val second = Files.createTempDirectory("known-pack")
-        fun write(root: Path, entry: String, json: String) = (root.resolve("minecraft/trim_pattern/$entry.json")).also { Files.createDirectories(it.parent) }.let { Files.writeString(it, json) }
-        write(first, "a", """{"asset_id": "minecraft:first", "description": "a"}""")
-        write(second, "a", """{"asset_id": "minecraft:second", "description": "a"}""")
-        write(first, "broken", """{"asset_id": "minecraft:first",}""")
+        fun pack(vararg entries: Pair<String, Any>) = KnownPackSource { registry, entry -> entries.toMap()["${entry.namespace}:${registry.path}/${entry.path}"] }
+        val first = pack("minecraft:trim_pattern/a" to mapOf("asset_id" to "minecraft:first", "description" to "a"), "minecraft:trim_pattern/broken" to mapOf("asset_id" to "minecraft:first"))
+        val second = pack("minecraft:trim_pattern/a" to mapOf("asset_id" to "minecraft:second", "description" to "a"))
         val selected = listOf(KnownPack("minecraft", "core", "26.4"), KnownPack("minecraft", "extra", "26.4"))
         val repository = KnownPackRepository(mapOf(selected[0] to first, selected[1] to second))
 
@@ -376,7 +373,7 @@ class SyncedRegistriesTest {
         assertThrows { SyncedSchemas.validate(rl("damage_type"), validMap("damage_type") + ("scaling" to "sometimes"), references) }
         assertThrows { SyncedSchemas.validate(rl("damage_type"), validMap("damage_type") + ("effects" to "tickling"), references) }
         assertThrows { SyncedSchemas.validate(rl("trim_material"), validMap("trim_material") - "palette_id", references) }
-        assertThrows { SyncedSchemas.validate(rl("block_transformer"), listOf(mapOf("block_state_provider" to mapOf("Name" to "minecraft:dirt"), "particle" to "sparkle")), references) }
+        assertThrows { SyncedSchemas.validate(rl("block_transformer"), listOf(mapOf("block_state_provider" to mapOf("id" to "minecraft:dirt"), "particle" to "sparkle")), references) }
         assertThrows { SyncedSchemas.validate(rl("enchantment"), sharpness + ("slots" to listOf("tail")), references) }
     }
 

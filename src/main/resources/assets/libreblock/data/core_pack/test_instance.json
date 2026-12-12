@@ -1,0 +1,3 @@
+{
+"always_pass":{"type":"minecraft:function","function":"minecraft:always_pass","environment":"minecraft:default","structure":"minecraft:empty","max_ticks":1,"setup_ticks":1,"required":false}
+}

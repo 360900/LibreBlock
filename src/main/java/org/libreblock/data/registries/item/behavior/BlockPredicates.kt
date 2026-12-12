@@ -71,10 +71,10 @@ object BlockPredicates {
         else -> null
     }
 
-    /** The block state of a state codec map (`Name`, `Properties`), or null when the block is unknown. */
+    /** The block state of its full form (`id`, `properties`; data/block-states 6.6), or null when the block is unknown. */
     fun Level.state(map: Map<*, *>): BlockState? {
-        var state = registries.block[ResourceLocation.of(map["Name"].toString())]?.states?.default ?: return null
-        for ((name, value) in map["Properties"] as? Map<*, *> ?: emptyMap<Any, Any>()) {
+        var state = registries.block[ResourceLocation.of(map["id"].toString())]?.states?.default ?: return null
+        for ((name, value) in map["properties"] as? Map<*, *> ?: emptyMap<Any, Any>()) {
             val property = state.properties.keys.firstOrNull { it.name == name } ?: continue
             val resolved = (state.block.states as? PropertyStateManager)?.value(property, value.toString()) ?: continue
             state = runCatching { state.withProperties(property to resolved) }.getOrNull() ?: continue

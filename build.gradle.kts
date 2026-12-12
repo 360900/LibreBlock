@@ -59,7 +59,7 @@ fun getProperty(name: String): String {
     return value.toString()
 }
 
-val JAVA_VERSION = 25 // 26.4's data generator runs on it too
+val JAVA_VERSION = 25 // the parity tests run 26.4's server and data generator on it too
 
 group = "org.libreblock"
 version = "0.1-pre"

@@ -13,52 +13,44 @@
 
 package org.libreblock.data.registries.registries.synced
 
-import com.fasterxml.jackson.core.StreamReadFeature
-import com.fasterxml.jackson.databind.DeserializationFeature
-import com.fasterxml.jackson.databind.json.JsonMapper
+import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
 import java.io.FileNotFoundException
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.io.path.div
-import kotlin.io.path.isDirectory
-import kotlin.io.path.name
 
-/** Data packs the client can read, by known-pack triple; each maps to its `data` directory. */
-class KnownPackRepository(val packs: Map<KnownPack, Path>) {
+/** A data pack the client can read synchronized registry entries from. */
+fun interface KnownPackSource {
+    /** The entry at `<entry namespace>:<registry path>/<entry path>` in the data form of its registry, or null when the pack has none. */
+    fun read(registry: ResourceLocation, entry: ResourceLocation): Any?
+}
 
+/** The known packs the client trusts, by their triple (data/synced-registries, 1; data/core-pack-world, Known packs). */
+class KnownPackRepository(val packs: Map<KnownPack, KnownPackSource>) {
+
+    /** The offered packs the client trusts, in the server's order. */
     fun select(offered: List<KnownPack>) = offered.filter { it in packs }
 
-    /** Reads `<entry namespace>/<registry path>/<entry path>.json` from the last selected pack that has it. */
-    fun read(selected: List<KnownPack>, registry: ResourceLocation, entry: ResourceLocation): Map<String, Any?> {
-        for (pack in selected.asReversed()) {
-            val file = packs[pack]?.resolve("${entry.namespace}/${registry.path}/${entry.path}.json") ?: continue
-            if (!Files.isRegularFile(file)) continue
-            return Files.newInputStream(file).use { MAPPER.readValue(it, Map::class.java) }.cast()
-        }
+    /** Reads an entry listed without data from the last selected pack that has it. */
+    fun read(selected: List<KnownPack>, registry: ResourceLocation, entry: ResourceLocation): Any {
+        for (pack in selected.asReversed()) return packs[pack]?.read(registry, entry) ?: continue
         throw FileNotFoundException("No known pack provides $entry of $registry")
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun Map<*, *>.cast() = this as Map<String, Any?>
-
     companion object {
         val EMPTY = KnownPackRepository(emptyMap())
-        private val MAPPER = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build()
-        private val CACHE = HashMap<String, KnownPackRepository>()
+        private val NO_ENTRIES = KnownPackSource { _, _ -> null }
 
-        /** The built-in data pack (`minecraft:core`) and every bundled feature pack of [version]. */
-        fun of(version: String): KnownPackRepository = synchronized(CACHE) {
-            CACHE.getOrPut(version) {
-                val data = VanillaRelease(version).dir / "generated" / "data"
-                if (!data.isDirectory()) return@getOrPut EMPTY
-                val packs = linkedMapOf(KnownPack("minecraft", "core", version) to data)
-                val features = data / "minecraft" / "datapacks"
-                if (features.isDirectory()) Files.list(features).use { it.toList() }.sortedBy { it.name }.forEach { if ((it / "data").isDirectory()) packs[KnownPack("minecraft", it.name, version)] = it / "data" }
-                KnownPackRepository(packs)
-            }
+        /** The built-in pack, read from [CorePackTable], and the bundled feature packs. */
+        val BUILT_IN: KnownPackRepository by lazy {
+            val packs = LinkedHashMap<KnownPack, KnownPackSource>()
+            packs[CorePackTable.core.pack()] = KnownPackSource(CorePackTable::get)
+            for (feature in CorePackTable.features) packs[feature.pack()] = NO_ENTRIES
+            KnownPackRepository(packs)
         }
+
+        /** The packs of the release [version]: the tables hold those of [BUILT_IN]'s version only. */
+        fun of(version: String) = if (version == CorePackTable.core[2]) BUILT_IN else EMPTY
+
+        private fun List<String>.pack() = KnownPack(this[0], this[1], this[2])
     }
 }
