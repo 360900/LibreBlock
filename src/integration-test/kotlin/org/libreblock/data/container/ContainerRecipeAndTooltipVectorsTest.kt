@@ -424,6 +424,8 @@ class ContainerRecipeAndTooltipVectorsTest {
         val lines = ContainerTooltips.buildLines(s, item)
         val headLine = ContainerTooltips.modifierLine(s.language, head)!!.message
         val mainLine = ContainerTooltips.modifierLine(s.language, main)!!.message
+        assertEquals(headLine, "attribute.modifier.plus.0(2,attribute.name.armor)")
+        assertEquals(mainLine, "attribute.modifier.plus.0(5,attribute.name.attack_damage)")
         assertEquals(lines.drop(1).map { it.message }, listOf("", "item.modifiers.mainhand", mainLine, "", "item.modifiers.head", headLine))
         assertEquals(color(lines[2]), ChatColors.GRAY)
         assertEquals(color(lines[5]), ChatColors.GRAY)

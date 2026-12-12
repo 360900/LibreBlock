@@ -49,6 +49,7 @@ import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.KEY_CODES
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.KEY_CODE_MAPPING
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.glfw
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.scalePosition
+import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.standardCursor
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.unscalePosition
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
@@ -95,9 +96,7 @@ class GlfwWindow(
             if (field == value) {
                 return
             }
-            val handle = standardCursors.getOrPut(value) {
-                if (value == CursorShapes.ARROW) MemoryUtil.NULL else glfwCreateStandardCursor(value.glfw)
-            }
+            val handle = standardCursors.standardCursor(value, { log { "No $it cursor on this platform, using the arrow" } }, ::glfwCreateStandardCursor)
             glfwSetCursor(window, handle)
             field = value
         }
@@ -558,7 +557,8 @@ class GlfwWindow(
             }
             DefaultThreadPool += {
                 log { "Initializing library..." }
-                GLFWErrorCallback.createPrint(Log.FATAL_PRINT_STREAM).set()
+                val print = GLFWErrorCallback.createPrint(Log.FATAL_PRINT_STREAM)
+                GLFWErrorCallback.create { error, description -> if (GlfwUtil.isFatal(error)) print.invoke(error, description) }.set()
                 if (PlatformInfo.OS == OSTypes.LINUX) {
                     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11)
                 }

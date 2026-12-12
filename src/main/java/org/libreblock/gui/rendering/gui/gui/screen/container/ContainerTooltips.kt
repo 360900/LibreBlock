@@ -327,7 +327,7 @@ object ContainerTooltips {
             attribute == KNOCKBACK_RESISTANCE -> amount * 10.0
             else -> amount
         }
-        val name = TextComponent(attribute.toString())
+        val name = lang.tr("attribute.name.${attribute.path}")
         if (base != null) return BaseComponent(TextComponent(" "), lang.tr("attribute.modifier.equals.$operation", MODIFIER_FORMAT.format(magnitude), name)).colored(ChatColors.DARK_GREEN)
         val sentiment = SENTIMENTS[attribute] ?: 0
         return when {

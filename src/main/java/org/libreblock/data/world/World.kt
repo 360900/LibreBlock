@@ -129,7 +129,6 @@ class World(
         lock.lock()
         chunks.clear()
         biomes.clearTints()
-        lightTasks.reset()
         predictions.reset()
         time = WorldTime()
         weather = WorldWeather.SUNNY
@@ -140,6 +139,7 @@ class World(
         nowPlaying = null
         breaking.clear()
         lock.unlock()
+        lightTasks.reset()
     }
 
     /** Level creation by `minecraft:login` or a cross-dimension `minecraft:respawn` (world/time-weather-sync, rules 2 and 12). */

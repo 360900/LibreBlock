@@ -20,6 +20,7 @@ import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil.w
 import org.libreblock.data.world.positions.ChunkPosition
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.fail
 import org.testng.annotations.Test
 import java.lang.management.ManagementFactory
@@ -74,5 +75,25 @@ class LightEngineThreadTest {
         }
         assertEquals(world.height(8, 8), 11)
         assertEquals(world.height(7, 8), 1)
+    }
+
+    /** Before a server view distance, a running engine looks chunks up through the world lock, so clearing the world must not hold it while it waits for the engine. */
+    fun `world clear waits for a running engine without the world lock`() {
+        val world = w()
+        var error: Throwable? = null
+        val engine = Thread({
+            try {
+                world.whileRunning({ world.clear() }) { world.chunks[origin] }
+            } catch (thrown: Throwable) {
+                error = thrown
+            }
+        }, "light engine")
+        engine.isDaemon = true
+        engine.start()
+        engine.join(20000)
+        assertFalse(engine.isAlive, "world clear and the light engine deadlock")
+        error?.let { throw it }
+        assertNull(world.chunks[origin])
+        assertFalse(world.light.isLit(0, 0))
     }
 }

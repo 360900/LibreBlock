@@ -20,6 +20,7 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.lwjgl.glfw.GLFW.*
+import org.lwjgl.system.MemoryUtil
 
 object GlfwUtil {
 
@@ -194,6 +195,15 @@ object GlfwUtil {
             CursorShapes.RESIZE_ALL -> GLFW_RESIZE_ALL_CURSOR
             CursorShapes.NOT_ALLOWED -> GLFW_NOT_ALLOWED_CURSOR
         }
+
+    /** A standard cursor shape the platform lacks is no error: the window falls back to the arrow (see [standardCursor]). */
+    fun isFatal(error: Int) = error != GLFW_CURSOR_UNAVAILABLE
+
+    /** The cursor of [shape], created once; the arrow and a shape the platform lacks are NULL, which GLFW draws as the arrow. */
+    fun MutableMap<CursorShapes, Long>.standardCursor(shape: CursorShapes, missing: (CursorShapes) -> Unit, create: (Int) -> Long): Long = getOrPut(shape) {
+        if (shape == CursorShapes.ARROW) return@getOrPut MemoryUtil.NULL
+        create(shape.glfw).also { if (it == MemoryUtil.NULL) missing(shape) }
+    }
 
 
     fun GlfwWindow.scalePosition(position: Vec2i): Vec2i {
