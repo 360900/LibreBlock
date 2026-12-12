@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.LayeredArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.data.TextureData
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
@@ -70,11 +71,12 @@ class OpenGlTextureArray(
         return Vec2i(resolution)
     }
 
-    private fun glUpload(texture: Texture) {
+    private fun glUpload(texture: Texture, resolution: Int) {
         val data = texture.renderData.cast<OpenGlTextureData>()
 
-        for ((level, buffer) in texture.data.collect().withIndex()) {
+        for ((level, image) in texture.data.collect().withIndex()) {
             if (level > this.mipmaps) break
+            val buffer = texture.sampler.fill(image, resolution shr level)
             buffer.data.position(0)
             buffer.data.limit(buffer.data.capacity())
             gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, data.index, buffer.size.x, buffer.size.y, 1, buffer.glFormat, buffer.glType, buffer.data) }
@@ -113,8 +115,9 @@ class OpenGlTextureArray(
 
     override fun update(texture: Texture) {
         val data = texture.renderData.cast<OpenGlTextureData>()
-        bind(layout[texture]?.array ?: error("Texture array ${data.array} is not uploaded!"))
-        glUpload(texture)
+        val array = layout[texture]?.array ?: error("Texture array ${data.array} is not uploaded!")
+        bind(array)
+        glUpload(texture, array.resolution)
     }
 
 
@@ -140,7 +143,7 @@ class OpenGlTextureArray(
     override fun upload(latch: AbstractLatch?) {
         val first = state == TextureArrayStates.LOADED
         super.upload(latch)
-        val maxLayers = maxOf(1, glGetInteger(GL_MAX_ARRAY_TEXTURE_LAYERS))
+        val maxLayers = glGetInteger(GL_MAX_ARRAY_TEXTURE_LAYERS).coerceIn(1, ShaderTextureIds.MAX_LAYERS)
         var total = 0
         for ((index, textures) in resolution.withIndex()) {
             if (textures.isEmpty()) continue
@@ -154,9 +157,9 @@ class OpenGlTextureArray(
                 for (slot in added) {
                     val texture = slot.texture
                     val size = texture.size
-                    val uvEnd = if (size.x == resolution && size.y == resolution) null else Vec2f(size) / resolution
-                    texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd)
-                    glUpload(texture)
+                    val uvEnd = if (size.x == array.resolution && size.y == array.resolution) null else Vec2f(size) / array.resolution
+                    texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd, texture.sampler.flags)
+                    glUpload(texture, array.resolution)
                     if (texture.animation == null) {
                         texture.data = TextureData.NULL
                     }

@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
@@ -41,6 +42,18 @@ class GuiMeshBuilder(
     override val reused get() = true
 
     override fun addIndexQuad(front: Boolean, reverse: Boolean) = Broken("Who dares?")
+
+    override fun bake(): Mesh {
+        val stride = PrimitiveTypes.QUAD.vertices * struct.floats
+        val native = data.toUnsafeNativeBuffer()
+        val array = if (native == null) data.toArray() else null
+        val runs = GuiMesh.runs(data.size / stride, if (remap) 2 * PrimitiveTypes.TRIANGLE.vertices else PrimitiveTypes.QUAD.vertices) {
+            val index = it * stride + TEXTURE_OFFSET
+            (native?.get(index) ?: array!![index]).toRawBits()
+        }
+        val buffer = createVertexBuffer()
+        return if (runs == null) Mesh(buffer) else GuiMesh(buffer, context.system, runs)
+    }
 
     fun fixIndex() {
         val vertices = data.size / struct.floats
@@ -67,6 +80,10 @@ class GuiMeshBuilder(
                 IndexUtil.addNativeQuad(index, offset * PrimitiveTypes.QUAD.vertices, true, false)
             }
         }
+    }
+
+    private companion object {
+        const val TEXTURE_OFFSET = 4
     }
 
     data class GUIMeshStruct(

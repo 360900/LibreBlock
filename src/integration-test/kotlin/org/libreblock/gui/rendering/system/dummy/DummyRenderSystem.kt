@@ -47,7 +47,7 @@ class DummyRenderSystem(
     override val active: Boolean = true
     override val primitives = PrimitiveTypes.setOfAll()
     override val textureUnits = TextureUnits()
-    val framebufferTextureIndex = textureUnits.allocate()
+    val framebufferTextureIndex = 0
 
     override var viewport = Vec2i.EMPTY
 

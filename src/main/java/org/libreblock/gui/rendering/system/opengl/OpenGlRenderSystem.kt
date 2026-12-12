@@ -87,7 +87,9 @@ class OpenGlRenderSystem(
     var boundTexture = -1
     var nextUniformBufferIndex = 0
     override val textureUnits = TextureUnits()
-    val framebufferTextureIndex = textureUnits.allocate()
+
+    /** Framebuffer and post textures bind to the 2D target of the first units for their draw, texture arrays only keep the 2D array target bound */
+    val framebufferTextureIndex = 0
 
     override var framebuffer: Framebuffer? = null
         set(value) {
@@ -122,6 +124,7 @@ class OpenGlRenderSystem(
         }
 
         this.version = gl { glGetString(GL_VERSION) } ?: "UNKNOWN"
+        textureUnits.limit = gl { glGetInteger(GL_MAX_TEXTURE_IMAGE_UNITS) }
         this.gpuType = gl { glGetString(GL_RENDERER) } ?: "UNKNOWN"
 
         val capabilities = GL.getCapabilities()
@@ -311,8 +314,6 @@ class OpenGlRenderSystem(
         }
 
     companion object {
-        const val MAX_TEXTURE_UNITS = TextureUnits.MAX
-
         private val INITIALIZE = GL::class.java.getDeclaredMethod("initialize").apply { setUnsafeAccessible() }
 
         init {

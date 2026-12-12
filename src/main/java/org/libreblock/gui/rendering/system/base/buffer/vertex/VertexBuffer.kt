@@ -23,6 +23,9 @@ interface VertexBuffer : GpuBuffer {
 
     fun draw()
 
+    /** Draws [count] vertices, or indices when indexed, from [first] on */
+    fun draw(first: Int, count: Int)
+
     fun drop()
 
     /** Replaces the index buffer of an uploaded buffer */

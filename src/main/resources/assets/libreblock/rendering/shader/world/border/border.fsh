@@ -25,7 +25,7 @@ in vec2 finUV;
 
 #include "libreblock:texture"
 
-// repeat addressing, nearest magnification and linear minification with linear mipmaps, emulated on the shared texture array
+// rendering/textures rule 55: linear minification with linear mipmaps, linear magnification only with blur, repeat or clamp addressing, emulated on the shared texture array
 
 vec2 levelSize(int level) {
     return max(floor(uTextureSize / float(1 << level)), vec2(1.0f));
@@ -33,8 +33,9 @@ vec2 levelSize(int level) {
 
 vec4 texel(vec2 position, int level) {
     vec2 size = levelSize(level);
-    vec2 uv = (mod(position, size) + 0.5f) / size * uUVEnd;
-    return getTexture(uTexture >> 28u, vec3(uv, float((uTexture >> 12u) & 0xFFFFu)), level);
+    vec2 wrapped = (uTexture & TEXTURE_CLAMP) != 0u ? clamp(position, vec2(0.0f), size - 1.0f) : mod(position, size);
+    vec2 uv = (wrapped + 0.5f) / size * uUVEnd;
+    return getTexture(uTexture >> 27u, vec3(uv, texture_layer(uTexture)), level);
 }
 
 vec4 bilinear(vec2 uv, int level) {
@@ -49,7 +50,7 @@ vec4 bilinear(vec2 uv, int level) {
 vec4 sampleWall(vec2 uv) {
     vec2 scaled = uv * uTextureSize;
     float lod = log2(max(length(dFdx(scaled)), length(dFdy(scaled))));
-    if (!(lod > 0.0f)) return texel(floor(scaled), 0);
+    if (!(lod > 0.0f)) return (uTexture & TEXTURE_LINEAR) != 0u ? bilinear(uv, 0) : texel(floor(scaled), 0);
     lod = min(lod, float(uMaxLevel));
     int low = int(floor(lod));
     int high = min(low + 1, uMaxLevel);

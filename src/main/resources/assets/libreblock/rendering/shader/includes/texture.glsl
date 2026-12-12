@@ -17,71 +17,95 @@
 #define FIXED_MIPMAP_LEVEL 0
 #endif
 
-uniform sampler2DArray uTextures[16];
+// texture handle: array (bits 0 to 4) and sampler flags (bits 5 and 6) of a shader texture id (animation.glsl), see ShaderTextureIds
+#define TEXTURE_ARRAY_MASK 31u
+#define TEXTURE_LINEAR 32u
+#define TEXTURE_CLAMP 64u
+#define TEXTURE_SAMPLER_MASK 96u
 
-// TODO: This is dumb (and probably slow), use bindless textures and remove all the array crap
+uniform sampler2DArray uTextures[TEXTURE_UNITS];
 
+float texture_layer(uint id) {
+    return float((id >> 12u) & 0x7FFFu);
+}
 
-lowp vec4 getTexture(uint textureId, vec3 uv, uint mipmapLevel) {
-    float lod = float(mipmapLevel);
-    #ifdef UNIFORM_ARRAY_AS_ARRAY
-    return textureLod(uTextures[textureId], uv, lod);
-    #else
-    switch (textureId) {
-        case 0u: return textureLod(uTextures[0], uv, lod);
-        case 1u: return textureLod(uTextures[1], uv, lod);
-        case 2u: return textureLod(uTextures[2], uv, lod);
-        case 3u: return textureLod(uTextures[3], uv, lod);
-        case 4u: return textureLod(uTextures[4], uv, lod);
-        case 5u: return textureLod(uTextures[5], uv, lod);
-        case 6u: return textureLod(uTextures[6], uv, lod);
-        case 7u: return textureLod(uTextures[7], uv, lod);
-        case 8u: return textureLod(uTextures[8], uv, lod);
-        case 9u: return textureLod(uTextures[9], uv, lod);
-        case 10u: return textureLod(uTextures[10], uv, lod);
-        case 11u: return textureLod(uTextures[11], uv, lod);
-        case 12u: return textureLod(uTextures[12], uv, lod);
-        case 13u: return textureLod(uTextures[13], uv, lod);
-        case 14u: return textureLod(uTextures[14], uv, lod);
-        case 15u: return textureLod(uTextures[15], uv, lod);
-        default: return vec4(1.0f);
-    }
+#ifdef UNIFORM_ARRAY_AS_ARRAY
+#define TEXTURE_SELECT(index, op) return op(uTextures[index]);
+#else
+#define TEXTURE_SELECT(index, op) TEXTURE_SWITCH(index, op)
+#endif
+
+lowp vec4 texture_lod(uint array, vec3 uv, float lod) {
+    #define TEXTURE_OP(s) textureLod(s, uv, lod)
+    TEXTURE_SELECT(array, TEXTURE_OP)
+    #undef TEXTURE_OP
     return vec4(1.0f);
-    #endif
 }
 
-lowp vec4 getTexture(uint textureId, vec3 uv, int mipmapLevel) {
-    return getTexture(textureId, uv, uint(mipmapLevel));
+lowp vec4 texture_sample(uint array, vec3 uv) {
+    #define TEXTURE_OP(s) texture(s, uv)
+    TEXTURE_SELECT(array, TEXTURE_OP)
+    #undef TEXTURE_OP
+    return vec4(1.0f);
 }
 
-lowp vec4 getTexture(uint textureId, vec3 uv) {
+ivec2 texture_size(uint array) {
+    #define TEXTURE_OP(s) textureSize(s, 0).xy
+    TEXTURE_SELECT(array, TEXTURE_OP)
+    #undef TEXTURE_OP
+    return ivec2(1);
+}
+
+lowp vec4 texture_fetch(uint array, ivec3 coordinate) {
+    #define TEXTURE_OP(s) texelFetch(s, coordinate, 0)
+    TEXTURE_SELECT(array, TEXTURE_OP)
+    #undef TEXTURE_OP
+    return vec4(1.0f);
+}
+
+// rendering/textures rule 53, emulated on the layer, which repeats or clamps a smaller texture around it (TextureSampler.fill)
+
+ivec2 texture_address(uint handle, ivec2 coordinate, ivec2 size) {
+    if ((handle & TEXTURE_CLAMP) != 0u) return clamp(coordinate, ivec2(0), size - 1);
+    return coordinate - size * ivec2(floor(vec2(coordinate) / vec2(size)));
+}
+
+vec3 texture_clamp(uint handle, vec3 uv) {
+    if ((handle & TEXTURE_CLAMP) == 0u) return uv;
+    vec2 edge = 0.5f / vec2(texture_size(handle & TEXTURE_ARRAY_MASK));
+    return vec3(clamp(uv.xy, edge, 1.0f - edge), uv.z);
+}
+
+lowp vec4 texture_linear(uint handle, vec3 uv) {
+    uint array = handle & TEXTURE_ARRAY_MASK;
+    ivec2 size = texture_size(array);
+    vec2 position = uv.xy * vec2(size) - 0.5f;
+    vec2 base = floor(position);
+    vec2 f = position - base;
+    ivec2 corner = ivec2(base);
+    int layer = int(uv.z);
+    vec4 a = texture_fetch(array, ivec3(texture_address(handle, corner, size), layer));
+    vec4 b = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 0), size), layer));
+    vec4 c = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(0, 1), size), layer));
+    vec4 d = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 1), size), layer));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+lowp vec4 getTexture(uint handle, vec3 uv, uint mipmapLevel) {
+    if ((handle & TEXTURE_LINEAR) != 0u) return texture_linear(handle, uv);
+    return texture_lod(handle & TEXTURE_ARRAY_MASK, texture_clamp(handle, uv), float(mipmapLevel));
+}
+
+lowp vec4 getTexture(uint handle, vec3 uv, int mipmapLevel) {
+    return getTexture(handle, uv, uint(mipmapLevel));
+}
+
+lowp vec4 getTexture(uint handle, vec3 uv) {
     #ifdef FIXED_MIPMAP_LEVEL
-    return getTexture(textureId, uv, FIXED_MIPMAP_LEVEL);
+    return getTexture(handle, uv, FIXED_MIPMAP_LEVEL);
     #else
-    #ifdef UNIFORM_ARRAY_AS_ARRAY
-    return texture(uTextures[textureId], uv);
-    #else
-    switch (textureId) {
-        case 0u: return texture(uTextures[0], uv);
-        case 1u: return texture(uTextures[1], uv);
-        case 2u: return texture(uTextures[2], uv);
-        case 3u: return texture(uTextures[3], uv);
-        case 4u: return texture(uTextures[4], uv);
-        case 5u: return texture(uTextures[5], uv);
-        case 6u: return texture(uTextures[6], uv);
-        case 7u: return texture(uTextures[7], uv);
-        case 8u: return texture(uTextures[8], uv);
-        case 9u: return texture(uTextures[9], uv);
-        case 10u: return texture(uTextures[10], uv);
-        case 11u: return texture(uTextures[11], uv);
-        case 12u: return texture(uTextures[12], uv);
-        case 13u: return texture(uTextures[13], uv);
-        case 14u: return texture(uTextures[14], uv);
-        case 15u: return texture(uTextures[15], uv);
-        default: return vec4(1.0f);
-    }
-    return vec4(1.0f);
-    #endif
+    if ((handle & TEXTURE_LINEAR) != 0u) return texture_linear(handle, uv);
+    return texture_sample(handle & TEXTURE_ARRAY_MASK, texture_clamp(handle, uv));
     #endif
 }
 

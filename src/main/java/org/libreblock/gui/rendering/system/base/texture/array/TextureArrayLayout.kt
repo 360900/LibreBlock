@@ -35,12 +35,18 @@ class TextureArrayLayout(private val units: TextureUnits) {
         val added = mutableListOf<Slot>()
         for (texture in textures) {
             if (texture in slots) continue
-            val array = arrays.find { it.resolution == resolution && it.hasSpace(maxLayers) } ?: LayeredArray(units.allocate(), resolution).also { arrays += it }
+            val array = arrays.find { it.resolution == resolution && it.hasSpace(maxLayers) } ?: create(resolution, maxLayers)
             val slot = Slot(texture, array, array.add())
             slots[texture] = slot
             added += slot
         }
         return added
+    }
+
+    /** A new array when a texture unit is free, else the smallest larger array with room: the texture then fills only part of its layer. */
+    private fun create(resolution: Int, maxLayers: Int): LayeredArray {
+        if (units.available) return LayeredArray(units.allocate(), resolution).also { arrays += it }
+        return arrays.filter { it.resolution > resolution && it.hasSpace(maxLayers) }.minByOrNull { it.resolution } ?: throw IllegalStateException("All ${units.limit} texture units are in use and no larger texture array has room for a ${resolution}x$resolution texture")
     }
 
     fun remove(textures: Collection<Texture>): List<LayeredArray> {

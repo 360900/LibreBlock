@@ -22,12 +22,13 @@ import org.libreblock.util.logging.LogMessageType
 
 /** The twelve sprite atlases of one resource load, with the texture file each sprite came from. */
 class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>) {
+    private val types: MutableMap<ResourceLocation, TextureAtlasType> = HashMap()
     private val files: Map<ResourceLocation, AtlasSprite> = buildMap {
         for (type in LOOKUP_ORDER) {
             val atlas = atlases[type] ?: continue
             for ((id, sprite) in atlas.sprites) {
                 if (id == MissingTexture.ID) continue
-                putIfAbsent(sprite.file, sprite)
+                if (putIfAbsent(sprite.file, sprite) == null) types[sprite.file] = type
             }
         }
     }
@@ -38,6 +39,9 @@ class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>
 
     /** The sprite loaded from the texture [file] (`ns:textures/<path>.png`), items and blocks atlases first. */
     operator fun get(file: ResourceLocation): AtlasSprite? = files[file]
+
+    /** The atlas the sprite of [get] belongs to. */
+    fun type(file: ResourceLocation): TextureAtlasType? = types[file]
 
     /** Rule 42: the sprite a block or item model texture [id] names, null for the blocks atlas missing sprite. */
     fun model(id: ResourceLocation): AtlasSprite? {

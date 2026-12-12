@@ -37,13 +37,13 @@ import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
-import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -184,10 +184,10 @@ class GUIRenderer(
         context.system.reset(
             blending = true,
             depthTest = false,
-            sourceRGB = BlendingFunctions.SOURCE_ALPHA,
-            destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
-            sourceAlpha = BlendingFunctions.ONE,
-            destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
+            sourceRGB = GuiBlend.NORMAL.sourceRGB,
+            destinationRGB = GuiBlend.NORMAL.destinationRGB,
+            sourceAlpha = GuiBlend.NORMAL.sourceAlpha,
+            destinationAlpha = GuiBlend.NORMAL.destinationAlpha,
             faceCulling = false,
         )
         shader.use()

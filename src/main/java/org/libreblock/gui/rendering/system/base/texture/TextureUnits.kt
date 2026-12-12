@@ -13,13 +13,24 @@
 
 package org.libreblock.gui.rendering.system.base.texture
 
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import java.util.TreeSet
+import kotlin.math.min
 
-class TextureUnits(val limit: Int = MAX) {
+/** Texture units a texture array keeps bound while it exists, its index in the shaders' uTextures array. */
+class TextureUnits(limit: Int = MINIMUM) {
     private val free = TreeSet<Int>()
     private var next = 0
 
+    /** The driver's fragment texture image units, at most what a shader texture id can address */
+    var limit: Int = min(limit, MAX)
+        set(value) {
+            check(next <= value) { "$next texture units already in use" }
+            field = min(value, MAX)
+        }
+
     val used: Int get() = next - free.size
+    val available: Boolean get() = free.isNotEmpty() || next < limit
 
     fun allocate(): Int {
         val index = free.pollFirst() ?: next
@@ -32,8 +43,15 @@ class TextureUnits(val limit: Int = MAX) {
         free += index
     }
 
+    /** Sizes the shaders' uTextures array; TEXTURE_SWITCH(index, op) returns op applied to the sampler at a dynamic index */
+    fun defines(): Map<String, Any> = mapOf(
+        "TEXTURE_UNITS" to limit,
+        "TEXTURE_SWITCH(index, op)" to (0 until limit).joinToString(" ", "switch (int(index)) {", " }") { " case $it: return op(uTextures[$it]);" },
+    )
+
     companion object {
-        /** Size of the shaders' uTextures array and of the 4 bit array index in shader texture ids, also the minimum fragment texture units of OpenGL 3.3. */
-        const val MAX = 16
+        /** Minimum fragment texture image units of OpenGL 3.3 */
+        const val MINIMUM = 16
+        const val MAX = ShaderTextureIds.MAX_ARRAYS
     }
 }

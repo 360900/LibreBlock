@@ -59,7 +59,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
      * Post samplers use the 2D target of the first texture units, the other renderers only keep texture arrays there.
      */
     private fun unit(index: Int): Int {
-        if (index >= OpenGlRenderSystem.MAX_TEXTURE_UNITS) throw PostShaderException("Too many post samplers")
+        if (index >= system.textureUnits.limit) throw PostShaderException("Too many post samplers")
         units = maxOf(units, index + 1)
         return index
     }

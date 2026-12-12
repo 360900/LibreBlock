@@ -31,7 +31,6 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.shader.types.TextureShader
-import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
@@ -101,7 +100,7 @@ class ClientLifecycleTest {
                 assertTrue(context.events.size > base.listeners)
                 assertTrue(context.input.bindings.count() > base.bindings)
                 assertTrue(context.system.shader.count() > base.shaders)
-                assertTrue(context.system.textureUnits.used <= TextureUnits.MAX, "${context.system.textureUnits.used} texture units used")
+                assertTrue(context.system.textureUnits.used <= context.system.textureUnits.limit, "${context.system.textureUnits.used} texture units used")
                 assertTrue(context.textures.static.arrayCount() <= TextureArrayLayout.RESOLUTIONS.size, "${context.textures.static.arrayCount()} static texture arrays")
                 awaitFrames(context, 2)
                 assertSamplers(context)

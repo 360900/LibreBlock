@@ -24,6 +24,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -68,6 +69,12 @@ class TextureLoadingTest {
             minecraft("textures/block/stone.png") to png(16, 16, 0xFF7F7F7F.toInt()),
             minecraft("textures/block/lamp.png") to png(16, 32, 0xFFFFFF00.toInt()),
             minecraft("textures/block/lamp.png.mcmeta") to """{"animation":{}}""".toByteArray(),
+            minecraft("textures/misc/blurred.png") to png(4, 4, 0xFFFFFFFF.toInt()),
+            minecraft("textures/misc/blurred.png.mcmeta") to """{"texture":{"blur":true}}""".toByteArray(),
+            minecraft("textures/misc/clamped.png") to png(4, 4, 0xFFFFFFFF.toInt()),
+            minecraft("textures/misc/clamped.png.mcmeta") to """{"texture":{"blur":false,"clamp":true}}""".toByteArray(),
+            minecraft("textures/gui/sprites/widget/plain.png") to png(20, 4, 0xFFFFFFFF.toInt()),
+            minecraft("textures/gui/sprites/widget/plain.png.mcmeta") to """{"texture":{"blur":true}}""".toByteArray(),
         ))
         val context = RenderContext::class.java.allocate()
         context::system.forceSet(DummyRenderSystem(context))
@@ -99,6 +106,26 @@ class TextureLoadingTest {
         assertEquals(texture.argb(1, 1), 0x80FF0000.toInt())
         assertEquals(texture.transparency, TextureTransparencies.TRANSLUCENT)
         assertNull(texture.sprite)
+    }
+
+    fun `standalone texture sampler follows its texture section`() {
+        val context = context(true)
+        assertEquals(load(context, "textures/misc/blurred.png").sampler, TextureSampler(linear = true, addressing = TextureSampler.Addressing.REPEAT))
+        assertEquals(load(context, "textures/misc/clamped.png").sampler, TextureSampler(linear = false, addressing = TextureSampler.Addressing.CLAMP))
+        assertEquals(load(context, "textures/entity/plain.png").sampler, TextureSampler.STANDALONE)
+    }
+
+    fun `missing or invalid standalone texture is nearest and repeat`() {
+        assertEquals(load(context(false), "textures/entity/none.png").sampler, TextureSampler.STANDALONE)
+        assertEquals(load(context(false), "textures/entity/broken.png").sampler, TextureSampler.STANDALONE)
+    }
+
+    fun `atlas sprites ignore blur and clamp, gui sprites clamp`() {
+        val context = context(true)
+        assertEquals(load(context, "textures/block/stone.png").sampler, TextureSampler.SPRITE)
+        val gui = load(context, "textures/gui/sprites/widget/plain.png")
+        assertEquals(gui.sprite?.id, minecraft("widget/plain"))
+        assertEquals(gui.sampler, TextureSampler.GUI)
     }
 
     fun `atlas texture comes from its sprite`() {

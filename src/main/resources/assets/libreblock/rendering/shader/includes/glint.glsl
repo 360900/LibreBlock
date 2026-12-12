@@ -65,7 +65,7 @@ vec2 glint_decal(vec3 position, vec3 normal, float factor) {
 
 vec4 glint_fetch(vec2 texel, uint tex, vec2 uvEnd, vec2 size) {
     vec2 uv = (mod(texel, size) + 0.5f) / size * uvEnd;
-    return getTexture(tex >> 28u, vec3(uv, float((tex >> 12u) & 0xFFFFu)), 0u);
+    return getTexture(tex >> 27u, vec3(uv, texture_layer(tex)), 0u);
 }
 
 // linear filtering with repeat wrapping

@@ -71,11 +71,12 @@ foutColor *= texel;
 
 #ifdef SHADER_TYPE_VERTEX
 
+// texture handle and layer of a shader texture id, see texture.glsl
 uint animation_extractArray(uint animation) {
-    return animation >> 28u;
+    return (animation >> 27u) | (animation & 96u);
 }
 uint animation_extractLayer(uint animation) {
-    return (animation >> 12) & 0xFFFFu;
+    return (animation >> 12u) & 0x7FFFu;
 }
 void setTexture(uint animation) {
 textureArray = animation_extractArray(animation);

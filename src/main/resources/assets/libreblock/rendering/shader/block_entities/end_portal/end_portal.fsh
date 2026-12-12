@@ -29,7 +29,7 @@ in vec4 finScreen;
 #include "libreblock:fog"
 
 vec4 sampleTexture(uint texture, vec2 uvEnd, vec2 uv) {
-    return getTexture(texture >> 28u, vec3(fract(uv) * uvEnd, float((texture >> 12u) & 0xFFFFu)), 0u);
+    return getTexture(texture >> 27u, vec3(fract(uv) * uvEnd, texture_layer(texture)), 0u);
 }
 
 void main() {

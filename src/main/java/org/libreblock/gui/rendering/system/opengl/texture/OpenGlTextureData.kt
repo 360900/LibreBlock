@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.system.opengl.texture
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 
@@ -21,13 +22,9 @@ class OpenGlTextureData(
     val array: Int,
     val index: Int,
     val uvEnd: Vec2f?,
+    flags: Int = 0,
 ) : TextureRenderData {
-    override val shaderTextureId: Int = (array shl 28) or (index shl 12)
-
-    init {
-        assert(array >= 0 && array <= 15) // update in texture.glsl too
-        assert(index >= 0)
-    }
+    override val shaderTextureId: Int = ShaderTextureIds.of(array, index, flags)
 
     override fun transformUV(uv: Vec2f): Vec2f {
         if (uvEnd == null) return uv

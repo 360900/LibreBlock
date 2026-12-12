@@ -18,6 +18,7 @@ import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.error.MemoryLeakException
@@ -116,10 +117,7 @@ class OpenGlDynamicTextureArray(
         this.handle = -1
     }
 
-    private fun createShaderIdentifier(array: Int = this.index, index: Int): Int {
-        check(array >= 0 && index >= 0) { "Array not initialized or index < 0" }
-        return (array shl 28) or (index shl 12) or 0
-    }
+    private fun createShaderIdentifier(array: Int = this.index, index: Int) = ShaderTextureIds.of(array, index)
 
     override fun createTexture(identifier: Any, index: Int): DynamicTexture {
         return OpenGlDynamicTexture(identifier, createShaderIdentifier(index = index))

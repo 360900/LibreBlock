@@ -27,6 +27,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
+import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.lwjgl.util.shaderc.Shaderc.*
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -63,6 +64,7 @@ class GLSLShaderCompileTest {
         }
         val code = GLSLShaderCode(assets, source, file)
         code.defines["VENDOR_OTHER"] = ""
+        code.defines += TextureUnits().defines()
         code.defines["TRANSFORMS"] = SkeletalManager.MAX_TRANSFORMS
         code.defines += defines
         code.defines["SHADER_TYPE_$type"] = ""
@@ -83,8 +85,12 @@ class GLSLShaderCompileTest {
         val shaders = assets.list("rendering/shader").filter { it.path.substringAfterLast('.') in STAGES }.sortedBy { it.toString() }
         assertTrue(shaders.size > 50)
         return shaders.flatMap { file ->
-            listOf(emptyMap(), mapOf("DISABLE_MIPMAPS" to "")).map { defines ->
-                DynamicTest.dynamicTest("$file $defines") {
+            mapOf(
+                "{}" to emptyMap(),
+                "{DISABLE_MIPMAPS=}" to mapOf("DISABLE_MIPMAPS" to ""),
+                "{TEXTURE_UNITS=${TextureUnits.MAX}}" to TextureUnits(TextureUnits.MAX).defines(),
+            ).map { (name, defines) ->
+                DynamicTest.dynamicTest("$file $name") {
                     compile(file, assets[file].readAsString(), defines)?.let { fail("$file does not compile:\n$it") }
                 }
             }

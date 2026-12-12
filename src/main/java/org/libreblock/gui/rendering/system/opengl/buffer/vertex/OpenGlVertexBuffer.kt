@@ -76,16 +76,18 @@ class OpenGlVertexBuffer(
     }
 
 
-    override fun draw() {
+    override fun draw() = draw(0, vertices)
+
+    override fun draw(first: Int, count: Int) {
         check(state == GpuBufferStates.INITIALIZED) { "Vertex buffer is not uploaded: $state" }
 
         vao.bind()
 
         if (index == null) {
-            gl { glDrawArrays(primitive.gl, 0, vertices) }
+            gl { glDrawArrays(primitive.gl, first, count) }
         } else {
             index.bind()
-            gl { glDrawElements(primitive.gl, vertices, GL_UNSIGNED_INT, 0) }
+            gl { glDrawElements(primitive.gl, count, GL_UNSIGNED_INT, first.toLong() * Int.SIZE_BYTES) }
             index.unbind()
         }
 

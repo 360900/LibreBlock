@@ -27,7 +27,7 @@ in lowp vec4 finBeamColor;
 
 void main() {
     vec2 uv = fract(finBeamUV) * uUVEnd;
-    foutColor = getTexture(uTexture >> 28u, vec3(uv, float((uTexture >> 12u) & 0xFFFFu)), 0u) * finBeamColor;
+    foutColor = getTexture(uTexture >> 27u, vec3(uv, texture_layer(uTexture)), 0u) * finBeamColor;
     discard_alpha();
     fog_set(1.0f / gl_FragCoord.w);
 }

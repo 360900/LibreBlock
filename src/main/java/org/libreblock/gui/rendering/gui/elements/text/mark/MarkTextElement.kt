@@ -17,11 +17,10 @@ import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
+import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.elements.text.background.TextBackground
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -74,6 +73,7 @@ class MarkTextElement(
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        super.forceRender(offset, consumer, options)
         if (markStartPosition >= 0) {
             val message = chatComponent.message // ToDo: This does not include formatting
             val preMark = TextElement(guiRenderer, message.substring(0, markStartPosition), properties = properties, parent = _parent)
@@ -84,13 +84,11 @@ class MarkTextElement(
             }
 
             for (line in mark.info.lines) {
-                ColorElement(guiRenderer, size = Vec2f(line.width, properties.lineHeight), color = ChatColors.DARK_BLUE).render(offset + markOffset, consumer, options)
+                SelectionHighlight.render(context.textures.whiteTexture, offset + markOffset, Vec2f(line.width, properties.lineHeight), consumer, options)
                 markOffset.x = 0.0f
                 markOffset.y += properties.lineHeight
             }
         }
-
-        super.forceRender(offset, consumer, options)
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {

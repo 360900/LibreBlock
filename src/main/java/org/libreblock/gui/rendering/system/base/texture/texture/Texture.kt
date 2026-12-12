@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.animator.TextureAnimation
@@ -28,6 +29,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
+import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoaderResult
 import org.libreblock.gui.rendering.system.base.texture.loader.file.FileTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
@@ -36,6 +38,7 @@ import org.libreblock.gui.rendering.textures.atlas.MipmapStrategy
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.SpriteLevels
 import org.libreblock.gui.rendering.textures.atlas.SpriteTransparency
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -52,6 +55,8 @@ class Texture(
     var sprite: AtlasSprite? = null
         private set
     var animation: TextureAnimation? = null
+    var sampler = TextureSampler.SPRITE
+        private set
     override var transparency: TextureTransparencies = unsafeNull()
 
     var renderData: TextureRenderData = unsafeNull()
@@ -70,7 +75,14 @@ class Texture(
             is FileTextureLoader -> context.textures.atlases?.get(loader.file)
             else -> null
         }
-        if (sprite != null) load(context, sprite) else load(context, tryRead(context))
+        if (sprite != null) {
+            sampler = if (loader is FileTextureLoader && context.textures.atlases?.type(loader.file) == TextureAtlasType.GUI) TextureSampler.GUI else TextureSampler.SPRITE
+            load(context, sprite)
+        } else {
+            val result = tryRead(context)
+            if (loader is FileTextureLoader) sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
+            load(context, result?.buffer ?: MissingTexture.createImage())
+        }
 
         state = TextureStates.LOADED
     }
@@ -102,15 +114,15 @@ class Texture(
         this.data = LevelTextureData(SpriteLevels.fit(chain, context.textures.static.mipmaps))
     }
 
-    private fun tryRead(context: RenderContext): TextureBuffer {
+    private fun tryRead(context: RenderContext): TextureLoaderResult? {
         try {
-            return loader.load(context).buffer
+            return loader.load(context)
         } catch (error: Throwable) {
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load texture ${loader}: $error" }
             if (error !is FileNotFoundException) {
                 Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { error }
             }
-            return MissingTexture.createImage()
+            return null
         }
     }
 

@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,7 +48,7 @@ class TextureArrayLayoutTest {
 
         assertEquals(7, layout.size)
         assertEquals(FIXED_UNITS + 7, units.used)
-        assertTrue(units.used <= TextureUnits.MAX)
+        assertTrue(units.used <= units.limit)
     }
 
     @Test
@@ -108,8 +109,47 @@ class TextureArrayLayoutTest {
 
     @Test
     fun `too many arrays overflow the texture units`() {
-        val layout = TextureArrayLayout(units())
-        assertFailsWith<IllegalStateException> { layout.add(16, textures(TextureUnits.MAX), 1) }
+        val units = units()
+        val layout = TextureArrayLayout(units)
+        assertFailsWith<IllegalStateException> { layout.add(16, textures(units.limit), 1) }
+    }
+
+    @Test
+    fun `without a free unit textures go to the smallest larger array with room`() {
+        val units = TextureUnits(FIXED_UNITS + 3).apply { repeat(FIXED_UNITS) { allocate() } }
+        val layout = TextureArrayLayout(units)
+        layout.add(256, textures(1), 2)
+        layout.add(64, textures(1), 2)
+        layout.add(1024, textures(1), 2)
+        val small = textures(3)
+        layout.add(16, small, 2)
+
+        assertEquals(3, layout.size)
+        assertEquals(listOf(64, 256, 1024), small.map { layout[it]!!.array.resolution })
+        assertEquals(listOf(1, 1, 1), small.map { layout[it]!!.layer })
+        assertEquals(FIXED_UNITS + 3, units.used)
+        assertFailsWith<IllegalStateException> { layout.add(2048, textures(1), 2) }
+    }
+
+    @Test
+    fun `the unit limit follows the driver up to what shader ids address`() {
+        assertEquals(TextureUnits.MINIMUM, TextureUnits().limit)
+        val units = TextureUnits(64)
+        assertEquals(ShaderTextureIds.MAX_ARRAYS, units.limit)
+        repeat(FIXED_UNITS) { units.allocate() }
+        units.limit = 8
+        assertEquals(8, units.limit)
+        assertFailsWith<IllegalStateException> { units.limit = FIXED_UNITS - 1 }
+    }
+
+    @Test
+    fun `shaders get a sampler array of the unit limit`() {
+        val defines = TextureUnits(20).defines()
+        assertEquals(20, defines["TEXTURE_UNITS"])
+        val switch = defines.getValue("TEXTURE_SWITCH(index, op)").toString()
+        assertTrue(switch.startsWith("switch (int(index)) { case 0: return op(uTextures[0]);"))
+        assertTrue("case 19: return op(uTextures[19]); }" in switch)
+        assertTrue("case 20:" !in switch)
     }
 
     @Test
@@ -121,7 +161,7 @@ class TextureArrayLayoutTest {
     }
 
     private companion object {
-        const val FIXED_UNITS = 4 // framebuffer, dynamic, maps and font
+        const val FIXED_UNITS = 3 // dynamic, maps and font
         const val MAX_LAYERS = 2048
     }
 }

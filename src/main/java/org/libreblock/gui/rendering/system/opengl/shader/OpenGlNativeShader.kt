@@ -58,6 +58,7 @@ class OpenGlNativeShader(
         system.log { "Compiling shader $file" }
 
         code.defines[system.vendor.define] = ""
+        code.defines += system.textureUnits.defines()
         code.defines += defines
         code.defines["SHADER_TYPE_${type.name}"] = ""
         for (hack in system.vendor.hacks) {

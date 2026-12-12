@@ -35,5 +35,7 @@ class DummyVertexBuffer(
 
     override fun draw() = Unit
 
+    override fun draw(first: Int, count: Int) = Unit
+
     override fun drop() = Unit
 }

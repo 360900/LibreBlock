@@ -24,7 +24,7 @@ uniform vec2 uTextureEnd;
 #include "libreblock:fog"
 
 void main() {
-    vec4 texel = getTexture(uTexture >> 28u, vec3(fract(finUV) * uTextureEnd, float((uTexture >> 12u) & 0xFFFFu)), 0);
+    vec4 texel = getTexture(uTexture >> 27u, vec3(fract(finUV) * uTextureEnd, texture_layer(uTexture)), 0);
     if (texel.a < 0.1f) discard;
     foutColor = texel;
     fog_set();

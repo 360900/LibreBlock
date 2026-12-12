@@ -1,0 +1,47 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.system.base.texture.shader
+
+/**
+ * Layout of a shader texture id, mirrored in texture.glsl and animation.glsl:
+ * texture array (bits 27 to 31), layer (bits 12 to 26), GUI blend mode (bits 7 and 8), sampler flags (bits 5 and 6), glint mode (bits 0 to 4).
+ */
+object ShaderTextureIds {
+    const val ARRAY_SHIFT = 27
+    const val LAYER_SHIFT = 12
+    const val LAYER_MASK = 0x7FFF
+
+    /** Number of texture arrays an id can address, the size limit of the shaders' uTextures array */
+    const val MAX_ARRAYS = 1 shl (Int.SIZE_BITS - ARRAY_SHIFT)
+
+    /** Layers per array; keeps the float exponent of an id clear of infinity and NaN when it travels as a vertex attribute */
+    const val MAX_LAYERS = 1 shl 11
+
+    const val LINEAR = 1 shl 5
+    const val CLAMP = 1 shl 6
+    const val SAMPLER_MASK = LINEAR or CLAMP
+
+    const val BLEND_SHIFT = 7
+    const val BLEND_MASK = 3 shl BLEND_SHIFT
+
+    fun of(array: Int, layer: Int, flags: Int = 0): Int {
+        require(array in 0 until MAX_ARRAYS) { "Texture array $array out of range" }
+        require(layer in 0 until MAX_LAYERS) { "Texture layer $layer out of range" }
+        return (array shl ARRAY_SHIFT) or (layer shl LAYER_SHIFT) or (flags and SAMPLER_MASK)
+    }
+
+    fun array(id: Int) = id ushr ARRAY_SHIFT
+    fun layer(id: Int) = (id ushr LAYER_SHIFT) and LAYER_MASK
+    fun flags(id: Int) = id and SAMPLER_MASK
+}

@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
+import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -113,7 +114,7 @@ open class TextBoxElement(
                 text("_", model.textColor, offset + Vec2f(layout.cursorX, top), consumer, options)
             }
         }
-        layout.selection?.let { ColorElement(guiRenderer, Vec2f(it.width, it.height), SELECTION).render(offset + Vec2f(it.x, it.y), consumer, options) }
+        layout.selection?.let { SelectionHighlight.render(guiRenderer.context.textures.whiteTexture, offset + Vec2f(it.x, it.y), Vec2f(it.width, it.height), consumer, options, model.invert) }
     }
 
     override fun forceSilentApply() {
@@ -196,7 +197,6 @@ open class TextBoxElement(
 
     companion object {
         val ATLAS = minecraft("elements/text_field")
-        private val SELECTION = RGBAColor(0, 0, 255, 128)
         const val HEIGHT = 20.0f
     }
 }

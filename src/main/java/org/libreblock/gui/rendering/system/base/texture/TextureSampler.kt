@@ -1,0 +1,67 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.system.base.texture
+
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
+import org.libreblock.gui.rendering.textures.atlas.TextureSectionMeta
+import kotlin.math.min
+
+/**
+ * Filtering and addressing of a texture (rendering/textures rules 53 to 56).
+ * Every texture lives in a layer of a shared texture array, so the shaders apply [flags] themselves and the layer around a smaller texture is filled by [addressing].
+ */
+data class TextureSampler(
+    val linear: Boolean = false,
+    val addressing: Addressing = Addressing.SPRITE,
+) {
+    val flags: Int get() = (if (linear) ShaderTextureIds.LINEAR else 0) or (if (addressing == Addressing.CLAMP) ShaderTextureIds.CLAMP else 0)
+
+    /** The [size] by [size] layer holding [image] at its origin, the texels around it continued by the addressing, so layer-wide wrapping and filtering match the texture's own. */
+    fun fill(image: TextureBuffer, size: Int): TextureBuffer {
+        val width = image.size.x
+        val height = image.size.y
+        if (addressing == Addressing.SPRITE || (width == size && height == size) || width > size || height > size) return image
+        val layer = image.create(Vec2i(size, size))
+        for (y in 0 until size) {
+            val sourceY = if (addressing == Addressing.CLAMP) min(y, height - 1) else y % height
+            for (x in 0 until size) {
+                val sourceX = if (addressing == Addressing.CLAMP) min(x, width - 1) else x % width
+                layer.setRGBA(x, y, image.getR(sourceX, sourceY), image.getG(sourceX, sourceY), image.getB(sourceX, sourceY), image.getA(sourceX, sourceY))
+            }
+        }
+        return layer
+    }
+
+    enum class Addressing {
+        /** Atlas sprite: never sampled outside its rectangle */
+        SPRITE,
+        REPEAT,
+        CLAMP,
+    }
+
+    companion object {
+        val SPRITE = TextureSampler()
+
+        /** Rule 56: the GUI atlas uses nearest filtering and clamp-to-edge */
+        val GUI = TextureSampler(addressing = Addressing.CLAMP)
+
+        /** Rule 54: nearest filtering and repeat addressing, also for the missing image */
+        val STANDALONE = TextureSampler(addressing = Addressing.REPEAT)
+
+        /** Rule 53: `blur` gives linear filtering, `clamp` clamp-to-edge addressing, else nearest and repeat */
+        fun of(texture: TextureSectionMeta) = TextureSampler(texture.blur, if (texture.clamp) Addressing.CLAMP else Addressing.REPEAT)
+    }
+}
