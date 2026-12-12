@@ -19,6 +19,7 @@ import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.*
@@ -254,7 +255,13 @@ class GameOptions(
     fun load(): Boolean {
         val file = file ?: return true
         if (!Files.exists(file)) return true
-        return load(Files.readAllLines(file, Charsets.UTF_8))
+        val lines = try {
+            Files.readAllLines(file, Charsets.UTF_8)
+        } catch (exception: IOException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: $exception" }
+            return false
+        }
+        return load(lines)
     }
 
     fun save() {

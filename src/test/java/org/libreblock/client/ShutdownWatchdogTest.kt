@@ -57,6 +57,22 @@ class ShutdownWatchdogTest {
     }
 
     @Test
+    fun `a closed client exits the process under the watchdog`() {
+        assertEquals(null, ShutdownWatchdog.closed { error("disabled watchdogs do not exit") })
+        var exited = false
+        ShutdownWatchdog.enabled = true
+        try {
+            val watchdog = ShutdownWatchdog.closed { exited = true }!!
+            assertTrue(watchdog.isAlive)
+            watchdog.interrupt()
+            watchdog.join(5000)
+        } finally {
+            ShutdownWatchdog.enabled = false
+        }
+        assertTrue(exited)
+    }
+
+    @Test
     fun `tests and tools never start the watchdogs`() {
         assertFalse(ShutdownWatchdog.enabled)
     }

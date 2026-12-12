@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
@@ -31,12 +32,14 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Pause
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.gui.screen.statistics.StatisticsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.net.URI
 
 /** The pause screen (spec ui/screens statements 21 to 23); without the menu it only shows "Game Paused". Rebuild class: every return and resize builds its buttons anew (spec ui/gaps A4). */
 class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecScreen(guiRenderer, if (showMenu) Backgrounds.MENU else Backgrounds.NONE) {
@@ -65,8 +68,8 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
             rows[Pause.Row.ICONS] = listOf(
                 add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true, tooltip = tr("gui.friends.open.tooltip")) {}),
                 add(IconButtonElement(guiRenderer, "pause_menu/other_players", 16, 16, disabled = !multiplayer, tooltip = if (multiplayer) null else tr("menu.other_players.no_players")) { SocialInteractionsScreen.open(guiRenderer, false) }),
-                add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13, disabled = true) {}),
-                add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20, disabled = true) {}),
+                add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13) { link(BUGS) }),
+                add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20) { link(FEEDBACK) }),
             )
             customButton()?.let { rows[Pause.Row.CUSTOM] = listOf(it) }
             rows[Pause.Row.OPTIONS] = listOf(
@@ -83,6 +86,8 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
     }
 
     private val multiplayer get() = !local && context.session != null
+
+    private fun link(url: String) = URLConfirmationDialog(guiRenderer, URI(url).toURL(), trusted = true).show()
 
     /** The server's custom options, server links or single addition dialog (spec ui/dialogs statement 42). */
     private fun customButton(): DialogButtonElement? {
@@ -132,6 +137,10 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
 
     companion object : GUIBuilder<LayoutedGUIElement<PauseMenu>> {
         private const val CUSTOM_WIDTH = 204
+
+        /** LibreBlock's own pages in place of the publisher's bug tracker and feedback site (statement 22). */
+        const val BUGS = WorldFlows.BUG_TRACKER
+        const val FEEDBACK = "https://github.com/360900/LibreBlock/issues/new"
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<PauseMenu> {
             return LayoutedGUIElement(PauseMenu(guiRenderer))

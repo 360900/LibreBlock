@@ -289,6 +289,17 @@ class GameOptionsTest {
     }
 
     @Test
+    fun `an options file that is not utf-8 keeps the defaults and is rewritten`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.write(file, "version:5136\nfov:1.0\n".toByteArray() + byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x80.toByte(), '\n'.code.toByte()))
+        val options = GameOptions(file, maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false)
+        assertFalse(options.load())
+        assertEquals(70, options.fov.value)
+        assertTrue(options.beginStartup())
+        assertEquals(options.lines(), Files.readAllLines(file))
+    }
+
+    @Test
     fun `saved values load back unchanged`() {
         val options = options()
         options.chunkSectionFadeInTime.set(0.15)

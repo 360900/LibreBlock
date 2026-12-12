@@ -14,6 +14,7 @@
 package org.libreblock.client
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
+import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.util.crash.CrashReportUtil
 import org.libreblock.util.crash.freeze.FreezeDumpUtil
 import org.libreblock.util.logging.Log
@@ -38,14 +39,16 @@ object ShutdownWatchdog {
         closing = start("Close watchdog") { Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Still running ${TIMEOUT_MS / 1000} s after the close request" } }
     }
 
-    /** The client has shut down: when the process has not exited [TIMEOUT_MS] later, a crash report is written and the process halts with [EXIT_CODE]. */
-    fun closed() {
-        if (!enabled) return
-        start("Shutdown watchdog") {
+    /** The client has shut down: the process [exit]s; when it has not exited [TIMEOUT_MS] later, a crash report is written and the process halts with [EXIT_CODE]. */
+    fun closed(exit: () -> Unit = { ShutdownManager.shutdown() }): Thread? {
+        if (!enabled) return null
+        val watchdog = start("Shutdown watchdog") {
             val report = report()
             Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { "$NOT_EXITED, halting (crash report: ${report?.path})" }
             Runtime.getRuntime().halt(EXIT_CODE)
         }
+        exit()
+        return watchdog
     }
 
     /** The crash report of a client still running [TIMEOUT_MS] after shutdown, with the thread dump. */

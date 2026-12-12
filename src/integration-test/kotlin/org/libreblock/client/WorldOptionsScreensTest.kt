@@ -31,12 +31,14 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatRestrictionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.properties.LibreBlockPropertiesLoader
@@ -58,7 +60,7 @@ import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** The world options, game rules and chat restrictions screens on a 427 by 240 GUI (spec ui/world-options-remote parts A to C). */
+/** The world options, game rules and chat restrictions screens on a 427 by 240 GUI (spec ui/world-options-remote parts A to C) and the pause menu links (spec ui/screens statement 22). */
 @Test(groups = ["rendering"], singleThreaded = true)
 class WorldOptionsScreensTest {
     private lateinit var context: RenderContext
@@ -431,5 +433,19 @@ class WorldOptionsScreensTest {
 
         fire { options.restrictions.submit() }
         assertTrue(top() is ChatRestrictionsScreen)
+    }
+
+    fun `pause menu bug and feedback links`() = run {
+        fire { gui.gui.push(PauseMenu(gui)) }
+        val pause = top() as PauseMenu
+        for ((sprite, url) in listOf("pause_menu/bug" to "https://github.com/360900/LibreBlock/issues", "pause_menu/feedback" to "https://github.com/360900/LibreBlock/issues/new")) {
+            val icon = pause.buttons.filterIsInstance<IconButtonElement>().single { it.sprite == sprite }
+            assertFalse(icon.disabled)
+            press(icon)
+            val dialog = top() as URLConfirmationDialog
+            assertEquals(dialog.url.toString(), url)
+            fire { dialog.close() }
+            assertTrue(top() === pause)
+        }
     }
 }
