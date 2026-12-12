@@ -1,0 +1,435 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.entities.event.EntityEventHandler
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.data.world.difficulty.WorldDifficulty
+import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatRestrictionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.packets.registry.DefaultPackets
+import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.versions.Versions
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** The world options, game rules and chat restrictions screens on a 427 by 240 GUI (spec ui/world-options-remote parts A to C). */
+@Test(groups = ["rendering"], singleThreaded = true)
+class WorldOptionsScreensTest {
+    private lateinit var context: RenderContext
+    private lateinit var gui: GUIRenderer
+    private lateinit var session: PlaySession
+
+    private fun run(test: () -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val profiles = createProfiles().apply { controls.pauseOnLostFocus = false }
+        val client = Client(profiles)
+        val instance = Client::class.java.getDeclaredField("instance").apply { isAccessible = true }
+        instance.set(null, client)
+        try {
+            client.context.window.size = Vec2i(854, 480)
+            client.start(audio = false, assets = false)
+            context = client.context
+            gui = context.renderer[GUIRenderer]!!
+            session = createSession().apply {
+                this::assets.forceSet(AssetsLoader.create(profiles.resources, version))
+                assets.load()
+                this::error.forceSet(DataObserver(null))
+                features = setOf(minecraft("vanilla"))
+                state = PlaySessionStates.LOADING
+            }
+            client.connect({ session }, starter = {})
+            session.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            frames()
+            assertEquals(gui.scaledSize, Vec2f(427, 240))
+            sent()
+            session.player.permissionLevel = 2
+            session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, false)
+            session.world.hardcore = false
+            test()
+        } finally {
+            client.stop()
+            instance.set(null, null)
+        }
+    }
+
+    private fun awaitState(client: Client, state: ClientStates) {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (client.state != state) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $state, got ${client.state}" }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun frames(count: Int = 2) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + count) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $count frames" }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun fire(action: () -> Unit) {
+        context.rendering.runOnRenderThread(action)
+        frames()
+    }
+
+    private fun t(key: String, vararg data: Any?) = ScreenText.tr(context, key, *data).message
+    private fun top() = gui.gui.screens.first()
+    private fun press(button: ButtonElement) = fire { button.submit() }
+    private fun label(button: ButtonElement) = button.textElement.chatComponent.message
+    private fun pos(screen: org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen, element: org.libreblock.gui.rendering.gui.elements.Element) = screen.position(element)!!
+
+    private fun sent(): List<String> {
+        val out = ArrayList<String>()
+        val network = session.connection as TestNetwork
+        while (true) {
+            val packet = network.take() as? PlayC2SPacket ?: break
+            val buffer = PlayOutByteBuffer(session)
+            buffer.writeVarInt(Versions["26.4"]!!.c2s[ProtocolStates.PLAY, DefaultPackets.C2S[ProtocolStates.PLAY]!![packet::class]])
+            packet.write(buffer)
+            out += buffer.toArray().joinToString(" ") { "%02X".format(it) }
+        }
+        return out
+    }
+
+    private fun options(): WorldOptionsScreen {
+        fire { gui.gui.push(PauseMenu(gui)) }
+        fire { WorldOptionsScreen.open(gui) }
+        return top() as WorldOptionsScreen
+    }
+
+    private fun difficulty(name: String) = "${t("options.difficulty")}: ${t("options.difficulty.$name")}"
+
+    fun `world options layout`() = run {
+        val screen = options()
+        assertEquals(pos(screen, screen.difficulty), Vec2f(59, 62))
+        assertEquals(screen.difficulty.size, Vec2f(130, 20))
+        assertEquals(pos(screen, screen.lock), Vec2f(189, 62))
+        assertEquals(pos(screen, screen.gameRules), Vec2f(217, 62))
+        assertEquals(pos(screen, screen.restrictions), Vec2f(59, 86))
+        assertEquals(pos(screen, screen.apply), Vec2f(59, 214))
+        assertEquals(pos(screen, screen.cancel), Vec2f(217, 214))
+        val header = screen.widgets.first()
+        assertEquals(header.size.y, 17.0f)
+        assertEquals(pos(screen, header), Vec2f(59 + (300 - (header.size.x.toInt() - 8)) / 2, 41))
+
+        fire { screen.layout(427, 140) }
+        assertEquals(pos(screen, screen.restrictions), Vec2f(59, 86))
+        assertEquals(pos(screen, screen.apply), Vec2f(59, 114))
+        assertEquals(pos(screen, screen.cancel), Vec2f(217, 114))
+    }
+
+    fun `world options rules`() = run {
+        var screen = options()
+        assertEquals(label(screen.difficulty), difficulty("normal"))
+        assertFalse(screen.lock.locked)
+        assertFalse(screen.difficulty.disabled)
+        assertFalse(screen.lock.disabled)
+        assertNull(screen.difficulty.tooltip)
+        assertFalse(screen.gameRules.disabled)
+        assertTrue(screen.apply.disabled)
+        fire { screen.close() }
+
+        session.player.permissionLevel = 1
+        screen = options()
+        assertTrue(screen.difficulty.disabled)
+        assertTrue(screen.lock.disabled)
+        assertEquals(screen.difficulty.tooltip!!.message, t("options.worldOptions.difficulty.disabled.operator.tooltip"))
+        assertTrue(screen.gameRules.disabled)
+        assertEquals(screen.gameRules.tooltip!!.message, t("editGamerule.inGame.disabled.tooltip"))
+        fire { screen.close() }
+
+        session.player.permissionLevel = 3
+        session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, true)
+        session.world.hardcore = true
+        screen = options()
+        assertTrue(screen.lock.locked)
+        assertTrue(screen.lock.disabled)
+        assertEquals(screen.difficulty.tooltip!!.message, t("options.worldOptions.difficulty.disabled.locked.tooltip"))
+        fire { screen.close() }
+
+        session.player.permissionLevel = 2
+        session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, false)
+        screen = options()
+        assertTrue(screen.lock.locked)
+        assertEquals(screen.difficulty.tooltip!!.message, t("options.worldOptions.difficulty.disabled.hardcore.tooltip"))
+        assertFalse(screen.gameRules.disabled)
+    }
+
+    fun `world options apply`() = run {
+        var screen = options()
+        press(screen.difficulty)
+        assertEquals(label(screen.difficulty), difficulty("hard"))
+        assertFalse(screen.apply.disabled)
+        press(screen.apply)
+        assertEquals(sent(), listOf("04 03"))
+        assertTrue(top() is PauseMenu)
+
+        screen = options()
+        press(screen.lock)
+        press(screen.apply)
+        val popup = top() as PopupScreen
+        assertEquals(popup.message.chatComponent.message, t("difficulty.lock.question", t("options.difficulty.normal")))
+        press(popup.buttons[1])
+        assertTrue(top() === screen)
+        assertTrue(screen.lock.locked)
+        assertFalse(screen.apply.disabled)
+        press(screen.apply)
+        press((top() as PopupScreen).buttons[0])
+        assertEquals(sent(), listOf("1D 01"))
+        assertTrue(top() is PauseMenu)
+
+        screen = options()
+        press(screen.difficulty)
+        press(screen.lock)
+        press(screen.apply)
+        press((top() as PopupScreen).buttons[0])
+        assertEquals(sent(), listOf("04 03", "1D 01"))
+
+        screen = options()
+        press(screen.lock)
+        press(screen.lock)
+        assertTrue(screen.apply.disabled)
+        press(screen.cancel)
+        assertTrue(top() is PauseMenu)
+        assertEquals(sent(), emptyList<String>())
+    }
+
+    fun `difficulty packet and permission notices`() = run {
+        var screen = options()
+        press(screen.difficulty)
+        session.world.difficulty = WorldDifficulty(Difficulties.EASY, false)
+        fire { WorldOptionsScreen.difficultyChanged(gui) }
+        assertEquals(label(screen.difficulty), difficulty("easy"))
+        assertFalse(screen.apply.disabled)
+        press(screen.difficulty)
+        assertEquals(label(screen.difficulty), difficulty("normal"))
+        assertTrue(screen.apply.disabled)
+        fire { screen.close() }
+
+        session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, true)
+        screen = options()
+        assertTrue(screen.lock.locked)
+        assertTrue(screen.lock.disabled)
+        session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, false)
+        fire { WorldOptionsScreen.difficultyChanged(gui) }
+        assertTrue(screen.lock.locked)
+        assertFalse(screen.lock.disabled)
+        assertTrue(screen.apply.disabled)
+        press(screen.lock)
+        assertFalse(screen.lock.locked)
+        assertFalse(screen.apply.disabled)
+        press(screen.apply)
+        press((top() as PopupScreen).buttons[0])
+        assertEquals(sent(), listOf("1D 01"))
+        assertTrue(top() is PauseMenu)
+
+        session.world.difficulty = WorldDifficulty(Difficulties.NORMAL, false)
+        screen = options()
+        fire { EntityEventHandler.handle(session, session.player, 27) }
+        assertTrue(top() === screen)
+        fire { EntityEventHandler.handle(session, session.player, 25) }
+        assertTrue(screen.gameRules.disabled)
+        assertTrue(screen.difficulty.disabled)
+        assertTrue(top() is PauseMenu)
+
+        fire { EntityEventHandler.handle(session, session.player, 26) }
+        options()
+        fire { GameRulesScreen.open(gui) }
+        assertEquals(sent(), listOf("0C 02"))
+        fire { EntityEventHandler.handle(session, session.player, 24) }
+        assertTrue(top() is PauseMenu)
+        assertEquals(sent(), emptyList<String>())
+    }
+
+    private fun rules(): GameRulesScreen {
+        options()
+        fire { GameRulesScreen.open(gui) }
+        val screen = top() as GameRulesScreen
+        assertEquals(sent(), listOf("0C 02"))
+        return screen
+    }
+
+    fun `game rules layout`() = run {
+        val screen = rules()
+        val title = HudCanvas.width(gui, ScreenText.tr(context, "editGamerule.title"))
+        assertTrue(title <= 200)
+        assertEquals(pos(screen, screen.search), Vec2f(113, 17))
+        assertEquals(screen.search.size, Vec2f(200, 15))
+        assertEquals(pos(screen, screen.done), Vec2f(59, 214))
+        assertEquals(pos(screen, screen.cancel), Vec2f(217, 214))
+        assertEquals(GameRulesScreen.loadingTop(240), 66)
+        assertTrue(screen.focusedElement === screen.search)
+        assertFalse(screen.done.disabled)
+
+        fire { GameRulesScreen.receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
+        assertEquals(screen.rows.size, 65)
+        val header = screen.rows[0].element
+        assertEquals(pos(screen, header), Vec2f(213 - header.size.x.toInt() / 2, 42))
+        assertEquals(pos(screen, screen.rows[1].element), Vec2f(276, 64))
+        assertEquals(screen.rows[1].element.size, Vec2f(44, 20))
+        assertEquals((screen.rows[1] as GameRulesScreen.Row.Rule).rule.id, "command_block_output")
+        fire { screen.onScroll(Vec2f(200, 100), Vec2f(0, -1000)) }
+        assertEquals(screen.scroll, 1393)
+
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("pvp") to "false")) }
+        assertEquals(screen.rows.size, 65)
+        assertEquals(sent(), emptyList<String>())
+    }
+
+    private fun row(screen: GameRulesScreen, path: String) = screen.rows.first { it is GameRulesScreen.Row.Rule && it.rule.id == path }.element
+
+    fun `game rules done and cancel`() = run {
+        var screen = rules()
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3", minecraft("pvp") to "true")) }
+        press(row(screen, "keep_inventory") as ButtonElement)
+        assertEquals(label(row(screen, "keep_inventory") as ButtonElement), t("options.on"))
+        press(screen.done)
+        assertEquals(sent(), listOf("3A 01 18 6D 69 6E 65 63 72 61 66 74 3A 6B 65 65 70 5F 69 6E 76 65 6E 74 6F 72 79 04 74 72 75 65"))
+        assertTrue(top() is WorldOptionsScreen)
+
+        fire { GameRulesScreen.open(gui) }
+        screen = top() as GameRulesScreen
+        sent()
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("random_tick_speed") to "3", minecraft("pvp") to "true")) }
+        press(row(screen, "keep_inventory") as ButtonElement)
+        fire { (row(screen, "random_tick_speed") as TextBoxElement).value = "10" }
+        press(screen.done)
+        val packet = sent().single()
+        assertTrue(packet.startsWith("3A 02 "))
+
+        fire { GameRulesScreen.open(gui) }
+        screen = top() as GameRulesScreen
+        sent()
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("keep_inventory") to "false", minecraft("pvp") to "true")) }
+        press(row(screen, "keep_inventory") as ButtonElement)
+        press(row(screen, "keep_inventory") as ButtonElement)
+        press(screen.cancel)
+        assertTrue(top() is WorldOptionsScreen)
+
+        fire { GameRulesScreen.open(gui) }
+        screen = top() as GameRulesScreen
+        sent()
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("pvp") to "true")) }
+        press(row(screen, "pvp") as ButtonElement)
+        fire { screen.onEscape() }
+        var confirm = top() as ConfirmScreen
+        assertEquals(confirm.title.message, t("editGamerule.inGame.discardChanges.title"))
+        press(confirm.noButton)
+        assertTrue(top() === screen)
+        assertEquals(label(row(screen, "pvp") as ButtonElement), t("options.off"))
+        fire { screen.onEscape() }
+        confirm = top() as ConfirmScreen
+        press(confirm.yesButton)
+        assertTrue(top() is WorldOptionsScreen)
+        assertEquals(sent(), emptyList<String>())
+    }
+
+    fun `game rules invalid boxes`() = run {
+        val screen = rules()
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("random_tick_speed") to "3")) }
+        val box = row(screen, "random_tick_speed") as TextBoxElement
+        fire { box.value = "abc" }
+        assertTrue(screen.done.disabled)
+        assertEquals(box.textColor, 0xFFFF0000.toInt())
+        fire { screen.search.value = "a" }
+        fire { screen.search.value = "" }
+        val rebuilt = row(screen, "random_tick_speed") as TextBoxElement
+        assertEquals(rebuilt.value, "3")
+        fire { rebuilt.value = "4" }
+        assertEquals(rebuilt.textColor, 0xFFE0E0E0.toInt())
+        assertTrue(screen.done.disabled)
+
+        fire { screen.close() }
+        fire { GameRulesScreen.open(gui) }
+        val other = top() as GameRulesScreen
+        sent()
+        fire { GameRulesScreen.receive(gui, mapOf(minecraft("random_tick_speed") to "-5")) }
+        fire { (row(other, "random_tick_speed") as TextBoxElement).value = "7" }
+        assertFalse(other.done.disabled)
+        press(other.done)
+        assertEquals(sent(), emptyList<String>())
+    }
+
+    fun `restrictions layout and chat settings`() = run {
+        val options = options()
+        var screen = ChatRestrictionsScreen(gui, ChatModes.EVERYTHING)
+        fire { gui.gui.push(screen) }
+        assertTrue(screen.restrictions.isEmpty())
+        assertEquals(screen.permissions.lines.size, 4)
+        assertEquals(pos(screen, screen.permissions), Vec2f(88, 63))
+        assertEquals(screen.permissions.size, Vec2f(250, 44))
+        assertEquals(pos(screen, screen.link), Vec2f(59, 214))
+        assertEquals(pos(screen, screen.done), Vec2f(217, 214))
+        press(screen.done)
+        assertTrue(top() === options)
+
+        screen = ChatRestrictionsScreen(gui, ChatModes.NOTHING)
+        fire { gui.gui.push(screen) }
+        val (text, action) = screen.restrictions.single()
+        assertEquals(text.lines.size, 1)
+        assertEquals(pos(screen, text), Vec2f(88, 63))
+        assertEquals(text.size, Vec2f(250, 17))
+        assertEquals(pos(screen, action), Vec2f(113, 80))
+        assertEquals(action.size, Vec2f(200, 20))
+        assertEquals(pos(screen, screen.permissions), Vec2f(88, 110))
+        press(action)
+        assertTrue(top() is ChatSettingsMenu)
+        assertTrue(gui.gui.screens[1] === options)
+        fire { gui.gui.pop() }
+        assertTrue(top() === options)
+
+        fire { options.restrictions.submit() }
+        assertTrue(top() is ChatRestrictionsScreen)
+    }
+}

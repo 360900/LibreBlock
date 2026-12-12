@@ -30,12 +30,12 @@ import java.net.UnknownHostException
 
 object ServerConnector {
 
-    fun connect(guiRenderer: GUIRenderer, server: ServerData, starter: (PlaySession) -> Unit = { it.connect() }, create: (ServerData) -> PlaySession = { createSession(guiRenderer.environment.profiles, it) }) {
+    fun connect(guiRenderer: GUIRenderer, server: ServerData, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, create: (ServerData) -> PlaySession = { createSession(guiRenderer.environment.profiles, it) }) {
         val client = guiRenderer.context.rendering.client ?: run {
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not join ${server.ip}: the client is not running" }
             return
         }
-        client.connect({ create(server).also { it.server = server } }, starter)
+        client.connect({ create(server).also { it.server = server } }, starter, quickPlay, serverList = quickPlay)
     }
 
     private fun createSession(profiles: SelectedProfiles, server: ServerData): PlaySession {

@@ -302,7 +302,8 @@ class EditBoxModel(
 
     fun sprite(highlighted: Boolean) = if (editing || highlighted) TEXT_FIELD_HIGHLIGHTED else TEXT_FIELD
 
-    val textColor get() = if (editable) EDITABLE_COLOR else UNEDITABLE_COLOR
+    var editableColor = EDITABLE_COLOR
+    val textColor get() = if (editable) editableColor else UNEDITABLE_COLOR
 
     fun layout(): EditBoxLayout {
         val visible = visibleText

@@ -1,0 +1,114 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.menu.world
+
+import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.protocol.packets.c2s.PlayC2SPacket
+import org.libreblock.protocol.packets.c2s.play.difficulty.DifficultyC2SP
+import org.libreblock.protocol.packets.c2s.play.difficulty.LockDifficultyC2SP
+import kotlin.math.max
+
+/** Layout and rules of the world options screen without an integrated server (spec ui/world-options-remote part A). */
+object WorldOptionsSpec {
+    const val HEADER = 33
+    const val FOOTER = 33
+    const val RESERVE = 10
+    const val PADDING = 8
+    const val COLUMN_SPACING = 8
+    const val ROW_SPACING = 4
+    const val SECTION_HEIGHT = 17
+    const val DIFFICULTY_WIDTH = 130
+    const val LOCK_SIZE = 20
+    const val GRID_WIDTH = 2 * 150 + COLUMN_SPACING
+    const val GRID_HEIGHT = SECTION_HEIGHT + ROW_SPACING + 20 + ROW_SPACING + 20
+    const val CONTENT_HEIGHT = GRID_HEIGHT + 2 * PADDING
+    const val SCROLL_WIDTH = GRID_WIDTH + 2 * PADDING + 2 * RESERVE
+    const val WHEEL_STEP = 10
+    const val GAME_MASTER = 2
+    const val OPERATOR_TOOLTIP = "options.worldOptions.difficulty.disabled.operator.tooltip"
+    const val LOCKED_TOOLTIP = "options.worldOptions.difficulty.disabled.locked.tooltip"
+    const val HARDCORE_TOOLTIP = "options.worldOptions.difficulty.disabled.hardcore.tooltip"
+    const val GAME_RULES_TOOLTIP = "editGamerule.inGame.disabled.tooltip"
+
+    /** Statement 3: the scroll area height ends at H − 66 after the final clamp. */
+    fun scrollHeight(height: Int) = max(0, height - HEADER - FOOTER)
+    fun scrollX(width: Int) = width / 2 - SCROLL_WIDTH / 2
+    fun maxScroll(height: Int) = max(0, CONTENT_HEIGHT - scrollHeight(height))
+    fun gridX(width: Int) = scrollX(width) + RESERVE + PADDING
+
+    /** Top of grid row 0, 1 or 2 at scroll amount [scroll]. */
+    fun rowY(row: Int, scroll: Int) = HEADER + PADDING - scroll + when (row) {
+        0 -> 0
+        1 -> SECTION_HEIGHT + ROW_SPACING
+        else -> SECTION_HEIGHT + ROW_SPACING + 20 + ROW_SPACING
+    }
+
+    fun columnX(width: Int, column: Int) = gridX(width) + column * (150 + COLUMN_SPACING)
+    fun sectionX(width: Int, sectionWidth: Int) = gridX(width) + (GRID_WIDTH - sectionWidth) / 2
+
+    /** Statement 7: the difficulty group's tooltip key, null when both its buttons are active. */
+    fun groupTooltip(gameMaster: Boolean, locked: Boolean, hardcore: Boolean) = when {
+        !gameMaster -> OPERATOR_TOOLTIP
+        locked -> LOCKED_TOOLTIP
+        hardcore -> HARDCORE_TOOLTIP
+        else -> null
+    }
+
+    fun gameMaster(level: Int) = level >= GAME_MASTER
+
+    /** The wanted and initial values of statements 2, 5, 6, 10 and 12. */
+    class State(val initialDifficulty: Difficulties, val initialLock: Boolean) {
+        var wantedDifficulty = initialDifficulty
+            private set
+        var wantedLock = initialLock
+            private set
+
+        /** The value the difficulty button shows; a difficulty packet sets it to the level difficulty (statement 12). */
+        var shown = initialDifficulty
+        var apply = false
+            private set
+
+        val asksLock get() = wantedLock != initialLock
+
+        fun cycle(reverse: Boolean) {
+            shown = Difficulties[Math.floorMod(shown.ordinal + if (reverse) -1 else 1, Difficulties.VALUES.size)]
+            wantedDifficulty = shown
+            evaluate()
+        }
+
+        fun toggleLock() {
+            wantedLock = !wantedLock
+            evaluate()
+        }
+
+        /** Statement 7: the button shows the wanted difficulty again. */
+        fun refresh() {
+            shown = wantedDifficulty
+        }
+
+        private fun evaluate() {
+            apply = wantedDifficulty != initialDifficulty || wantedLock != initialLock
+        }
+
+        /** Statement 10 step 3: difficulty before lock, the lock always as true. */
+        fun packets(): List<PlayC2SPacket> = listOfNotNull(
+            if (wantedDifficulty != initialDifficulty) DifficultyC2SP(wantedDifficulty) else null,
+            if (wantedLock != initialLock) LockDifficultyC2SP(true) else null,
+        )
+
+        companion object {
+            fun of(difficulty: Difficulties?, locked: Boolean?, hardcore: Boolean) = State(difficulty ?: Difficulties.NORMAL, locked == true || hardcore)
+        }
+    }
+}

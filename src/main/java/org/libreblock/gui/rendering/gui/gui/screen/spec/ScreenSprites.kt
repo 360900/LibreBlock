@@ -62,6 +62,8 @@ object ScreenSprites {
         for (name in listOf("page_forward", "page_forward_highlighted", "page_backward", "page_backward_highlighted")) add("widget/$name")
         for (name in listOf("tab", "tab_selected", "tab_highlighted", "tab_selected_highlighted", "scroller", "scroller_background")) add("widget/$name")
         add("friends/friends")
+        for (lock in listOf("locked", "unlocked")) for (suffix in listOf("", "_highlighted", "_disabled")) add("widget/${lock}_button$suffix")
+        add("popup/background")
         for (name in listOf("1", "2", "3", "4", "5", "more")) add("notification/$name")
         for (name in listOf("language", "accessibility", "draft_report", "music_notes")) add("icon/$name")
         for (name in listOf("other_players", "bug", "feedback")) add("pause_menu/$name")

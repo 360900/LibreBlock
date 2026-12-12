@@ -20,8 +20,8 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementsScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
@@ -71,7 +71,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
             customButton()?.let { rows[Pause.Row.CUSTOM] = listOf(it) }
             rows[Pause.Row.OPTIONS] = listOf(
                 button(tr("menu.options"), 98) { guiRenderer.gui.push(OptionsMenu(guiRenderer)) },
-                button(tr("options.worldOptions.button"), 98) { PlaceholderScreen.open(guiRenderer, tr("options.worldOptions.button")) },
+                button(tr("options.worldOptions.button"), 98) { WorldOptionsScreen.open(guiRenderer) },
             )
             lateinit var disconnect: ButtonElement
             disconnect = button(tr(if (local) "menu.returnToMenu" else "menu.disconnect"), 204) {

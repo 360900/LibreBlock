@@ -1,0 +1,82 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client.quickplay
+
+import org.libreblock.client.server.ServerConnector
+import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerList
+import org.libreblock.client.server.ServerPinger
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
+import org.libreblock.singleplayer.WorldStore
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Runs quick play once per process where the title screen would follow the first load (spec ui/world-options-remote statements 27 to 30). */
+object QuickPlayJoin {
+    private val ran = AtomicBoolean(false)
+
+    /** Whether quick play ran instead of the title screen. */
+    fun run(guiRenderer: GUIRenderer, variant: QuickPlay.Variant, servers: ServerList = ServerList(), worlds: WorldStore = WorldStore()): Boolean {
+        if (variant == QuickPlay.Variant.Off || !ran.compareAndSet(false, true)) return false
+        when (variant) {
+            is QuickPlay.Variant.Multiplayer -> multiplayer(guiRenderer, variant.address, servers)
+            is QuickPlay.Variant.Singleplayer -> singleplayer(guiRenderer, variant.world, worlds)
+            else -> {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Realms quick play is not supported" }
+                return false
+            }
+        }
+        return true
+    }
+
+    /** Statement 28: the entry with that address, or a new hidden one, joined as from the server list. */
+    fun multiplayer(guiRenderer: GUIRenderer, address: String, servers: ServerList = ServerList()) {
+        servers.load()
+        val server = servers[address] ?: ServerData(ServerPinger.translate("selectServer.defaultName").message, address, ServerData.Kinds.OTHER).also {
+            servers.add(it, true)
+            servers.save()
+        }
+        guiRenderer.gui.open(TitleScreen)
+        guiRenderer.gui.push(MultiplayerScreen)
+        ServerConnector.connect(guiRenderer, server, quickPlay = true)
+    }
+
+    /** Statement 29: a blank id picks the most recently played world; a missing folder shows the invalid identifier error. */
+    fun singleplayer(guiRenderer: GUIRenderer, id: String, store: WorldStore = WorldStore()) {
+        val worlds = try {
+            store.load()
+            store.worlds
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not load the worlds: $error" }
+            emptyList()
+        }
+        val folder = if (QuickPlay.blank(id)) QuickPlay.mostRecent(worlds.map { it.directoryName to (it.lastPlayed?.toEpochMilliseconds() ?: 0L) }) else id
+        val world = folder?.takeUnless { QuickPlay.blank(it) }?.let { name -> worlds.firstOrNull { it.directoryName == name } }?.takeIf { Files.isDirectory(store.directory(it)) }
+        guiRenderer.gui.open(TitleScreen)
+        if (world != null) return StartingWorldScreen.open(guiRenderer, world, store)
+        DisconnectedScreen.open(guiRenderer, ScreenText.tr(guiRenderer.context, "quickplay.error.title"), ScreenText.tr(guiRenderer.context, "quickplay.error.invalid_identifier"), ScreenText.tr(guiRenderer.context, "gui.toWorld")) {
+            guiRenderer.gui.open(TitleScreen)
+            SelectWorldScreen.open(guiRenderer)
+        }
+    }
+}

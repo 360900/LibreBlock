@@ -22,6 +22,9 @@ import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.client.quickplay.QuickPlay
+import org.libreblock.client.quickplay.QuickPlayJoin
+import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.SelectedProfiles
@@ -102,6 +105,8 @@ class Client(
     private var configured = false
     @Volatile
     private var quickPlay = false
+    @Volatile
+    private var serverList = false
 
     private val environmentLock = Any()
     private var pendingEnvironment: RenderEnvironment? = null
@@ -206,20 +211,22 @@ class Client(
         applyEnvironment(environment)
     }
 
-    fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false) {
+    /** [serverList]: a quick play join that returns to the server list (spec ui/world-options-remote statement 28). */
+    fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false) {
         check(this.session == null) { "A session is already connecting" }
-        val retry = { connect(supplier, starter, quickPlay) }
+        val retry = { connect(supplier, starter, quickPlay, serverList) }
         val session = try {
             supplier()
         } catch (error: Throwable) {
             this.quickPlay = quickPlay
+            this.serverList = serverList
             fail(error, retry)
             return
         }
-        connect(session, retry, starter, quickPlay)
+        connect(session, retry, starter, quickPlay, serverList)
     }
 
-    fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false) {
+    fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false) {
         check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
         check(this.session == null) { "A session is already connecting" }
         this.session = session
@@ -231,6 +238,8 @@ class Client(
         connected = false
         configured = false
         this.quickPlay = quickPlay
+        this.serverList = serverList
+        session.server?.let { QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.MULTIPLAYER, it.ip, it.name) }
         state = ClientStates.CONNECTING
 
         val observers = SessionObservers().also { this.observers = it }
@@ -332,7 +341,7 @@ class Client(
             val native = (session.connection as? NetworkConnection)?.native ?: false
             val next = PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles, cookies)
             next.server = session.server
-            connect(next, quickPlay = quickPlay)
+            connect(next, quickPlay = quickPlay, serverList = serverList)
         } catch (error: Throwable) {
             fail(error, null, transfer = true, server = session.server != null)
         }
@@ -350,12 +359,12 @@ class Client(
     }
 
     private fun showDisconnected(title: ChatComponent, reason: ChatComponent, server: Boolean, retry: (() -> Unit)? = null) {
-        val quickPlay = quickPlay
+        val toTitle = quickPlay && !serverList
         val link = reportLink
         val reports = reportFile?.parentFile?.toPath()
         context.queue += {
             if (state == ClientStates.DISCONNECTED) {
-                gui()?.let { DisconnectedScreen.open(it, title, reason, (if (server && !quickPlay) "gui.toMenu" else "gui.toTitle").i18n(), retry, link, reports) { if (server && !quickPlay) backToServerList() else backToTitle() } }
+                gui()?.let { DisconnectedScreen.open(it, title, reason, (if (server && !toTitle) "gui.toMenu" else "gui.toTitle").i18n(), retry, link, reports) { if (server && !toTitle) backToServerList() else backToTitle() } }
             }
         }
     }
@@ -389,7 +398,7 @@ class Client(
         release(session)
         state = ClientStates.TITLE
         retryAction = null
-        if (session.server != null && !quickPlay) openMultiplayer() else openTitle()
+        if (session.server != null && !(quickPlay && !serverList)) openMultiplayer() else openTitle()
     }
 
     fun retry() {
@@ -439,14 +448,15 @@ class Client(
         val booted = { if (boot == null || boot.total <= 0) 1.0f else (boot.total - boot.count).toFloat() / boot.total }
         val progress = { if (assets == null) booted() else (booted() + if (assets.finished) 1.0f else assets.fraction) / 2.0f }
         gui.overlay = ReloadOverlay(gui, fadeIn = false, progress, complete = { (boot?.count ?: 0) <= 0 && assets?.finished != false }) {
-            context.queue += {
+            context.queue += queue@{
                 if (state == ClientStates.TITLE && (gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout is TitleScreen) {
                     if (GameOptionsManager.options.onboardAccessibility.value) {
-                        AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) }
-                    } else {
-                        TitleScreen.fadeNext = true
-                        gui.gui.open(TitleScreen)
+                        AccessibilityOnboardingScreen.openOrNext(gui) { if (!QuickPlayJoin.run(gui, QuickPlay.requested)) gui.gui.open(TitleScreen) }
+                        return@queue
                     }
+                    if (QuickPlayJoin.run(gui, QuickPlay.requested)) return@queue
+                    TitleScreen.fadeNext = true
+                    gui.gui.open(TitleScreen)
                 }
             }
         }

@@ -14,6 +14,7 @@
 package org.libreblock.data.entities.event
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.client.Client
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityEffects.localSound
@@ -27,6 +28,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.world.audio.GuardianAttackSound
 import org.libreblock.data.world.audio.SnifferDiggingSound
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsSpec
 import org.libreblock.gui.rendering.particle.types.TrackingEmitter
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -50,10 +53,7 @@ object EntityEventHandler {
         if (entity === session.player) {
             when (eventId) {
                 9 -> session.camera.interactions.use.complete()
-                in 24..28 -> {
-                    session.player.permissionLevel = eventId - 24
-                    return
-                }
+                in 24..28 -> return permission(session, eventId - 24)
             }
         }
         if (eventId == 2 && entity is LivingEntity) session.camera.interactions.use.kineticHit(entity)
@@ -84,6 +84,14 @@ object EntityEventHandler {
             return
         }
         event.unsafeCast<EntityEvent<Entity>>().handle(entity)
+    }
+
+    /** Events 24 to 28; a crossing of the gamemaster level notifies the open screen (ui/world-options-remote statement 13). */
+    private fun permission(session: PlaySession, level: Int) {
+        val before = WorldOptionsSpec.gameMaster(session.player.permissionLevel)
+        session.player.permissionLevel = level
+        val after = WorldOptionsSpec.gameMaster(level)
+        if (before != after) Client.active?.openScreen { WorldOptionsScreen.gameMasterChanged(it, after) }
     }
 
     /** Event 35: totem emitter, sound and the local item activation (entity/combat-visuals 28, entity/client-entities 51). */

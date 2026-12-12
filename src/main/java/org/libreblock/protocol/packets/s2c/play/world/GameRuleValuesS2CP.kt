@@ -12,7 +12,11 @@
  */
 package org.libreblock.protocol.packets.s2c.play.world
 
+import org.libreblock.client.Client
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -24,6 +28,13 @@ class GameRuleValuesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         key = { buffer.readResourceLocation() },
         value = { buffer.readString() },
     )
+
+    /** Only the open game rules screen takes the first reply; a known rule it lacks is a packet handling error (ui/world-options-remote statement 16). */
+    override fun handle(session: PlaySession) {
+        val client = Client.active ?: return
+        (client.context.renderer[GUIRenderer]?.gui?.screens?.firstOrNull() as? GameRulesScreen)?.edits?.takeIf { !it.received }?.check(rules)
+        client.openScreen { GameRulesScreen.receive(it, rules) }
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Game rule values (rules=$rules)" }

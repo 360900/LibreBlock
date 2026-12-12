@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -99,6 +100,7 @@ class StartingWorldScreen(
                     manager.stopAsync()
                 } else {
                     try {
+                        QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.SINGLEPLAYER, world.directoryName, world.name)
                         context.rendering.client?.connect(session)
                     } catch (failure: Throwable) {
                         manager.stopAsync()

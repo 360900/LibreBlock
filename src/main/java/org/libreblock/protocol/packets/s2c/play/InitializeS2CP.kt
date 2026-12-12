@@ -13,6 +13,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
+import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.GlobalPosition
@@ -107,6 +108,8 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         playerEntity.abilities = gamemode.rewrite(playerEntity.abilities)
 
         session.world.hardcore = isHardcore
+        session.world.difficulty = null
+        QuickPlayLog.login({ session.player.additional.gamemode })
 
         session.world.dimension = dimension
         session.world.name = world

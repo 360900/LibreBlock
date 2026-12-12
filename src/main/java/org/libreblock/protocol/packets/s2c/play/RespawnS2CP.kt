@@ -19,6 +19,7 @@ import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.difficulty.WorldDifficulty
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
@@ -73,6 +74,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             if (this.world != session.world.name) session.world.music.stopTrack()
             session.util.resetWorld()
         }
+        if (this.world != session.world.name) session.world.difficulty?.let { session.world.difficulty = WorldDifficulty(it.difficulty, false) }
 
         session.world.dimension = dimension
         session.world.name = world

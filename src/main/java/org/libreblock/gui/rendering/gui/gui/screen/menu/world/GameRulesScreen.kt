@@ -1,0 +1,317 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.menu.world
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.gui.widgets.TextWidgets
+import org.libreblock.protocol.packets.c2s.play.SetGameRuleC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
+import kotlin.math.max
+import kotlin.math.min
+
+/** The in-world game rules screen (spec ui/world-options-remote part B). Keep class: the discard confirmation returns to it unchanged. */
+class GameRulesScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), EscapeHandler {
+    private val session = context.session!!
+    val edits = GameRules.Edits(GameRules.enabled(session.features))
+    val search = add(TextBoxElement(guiRenderer, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.game_rule.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
+    val done = button(tr("gui.done")) { done() }
+    val cancel = button(tr("gui.cancel")) { onEscape() }
+    private val glyphs = GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 }
+    var rows: List<Row> = emptyList()
+        private set
+    var scroll = 0
+        private set
+    private var requested = false
+    private var opened = false
+    private var hovered: Row.Rule? = null
+    private var tooltip: TextPopper? = null
+
+    override val keepsState get() = true
+    override val narrationTitle get() = tr("editGamerule.title").plain
+
+    sealed interface Row {
+        val element: Element
+
+        class Header(val category: GameRules.Category, override val element: OptionsListScreen.HeaderElement) : Row
+        class Rule(val rule: GameRules.Rule, val lines: List<String>) : Row {
+            override lateinit var element: Element
+        }
+    }
+
+    /** Statement 18: the id, the name, the category label and an existing description. */
+    private fun matches(filter: String, rule: GameRules.Rule) = GameRules.matches(filter, rule.id, tr(rule.key).message, tr(rule.category.key).message, ScreenText.trOrNull(context, rule.description)?.message)
+
+    private fun searched() {
+        if (!edits.received) return
+        build(GameRules.filter(search.value))
+    }
+
+    /** Statement 16: the first reply while this screen is open fills it. */
+    fun receive(values: Map<ResourceLocation, String>) {
+        if (edits.received) return
+        edits.receive(values)
+        build("")
+    }
+
+    private fun build(filter: String) {
+        for (row in rows) remove(row.element)
+        hide()
+        rows = edits.entries { matches(filter, it) }.map { entry ->
+            when (entry) {
+                is GameRules.Entry.Header -> Row.Header(entry.category, add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr(entry.category.key).message, color = ChatColors.YELLOW).bold().underline())))
+                is GameRules.Entry.Rule -> Row.Rule(entry.rule, TextWidgets.multiLine(tr(entry.rule.key).message, glyphs, LABEL_WIDTH).take(2)).also { it.element = add(control(it)) }
+            }
+        }
+        scroll = 0
+        forceSilentApply()
+    }
+
+    /** Statement 17 step 5. */
+    private fun control(row: Row.Rule): Element {
+        val rule = row.rule
+        if (rule.default is Boolean) {
+            lateinit var button: ButtonElement
+            fun label() = tr(if (edits.working[rule] == true) "options.on" else "options.off")
+            button = ButtonElement(guiRenderer, label()) {
+                edits.working[rule] = edits.working[rule] != true
+                button.textElement.text = label()
+            }
+            button.size = Vec2f(CONTROL_WIDTH, ScreenSpec.BUTTON_HEIGHT)
+            return button
+        }
+        lateinit var box: TextBoxElement
+        box = TextBoxElement(guiRenderer, GameRules.format(edits.working[rule]!!), maxLength = MAX_LENGTH, onChangeCallback = {
+            val value = rule.parse(box.value)
+            if (value == null) edits.invalid += row else edits.invalid -= row
+            if (value != null) edits.working[rule] = value
+            box.textColor = if (value == null) INVALID else VALID
+            done.disabled = !edits.done
+        })
+        box.size = Vec2f(CONTROL_WIDTH, ScreenSpec.BUTTON_HEIGHT)
+        return box
+    }
+
+    /** Statement 19. */
+    private fun done() {
+        val changes = edits.changes()
+        if (changes.isNotEmpty()) session.connection.send(SetGameRuleC2SP(changes))
+        close()
+    }
+
+    /** Statement 20. */
+    override fun onEscape() {
+        if (!edits.pending) return close()
+        lateinit var confirm: ConfirmScreen
+        confirm = ConfirmScreen(guiRenderer, tr("editGamerule.inGame.discardChanges.title"), tr("editGamerule.inGame.discardChanges.message"), tr("gui.yes"), tr("gui.no")) {
+            confirm.close()
+            if (it) close()
+        }
+        guiRenderer.gui.push(confirm)
+    }
+
+    override fun onOpen() {
+        val first = !opened
+        opened = true
+        super.onOpen()
+        if (first) focus(search)
+    }
+
+    private fun listHeight(height: Int) = max(0, height - HEADER - ScreenSpec.FOOTER)
+    private fun contentLeft(width: Int) = width / 2 - ROW_WIDTH / 2 + 2
+    private fun entryTop(index: Int) = HEADER + 2 + ENTRY_HEIGHT * index - scroll
+    private fun maxScroll(height: Int) = max(0, ENTRY_HEIGHT * rows.size + 4 - listHeight(height))
+    private fun stackWidth() = max(SEARCH_WIDTH, HudCanvas.width(guiRenderer, tr("editGamerule.title")))
+
+    override fun layout(width: Int, height: Int) {
+        if (!requested) {
+            requested = true
+            session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.REQUEST_GAME_RULE_VALUES))
+        }
+        val stack = (width - stackWidth()) / 2
+        move(search, stack + (stackWidth() - SEARCH_WIDTH) / 2, STACK_TOP + ScreenSpec.FONT_HEIGHT + STACK_SPACING)
+        scroll = scroll.coerceIn(0, maxScroll(height))
+        val clip = Rect(0, HEADER, width, listHeight(height))
+        val left = contentLeft(width)
+        for ((index, row) in rows.withIndex()) {
+            val top = entryTop(index)
+            val visible = top + ENTRY_HEIGHT >= HEADER && top <= HEADER + listHeight(height)
+            when (row) {
+                is Row.Header -> move(row.element, left + CONTENT_WIDTH / 2 - row.element.size.x.toInt() / 2, top + 4, visible, clip)
+                is Row.Rule -> move(row.element, left + CONTENT_WIDTH - CONTROL_WIDTH - 1, top + 2, visible, clip)
+            }
+        }
+        val footer = ScreenSpec.HeaderFooter(width, height, HEADER)
+        val buttons = footer.centerX(2 * ScreenSpec.BUTTON_WIDTH + SPACING)
+        move(done, buttons, footer.footerButtonY)
+        move(cancel, buttons + ScreenSpec.BUTTON_WIDTH + SPACING, footer.footerButtonY)
+    }
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        if (!edits.received || position.y < HEADER || position.y >= HEADER + listHeight(height)) return true
+        scroll = (scroll - scrollOffset.y * ENTRY_HEIGHT / 2).toInt().coerceIn(0, maxScroll(height))
+        hide()
+        forceSilentApply()
+        return true
+    }
+
+    /** List widgets, scrolled out or not, come before the footer. */
+    override fun focusOrder(): List<Placed> {
+        val listed = rows.map { it.element }.toSet()
+        return placed.filter { it.element === search } + placed.filter { it.element in listed } + placed.filter { it.element === done || it.element === cancel }
+    }
+
+    override fun onNavigated(element: Element) {
+        val index = rows.indexOfFirst { it.element === element }.takeIf { it >= 0 } ?: return
+        val top = entryTop(index)
+        val bottom = top + ENTRY_HEIGHT
+        when {
+            top < HEADER + 2 -> scroll += top - HEADER - 2
+            bottom > HEADER + listHeight(height) - 2 -> scroll += bottom - HEADER - listHeight(height) + 2
+        }
+        forceSilentApply()
+    }
+
+    /** Statement 17 step 6: the hovered rule entry's tooltip at the mouse, beside the cursor. */
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        super.onMouseMove(position, absolute)
+        val left = width / 2 - ROW_WIDTH / 2
+        val y = position.y.toInt()
+        val inside = position.x >= left && position.x < left + ROW_WIDTH && y >= HEADER && y < HEADER + listHeight(height)
+        val index = Math.floorDiv(y - HEADER - 2 + scroll, ENTRY_HEIGHT)
+        val row = if (inside) rows.getOrNull(index) as? Row.Rule else null
+        if (row === hovered) return true
+        hide()
+        hovered = row
+        if (row != null) tooltip = TextPopper(guiRenderer, absolute, tooltip(row.rule)).apply { show() }
+        return true
+    }
+
+    override fun onMouseLeave(): Boolean {
+        hide()
+        return super.onMouseLeave()
+    }
+
+    override fun onHide() {
+        hide()
+        super.onHide()
+    }
+
+    private fun hide() {
+        tooltip?.let { guiRenderer.popper -= it }
+        tooltip = null
+        hovered = null
+    }
+
+    fun tooltip(rule: GameRules.Rule): ChatComponent {
+        val lines = ArrayList<ChatComponent>()
+        lines += TextComponent(rule.id, color = ChatColors.YELLOW)
+        ScreenText.trOrNull(context, rule.description)?.let { description -> for (line in TextWidgets.multiLine(description.message, glyphs, DESCRIPTION_WIDTH)) lines += TextComponent(line) }
+        lines += TextComponent(tr("editGamerule.default", GameRules.format(rule.default)).message, color = ChatColors.GRAY)
+        return BaseComponent(*lines.flatMapIndexed { index, line -> if (index == 0) listOf(line) else listOf(TextComponent("\n"), line) }.toTypedArray())
+    }
+
+    override fun drawBackground(canvas: HudCanvas) {
+        super.drawBackground(canvas)
+        if (!edits.received) return
+        ScreenBackground.tile(canvas, LanguageSettingsMenu.LIST_IN_WORLD, 0, HEADER, width, listHeight(height), ScreenSpec.MENU_TILE, 0, -(scroll % ScreenSpec.MENU_TILE))
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val title = tr("editGamerule.title")
+        canvas.text(title, (width - stackWidth()) / 2 + (stackWidth() - canvas.width(title)) / 2, STACK_TOP)
+        if (!edits.received) return drawLoading(canvas)
+        val list = HudCanvas(guiRenderer, canvas.offset, canvas.consumer.scissor(canvas.offset.x, canvas.offset.y + HEADER, canvas.offset.x + width, canvas.offset.y + HEADER + listHeight(height)), canvas.options)
+        val left = contentLeft(width)
+        for ((index, row) in rows.withIndex()) {
+            if (row !is Row.Rule) continue
+            val top = entryTop(index) + 2
+            if (top + ENTRY_HEIGHT < HEADER || top > HEADER + listHeight(height)) continue
+            if (row.lines.size == 1) list.text(TextComponent(row.lines[0]), left, top + 5) else for ((line, text) in row.lines.withIndex()) list.text(TextComponent(text), left, top + 10 * line)
+        }
+        ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, HEADER + listHeight(height), width, 2, ScreenSpec.MENU_TILE)
+        val bar = ScrollArea(0, HEADER, width, listHeight(height), ENTRY_HEIGHT * rows.size + 4)
+        bar.amount = scroll.toDouble()
+        if (!bar.canScroll) return
+        val barX = (width / 2 + ROW_WIDTH / 2 + 8).toFloat()
+        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX, HEADER.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), listHeight(height).toFloat())
+        canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX, bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+    }
+
+    /** Statement 15: the loading dots widget (ui/widgets statement 88). */
+    private fun drawLoading(canvas: HudCanvas) {
+        val message = tr("editGamerule.inGame.downloadingGamerules")
+        val top = loadingTop(height)
+        canvas.text(message, (width - canvas.width(message)) / 2, top + 2)
+        val dots = TextComponent(TextWidgets.loadingFrame(System.currentTimeMillis()))
+        canvas.text(dots, ScreenSpec.centeredLeft(width / 2, canvas.width(dots)), top + TextWidgets.LOADING_DOTS_HEIGHT - 11, TextWidgets.LOADING_DOTS_COLOR)
+    }
+
+    override val animated get() = !edits.received
+
+    companion object {
+        const val HEADER = 36
+        const val STACK_TOP = 4
+        const val STACK_SPACING = 4
+        const val SEARCH_WIDTH = 200
+        const val SEARCH_HEIGHT = 15
+        const val ROW_WIDTH = 220
+        const val CONTENT_WIDTH = ROW_WIDTH - 4
+        const val ENTRY_HEIGHT = 24
+        const val CONTROL_WIDTH = 44
+        const val LABEL_WIDTH = 170
+        const val DESCRIPTION_WIDTH = 150
+        const val MAX_LENGTH = 32
+        const val SPACING = 8
+        const val VALID = 0xFFE0E0E0.toInt()
+        const val INVALID = 0xFFFF0000.toInt()
+
+        fun loadingTop(height: Int) = min(HEADER + ScreenSpec.CONTENT_MARGIN, height - ScreenSpec.FOOTER - TextWidgets.LOADING_DOTS_HEIGHT)
+
+        fun open(guiRenderer: GUIRenderer) {
+            if (guiRenderer.context.session == null) return
+            guiRenderer.gui.push(GameRulesScreen(guiRenderer))
+        }
+
+        /** Statement 16: the reply reaches only the open game rules screen. */
+        fun receive(guiRenderer: GUIRenderer, values: Map<ResourceLocation, String>) {
+            (guiRenderer.gui.screens.firstOrNull() as? GameRulesScreen)?.receive(values)
+        }
+    }
+}

@@ -12,8 +12,10 @@
  */
 package org.libreblock.protocol.packets.s2c.play.world
 
+import org.libreblock.client.Client
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.difficulty.WorldDifficulty
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -28,6 +30,7 @@ class DifficultyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.world.difficulty = WorldDifficulty(difficulty, locked)
+        Client.active?.openScreen { WorldOptionsScreen.difficultyChanged(it) }
     }
 
     override fun log(reducedLog: Boolean) {

@@ -67,6 +67,7 @@ open class TextBoxElement(
         }
 
     var editable by model::editable
+    var textColor by model::editableColor
 
     /** The composition this box holds (spec other/gaps-8 statement 9). */
     val composition get() = model.preedit.composition

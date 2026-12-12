@@ -27,6 +27,7 @@ import org.libreblock.terminal.arguments.connect.AutoConnectArgument
 import org.libreblock.terminal.arguments.connect.AutoConnectFactory
 import org.libreblock.terminal.arguments.connect.ConnectArgument
 import org.libreblock.terminal.arguments.connect.LocalArgument
+import org.libreblock.terminal.arguments.connect.QuickPlayArgument
 import org.libreblock.terminal.arguments.connect.SingleplayerArgument
 import org.libreblock.terminal.arguments.ui.ClientArgument
 import org.libreblock.terminal.arguments.ui.RenderingArgument
@@ -46,6 +47,7 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     val ui by UiArgument()
 
     val singleplayer by SingleplayerArgument()
+    val quickPlay by QuickPlayArgument()
 
     private val connector: AutoConnectFactory? by option().groupSwitch(
         "--local" to LocalArgument(),
@@ -76,6 +78,7 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
         client.apply()
         rendering.apply()
         ui.apply()
+        quickPlay.apply()
 
         if (connector != null && singleplayer.world != null) {
             throw IllegalArgumentException("--singleplayer can not be combined with --local or --connect")
