@@ -54,6 +54,18 @@ class UseAnimationsTest {
     }
 
     @Test
+    fun `item defaults`() {
+        fun defaulted(name: String, defaults: Map<String, Any?>) = ItemStack(item(name).apply { this.defaults = defaults })
+        val potion = defaulted("potion", mapOf("minecraft:consumable" to mapOf("consume_seconds" to 1.6f, "animation" to "drink")))
+        assertEquals(Pair(UseAnimations.DRINK, 32), UseAnimations.of(potion))
+        assertEquals(Pair(UseAnimations.EAT, 16), UseAnimations.of(defaulted("dried_kelp", mapOf("minecraft:consumable" to mapOf("consume_seconds" to 0.8f)))))
+        assertEquals(Pair(UseAnimations.BLOCK, 72000), UseAnimations.of(defaulted("shield", mapOf("minecraft:blocks_attacks" to emptyMap<String, Any>()))))
+        assertEquals(Pair(UseAnimations.SPEAR, 72000), UseAnimations.of(defaulted("wooden_spear", mapOf("minecraft:kinetic_weapon" to emptyMap<String, Any>()))))
+        assertEquals(Pair(UseAnimations.NONE, 0), UseAnimations.of(potion.copy(components = ItemComponents(removed = setOf(minecraft("consumable"))))))
+        assertEquals(Pair(UseAnimations.NONE, 0), UseAnimations.of(stack("not_an_item")))
+    }
+
+    @Test
     fun hands() {
         val both = setOf(Hands.MAIN, Hands.OFF)
         assertEquals(both, UseAnimations.hands(sword, sword, null))

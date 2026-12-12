@@ -14,6 +14,7 @@
 package org.libreblock.data.registries.item.behavior
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.Axes
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
@@ -24,6 +25,7 @@ import org.libreblock.data.entities.entities.player.Arms.Companion.opposite
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.enchantment.EnchantmentValues
+import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.instrument.InstrumentUse
@@ -104,6 +106,9 @@ object PerItemPredictions {
     fun isMinecart(itemPath: String): Boolean = itemPath in MINECARTS
 
     fun isSpawnEgg(itemPath: String): Boolean = itemPath.endsWith("_spawn_egg")
+
+    /** Statement 29.4 with entity/types (Creation and peaceful): a known type spawns unless the level is peaceful and the type is not allowed in peaceful. */
+    fun canSpawn(type: EntityType?, peaceful: Boolean): Boolean = type != null && (!peaceful || type.peaceful)
 
     /** Statement 16: bow release power in single precision. */
     fun bowPower(heldTicks: Int): Float {
@@ -506,7 +511,7 @@ object PerItemPredictions {
         }
     }
 
-    /** Statement 29a.8: painting / item_frame / glow_item_frame block use. */
+    /** Statement 29a.8: painting / item_frame / glow_item_frame block use; [canBePlaced] runs only after the face, height and may-use checks pass. */
     fun useHangingEntityOnBlock(
         stack: ItemStack,
         adjacent: BlockPosition,
@@ -514,7 +519,7 @@ object PerItemPredictions {
         minY: Int,
         maxY: Int,
         mayUseItemAt: Boolean,
-        canBePlaced: Boolean,
+        canBePlaced: () -> Boolean,
     ): ItemUseOutcome {
         val path = stack.item.identifier.path
         if (path == "painting") {
@@ -523,11 +528,46 @@ object PerItemPredictions {
             if (adjacent.y < minY || adjacent.y > maxY) return ItemUseOutcome.FAIL
         }
         if (!mayUseItemAt) return ItemUseOutcome.FAIL
-        return if (canBePlaced) {
-            ItemUseOutcome.success(stack.with(count = stack.count - 1))
-        } else {
-            ItemUseOutcome.consume(stack)
+        return if (canBePlaced()) ItemUseOutcome.success(stack.with(count = stack.count - 1)) else ItemUseOutcome.consume(stack)
+    }
+
+    /**
+     * entity/types, Entities whose box is not built from the size: the box of a hanging entity at [at] facing [facing],
+     * a painting of [width] × [height] blocks, or a frame (0.75 wide whatever it holds) when [width] is null.
+     */
+    fun hangingBox(at: BlockPosition, facing: Directions, width: Int? = null, height: Int = 1): AABB {
+        val vector = facing.vectord
+        var x = at.x + 0.5 - vector.x * 0.46875
+        var y = at.y + 0.5 - vector.y * 0.46875
+        var z = at.z + 0.5 - vector.z * 0.46875
+        val along = width?.toDouble() ?: 0.75
+        val up = if (width == null) 0.75 else height.toDouble()
+        if (width != null && width % 2 == 0) {
+            val side = when (facing) {
+                Directions.NORTH -> Directions.WEST
+                Directions.EAST -> Directions.NORTH
+                Directions.SOUTH -> Directions.EAST
+                else -> Directions.SOUTH
+            }.vectord
+            x += side.x * 0.5
+            z += side.z * 0.5
         }
+        if (width != null && height % 2 == 0) y += 0.5
+        val thickness = 0.0625 / 2.0
+        return when (facing.axis) {
+            Axes.X -> AABB(x - thickness, y - up / 2.0, z - along / 2.0, x + thickness, y + up / 2.0, z + along / 2.0)
+            Axes.Z -> AABB(x - along / 2.0, y - up / 2.0, z - thickness, x + along / 2.0, y + up / 2.0, z + thickness)
+            Axes.Y -> AABB(x - along / 2.0, y - thickness, z - up / 2.0, x + along / 2.0, y + thickness, z + up / 2.0)
+        }
+    }
+
+    /** Statement 29a.8: the blocks that must support a painting with [box] facing [facing]. */
+    fun paintingSupport(box: AABB, facing: Directions): List<BlockPosition> {
+        val vector = facing.vectord
+        val moved = (box + Vec3d(-vector.x * 0.5, -vector.y * 0.5, -vector.z * 0.5)).shrink(1.0E-7)
+        val min = BlockPosition(floor(moved.min.x).toInt(), floor(moved.min.y).toInt(), floor(moved.min.z).toInt())
+        val max = BlockPosition(floor(moved.max.x).toInt(), floor(moved.max.y).toInt(), floor(moved.max.z).toInt())
+        return (min.x..max.x).flatMap { x -> (min.y..max.y).flatMap { y -> (min.z..max.z).map { z -> BlockPosition(x, y, z) } } }
     }
 
     /** Statement 29a.10: debug stick block use. */

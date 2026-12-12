@@ -91,7 +91,7 @@ object ItemTooltipGenerator {
         val potionName: (Any) -> String? = { null },
         val effectHarmful: (ResourceLocation) -> Boolean = { it.path in DEFAULT_HARMFUL_EFFECTS },
         val effectAttributes: (ResourceLocation, Int) -> List<EffectAttributeModifier> = ::defaultEffectAttributes,
-        val isHostileInPeaceful: (ResourceLocation) -> Boolean = { it.path in DEFAULT_HOSTILE_ENTITIES },
+        val isHostileInPeaceful: (ResourceLocation) -> Boolean = { registries?.entityType?.get(it)?.peaceful == false },
         val isOpRestrictedBlockEntity: (ResourceLocation) -> Boolean = { it.path in OP_RESTRICTED_BLOCK_ENTITIES },
         val isOpRestrictedEntity: (ResourceLocation) -> Boolean = { it.path in OP_RESTRICTED_ENTITIES },
         val isBlockItem: (Item) -> Boolean = { it.identifier.path in OP_RESTRICTED_BLOCK_ITEMS },
@@ -197,14 +197,6 @@ object ItemTooltipGenerator {
         "slowness", "mining_fatigue", "instant_damage", "nausea", "blindness", "hunger", "weakness",
         "poison", "wither", "levitation", "unluck", "darkness", "bad_omen", "wind_charged", "weaving",
         "oozing", "infested", "raid_omen", "trial_omen",
-    )
-
-    val DEFAULT_HOSTILE_ENTITIES = setOf(
-        "blaze", "bogged", "breeze", "cave_spider", "creaking", "creeper", "drowned", "elder_guardian",
-        "ender_dragon", "endermite", "evoker", "ghast", "giant", "guardian", "hoglin", "husk", "illusioner",
-        "magma_cube", "phantom", "piglin_brute", "pillager", "ravager", "shulker", "silverfish", "skeleton",
-        "slime", "spider", "stray", "vex", "vindicator", "warden", "witch", "wither", "wither_skeleton",
-        "zoglin", "zombie", "zombie_villager", "parched", "frostbite",
     )
 
     private val OP_RESTRICTED_BLOCK_ENTITIES = setOf(

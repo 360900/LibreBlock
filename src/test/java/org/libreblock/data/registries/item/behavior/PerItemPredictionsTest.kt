@@ -25,6 +25,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import java.util.Random
 import kotlin.test.assertEquals
@@ -236,8 +237,8 @@ class PerItemPredictionsTest {
 
         val painting = TestItem("painting")
         val itemFrame = TestItem("item_frame")
-        assertEquals(UseResultKind.FAIL, PerItemPredictions.useHangingEntityOnBlock(ItemStack(painting, 1), BlockPosition(0, 65, 0), Directions.UP, -64, 319, true, true).kind)
-        val frameRes = PerItemPredictions.useHangingEntityOnBlock(ItemStack(itemFrame, 2), BlockPosition(0, 65, 0), Directions.UP, -64, 319, true, true)
+        assertEquals(UseResultKind.FAIL, PerItemPredictions.useHangingEntityOnBlock(ItemStack(painting, 1), BlockPosition(0, 65, 0), Directions.UP, -64, 319, true) { true }.kind)
+        val frameRes = PerItemPredictions.useHangingEntityOnBlock(ItemStack(itemFrame, 2), BlockPosition(0, 65, 0), Directions.UP, -64, 319, true) { true }
         assertEquals(UseResultKind.SUCCESS, frameRes.kind)
         assertEquals(1, frameRes.stack?.count)
 
@@ -292,5 +293,19 @@ class PerItemPredictionsTest {
         val rodRng = CountingRandom(2L)
         assertEquals(UseResultKind.SUCCESS, PerItemPredictions.useFishingRod(rodRng).kind)
         assertEquals(1, rodRng.floatDraws)
+    }
+
+    @Test
+    fun `hanging entity boxes`() {
+        val frame = PerItemPredictions.hangingBox(BlockPosition(0, 64, 0), Directions.NORTH)
+        assertEquals(AABB(0.125, 64.125, 0.5 + 0.46875 - 0.03125, 0.875, 64.875, 1.0), frame)
+        assertEquals(AABB(0.125, 64.0, 0.125, 0.875, 64.0625, 0.875), PerItemPredictions.hangingBox(BlockPosition(0, 64, 0), Directions.UP))
+
+        val wide = PerItemPredictions.hangingBox(BlockPosition(0, 64, 0), Directions.NORTH, 2, 2)
+        assertEquals(AABB(-1.0, 64.0, 0.9375, 1.0, 66.0, 1.0), wide)
+        assertEquals(AABB(0.0, 64.0, 0.0, 1.0, 65.0, 0.0625), PerItemPredictions.hangingBox(BlockPosition(0, 64, 0), Directions.SOUTH, 1, 1))
+        assertEquals(AABB(0.0, 64.0, -1.0, 0.0625, 65.0, 1.0), PerItemPredictions.hangingBox(BlockPosition(0, 64, 0), Directions.EAST, 2, 1))
+
+        assertEquals(listOf(BlockPosition(-1, 64, 1), BlockPosition(-1, 65, 1), BlockPosition(0, 64, 1), BlockPosition(0, 65, 1)), PerItemPredictions.paintingSupport(wide, Directions.NORTH))
     }
 }

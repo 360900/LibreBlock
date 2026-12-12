@@ -17,9 +17,7 @@ package org.libreblock.gui.rendering.camera.arm
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.items.food.FoodItem
-import org.libreblock.data.registries.item.items.potion.DrinkingPotionItem
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import kotlin.math.floor
 
@@ -50,36 +48,21 @@ enum class UseAnimations {
         val BRUSH_ITEM = minecraft("brush")
         val SHIELD = minecraft("shield")
         val ENDER_EYE = minecraft("ender_eye")
-        private val CONSUMABLE = minecraft("consumable")
-        private val BLOCKS_ATTACKS = minecraft("blocks_attacks")
-        private val KINETIC_WEAPON = minecraft("kinetic_weapon")
-        private val CHARGED_PROJECTILES = minecraft("charged_projectiles")
-        private val INSTRUMENT = minecraft("instrument")
+        private const val BLOCKS_ATTACKS = "minecraft:blocks_attacks"
+        private const val KINETIC_WEAPON = "minecraft:kinetic_weapon"
+        private const val CHARGED_PROJECTILES = "minecraft:charged_projectiles"
+        private const val INSTRUMENT = "minecraft:instrument"
 
         operator fun get(id: Int) = VALUES.getOrNull(id) ?: NONE
 
-        private fun ItemStack.has(component: ResourceLocation) = component in components.added && component !in components.removed
-
         private fun instrument(stack: ItemStack): Int {
-            val value = stack.components[INSTRUMENT] ?: return 0
+            val value = ItemData[stack, INSTRUMENT] ?: return 0
             val inline = (value as? Codecs.IdOr<*>)?.value as? Map<*, *> ?: value as? Map<*, *> ?: return 0
             val seconds = (inline["use_duration"] as? Number)?.toFloat() ?: return 0
             return floor(seconds * 20.0f).toInt()
         }
 
-        private fun consumable(stack: ItemStack): Pair<UseAnimations, Int>? {
-            if (stack.has(CONSUMABLE)) {
-                val data = stack.components[CONSUMABLE] as? Map<*, *> ?: return Pair(EAT, 32)
-                val seconds = (data["consume_seconds"] as? Number)?.toFloat() ?: 1.6f
-                return Pair(this[(data["animation"] as? Number)?.toInt() ?: 1], (seconds * 20.0f).toInt())
-            }
-            if (CONSUMABLE in stack.components.removed) return null
-            return when (stack.item) {
-                is DrinkingPotionItem -> Pair(DRINK, 32)
-                is FoodItem -> Pair(EAT, 32)
-                else -> null
-            }
-        }
+        private fun consumable(stack: ItemStack) = ItemData.consumable(stack)?.let { consumable -> Pair(VALUES.firstOrNull { it.name.equals(consumable.animation, true) } ?: NONE, (consumable.seconds * 20.0f).toInt()) }
 
         /** Rule 57: the use animation and use duration D. */
         fun of(stack: ItemStack): Pair<UseAnimations, Int> {
@@ -96,8 +79,8 @@ enum class UseAnimations {
             }
             if (fixed != null) return fixed
             val result = consumable(stack)
-                ?: if (stack.has(BLOCKS_ATTACKS) || identifier == SHIELD) Pair(BLOCK, LONG) else null
-                    ?: if (stack.has(KINETIC_WEAPON) || isSpear(stack)) Pair(SPEAR, LONG) else Pair(NONE, 0)
+                ?: if (ItemData.has(stack, BLOCKS_ATTACKS)) Pair(BLOCK, LONG) else null
+                    ?: if (ItemData.has(stack, KINETIC_WEAPON)) Pair(SPEAR, LONG) else Pair(NONE, 0)
             return if (identifier == ENDER_EYE) Pair(result.first, 0) else result
         }
 
@@ -107,7 +90,7 @@ enum class UseAnimations {
 
         fun isChargedCrossbow(stack: ItemStack?): Boolean {
             if (stack == null || stack.item.identifier != CROSSBOW_ITEM) return false
-            return (stack.components[CHARGED_PROJECTILES] as? List<*>)?.isNotEmpty() == true
+            return ItemData.templates(stack, CHARGED_PROJECTILES).isNotEmpty()
         }
 
         /** Rule 42: the hands to draw; [using] is the hand in use, or null. */

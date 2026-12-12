@@ -13,32 +13,17 @@
 
 package org.libreblock.data.registries.item.items.tool.hoe
 
-import de.bixilon.kutil.cast.CollectionCast.toAnyMap
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.entities.player.Hands
-import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.tool.InteractingToolItem
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.input.interaction.InteractionResults
+import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class HoeItem(identifier: ResourceLocation, registries: Registries, data: JsonObject) : InteractingToolItem(identifier) {
     override val tag: ResourceLocation get() = TAG
 
-    @Deprecated("TillableBlock")
-    protected val tillable = data["tillables_block_states"]?.toAnyMap()?.states(registries)
-
-
-    override fun interactBlock(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {
-        if (!player.session.profiles.controls.interaction.tilling) {
-            return InteractionResults.INVALID
-        }
-
-        return super.interact(player.session, tillable?.get(target.state.block))
-    }
+    override fun transforms(session: PlaySession) = session.profiles.controls.interaction.tilling
 
     companion object {
         val TAG = minecraft("mineable/hoe")

@@ -239,7 +239,8 @@ class TargetHandler(
         return if (distance2(start, interaction.point) < distance2(start, hit.point)) interaction.face else null
     }
 
-    private fun outline(state: BlockState, position: BlockPosition): Shape? {
+    /** The outline (selection) shape of [state], moved to [position]. */
+    fun outline(state: BlockState, position: BlockPosition): Shape? {
         val block = state.block
         if (block is FluidBlock || BlockStateFlags.OUTLINE !in state.flags || block !is OutlinedBlock) return null
         var shape = when {

@@ -13,44 +13,11 @@
 
 package org.libreblock.data.registries.item.items.tool
 
-import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
-import org.libreblock.data.registries.registries.Registries
-import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class InteractingToolItem(identifier: ResourceLocation) : LeveledToolItem(identifier), ItemInteractBlockHandler {
+/** A tool with `minecraft:block_transformer` (item/client-behavior statement 29.7); the profile can turn its transforms off. */
+abstract class InteractingToolItem(identifier: ResourceLocation) : LeveledToolItem(identifier) {
 
-    protected fun interact(session: PlaySession, replace: BlockState?): InteractionResults {
-        if (replace == null || !session.player.gamemode.useTools) {
-            return InteractionResults.IGNORED
-        }
-        return InteractionResults.SUCCESS
-    }
-
-    companion object {
-        fun Map<Any, Any>.blocks(registries: Registries): Map<Block, Block>? {
-            if (this.isEmpty()) return null
-            val map: MutableMap<Block, Block> = mutableMapOf()
-
-            for ((origin, target) in this) {
-                map[registries.block[origin] ?: continue] = registries.block[target] ?: continue
-            }
-
-            return map
-        }
-
-        fun Map<Any, Any>.states(registries: Registries): Map<Block, BlockState>? {
-            if (this.isEmpty()) return null
-            val map: MutableMap<Block, BlockState> = mutableMapOf()
-
-            for ((origin, target) in this) {
-                map[registries.block[origin] ?: continue] = registries.blockState[target] ?: continue
-            }
-
-            return map
-        }
-    }
+    abstract fun transforms(session: PlaySession): Boolean
 }

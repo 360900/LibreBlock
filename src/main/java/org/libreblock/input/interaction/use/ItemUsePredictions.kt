@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.data.Axes
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -25,6 +26,8 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.decoration.ItemFrame
+import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
@@ -35,11 +38,12 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
 import org.libreblock.data.registries.item.behavior.BucketBehavior
 import org.libreblock.data.registries.item.behavior.ConsumeParticle
+import org.libreblock.data.registries.item.behavior.CushionPlacement
 import org.libreblock.data.registries.item.behavior.ItemBehaviorHelpers
 import org.libreblock.data.registries.item.behavior.ItemData
-import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.registries.item.behavior.ItemUseCallbacks
 import org.libreblock.data.registries.item.behavior.ItemUseLifecycle
 import org.libreblock.data.registries.item.behavior.ItemUseOutcome
@@ -53,14 +57,19 @@ import org.libreblock.data.registries.item.items.tool.InteractingToolItem
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
+import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.aabb.AABBList
+import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.tick.Ticks
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.MinecraftTagTypes
 
@@ -189,6 +198,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             path == "lily_pad" || path == "frogspawn" -> placeOnSurface(hand, stack)
             path == "glass_bottle" -> fillBottle(hand, stack)
             PerItemPredictions.isBoatOrRaft(path) -> useBoat(stack)
+            PerItemPredictions.isSpawnEgg(path) -> if (targets.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) is BlockTarget) useSpawnEgg(stack) else ItemUseOutcome.PASS
             path == "knowledge_book" -> PerItemPredictions.useKnowledgeBookAir(stack, player.abilities.infiniteMaterials).also { player.items.inventory[hand] = it.stack }
             path == "firework_rocket" -> if (player.isFlyingWithElytra) ItemUseOutcome.success(stack) else ItemUseOutcome.PASS
             path == "carrot_on_a_stick" || path == "warped_fungus_on_a_stick" -> ItemUseOutcome.PASS
@@ -216,9 +226,9 @@ class ItemUsePredictions(private val use: UseHandler) {
             path == "debug_stick" -> return UseHandler.Results.SUCCESS
             path == "ender_eye" && block == END_PORTAL_FRAME -> return UseHandler.Results.SUCCESS
             path == "firework_rocket" -> return if (player.isFlyingWithElytra) UseHandler.Results.PASS else UseHandler.Results.SUCCESS
+            path == "cushion" || path.endsWith("_cushion") -> return placeCushion(target)
         }
         placeEntity(target, stack, hand, path)?.let { return it }
-        if (item is InteractingToolItem && PerItemPredictions.isBlockTransformerSuppressed(hand, player.items.inventory[Hands.OFF], player.isSneaking)) return UseHandler.Results.PASS
         if (path == "compass" && block == LODESTONE) {
             player.items.inventory[hand] = PerItemPredictions.useCompassOnLodestone(stack, session.world.name ?: OVERWORLD, target.blockPosition, player.abilities.infiniteMaterials, PlayerInventoryOps(player.items.inventory), ::swingMainHand)
             return UseHandler.Results.SUCCESS
@@ -231,6 +241,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             }
             return UseHandler.Results.SUCCESS
         }
+        BlockTransformerBehavior.records(stack, session.registries)?.let { return transform(target, hand, stack, it) }
         if (item !is ItemInteractBlockHandler) return UseHandler.Results.PASS
         val result = when (item.interactBlock(player, target, hand, stack)) {
             InteractionResults.SUCCESS -> UseHandler.Results.SUCCESS
@@ -241,6 +252,53 @@ class ItemUsePredictions(private val use: UseHandler) {
             player.items.inventory[hand] = session.registries.item[BUCKET]?.let { ItemStack(it, 1) }
         }
         return result
+    }
+
+    /** Statement 29.7: the block is not changed locally. */
+    private fun transform(target: BlockTarget, hand: Hands, stack: ItemStack, records: List<Map<*, *>>): UseHandler.Results {
+        if (PerItemPredictions.isBlockTransformerSuppressed(hand, player.items.inventory[Hands.OFF], player.isSneaking)) return UseHandler.Results.PASS
+        if ((stack.item as? InteractingToolItem)?.transforms(session) == false) return UseHandler.Results.FAIL
+        val transform = BlockTransformerBehavior.match(records, target.direction, session.registries) ?: return UseHandler.Results.PASS
+        if (transform.consume && ItemData.maxStackSize(stack) > 1 && !player.abilities.infiniteMaterials) player.items.inventory[hand] = stack.with(count = stack.count - 1)
+        SyncedData.sound(session.registries, transform.sound)?.let { session.world.audio?.play(it, target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK) }
+        transform.levelEvent?.let { event ->
+            LevelEventHandler.handle(session, event, target.blockPosition, 0, false)
+            if (transform.copperChest) BlockTransformerBehavior.connectedChest(target.blockPosition, target.state)?.let { LevelEventHandler.handle(session, event, it, 0, false) }
+        }
+        return UseHandler.Results.SUCCESS
+    }
+
+    /** Statement 29.12 with entity/types (Placing a cushion): no local consumption or entity. */
+    private fun placeCushion(target: BlockTarget): UseHandler.Results {
+        val world = session.world
+        val position = target.blockPosition
+        var face = target.direction
+        var click = target.position
+        if (session.tags.isIn(MinecraftTagTypes.BLOCK, CUSHION_USES_COLLISION_SHAPE, target.state.block)) {
+            val eye = targets.eye(player)
+            val delta = click - eye
+            val end = click + delta * (0.001 / delta.length())
+            WorldIterator(AABB.BLOCK + position, world).getCollisionShape(position, target.state, null)?.let { TargetHandler.clip(it + position, eye, end) }?.let {
+                face = it.face
+                click = it.point
+            }
+        }
+        if (face != Directions.UP) return UseHandler.Results.FAIL
+        val type = session.registries.entityType[CUSHION] ?: return UseHandler.Results.FAIL
+        val box = CushionPlacement.box(position.x + 0.5, click.y, position.z + 0.5, type.width, type.height)
+        val fits = CushionPlacement.fits(
+            box,
+            outline = { at -> world[at]?.let { targets.outline(it, at) }?.let { shape -> boxes(shape).reduceOrNull { a, b -> a + b } } },
+            collisions = { region -> ArrayList<AABB>().apply { WorldIterator(region, world).forEachCollision(null) { at, shape -> addAll(boxes(shape + at)) } } },
+            suffocates = { at -> world[at]?.let { it.stateFlags?.suffocates ?: (BlockStateFlags.FULL_COLLISION in it.flags) } == true },
+        )
+        return if (fits) UseHandler.Results.SUCCESS else UseHandler.Results.FAIL
+    }
+
+    private fun boxes(shape: Shape): List<AABB> = when (shape) {
+        is AABB -> listOf(shape)
+        is AABBList -> shape.aabbs.toList()
+        else -> emptyList()
     }
 
     /** Statement 29b. */
@@ -271,16 +329,70 @@ class ItemUsePredictions(private val use: UseHandler) {
             }
 
             PerItemPredictions.isMinecart(path) -> PerItemPredictions.useMinecartOnBlock(stack, session.tags.isIn(MinecraftTagTypes.BLOCK, RAILS, target.state.block), ItemData.entityType(stack, session.registries)?.path?.endsWith("minecart") == true)
-            PerItemPredictions.isSpawnEgg(path) -> {
-                val type = ItemData.entityType(stack, session.registries)
-                val peaceful = world.difficulty?.difficulty == Difficulties.PEACEFUL
-                if (type == null || peaceful && type.path in ItemTooltipGenerator.DEFAULT_HOSTILE_ENTITIES) ItemUseOutcome.FAIL else ItemUseOutcome.success(stack)
+            PerItemPredictions.isSpawnEgg(path) -> useSpawnEgg(stack)
+            path == "painting" || path == "item_frame" || path == "glow_item_frame" -> {
+                val at = position + target.direction
+                val mayUse = ItemBehaviorHelpers.mayUseItemAt(player.abilities.mayBuild, stack, at, target.direction, { world[it] }, session.registries, session.tags)
+                PerItemPredictions.useHangingEntityOnBlock(stack, at, target.direction, world.dimension.minY, world.dimension.maxY, mayUse) { canHang(stack, at, target.direction, path == "painting") }
             }
 
             else -> return null
         }
         if (outcome.stack !== stack && !player.abilities.infiniteMaterials) player.items.inventory[hand] = outcome.stack
-        return if (outcome.kind == UseResultKind.FAIL) UseHandler.Results.FAIL else UseHandler.Results.SUCCESS
+        return when (outcome.kind) {
+            UseResultKind.FAIL -> UseHandler.Results.FAIL
+            UseResultKind.CONSUME, UseResultKind.SERVER_SUCCESS -> UseHandler.Results.SUCCESS_NO_SWING
+            else -> UseHandler.Results.SUCCESS
+        }
+    }
+
+    /** Statement 29a.8: whether a painting (of the largest placeable variant, then the stack's own) or a frame can be placed at [at] facing [face]. */
+    private fun canHang(stack: ItemStack, at: BlockPosition, face: Directions, painting: Boolean): Boolean {
+        if (!painting) return canHang(PerItemPredictions.hangingBox(at, face), at, face, false)
+        val motifs = session.registries.motif
+        val fitting = (session.tags.ids[PAINTING_VARIANT]?.get(PLACEABLE) ?: IntArray(0)).toList().mapNotNull { motifs.getOrNull(it) }
+            .filter { canHang(PerItemPredictions.hangingBox(at, face, it.width, it.height), at, face, true) }
+        val area = fitting.maxOfOrNull { it.width * it.height } ?: return false
+        val size = paintingSize(stack) ?: fitting.first { it.width * it.height == area }.let { Pair(it.width, it.height) }
+        return canHang(PerItemPredictions.hangingBox(at, face, size.first, size.second), at, face, true)
+    }
+
+    private fun paintingSize(stack: ItemStack): Pair<Int, Int>? {
+        val variant = ItemData[stack, "minecraft:painting/variant"] ?: ItemData[stack, "minecraft:painting_variant"] ?: return null
+        val motif = when (variant) {
+            is Codecs.IdOr<*> -> if (variant.id >= 0) session.registries.motif.getOrNull(variant.id) else (variant.value as? Map<*, *>)?.let { return Pair((it["width"] as Number).toInt(), (it["height"] as Number).toInt()) }
+            is Number -> session.registries.motif.getOrNull(variant.toInt())
+            else -> session.registries.motif[ResourceLocation.of(variant.toString())]
+        } ?: return null
+        return Pair(motif.width, motif.height)
+    }
+
+    private fun canHang(box: AABB, at: BlockPosition, face: Directions, painting: Boolean): Boolean {
+        val world = session.world
+        if (!world.border.isInside(box) || !world.isSpaceEmpty(aabb = box)) return false
+        fun diode(state: BlockState?) = state?.block?.identifier == REPEATER || state?.block?.identifier == COMPARATOR
+        fun solid(state: BlockState?) = state != null && (state.stateFlags?.solid ?: (BlockStateFlags.FULL_OPAQUE in state.flags))
+        val supported = if (painting) {
+            PerItemPredictions.paintingSupport(box, face).all { world[it].let { state -> solid(state) || diode(state) } }
+        } else {
+            val behind = world[at + face.inverted]
+            solid(behind) || (diode(behind) && face.axis != Axes.Y)
+        }
+        if (!supported) return false
+        return world.entities.none { entity ->
+            val facing = when (entity) {
+                is Painting -> entity.direction
+                is ItemFrame -> entity.facing
+                else -> return@none false
+            }
+            entity.physics.aabb?.intersects(box) == true && (facing == face || (painting && entity is Painting))
+        }
+    }
+
+    /** Statement 29.4; entity/types, Creation and peaceful. */
+    private fun useSpawnEgg(stack: ItemStack): ItemUseOutcome {
+        val type = ItemData.entityType(stack, session.registries)?.let { session.registries.entityType[it] }
+        return if (PerItemPredictions.canSpawn(type, session.world.difficulty?.difficulty == Difficulties.PEACEFUL)) ItemUseOutcome.success(stack) else ItemUseOutcome.FAIL
     }
 
     private fun isEntityIn(box: AABB) = session.world.entities.any { entity -> (entity !is PlayerEntity || entity.gamemode != Gamemodes.SPECTATOR) && entity.physics.aabb?.intersects(box) == true }
@@ -484,6 +596,12 @@ class ItemUsePredictions(private val use: UseHandler) {
         val GLASS_BOTTLE = minecraft("glass_bottle")
         val BUCKET = minecraft("bucket")
         val ARMOR_STAND = minecraft("armor_stand")
+        val CUSHION = minecraft("cushion")
+        val CUSHION_USES_COLLISION_SHAPE = minecraft("cushion_uses_collision_shape")
+        val PAINTING_VARIANT = minecraft("painting_variant")
+        val PLACEABLE = minecraft("placeable")
+        val REPEATER = minecraft("repeater")
+        val COMPARATOR = minecraft("comparator")
         val RAILS = minecraft("rails")
         val ARROWS = minecraft("arrows")
         val AIR = minecraft("air")

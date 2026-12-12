@@ -22,8 +22,11 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.physics.entities.item.ItemEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 
 class ItemEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
     override val isSimulated: Boolean get() = true
@@ -36,6 +39,15 @@ class ItemEntity(session: PlaySession, entityType: EntityType, data: EntityData,
     }
 
 
+    /** entity/types, Fire immunity: immune while the stack's `minecraft:damage_resistant` holds `minecraft:in_fire`. */
+    override val isFireImmune: Boolean
+        get() {
+            val types = InteractionComponents.map(stack, DAMAGE_RESISTANT, session.registries)?.get("types") as? Codecs.IdSet ?: return false
+            val inFire = session.registries.damageType[IN_FIRE] ?: return false
+            types.tag?.let { return session.tags.isIn(DAMAGE_TYPE, ResourceLocation.of(it.removePrefix("#")), inFire) }
+            return types.ids?.contains(session.registries.damageType.getId(inFire)) == true
+        }
+
     override fun onAttack(attacker: Entity): Boolean {
         return false
     }
@@ -45,6 +57,9 @@ class ItemEntity(session: PlaySession, entityType: EntityType, data: EntityData,
     companion object : EntityFactory<ItemEntity> {
         override val identifier = minecraft("item")
         val ITEM_DATA = EntityDataField("ITEM_ITEM")
+        private val DAMAGE_RESISTANT = minecraft("damage_resistant")
+        private val DAMAGE_TYPE = minecraft("damage_type")
+        private val IN_FIRE = minecraft("in_fire")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ItemEntity {
             return ItemEntity(session, entityType, data, position, rotation)
