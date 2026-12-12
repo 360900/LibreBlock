@@ -18,8 +18,6 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
-import org.libreblock.data.registries.blocks.handler.entity.BlockBreakHandler
-import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.mining.MiningEffect
@@ -183,7 +181,7 @@ class BreakHandler(
         delay = 0
     }
 
-    /** Statement 43. */
+    /** Statement 43 (block/client-prediction 18), with the reactions of block/destroy-overrides. */
     fun destroy(position: BlockPosition): Boolean {
         val state = session.world[position] ?: return false
         if (restricted(state)) return false
@@ -191,18 +189,13 @@ class BreakHandler(
         if (stack?.item?.identifier == DEBUG_STICK || (player.abilities.instantBreak && !InteractionComponents.canDestroyInCreative(stack))) return false
         if (state.block.identifier in GAME_MASTER && !(player.abilities.instantBreak && player.permissionLevel >= 2)) return false
         if (isAir(state)) return false
-        LevelEventHandler.handle(session, 2001, position, session.registries.blockState.getId(state), false)
-        val replacement = if (state.properties[BlockProperties.WATERLOGGED] == true) session.registries.block[WATER]?.states?.default else null
-        if (session.predictions.set(position, replacement) && state.block is BlockBreakHandler) {
-            state.block.onBreak(session, position, state, null)
-        }
+        DestroyReactions.destroy(session, position, state, stack)
         return true
     }
 
     companion object {
         const val DELAY = 5
         private val DEBUG_STICK = minecraft("debug_stick")
-        private val WATER = minecraft("water")
         val GAME_MASTER = setOf("command_block", "chain_command_block", "repeating_command_block", "structure_block", "jigsaw", "test_block", "test_instance_block").map { minecraft(it) }.toSet()
 
         fun isAir(state: BlockState?) = state == null || state.block.base.air

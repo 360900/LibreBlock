@@ -13,10 +13,9 @@
 
 package org.libreblock.data.registries.blocks.types.properties.size
 
-import org.libreblock.data.registries.blocks.handler.entity.BlockBreakHandler
 import org.libreblock.data.registries.blocks.handler.entity.BlockPlaceHandler
 
 /**
  * Something that just exist in multiple blocks (e.g. doors or beds)
  */
-interface MultiSizeBlock : BlockBreakHandler, BlockPlaceHandler
+interface MultiSizeBlock : BlockPlaceHandler
