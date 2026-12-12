@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.gui.elements.items
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.item.behavior.ItemBarCalculator
-import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -123,14 +122,8 @@ class RawItemElement(
     }
 
     override fun forceSilentApply() {
-        val item = _stack?.item
         val count = _stack?.count
-        countText.text = when {
-            count == null || count == 1 -> ChatComponent.EMPTY
-            count > 99 -> INFINITE_TEXT
-            count > if (item is StackableItem) item.maxStackSize else 1 -> TextComponent(count, color = ChatColors.RED)
-            else -> TextComponent(count)
-        }
+        countText.text = if (count == null || count == 1) ChatComponent.EMPTY else TextComponent(count)
 
         cacheUpToDate = false
     }
@@ -140,7 +133,6 @@ class RawItemElement(
     }
 
     companion object {
-        private val INFINITE_TEXT = TextComponent("∞").color(ChatColors.RED)
         private const val COOLDOWN_COLOR = 0x7FFFFFFF
 
         val DEFAULT_SIZE = Vec2f(17, 17) // 16x16 for the item and 1px for the count offset

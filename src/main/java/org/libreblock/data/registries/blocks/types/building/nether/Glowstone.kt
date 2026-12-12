@@ -23,12 +23,11 @@ import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.protocol.versions.Version
 
-open class Glowstone(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), PickaxeRequirement, FullBlock, BlockWithItem<Item> {
+open class Glowstone(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
 
     override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {

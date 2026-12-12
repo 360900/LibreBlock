@@ -23,14 +23,12 @@ import org.libreblock.data.registries.item.items.tool.axe.AxeItem
 import org.libreblock.data.registries.item.items.tool.hoe.HoeItem
 import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeItem
 import org.libreblock.data.registries.item.items.tool.properties.LeveledTool
-import org.libreblock.data.registries.item.items.tool.properties.MiningSpeedTool
 import org.libreblock.data.registries.item.items.tool.shovel.ShovelItem
 import org.libreblock.data.registries.item.items.tool.sword.SwordItem
 import org.libreblock.data.registries.registries.Registries
 
-interface IronTool : LeveledTool, DurableItem, MiningSpeedTool {
+interface IronTool : LeveledTool, DurableItem {
     override val level: ToolLevels get() = ToolLevels.IRON
-    override val miningSpeed: Float get() = 6.0f
     override val maxDurability: Int get() = 250
 
     open class IronSword(identifier: ResourceLocation = this.identifier) : SwordItem(identifier), IronTool {

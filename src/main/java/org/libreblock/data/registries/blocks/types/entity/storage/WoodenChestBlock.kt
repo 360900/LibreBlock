@@ -23,12 +23,11 @@ import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class WoodenChestBlock<T : ChestBlockEntity>(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, AxeRequirement, DoubleChestBlock<T> {
+abstract class WoodenChestBlock<T : ChestBlockEntity>(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, DoubleChestBlock<T> {
     override val item: Item = this::item.inject(identifier)
 
 

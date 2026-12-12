@@ -201,11 +201,23 @@ class ItemDrawingTest {
         assertEquals(null, ItemDecorations.bar(tool(0), null))
         assertArrayEquals(intArrayOf(7, 0xFFFFFF00.toInt()), ItemDecorations.bar(tool(125), null))
         assertEquals(null, ItemDecorations.bar(stack("tool", components = mapOf(ItemStackComponents.DAMAGE to 125, ItemStackComponents.MAX_DAMAGE to 250, ItemStackComponents.UNBREAKABLE to Unit)), null))
-        val durable = object : org.libreblock.data.registries.item.items.Item(minecraft("durable")), org.libreblock.data.registries.item.items.DurableItem {
-            override val maxDurability = 250
+    }
+
+    @Test
+    fun `stack size and durability follow the components, not the item class`() {
+        val durable = object : org.libreblock.data.registries.item.items.Item(minecraft("durable")), org.libreblock.data.registries.item.items.DurableItem, org.libreblock.data.registries.item.stack.StackableItem {
+            override val maxDurability = 100
+            override val maxStackSize = 16
         }
-        assertEquals(null, ItemDecorations.bar(org.libreblock.data.container.stack.ItemStack(durable, durability = org.libreblock.data.container.stack.properties.DurabilityProperty(250)), null))
-        assertArrayEquals(intArrayOf(7, 0xFFFFFF00.toInt()), ItemDecorations.bar(org.libreblock.data.container.stack.ItemStack(durable, durability = org.libreblock.data.container.stack.properties.DurabilityProperty(125)), null))
+        durable.defaults = mapOf("minecraft:max_damage" to 250, "minecraft:damage" to 0, "minecraft:max_stack_size" to 1)
+        val stack = { components: Map<org.libreblock.data.registries.identified.ResourceLocation, Any?> -> org.libreblock.data.container.stack.ItemStack(durable, components = org.libreblock.data.container.stack.ItemComponents(components)) }
+        assertEquals(null, ItemDecorations.bar(stack(emptyMap()), null))
+        assertEquals(1, ItemStackComponents.maxStackSize(stack(emptyMap())))
+        assertArrayEquals(intArrayOf(7, 0xFFFFFF00.toInt()), ItemDecorations.bar(stack(mapOf(ItemStackComponents.DAMAGE to 125)), null))
+        assertArrayEquals(intArrayOf(3, 0xFFFF7F00.toInt()), ItemDecorations.bar(stack(mapOf(ItemStackComponents.DAMAGE to 75, ItemStackComponents.MAX_DAMAGE to 100)), null))
+        assertEquals(null, ItemDecorations.bar(stack(mapOf(ItemStackComponents.DAMAGE to 125, ItemStackComponents.UNBREAKABLE to Unit)), null))
+        assertEquals(99, ItemStackComponents.maxStackSize(stack(mapOf(ItemStackComponents.MAX_STACK_SIZE to 99))))
+        assertEquals(125, org.libreblock.gui.rendering.entities.renderer.item.ItemCluster.damage(stack(mapOf(ItemStackComponents.DAMAGE to 125))))
     }
 
     @Test

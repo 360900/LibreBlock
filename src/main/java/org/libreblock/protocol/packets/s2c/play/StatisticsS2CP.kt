@@ -13,11 +13,13 @@
 
 package org.libreblock.protocol.packets.s2c.play
 
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.statistics.Statistic
 import org.libreblock.data.registries.statistics.StatisticUnits
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
-import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValue
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValueId
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -29,23 +31,25 @@ class StatisticsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     init {
         val statistics: MutableMap<Statistic, MutableMap<Any, Int>> = mutableMapOf()
 
+        val registries = buffer.session.registries
         val count = buffer.readVarInt()
         check(count >= 0) { "Negative statistic count: $count" }
         for (i in 0 until count) {
-            val type = buffer.readRegistryItem(buffer.session.registries.statistic)
-            val keyId = buffer.readVarInt()
-            val value = buffer.readVarInt()
+            val type = buffer.readValue(registries.statistic)
             val key: Any = when (type.unit) {
-                StatisticUnits.BLOCK -> buffer.session.registries.block[keyId]
-                StatisticUnits.ITEM -> if (keyId == ProtocolDefinition.AIR_ID) continue else buffer.session.registries.item[keyId]
-                StatisticUnits.ENTITY_TYPE -> buffer.session.registries.entityType[keyId]
-                StatisticUnits.CUSTOM -> keyId
+                StatisticUnits.BLOCK -> buffer.readValue(registries.block, registries.block[default("block")])
+                StatisticUnits.ITEM -> buffer.readValue(registries.item, registries.item[default("item")])
+                StatisticUnits.ENTITY_TYPE -> buffer.readValue(registries.entityType, registries.entityType[default("entity_type")])
+                StatisticUnits.CUSTOM -> buffer.readValueId(registries.customStatistic)
             }
+            val value = buffer.readVarInt()
             statistics.getOrPut(type) { mutableMapOf() }[key] = value
         }
 
         this.statistics = statistics
     }
+
+    private fun default(registry: String) = BuiltinRegistries[registry].default!!
 
     override fun handle(session: PlaySession) {
         val statistics = session.player.statistics ?: throw IllegalStateException("Statistics before login")

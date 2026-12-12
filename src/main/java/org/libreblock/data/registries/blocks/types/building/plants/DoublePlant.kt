@@ -29,7 +29,6 @@ import org.libreblock.data.registries.blocks.types.properties.size.DoubleSizeBlo
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.shears.ShearsRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
@@ -39,7 +38,7 @@ import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.gui.rendering.tint.tints.grass.TallGrassTintCalculator
 import org.libreblock.protocol.versions.Version
 
-abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), ShearsRequirement, BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock, ModelChooser, DoubleSizeBlock, ReplaceableBlock {
+abstract class DoublePlant(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock, ModelChooser, DoubleSizeBlock, ReplaceableBlock {
     override val randomOffset get() = base.offset
     override val item: Item = this::item.inject(identifier)
 

@@ -25,7 +25,6 @@ import org.libreblock.data.registries.blocks.types.properties.shape.outline.Outl
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.shears.ShearsRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
@@ -33,7 +32,7 @@ import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTinted
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class FernBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), ShearsRequirement, BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock, ReplaceableBlock {
+abstract class FernBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock, ReplaceableBlock {
     override val randomOffset get() = base.offset
     override val item: Item = this::item.inject(identifier)
 

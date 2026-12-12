@@ -201,6 +201,7 @@ class WorldPacketsTest {
 
     fun `award stats`() {
         session.registries.statistic.add(0, Statistic(minecraft("custom"), null, StatisticUnits.CUSTOM))
+        session.registries.customStatistic.addItem(minecraft("play_time"), 1)
         val statistics = readVector(session, "04 02 00 01 05 00 01 07", ::StatisticsS2CP).statistics
 
         assertEquals(statistics.values.single(), mapOf<Any, Int>(1 to 7))

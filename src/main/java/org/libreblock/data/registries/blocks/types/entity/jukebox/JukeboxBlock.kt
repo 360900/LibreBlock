@@ -21,10 +21,9 @@ import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
 import org.libreblock.data.registries.registries.Registries
 
-open class JukeboxBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, AxeRequirement, BlockWithItem<Item> {
+open class JukeboxBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), FullBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
 
     companion object : BlockFactory<JukeboxBlock> {

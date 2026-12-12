@@ -15,8 +15,8 @@ package org.libreblock.gui.rendering.entities.renderer.item
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.Lcg48
+import org.libreblock.gui.rendering.models.item.ItemStackComponents
 import kotlin.math.sin
 
 /** Behavior 90: the item entity's bob, spin and the item cluster shared with the ominous item spawner of behavior 85. */
@@ -40,11 +40,7 @@ object ItemCluster {
     /** The cluster seed: the item's registry id plus the stack's damage value. */
     fun seed(id: Int, damage: Int) = id.toLong() + damage
 
-    fun damage(stack: ItemStack): Int {
-        val durability = stack.durability ?: return 0
-        val item = stack.item as? DurableItem ?: return 0
-        return item.maxDurability - durability.durability
-    }
+    fun damage(stack: ItemStack) = ItemStackComponents.damage(stack) ?: 0
 
     /** sine(a / 10 + bob) × 0.1 + 0.1 blocks. */
     fun bob(age: Float, offset: Float) = sin(age / 10.0f + offset) * 0.1f + 0.1f

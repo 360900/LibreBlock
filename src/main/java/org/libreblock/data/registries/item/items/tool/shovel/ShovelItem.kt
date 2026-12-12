@@ -21,8 +21,6 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class ShovelItem(identifier: ResourceLocation, registries: Registries, data: JsonObject) : InteractingToolItem(identifier) {
-    override val tag: ResourceLocation get() = TAG
-
     override fun transforms(session: PlaySession) = session.profiles.controls.interaction.flattening
 
     companion object {

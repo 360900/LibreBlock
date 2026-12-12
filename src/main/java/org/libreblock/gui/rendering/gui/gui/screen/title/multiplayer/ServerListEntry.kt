@@ -115,6 +115,7 @@ abstract class ServerListEntry(
 
     companion object {
         const val ROW_HEIGHT = 36.0f
+        const val ROW_WIDTH = 305
         val CONTENT = Vec2f(2.0f, 2.0f)
         const val WHITE = 0xFFFFFFFF.toInt()
         const val GRAY = 0xFF808080.toInt()

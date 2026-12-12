@@ -14,7 +14,6 @@
 package org.libreblock.data.registries.blocks.types.wood
 
 import de.bixilon.kutil.reflection.ReflectionUtil.field
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.light.CustomLightProperties
 import org.libreblock.data.registries.blocks.settings.BlockSettings
@@ -23,23 +22,18 @@ import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.fluid.water.WaterloggableBlock
 import org.libreblock.data.registries.blocks.types.properties.LightedBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
-import org.libreblock.data.registries.blocks.types.properties.physics.CustomDiggingBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.ToolRequirement
-import org.libreblock.data.registries.item.items.tool.shears.ShearsItem
-import org.libreblock.data.registries.item.items.tool.sword.SwordItem
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.models.block.state.baked.cull.CustomBlockCulling
 import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FaceProperties
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.TintedBlock
-import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), CustomBlockCulling, CollidableBlock, OutlinedBlock, ToolRequirement, CustomDiggingBlock, WaterloggableBlock, BlockWithItem<Item>, LightedBlock, TintedBlock {
+abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), CustomBlockCulling, CollidableBlock, OutlinedBlock, WaterloggableBlock, BlockWithItem<Item>, LightedBlock, TintedBlock {
     override val item: Item = this::item.inject(identifier)
     override val tintProvider: TintProvider? = null
 
@@ -55,18 +49,6 @@ abstract class LeavesBlock(identifier: ResourceLocation, settings: BlockSettings
 
     override fun shouldCull(state: BlockState, properties: FaceProperties, directions: Directions, neighbour: BlockState): Boolean {
         return neighbour.block != this
-    }
-
-    override fun isCorrectTool(item: Item): Boolean {
-        return item is SwordItem || item is ShearsItem
-    }
-
-    override fun getMiningSpeed(session: PlaySession, state: BlockState, stack: ItemStack, speed: Float): Float {
-        if (stack.item is ShearsItem) {
-            return 15.0f
-        }
-
-        return speed
     }
 
     companion object {

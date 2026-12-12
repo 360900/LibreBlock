@@ -20,9 +20,6 @@ import org.libreblock.data.registries.item.items.tool.LeveledToolItem
 import org.libreblock.data.registries.registries.Registries
 
 abstract class PickaxeItem(identifier: ResourceLocation, registries: Registries, data: JsonObject) : LeveledToolItem(identifier) {
-    override val tag: ResourceLocation get() = TAG
-
-
     companion object {
         val TAG = minecraft("mineable/pickaxe")
     }

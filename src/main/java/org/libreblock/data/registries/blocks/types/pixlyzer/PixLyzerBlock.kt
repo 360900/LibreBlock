@@ -28,7 +28,6 @@ import org.libreblock.data.registries.blocks.types.properties.shape.outline.Outl
 import org.libreblock.data.registries.factory.clazz.MultiClassFactory
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.ToolRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
@@ -42,7 +41,7 @@ open class PixLyzerBlock(
     identifier: ResourceLocation,
     registries: Registries,
     data: Map<String, Any>,
-) : Block(identifier, BlockSettings(Versions.AUTOMATIC)), RandomOffsetBlock, OutlinedBlock, ReplaceableBlock, WaterloggableBlock, CollidableBlock, ToolRequirement, BlockWithItem<Item>, TintedBlock {
+) : Block(identifier, BlockSettings(Versions.AUTOMATIC)), RandomOffsetBlock, OutlinedBlock, ReplaceableBlock, WaterloggableBlock, CollidableBlock, BlockWithItem<Item>, TintedBlock {
     override val randomOffset get() = base.offset
     override var tintProvider: TintProvider? = null
     override val item: Item = unsafeNull()
@@ -58,8 +57,6 @@ open class PixLyzerBlock(
     override fun getOutlineShape(state: BlockState) = state.outlineShape
 
     override fun canReplace(session: PlaySession, state: BlockState, position: BlockPosition) = base.replaceable
-
-    override fun isCorrectTool(item: Item) = false
 
     companion object : IdentifierCodec<Block>, PixLyzerBlockFactory<Block>, MultiClassFactory<Block> {
         private val ITEM_FIELD = PixLyzerBlock::item.field

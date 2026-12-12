@@ -23,14 +23,12 @@ import org.libreblock.data.registries.item.items.tool.axe.AxeItem
 import org.libreblock.data.registries.item.items.tool.hoe.HoeItem
 import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeItem
 import org.libreblock.data.registries.item.items.tool.properties.LeveledTool
-import org.libreblock.data.registries.item.items.tool.properties.MiningSpeedTool
 import org.libreblock.data.registries.item.items.tool.shovel.ShovelItem
 import org.libreblock.data.registries.item.items.tool.sword.SwordItem
 import org.libreblock.data.registries.registries.Registries
 
-interface DiamondTool : LeveledTool, DurableItem, MiningSpeedTool {
+interface DiamondTool : LeveledTool, DurableItem {
     override val level: ToolLevels get() = ToolLevels.DIAMOND
-    override val miningSpeed: Float get() = 8.0f
     override val maxDurability: Int get() = 1561
 
     open class DiamondSword(identifier: ResourceLocation = this.identifier) : SwordItem(identifier), DiamondTool {

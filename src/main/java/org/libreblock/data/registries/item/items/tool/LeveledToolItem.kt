@@ -13,33 +13,7 @@
 
 package org.libreblock.data.registries.item.items.tool
 
-import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.tool.properties.LeveledTool
-import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.tags.MinecraftTagTypes
-import org.libreblock.tags.TagManager
 
-abstract class LeveledToolItem(identifier: ResourceLocation) : ToolItem(identifier), LeveledTool {
-
-    private fun isLevelSuitable(tags: TagManager, state: BlockState): Boolean? {
-        val miningTag = this.tag ?: return null
-        val tags = tags[MinecraftTagTypes.BLOCK] ?: return null
-        val tag = tags[miningTag] ?: return null
-        if (state.block !in tag) {
-            return false
-        }
-        for (level in ToolLevels.REVERSED) {
-            val levelTag = tags[level.tag ?: continue] ?: continue
-            if (state.block in levelTag) {
-                // minimum tool level required
-                return this.level >= level
-            }
-        }
-        return true
-    }
-
-    override fun isLevelSuitable(session: PlaySession, state: BlockState): Boolean? {
-        return isLevelSuitable(session.tags, state) ?: isLevelSuitable(session.legacyTags, state)
-    }
-}
+abstract class LeveledToolItem(identifier: ResourceLocation) : ToolItem(identifier), LeveledTool

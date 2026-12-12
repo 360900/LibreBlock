@@ -14,33 +14,20 @@
 package org.libreblock.data.registries.blocks.types.building
 
 import org.libreblock.data.colors.DyeColors
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.settings.BlockSettings
-import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.DyedBlock
 import org.libreblock.data.registries.blocks.types.properties.FullBlock
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
-import org.libreblock.data.registries.blocks.types.properties.physics.CustomDiggingBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.shears.ShearsItem
-import org.libreblock.data.registries.item.items.tool.shears.ShearsRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
-import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class WoolBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, CustomDiggingBlock, DyedBlock, BlockWithItem<Item>, ShearsRequirement {
+abstract class WoolBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), FullBlock, DyedBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
-
-    override fun getMiningSpeed(session: PlaySession, state: BlockState, stack: ItemStack, speed: Float): Float {
-        if (stack.item is ShearsItem) {
-            return 5.0f
-        }
-        return 1.0f
-    }
 
     open class White(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : WoolBlock(identifier, settings) {
         override val color: DyeColors get() = DyeColors.WHITE

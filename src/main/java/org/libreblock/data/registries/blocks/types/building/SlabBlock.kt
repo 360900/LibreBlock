@@ -29,8 +29,6 @@ import org.libreblock.data.registries.blocks.types.properties.shape.collision.Co
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
-import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
@@ -63,9 +61,9 @@ abstract class SlabBlock(identifier: ResourceLocation, settings: BlockSettings) 
         val HALF = EnumProperty("half", Halves) // <1.13
     }
 
-    abstract class Wooden(identifier: ResourceLocation, settings: BlockSettings) : SlabBlock(identifier, settings), AxeRequirement
+    abstract class Wooden(identifier: ResourceLocation, settings: BlockSettings) : SlabBlock(identifier, settings)
 
-    abstract class Stone(identifier: ResourceLocation, settings: BlockSettings) : SlabBlock(identifier, settings), PickaxeRequirement
+    abstract class Stone(identifier: ResourceLocation, settings: BlockSettings) : SlabBlock(identifier, settings)
 
 
     /*

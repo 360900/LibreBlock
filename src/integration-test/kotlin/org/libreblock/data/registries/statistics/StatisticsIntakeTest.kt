@@ -19,6 +19,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVectorError
 import org.libreblock.protocol.packets.s2c.play.StatisticsS2CP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
@@ -71,8 +72,31 @@ class StatisticsIntakeTest {
         val counter = StatisticsCounter()
         session.player.statistics = counter
         packet.handle(session)
-        assertEquals(counter.keys(minecraft("crafted")), listOf(registries.item[1]))
+        val air = registries.item[minecraft("air")]!!
+        assertEquals(counter.keys(minecraft("crafted")).toSet(), setOf(air, registries.item[1]))
+        assertEquals(counter[minecraft("crafted"), air], 3)
         assertEquals(counter[minecraft("crafted"), registries.item[1]], 4)
         assertEquals(counter[minecraft("mined"), registries.block[0]], 2)
+    }
+
+    fun `award stats keys every registry by its value lookup`() {
+        val session = SessionTestUtil.createSession().also { it.registries.parent = registries }
+        val statistics = readVector(session, "04 04 01 00 05 00 00 06 06 8F 4E 07 00 FF FF FF FF 0F 08", ::StatisticsS2CP).statistics
+        val air = registries.item[minecraft("air")]!!
+        assertEquals(statistics[registries.statistic[1]], mapOf<Any, Int>(air to 5))
+        assertEquals(statistics[registries.statistic[0]], mapOf<Any, Int>(registries.block[minecraft("air")]!! to 8))
+        assertEquals(statistics[registries.statistic[6]], mapOf<Any, Int>(registries.entityType[minecraft("pig")]!! to 7))
+
+        val counter = StatisticsCounter()
+        session.player.statistics = counter
+        readVector(session, "04 01 01 00 05", ::StatisticsS2CP).handle(session)
+        assertEquals(counter[registries.statistic[1].identifier, air], 5)
+    }
+
+    fun `award stats fails on a stat type or custom statistic out of range`() {
+        val session = SessionTestUtil.createSession().also { it.registries.parent = registries }
+        readVectorError(session, "04 01 09 00 01", ::StatisticsS2CP)
+        readVectorError(session, "04 01 08 4E 01", ::StatisticsS2CP)
+        readVector(session, "04 01 08 4D 01", ::StatisticsS2CP)
     }
 }

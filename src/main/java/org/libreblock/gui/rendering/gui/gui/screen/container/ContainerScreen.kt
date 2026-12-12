@@ -29,7 +29,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.items.DurableItem
+import org.libreblock.data.registries.item.behavior.ItemBarCalculator
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -370,16 +370,8 @@ abstract class ContainerScreen<C : Container>(
     }
 
     private fun drawDurabilityBar(hud: HudCanvas, stack: ItemStack, x: Int, y: Int) {
-        val maxDamage = (ItemRules.component(session, stack, ItemRules.MAX_DAMAGE) as? Number)?.toInt() ?: (stack.item as? DurableItem)?.maxDurability ?: return
-        val damage = (ItemRules.component(session, stack, ContainerTooltips.DAMAGE) as? Number)?.toInt() ?: stack.durability?.let { maxDamage - it.durability } ?: 0
-        if (maxDamage <= 0 || damage <= 0) return
-        val fraction = ((maxDamage - damage).toFloat() / maxDamage).coerceIn(0.0f, 1.0f)
-        val width = (fraction * 13.0f).roundToInt().coerceIn(0, 13)
-        hud.fill(x + 2, y + 13, x + 15, y + 15, 0xFF000000.toInt())
-        if (width > 0) {
-            val rgb = java.awt.Color.HSBtoRGB(fraction / 3.0f, 1.0f, 1.0f) or 0xFF000000.toInt()
-            hud.fill(x + 2, y + 13, x + 2 + width, y + 14, rgb)
-        }
+        val bar = ItemBarCalculator.evaluate(stack, session.registries) ?: return
+        for (rect in HudSpec.itemBar(x, y, bar.width, bar.color)) hud.fill(rect[0], rect[1], rect[2], rect[3], rect[4])
     }
 
     private fun drawCarried(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {

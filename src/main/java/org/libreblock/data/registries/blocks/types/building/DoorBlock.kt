@@ -36,8 +36,6 @@ import org.libreblock.data.registries.blocks.types.properties.size.DoubleSizeBlo
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.axe.AxeRequirement
-import org.libreblock.data.registries.item.items.tool.pickaxe.PickaxeRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
@@ -87,9 +85,9 @@ abstract class DoorBlock(identifier: ResourceLocation, settings: BlockSettings) 
         )
     }
 
-    abstract class WoodenDoor(identifier: ResourceLocation, settings: BlockSettings) : DoorBlock(identifier, settings), AxeRequirement
+    abstract class WoodenDoor(identifier: ResourceLocation, settings: BlockSettings) : DoorBlock(identifier, settings)
 
-    open class IronDoor(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoorBlock(identifier, settings), PickaxeRequirement {
+    open class IronDoor(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : DoorBlock(identifier, settings) {
         companion object : BlockFactory<IronDoor> {
             override val identifier = Namespaces.minecraft("iron_door")
 

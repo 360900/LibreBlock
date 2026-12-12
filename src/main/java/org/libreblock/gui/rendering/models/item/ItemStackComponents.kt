@@ -17,8 +17,6 @@ import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.items.DurableItem
-import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.data.registries.registries.Registries
 
 object ItemStackComponents {
@@ -71,10 +69,6 @@ object ItemStackComponents {
         val item = stack.item
         if (item.identifier == AIR) return null
         if (type == ITEM_MODEL) return item.identifier.toString()
-        if (type == MAX_DAMAGE) return (item as? DurableItem)?.maxDurability
-        if (type == DAMAGE) return legacyDamage(stack)
-        if (type == MAX_STACK_SIZE) return (item as? StackableItem)?.maxStackSize ?: 64
-        if (type == UNBREAKABLE) return if (stack.durability?.unbreakable == true) Unit else null
         if (type == ENCHANTMENT_GLINT_OVERRIDE) return if (item.identifier in GLINT_DEFAULTS) true else null
         if (type == ENCHANTMENTS) {
             if (stack.enchanting.enchantments.isNotEmpty()) return stack.enchanting.enchantments
@@ -83,30 +77,16 @@ object ItemStackComponents {
         return ItemDefaults.of(item, registries)[type]
     }
 
-    fun damage(stack: ItemStack): Int? {
-        if (DAMAGE in stack.components.removed) return null
-        return stack.components.damage ?: legacyDamage(stack)
-    }
+    fun damage(stack: ItemStack): Int? = (get(stack, DAMAGE) as Number?)?.toInt()
 
-    private fun legacyDamage(stack: ItemStack): Int? {
-        val item = stack.item as? DurableItem ?: return null
-        return stack.durability?.let { item.maxDurability - it.durability } ?: 0
-    }
+    fun maxDamage(stack: ItemStack): Int? = (get(stack, MAX_DAMAGE) as Number?)?.toInt()
 
-    fun maxDamage(stack: ItemStack): Int? {
-        if (MAX_DAMAGE in stack.components.removed) return null
-        return stack.components.maxDamage ?: (stack.item as? DurableItem)?.maxDurability
-    }
-
-    fun unbreakable(stack: ItemStack): Boolean {
-        if (UNBREAKABLE in stack.components.removed) return false
-        return stack.components.unbreakable || stack.durability?.unbreakable == true
-    }
+    fun unbreakable(stack: ItemStack): Boolean = has(stack, UNBREAKABLE)
 
     fun isDamageable(stack: ItemStack): Boolean = maxDamage(stack) != null && damage(stack) != null && !unbreakable(stack)
 
     fun maxStackSize(stack: ItemStack): Int {
         if (MAX_STACK_SIZE in stack.components.removed) return 1
-        return stack.components.maxStackSize ?: (stack.item as? StackableItem)?.maxStackSize ?: 64
+        return (get(stack, MAX_STACK_SIZE) as Number?)?.toInt() ?: 64
     }
 }

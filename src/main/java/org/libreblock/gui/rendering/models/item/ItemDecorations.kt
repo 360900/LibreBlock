@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.models.item
 
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import kotlin.math.ceil
@@ -100,7 +99,7 @@ object ItemDecorations {
         for (entry in contents) {
             val (components, count, maxStack) = when (entry) {
                 is ItemStack -> Triple(entry.components, entry.count, ItemStackComponents.maxStackSize(entry))
-                is ItemStackTemplate -> Triple(entry.components, entry.count, entry.components.maxStackSize ?: (registries?.item?.getOrNull(entry.item) as? StackableItem)?.maxStackSize ?: 64)
+                is ItemStackTemplate -> Triple(entry.components, entry.count, registries?.item?.getOrNull(entry.item)?.let { ItemStackComponents.maxStackSize(ItemStack(it, components = entry.components)) } ?: entry.components.maxStackSize ?: 64)
                 else -> continue
             }
             total = (total + ((unit(components, maxStack, registries) ?: return null) * count ?: return null)) ?: return null

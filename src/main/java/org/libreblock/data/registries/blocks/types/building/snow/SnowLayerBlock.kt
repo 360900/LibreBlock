@@ -28,12 +28,11 @@ import org.libreblock.data.registries.blocks.types.properties.shape.outline.Outl
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.shovel.ShovelRequirement
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.protocol.versions.Version
 
-class SnowLayerBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, CollidableBlock, ShovelRequirement, BlockWithItem<Item>, AbstractSnowBlock {
+class SnowLayerBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), OutlinedBlock, CollidableBlock, BlockWithItem<Item>, AbstractSnowBlock {
     override val item: Item = this::item.inject(identifier)
 
     override fun buildState(version: Version, settings: BlockStateBuilder): BlockState {

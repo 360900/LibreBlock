@@ -44,7 +44,7 @@ class MultiplayerScreen(
     private val account = guiRenderer.environment.profiles.account
     private val pinger = ServerPinger()
     private var lan = LANServerListener()
-    private val list = ScrollListElement(guiRenderer, ServerListEntry.ROW_HEIGHT)
+    private val list = ScrollListElement(guiRenderer, ServerListEntry.ROW_HEIGHT, ServerListEntry.ROW_WIDTH)
     private val header = LANHeaderElement(guiRenderer, this)
     private var initialized = false
 

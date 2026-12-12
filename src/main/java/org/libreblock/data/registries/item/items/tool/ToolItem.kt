@@ -13,64 +13,8 @@
 
 package org.libreblock.data.registries.item.items.tool
 
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.properties.physics.CustomDiggingBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.MiningSpeedTool
-import org.libreblock.data.registries.item.items.tool.properties.requirement.ToolRequirement
-import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.tags.MinecraftTagTypes
-import org.libreblock.tags.TagManager
 
-abstract class ToolItem(identifier: ResourceLocation) : Item(identifier), MiningTool, DurableItem {
-    open val tag: ResourceLocation? get() = null
-
-
-    private fun isInTag(tags: TagManager, state: BlockState): Boolean? {
-        val miningTag = this.tag ?: return null
-        val tags = tags[MinecraftTagTypes.BLOCK] ?: return null
-        val tag = tags[miningTag] ?: return null
-        if (state.block !in tag) {
-            return false
-        }
-        return true
-    }
-
-    private fun isInTag(session: PlaySession, state: BlockState): Boolean? {
-        return isInTag(session.tags, state) ?: isInTag(session.legacyTags, state)
-    }
-
-    protected open fun isLevelSuitable(session: PlaySession, state: BlockState): Boolean? {
-        return isInTag(session, state)
-    }
-
-    override fun isSuitableFor(session: PlaySession, state: BlockState, stack: ItemStack): Boolean {
-        isLevelSuitable(session, state)?.let { if (it) return true }
-        if (state.block !is ToolRequirement) {
-            // everything is effective, so …
-            return true
-        }
-        return state.block.isCorrectTool(this)
-    }
-
-    override fun getMiningSpeed(session: PlaySession, state: BlockState, stack: ItemStack): Float {
-        var speed = 1.0f
-        if (this is MiningSpeedTool) {
-            speed = this.miningSpeed
-        }
-
-        if (state.block is CustomDiggingBlock) {
-            speed = state.block.getMiningSpeed(session, state, stack, speed)
-        }
-        isInTag(session, state)?.let { if (it) return speed else 1.0f }
-
-        if (state.block !is ToolRequirement) return speed
-
-        if (!state.block.isCorrectTool(stack.item)) return 1.0f
-
-        return speed
-    }
-}
+abstract class ToolItem(identifier: ResourceLocation) : Item(identifier), DurableItem

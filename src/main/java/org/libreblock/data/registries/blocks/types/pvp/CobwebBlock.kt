@@ -15,7 +15,6 @@ package org.libreblock.data.registries.blocks.types.pvp
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.primitive.d
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.effects.movement.MovementEffect
@@ -25,36 +24,19 @@ import org.libreblock.data.registries.blocks.settings.BlockSettings
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
-import org.libreblock.data.registries.blocks.types.properties.physics.CustomDiggingBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.item.items.tool.properties.requirement.ToolRequirement
-import org.libreblock.data.registries.item.items.tool.shears.ShearsItem
-import org.libreblock.data.registries.item.items.tool.sword.SwordItem
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
-import org.libreblock.protocol.network.session.play.PlaySession
 
-open class CobwebBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, OutlinedBlock, ToolRequirement, CustomDiggingBlock, BlockWithItem<Item> {
+open class CobwebBlock(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : Block(identifier, settings), EntityCollisionHandler, OutlinedBlock, BlockWithItem<Item> {
     override val item: Item = this::item.inject(identifier)
 
     override val outlineShape get() = AABB.BLOCK
-
-
-    override fun isCorrectTool(item: Item): Boolean {
-        return item is SwordItem || item is ShearsItem
-    }
-
-    override fun getMiningSpeed(session: PlaySession, state: BlockState, stack: ItemStack, speed: Float): Float {
-        if (stack.item is SwordItem || stack.item is ShearsItem) {
-            return 15.0f
-        }
-        return 1.0f
-    }
 
     override fun onEntityCollision(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
         physics.slowMovement(state, if (entity is LivingEntity && entity.effects[MovementEffect.Weaving] != null) WEAVING_SLOW else SLOW)

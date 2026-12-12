@@ -23,6 +23,11 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -34,8 +39,11 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.floor
 
-/** Vertical list of [items] in rows of [rowHeight] with a scrollbar; menus give it the height left over via [fit] */
-class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Element(guiRenderer), AbstractLayout<Element>, MouseCapturing {
+/**
+ * Vertical list of [items] in rows of [rowHeight] with a scrollbar; menus give it the height left over via [fit].
+ * With a [rowWidth] it is a selection list of ui/widgets statements 70 and 73: centred rows, the list background across the GUI width, separators and the bar at row right + 8.
+ */
+class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private val rowWidth: Int? = null) : Element(guiRenderer), AbstractLayout<Element>, MouseCapturing {
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
 
@@ -65,7 +73,8 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
         }
     private val contentHeight get() = (items.size * rowHeight).toInt() + 2 * PADDING
     private val maxScroll get() = maxOf(0, contentHeight - height)
-    private val itemWidth get() = maxOf(0.0f, size.x - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN)
+    private val inset = if (rowWidth == null) 0.0f else SCROLLBAR_WIDTH + BAR_GAP
+    private val itemWidth get() = rowWidth?.toFloat() ?: maxOf(0.0f, size.x - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN)
 
     override val isCapturingMouse get() = grab != null
 
@@ -89,12 +98,12 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
     override var size: Vec2f
         get() = super.size
         set(value) {
-            super.size = Vec2f(value.x, height.toFloat())
+            super.size = Vec2f(rowWidth?.let { it + 2 * inset } ?: value.x, height.toFloat())
             forceSilentApply()
         }
 
     override fun forceSilentApply() {
-        _size = Vec2f(_size.x, height.toFloat())
+        _size = Vec2f(rowWidth?.let { it + 2 * inset } ?: _size.x, height.toFloat())
         for (item in items) item.size = Vec2f(itemWidth, item.size.y)
         cacheUpToDate = false
     }
@@ -102,8 +111,16 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val screen = guiRenderer.scaledSize
         val clipped = consumer.scissor(maxOf(offset.x, 0.0f), maxOf(offset.y, 0.0f), minOf(offset.x + size.x, screen.x), minOf(offset.y + height, screen.y))
+        val canvas = if (rowWidth == null) null else HudCanvas(guiRenderer, offset, consumer, options)
+        val left = -offset.x.toInt()
+        val inWorld = context.session != null
+        if (canvas != null) ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.LIST_IN_WORLD else LanguageSettingsMenu.LIST, left, 0, screen.x.toInt(), height, ScreenSpec.MENU_TILE, 0, -(scroll.toInt() % ScreenSpec.MENU_TILE))
         for (index in items.indices) {
-            if (isVisible(index)) items[index].render(offset + Vec2f(0, entryTop(index)), clipped, options)
+            if (isVisible(index)) items[index].render(offset + Vec2f(inset, entryTop(index).toFloat()), clipped, options)
+        }
+        if (canvas != null) {
+            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, left, -2, screen.x.toInt(), 2, ScreenSpec.MENU_TILE)
+            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, left, height, screen.x.toInt(), 2, ScreenSpec.MENU_TILE)
         }
         val bar = syncBar()
         if (!bar.canScroll) return
@@ -136,11 +153,12 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
     }
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-        if (position.x < 0.0f || position.x >= itemWidth || position.y < 0.0f || position.y >= height) return null
+        val x = position.x - inset
+        if (x < 0.0f || x >= itemWidth || position.y < 0.0f || position.y >= height) return null
         val index = floor((position.y - entryTop(0)) / rowHeight).toInt()
         val item = items.getOrNull(index) ?: return null
         val y = position.y - entryTop(index)
-        return if (y < item.size.y && position.x < item.size.x) Pair(item, Vec2f(position.x, y)) else null
+        return if (y < item.size.y && x < item.size.x) Pair(item, Vec2f(x, y)) else null
     }
 
     private fun drag(y: Float) {
@@ -234,6 +252,7 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float) : Elemen
         val ATLAS = minecraft("elements/scroller")
         private const val SCROLLBAR_WIDTH = ScrollArea.BAR_WIDTH.toFloat()
         private const val SCROLLBAR_MARGIN = 4.0f
+        private const val BAR_GAP = 8.0f
         const val PADDING = 2
         private val TRACK_COLOR = RGBAColor(0, 0, 0, 180)
         private val THUMB_COLOR = RGBAColor(128, 128, 128, 255)
