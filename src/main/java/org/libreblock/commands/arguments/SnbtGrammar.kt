@@ -31,7 +31,7 @@ object SnbtGrammar {
         val state = GrammarState(reader)
         val result = parseValue(state)
         if (result != null) return result
-        throw state.firstError() ?: CommandSyntaxError.at(reader, "snbt.parser.expected_value")
+        throw state.firstError() ?: CommandSyntaxError.at(reader, "snbt.parser.expected_unquoted_string")
     }
 
     fun parseFull(text: String): Any {
@@ -62,11 +62,7 @@ object SnbtGrammar {
     private fun parseValue(state: GrammarState): Any? = state.memoize(RULE_VALUE) {
         val reader = state.reader
         reader.skipWhitespace()
-        if (!reader.canRead()) {
-            state.recordError(reader.cursor, "snbt.parser.expected_value")
-            return@memoize null
-        }
-        val next = reader.peek()
+        val next = reader.peekOrNull()
         when {
             next == '"' || next == '\'' -> {
                 state.cut()
@@ -659,6 +655,7 @@ object SnbtGrammar {
         if (reader.peekOrNull() != '}') {
             while (true) {
                 val key = parseCompoundKey(state) ?: run {
+                    state.terminalChar('}')
                     reader.cursor = start
                     return@memoize null
                 }
@@ -696,8 +693,7 @@ object SnbtGrammar {
     private fun parseCompoundKey(state: GrammarState): String? {
         val reader = state.reader
         reader.skipWhitespace()
-        if (!reader.canRead()) return null
-        val c = reader.peek()
+        val c = reader.peekOrNull()
         if (c == '"' || c == '\'') {
             return parseQuotedString(state)
         }
@@ -740,6 +736,7 @@ object SnbtGrammar {
         if (reader.peekOrNull() != ']') {
             while (true) {
                 val elem = parseValue(state) ?: run {
+                    state.terminalChar(']')
                     reader.cursor = start
                     return@memoize null
                 }

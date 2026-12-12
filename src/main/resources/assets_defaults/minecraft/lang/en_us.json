@@ -2933,7 +2933,7 @@
   "commands.function.success.multiple.result": "Ran %1$s functions",
   "commands.function.success.single": "Ran %1$s commands from %2$s",
   "commands.function.success.single.result": "%1$s was returned by function %2$s",
-  "commands.gamemode.success.other": "%1$s now plays in %2$s mode",
+  "commands.gamemode.success.other": "%1$s now plays in %2$s",
   "commands.gamemode.success.self": "Your game mode is now %1$s",
   "commands.gamerule.not_set": "Game rule %1$s isn't set (default %2$s)",
   "commands.gamerule.query": "Game rule %1$s is %2$s",

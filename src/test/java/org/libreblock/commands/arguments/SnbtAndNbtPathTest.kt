@@ -91,6 +91,21 @@ class SnbtAndNbtPathTest {
     }
 
     @Test
+    fun `snbt at the end of the input expects an unquoted string or the closing bracket`() {
+        fun suggest(input: String) = SnbtGrammar.suggest(SuggestionCollector(input, 0)).items.map { it.text }
+        for ((input, position) in listOf("" to 0, "{" to 1, "{a:" to 3, "{a:{" to 4, "[" to 1)) {
+            fail(input).let {
+                assertEquals(position, it.position, input)
+                if (input != "[") assertEquals("snbt.parser.expected_unquoted_string", it.key, input)
+            }
+        }
+        assertEquals(listOf("false", "true", "bool", "uuid"), suggest(""))
+        assertEquals(listOf("}"), suggest("{"))
+        assertEquals(listOf("false", "true", "bool", "uuid"), suggest("{a:"))
+        assertEquals(listOf("false", "true", "bool", "uuid", "]"), suggest("[").takeLast(5))
+    }
+
+    @Test
     fun `snbt float, builtins, strings, compounds, lists and arrays vectors`() {
         assertEquals(1.0, parse("1."))
         assertEquals(0.5f, parse(".5f"))

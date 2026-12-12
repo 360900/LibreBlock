@@ -111,9 +111,9 @@ class HudCanvas(
 
     fun triangle(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, color: Int) = quad(x0, y0, x1, y1, x2, y2, x2, y2, color)
 
-    fun text(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true, scale: Float = 1.0f) {
+    fun text(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true, scale: Float = 1.0f, wrap: Boolean = true) {
         if (color ushr 24 == 0) return
-        val element = TextElement(gui, text, background = null, properties = properties(shadow, scale * this.scale, color))
+        val element = TextElement(gui, text, background = null, properties = properties(shadow, scale * this.scale, color).copy(allowNewLine = wrap))
         val alpha = (color ushr 24) / 255.0f
         element.render(Vec2f(offset.x + x * this.scale, offset.y + y * this.scale), consumer, if (alpha >= 1.0f) options else options.copy(alpha = alpha))
     }

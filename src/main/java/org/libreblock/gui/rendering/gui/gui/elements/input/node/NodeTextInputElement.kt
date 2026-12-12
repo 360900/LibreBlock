@@ -180,7 +180,7 @@ class NodeTextInputElement(
         for ((index, line) in usage.withIndex()) {
             val y = ChatSpec.usageY(canvas.height, index)
             canvas.fill(x0, y, x1, y + ChatSpec.ROW_HEIGHT, ChatSpec.FILL)
-            canvas.text(line, position, y + 2, ChatSpec.ERROR)
+            canvas.text(line, position.toFloat(), y + 2.0f, ChatSpec.ERROR, wrap = false)
         }
     }
 

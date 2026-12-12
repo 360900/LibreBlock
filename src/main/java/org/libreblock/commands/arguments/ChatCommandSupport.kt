@@ -528,6 +528,7 @@ object CommandInputStyler {
             val end = minOf(parsed.end, input.length)
             if (start > cursor) {
                 spans += ColoredSpan(cursor, start, ChatColors.GRAY)
+                cursor = start
             }
             if (end > start) {
                 val color = ARGUMENT_COLORS[colorIndex % ARGUMENT_COLORS.size]

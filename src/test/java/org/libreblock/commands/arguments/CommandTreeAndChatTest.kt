@@ -165,6 +165,20 @@ class CommandTreeAndChatTest {
     }
 
     @Test
+    fun `input colors cover each character once when a redirect ends in an empty argument`() {
+        val root = CommandNode26.Root()
+        val teammsg = CommandNode26.Literal("teammsg")
+        teammsg.addChild(CommandNode26.Argument("message", MessageArgumentType, executable = true))
+        root.addChild(teammsg).addChild(CommandNode26.Literal("tm", redirect = teammsg))
+        val ctx = CommandParseContext.normal(playerPermissionLevel = { 0 })
+
+        val input = "/tm "
+        val spans = CommandInputStyler.colorize(input, CommandDispatcher(root).parse(input, ctx, 1))
+        assertEquals(listOf(ColoredSpan(0, 4, ChatColors.GRAY)), spans)
+        assertEquals(input, CommandInputStyler.toComponent(input, CommandDispatcher(root).parse(input, ctx, 1)).message)
+    }
+
+    @Test
     fun `chat box order, custom completions, input colors, and box settings`() {
         // Rule 24: chat box order
         val unsorted = listOf(

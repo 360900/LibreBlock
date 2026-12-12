@@ -1,0 +1,41 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
+import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** A usage or error line wider than the screen stays one line in its 12-pixel box instead of wrapping onto the input (ui/screens statement 58). */
+@Test(groups = ["font", "gui"])
+class HudCanvasTextTest {
+
+    private fun rows(wrap: Boolean): Int {
+        val gui = GuiRenderTestUtil.create(Vec2f(100.0f, 100.0f))
+        val target = GuiMeshCache(gui.context, gui.halfSize)
+        HudCanvas(gui, Vec2f.EMPTY, target, null).text(TextComponent("b".repeat(400)), 0.0f, 50.0f, shadow = false, wrap = wrap)
+        val data = target.data.toArray()
+        return (data.indices step GuiMeshBuilder.GUIMeshStruct.floats).map { data[it + 1] }.toSet().size
+    }
+
+    fun `a line drawn without wrapping keeps a single row`() {
+        assertEquals(rows(wrap = false), 2)
+        assertTrue(rows(wrap = true) > 2)
+    }
+}
