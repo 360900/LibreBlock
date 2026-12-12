@@ -226,7 +226,7 @@ class TimeWeatherSyncTest {
     @Test
     fun `timer runs ticks at the target interval`() {
         val timer = TickTimer()
-        assertEquals(0, timer.advance(1000L, 100.0f))
+        assertEquals(10, timer.advance(1000L, 100.0f))
         assertEquals(0, timer.advance(1050L, 100.0f))
         assertEquals(1, timer.advance(1100L, 100.0f))
         assertEquals(0.0f, timer.residual)

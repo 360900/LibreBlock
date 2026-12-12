@@ -23,7 +23,6 @@ import org.libreblock.data.physics.PhysicsTestUtil.assertGround
 import org.libreblock.data.physics.PhysicsTestUtil.assertPosition
 import org.libreblock.data.physics.PhysicsTestUtil.assertVelocity
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.test.ITUtil.todo
 import org.testng.Assert.*
 import org.testng.annotations.Test
 
@@ -119,25 +118,36 @@ class HorseRidingTest : AbstractRidingTest<Horse>() {
     }
 
     fun horseJump1() {
-        todo()
         val player = super.jump1()
-        player.assertPosition(7.0, 5.850000017881394, 11.076987398155309)
+        val horse = player.attachment.vehicle!! as Horse
+
+        assertEquals(horse.physics().jumpPending, 0.4f + 0.4f * 82 / 90.0f)
+        assertTrue(horse.isRearing)
+
+        player.assertPosition(7.0, 5.843750023841858, 11.208201386210446)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
-        player.attachment.vehicle!!.assertPosition(7.0, 5.0, 10.602808343386508)
-        player.attachment.vehicle!!.assertVelocity(0.0, -0.0784000015258789, 0.2588561799168589)
-        player.attachment.vehicle!!.assertGround()
+        horse.assertPosition(7.0, 5.0, 11.208201386210446)
+        horse.assertVelocity(0.0, -0.0784000015258789, 0.26511337516319705)
+        horse.assertGround()
     }
 
     fun horseJump2() {
-        todo()
         val player = super.jump2()
+        val horse = player.attachment.vehicle!! as Horse
+        // physics/vehicles 26 leaves open whether 0.4 × multiplier is a single or double product; the two differ by below 1e-8
+        val margin = 1.0E-8
 
-        player.assertPosition(7.0, 6.889699886918715, 11.981402219748995)
+        assertEquals(horse.physics().jumpPending, 0.0f)
+        assertEquals(player.physics.position.y, 6.892370071186755, 0.0)
+        assertEquals(player.physics.position.z, 12.13874215946817, margin)
         player.assertVelocity(0.0, -0.0784000015258789, 0.017836000462502232)
 
-        player.attachment.vehicle!!.assertPosition(7.0, 5.972199866355112, 12.29640221736481)
-        player.attachment.vehicle!!.assertVelocity(0.0, 0.3499469691407101, 0.39986609131963496)
-        player.attachment.vehicle!!.assertGround()
+        assertEquals(horse.physics.position.x, 7.0, 0.0)
+        assertEquals(horse.physics.position.y, 5.9811200446626875, 0.0)
+        assertEquals(horse.physics.position.z, 12.453742171985146, margin)
+        assertEquals(horse.physics.velocity.y, 0.35868874405227313, 0.0)
+        assertEquals(horse.physics.velocity.z, 0.41327616974963116, margin)
+        horse.assertGround(false)
     }
 }

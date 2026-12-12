@@ -71,7 +71,7 @@ class RenderLoop(
         if (!GameOptionsManager.enabled) return OptionsSpec.UNLIMITED_FPS
         val options = GameOptionsManager.options
         val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.isNotEmpty() == true || context.loadingOverlay != null
-        val idle = System.currentTimeMillis() - context.input.lastInput
+        val idle = context.input.activity.idle()
         return OptionsSpec.framerateLimit(options.maxFps.value, options.inactivityFpsLimit.value == GameOptions.AFK, context.window.iconified, idle, context.session != null, screen)
     }
 
@@ -107,6 +107,7 @@ class RenderLoop(
         context.profiler("window poll events") { EventPolling.poll(context.window) }
         val nowMs = MonotonicClock.millis
         realtime.advanceReal(nowMs)
+        if (context.session?.ticker?.driving != true) TickTimer.GAME.run { advance(nowMs, TickTimer.BASE); frozen = false }
         val reloaded = context.reloadDone
         context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, realtime.realtimeDelta, done = reloaded)
         val limit = limit()

@@ -127,6 +127,15 @@ class ClientTickTimerTest {
     }
 
     @Test
+    fun `first game time advance counts from zero`() {
+        val timer = TickTimer()
+        assertEquals(25, timer.advance(1260L, TickTimer.BASE))
+        assertEquals(25.2f, timer.delta, 1.0e-5f)
+        assertEquals(0.2f, timer.residual, 1.0e-4f)
+        assertEquals(10, minOf(TickTimer.MAX_TICKS, 25))
+    }
+
+    @Test
     fun `first realtime frame starts at zero`() {
         val timer = TickTimer()
         timer.advanceReal(351L)

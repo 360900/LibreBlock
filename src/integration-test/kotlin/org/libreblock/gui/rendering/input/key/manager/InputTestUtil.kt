@@ -57,6 +57,7 @@ object InputTestUtil {
 
         manager::bindings.forceSet(bindings)
         manager::handler.forceSet(handler)
+        manager::activity.forceSet(InputActivity())
         this.times.forceSet(manager, EnumMap<KeyCodes, ValueTimeMark>(KeyCodes::class.java))
         keysPressed[manager] = KeyCodes.set()
 

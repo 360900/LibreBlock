@@ -13,15 +13,19 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.exception.ExceptionUtil.catchAll
+import org.libreblock.util.crash.CrashReportUtil
 import org.libreblock.util.crash.freeze.FreezeDumpUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.File
 
 /** The 15 s shutdown watchdogs of other/client-lifecycle-telemetry statements 9 and 29; only the real client enables them. */
 object ShutdownWatchdog {
     const val TIMEOUT_MS = 15000L
     const val EXIT_CODE = -8
+    const val NOT_EXITED = "Not exited ${TIMEOUT_MS / 1000} s after shutdown"
     var enabled = false
 
     @Volatile
@@ -34,13 +38,21 @@ object ShutdownWatchdog {
         closing = start("Close watchdog") { Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Still running ${TIMEOUT_MS / 1000} s after the close request" } }
     }
 
-    /** The client has shut down: when the process has not exited [TIMEOUT_MS] later, a dump is written and the process halts with [EXIT_CODE]. */
+    /** The client has shut down: when the process has not exited [TIMEOUT_MS] later, a crash report is written and the process halts with [EXIT_CODE]. */
     fun closed() {
         if (!enabled) return
         start("Shutdown watchdog") {
-            Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { "Not exited ${TIMEOUT_MS / 1000} s after shutdown, halting (dump: ${FreezeDumpUtil.catch().path})" }
+            val report = report()
+            Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { "$NOT_EXITED, halting (crash report: ${report?.path})" }
             Runtime.getRuntime().halt(EXIT_CODE)
         }
+    }
+
+    /** The crash report of a client still running [TIMEOUT_MS] after shutdown, with the thread dump. */
+    fun report(folder: File = CrashReportUtil.folder()): File? {
+        val notes = "$NOT_EXITED\n\n${catchAll { FreezeDumpUtil.dump() } ?: ""}"
+        val details = catchAll { CrashReportUtil.createCrashReport(null, notes) } ?: notes
+        return CrashReportUtil.save(details, folder)
     }
 
     fun start(name: String, delay: Long = TIMEOUT_MS, action: () -> Unit) = Thread({

@@ -40,7 +40,8 @@ class SessionTicker(private val session: PlaySession) {
     private val running = AtomicBoolean(false)
     private val driver = RepeatedTask(POLL, priority = ThreadPool.Priorities.HIGH) { run() }
     private var registered = false
-    val timer = TickTimer()
+    val timer get() = TickTimer.GAME
+    val driving get() = registered
 
 
     fun init() {
@@ -127,7 +128,6 @@ class SessionTicker(private val session: PlaySession) {
             return
         }
 
-        timer.restart()
         TaskScheduler += driver
 
         registered = true

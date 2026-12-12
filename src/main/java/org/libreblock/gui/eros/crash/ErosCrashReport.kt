@@ -16,19 +16,15 @@ package org.libreblock.gui.eros.crash
 import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedSet
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.exception.ExceptionUtil.toStackTrace
-import de.bixilon.kutil.file.FileUtil.div
-import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.file.watcher.FileWatcherService
 import de.bixilon.kutil.shutdown.AbstractShutdownReason
 import de.bixilon.kutil.shutdown.ShutdownManager
-import de.bixilon.kutil.time.TimeUtil.format1
 import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.libreblock.gui.eros.Eros
 import org.libreblock.gui.eros.controller.JavaFXWindowController
 import org.libreblock.gui.eros.util.JavaFXUtil
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.crash.CrashReportUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -44,10 +40,6 @@ import javafx.stage.Modality
 import javafx.stage.Stage
 import javafx.stage.Window
 import java.io.File
-import java.io.FileOutputStream
-import java.nio.charset.StandardCharsets
-import java.text.SimpleDateFormat
-import kotlin.time.Clock
 
 
 class ErosCrashReport : JavaFXWindowController() {
@@ -118,21 +110,7 @@ class ErosCrashReport : JavaFXWindowController() {
             catchAll { FileWatcherService.stop() }
 
 
-            var crashReportPath: File?
-            try {
-                val crashReportFolder = (RunConfiguration.home / "crash-reports").toFile()
-                crashReportFolder.mkdirs()
-
-                crashReportPath = crashReportFolder / "crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format1(Clock.System.now())}.txt"
-
-                val stream = FileOutputStream(crashReportPath)
-
-                stream.write(details.toByteArray(StandardCharsets.UTF_8))
-                stream.close()
-            } catch (exception: Throwable) {
-                exception.printStackTrace()
-                crashReportPath = null
-            }
+            val crashReportPath = CrashReportUtil.save(details)
 
             if (Eros.disabled) {
                 this?.printStackTrace()

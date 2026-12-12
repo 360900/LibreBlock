@@ -13,6 +13,8 @@
 
 package org.libreblock.protocol.network.session.play.tick
 
+import org.libreblock.util.MonotonicClock
+
 /** The client tick timer: target interval, residual ticks and partial tick selection (world/time-weather-sync, rules 19 to 21). */
 class TickTimer {
     @Volatile
@@ -24,7 +26,7 @@ class TickTimer {
     @Volatile
     var frozen = false
     @Volatile
-    private var last = -1L
+    private var last = 0L
     var delta = 0.0f
         private set
     var pausedResidual = 0.0f
@@ -40,10 +42,10 @@ class TickTimer {
     /** Real-time ticks since the previous frame, 0.5 after a spike above 350 ms (other/client-lifecycle-telemetry, rule 20). */
     val realtimeDelta get() = if (realDelta > MAX_REALTIME_DELTA) 0.5f else realDelta
 
-    /** Advances by the milliseconds since the last call and returns the whole ticks to run. */
+    /** Advances by the milliseconds since the last call, the first from 0 ms, and returns the whole ticks to run (other/client-lifecycle-telemetry, rule 18 and edge case 2). */
+    @Synchronized
     fun advance(now: Long, target: Float): Int {
         this.target = target
-        if (last < 0L) last = now
         delta = (now - last).toFloat() / target
         residual += delta
         last = now
@@ -64,13 +66,8 @@ class TickTimer {
         else -> residual
     }
 
-    fun restart() {
-        last = -1L
-        residual = 0.0f
-    }
-
     /** The residual as it would be at [now], below 1 as the next advance runs the due tick. */
-    fun unfrozen(now: Long = millis()) = if (last < 0L) residual else minOf(residual + (now - last).toFloat() / target, 1.0f)
+    fun unfrozen(now: Long = millis()) = minOf(residual + (now - last).toFloat() / target, 1.0f)
 
     fun world(now: Long = millis()) = if (frozen) 1.0f else unfrozen(now)
 
@@ -83,7 +80,10 @@ class TickTimer {
         const val MAX_TICKS = 10
         const val MAX_REALTIME_DELTA = 7.0f
 
-        fun millis() = System.nanoTime() / 1000000L
+        /** The client's game time accumulator: one per client, with both timestamps at 0 ms of the client clock (other/client-lifecycle-telemetry, rules 3 and 13). */
+        val GAME = TickTimer()
+
+        fun millis() = MonotonicClock.millis
 
         fun target(loaded: Boolean, running: Boolean, millisPerTick: Float) = if (loaded && running) maxOf(BASE, millisPerTick) else BASE
     }

@@ -14,6 +14,8 @@
 package org.libreblock.client
 
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
@@ -44,6 +46,14 @@ class ShutdownWatchdogTest {
         thread.join(5000)
         assertFalse(thread.isAlive)
         assertEquals(1L, done.count)
+    }
+
+    @Test
+    fun `the shutdown watchdog writes a crash report`(@TempDir folder: File) {
+        val report = ShutdownWatchdog.report(folder)!!
+        assertEquals(folder, report.parentFile)
+        assertTrue(report.name.startsWith("crash-"))
+        assertTrue(ShutdownWatchdog.NOT_EXITED in report.readText())
     }
 
     @Test

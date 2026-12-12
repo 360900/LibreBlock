@@ -63,10 +63,7 @@ class InputManager(
     /** A debug action ran while the debug modifier (F3) was held since it was pressed */
     var debugModifierUsed = false
 
-    /** Wall clock time of the last keyboard, mouse or scroll input, for the inactivity framerate limit. */
-    @Volatile
-    var lastInput = System.currentTimeMillis()
-        private set
+    val activity = InputActivity()
 
 
     fun init() {
@@ -143,9 +140,7 @@ class InputManager(
         handler.onChar(char)
     }
 
-    fun input() {
-        lastInput = System.currentTimeMillis()
-    }
+    fun input() = activity.input()
 
     private fun scroll(scrollOffset: Vec2f) {
         input()

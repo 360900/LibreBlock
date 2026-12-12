@@ -14,8 +14,15 @@
 package org.libreblock.util.crash
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
+import de.bixilon.kutil.file.FileUtil.div
+import de.bixilon.kutil.file.PathUtil.div
+import de.bixilon.kutil.time.TimeUtil.format1
 import org.libreblock.properties.LibreBlockProperties
+import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.crash.section.*
+import java.io.File
+import java.text.SimpleDateFormat
+import kotlin.time.Clock
 
 object CrashReportUtil {
     const val INTENT = "    "
@@ -74,6 +81,17 @@ object CrashReportUtil {
 
 
         return builder.build()
+    }
+
+    fun folder() = (RunConfiguration.home / "crash-reports").toFile()
+
+    /** Writes [details] as a new crash report file into [folder], null when that fails. */
+    fun save(details: String, folder: File = folder()): File? = try {
+        folder.mkdirs()
+        (folder / "crash-${SimpleDateFormat("yyyy-MM-dd-HH.mm.ss").format1(Clock.System.now())}.txt").apply { writeText(details) }
+    } catch (exception: Throwable) {
+        exception.printStackTrace()
+        null
     }
 
     fun StringBuilder.removeTrailingNewline() {
