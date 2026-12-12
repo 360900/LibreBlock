@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.container
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.Trade
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.ContainerClicks
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.menu.ItemRules
@@ -27,6 +28,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -717,6 +719,14 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
         }
     }
 
+    override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
+        if (!showButtons || mouseX !in (left + 60) until (left + 116) || mouseY !in (top + 13) until (top + 69)) return false
+        val index = (mouseY - (top + 13) + scrollAmount.toInt()) / 14 * 4 + (mouseX - (left + 60)) / 14
+        val line = patternTooltip(container, index) ?: return false
+        ContainerTooltips.drawLines(canvas, listOf(line), mouseX, mouseY)
+        return true
+    }
+
     override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
         if (button != 0) return false
         val max = ContainerFormulas.LOOM.max(contentHeight)
@@ -757,6 +767,18 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
     companion object {
         private val LIST_STOP = Any()
         val SELECT_PATTERN = minecraft("ui.loom.select_pattern")
+
+        /** The tooltip of pattern button [i]: the pattern's translation key, a dot and the dye slot item's colour name, white without a dye component (Animated widgets, Loom). */
+        fun patternTooltip(menu: LoomMenu, i: Int): ChatComponent? {
+            val id = menu.selectable.getOrNull(i) ?: return null
+            val key = SyncedData.entry(menu.session.registries, LoomMenu.BANNER_PATTERN, id)?.get("translation_key") ?: return null
+            val color = when (val dye = menu.slots[1].stack?.let { ItemRules.component(menu.session, it, ItemRules.DYE) }) {
+                is Number -> DyeColors.VALUES.getOrNull(dye.toInt())?.name?.lowercase()
+                is String -> dye
+                else -> null
+            } ?: "white"
+            return menu.session.language.tr("$key.$color")
+        }
     }
 }
 

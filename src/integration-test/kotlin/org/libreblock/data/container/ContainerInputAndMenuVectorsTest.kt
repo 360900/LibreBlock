@@ -25,9 +25,12 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.animal.horse.Llama
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.registries.registries.synced.KnownPackRepository
+import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.gui.rendering.gui.gui.screen.container.BeaconState
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
+import org.libreblock.gui.rendering.gui.gui.screen.container.LoomScreen
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.PacketTestUtil.test
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -225,6 +228,24 @@ class ContainerInputAndMenuVectorsTest {
         s.assertNoPacket()
         assertFalse(ContainerClicks.button(menu, 3))
         s.assertNoPacket()
+    }
+
+    fun `loom pattern button tooltip is the pattern translation key and the dye colour`() {
+        val s = createSession()
+        val patterns = listOf("base", "flower").map { minecraft(it) to mapOf("asset_id" to "minecraft:$it", "translation_key" to "block.minecraft.banner.$it") }
+        SyncedRegistryCollector().apply { addEntries(LoomMenu.BANNER_PATTERN, patterns) }.finish(s.registries, TagManager(), KnownPackRepository.EMPTY, emptySet(), strict = false)
+        val menu = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4)
+        menu.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1))))))
+        menu.setItem(0, s.item("white_banner"))
+        menu.setItem(1, s.item("red_dye", 1, ItemComponents(added = mapOf(ItemRules.DYE to 14))))
+        val key = { name: String -> s.language.forceTranslate(minecraft(name)).message }
+        assertEquals(LoomScreen.patternTooltip(menu, 1)?.message, key("block.minecraft.banner.flower.red"))
+        assertEquals(LoomScreen.patternTooltip(menu, 0)?.message, key("block.minecraft.banner.base.red"))
+        assertNull(LoomScreen.patternTooltip(menu, 2))
+        menu.setItem(1, s.item("blue_dye", 1, ItemComponents(added = mapOf(ItemRules.DYE to "blue"))))
+        assertEquals(LoomScreen.patternTooltip(menu, 1)?.message, key("block.minecraft.banner.flower.blue"))
+        menu.setItem(1, s.item("red_dye", 1, ItemComponents(removed = setOf(ItemRules.DYE))))
+        assertEquals(LoomScreen.patternTooltip(menu, 1)?.message, key("block.minecraft.banner.flower.white"))
     }
 
     fun `vectors 635 and 636 stonecutter recipe buttons`() {
