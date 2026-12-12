@@ -102,6 +102,11 @@ class ChatC(profile: GUIProfile) {
     var saveDrafts by BooleanDelegate(profile, false)
 
     /**
+     * Shows command suggestions while typing; without it they show on Tab
+     */
+    var autoSuggestions by BooleanDelegate(profile, true)
+
+    /**
      * Allows clicking web links in the chat
      */
     var webLinks by BooleanDelegate(profile, true)

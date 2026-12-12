@@ -559,6 +559,10 @@ class CommandBoxController(
         private set
     var submissionBlocked: Boolean = false
         private set
+
+    /** Text index the usage lines are anchored at: the start of the argument at the cursor, 0 for a chat message (ui/screens statement 58). */
+    var usageStart = 0
+        private set
     var onAsyncUpdate: (() -> Unit)? = null
     private var generation = 0
 
@@ -574,6 +578,7 @@ class CommandBoxController(
             cachedText = text
             currentParse = null
             usageLines = emptyList()
+            usageStart = 0
             submissionBlocked = !context.canSendMessages()
             if (submissionBlocked) {
                 usageLines = listOf(translateRed("chat_screen.messages_not_allowed"))
@@ -603,6 +608,11 @@ class CommandBoxController(
             blocked = true
         }
         submissionBlocked = blocked
+        usageStart = try {
+            minOf(dispatcher.findSuggestionContext(parse.context, cursor).startPos, cursor, text.length)
+        } catch (_: IllegalStateException) {
+            0
+        }
 
         val canSuggest = if (settings.showOnlyIfCursorPastParseStop) {
             cursor >= parse.reader.cursor
@@ -631,7 +641,7 @@ class CommandBoxController(
         }
     }
 
-    /** Rules 27 & 28: rebuild usage and error lines. */
+    /** Rules 27 & 28: rebuild usage and error lines; error lines carry no colour and draw white (ui/screens statement 58). */
     fun buildUsageLines(
         text: String,
         cursor: Int,
@@ -650,13 +660,11 @@ class CommandBoxController(
                     if (error.key == "argument.literal.incorrect") {
                         literalMismatches++
                     } else {
-                        lines += error.toComponent(translator).apply { setFallbackColor(ChatColors.RED) }
+                        lines += error.toComponent(translator)
                     }
                 }
                 if (literalMismatches > 0) {
-                    lines += CommandSyntaxError.at(parse.reader, "command.unknown.argument")
-                        .toComponent(translator)
-                        .apply { setFallbackColor(ChatColors.RED) }
+                    lines += CommandSyntaxError.at(parse.reader, "command.unknown.argument").toComponent(translator)
                 }
             } else if (parse.reader.canRead()) {
                 hasTrailingText = true
@@ -680,7 +688,7 @@ class CommandBoxController(
                     parse.context.isRangeEmpty -> CommandSyntaxError.at(parse.reader, "command.unknown.command")
                     else -> CommandSyntaxError.at(parse.reader, "command.unknown.argument")
                 }
-                lines += error.toComponent(translator).apply { setFallbackColor(ChatColors.RED) }
+                lines += error.toComponent(translator)
             }
         }
 

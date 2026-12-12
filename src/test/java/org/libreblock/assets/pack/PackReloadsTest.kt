@@ -88,6 +88,26 @@ class PackReloadsTest {
     }
 
     @Test
+    fun `every reload shows the loading overlay, a recovery without fade in`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val events = mutableListOf<String>()
+        var failures = 1
+        PackReloads(repository, object : ReloadHooks {
+            override fun started(recovery: Boolean): () -> Unit {
+                events += "overlay recovery=$recovery"
+                return { events += "done" }
+            }
+
+            override fun apply(packs: List<Pack>) {
+                events += "apply"
+                if (failures-- > 0) throw IllegalStateException("broken")
+            }
+        }).reload()
+        assertEquals(listOf("overlay recovery=false", "apply", "done", "overlay recovery=true", "apply", "done"), events)
+    }
+
+    @Test
     fun `runtime failure with only required packs aborts`() {
         val repository = repository(vanilla, server)
         val hooks = Hooks(0)

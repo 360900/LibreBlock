@@ -91,6 +91,84 @@ object ChatSpec {
         else -> offset
     }.coerceIn(0, maxOf(0, count - MAX_ROWS))
 
+    /** The list after a wheel event of [amount] over it: whole rows, up for a positive amount. */
+    fun wheel(offset: Int, amount: Double, count: Int) = (offset - amount).toInt().coerceIn(0, maxOf(0, count - MAX_ROWS))
+
+    /** What the selected suggestion [text] adds to the [typed] part of its range, null when it does not continue it. */
+    fun preview(text: String, typed: String) = if (text.length > typed.length && text.startsWith(typed)) text.substring(typed.length) else null
+
+    /** Shown state, selection and window of the suggestion list (statements 56 and 57). */
+    class Suggestions<T> {
+        var items: List<T> = emptyList()
+            private set
+        var selected = 0
+            private set
+        var offset = 0
+            private set
+        private var wanted = false
+        private var inserted = false
+
+        val shown get() = wanted && items.isNotEmpty()
+        val rows get() = minOf(items.size, MAX_ROWS)
+        val active get() = if (shown) items.getOrNull(selected) else null
+
+        /** New suggestions after a text change; they appear on their own only with [auto]. */
+        fun set(items: List<T>, auto: Boolean) {
+            wanted = auto
+            update(items)
+        }
+
+        /** Suggestions that arrived later for the same text: shown as the list was wanted. */
+        fun update(items: List<T>) {
+            this.items = items
+            selected = 0
+            offset = 0
+            inserted = false
+        }
+
+        /** Escape; returns whether a list was shown. */
+        fun hide() = shown.also { wanted = false }
+
+        /** Tab: shows a hidden list, else returns the suggestion to insert, the next (or previous) row right after an insertion. */
+        fun tab(backward: Boolean): T? {
+            if (!shown) {
+                wanted = true
+                return null
+            }
+            if (inserted) move(if (backward) -1 else 1)
+            inserted = true
+            return items[selected]
+        }
+
+        /** Up and Down, wrapping. */
+        fun move(delta: Int) {
+            if (shown) select(Math.floorMod(selected + delta, items.size))
+        }
+
+        /** The pointer over visible row [row]. */
+        fun hover(row: Int) {
+            if (shown && row in 0 until rows && offset + row != selected) select(offset + row)
+        }
+
+        /** A click on visible row [row] selects and inserts it. */
+        fun click(row: Int): T? {
+            if (!shown || row !in 0 until rows) return null
+            select(offset + row)
+            inserted = true
+            return items[selected]
+        }
+
+        fun wheel(amount: Double) {
+            if (shown) offset = wheel(offset, amount, items.size)
+        }
+
+        private fun select(index: Int) {
+            selected = index
+            offset = scrollTo(offset, index, items.size)
+            inserted = false
+        }
+    }
+
     /** Usage hint line [index] (statement 58): its top and box from p - 1 to p + w + 1. */
     fun usageY(height: Int, index: Int) = height - 27 - ROW_HEIGHT * index
     fun usageBox(position: Int, widest: Int) = Pair(position - 1, position + widest + 1)

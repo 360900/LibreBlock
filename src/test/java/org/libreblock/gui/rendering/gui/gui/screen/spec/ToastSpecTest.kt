@@ -16,6 +16,9 @@ package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import org.junit.jupiter.api.Test
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec.Visibility
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -142,5 +145,84 @@ class ToastSpecTest {
         assertEquals(listOf("out"), ToastSpec.sounds(listOf<String?>(), animation.state, "in", "out"))
         assertFalse(animation.finished(6199))
         assertTrue(animation.finished(6201))
+    }
+
+    @Test
+    fun `now playing toast slides in, stays its visible time and hides when the music stops`() {
+        val panel = ToastSpec.NowPlaying.Panel()
+        panel.update(0, 5000, true)
+        assertFalse(panel.active)
+        assertEquals(0.0f, panel.portion(0))
+        panel.show(1000)
+        panel.update(1000, 5000, true)
+        assertEquals(0.25f, panel.portion(1300))
+        panel.update(1600, 5000, true)
+        assertEquals(1.0f, panel.portion(1600))
+        panel.update(6599, 5000, true)
+        assertEquals(1.0f, panel.portion(6599))
+        panel.update(6600, 5000, true)
+        panel.update(6900, 5000, true)
+        assertEquals(0.75f, panel.portion(6900))
+        panel.update(7201, 5000, true)
+        assertFalse(panel.active)
+
+        panel.show(8000)
+        panel.update(8000, 5000, true)
+        panel.update(8600, 5000, true)
+        panel.hide()
+        panel.update(9000, 5000, false)
+        assertEquals(1.0f, panel.portion(9000))
+        assertEquals(0.75f, panel.portion(9300))
+    }
+
+    @Test
+    fun `now playing toast shown again keeps its place for a new full time`() {
+        val panel = ToastSpec.NowPlaying.Panel()
+        panel.show(0)
+        panel.update(0, 5000, true)
+        panel.update(600, 5000, true)
+        panel.update(4000, 5000, true)
+        panel.show(4000)
+        panel.update(8900, 5000, true)
+        assertEquals(1.0f, panel.portion(8900))
+        panel.destroy()
+        assertFalse(panel.active)
+        assertEquals(0.0f, panel.portion(8900))
+    }
+
+    @Test
+    fun `note tint advances only while a track plays`() {
+        val panel = ToastSpec.NowPlaying.Panel()
+        panel.update(1000, 5000, true)
+        assertEquals(1, panel.step)
+        panel.update(1025, 5000, true)
+        assertEquals(1, panel.step)
+        panel.update(1026, 5000, true)
+        assertEquals(2, panel.step)
+        panel.update(2000, 5000, false)
+        assertEquals(2, panel.step)
+    }
+
+    @Test
+    fun `where the now playing panel draws`() {
+        assertTrue(ToastSpec.NowPlaying.toast(MusicToasts.PAUSE_AND_TOAST, false, true))
+        assertFalse(ToastSpec.NowPlaying.toast(MusicToasts.PAUSE_AND_TOAST, true, true))
+        assertFalse(ToastSpec.NowPlaying.toast(MusicToasts.PAUSE_AND_TOAST, false, false))
+        assertFalse(ToastSpec.NowPlaying.toast(MusicToasts.PAUSE, false, true))
+        assertTrue(ToastSpec.NowPlaying.pause(MusicToasts.PAUSE, 0.5f, true))
+        assertTrue(ToastSpec.NowPlaying.pause(MusicToasts.PAUSE_AND_TOAST, 1.0f, true))
+        assertFalse(ToastSpec.NowPlaying.pause(MusicToasts.NEVER, 1.0f, true))
+        assertFalse(ToastSpec.NowPlaying.pause(MusicToasts.PAUSE, 0.0f, true))
+        assertFalse(ToastSpec.NowPlaying.pause(MusicToasts.PAUSE, 1.0f, false))
+    }
+
+    @Test
+    fun `music toast option values and track keys`() {
+        assertEquals(MusicToasts.NEVER, MusicToasts.of("never"))
+        assertEquals(MusicToasts.PAUSE, MusicToasts.of("pause"))
+        assertEquals(MusicToasts.PAUSE_AND_TOAST, MusicToasts.of("pause_and_toast"))
+        assertEquals(MusicToasts.NEVER, MusicToasts.of("unknown"))
+        assertEquals("music.game.calm1", MusicToasts.key(minecraft("sounds/music/game/calm1.ogg")))
+        assertEquals("custom.music.theme", MusicToasts.key(ResourceLocation("custom", "sounds/music/theme.ogg")))
     }
 }

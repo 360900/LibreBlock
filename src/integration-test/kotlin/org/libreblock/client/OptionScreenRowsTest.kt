@@ -21,6 +21,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -160,17 +161,20 @@ class OptionScreenRowsTest {
             value("options.chat.scale", "100%"), value("options.chat.line_spacing", "0%"),
             t("options.chat.delay", "1.5"), value("options.chat.width", "320px"),
             value("options.chat.height.focused", "180px"), value("options.chat.height.unfocused", "90px"),
-            narrator(), on("options.hideMatchedNames", true),
-            on("options.reducedDebugInfo", false), on("options.onlyShowSecureChat", false),
-            on("options.chat.drafts", false), on("menu.options.chat.hidden", false),
+            narrator(), on("options.autoSuggestCommands", true),
+            on("options.hideMatchedNames", true), on("options.reducedDebugInfo", false),
+            on("options.onlyShowSecureChat", false), on("options.chat.drafts", false),
+            on("menu.options.chat.hidden", false),
         ))
         assertEquals(profiles.gui.chat.delay, 1.5)
         press(screen, choice("options.chat.visibility", "options.chat.visibility.full"))
+        press(screen, on("options.autoSuggestCommands", true))
         press(screen, on("options.hideMatchedNames", true))
         press(screen, on("options.reducedDebugInfo", false))
         press(screen, on("options.onlyShowSecureChat", false))
         press(screen, on("options.chat.drafts", false))
         assertEquals(profiles.gui.chat.chatMode.ordinal, 1)
+        assertFalse(profiles.gui.chat.autoSuggestions)
         assertFalse(profiles.gui.chat.hideMatchedNames)
         assertTrue(profiles.gui.hud.reducedDebugInfo)
         assertTrue(profiles.gui.chat.onlyShowSecureChat)
@@ -178,7 +182,7 @@ class OptionScreenRowsTest {
         assertTrue(rows(screen).contains(choice("options.chat.visibility", "options.chat.visibility.system")))
         fire { gui.gui.pop() }
         awaitFrames(2)
-        assertTrue(saved().containsAll(listOf("chatVisibility:1", "hideMatchedNames:false", "reducedDebugInfo:true", "onlyShowSecureChat:true", "saveChatDrafts:true", "autoSuggestions:true", "chatDelay:1.5")))
+        assertTrue(saved().containsAll(listOf("chatVisibility:1", "hideMatchedNames:false", "reducedDebugInfo:true", "onlyShowSecureChat:true", "saveChatDrafts:true", "autoSuggestions:false", "chatDelay:1.5")))
         assertEquals(reloaded().chatDelay.value, 1.5)
     }
 
@@ -189,17 +193,20 @@ class OptionScreenRowsTest {
         assertEquals(rows.drop(11), listOf(
             choice("options.audioDevice", "options.audioDevice.default"),
             on("options.showSubtitles", false), on("options.directionalAudio", false),
-            choice("options.music_frequency", "options.music_frequency.default"),
+            choice("options.music_frequency", "options.music_frequency.default"), choice("options.musicToast", "options.musicToast.never"),
             on("menu.options.vanilla_sounds", profiles.resources.assets.vanillaSounds),
         ))
         press(screen, on("options.directionalAudio", false))
         press(screen, on("options.showSubtitles", false))
         press(screen, choice("options.music_frequency", "options.music_frequency.default"))
+        press(screen, choice("options.musicToast", "options.musicToast.never"))
         assertTrue(profiles.audio.directional)
         assertTrue(profiles.gui.hud.subtitles)
         assertEquals(profiles.audio.musicFrequency.name, "FREQUENT")
+        assertEquals(profiles.audio.musicToast, MusicToasts.PAUSE)
+        assertTrue(rows(screen).contains(choice("options.musicToast", "options.musicToast.pauseMenu")))
         assertTrue(rows(screen).contains(choice("options.music_frequency", "options.music_frequency.frequent")))
-        assertTrue(saved().containsAll(listOf("directionalAudio:true", "showSubtitles:true", "musicFrequency:\"FREQUENT\"", "musicToast:\"never\"", "soundDevice:\"\"")))
+        assertTrue(saved().containsAll(listOf("directionalAudio:true", "showSubtitles:true", "musicFrequency:\"FREQUENT\"", "musicToast:\"pause\"", "soundDevice:\"\"")))
         assertEquals(reloaded().musicFrequency.value, "FREQUENT")
     }
 

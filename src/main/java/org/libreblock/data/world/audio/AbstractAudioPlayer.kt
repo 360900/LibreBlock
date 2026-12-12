@@ -68,6 +68,9 @@ interface AbstractAudioPlayer {
 
     fun isActive(sound: SoundInstance) = false
 
+    /** The ogg resource of the variant [sound] plays, null while it is not active; only shown, by the now-playing panel. */
+    fun variant(sound: SoundInstance): ResourceLocation? = null
+
     fun stop(sound: SoundInstance) = Unit
 
     /** The category gain K of sound/engine 4.1, only set by the music player. */

@@ -86,17 +86,30 @@ class RenderContext(
     val spectatorMenu = SpectatorMenu()
     val fpsCounter = FpsCounter()
     val reloadManager = ResourceReloadManager(
-        onStartReload = {
-            queue += {
-                reloadTextures()
-                system.shader.reload()
-                reloadFonts()
-                tints.reload()
+        onStartReload = { reason ->
+            val gui = renderer[GUIRenderer]
+            val work = {
+                try {
+                    if (reason == ResourceReloadManager.ReloadReason.MANUAL) gui?.reloadAtlas()
+                    reloadTextures()
+                    system.shader.reload()
+                    reloadFonts()
+                    tints.reload()
+                } finally {
+                    reloadDone = true
+                }
             }
+            reloadDone = false
+            if (gui == null) queue += work else gui.showReload(ResourceReloadManager.fadesIn(reason), { reloadDone }, work)
             session?.world?.audio?.reload()
         },
     )
     val loadingOverlay: LoadingOverlayState? get() = reloadManager.overlay
+
+    /** False while the work of a reload asked from [reloadManager] is outstanding. */
+    @Volatile
+    var reloadDone = true
+        private set
     val screenshotTaker = ScreenshotTaker(this)
     val tints = TintManager(this)
     val glint = GlintManager(this)

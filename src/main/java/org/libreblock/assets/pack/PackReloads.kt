@@ -19,6 +19,9 @@ import org.libreblock.util.logging.LogMessageType
 import kotlin.math.pow
 
 interface ReloadHooks {
+    /** A reload starts and the loading overlay comes up, without fade-in for a [recovery]; the result is called once the reload is over */
+    fun started(recovery: Boolean): () -> Unit = {}
+
     /** Opens [packs] and rebuilds every asset cache; throws on failure */
     fun apply(packs: List<Pack>)
 
@@ -50,9 +53,11 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
     }
 
     private fun run(recovery: Boolean, message: String?) {
+        val finished = hooks.started(recovery)
         try {
             hooks.apply(repository.selected)
         } catch (error: Throwable) {
+            finished()
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Pack reload failed (recovery=$recovery): $error" }
             if (recovery) {
                 hooks.serverRecoveryFailed()
@@ -64,6 +69,7 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
             hooks.crash(error)
             return
         }
+        finished()
         hooks.succeeded()
         if (recovery) hooks.toast(LOAD_FAIL, message)
     }

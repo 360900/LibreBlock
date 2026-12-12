@@ -87,9 +87,14 @@ object PackService {
 
     /** Leaves any world and opens the title screen (failed recovery) */
     var abort: () -> Unit = {}
+
+    /** Shows the loading overlay for a reload, see [ReloadHooks.started] */
+    var overlay: (recovery: Boolean) -> () -> Unit = { {} }
     var headers: () -> Map<String, String> = { emptyMap() }
 
     val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
+        override fun started(recovery: Boolean) = overlay(recovery)
+
         override fun apply(packs: List<Pack>) {
             for (manager in managers.toList()) if (manager.loaded) manager.reload(packs)
             for (listener in reloadListeners.toList()) listener()

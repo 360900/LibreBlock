@@ -268,8 +268,11 @@ class GUIManager(
     val capturesTextInput: Boolean
         get() = (elementOrder.firstOrNull() as? GUIMeshElement<*>)?.element?.capturesTextInput == true
 
-    /** Set when the open screen closed or replaced itself on an Escape press, so the press does not close the next screen too. */
+    /** Set when the open screen closed or replaced itself on an Escape press, or used it for something else, so the press does not close a screen too. */
     var escapeTaken = false
+
+    /** The pause screen is the current screen. */
+    val pauseMenu get() = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is PauseMenu
 
     /** Escape on these screens pauses the game instead of closing them (ui/controls statement 17 step 3). */
     private fun GUIElement.pausesOnEscape(): Boolean {

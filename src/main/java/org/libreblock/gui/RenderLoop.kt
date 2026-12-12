@@ -107,7 +107,8 @@ class RenderLoop(
         context.profiler("window poll events") { EventPolling.poll(context.window) }
         val nowMs = MonotonicClock.millis
         realtime.advanceReal(nowMs)
-        context.reloadManager.tick(nowMs, 1.0, realtime.realtimeDelta, done = true)
+        val reloaded = context.reloadDone
+        context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, realtime.realtimeDelta, done = reloaded)
         val limit = limit()
 
         context.profiler("begin") { context.window.begin() }

@@ -92,7 +92,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     override val heldObservers = ObserverOwner.holder()
     private val profile = context.environment.profiles.gui
     private val chatProfile = profile.chat
-    private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = ChatText.MAX_LENGTH, properties = TextRenderProperties(font = FilteredFont { guiRenderer.context.font })).apply { parent = this@ChatElement }
+    private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = ChatText.MAX_LENGTH, properties = TextRenderProperties(font = FilteredFont { guiRenderer.context.font }), auto = { chatProfile.autoSuggestions }).apply { parent = this@ChatElement }
     private val internal = InternalChatElement(guiRenderer).apply { parent = this@ChatElement }
     private val log = ChatLog<ChatComponent, Line>(::split)
     private val history = ChatHistory(ChatHistory.Commands.DEFAULT)
@@ -284,8 +284,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         if ((!chatProfile.hidden || active) && scale > 0.0f) renderLines(offset, consumer, options)
 
         if (active) {
-            input.render(offset + Vec2f(4.0f, height - 12.0f), consumer, options)
+            input.render(offset + Vec2f(INPUT_LEFT.toFloat(), height - 12.0f), consumer, options)
             if (bed) leaveBed.render(offset + bedButton(), consumer, options)
+            input.renderSuggestions(HudCanvas(guiRenderer, offset, consumer, options), INPUT_LEFT)
         }
     }
 
@@ -355,9 +356,14 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             canvas.text(restricted, 0, textTop, HudCanvas.alpha(ChatLayout.alpha(1.0f, textOpacity)))
             if (mouse != null && mouse.y >= textTop && mouse.y < textTop + 9) styleAt(visual(ChatWrapper.flatten(restricted)), mouse.x)?.let { hovered = it }
         }
-        updateCursor(hovered)
+        val suggestion = if (active) this.mouse?.let { input.rowAt(it, INPUT_LEFT) } else null
+        updateCursor(hovered, suggestion != null)
         val hover = ChatLayout.hoverTooltip(hovered?.hoverEvent)
-        if (tagTooltip != null) updateTooltip(tagTooltip, TAG_TOOLTIP_WIDTH) else updateTooltip(hover, ChatLayout.tooltipWidth(guiRenderer.scaledSize.x.toInt()))
+        when {
+            suggestion != null -> updateTooltip(input.suggestions.active?.tooltip, ChatLayout.tooltipWidth(guiRenderer.scaledSize.x.toInt()))
+            tagTooltip != null -> updateTooltip(tagTooltip, TAG_TOOLTIP_WIDTH)
+            else -> updateTooltip(hover, ChatLayout.tooltipWidth(guiRenderer.scaledSize.x.toInt()))
+        }
 
         if (!active) return
         val count = visible.size
@@ -403,9 +409,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         return style
     }
 
-    /** Statement 31. */
-    private fun updateCursor(style: TextComponent?) {
-        val hand = style != null && (style.clickEvent != null || guiRenderer.isKeyDown(ModifierKeys.SHIFT) && style.insertion != null)
+    /** Statement 31; the suggestion list asks for the hand too (ui/screens statement 57). */
+    private fun updateCursor(style: TextComponent?, list: Boolean = false) {
+        val hand = list || style != null && (style.clickEvent != null || guiRenderer.isKeyDown(ModifierKeys.SHIFT) && style.insertion != null)
         if (hand == this.hand) return
         this.hand = hand
         if (hand) context.window.cursorShape = CursorShapes.HAND else context.window.resetCursor()
@@ -453,9 +459,12 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         cacheUpToDate = false
     }
 
-    private fun setInput(text: String, restored: Boolean = false) {
+    /** Sets the input; without [auto] the new text does not bring up the suggestion list on its own (statement 27). */
+    private fun setInput(text: String, restored: Boolean = false, auto: Boolean = true) {
         setting = true
+        input.suppressed = !auto
         input.value = text
+        input.suppressed = false
         setting = false
         this.restored = restored
         input.draft = restored
@@ -562,6 +571,11 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type != KeyChangeTypes.RELEASE && key == KeyCodes.KEY_ESCAPE) {
+            if (input.hideSuggestions()) {
+                guiRenderer.gui.escapeTaken = true
+                cacheUpToDate = false
+                return true
+            }
             escape = true
             if (bed) leaveBed()
             return false
@@ -571,6 +585,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             return true
         }
         if (input.onKey(key, type)) {
+            cacheUpToDate = false
             return true
         }
         if (type != KeyChangeTypes.RELEASE) {
@@ -578,8 +593,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
                 KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER -> submit()
                 KeyCodes.KEY_PAGE_UP -> scroll(ChatLayout.pageStep(linesPerPage))
                 KeyCodes.KEY_PAGE_DOWN -> scroll(-ChatLayout.pageStep(linesPerPage))
-                KeyCodes.KEY_UP -> history.move(-1, input.value)?.let { setInput(it) }
-                KeyCodes.KEY_DOWN -> history.move(1, input.value)?.let { setInput(it) }
+                KeyCodes.KEY_UP -> history.move(-1, input.value)?.let { setInput(it, auto = false) }
+                KeyCodes.KEY_DOWN -> history.move(1, input.value)?.let { setInput(it, auto = false) }
                 else -> return super<AbstractLayout>.onKey(key, type)
             }
         }
@@ -589,6 +604,11 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         if (!active) return false
+        if (input.rowAt(position, INPUT_LEFT) != null) {
+            input.suggestions.wheel(scrollOffset.y.toDouble())
+            cacheUpToDate = false
+            return true
+        }
         scroll(HudSpec.chatWheel(scrollOffset.y.toDouble(), guiRenderer.isKeyDown(ModifierKeys.SHIFT)))
         return true
     }
@@ -596,6 +616,11 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     /** Statement 32. */
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (active && button == MouseButtons.LEFT && action == MouseActions.PRESS) {
+            input.rowAt(position, INPUT_LEFT)?.let { row ->
+                input.suggestions.click(row)?.let { input.insertSuggestion(it) }
+                cacheUpToDate = false
+                return true
+            }
             val target = getAt(position)
             if (target?.first === input) return input.onMouseAction(target.second, button, action, count)
             val click = ChatLayout.click(hoveredStyle(position), guiRenderer.isKeyDown(ModifierKeys.SHIFT))
@@ -668,6 +693,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouse = position
+        if (active) input.rowAt(position, INPUT_LEFT)?.let { input.suggestions.hover(it) }
         cacheUpToDate = false
         return super<AbstractLayout>.onMouseMove(position, absolute)
     }
@@ -691,7 +717,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val local = position - bedButton()
             if (local.x >= 0.0f && local.y >= 0.0f && local.x < leaveBed.size.x && local.y < leaveBed.size.y) return Pair(leaveBed, local)
         }
-        if (position.x >= 4.0f && position.y >= height - 12.0f) return Pair(input, position - Vec2f(4.0f, height - 12.0f))
+        if (position.x >= INPUT_LEFT && position.y >= height - 12.0f) return Pair(input, position - Vec2f(INPUT_LEFT.toFloat(), height - 12.0f))
         return null
     }
 
@@ -733,6 +759,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val RESTRICTIONS = minecraft("internal/go_to_restrictions_screen")
         const val CHAT_INPUT_MARGIN = 2.0f
         private const val TAG_TOOLTIP_WIDTH = 210
+        private const val INPUT_LEFT = 4
         private const val ELLIPSIS = "..."
 
         fun open(guiRenderer: GUIRenderer, text: String) {

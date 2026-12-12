@@ -78,6 +78,7 @@ object ScreenSprites {
     }
 
     private val scaling: MutableMap<String, NineSlice> = HashMap()
+    private val frametimes: MutableMap<String, Int> = HashMap()
 
     /** Nine-slice scaling of a sprite from its `.png.mcmeta` (ui/widgets statement 26). */
     data class NineSlice(val width: Int, val height: Int, val left: Int, val top: Int, val right: Int, val bottom: Int, val stretchInner: Boolean)
@@ -89,7 +90,9 @@ object ScreenSprites {
         val assets = gui.context.environment.assets
         for (path in SPRITES) {
             data[path] = element("minecraft:gui/sprites/$path", WHOLE.first)
-            assets.getOrNull(ResourceLocation.of("minecraft:textures/gui/sprites/$path.png.mcmeta"))?.let { stream -> runCatching { nineSlice(stream.readJsonObject()) }.getOrNull() }?.let { scaling[path] = it }
+            val meta = assets.getOrNull(ResourceLocation.of("minecraft:textures/gui/sprites/$path.png.mcmeta"))?.let { stream -> runCatching { stream.readJsonObject() }.getOrNull() } ?: continue
+            runCatching { nineSlice(meta) }.getOrNull()?.let { scaling[path] = it }
+            (meta["animation"] as? Map<*, *>)?.let { frametimes[path] = ((it["frametime"] as? Number)?.toInt() ?: 1).coerceAtLeast(1) }
         }
         for ((path, size) in TEXTURES) data[path] = element("minecraft:${path.removePrefix("textures/")}", size.first, size.second)
         for (icon in listOf(LIBREBLOCK_ICON, LIBREBLOCK_PIXEL_ICON)) data[icon] = element(icon, WHOLE.first)
@@ -107,4 +110,7 @@ object ScreenSprites {
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
 
     fun scaling(path: String) = scaling[path]
+
+    /** Steps per cell of an animated sprite, null for a static one (rendering/textures, Animation metadata). */
+    fun frametime(path: String) = frametimes[path]
 }

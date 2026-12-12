@@ -18,6 +18,8 @@ import org.junit.jupiter.api.assertThrows
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import kotlin.test.assertEquals
@@ -252,6 +254,12 @@ class CommandTreeAndChatTest {
         assertEquals(listOf("foo_bar"), lit.items.map { it.text })
     }
 
+    private fun colors(component: ChatComponent): List<Any?> = when (component) {
+        is BaseComponent -> component.parts.flatMap { colors(it) }
+        is TextComponent -> listOf(component.color)
+        else -> emptyList()
+    }
+
     @Test
     fun `unknown command line and server suggestions merged with local ones`() {
         val root = CommandNode26.Root()
@@ -268,12 +276,15 @@ class CommandTreeAndChatTest {
 
         ctrl.update("/foo")
         assertEquals("command.unknown.command at 1: /<--[HERE]", ctrl.usageLines.single().message)
+        assertTrue(colors(ctrl.usageLines.single()).all { it == null })
+        assertEquals(1, ctrl.usageStart)
         assertTrue(sent.isEmpty())
 
         var updates = 0
         ctrl.onAsyncUpdate = { updates++ }
         ctrl.update("/give ")
         assertEquals(listOf("all"), ctrl.suggestions.map { it.text })
+        assertEquals(6, ctrl.usageStart)
         assertEquals(listOf(0 to "/give "), sent)
         manager.onResponse(0, 6, 0, listOf(SuggestionItem(6, 6, "Bob")))
         assertEquals(1, updates)
@@ -286,6 +297,16 @@ class CommandTreeAndChatTest {
         assertEquals(1, updates)
         assertTrue(manager.onResponse(1, 6, 2, listOf(SuggestionItem(6, 8, "Alice"))))
         assertEquals(listOf("Alice", "all"), ctrl.suggestions.map { it.text })
+    }
+
+    @Test
+    fun `usage lines of a chat message are anchored at the start`() {
+        val dispatcher = CommandDispatcher(CommandNode26.Root().apply { addChild(CommandNode26.Literal("give", executable = true)) })
+        val ctrl = CommandBoxController(CommandBoxSettings.CHAT_SCREEN, { dispatcher }, { CommandParseContext.normal(playerPermissionLevel = { 0 }) })
+        ctrl.update("/give")
+        assertEquals(1, ctrl.usageStart)
+        ctrl.update("hello")
+        assertEquals(0, ctrl.usageStart)
     }
 
     @Test

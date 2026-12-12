@@ -101,9 +101,8 @@ class ResourceReloadManager(
         runtimeRecoveryTriggered = false
         if (serverPackInitiated) serverPackReloadPending = true
 
-        val fadeIn = reason != ReloadReason.INITIAL && reason != ReloadReason.RECOVERY
         overlay = LoadingOverlayState(
-            fadeIn = fadeIn,
+            fadeIn = fadesIn(reason),
             onComplete = { error -> handleCompletion(error) },
             onScreenReinit = onScreenReinit,
         )
@@ -230,6 +229,9 @@ class ResourceReloadManager(
         const val TOAST_LOAD_FAIL = "resourcePack.load_fail"
         const val TOAST_RUNTIME_FAILURE = "resourcePack.runtime_failure"
         const val PIRATE_LANG = "en_pt"
+
+        /** Startup and recovery reloads show the loading overlay without fade-in (other/client-lifecycle-telemetry rule 39). */
+        fun fadesIn(reason: ReloadReason) = reason != ReloadReason.INITIAL && reason != ReloadReason.RECOVERY
 
         fun isPirateSpeakTrigger(query: String): Boolean = query.lowercase(Locale.ROOT) == "excitedze"
     }

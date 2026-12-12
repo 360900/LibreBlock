@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -30,6 +31,7 @@ import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -45,6 +47,7 @@ import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.modding.event.events.RecipeNotificationEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.protocol.protocol.buffers.play.CompositeSlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.FurnaceRecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
@@ -58,9 +61,10 @@ import org.libreblock.protocol.protocol.buffers.play.SmithingRecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.StonecutterRecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.WithRemainderSlotDisplay
 import org.libreblock.util.Initializable
+import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import java.util.concurrent.ConcurrentLinkedQueue
 
-/** Toasts at the top right (spec ui/screens statements 65 to 70). */
+/** Toasts at the top right (spec ui/screens statements 65 to 70) and the now-playing toast at the top left (statement 72). */
 class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable, AsyncDrawable {
     abstract inner class Toast {
         abstract val width: Int
@@ -80,6 +84,8 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     private val visible = ArrayList<Visible>()
     private val occupied = BooleanArray(ToastSpec.SLOTS)
     private val multiplier get() = guiRenderer.environment.profiles.gui.hud.notificationDisplayTime.toDouble()
+    private val audio get() = guiRenderer.environment.profiles.audio
+    val nowPlaying = ToastSpec.NowPlaying.Panel()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -92,6 +98,8 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         context.narrator.toast = { title, message -> add(SystemToast(Kinds.NARRATOR, tr(title), message.firstOrNull()?.let { tr(it) })) }
         val session = context.session ?: return
         tutorial(session)
+        session.world.music.toast = { track -> pending += { if (track != null && audio.musicToast.pauseMenu) nowPlaying.show(System.currentTimeMillis()) else nowPlaying.hide() } }
+        audio::musicToast.observeRendering(this, context = context) { option -> pending += { musicToast(option) } }
         session.advancements.toasts = { node -> node.advancement.display?.let { add(AdvancementToast(it.title, it.frame, icon(session, it.icon))) } }
         session.events.listen<SystemToastEvent> { system(it) }
         session.secureChat.toast?.let { system(it) }
@@ -106,6 +114,27 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     }
 
     private fun tr(key: String) = ScreenText.tr(context, key)
+
+    /** The Music Toast option changed (sound/music-jukebox rule 13). */
+    private fun musicToast(option: MusicToasts) {
+        if (!option.pauseMenu) return nowPlaying.destroy()
+        if (option.toast && audio.volume.master * audio.volume.music > 0.0f) nowPlaying.show(System.currentTimeMillis())
+    }
+
+    /** The name of the playing music track, null while none plays. */
+    fun track(): ChatComponent? {
+        val world = context.session?.world ?: return null
+        val file = world.music.instance?.let { world.audio?.variant(it) } ?: return null
+        return tr(MusicToasts.key(file))
+    }
+
+    /** The now-playing panel with its left edge at [x] and its top at 0 (statement 72). */
+    fun drawNowPlaying(canvas: ScreenCanvas, x: Float, track: ChatComponent) {
+        val panel = canvas.translate(x, 0.0f)
+        panel.sprite("toast/now_playing", 0, 0, ToastSpec.NowPlaying.width(canvas.width(track)), ToastSpec.NowPlaying.HEIGHT)
+        panel.animated("icon/music_notes", 7, 7, 16, 16, ToastSpec.NowPlaying.tint(nowPlaying.step), System.currentTimeMillis() / TickUtil.INTERVAL.inWholeMilliseconds)
+        panel.text(track, 30, 11, ToastSpec.NowPlaying.TEXT)
+    }
 
     /** The other players tutorial on the first server join (ui/social-accessibility 1.1). */
     private fun tutorial(session: PlaySession) {
@@ -199,10 +228,11 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         for ((toast, slot) in placed) visible += Visible(toast, slot)
         val audio = context.session?.world?.audio
         for (sound in ToastSpec.sounds(placed.map { it.first.sound }, flipped, IN, OUT)) audio?.play2D(sound)
+        nowPlaying.update(now, if (nowPlaying.active) ToastSpec.duration(multiplier) else 0L, context.session?.world?.music?.instance != null)
     }
 
     override fun drawAsync() {
-        if (visible.isNotEmpty() || queue.isNotEmpty() || pending.isNotEmpty()) cacheUpToDate = false
+        if (visible.isNotEmpty() || queue.isNotEmpty() || pending.isNotEmpty() || nowPlaying.active) cacheUpToDate = false
         update()
     }
 
@@ -210,6 +240,10 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val now = System.currentTimeMillis()
         if (!ToastSpec.drawn(guiRenderer.hud?.enabled != false)) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+        val portion = nowPlaying.portion(now)
+        if (portion > 0.0f && ToastSpec.NowPlaying.toast(audio.musicToast, guiRenderer.gui.pauseMenu, true)) track()?.let {
+            drawNowPlaying(ScreenCanvas(guiRenderer, offset, consumer, options), ToastSpec.NowPlaying.x(ToastSpec.NowPlaying.width(canvas.width(it)), portion), it)
+        }
         for (entry in visible) {
             val toast = entry.toast
             val x = ToastSpec.x(canvas.width, toast.width, entry.animation.portion(now))

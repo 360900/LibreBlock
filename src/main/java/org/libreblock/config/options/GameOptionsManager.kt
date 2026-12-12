@@ -27,6 +27,7 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.MusicFrequencies
+import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
 import org.libreblock.terminal.RunConfiguration
@@ -145,6 +146,7 @@ object GameOptionsManager : ObserverOwner {
             bindFloat(notificationDisplayTime, gui.hud::notificationDisplayTime)
             bind(chatVisibility, chat::chatMode, { SettingsC2SP.ChatModes.VALUES[it] }, { it.ordinal })
             bind(chatColors, chat::chatColors)
+            bind(autoSuggestions, chat::autoSuggestions)
             bind(chatLinks, chat::webLinks)
             bind(chatLinksPrompt, chat::promptLinks)
             bind(chatDelay, chat::delay)
@@ -192,6 +194,7 @@ object GameOptionsManager : ObserverOwner {
             bind(directionalAudio, profiles.audio::directional)
             bind(soundDevice, profiles.audio::device)
             bind(musicFrequency, profiles.audio::musicFrequency, { MusicFrequencies.valueOf(it) }, { it.name })
+            bind(musicToast, profiles.audio::musicToast, { MusicToasts.of(it) }, { it.option })
             for (category in SoundCategories.VALUES) {
                 bindFloat(sounds[category.name.lowercase()] ?: continue, when (category) {
                     SoundCategories.MASTER -> profiles.audio.volume::master

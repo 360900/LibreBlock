@@ -22,10 +22,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
-/**
- * Chat Settings (spec ui/screens statement 45): the rows of every option whose feature LibreBlock has, bound to `options.txt`; LibreBlock's Hide Chat toggle sits at the end.
- * Command Suggestions is left out until the chat suggests commands.
- */
+/** Chat Settings (spec ui/screens statement 45), bound to `options.txt`; LibreBlock's Hide Chat toggle sits at the end. */
 class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.chat.title")) {
     private val chat = guiRenderer.context.environment.profiles.gui.chat
 
@@ -44,6 +41,7 @@ class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer
             pixels("options.chat.height.focused", options.chatHeightFocused, OptionsSpec::chatHeight),
             pixels("options.chat.height.unfocused", options.chatHeightUnfocused, OptionsSpec::chatHeight),
             narratorOption(),
+            toggleOption("options.autoSuggestCommands", options.autoSuggestions),
             toggleOption("options.hideMatchedNames", options.hideMatchedNames),
             toggleOption("options.reducedDebugInfo", options.reducedDebugInfo),
             toggleOption("options.onlyShowSecureChat", options.onlyShowSecureChat),

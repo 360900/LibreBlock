@@ -28,7 +28,9 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
+import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Connects the pack service to a running client: prompts, disconnects and reload follow-ups */
 class ClientPacks(private val client: Client) : ServerPackUi {
@@ -39,7 +41,11 @@ class ClientPacks(private val client: Client) : ServerPackUi {
     fun install() {
         PackService.ui = this
         PackService.reloadListeners += reloadListener
-        PackService.abort = { client.leavePlay() }
+        PackService.abort = {
+            client.rendering.runOnRenderThread { client.context.renderer[GUIRenderer]?.hideReload() }
+            client.leavePlay()
+        }
+        PackService.overlay = ::overlay
     }
 
     fun uninstall() {
@@ -47,6 +53,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         if (PackService.ui === this) {
             PackService.ui = PackService.NOOP_UI
             PackService.abort = {}
+            PackService.overlay = { {} }
         }
     }
 
@@ -61,6 +68,17 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             client.context.tints.reload()
             if (client.state == ClientStates.TITLE) client.context.renderer[GUIRenderer]?.reloadAtlas()
         }
+    }
+
+    /** The loading overlay of a pack reload: one asked for while an overlay shows starts once that is gone, only a recovery comes up without fade-in, and the reload goes on once the overlay covers the screen (data/resource-packs rules 36 and 39). */
+    private fun overlay(recovery: Boolean): () -> Unit {
+        val gui = client.context.renderer[GUIRenderer] ?: return {}
+        while (!recovery && gui.overlay != null && client.state != ClientStates.QUITTING) Thread.sleep(OVERLAY_POLL)
+        val done = AtomicBoolean()
+        var overlay: ReloadOverlay? = null
+        if (!client.rendering.runOnRenderThread { gui.showReload(!recovery, done::get); overlay = gui.overlay }) return {}
+        while (gui.overlay === overlay && overlay?.hidesScreen == false && client.state != ClientStates.QUITTING) Thread.sleep(OVERLAY_POLL)
+        return { done.set(true) }
     }
 
     private fun close(gui: GUIRenderer) {
@@ -88,5 +106,9 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         val server = client.session?.server ?: return
         if (status != null) server.resourcePackPolicy = ResourcePackPolicy.of(status.accept)
         ServerList.saveSingle(server)
+    }
+
+    private companion object {
+        const val OVERLAY_POLL = 20L
     }
 }

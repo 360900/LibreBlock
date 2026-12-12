@@ -37,6 +37,11 @@ class ResourceReloadTest {
     }
 
     @Test
+    fun `only startup and recovery reloads show the overlay without fade in`() {
+        assertEquals(listOf(ReloadReason.INITIAL, ReloadReason.RECOVERY), ReloadReason.entries.filter { !ResourceReloadManager.fadesIn(it) })
+    }
+
+    @Test
     fun `overlay fade in holds for 1000 ms then fades out over 2000 ms`() {
         var completed = 0
         var reinit = 0

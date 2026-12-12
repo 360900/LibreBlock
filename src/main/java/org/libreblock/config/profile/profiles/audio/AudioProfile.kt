@@ -25,6 +25,7 @@ import org.libreblock.config.profile.profiles.audio.volume.VolumeC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.audio.MusicFrequencies
+import org.libreblock.data.world.audio.MusicToasts
 import org.kordamp.ikonli.Ikon
 import org.kordamp.ikonli.fontawesome5.FontAwesomeSolid
 
@@ -56,6 +57,9 @@ class AudioProfile(
 
     /** How long the music manager waits between tracks at most (world/ambient, rule 72). */
     var musicFrequency by EnumDelegate(this, MusicFrequencies.DEFAULT, MusicFrequencies)
+
+    /** Where the now-playing panel shows (ui/screens statements 23 and 72). */
+    var musicToast by EnumDelegate(this, MusicToasts.NEVER, MusicToasts)
 
     val types = TypesC(this)
     val volume = VolumeC(this)

@@ -128,6 +128,8 @@ class AudioPlayer(
 
     override fun isActive(sound: SoundInstance) = engine.isActive(sound)
 
+    override fun variant(sound: SoundInstance) = engine.variant(sound)
+
     override fun stop(sound: SoundInstance) = engine.stop(sound)
 
     override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) {

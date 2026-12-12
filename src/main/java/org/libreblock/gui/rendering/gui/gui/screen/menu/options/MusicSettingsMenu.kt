@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import org.libreblock.config.options.OptionsSpec as GameOptionsSpec
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
@@ -28,7 +29,7 @@ import org.lwjgl.openal.ALUtil
 import org.lwjgl.openal.EnumerateAllExt.ALC_ALL_DEVICES_SPECIFIER
 import org.lwjgl.system.MemoryUtil
 
-/** Music and Sounds (spec ui/screens statement 42); Music Toast is left out until the now-playing toast exists; LibreBlock adds its Vanilla Sounds toggle at the end. */
+/** Music and Sounds (spec ui/screens statement 42); LibreBlock adds its Vanilla Sounds toggle at the end. */
 class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.sounds.title")) {
     private val volume = guiRenderer.context.environment.profiles.audio.volume
     private val resources = guiRenderer.context.environment.profiles.resources
@@ -38,7 +39,10 @@ class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         small(*SoundCategories.entries.filter { it != SoundCategories.MASTER }.map { slider(it) }.toTypedArray())
         big(cycleOption("options.audioDevice", options.soundDevice, devices(options.soundDevice.value)) { if (it.isEmpty()) tr("options.audioDevice.default").message else GameOptionsSpec.audioDeviceLabel(it) })
         small(toggleOption("options.showSubtitles", options.showSubtitles), toggleOption("options.directionalAudio", options.directionalAudio))
-        small(cycleOption("options.music_frequency", options.musicFrequency, FREQUENCIES) { tr("options.music_frequency.${it.lowercase()}").message })
+        small(
+            cycleOption("options.music_frequency", options.musicFrequency, FREQUENCIES) { tr("options.music_frequency.${it.lowercase()}").message },
+            cycleOption("options.musicToast", options.musicToast, MusicToasts.VALUES.map { it.option }) { tr("options.musicToast.${MusicToasts.of(it).translation}").message },
+        )
         small(toggle(tr("menu.options.vanilla_sounds").message, { resources.assets.vanillaSounds }) {
             resources.assets.vanillaSounds = it
             RestartRequiredScreen.open(guiRenderer)

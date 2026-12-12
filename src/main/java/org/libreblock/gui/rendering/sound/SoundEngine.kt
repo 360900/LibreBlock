@@ -64,6 +64,9 @@ class SoundEngine(
     fun isActive(sound: SoundInstance) = sound in active
 
     @Synchronized
+    fun variant(sound: SoundInstance) = active[sound]?.variant?.path
+
+    @Synchronized
     fun categoryGain(category: SoundCategories) = gains[category] ?: 1.0f
 
     /** Sets the category gain K, used by the music player for fading (sound/engine 4.1 and 11). */

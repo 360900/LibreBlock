@@ -155,7 +155,6 @@ class DebugShortcuts(private val context: RenderContext) {
         chord("debug_dump_textures", KeyCodes.KEY_S) { dumpTextures() }
         chord("debug_reload_resources", KeyCodes.KEY_T) {
             feedback("debug.reload_resourcepacks.message")
-            context.renderer[GUIRenderer]?.reloadAtlas()
             context.reloadManager.requestReload(ResourceReloadManager.ReloadReason.MANUAL)
         }
         chord("debug_version", KeyCodes.KEY_V) {

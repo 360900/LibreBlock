@@ -23,8 +23,6 @@ import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.commands.nodes.CommandNode
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.stack.print.PlayerPrintTarget
-import org.libreblock.commands.suggestion.Suggestion
-import org.libreblock.commands.suggestion.util.SuggestionUtil
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
@@ -35,8 +33,12 @@ import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.elements.text.mark.TextCursorStyles
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ChatSpec
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -45,6 +47,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
+/** A command input with its suggestion list and usage hints (spec ui/screens statements 56 to 58); [auto] is the Command Suggestions option. */
 class NodeTextInputElement(
     guiRenderer: GUIRenderer,
     var node: CommandNode,
@@ -57,12 +60,19 @@ class NodeTextInputElement(
     cutAtSize: Boolean = false,
     parent: Element? = null,
     properties: TextRenderProperties = TextRenderProperties.DEFAULT,
+    private val auto: () -> Boolean = { true },
 ) : TextInputElement(guiRenderer, value, maxLength, cursorStyles, editable, onChange, background, properties, cutAtSize, parent) {
-    private var showError = false
-    private val errorElement = NodeErrorElement(guiRenderer, Vec2f.EMPTY)
-    private val suggestions = NodeSuggestionsElement(guiRenderer, Vec2f.EMPTY, this)
-    private var currentSuggestionItems: List<SuggestionItem> = emptyList()
+    val suggestions = ChatSpec.Suggestions<SuggestionItem>()
+    private var usage: List<ChatComponent> = emptyList()
+    private var usageStart = 0
+    private var base = ""
+    private var kept: String? = null
+    private var caret: Int? = null
+    private var widest = -1
     private var cachedController: CommandBoxController? = null
+
+    /** Set while a text is put in that must not bring up the list on its own (ui/chat statement 27). */
+    var suppressed = false
 
     private fun getBoxController(): CommandBoxController? {
         cachedController?.let { return it }
@@ -74,17 +84,24 @@ class NodeTextInputElement(
             serverSuggestions = session.serverSuggestions,
             translator = try { session.language } catch (_: Throwable) { null },
         ).also {
-            it.onAsyncUpdate = { guiRenderer.context.queue += { applyController(it) } }
+            it.onAsyncUpdate = { guiRenderer.context.queue += { applyController(it, false); forceApply() } }
             cachedController = it
         }
     }
 
-    private fun applyController(controller: CommandBoxController) {
-        currentSuggestionItems = controller.suggestions
-        suggestions.suggestions = controller.suggestions.map { Suggestion(it.start, it.text, tooltip = it.tooltip) }
-        errorElement.usageLines = controller.usageLines
-        showError = controller.usageLines.isNotEmpty()
+    /** Takes the controller's result; a list kept after an insertion stays as it is, and only a text change lets suggestions appear on their own. */
+    private fun applyController(controller: CommandBoxController, changed: Boolean) {
+        usage = controller.usageLines
+        usageStart = controller.usageStart
+        if (value != kept) show(controller.suggestions, if (changed) !suppressed && ChatSpec.isCommand(value) && auto() else null)
         cacheUpToDate = false
+    }
+
+    /** New suggestions for the current text; [auto] is null for ones that arrive later. */
+    private fun show(items: List<SuggestionItem>, auto: Boolean?) {
+        base = value
+        widest = -1
+        if (auto == null) suggestions.update(items) else suggestions.set(items, auto)
     }
 
     val isSubmissionBlocked: Boolean
@@ -104,11 +121,67 @@ class NodeTextInputElement(
         return super.formatText(value)
     }
 
+    private fun width(text: String) = if (text.isEmpty()) 0 else TextElement(guiRenderer, text, background = null, properties = textElement.properties).size.x.toInt()
+
+    /** The selected suggestion's remaining text, shown after the cursor while it is at the end (ui/widgets statement 57 step 9). */
+    private fun preview(): String? {
+        val active = suggestions.active ?: return null
+        val text = value
+        if (_pointer != text.length || active.start > text.length) return null
+        return ChatSpec.preview(active.text, text.substring(active.start))
+    }
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
+        val preview = preview() ?: return
+        HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x, cursorOffset.y, PREVIEW)
+    }
 
-        errorElement.position = offset
-        suggestions.position = offset + Vec2f(cursorOffset.x, if (errorElement.visible) -errorElement.size.y else 0f)
+    /** The list geometry on a screen whose input starts at x [left] (statement 57), null while no list is shown. */
+    fun list(left: Int): ChatSpec.SuggestionList? {
+        if (!suggestions.shown) return null
+        val items = suggestions.items
+        val start = left + width(base.substring(0, items.first().start.coerceIn(0, base.length)))
+        if (widest < 0) widest = items.maxOf { HudCanvas.width(guiRenderer, TextComponent(it.text)) }
+        return ChatSpec.suggestions(guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt(), start, widest, items.size)
+    }
+
+    /** The visible row under [position], null outside the list. */
+    fun rowAt(position: Vec2f, left: Int): Int? {
+        val list = list(left) ?: return null
+        if (position.x < list.left || position.x >= list.left + list.width || position.y < list.top || position.y >= list.bottom) return null
+        return ((position.y.toInt() - list.top) / ChatSpec.ROW_HEIGHT).coerceIn(0, list.rows - 1)
+    }
+
+    /** Draws the suggestion list (statement 57), or the usage hints when none is shown (statement 58), in screen coordinates. */
+    fun renderSuggestions(canvas: HudCanvas, left: Int) {
+        val list = list(left) ?: return renderUsage(canvas, left)
+        val (above, below) = ChatSpec.hiddenRows(suggestions.offset, suggestions.items.size)
+        if (above || below) {
+            canvas.fill(list.left, list.top - 1, list.left + list.width, list.top, ChatSpec.FILL)
+            canvas.fill(list.left, list.bottom, list.left + list.width, list.bottom + 1, ChatSpec.FILL)
+            if (above) for (x in ChatSpec.stripDots(list.left, list.width)) canvas.fill(x, list.top - 1, x + 1, list.top, HudCanvas.WHITE)
+            if (below) for (x in ChatSpec.stripDots(list.left, list.width)) canvas.fill(x, list.bottom, x + 1, list.bottom + 1, HudCanvas.WHITE)
+        }
+        for (row in 0 until list.rows) {
+            val index = suggestions.offset + row
+            canvas.fill(list.left, list.rowTop(row), list.left + list.width, list.rowTop(row) + ChatSpec.ROW_HEIGHT, ChatSpec.FILL)
+            canvas.text(TextComponent(suggestions.items[index].text), list.textX(), list.textY(row), if (index == suggestions.selected) ChatSpec.SELECTED else ChatSpec.OTHER)
+        }
+    }
+
+    private fun renderUsage(canvas: HudCanvas, left: Int) {
+        if (usage.isEmpty()) return
+        val widest = usage.maxOf { canvas.width(it) }
+        val text = value
+        val start = if (ChatSpec.isCommand(text)) left + width(text.substring(0, usageStart.coerceIn(0, text.length))) else 0
+        val position = start.coerceIn(0, maxOf(canvas.width - widest, 0))
+        val (x0, x1) = ChatSpec.usageBox(position, widest)
+        for ((index, line) in usage.withIndex()) {
+            val y = ChatSpec.usageY(canvas.height, index)
+            canvas.fill(x0, y, x1, y + ChatSpec.ROW_HEIGHT, ChatSpec.FILL)
+            canvas.text(line, position, y + 2, ChatSpec.ERROR)
+        }
     }
 
     private fun createStack(): CommandStack {
@@ -120,30 +193,35 @@ class NodeTextInputElement(
 
     override fun onChange() {
         val text = value
+        if (text != kept) kept = null
         if (usesCommandEngine(text)) {
             val controller = getBoxController()
             if (controller != null) {
-                controller.update(text, _pointer)
-                applyController(controller)
+                controller.update(text, caret ?: _pointer)
+                applyController(controller, true)
                 super.onChange()
                 return
             }
         }
-        currentSuggestionItems = emptyList()
+        usageStart = 0
         try {
-            suggestions.suggestions = node.getSuggestions(CommandReader(text), createStack()).toList()
-            updateError(null)
+            val items = node.getSuggestions(CommandReader(text), createStack()).map { SuggestionItem(it.offset.coerceIn(0, text.length), text.length, it.text, it.tooltip) }
+            if (text != kept) show(items, !suppressed && auto())
+            usage = emptyList()
         } catch (exception: Throwable) {
             if (exception !is ReaderError) {
                 Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { exception }
             }
-            updateError(exception)
+            show(emptyList(), false)
+            usage = listOfNotNull(exception.message?.let { TextComponent(it).color(ChatColors.RED) })
         }
+        cacheUpToDate = false
         super.onChange()
     }
 
     fun submit() {
         val text = value
+        clear()
         if (usesCommandEngine(text) && text.startsWith("/")) {
             val session = guiRenderer.context.requireSession()
             if (cachedController?.submissionBlocked == true) return
@@ -152,8 +230,6 @@ class NodeTextInputElement(
             } catch (exception: Throwable) {
                 exception.message?.let { createStack().print.print(TextComponent(it).color(ChatColors.RED)) }
             }
-            errorElement.usageLines = emptyList()
-            updateError(null)
             return
         }
         val stack = createStack()
@@ -162,46 +238,59 @@ class NodeTextInputElement(
         } catch (exception: Throwable) {
             exception.message?.let { stack.print.print(TextComponent(it).color(ChatColors.RED)) }
         }
-        updateError(null)
+    }
+
+    /** Escape hides the list; returns whether one was shown. */
+    fun hideSuggestions() = suggestions.hide().also { if (it) cacheUpToDate = false }
+
+    /** Puts [item] in place of its range of the text the suggestions were made for, keeping the list. */
+    fun insertSuggestion(item: SuggestionItem) {
+        val start = item.start.coerceIn(0, base.length)
+        val text = base.substring(0, start) + item.text + base.substring(item.end.coerceIn(start, base.length))
+        kept = text
+        caret = start + item.text.length
+        try {
+            _set(text)
+        } finally {
+            _pointer = minOf(caret!!, _value.length)
+            caret = null
+        }
+        forceApply()
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (suggestions.onKey(key, type)) {
-            return true
+        if (type != KeyChangeTypes.RELEASE) {
+            when (key) {
+                KeyCodes.KEY_TAB -> {
+                    suggestions.tab(guiRenderer.isKeyDown(ModifierKeys.SHIFT))?.let { insertSuggestion(it) }
+                    cacheUpToDate = false
+                    return true
+                }
+
+                KeyCodes.KEY_UP, KeyCodes.KEY_DOWN -> if (suggestions.shown) {
+                    suggestions.move(if (key == KeyCodes.KEY_UP) -1 else 1)
+                    cacheUpToDate = false
+                    return true
+                }
+
+                else -> Unit
+            }
         }
         return super.onKey(key, type)
     }
 
-    private fun updateError(error: Throwable?) {
-        errorElement.error = error
-        showError = error != null
-        cacheUpToDate = false
-        if (error != null) {
-            suggestions.suggestions = null
-        }
+    private fun clear() {
+        show(emptyList(), false)
+        usage = emptyList()
+        kept = null
     }
 
     override fun onClose() {
         super.onClose()
-        showError = false
-        currentSuggestionItems = emptyList()
-        errorElement.usageLines = emptyList()
-        suggestions.onClose()
-        errorElement.onClose()
+        clear()
     }
 
-    fun updateSuggestion(suggestion: Suggestion) {
-        val item = currentSuggestionItems.firstOrNull { it.start == suggestion.offset && it.text == suggestion.text }
-        if (item != null) {
-            val current = value
-            val start = item.start.coerceIn(0, current.length)
-            val end = item.end.coerceIn(start, current.length)
-            val replaced = current.substring(0, start) + item.text + current.substring(end)
-            _set(replaced)
-            forceApply()
-            return
-        }
-        _set(SuggestionUtil.apply(value, suggestion))
-        forceApply()
+    private companion object {
+        const val PREVIEW = 0xFF808080.toInt()
     }
 }

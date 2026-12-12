@@ -18,6 +18,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
@@ -28,8 +29,10 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Pause
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.gui.screen.statistics.StatisticsScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -103,6 +106,21 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
             val positions = if (row == Pause.Row.ICONS) layout.icons else layout.widgets[row] ?: continue
             for ((index, element) in elements.withIndex()) move(element, positions[index].x, positions[index].y)
         }
+    }
+
+    /** The now-playing panel at (0, 0) (statement 23). */
+    private fun drawNowPlaying(canvas: HudCanvas) {
+        val audio = context.environment.profiles.audio
+        if (!ToastSpec.NowPlaying.pause(audio.musicToast, audio.volume.master * audio.volume.music, showMenu)) return
+        val toasts = guiRenderer.hud?.get(ToastsElement)?.layout ?: return
+        toasts.drawNowPlaying(ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options), 0.0f, toasts.track() ?: return)
+    }
+
+    override val animated get() = showMenu && context.environment.profiles.audio.musicToast.pauseMenu
+
+    override fun drawBackground(canvas: HudCanvas) {
+        super.drawBackground(canvas)
+        drawNowPlaying(canvas)
     }
 
     override fun drawForeground(canvas: HudCanvas) {

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.world.audio.MusicToasts
 import kotlin.math.floor
 
 /** Toast slots, animation and layouts (spec ui/screens statements 65 to 72). */
@@ -164,5 +165,52 @@ object ToastSpec {
             val k = step / STEPS % DYES.size
             return ScreenSpec.mix(dye(DYES[k]), dye(DYES[(k + 1) % DYES.size]), (step % STEPS) / STEPS.toFloat())
         }
+
+        /** The toast's slide and visible time and the note tint, in real milliseconds (statement 72, sound/music-jukebox rule 13). */
+        class Panel {
+            private var animation: Animation? = null
+            private var stopped = false
+            private var lastStep = 0L
+            var step = 0
+                private set
+
+            val active get() = animation != null
+
+            /** A track started or the volume option brought the toast up: it slides in, or stays for a new full time. */
+            fun show(now: Long) {
+                stopped = false
+                val animation = animation ?: Animation().also { animation = it }
+                if (animation.start >= 0) animation.visibleSince = now
+            }
+
+            /** The music stopped. */
+            fun hide() {
+                stopped = true
+            }
+
+            /** The Music Toast option went to Never. */
+            fun destroy() {
+                animation = null
+            }
+
+            /** One frame: the tint advances only while a track plays, the toast stays [duration] ms of visible time. */
+            fun update(now: Long, duration: Long, playing: Boolean) {
+                if (playing && now - lastStep > STEP_MS) {
+                    step++
+                    lastStep = now
+                }
+                val animation = animation ?: return
+                animation.update(now) { if (!stopped && it < duration) Visibility.SHOW else Visibility.HIDE }
+                if (animation.finished(now)) this.animation = null
+            }
+
+            fun portion(now: Long) = animation?.takeIf { it.start >= 0 }?.portion(now) ?: 0.0f
+        }
+
+        /** The toast draws only with Pause Menu and Toast, outside the pause screen and while the HUD is shown (statement 72, ui/gaps C1). */
+        fun toast(option: MusicToasts, pauseScreen: Boolean, hudShown: Boolean) = option.toast && !pauseScreen && hudShown
+
+        /** The pause screen's panel (statement 23); it also draws while the HUD is hidden (ui/gaps C3). */
+        fun pause(option: MusicToasts, volume: Float, menu: Boolean) = option.pauseMenu && volume > 0.0f && menu
     }
 }

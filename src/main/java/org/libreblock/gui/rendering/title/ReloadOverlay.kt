@@ -35,6 +35,10 @@ class ReloadOverlay(
     val state = State(fadeIn)
     val element = LayoutedGUIElement(this)
 
+    /** Runs once a frame of the overlay hiding the screen below was drawn. */
+    var covered: (() -> Unit)? = null
+    private var hidden = false
+
     /** If the screen below is not drawn this frame. */
     val hidesScreen get() = !state.frame(TitleSpec.millis()).screen
 
@@ -43,6 +47,10 @@ class ReloadOverlay(
         val now = TitleSpec.millis()
         if (state.tick(now, complete())) finish()
         if (!state.update(now, progress())) return false
+        if (hidesScreen) {
+            if (hidden) covered?.let { covered = null; it() }
+            hidden = true
+        }
         cacheUpToDate = false
         return true
     }

@@ -92,6 +92,20 @@ class GUIRenderer(
     @Volatile
     var overlay: ReloadOverlay? = null
 
+    /** Shows the resource reload overlay until [complete] holds and it has faded out; reload work that blocks frames goes in [work], which runs once the overlay covers the screen. The open screen is laid out again when the fade-out starts (spec ui/title-loading statements 14 and 19). */
+    fun showReload(fadeIn: Boolean, complete: () -> Boolean, work: (() -> Unit)? = null) {
+        hideReload()
+        overlay = ReloadOverlay(this, fadeIn, { if (complete()) 1.0f else 0.0f }, complete) { context.queue += { gui.onScreenChange() } }.apply { covered = work?.let { { context.queue += it } } }
+    }
+
+    /** Removes the reload overlay at once (failed recovery, data/resource-packs rule 41); work it still held back runs now. */
+    fun hideReload() {
+        val overlay = overlay ?: return
+        this.overlay = null
+        overlay.covered?.invoke()
+        context.queue += { overlay.element.unload() }
+    }
+
     override fun init(latch: AbstractLatch) {
         context.events.listen<FileDropEvent> { onFileDrop(it.paths, it.rejected) }
         gui.init()
@@ -228,8 +242,9 @@ class GUIRenderer(
         updateCursorVisibility()
         if (code != KeyCodes.KEY_ESCAPE || change != KeyChangeTypes.PRESS) return popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
         val top = gui.elementOrder.firstOrNull()
+        gui.escapeTaken = false
         val taken = popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
-        gui.escapeTaken = gui.elementOrder.firstOrNull() !== top
+        gui.escapeTaken = gui.escapeTaken || gui.elementOrder.firstOrNull() !== top
         return taken
     }
 
