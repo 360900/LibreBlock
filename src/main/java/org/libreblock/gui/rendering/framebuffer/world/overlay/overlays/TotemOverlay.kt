@@ -22,7 +22,6 @@ import org.libreblock.gui.rendering.camera.arm.HeldItemShader
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
-import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemOwnerView
@@ -38,7 +37,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
     private var mesh: Mesh? = null
     private var identity: List<Any?>? = null
     override val render: Boolean
-        get() = context.session?.totemActivation?.active == true && context.models.item.models.loaded && context.renderer[GUIRenderer]?.hud?.enabled != false
+        get() = context.session?.totemActivation?.active == true && context.models.item.models.loaded
 
     override fun postInit() = shader.load()
 

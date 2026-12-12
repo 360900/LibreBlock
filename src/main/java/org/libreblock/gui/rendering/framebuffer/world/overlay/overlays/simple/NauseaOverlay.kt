@@ -19,7 +19,6 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.accessibility.AccessibilityEffects
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
-import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -37,7 +36,7 @@ class NauseaOverlay(context: RenderContext) : SimpleOverlay(context) {
         val session = context.requireSession()
         val partial = session.world.environment.partial
         val strength = AccessibilityEffects.nauseaOverlay(session.player.distortion.portal(partial), session.player.effectBlend(VisionEffect.Nausea, partial), camera.screenEffects)
-        render = strength > 0.0f && context.renderer[GUIRenderer]?.hud?.enabled != false
+        render = strength > 0.0f
         if (!render) return
         val tint = HudSpec.nauseaTint(strength)
         val color = RGBAColor(tint ushr 16 and 0xFF, tint ushr 8 and 0xFF, tint and 0xFF, 255)

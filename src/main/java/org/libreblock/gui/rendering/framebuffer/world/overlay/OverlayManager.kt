@@ -15,16 +15,20 @@ package org.libreblock.gui.rendering.framebuffer.world.overlay
 
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.DefaultOverlays
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 
 class OverlayManager(
     private val context: RenderContext,
 ) : Drawable {
     private val overlays: MutableList<Overlay> = mutableListOf()
+    private val hud: MutableSet<Overlay> = HashSet()
 
     fun init() {
         for (factory in DefaultOverlays.OVERLAYS) {
-            overlays += factory.build(context) ?: continue
+            val overlay = factory.build(context) ?: continue
+            overlays += overlay
+            if (factory in DefaultOverlays.HUD) hud += overlay
         }
 
         for (overlay in overlays) {
@@ -43,12 +47,14 @@ class OverlayManager(
             overlay.unload()
         }
         overlays.clear()
+        hud.clear()
     }
 
     override fun draw() {
+        val hudHidden = context.renderer[GUIRenderer]?.hud?.enabled == false
         for (overlay in overlays) {
             overlay.update()
-            if (!overlay.render) {
+            if (!overlay.render || (hudHidden && overlay in hud)) {
                 continue
             }
             context.system.reset(blending = true, depthTest = false)

@@ -32,6 +32,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 object FontLoader {
     const val DIRECTORY = "font"
@@ -76,15 +77,22 @@ object FontLoader {
             val id = ResourceLocation(path.namespace, path.path.removePrefix("$DIRECTORY/").removeSuffix(".json"))
             val entries = fonts.getOrPut(id) { ArrayList() }
             for (stream in assets.getAllOrNull(path) ?: continue) {
+                var data: ByteArray? = null
                 try {
-                    entries += parse(stream.use { it.readAllBytes() })
+                    data = stream.use { it.readAllBytes() }
+                    entries += parse(data)
                 } catch (error: Exception) {
-                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Skipping a copy of font $id: $error" }
+                    if (skipped(id, data, error)) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Skipping a copy of font $id: $error" }
                 }
             }
         }
         return fonts
     }
+
+    private val skipped: MutableSet<Triple<ResourceLocation, Int?, String>> = ConcurrentHashMap.newKeySet()
+
+    /** Whether this skipped copy of [id] is new: fonts reload with every pack and session change, and the same file warns once */
+    fun skipped(id: ResourceLocation, data: ByteArray?, error: Exception) = skipped.add(Triple(id, data?.contentHashCode(), error.toString()))
 
     private class Failed : Exception(null, null, false, false)
 

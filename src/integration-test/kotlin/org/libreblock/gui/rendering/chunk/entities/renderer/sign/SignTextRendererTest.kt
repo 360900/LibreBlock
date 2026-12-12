@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk.entities.renderer.sign
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
@@ -21,6 +22,8 @@ import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -40,5 +43,17 @@ class SignTextRendererTest {
 
     fun `a line fits the hanging sign line height`() {
         assertEquals(measure(60.0f, 9.0f), measure(60.0f, Float.MAX_VALUE))
+    }
+
+    fun `only signs with obfuscated text rebuild their mesh every frame`() {
+        val plain = listOf(TextComponent("a"), TextComponent("b"))
+        val obfuscated = listOf(TextComponent("a"), BaseComponent(TextComponent("b"), TextComponent("c").obfuscate()))
+        assertFalse(SignTextRenderer.obfuscated(plain, plain))
+        assertTrue(SignTextRenderer.obfuscated(plain, obfuscated))
+        assertTrue(SignTextRenderer.obfuscated(obfuscated, plain))
+
+        val key = listOf(plain, 1)
+        assertEquals(SignTextRenderer.meshKey(key, false), SignTextRenderer.meshKey(listOf(plain, 1), false))
+        assertNotEquals(SignTextRenderer.meshKey(key, true), SignTextRenderer.meshKey(key, true))
     }
 }

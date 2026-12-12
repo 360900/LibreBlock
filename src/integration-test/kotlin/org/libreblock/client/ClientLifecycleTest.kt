@@ -14,6 +14,7 @@
 package org.libreblock.client
 
 import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
@@ -221,6 +222,27 @@ class ClientLifecycleTest {
             assertEquals(1, received)
 
             context.events.unregister(listener)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `leaving play ends the session before the renderer detaches`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val session = createPlaySession()
+            client.enterPlay(session)
+            var attached: PlaySession? = null
+            session::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED) attached = context.session }
+
+            client.leavePlay()
+            assertEquals(session.state, PlaySessionStates.DISCONNECTED)
+            assertTrue(attached === session)
+            assertNull(context.session)
         } finally {
             client.stop()
         }

@@ -303,7 +303,6 @@ class Client(
     private fun transfer(session: PlaySession, host: String, port: Int, properties: Map<String, String>) {
         if (this.session !== session) return
         release(session, transfer = true)
-        session.terminate()
         this.session = null
         try {
             AddressBuilder.validateTransfer(host, port)
@@ -332,7 +331,6 @@ class Client(
     private fun disconnect(session: PlaySession) {
         if (this.session !== session) return
         release(session)
-        session.terminate()
         state = ClientStates.DISCONNECTED
 
         val title = DisconnectMessages.title((session.connection as? NetworkConnection)?.transfer == true, configured, quickPlay && !connected)
@@ -378,7 +376,6 @@ class Client(
     private fun cancel(session: PlaySession) {
         if (this.session !== session) return
         release(session)
-        session.terminate()
         state = ClientStates.TITLE
         retryAction = null
         if (session.server != null && !quickPlay) openMultiplayer() else openTitle()
@@ -406,7 +403,6 @@ class Client(
     fun leavePlay() {
         val active = session
         release(active)
-        active?.terminate()
         backToTitle()
     }
 
@@ -422,7 +418,6 @@ class Client(
         lastReason = null
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
             release(active)
-            active?.terminate()
             state = ClientStates.TITLE
             openMultiplayer()
         }
@@ -454,6 +449,7 @@ class Client(
         }
     }
 
+    /** Ends [session]: it stops ticking and handling packets before the renderer lets go of it, so no session work runs against a detached render context */
     private fun release(session: PlaySession?, transfer: Boolean = false) {
         if (session == null) return
         PackService.leave(session, keep = transfer && (session.connection as? NetworkConnection)?.state == ProtocolStates.PLAY)
@@ -461,6 +457,7 @@ class Client(
         kickListener?.let { session.events.unregister(it) }
         kickListener = null
         if (this.session === session) this.session = null
+        session.terminate()
         if (context.session != null) {
             ignoreAll { rendering.detachSession() }
         }
@@ -473,7 +470,6 @@ class Client(
         }
         val active = session
         release(active)
-        active?.terminate()
         packs?.uninstall()
         packs = null
         rendering.stop()

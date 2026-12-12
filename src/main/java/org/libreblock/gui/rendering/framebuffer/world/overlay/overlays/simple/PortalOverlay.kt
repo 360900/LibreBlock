@@ -19,7 +19,6 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
-import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
@@ -33,7 +32,7 @@ class PortalOverlay(context: RenderContext) : SimpleOverlay(context) {
         val session = context.requireSession()
         val intensity = session.player.distortion.portal(session.world.environment.partial)
         val texture = session.registries.block[NETHER_PORTAL]?.states?.default?.model?.getParticleTexture(null, BlockPosition.EMPTY)
-        render = intensity > 0.0f && texture != null && context.renderer[GUIRenderer]?.hud?.enabled != false
+        render = intensity > 0.0f && texture != null
         if (!render || texture == null) return
         val color = RGBAColor(255, 255, 255, HudSpec.portalAlpha(intensity))
         if (this.color == color && this.texture === texture) return

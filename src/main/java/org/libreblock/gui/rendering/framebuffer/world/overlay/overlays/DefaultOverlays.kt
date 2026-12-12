@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays
 
+import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.*
 
 object DefaultOverlays {
@@ -23,6 +24,17 @@ object DefaultOverlays {
         SpyglassOverlay,
         PowderSnowOverlay,
         FireOverlay,
+        TotemOverlay,
+        VignetteOverlay,
+        PortalOverlay,
+        NauseaOverlay,
+    )
+
+    /** The HUD block's camera overlays and the totem, hidden with the HUD (ui/hud statements 2, 3 and 5e); the others are world-space screen effects that stay (statement 5a) */
+    val HUD: Set<OverlayFactory<*>> = setOf(
+        PumpkinOverlay,
+        SpyglassOverlay,
+        PowderSnowOverlay,
         TotemOverlay,
         VignetteOverlay,
         PortalOverlay,

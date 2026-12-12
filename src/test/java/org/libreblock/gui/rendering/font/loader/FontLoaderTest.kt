@@ -27,7 +27,9 @@ import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontOptions
 import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import org.libreblock.gui.rendering.font.types.factory.FontCodecException
 import java.io.IOException
+import kotlin.test.assertFailsWith
 
 class FontLoaderTest {
     private val missing = EmptyCodeRenderer(6.0f)
@@ -104,6 +106,20 @@ class FontLoaderTest {
         val fonts = resolve(high, middle, broken, low)
         assertEquals(5.0f, Font(fonts[font("test:f")]!!, missing)['a'.code].advance)
         assertEquals(emptyList<FontProvider>(), fonts[font("test:g")])
+    }
+
+    @Test
+    fun `ragged bitmap rows skip the file and warn once`() {
+        val ragged = providers("""{"type":"bitmap","file":"test:a.png","ascent":7,"chars":["ab","c"]}""")
+        val high = pack("test:ragged" to ragged)
+        val low = pack("test:ragged" to providers(space("a" to 5)))
+        repeat(2) { assertEquals(5.0f, Font(resolve(high, low)[font("test:ragged")]!!, missing)['a'.code].advance) }
+
+        val data = ragged.toByteArray()
+        val error = assertFailsWith<FontCodecException> { FontLoader.parse(data) }
+        assertEquals("Chars rows differ in length", error.message)
+        assertFalse(FontLoader.skipped(font("test:ragged"), data, error))
+        assertTrue(FontLoader.skipped(font("test:ragged"), ragged.replace("\"c\"", "\"d\"").toByteArray(), error))
     }
 
     @Test

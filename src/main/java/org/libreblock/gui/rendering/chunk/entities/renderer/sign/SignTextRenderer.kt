@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.font.WorldCharConsumer
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
@@ -41,6 +42,8 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
     private val path = entity.state.block.identifier.path
     private val hanging = "hanging" in path
     private val wall = "wall" in path
+    private var sides: Any? = null
+    private var obfuscated = false
 
     override fun draw(system: BlockEntityRenderSystem) {
         val camera = context.requireSession().camera.entity.renderInfo.position
@@ -51,7 +54,12 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val filtering = context.requireSession().profiles.gui.chat.textFiltering
         val front = side(entity.front, filtering)
         val back = side(entity.back, filtering)
-        val key = listOf(front, back, outline, light, context.camera.offset.offset, entity.state)
+        val sides = Pair(front, back)
+        if (sides != this.sides) {
+            this.sides = sides
+            obfuscated = obfuscated(front.first, back.first)
+        }
+        val key = meshKey(listOf(front, back, outline, light, context.camera.offset.offset, entity.state), obfuscated)
         val mesh = mesh("text", key) {
             val builder = ChunkMeshBuilder(context, 64)
             val drawn = build(builder, entity.front, front, outline, false) or build(builder, entity.back, back, outline, true)
@@ -131,6 +139,12 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         /** No vertical char spacing: the glyphs start at the line's Y (behavior 31) and fit the 9 and 10 pixel line heights. */
         val PROPERTIES = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, allowNewLine = false)
         val OUTLINE = listOf(Vec2f(-1, -1), Vec2f(-1, 0), Vec2f(-1, 1), Vec2f(0, -1), Vec2f(0, 1), Vec2f(1, -1), Vec2f(1, 0), Vec2f(1, 1))
+
+        /** Lines with obfuscated text get new glyphs every frame (rendering/text statement 31), so their mesh is rebuilt every frame */
+        fun obfuscated(vararg sides: List<ChatComponent>) = sides.any { side -> side.any { TextLayout.obfuscated(it) } }
+
+        /** The mesh key of [key]; a new one every call when [obfuscated], so the text mesh is never reused */
+        fun meshKey(key: Any, obfuscated: Boolean): Any = if (obfuscated) Any() else key
 
         private fun rad(degrees: Float) = Math.toRadians(degrees.toDouble()).toFloat()
         private fun argb(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
