@@ -56,6 +56,10 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     var primaryFluid: Fluid? = null
         private set
 
+    /** Surface of the last counted water cell of the latest update; null without water contact (entity/mob-tick-gaps 8.5). */
+    var waterSurface: Double? = null
+        private set
+
 
     private fun getFluidHeight(position: BlockPosition, state: BlockState, fluid: Fluid): Float {
         val top = world[position + Directions.UP]
@@ -74,12 +78,19 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         var count = 0
 
         val velocity = MVec3d()
+        var last: BlockPosition? = null
+        var surface = 0.0f
         for ((position, state, chunk) in WorldIterator(aabb, world, physics.positionInfo.chunk)) {
             if (!fluid.matches(state)) continue // TODO: tags?
 
             val height = position.y + if (fluid.matches(chunk[position.inChunkPosition + Directions.UP])) 1.0f else fluid.getHeight(state)
             if (height < aabb.min.y) continue
 
+            val previous = last
+            if (previous == null || position.x > previous.x || position.x == previous.x && (position.y > previous.y || position.y == previous.y && position.z > previous.z)) {
+                last = position
+                surface = height
+            }
             count++
             totalHeight = maxOf(totalHeight, height - aabb.min.y)
             if (!pushable) continue
@@ -93,7 +104,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         }
         if (count == 0) return null
 
-        return FluidUpdate(totalHeight, totalVelocity.unsafe, count)
+        return FluidUpdate(totalHeight, totalVelocity.unsafe, count, surface)
     }
 
     private fun updateVelocity(fluid: Fluid, update: FluidUpdate, normalize: Boolean) {
@@ -124,6 +135,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         updateVelocity(fluid, update, physics.entity !is PlayerEntity)
 
         heights[fluid] = update.height
+        if (fluid is WaterFluid) waterSurface = update.surface.toDouble()
         val primary = this.primaryFluid
         if (primary == null || fluid.priority < primary.priority) {
             this.primaryFluid = fluid
@@ -175,12 +187,23 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         if (vehicle is SwimmingVehicle && !vehicle.canUpdatePassengerFluidMovement(WaterFluid)) {
             return
         }
+        val hadWater = waterSurface != null || eye is WaterFluid
+        val velocity = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
         update(physics.entity.session.registries.fluid.water, aabb, pushable, previous)
+        splash(hadWater, velocity)
     }
 
     private fun clear() {
         this.heights.clear()
         primaryFluid = null
+        waterSurface = null
+    }
+
+    /** Runs the water splash when this update entered water (entity/mob-tick-gaps 6). */
+    private fun splash(hadWater: Boolean, velocity: Vec3d) {
+        val surface = waterSurface ?: return
+        if (hadWater || physics.firstTick) return
+        physics.entity.waterSplash(velocity, surface)
     }
 
     private fun clipFluidBox(box: AABB): AABB? {
@@ -198,6 +221,8 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     private fun update() {
         val previousWater = this.heights.getDouble(WaterFluid)
         val previousLava = this.heights.getDouble(LavaFluid)
+        val hadWater = waterSurface != null || eye is WaterFluid
+        val velocity = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
 
         clear()
 
@@ -207,18 +232,22 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
 
         update(physics.entity.session.registries.fluid.water, aabb, pushable, previousWater)
         update(physics.entity.session.registries.fluid.lava, aabb, pushable, previousLava)
+        splash(hadWater, velocity)
     }
 
     private class Contact {
         var height = 0.0
         val flow = MVec3d()
         var count = 0
+        var surface = 0.0f
     }
 
     private fun updateLocal() {
         waterSubmersionState = eye is WaterFluid
         val previousWater = heights.getDouble(WaterFluid)
         val previousLava = heights.getDouble(LavaFluid)
+        val hadWater = waterSurface != null || eye is WaterFluid
+        val velocity = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
         clear()
         eye = null
         val aabb = physics.aabb ?: return
@@ -257,6 +286,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
             val surface = y + fluidHeight.toDouble()
             if (surface < box.min.y) continue
             val contact = contacts[index]
+            if (index == 0) contact.surface = y + fluidHeight
             contact.count++
             contact.height = maxOf(contact.height, surface - aabb.min.y)
             if (x == eyeX && z == eyeZ) {
@@ -282,11 +312,13 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
                 continue
             }
             heights[fluid] = contact.height
+            if (index == 0) waterSurface = contact.surface.toDouble()
             if (primaryFluid == null) primaryFluid = fluid
             if (previous > 0.0) {
                 if (fluid is FluidCollisionHandler) fluid.onCollision(physics, contact.height)
             } else if (fluid is FluidEnterHandler) fluid.onEnter(physics, contact.height)
         }
+        splash(hadWater, velocity)
     }
 
     override fun tick() {

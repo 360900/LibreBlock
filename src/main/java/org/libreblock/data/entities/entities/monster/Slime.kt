@@ -20,7 +20,6 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
-import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -63,7 +62,8 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
             refreshDimensions()
             physics.setRotation(physics.headYaw, physics.rotation.pitch)
             bodyYaw = physics.headYaw
-            if (inWater) random.nextInt(20)
+            val surface = physics.submersion.waterSurface
+            if (surface != null && random.nextInt(20) == 0) waterSplash(physics.velocity.let { Vec3d(it.x, it.y, it.z) }, surface)
         }
     }
 

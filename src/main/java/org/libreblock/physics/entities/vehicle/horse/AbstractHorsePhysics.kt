@@ -78,7 +78,7 @@ abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntity
         setRiddenRotation(passenger.physics.rotation.yaw, passenger.physics.rotation.pitch * 0.5f)
     }
 
-    protected open fun computeRiddenInput(passenger: PlayerEntity): MovementInput {
+    open fun computeRiddenInput(passenger: PlayerEntity): MovementInput {
         var forwards = passenger.physics().input.forwards
         if (forwards <= 0.0f) {
             forwards *= 0.25f

@@ -33,6 +33,9 @@ import kotlin.math.ceil
 import kotlin.math.sqrt
 
 class AreaEffectCloud(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    /** entity/mob-tick-gaps 6.4. */
+    override fun waterSplash(velocity: Vec3d, surface: Double) = Unit
+
     /** Area effect cloud client tick (entity/client-entities 49a). */
     override fun tick() {
         super.tick()

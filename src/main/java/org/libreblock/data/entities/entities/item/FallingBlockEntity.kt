@@ -30,6 +30,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class FallingBlockEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
     override val isSimulated: Boolean get() = true
+    override val hasBaseTick: Boolean get() = false
 
     @get:SynchronizedEntityData
     var blockState: BlockState? by observed(null)

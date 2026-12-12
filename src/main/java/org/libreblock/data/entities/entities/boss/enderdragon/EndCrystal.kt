@@ -25,6 +25,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class EndCrystal(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val hasBaseTick: Boolean get() = false
     var time = random.nextInt(100000)
         private set
 

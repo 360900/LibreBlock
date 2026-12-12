@@ -42,8 +42,8 @@ class JumpBoostIT {
         player.applyJumpBoost(1)
         player.input = PlayerMovementInput(jump = true)
         player.runTicks(10)
-        player.assertPosition(17.0, 11.516793983214157, 8.0)
-        player.assertVelocity(0.0, -0.0575358540000684, 0.0)
+        player.assertPosition(17.0, 11.516794094404382, 8.0)
+        player.assertVelocity(0.0, -0.05753584132270948, 0.0)
     }
 
     fun jumpBoost2() {
@@ -53,8 +53,8 @@ class JumpBoostIT {
         player.applyJumpBoost(2)
         player.input = PlayerMovementInput(jump = true)
         player.runTicks(10)
-        player.assertPosition(17.0, 12.262978986309507, 8.0)
-        player.assertVelocity(0.0, 0.02754046911107082, 0.0)
+        player.assertPosition(17.0, 12.26297920868995, 8.0)
+        player.assertVelocity(0.0, 0.027540494465788667, 0.0)
     }
 
     fun jumpBoost10() {
@@ -64,8 +64,8 @@ class JumpBoostIT {
         player.applyJumpBoost(10)
         player.input = PlayerMovementInput(jump = true)
         player.runTicks(10)
-        player.assertPosition(17.0, 18.232458566311415, 8.0)
-        player.assertVelocity(0.0, 0.7081510032907486, 0.0)
+        player.assertPosition(17.0, 18.232458343930972, 8.0)
+        player.assertVelocity(0.0, 0.7081509779360309, 0.0)
     }
 
     fun jumpBoost100() {
@@ -75,7 +75,7 @@ class JumpBoostIT {
         player.applyJumpBoost(100)
         player.input = PlayerMovementInput(jump = true)
         player.runTicks(10)
-        player.assertPosition(17.0, 85.38910550918618, 8.0)
-        player.assertVelocity(0.0, 8.365019702972509, 0.0)
+        player.assertPosition(17.0, 85.3891061763275, 8.0)
+        player.assertVelocity(0.0, 8.365019779036663, 0.0)
     }
 }

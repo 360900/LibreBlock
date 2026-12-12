@@ -19,4 +19,5 @@ data class FluidUpdate(
     val height: Double,
     val velocity: Vec3d,
     val count: Int,
+    val surface: Float = 0.0f,
 )

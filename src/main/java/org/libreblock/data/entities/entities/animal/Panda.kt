@@ -29,6 +29,7 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.physics.VanillaMath
+import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.max
 import kotlin.math.min
@@ -113,7 +114,17 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
         val yaw = bodyYaw * VanillaMath.DEGREES_TO_RADIANS
         val velocity = physics.velocity
         particle(SNEEZE, Vec3d(position.x - offset * VanillaMath.sin(yaw), position.y + eyeHeight - 0.1f, position.z + offset * VanillaMath.cos(yaw)), Vec3d(velocity.x, 0.0, velocity.z))
+        val area = physics.aabb?.grow(SNEEZE_RADIUS) ?: return
+        for (entity in session.world.entities) {
+            if (entity is Panda && entity.physics.aabb?.intersects(area) == true && entity.jumpsAtSneeze) entity.physics().addJumpVelocity()
+        }
     }
+
+    /** Client "can perform actions" (entity/mob-tick-gaps 11). */
+    val canPerformActions: Boolean get() = !isOnBack && !isRolling && !isSitting && eatTimer <= 0 && !isScared
+
+    /** Whether a sneeze nearby makes this panda jump (entity/mob-tick-gaps 10). */
+    val jumpsAtSneeze: Boolean get() = !isBaby && physics.onGround && physics.submersion.waterSurface == null && canPerformActions
 
     private fun eatParticles() {
         random.nextInt(2)
@@ -187,6 +198,7 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
 
     companion object : EntityFactory<Panda> {
         private val SNEEZE = minecraft("sneeze")
+        private const val SNEEZE_RADIUS = 10.0
         override val identifier = minecraft("panda")
         private val BAMBOO_ASK_TIMER_DATA = EntityDataField("PANDA_UNHAPPY_TIMER")
         private val SNEEZE_TIMER_DATA = EntityDataField("PANDA_SNEEZE_TIMER")

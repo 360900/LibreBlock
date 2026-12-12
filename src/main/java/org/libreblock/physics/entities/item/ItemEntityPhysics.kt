@@ -56,7 +56,9 @@ class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) 
         tickOldPosition = position
         // This is not 100% vanilla, but performance optimized
         if (position.y < entity.session.world.dimension.minY - 20.0) return // ignore out of world entities
+        sprintParticles()
         submersion.tick()
+        firstTick = false
 
         updateVelocity()
         val velocity = this.velocity

@@ -15,6 +15,8 @@ package org.libreblock.data.entities.entities.animal.horse
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.npc.villager.WanderingTrader
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -22,6 +24,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class TraderLlama(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Llama(session, entityType, data, position, rotation) {
 
+    /** entity/mob-tick-gaps 17. */
+    override fun reachesRidingStep(player: PlayerEntity) = attachment.leashHolder !is WanderingTrader && super.reachesRidingStep(player)
 
     companion object : EntityFactory<TraderLlama> {
         override val identifier = minecraft("trader_llama")

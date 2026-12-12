@@ -24,6 +24,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class Marker(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
     override val acceptsPassengers: Boolean get() = false
+    override val hasBaseTick: Boolean get() = false
 
     companion object : EntityFactory<Marker> {
         override val identifier = minecraft("marker")

@@ -36,6 +36,7 @@ class Painting(
     private val fixedDirection: Directions?,
     val fixedMotif: Motif?,
 ) : Entity(session, entityType, data, position, EntityRotation(0.0f, 0.0f)) {
+    override val hasBaseTick: Boolean get() = false
 
     @get:SynchronizedEntityData
     val direction: Directions

@@ -121,6 +121,9 @@ class LocalPlayerEntity(
     override val hasGravity: Boolean
         get() = !abilities.flying
 
+    /** entity/mob-tick-gaps 2. */
+    override fun canSprintParticle() = super.canSprintParticle() && !abilities.flying
+
     override val uuid: UUID
         get() = super.uuid ?: session.account.uuid
 

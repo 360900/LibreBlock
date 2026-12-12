@@ -33,6 +33,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
 
 abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val hasBaseTick: Boolean get() = false
     var lastMotion = Vec3d.EMPTY
         private set
 

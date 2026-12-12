@@ -25,6 +25,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.handler.entity.StepHandler
@@ -172,7 +173,17 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
             wasInPowderSnow = inPowderSnow
             inPowderSnow = false
         }
+        if (entity.hasBaseTick) sprintParticles()
         submersion.tick()
+        if (entity.hasBaseTick || entity is AbstractMinecart) firstTick = false
+    }
+
+    /** First-tick state: no water splash while set (entity/mob-tick-gaps 6). */
+    var firstTick = true
+
+    /** The sprint emitter of the base tick, before the fluid update (entity/mob-tick-gaps 1). */
+    fun sprintParticles() {
+        if (entity.canSprintParticle()) entity.sprintParticles()
     }
 
     open fun reset() {

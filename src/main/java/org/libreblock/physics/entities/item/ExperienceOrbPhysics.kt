@@ -62,6 +62,7 @@ class ExperienceOrbPhysics(entity: ExperienceOrb) : EntityPhysics<ExperienceOrb>
             return
         }
         entity.baseTickFire()
+        sprintParticles()
         submersion.tick()
         val aabb = this.aabb
         val colliding = aabb != null && !entity.session.world.isSpaceEmpty(entity, aabb)

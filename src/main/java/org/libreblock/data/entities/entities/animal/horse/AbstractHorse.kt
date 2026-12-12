@@ -139,6 +139,15 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
         data[FLAGS_DATA] = (data.get(FLAGS_DATA, 0x00.toByte()).toInt() and mask.inv()).toByte()
     }
 
+    /** Whether the local player's empty-handed interaction reaches the riding step (entity/mob-tick-gaps 17). */
+    open fun reachesRidingStep(player: PlayerEntity) = isAlive && attachment.passengers.isEmpty() && !isBaby && !(isTame && player.isSneaking)
+
+    /** The riding step clears eating and rearing and the rearing counter; the server mounts the player (entity/mob-tick-gaps 17). */
+    fun resetRearing() {
+        clearFlag(0x30)
+        standCounter = 0
+    }
+
     /** Horse movement step (entity/mob-client-ticks 44). */
     override fun movementStep() {
         if (random.nextInt(200) == 0) tailCounter = 1

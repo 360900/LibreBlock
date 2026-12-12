@@ -24,6 +24,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
@@ -148,6 +149,7 @@ class UseHandler(
             return Results.SUCCESS
         }
         if (stack in player.items.cooldown) return Results.PASS
+        (target.entity as? AbstractHorse)?.let { if (stack == null && it.reachesRidingStep(player)) it.resetRearing() }
         val item = stack?.item
         if (stack == null || target.entity !is LivingEntity) return Results.PASS
         if (item is ItemInteractEntityAtHandler) item.interactEntityAt(session, target, hand, stack).result.let { if (it.success) return it }

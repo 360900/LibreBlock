@@ -23,6 +23,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.Animal
 import org.libreblock.data.entities.entities.animation.AnimationState
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.interpolation.EntityAngles
@@ -81,6 +82,9 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
     fun frontAnchorHeight(partial: Float) = dimensions.y - (if (isBabyForSize) 0.09375f else 0.375f) + poseOffset(partial, true, ageScale)
 
     override val rears: Boolean get() = false
+
+    /** entity/mob-tick-gaps 17.3. */
+    override fun reachesRidingStep(player: PlayerEntity) = isAlive && !(player.isSneaking && !isBaby) && attachment.passengers.size < 2 && !isBaby
 
     /** entity/interpolation-tracking 38d. */
     override fun passengerAttachment(passenger: Entity): Vec3d {

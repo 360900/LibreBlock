@@ -36,6 +36,7 @@ class Rabbit(session: PlaySession, entityType: EntityType, data: EntityData, pos
     override fun handleEvent(id: Int): Boolean {
         when (id) {
             1 -> {
+                sprintParticles()
                 jumpDuration = 15
                 jumpTicks = 0
             }
@@ -71,6 +72,9 @@ class Rabbit(session: PlaySession, entityType: EntityType, data: EntityData, pos
     private var idleTimeout = 0
 
     override fun onLeashData() = idleHeadTilt.stop()
+
+    /** entity/mob-tick-gaps 4. */
+    override fun canSprintParticle() = false
 
     /** Rabbit movement step (entity/mob-client-ticks 42). */
     override fun movementStep() {

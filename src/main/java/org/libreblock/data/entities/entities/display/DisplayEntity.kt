@@ -28,6 +28,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 @Deprecated("TODO")
 abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+    override val hasBaseTick: Boolean get() = false
     override fun createInterpolator(): EntityInterpolator = object : LinearInterpolator(this@DisplayEntity, 0) {
         override val steps: Int get() = positionRotationDuration
     }

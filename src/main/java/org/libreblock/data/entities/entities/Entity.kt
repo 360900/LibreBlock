@@ -31,6 +31,9 @@ import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.EntityAnimations
+import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.entities.EntityEffects.blockData
+import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.EntityRotation
@@ -48,6 +51,7 @@ import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.FireImmunity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
@@ -55,6 +59,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.particle.ParticleWorld
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.TickUtil
@@ -62,6 +67,9 @@ import org.libreblock.protocol.protocol.buffers.play.EntityMovement
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.util.Initializable
 import java.util.*
+import kotlin.math.ceil
+import kotlin.math.min
+import kotlin.math.sqrt
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 abstract class Entity(
@@ -475,6 +483,55 @@ abstract class Entity(
         return true
     }
 
+    /** Whether the entity has a base tick: it runs the sprint emitter and clears the first-tick state (entity/mob-tick-gaps 1 and 6). */
+    open val hasBaseTick: Boolean get() = true
+
+    /** Sprint emitter condition (entity/mob-tick-gaps 2). */
+    open fun canSprintParticle(): Boolean {
+        if (!isSprinting || physics.submersion.heights.isNotEmpty() || removed) return false
+        if (this is PlayerEntity && gamemode == Gamemodes.SPECTATOR) return false
+        if (this is LivingEntity) return pose != Poses.SNEAKING && health > 0.0
+        return data.get(POSE_DATA, Poses.STANDING) != Poses.SNEAKING
+    }
+
+    /** Sprint block particle emission step (entity/mob-tick-gaps 5). */
+    fun sprintParticles() {
+        val below = physics.getOnPosition(EntityPhysics.FALL_OFFSET)
+        val state = session.world[below]
+        if (state == null || ParticleWorld.isAir(state) || state.block.identifier in LevelEventHandler.INVISIBLE_RENDER) return
+        val position = physics.position
+        val width = dimensions.x.toDouble()
+        var x = position.x + (random.nextDouble() - 0.5) * width
+        var z = position.z + (random.nextDouble() - 0.5) * width
+        if (position.x.floor != below.x) x = x.coerceIn(below.x.toDouble(), below.x + 1.0)
+        if (position.z.floor != below.z) z = z.coerceIn(below.z.toDouble(), below.z + 1.0)
+        val velocity = physics.velocity
+        particle(BLOCK_PARTICLE, Vec3d(x, position.y + 0.1, z), Vec3d(-4.0 * velocity.x, 1.5, -4.0 * velocity.z), blockData(state))
+    }
+
+    /** Water splash effect with this entity's stored [velocity] before the fluid push and the water [surface] (entity/mob-tick-gaps 8). */
+    open fun waterSplash(velocity: Vec3d, surface: Double) {
+        if (this is PlayerEntity && gamemode == Gamemodes.SPECTATOR) return
+        val controller = primaryPassenger
+        val v = controller?.physics?.velocity?.let { Vec3d(it.x, it.y, it.z) } ?: velocity
+        val speed = splashSpeed(v, controller != null)
+        val pitch = 1.0f + (random.nextFloat() - random.nextFloat()) * 0.4f
+        if (this is LocalPlayerEntity) localSound(if (speed < 0.25f) PLAYER_SPLASH else PLAYER_SPLASH_HIGH_SPEED, physics.position, speed, pitch, SoundCategories.PLAYER)
+        val position = physics.position
+        val width = dimensions.x
+        val count = splashCount(width)
+        for (i in 0 until count) {
+            val x = position.x + (2.0 * random.nextDouble() - 1.0) * width
+            val z = position.z + (2.0 * random.nextDouble() - 1.0) * width
+            particle(BUBBLE_PARTICLE, Vec3d(x, surface, z), Vec3d(v.x, v.y - random.nextDouble() * 0.2f, v.z))
+        }
+        for (i in 0 until count) {
+            val x = position.x + (2.0 * random.nextDouble() - 1.0) * width
+            val z = position.z + (2.0 * random.nextDouble() - 1.0) * width
+            particle(SPLASH_PARTICLE, Vec3d(x, surface, z), v)
+        }
+    }
+
     /** Honey slide and jump particles (entity/combat-visuals 33). */
     protected fun honey(count: Int) {
         val type = session.registries.particleType[BLOCK_PARTICLE] ?: return
@@ -527,9 +584,19 @@ abstract class Entity(
         private val INTERPOLATOR = Entity::interpolator.field
 
         const val HONEY_SLIDE_EVENT = 53
+
+        /** Bubbles and splashes of a water splash of an entity [width] wide (entity/mob-tick-gaps 8.6). */
+        fun splashCount(width: Float) = ceil(1.0f + 20.0f * width).toInt()
+
+        /** Splash speed of the controller velocity [v] (entity/mob-tick-gaps 8.2). */
+        fun splashSpeed(v: Vec3d, controlled: Boolean) = min(1.0f, sqrt(v.x * v.x * 0.2f + v.y * v.y + v.z * v.z * 0.2f).toFloat() * if (controlled) 0.9f else 0.2f)
         const val MAX_POSITION = 3.0E7
         private val BLOCK_PARTICLE = minecraft("block")
         private val HONEY_BLOCK = minecraft("honey_block")
+        private val BUBBLE_PARTICLE = minecraft("bubble")
+        private val SPLASH_PARTICLE = minecraft("splash")
+        private val PLAYER_SPLASH = minecraft("entity.player.splash")
+        private val PLAYER_SPLASH_HIGH_SPEED = minecraft("entity.player.splash.high_speed")
         val FLAGS_DATA = EntityDataField("ENTITY_FLAGS")
         val AIR_SUPPLY_DATA = EntityDataField("ENTITY_AIR_SUPPLY")
         val CUSTOM_NAME_DATA = EntityDataField("ENTITY_CUSTOM_NAME")

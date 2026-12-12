@@ -47,6 +47,9 @@ class ExperienceOrb : Entity {
 
     override fun onAttack(attacker: Entity): Boolean = false
 
+    /** entity/mob-tick-gaps 6.4. */
+    override fun waterSplash(velocity: Vec3d, surface: Double) = Unit
+
     companion object : EntityFactory<ExperienceOrb> {
         override val identifier = minecraft("experience_orb")
         private val VALUE = EntityDataField("EXPERIENCE_ORB_VALUE")

@@ -37,7 +37,7 @@ object JumpPhysics {
     }
 
     fun LivingEntityPhysics<*>.getJumpPower(): Double {
-        return (entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH].toFloat() * getBlockJumpFactor()).toDouble() + entity.getJumpBoost()
+        return (entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH].toFloat() * getBlockJumpFactor() + entity.getJumpBoost()).toDouble()
     }
 
     fun LivingEntityPhysics<*>.applySprintJump(velocity: MVec3d) {

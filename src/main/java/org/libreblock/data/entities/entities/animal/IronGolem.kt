@@ -56,8 +56,8 @@ class IronGolem(session: PlaySession, entityType: EntityType, data: EntityData, 
         super.movementStep()
     }
 
-    /** Whether a sprint particle may spawn this tick. */
-    fun canSprintParticle(): Boolean {
+    /** Iron golem sprint emitter condition (entity/mob-tick-gaps 3). */
+    override fun canSprintParticle(): Boolean {
         val velocity = physics.velocity
         return velocity.x * velocity.x + velocity.z * velocity.z > MOVING_THRESHOLD && random.nextInt(5) == 0
     }
