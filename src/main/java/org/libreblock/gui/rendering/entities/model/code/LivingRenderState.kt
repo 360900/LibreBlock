@@ -52,6 +52,7 @@ class LivingRenderState {
     var crouching = false
     var sleeping = false
     var swimming = false
+    var swimAmount = 0.0f
     var fallFlying = false
     var spinAttack = false
     var shaking = false
@@ -90,6 +91,7 @@ class LivingRenderState {
         crouching = pose == Poses.SNEAKING
         sleeping = pose == Poses.SLEEPING
         swimming = pose == Poses.SWIMMING
+        swimAmount = entity.oldSwimAmount + partial * (entity.swimAmount - entity.oldSwimAmount)
         fallFlying = pose == Poses.ELYTRA_FLYING
         spinAttack = pose == Poses.SPIN_ATTACK
         mainArm = when (entity) {

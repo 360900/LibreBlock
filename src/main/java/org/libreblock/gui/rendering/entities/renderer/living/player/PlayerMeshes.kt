@@ -171,6 +171,9 @@ object PlayerMeshes {
         if (yaw != 0.0f) matrix.rotateYAssign(yaw)
     }
 
+    /** Behavior 36: the swim X rotation in degrees, the swim [amount] times (−90 − [pitch]) in water and times −90 otherwise. */
+    fun swimPitch(amount: Float, pitch: Float, water: Boolean) = amount * if (water) -90.0f - pitch else -90.0f
+
     /** Behavior 35: flying yaw in radians from movement and look horizontal vectors. */
     fun flyingYaw(moveX: Float, moveZ: Float, lookX: Float, lookZ: Float): Float {
         val m2 = moveX * moveX + moveZ * moveZ

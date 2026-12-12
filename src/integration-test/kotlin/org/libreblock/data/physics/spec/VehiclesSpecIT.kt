@@ -57,6 +57,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.chat.ChatMessageType
 import org.libreblock.data.registries.chat.ChatParameter
 import org.libreblock.data.registries.chat.TypeProperties
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
@@ -201,6 +202,23 @@ class VehiclesSpecIT {
         val steer = session.packets().filterIsInstance<SteerBoatC2SP>().single()
         assertTrue(steer.leftPaddle)
         assertFalse(steer.rightPaddle)
+    }
+
+    fun `boat in still water below y 0 floats like above it`() {
+        val session = org.libreblock.protocol.network.session.play.SessionTestUtil.createSession(2, dimension = DimensionProperties(minY = -64, height = 384))
+        session.registries.parent = CreativeTestUtil.vanilla
+        session.world.fill(BlockPosition(-5, -62, -5), BlockPosition(5, -61, 5), session.state("water"))
+        val player = session.spawn(0.0, -60.5, 0.0)
+        val boat = session.spawnEntity("oak_boat", Vec3d(0.0, -60.5, 0.0)) as Boat
+        boat.physics().location = Boat.BoatLocations.WATER
+        player.attachment.vehicle = boat
+        boat.input = PlayerMovementInput(right = true)
+
+        boat.forceTick()
+
+        assertEquals(boat.physics().location, Boat.BoatLocations.WATER)
+        assertEquals(boat.physics().waterLevel, -61.0 + 0.8888889f, 1.0E-9)
+        assertEquals(boat.physics().velocity.y, 0.001909, 1.0E-5)
     }
 
     fun `3 boat paddle animation and sound timing over 4 ticks`() {

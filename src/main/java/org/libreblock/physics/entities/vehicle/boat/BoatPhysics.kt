@@ -139,7 +139,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         val minZ = aabb.min.z.floor
         val maxZ = aabb.max.z.ceil
         var found = false
-        var maxSurface = Double.MIN_VALUE
+        var maxSurface = Double.NEGATIVE_INFINITY
         for (x in minX until maxX) {
             for (y in minY until maxY) {
                 for (z in minZ until maxZ) {

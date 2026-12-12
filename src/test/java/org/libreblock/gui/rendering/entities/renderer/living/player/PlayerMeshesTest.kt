@@ -96,6 +96,15 @@ class PlayerMeshesTest {
     }
 
     @Test
+    fun `swimming turns by the pitch only in water, scaled by the swim amount`() {
+        assertEquals(-150.0f, PlayerMeshes.swimPitch(1.0f, 60.0f, true))
+        assertEquals(-90.0f, PlayerMeshes.swimPitch(1.0f, 60.0f, false))
+        assertEquals(-45.0f, PlayerMeshes.swimPitch(0.5f, -30.0f, false))
+        assertEquals(-30.0f, PlayerMeshes.swimPitch(0.5f, -30.0f, true))
+        assertEquals(0.0f, PlayerMeshes.swimPitch(0.0f, 60.0f, true), 0.0f)
+    }
+
+    @Test
     fun `slim arms and the first-person arm part`() {
         val slim = PlayerMeshes.SLIM
         val left = slim.find("left_arm")!!

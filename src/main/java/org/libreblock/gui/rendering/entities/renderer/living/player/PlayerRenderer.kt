@@ -23,6 +23,7 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -84,9 +85,9 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
             val vel = entity.physics.velocity
             val front = entity.renderInfo.rotation.front
             PlayerMeshes.fallFlying(matrix, PlayerMeshes.flyingScale(flyingTicks + state.partial), state.headPitch, PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z))
-        } else if (state.swimming) {
-            matrix.rotateXAssign(EntityRenderLogic.rad(-90.0f - state.headPitch))
-            matrix.translateAssign(Vec3f(0.0f, -1.0f, 0.3f))
+        } else {
+            if (state.swimAmount > 0.0f) matrix.rotateXAssign(EntityRenderLogic.rad(PlayerMeshes.swimPitch(state.swimAmount, state.headPitch, entity.inWater)))
+            if (state.swimming) matrix.translateAssign(Vec3f(0.0f, -1.0f, 0.3f))
         }
     }
 
@@ -101,7 +102,7 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
             if (state.mainArm == Arms.RIGHT) input.leftArm = if (held(Arms.LEFT, state) == null) ArmPose.EMPTY else ArmPose.ITEM
             else input.rightArm = if (held(Arms.RIGHT, state) == null) ArmPose.EMPTY else ArmPose.ITEM
         }
-        input.swimAmount = if (state.swimming) 1.0f else 0.0f
+        input.swimAmount = state.swimAmount
         HumanoidAnimation.setup(pose, state, input)
         submitAvatar(state, base, pose, entity.gamemode == Gamemodes.SPECTATOR, entity.additional.name == EARS_NAME)
         if (entity.gamemode == Gamemodes.SPECTATOR) {
