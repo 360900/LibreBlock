@@ -47,6 +47,7 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
     private val worn = WornHead.Layer(this, WornHead.ZOMBIE)
     private val held = HeldItems.Layer(this)
     private val armor = HumanoidArmor.Layer(skin.armor)
+    private val wings = Wings.Layer()
 
     override fun isShaking() = super.isShaking() || entity.isConvertingToDrowned || entity.isConvertingToFrostbite
 
@@ -66,6 +67,7 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
         animate(pose, state)
         submitBase(model.name, model.mesh, pose, base)
         worn.submit(base, pose, state.baby, state.walkPosition)
+        wings.submit(this, base, state.baby, state.partial, state.crouching)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
         val outer = (if (state.baby) skin.babyOuter else skin.outer) ?: return

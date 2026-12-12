@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.player
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
@@ -74,9 +75,9 @@ object PlayerMeshes {
     }
 
     /** Behavior 33: adult or baby (half-scale) elytra model, 64 by 32. */
-    fun elytra(baby: Boolean = false): BlockEntityModel = EntityMesh.mesh(64, 32, scale = if (baby) 0.5f else 1.0f) {
-        part("left_wing", 5, 0, 0, pitch = PI_F / 12.0f, roll = -PI_F / 12.0f) { box(22, 0, -10, 0, 0, 10, 20, 2, 1.0f) }
-        part("right_wing", -5, 0, 0, pitch = PI_F / 12.0f, roll = PI_F / 12.0f) { box(22, 0, 0, 0, 0, 10, 20, 2, 1.0f, mirror = true) }
+    fun elytra(baby: Boolean = false, height: Int = 32, back: Float = 0.0f): BlockEntityModel = EntityMesh.mesh(64, height, scale = if (baby) 0.5f else 1.0f) {
+        part("left_wing", 5, 0, back, pitch = PI_F / 12.0f, roll = -PI_F / 12.0f) { box(22, 0, -10, 0, 0, 10, 20, 2, 1.0f) }
+        part("right_wing", -5, 0, back, pitch = PI_F / 12.0f, roll = PI_F / 12.0f) { box(22, 0, 0, 0, 0, 10, 20, 2, 1.0f, mirror = true) }
     }
 
     /** Behavior 32: extra ears for deadmau5. */
@@ -99,13 +100,18 @@ object PlayerMeshes {
         part("box_1", 0, -16.0f, 0, scale = 1.5f) { box(0, 0, -8, -16, -8, 16, 32, 16) }
     }
 
-    /** The avatar drawn with the dynamic skin: the player mesh with the ears on the head and the cape on the body; the cape UVs address the 64x64 dynamic texture layer the 64x32 cape is uploaded into. */
+    /**
+     * The avatar drawn with the dynamic skin: the player mesh with the ears on the head, the cape on the body and the player-textured elytra
+     * 0.125 blocks behind the root; the cape and elytra UVs address the 64x64 dynamic texture layer the 64x32 cape or elytra is uploaded into.
+     */
     fun avatar(slim: Boolean): BlockEntityModel {
         val cape = EntityMesh.mesh(64, 64) { part("cape", 0, 0, 2, yaw = PI_F) { box(0, 0, -5, 0, -1, 10, 16, 1) } }.find("cape")!!
         val ears = EARS.find("head")!!.children
+        val wings = elytra(height = 64, back = 2.0f).find(EntityMesh.ROOT)!!.children
         return player(slim)
             .replace("head") { it.copy(children = it.children + ears) }
             .replace("body") { it.copy(children = it.children + ("cape" to cape)) }
+            .replace(EntityMesh.ROOT) { it.copy(children = it.children + wings) }
     }
 
     /** rendering/skins-capes behavior 39: the Euler angles (radians, applied Z then Y then X) of `R_x(pitch) × R_z(roll) × R_y(yaw)` given in degrees. */
@@ -155,6 +161,12 @@ object PlayerMeshes {
 
     /** Behavior 36: the fall-flying scale from the fall-flying ticks including the partial tick. */
     fun flyingScale(ticks: Float) = (ticks * ticks / 100.0f).coerceIn(0.0f, 1.0f)
+
+    /** Behavior 36: the fall-flying X rotation by the flying [scale] times (−90 − [pitch]) degrees, then the flying [yaw] (radians) around Y when nonzero. */
+    fun fallFlying(matrix: MMat4f, scale: Float, pitch: Float, yaw: Float) {
+        matrix.rotateXAssign(Math.toRadians((scale * (-90.0f - pitch)).toDouble()).toFloat())
+        if (yaw != 0.0f) matrix.rotateYAssign(yaw)
+    }
 
     /** Behavior 35: flying yaw in radians from movement and look horizontal vectors. */
     fun flyingYaw(moveX: Float, moveZ: Float, lookX: Float, lookZ: Float): Float {

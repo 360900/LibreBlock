@@ -66,6 +66,8 @@ class HumanoidAnimationTest {
         assertEquals(0.7f, pose["right_arm"].yaw, 1.0E-5f)
         assertEquals(-0.7f, pose["left_arm"].yaw, 1.0E-5f)
         assertEquals(0.1f, pose["right_arm"].roll, 1.0E-5f)
+        assertEquals(-1.482843f, pose["left_arm"].pitch, 1.0E-5f)
+        assertEquals(-0.1f, pose["left_arm"].roll, 1.0E-5f)
     }
 
     @Test

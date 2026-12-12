@@ -63,7 +63,10 @@ object HumanoidArmor {
 
     fun assets() = (ASSETS + ItemDefaults.specific().mapNotNull { equippable(it[EQUIPPABLE])?.asset } + ItemDefaultsTable.items.mapNotNull { equippable(it.components[EQUIPPABLE.toString()])?.asset }).distinct()
 
-    fun register(loader: ModelLoader, vararg meshes: Meshes) = MountEquipment.register(loader, meshes.flatMap { it.uses }, assets())
+    fun register(loader: ModelLoader, vararg meshes: Meshes) {
+        MountEquipment.register(loader, meshes.flatMap { it.uses }, assets())
+        Wings.register(loader)
+    }
 
     /**
      * Poses [armor] like [body]: the same angles, pivots moved by the same amount from each mesh's rest pivot, scales by the same factor.

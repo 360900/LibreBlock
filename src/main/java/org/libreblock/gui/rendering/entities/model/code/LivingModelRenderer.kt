@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlipped
 import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRenderer
 import org.libreblock.gui.rendering.entities.util.EntitySpeed
+import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 import kotlin.time.Duration
@@ -80,16 +81,25 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     /** Behavior 13: the colour with the red hurt and white overlays of [packedOverlay]. */
     fun tint(state: LivingRenderState, color: RGBColor = ChatColors.WHITE.rgb()) = applyOverlay(color)
 
-    /** Behavior 14: submits the base model unless invisible to the local player; ghost entities draw translucent at alpha 38 (colour 654311423). */
+    /**
+     * Behavior 14: submits the base model; ghost entities draw translucent at alpha 38 (colour 654311423), and an entity invisible to the
+     * local player draws nothing but still submits its outline while it appears glowing.
+     */
     fun submitBase(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = tint(state), translucent: Boolean = false, light: LightLevel = state.light) {
-        if (state.invisible && !state.ghost) return
-        submit(name, definition, pose, matrix, tint, translucent || state.ghost, light, if (state.ghost) GHOST_ALPHA else 1.0f)
+        when (EntityRenderLogic.baseMode(state.invisible, state.ghost, state.glowing)) {
+            null -> return
+            ModelDrawFeature.Mode.OUTLINE -> submit(name, definition, pose, matrix, tint, false, light, mode = ModelDrawFeature.Mode.OUTLINE)
+            else -> submit(name, definition, pose, matrix, tint, translucent || state.ghost, light, if (state.ghost) GHOST_ALPHA else 1.0f)
+        }
     }
 
-    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = tint(state), translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f) {
+    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = tint(state), translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW) {
         val feature = if (translucent) this.translucent else opaque
-        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha))
+        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha, mode))
     }
+
+    /** Invisible living entities still run: their layers and outline decide for themselves (behaviors 14 and 15, edge case 10). */
+    override fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && display?.drawn != false && isCameraVisible()
 
     companion object {
         val GHOST_ALPHA = (EntityRenderLogic.INVISIBLE_TINT ushr 24) / 255.0f

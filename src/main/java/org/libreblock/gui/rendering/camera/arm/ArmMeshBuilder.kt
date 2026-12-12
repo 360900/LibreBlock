@@ -33,9 +33,12 @@ class ArmMeshBuilder(
         super.addQuad(positions, uv, 0, normal, texture, path)
     }
 
-    private fun String.getArm() = when {
-        this.startsWith("left_arm") -> Arms.LEFT
-        this.startsWith("right_arm") -> Arms.RIGHT
-        else -> null
+    /** The arm a quad of the code-built player mesh belongs to: the arm part or its sleeve. */
+    private fun String.getArm() = split('.').let {
+        when {
+            "left_arm" in it -> Arms.LEFT
+            "right_arm" in it -> Arms.RIGHT
+            else -> null
+        }
     }
 }

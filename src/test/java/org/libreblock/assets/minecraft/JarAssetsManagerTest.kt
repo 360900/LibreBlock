@@ -27,6 +27,13 @@ class JarAssetsManagerTest {
     }
 
     @Test
+    fun `equipment assets are extracted`() {
+        for (asset in listOf("elytra", "leather", "saddle", "white_carpet", "armadillo_scute", "trader_llama")) {
+            assertTrue(JarAssetsManager.isRequired("equipment/$asset.json"), asset)
+        }
+    }
+
+    @Test
     fun `unused folders are skipped`() {
         assertFalse(JarAssetsManager.isRequired("shaders/core/position.vsh"))
         assertFalse(JarAssetsManager.isRequired("item/chest.json"))

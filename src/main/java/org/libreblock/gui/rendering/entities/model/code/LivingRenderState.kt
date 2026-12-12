@@ -43,6 +43,7 @@ class LivingRenderState {
     var upsideDown = false
     var invisible = false
     var ghost = false
+    var glowing = false
     var swing = 0.0f
     var swingArm = Arms.RIGHT
     var mainArm = Arms.RIGHT
@@ -82,6 +83,7 @@ class LivingRenderState {
             headPitch = -headPitch
         }
         invisible = entity.isInvisible
+        glowing = entity.hasGlowingEffect
         val pose = entity.pose
         crouching = pose == Poses.SNEAKING
         sleeping = pose == Poses.SLEEPING

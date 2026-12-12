@@ -13,44 +13,86 @@
 package org.libreblock.gui.rendering.entities.renderer.decoration
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.registries.Motif
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
+import org.libreblock.gui.rendering.chunk.entities.model.ModelCube
+import org.libreblock.gui.rendering.chunk.entities.model.ModelPart
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
+import org.libreblock.gui.rendering.entities.model.code.EntityModels
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
-import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.skeletal.SkeletalManager
 
 /**
- * Behavior 85: a painting, its variant sprite on the front at Z −0.03125 and the back sprite at Z +0.03125 after the facing turn.
- * The front and back are drawn as one quad each with the entity light; the per-cell light and the one-pixel edge strips are not drawn.
+ * Behavior 85: a painting, one block cell at a time, each with the light at its own block position: the variant sprite on the front at
+ * Z −0.03125, the whole back sprite on the back at Z +0.03125 and the one-pixel edge strips of the outer cells, textured from the back sprite.
  */
 class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEntityRenderer<Painting>(renderer, entity) {
+    private var pose: ModelPose? = null
 
     override fun submit(base: MMat4f) {
         val motif = entity.motif ?: return
+        val model = model(motif)
+        val pose = this.pose?.takeIf { it.model === model.mesh } ?: ModelPose(model.mesh).also { this.pose = it }
         val matrix = transform(base, entity.direction)
-        for (model in models(motif)) submit(model.name, model.mesh, null, matrix)
+        if (!cells(motif.width, motif.height)) return submit(model.name, model.mesh, pose, matrix)
+        val world = entity.session.world
+        for (j in 0 until motif.height) for (i in 0 until motif.width) {
+            for (name in pose.names) pose[name].visible = name == EntityMesh.ROOT || name == cell(i, j)
+            val light = world.getLight(SpriteEntityLogic.Painting.light(entity.physics.position, entity.direction, i, j, motif.width, motif.height))
+            submit(model.name, model.mesh, pose, matrix, light = light)
+        }
     }
+
+    class Model(val name: ResourceLocation, val mesh: BlockEntityModel)
 
     companion object {
         private val BACK = ResourceLocation("minecraft", "painting/back")
-        private val MODELS = HashMap<Motif, List<Textured>>()
+        private val MODELS = HashMap<Motif, Model>()
 
-        /** The front quad of a [width] by [height] block painting, mapping the whole sprite, facing −Z after [transform]. */
-        fun front(width: Int, height: Int): BlockEntityModel = EntityMesh.mesh(width * 16, height * 16) {
-            box(0, 0, -width * 8, -height * 8, -0.5f, width * 16, height * 16, 0, faces = setOf(Directions.NORTH))
-        }
+        fun cell(i: Int, j: Int) = "cell_${i}_$j"
 
-        /** The back quad, mapping the whole back sprite, facing +Z after [transform]. */
-        fun back(width: Int, height: Int): BlockEntityModel = EntityMesh.mesh(width * 16, height * 16) {
-            box(-width * 16, 0, -width * 8, -height * 8, 0.5f, width * 16, height * 16, 0, faces = setOf(Directions.SOUTH))
+        /** Whether each cell gets a part of its own: the skeletal transforms hold the root and at most 63 cells, every vanilla variant included. */
+        fun cells(width: Int, height: Int) = width * height < SkeletalManager.MAX_TRANSFORMS
+
+        private fun cube(texture: ResourceLocation, size: Vec2i, u: Int, v: Int, x: Number, y: Number, z: Number, w: Number, h: Number, d: Number, face: Directions) =
+            ModelCube(texture, size, Vec2i(u, v), Vec3f(x.toFloat(), y.toFloat(), z.toFloat()), Vec3f(w.toFloat(), h.toFloat(), d.toFloat()), faces = setOf(face))
+
+        /**
+         * The cells of a [width] by [height] painting in model pixels (X and Y flipped by [transform]): cell (i, j) holds its part of the [front]
+         * sprite facing −Z, the whole back sprite facing +Z, and on the outer cells the top, bottom and side strips spanning the painting's depth.
+         * A larger painting is one front and one back quad on the root, drawn with the entity light.
+         */
+        fun mesh(width: Int, height: Int, front: ResourceLocation = EntityMesh.PLACEHOLDER): BlockEntityModel {
+            val frontSize = Vec2i(width * 16, height * 16)
+            if (!cells(width, height)) return BlockEntityModel(mapOf(EntityMesh.ROOT to ModelPart(cubes = listOf(
+                cube(front, frontSize, 0, 0, -width * 8, -height * 8, -0.5f, width * 16, height * 16, 0, Directions.NORTH),
+                cube(BACK, frontSize, -width * 16, 0, -width * 8, -height * 8, 0.5f, width * 16, height * 16, 0, Directions.SOUTH),
+            ))))
+            val backSize = Vec2i(16, 16)
+            val cells = LinkedHashMap<String, ModelPart>()
+            for (j in 0 until height) for (i in 0 until width) {
+                val x = width * 8 - 16 * (i + 1)
+                val y = height * 8 - 16 * (j + 1)
+                val cubes = ArrayList<ModelCube>(6)
+                cubes += cube(front, frontSize, 16 * (width - i - 1), 16 * (height - j - 1), x, y, -0.5f, 16, 16, 0, Directions.NORTH)
+                cubes += cube(BACK, backSize, -16, 0, x, y, 0.5f, 16, 16, 0, Directions.SOUTH)
+                if (j == height - 1) cubes += cube(BACK, backSize, -1, 0, x, y, -0.5f, 16, 0, 1, Directions.DOWN)
+                if (j == 0) cubes += cube(BACK, backSize, -17, 0, x, y + 16, -0.5f, 16, 0, 1, Directions.UP)
+                if (i == width - 1) cubes += cube(BACK, backSize, -1, -1, x, y, -0.5f, 0, 16, 1, Directions.EAST)
+                if (i == 0) cubes += cube(BACK, backSize, 0, -1, x + 16, y, -0.5f, 0, 16, 1, Directions.WEST)
+                cells[cell(i, j)] = ModelPart(cubes = cubes)
+            }
+            return BlockEntityModel(mapOf(EntityMesh.ROOT to ModelPart(children = cells)))
         }
 
         /** Turns around Y by 180 minus 90 times the horizontal direction index, then flips X and Y into model space. */
@@ -59,18 +101,15 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
             scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f))
         }
 
-        fun models(motif: Motif): List<Textured> = synchronized(MODELS) {
+        fun model(motif: Motif): Model = synchronized(MODELS) {
             MODELS.getOrPut(motif) {
-                val size = "${motif.width}x${motif.height}"
-                listOf(
-                    Textured.asset("painting_$size", front(motif.width, motif.height), ResourceLocation(motif.asset.namespace, "painting/${motif.asset.path}")),
-                    Textured.asset("painting_back_$size", back(motif.width, motif.height), BACK),
-                )
+                val front = ResourceLocation(motif.asset.namespace, "painting/${motif.asset.path}")
+                Model(EntityModels.name("painting_${motif.width}x${motif.height}", "${front.namespace}/${front.path}"), mesh(motif.width, motif.height, front))
             }
         }
 
         private fun register(loader: ModelLoader) {
-            for (motif in loader.context.requireSession().registries.motif) models(motif).forEach { it.register(loader) }
+            for (motif in loader.context.requireSession().registries.motif) model(motif).let { EntityModels.register(loader, it.name, it.mesh) }
         }
 
         val FACTORY = Factory<Painting>(Painting.identifier, extra = ::register) { r, e -> PaintingRenderer(r, e) }

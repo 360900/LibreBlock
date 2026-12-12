@@ -74,11 +74,13 @@ object InputStreamUtil {
         return content
     }
 
-    fun InputStream.readZipArchive(close: Boolean = true): Map<String, ByteArray> {
+    /** Reads the entries accepted by [filter] in archive order; the others are skipped without being decompressed into memory. */
+    fun InputStream.readZipArchive(close: Boolean = true, filter: (String) -> Boolean = { true }): Map<String, ByteArray> {
         val content: MutableMap<String, ByteArray> = mutableMapOf()
         val stream = ZipInputStream(this)
         while (true) {
             val entry = stream.nextEntry ?: break
+            if (!filter(entry.name)) continue
             content[entry.name] = stream.readAll(false)
         }
         // TODO: handle exception

@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2023 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -14,30 +14,53 @@
 package org.libreblock.gui.rendering.entities.renderer.item
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
-/** Behavior 85: the falling block, translated −0.5 on X and Z and skipped while the world holds the same state at its block position. */
+/**
+ * Behavior 85: the falling block, a moving block model translated −0.5 on X and Z, drawn only for the model render shape and while the world
+ * holds another state at its block position; lit and tinted at the block containing its X, bounding box top and Z, model parts seeded by its start position.
+ */
 class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBlockEntity) : EntityRenderer<FallingBlockEntity>(renderer, entity) {
     val block = BlockFeature(this, null).register()
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
         val state = entity.blockState
-        block.state = if (state != null && entity.session.world[entity.physics.positionInfo.position] == state) null else state
+        block.state = if (drawn(state, entity.session.world[entity.physics.positionInfo.position])) state else null
+        block.tintPosition = lightPosition()
+        block.seedPosition = entity.spawnPosition
         block.transform = MMat4f(matrix).apply { translateAssign(Vec3f(-0.5f, 0.0f, -0.5f)) }
     }
 
+    private fun lightPosition() = lightPosition(entity.physics.position, entity.physics.aabb?.max?.y)
+
+    override fun getCurrentLight(): LightLevel {
+        val light = entity.session.world.getLight(lightPosition())
+        return if (entity.isOnFire) light.with(block = LightLevel.MAX_LEVEL) else light
+    }
 
     companion object : RegisteredEntityModelFactory<FallingBlockEntity>, Identified {
+        const val SHADOW = 0.5f
         override val identifier get() = FallingBlockEntity.identifier
+
+        /** Whether [state] draws: it has the model render shape and differs from the [world] state at the entity's block position. */
+        fun drawn(state: BlockState?, world: BlockState?) = state != null && state != world && BreakingOverlayLogic.model(state.block.identifier)
+
+        /** The block containing the entity's X, the top of its bounding box and its Z. */
+        fun lightPosition(position: Vec3d, top: Double?) = Vec3d(position.x, top ?: position.y, position.z).blockPosition
 
         override fun create(renderer: EntitiesRenderer, entity: FallingBlockEntity) = FallingBlockEntityRenderer(renderer, entity)
     }

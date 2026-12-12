@@ -61,6 +61,7 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
 
     private fun String.getRenderPart() = when (split('.').lastOrNull { !it.startsWith("cube") }) {
         "left_ear", "right_ear" -> EARS
+        "left_wing", "right_wing" -> WINGS
         "body", "left_arm", "right_arm", "left_leg", "right_leg" -> BASE
         else -> 0x00
     }
@@ -69,8 +70,10 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
         /** Render part indices after the skin parts; part p is shown when bit p - 1 of the render mask is set. */
         const val EARS = 9
         const val BASE = 10
+        const val WINGS = 11
         const val EARS_BIT = 1 shl (EARS - 1)
         const val BASE_BIT = 1 shl (BASE - 1)
+        const val WINGS_BIT = 1 shl (WINGS - 1)
         private val CODE_PARTS = mapOf(
             "hat" to SkinParts.HAT,
             "jacket" to SkinParts.JACKET,

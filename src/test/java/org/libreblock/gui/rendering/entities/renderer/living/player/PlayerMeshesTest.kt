@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.player
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
@@ -81,5 +82,28 @@ class PlayerMeshesTest {
         assertEquals(1.0f, scale)
         assertEquals(0.0f, PlayerMeshes.capeLean(1.0f, scale))
         assertEquals(100.0f, PlayerMeshes.capeLean(1.0f, 0.0f))
+    }
+
+    @Test
+    fun `fall flying turns fully around X, then by the flying yaw around Y`() {
+        val yaw = Math.toRadians(30.0).toFloat()
+        val matrix = MMat4f().apply { PlayerMeshes.fallFlying(this, PlayerMeshes.flyingScale(10.0f), 20.0f, yaw) }
+        val expected = MMat4f().apply { rotateXAssign(Math.toRadians(-110.0).toFloat()); rotateYAssign(yaw) }
+        for (i in 0 until 16) assertEquals(expected.unsafe[i / 4, i % 4], matrix.unsafe[i / 4, i % 4], 1e-6f)
+        val still = MMat4f().apply { PlayerMeshes.fallFlying(this, 1.0f, 20.0f, 0.0f) }
+        val onlyX = MMat4f().apply { rotateXAssign(Math.toRadians(-110.0).toFloat()) }
+        for (i in 0 until 16) assertEquals(onlyX.unsafe[i / 4, i % 4], still.unsafe[i / 4, i % 4], 1e-6f)
+    }
+
+    @Test
+    fun `slim arms and the first-person arm part`() {
+        val slim = PlayerMeshes.SLIM
+        val left = slim.find("left_arm")!!
+        assertEquals(Vec3f(5.0f, 2.0f, 0.0f), left.pivot)
+        assertEquals(Vec3f(3.0f, 12.0f, 4.0f), left.cubes[0].size)
+        assertEquals(Vec2i(32, 48), left.cubes[0].textureOffset)
+        assertEquals(Vec3f(3.0f, 12.0f, 4.0f), slim.find("right_arm")!!.cubes[0].size)
+        assertEquals(Vec3f.EMPTY, slim.find("right_arm")!!.rotation)
+        assertEquals(setOf("right_sleeve"), slim.find("right_arm")!!.children.keys)
     }
 }

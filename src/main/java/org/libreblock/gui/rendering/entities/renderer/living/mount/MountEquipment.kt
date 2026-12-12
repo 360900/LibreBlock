@@ -42,9 +42,10 @@ object MountEquipment {
     /** A model that draws the layers of [type]: model key and mesh. */
     class Use(val type: String, val model: String, val mesh: BlockEntityModel)
 
-    class Layer(val texture: ResourceLocation, val dyeable: Boolean, val undyed: Int?)
+    class Layer(val texture: ResourceLocation, val dyeable: Boolean, val undyed: Int?, val player: Boolean = false)
 
-    class Draw(val name: ResourceLocation, val tint: RGBColor)
+    /** One drawn layer; [player] layers take the player texture override when one is given. */
+    class Draw(val name: ResourceLocation, val tint: RGBColor, val player: Boolean = false)
 
     private val loaded: MutableMap<ResourceLocation, Map<String, List<Layer>>> = ConcurrentHashMap()
 
@@ -56,7 +57,7 @@ object MountEquipment {
     private fun layer(data: Map<*, *>): Layer? {
         val texture = data["texture"]?.toString()?.let { ResourceLocation.of(it) } ?: return null
         val dyeable = data["dyeable"] as? Map<*, *>
-        return Layer(texture, dyeable != null || "dyeable" in data, (dyeable?.get("color_when_undyed") as? Number)?.toInt())
+        return Layer(texture, dyeable != null || "dyeable" in data, (dyeable?.get("color_when_undyed") as? Number)?.toInt(), data["use_player_texture"] == true)
     }
 
     /** The texture `<namespace>:textures/entity/equipment/<type>/<path>.png` of a layer. */
@@ -106,7 +107,7 @@ object MountEquipment {
     /** The layers of [type] that [asset] draws on [model], in list order. */
     fun draws(asset: ResourceLocation?, type: String, model: String, dye: Int = 0): List<Draw> {
         val layers = loaded[asset ?: return emptyList()]?.get(type) ?: return emptyList()
-        return layers.mapNotNull { layer -> color(layer, dye).takeIf { it != 0 }?.let { Draw(name(model, type, layer.texture), RGBColor(it and 0xFFFFFF)) } }
+        return layers.mapNotNull { layer -> color(layer, dye).takeIf { it != 0 }?.let { Draw(name(model, type, layer.texture), RGBColor(it and 0xFFFFFF), layer.player) } }
     }
 
     fun draws(stack: ItemStack?, use: Use) = if (stack == null) emptyList() else draws(asset(stack), use.type, use.model, dye(stack))

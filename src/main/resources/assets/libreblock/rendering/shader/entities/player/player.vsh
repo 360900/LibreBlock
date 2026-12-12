@@ -41,8 +41,8 @@ void main() {
         finTintColor.a = 0.0f;
         return;
     }
-    finAllowTransparency = (skinPart >= 2u && skinPart <= 7u) ? 1u : 0u;
+    finAllowTransparency = ((skinPart >= 2u && skinPart <= 7u) || skinPart == 11u) ? 1u : 0u;
     run_skeletal(partTransformNormal, vinPosition);
 
-    setTexture(vinUV, skinPart == 1u ? uCapeLayer : uIndexLayer);
+    setTexture(vinUV, (skinPart == 1u || skinPart == 11u) ? uCapeLayer : uIndexLayer); // the cape and the player-textured elytra
 }

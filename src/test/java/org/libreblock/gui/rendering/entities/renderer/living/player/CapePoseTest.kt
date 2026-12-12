@@ -77,6 +77,7 @@ class CapePoseTest {
         assertEquals(Vec3f(0.0f, 0.0f, 2.0f), cape.pivot)
         assertEquals(PI.toFloat(), cape.rotation.y, 1.0E-6f)
         assertEquals(PlayerMeshes.EARS.find("right_ear"), mesh.find("right_ear"))
-        assertEquals(ModelPose(PlayerMeshes.SLIM).names + setOf("cape", "left_ear", "right_ear"), ModelPose(PlayerMeshes.avatar(slim = true)).names)
+        assertEquals("root.left_wing", pose["left_wing"].path)
+        assertEquals(ModelPose(PlayerMeshes.SLIM).names + setOf("cape", "left_ear", "right_ear", "left_wing", "right_wing"), ModelPose(PlayerMeshes.avatar(slim = true)).names)
     }
 }

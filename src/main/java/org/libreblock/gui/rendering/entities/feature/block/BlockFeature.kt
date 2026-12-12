@@ -15,16 +15,17 @@ package org.libreblock.gui.rendering.entities.feature.block
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
+import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
+import java.util.Random
 import kotlin.time.Duration
 
 open class BlockFeature(
@@ -44,6 +45,10 @@ open class BlockFeature(
     @Volatile
     var transform: MMat4f? = null
 
+    /** The position a moving block is tinted at and whose model seed chooses its weighted model parts. */
+    var tintPosition: BlockPosition? = null
+    var seedPosition: BlockPosition? = null
+
     override val layer get() = EntityLayer.Translucent // TODO
 
     override fun update(delta: Duration) {
@@ -62,14 +67,15 @@ open class BlockFeature(
         val form = BlockStateForms.form(state)
         if (model == null && form == null && BlockStateForms.endCube(state) == null) return mesh.drop()
 
-        val tint = if (renderer.entity is FallingBlockEntity) {
-            val position = renderer.entity.physics.position.blockPosition
+        val position = tintPosition
+        val tint = if (position != null) {
             context.tints.getMovingBlockTint(state, position, context.session?.world?.biomes?.get(position))
         } else {
             context.tints.getStandaloneBlockTint(state)
         }
 
-        model?.render(mesh, state, tint, null, null)
+        val random = seedPosition?.let { Random(TerrainSeeds.seedPosition(state, it).hash) }
+        model?.render(mesh, state, tint, null, null, random)
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh) }
 
         this.mesh = mesh.bake()

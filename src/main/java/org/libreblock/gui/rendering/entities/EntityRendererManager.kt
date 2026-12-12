@@ -55,6 +55,15 @@ class EntityRendererManager(val renderer: EntitiesRenderer) : Iterable<EntityRen
         }
     }
 
+    /** Entities that joined before the entity model factories were loaded got a dummy renderer; they get their own once the factories exist. */
+    fun postInit() {
+        for (entity in renderer.session.world.entities.snapshot()) {
+            if (entity.renderer !is DummyEntityRenderer || entity.type.modelFactory == null) continue
+            this -= entity
+            this += entity
+        }
+    }
+
     private fun Entity.createRenderer() = when {
         this is EntityModelFactory<*> -> create(this@EntityRendererManager.renderer)
         type.modelFactory != null -> type.modelFactory?.nullCast<RegisteredEntityModelFactory<Entity>>()?.create(this@EntityRendererManager.renderer, this)

@@ -59,6 +59,13 @@ object EntityRenderLogic {
     fun appearsGlowing(sharedGlowing: Boolean, isPlayer: Boolean, localSpectator: Boolean, outlinesKeyHeld: Boolean) =
         sharedGlowing || (isPlayer && localSpectator && outlinesKeyHeld)
 
+    /** Behavior 14: how the base model is submitted; null submits nothing. */
+    fun baseMode(invisible: Boolean, ghost: Boolean, glowing: Boolean) = when {
+        !invisible || ghost -> ModelDrawFeature.Mode.DRAW
+        glowing -> ModelDrawFeature.Mode.OUTLINE
+        else -> null
+    }
+
     /** Behavior 4: base radius times living scale and age scale, clamped to 32 blocks. */
     fun shadowRadius(base: Float, livingScale: Float = 1.0f, ageScale: Float = 1.0f, babyExtra: Float = 1.0f) =
         min(base * livingScale * ageScale, MAX_SHADOW) * babyExtra
@@ -75,6 +82,12 @@ object EntityRenderLogic {
 
     /** Behavior 4: 1 minus the squared camera distance over 256. */
     fun shadowDistanceFactor(distance2: Double) = (1.0 - distance2 / 256.0).toFloat()
+
+    /** Behavior 4: the distance factor times the shadow strength. */
+    fun shadowStrengthFactor(distance2: Double, strength: Float) = shadowDistanceFactor(distance2) * strength
+
+    /** Behavior 4: nothing is drawn unless both the distance and the strength factor are positive. */
+    fun shadowDrawn(distance2: Double, strength: Float) = shadowDistanceFactor(distance2) > 0.0f && shadowStrengthFactor(distance2, strength) > 0.0f
 
     /** Behavior 4: vertical search depth for shadow cells. */
     fun shadowSearchDepth(strengthFactor: Float, radius: Float) = min(strengthFactor / 0.5f - 1.0f, radius)

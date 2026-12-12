@@ -26,11 +26,15 @@ import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 
 /** Draws code models registered as skeletal models; the renderer submits the frame's draws on its update. */
 class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLayer = EntityLayer.Opaque) : DrawableEntityRenderFeature(renderer), OutlinedFeature {
-    class Draw(val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f)
+    class Draw(val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f, val mode: Mode = Mode.DRAW)
+
+    /** How a draw is used: drawn and outlined, only outlined (behavior 14, a glowing invisible body), or only written to depth (the boat water mask). */
+    enum class Mode { DRAW, OUTLINE, DEPTH }
 
     private val context = renderer.renderer.context
     private var pending = ArrayList<Draw>()
@@ -65,7 +69,20 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
             val instance = list.getOrNull(index) ?: continue
             instance.matrix.set(draw.matrix)
             instance.updateModel(draw.definition, draw.poses)
-            instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha)
+            when (draw.mode) {
+                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha)
+                Mode.DEPTH -> {
+                    context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
+                    val shader = context.skeletal.lightmapShader
+                    shader.use()
+                    shader.light = draw.light.raw.toInt()
+                    shader.alpha = 1.0f
+                    instance.draw(shader)
+                    continue
+                }
+
+                Mode.OUTLINE -> Unit
+            }
             drawn += instance
         }
         outlineInstances = drawn

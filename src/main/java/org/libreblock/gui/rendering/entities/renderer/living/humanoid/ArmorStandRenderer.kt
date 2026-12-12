@@ -71,6 +71,7 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
     private val adult = ModelPose(ADULT.mesh)
     private val small = ModelPose(SMALL.mesh)
     private val armor = HumanoidArmor.Layer(HumanoidArmor.ARMOR_STAND)
+    private val wings = Wings.Layer()
     private val held = HeldItems.Layer(this)
     private val worn = WornHead.Layer(this)
 
@@ -92,6 +93,7 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
         submitBase(model.name, model.mesh, pose, base)
         armor.submit(this, base, pose, isSmall)
         held.submit(entity, state.mainArm, base, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        wings.submit(this, base, isSmall, state.partial, state.crouching)
         worn.submit(base, pose, false, state.walkPosition)
     }
 

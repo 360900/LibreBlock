@@ -34,6 +34,13 @@ object HandTransforms {
     private fun MMat4f.rotateY(degrees: Float) = rotateYAssign(degrees.rad)
     private fun MMat4f.rotateZ(degrees: Float) = rotateZAssign(degrees.rad)
 
+    /** rendering/entity-models edge case 9: the arm part at rest, rolled +0.1 (right) or −0.1 (left) about its pivot (∓5, 2, 0) pixels. */
+    fun armRoll(matrix: MMat4f, s: Float) {
+        matrix.translateAssign(s * -5.0f / 16.0f, 2.0f / 16.0f, 0.0f)
+        matrix.rotateZAssign(s * 0.1f)
+        matrix.translateAssign(s * 5.0f / 16.0f, -2.0f / 16.0f, 0.0f)
+    }
+
     /** Rule 46, everything before drawing the arm part. */
     fun arm(matrix: MMat4f, s: Float, swing: SwingTypes?, a: Float, v: Float) {
         val whack = if (swing == SwingTypes.WHACK) a else 0.0f

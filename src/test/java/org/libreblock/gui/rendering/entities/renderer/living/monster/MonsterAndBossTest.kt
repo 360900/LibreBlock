@@ -306,4 +306,30 @@ class MonsterAndBossTest {
         assertFalse(WitherModel.isInvulnerableTexture(5.0f))
         assertTrue(WitherModel.isInvulnerableTexture(10.0f))
     }
+
+    @Test
+    fun guardianEyeHeightAndRest() {
+        val mesh = MonsterMeshes.guardian()
+        val pose = ModelPose(mesh)
+        assertEquals(0.0f, pose["eye"].x); assertEquals(0.0f, pose["eye"].y); assertEquals(-8.25f, pose["eye"].z)
+        MonsterAnimation.guardianEye(pose, MonsterAnimation.guardianEyeX(0.0f, -1.0f, -5.0f, 0.0f), above = false)
+        assertEquals(-2.0f, pose["eye"].x, 1e-4f)
+        assertEquals(1.0f, pose["eye"].y)
+        MonsterAnimation.guardianEye(pose, MonsterAnimation.guardianEyeX(0.0f, -1.0f, 5.0f, 0.0f), above = true)
+        assertEquals(2.0f, pose["eye"].x, 1e-4f)
+        assertEquals(0.0f, pose["eye"].y)
+
+        val spikes = ModelPose(mesh)
+        MonsterAnimation.guardian(spikes, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f)
+        assertEquals(-7.947709f, spikes["spike4"].z, 1e-4f)
+        assertEquals(2.35f, GuardianRenderer.ELDER_MODEL.mesh.parts["root"]!!.scale.x, 1e-6f)
+    }
+
+    @Test
+    fun ghastTentacleLengths() {
+        val mesh = MonsterMeshes.ghast()
+        val lengths = (0 until 9).map { mesh.find("tentacle$it")!!.cubes.single().size.y.toInt() }
+        assertEquals(listOf(8, 13, 9, 11, 11, 10, 12, 9, 12), lengths)
+        assertEquals(24.6f, mesh.find("tentacle4")!!.pivot.y, 1e-4f)
+    }
 }

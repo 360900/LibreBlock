@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.EquineAnimation.Form
 
 /** Horse, donkey, mule, skeleton horse and zombie horse (rendering/entity-models behaviors 79, 124 and 157). */
@@ -35,28 +36,30 @@ class EquineRenderer<E : AbstractHorse>(renderer: EntitiesRenderer, entity: E, p
     private val adult = ModelPose(type.adult)
     private val baby = ModelPose(type.baby)
     private val saddle = ModelPose(type.saddle.mesh)
+    private val armor = type.armor?.let { ModelPose(it.mesh) }
     private val input = EquineAnimation.Input()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val pose = if (state.baby) baby else adult
         animate(pose, state, if (state.baby) type.babyForm else Form.ADULT)
-        val chest = (entity as? AbstractChestedHorse)?.hasChest == true
-        if (!state.baby && type.chests) {
-            pose["left_chest"].visible = chest
-            pose["right_chest"].visible = chest
-        }
+        if (!state.baby && type.chests) chests(pose, (entity as? AbstractChestedHorse)?.hasChest == true)
         val texture = type.texture(entity, state.baby)
-        submit(texture.name, texture.mesh, pose, base)
+        submitBase(texture.name, texture.mesh, pose, base)
         val markings = type.markings(entity, state.baby)
         if (markings != null && !state.invisible) submit(markings.name, markings.mesh, pose, base, translucent = true)
-        if (state.baby) return
+        if (!equipment(state.baby)) return
+        val armorUse = type.armor
+        if (armorUse != null && armor != null) {
+            val stack = entity.equipment[EquipmentSlots.BODY]
+            val draws = MountEquipment.draws(HumanoidArmor.equippable(stack)?.asset, armorUse.type, armorUse.model, MountEquipment.dye(stack))
+            if (draws.isNotEmpty()) animate(armor, state, Form.ADULT)
+            for (draw in draws) submit(draw.name, armorUse.mesh, armor, base, tint = draw.tint)
+        }
         val stack = entity.equipment[EquipmentSlots.SADDLE] ?: return
         val draws = MountEquipment.draws(stack, type.saddle)
         if (draws.isEmpty()) return
         animate(saddle, state, Form.ADULT)
-        val ridden = entity.attachment.passengers.isNotEmpty()
-        saddle["left_saddle_line"].visible = ridden
-        saddle["right_saddle_line"].visible = ridden
+        saddleLines(saddle, entity.attachment.passengers.isNotEmpty())
         for (draw in draws) submit(draw.name, type.saddle.mesh, saddle, base, tint = draw.tint)
     }
 
@@ -85,10 +88,26 @@ class EquineRenderer<E : AbstractHorse>(renderer: EntitiesRenderer, entity: E, p
         val models: List<Textured>,
         val texture: (E, Boolean) -> Textured,
         val markings: (E, Boolean) -> Textured? = { _, _ -> null },
+        val armor: MountEquipment.Use? = null,
     )
 
     companion object {
         const val SHADOW = 0.75f
+
+        /** Behavior 157: the saddle and armor layers draw only for an adult. */
+        fun equipment(baby: Boolean) = !baby
+
+        /** Behavior 157: both saddle lines show only while the entity has a passenger. */
+        fun saddleLines(pose: ModelPose, ridden: Boolean) {
+            pose["left_saddle_line"].visible = ridden
+            pose["right_saddle_line"].visible = ridden
+        }
+
+        /** Behavior 124: an adult donkey or mule shows its chests only while it has one. */
+        fun chests(pose: ModelPose, chest: Boolean) {
+            pose["left_chest"].visible = chest
+            pose["right_chest"].visible = chest
+        }
         private const val ROOT = "horse/"
 
         private val BABY_HORSE = EquineMeshes.babyHorse()
@@ -105,10 +124,15 @@ class EquineRenderer<E : AbstractHorse>(renderer: EntitiesRenderer, entity: E, p
         private fun pair(key: String, mesh: BlockEntityModel, babyKey: String, babyMesh: BlockEntityModel, path: String) =
             Pair(Textured(key, mesh, ROOT + path), Textured(babyKey, babyMesh, ROOT + path + "_baby"))
 
-        private fun <E : AbstractHorse> simple(adult: BlockEntityModel, key: String, babyForm: Form, chests: Boolean, saddle: MountEquipment.Use, path: String): Type<E> {
+        /** Behavior 157: the horse armor model (inflation 0.1, mesh scale 1.1) and the unscaled undead horse armor model. */
+        const val ARMOR = "horse_body"
+        val HORSE_ARMOR = MountEquipment.Use(ARMOR, "horse_armor", EquineMeshes.adult(0.1f, EquineMeshes.HORSE_SCALE))
+        val UNDEAD_ARMOR = MountEquipment.Use(ARMOR, "undead_horse_armor", EquineMeshes.adult(0.1f))
+
+        private fun <E : AbstractHorse> simple(adult: BlockEntityModel, key: String, babyForm: Form, chests: Boolean, saddle: MountEquipment.Use, path: String, armor: MountEquipment.Use? = null): Type<E> {
             val babyMesh = if (babyForm == Form.BABY_DONKEY) BABY_DONKEY else BABY_HORSE
             val (grown, young) = pair(key, adult, babyForm.name.lowercase(), babyMesh, path)
-            return Type(adult, babyMesh, babyForm, chests, saddle, listOf(grown, young), { _, baby -> if (baby) young else grown })
+            return Type(adult, babyMesh, babyForm, chests, saddle, listOf(grown, young), { _, baby -> if (baby) young else grown }, armor = armor)
         }
 
         val HORSE_TYPE: Type<Horse> = run {
@@ -121,12 +145,13 @@ class EquineRenderer<E : AbstractHorse>(renderer: EntitiesRenderer, entity: E, p
                 colors.values.flatMap { it.toList() } + markings.values.flatMap { it.toList() },
                 { entity, baby -> colors[entity.color]!!.let { if (baby) it.second else it.first } },
                 { entity, baby -> markings[entity.markings]?.let { if (baby) it.second else it.first } },
+                HORSE_ARMOR,
             )
         }
 
         private val UNDEAD = EquineMeshes.adult()
-        val SKELETON_HORSE_TYPE = simple<SkeletonHorse>(UNDEAD, "undead_horse", Form.BABY_HORSE, false, MountEquipment.Use("skeleton_horse_saddle", "undead_horse_saddle", EquineMeshes.adult(saddle = true)), "horse_skeleton")
-        val ZOMBIE_HORSE_TYPE = simple<ZombieHorse>(UNDEAD, "undead_horse", Form.BABY_HORSE, false, MountEquipment.Use("zombie_horse_saddle", "undead_horse_saddle", EquineMeshes.adult(saddle = true)), "horse_zombie")
+        val SKELETON_HORSE_TYPE = simple<SkeletonHorse>(UNDEAD, "undead_horse", Form.BABY_HORSE, false, MountEquipment.Use("skeleton_horse_saddle", "undead_horse_saddle", EquineMeshes.adult(saddle = true)), "horse_skeleton", UNDEAD_ARMOR)
+        val ZOMBIE_HORSE_TYPE = simple<ZombieHorse>(UNDEAD, "undead_horse", Form.BABY_HORSE, false, MountEquipment.Use("zombie_horse_saddle", "undead_horse_saddle", EquineMeshes.adult(saddle = true)), "horse_zombie", UNDEAD_ARMOR)
         val DONKEY_TYPE = simple<Donkey>(
             EquineMeshes.adult(scale = EquineMeshes.DONKEY_SCALE, donkey = true), "donkey", Form.BABY_DONKEY, true,
             MountEquipment.Use("donkey_saddle", "donkey_saddle", EquineMeshes.adult(scale = EquineMeshes.DONKEY_SCALE, donkey = true, saddle = true)), "donkey",
@@ -137,7 +162,7 @@ class EquineRenderer<E : AbstractHorse>(renderer: EntitiesRenderer, entity: E, p
         )
 
         private fun <E : AbstractHorse> factory(identifier: org.libreblock.data.registries.identified.ResourceLocation, type: Type<E>) =
-            MountFactory<E>(identifier, { type.models }, { listOf(type.saddle) }) { renderer, entity -> EquineRenderer(renderer, entity, type) }
+            MountFactory<E>(identifier, { type.models }, { listOf(type.saddle) }, { loader -> type.armor?.let { MountEquipment.register(loader, listOf(it), HumanoidArmor.assets()) } }) { renderer, entity -> EquineRenderer(renderer, entity, type) }
 
         val HORSE = factory(Horse.identifier, HORSE_TYPE)
         val DONKEY = factory(Donkey.identifier, DONKEY_TYPE)

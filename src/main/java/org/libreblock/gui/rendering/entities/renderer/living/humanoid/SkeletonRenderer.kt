@@ -39,6 +39,7 @@ class SkeletonRenderer<E : AbstractSkeleton>(renderer: EntitiesRenderer, entity:
     private val worn = WornHead.Layer(this)
     private val held = HeldItems.Layer(this)
     private val armor = HumanoidArmor.Layer(skin.armor)
+    private val wings = Wings.Layer()
 
     override fun isShaking() = if (entity is Skeleton) entity.isConverting else super.isShaking()
 
@@ -46,9 +47,10 @@ class SkeletonRenderer<E : AbstractSkeleton>(renderer: EntitiesRenderer, entity:
         val aggressive = entity.isAggressive
         val bow = MobItems.mainHand(entity, MobItems.BOW)
         SkeletonAnimation.animate(pose, state, input, aggressive, bow)
-        if ("mushrooms" in pose) pose["mushrooms"].visible = !(entity is Bogged && entity.isSheared)
+        mushrooms(pose, entity is Bogged && entity.isSheared)
         submitBase(skin.base.name, skin.base.mesh, pose, base)
         worn.submit(base, pose, state.baby, state.walkPosition)
+        wings.submit(this, base, state.baby, state.partial, state.crouching)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, 1.0f) }
         armor.submit(this, base, pose, state.baby)
         val clothing = skin.clothing ?: return
@@ -61,6 +63,11 @@ class SkeletonRenderer<E : AbstractSkeleton>(renderer: EntitiesRenderer, entity:
     }
 
     companion object {
+        /** Behavior 46: the bogged mushrooms show unless the bogged is sheared. */
+        fun mushrooms(pose: ModelPose, sheared: Boolean) {
+            if ("mushrooms" in pose) pose["mushrooms"].visible = !sheared
+        }
+
         private val SKELETON_MESH = HumanoidMeshes.skeleton()
         private val CLOTHING_MESH = HumanoidMeshes.humanoid(64, 32, 0.25f)
 

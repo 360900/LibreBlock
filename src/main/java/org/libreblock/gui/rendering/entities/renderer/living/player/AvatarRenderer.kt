@@ -24,11 +24,14 @@ import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.model.human.EquipmentLayers
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.Wings
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager.Companion.isReallyWide
 import org.libreblock.physics.entities.living.player.PlayerPhysics
@@ -41,6 +44,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
     var skin: PlayerSkin? = null
         private set
     protected var pose: ModelPose? = null
+    private val wings = Wings.Layer()
 
     protected abstract fun querySkin(): PlayerSkin?
 
@@ -96,9 +100,13 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         pose["right_pants"].visible = SkinParts.RIGHT_PANTS in parts
         if (spectator) for (part in SPECTATOR_HIDDEN) pose[part].visible = false
         val layers = if (spectator) emptySet() else EquipmentLayers.of(entity.equipment[EquipmentSlots.CHEST], renderer.context.environment.assets)
-        model.mask = PlayerModel.mask(parts.pack(), spectator, state.invisible, skin?.cape != null, layers, ears)
+        val mode = EntityRenderLogic.baseMode(state.invisible, state.ghost, state.glowing)
+        val override = skin?.wingsTexture(SkinParts.CAPE in parts)?.takeIf { mode == ModelDrawFeature.Mode.DRAW }
+        val wings = !spectator && this.wings.submit(this, base, state.baby, state.partial, state.crouching, override != null).isNotEmpty()
+        if (wings) Wings.pose(pose, this.wings.state.angles(state.partial), state.crouching)
+        model.mask = PlayerModel.mask(parts.pack(), spectator, state.invisible, skin?.cape != null, layers, ears, wings)
         if (model.mask and SkinParts.CAPE.bitmask != 0) cape(state, pose, EquipmentLayers.HUMANOID in layers)
-        model.set(if (!state.invisible || state.ghost) pose.poses() else null, MMat4f(base).unsafe, tint(state, light.value))
+        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, tint(state, light.value), mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings })
     }
 
     /** rendering/skins-capes behaviors 37 to 39. */

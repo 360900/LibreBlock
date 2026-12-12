@@ -39,8 +39,9 @@ import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SKIN
-import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SLIM
-import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.WIDE
+import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
+import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.map.FirstPersonMapLayout
@@ -77,11 +78,13 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val skeletal = context.models.skeletal
         val override = mapOf(SKIN to context.textures.debugTexture) // disable textures, they all dynamic
 
-        skeletal.register(LEFT_ARM_WIDE, WIDE, override) { ArmMeshBuilder(context, Arms.LEFT) }
-        skeletal.register(RIGHT_ARM_WIDE, WIDE, override) { ArmMeshBuilder(context, Arms.RIGHT) }
+        val wide = SkeletalModelBuilder.build(PlayerMeshes.WIDE.retexture(SKIN))
+        val slim = SkeletalModelBuilder.build(PlayerMeshes.SLIM.retexture(SKIN))
+        skeletal.register(LEFT_ARM_WIDE, wide, override) { ArmMeshBuilder(context, Arms.LEFT) }
+        skeletal.register(RIGHT_ARM_WIDE, wide, override) { ArmMeshBuilder(context, Arms.RIGHT) }
 
-        skeletal.register(LEFT_ARM_SLIM, SLIM, override) { ArmMeshBuilder(context, Arms.LEFT) }
-        skeletal.register(RIGHT_ARM_SLIM, SLIM, override) { ArmMeshBuilder(context, Arms.RIGHT) }
+        skeletal.register(LEFT_ARM_SLIM, slim, override) { ArmMeshBuilder(context, Arms.LEFT) }
+        skeletal.register(RIGHT_ARM_SLIM, slim, override) { ArmMeshBuilder(context, Arms.RIGHT) }
     }
 
     private fun getModel(arm: Arms, model: SkinModel): BakedSkeletalModel? {
@@ -296,11 +299,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         shader.texture = texture?.shaderId ?: context.textures.debugTexture.shaderId
         shader.tint = light
 
-        val s = if (arm == Arms.RIGHT) 1.0f else -1.0f
-        matrix.translateAssign(s * -5.0f / 16.0f, 2.0f / 16.0f, 0.0f)
-        matrix.rotateZAssign(s * 0.1f)
-        matrix.translateAssign(s * 5.0f / 16.0f, -2.0f / 16.0f, 0.0f)
-        matrix *= SKELETAL
+        HandTransforms.armRoll(matrix, if (arm == Arms.RIGHT) 1.0f else -1.0f)
 
         shader.transform = projection * matrix.unsafe
         model.mesh.draw()
@@ -358,12 +357,6 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         private val KINETIC_WEAPON = minecraft("kinetic_weapon")
         private val QUICK_CHARGE = minecraft("quick_charge")
         private const val SPEAR_SWAP_SCALE = 1.95f
-
-        /** Skeletal model space (y up from the feet) to model space (y down from the neck), see rendering/entity-models statement 30. */
-        val SKELETAL: Mat4f = MMat4f().apply {
-            rotateXAssign(180.0f.rad)
-            translateAssign(0.0f, -24.0f / 16.0f, 0.0f)
-        }.unsafe
 
         override fun build(context: RenderContext) = ArmRenderer(context)
     }

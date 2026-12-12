@@ -159,4 +159,15 @@ class HandTransformsTest {
     fun `spear attack at rest`() {
         assertMatrix(Mat4f(), matrix { SpearAnimation.firstPersonAttack(this, 1.0f, 0.0f, 0.0f, true) }, 1.0E-6f)
     }
+
+    @Test
+    fun `first-person arm is rolled 0_1 about its own pivot`() {
+        val right = MMat4f().apply { HandTransforms.armRoll(this, 1.0f) }.unsafe
+        val pivot = de.bixilon.kmath.vec.vec4.f.Vec4f(-5.0f / 16.0f, 2.0f / 16.0f, 0.0f, 1.0f)
+        val fixed = right * pivot
+        assertEquals(pivot.x, fixed.x, 1e-6f); assertEquals(pivot.y, fixed.y, 1e-6f)
+        assertMatrix(matrix { translateAssign(-5.0f / 16.0f, 2.0f / 16.0f, 0.0f); rotateZAssign(0.1f); translateAssign(5.0f / 16.0f, -2.0f / 16.0f, 0.0f) }, right, 1e-6f)
+        val left = MMat4f().apply { HandTransforms.armRoll(this, -1.0f) }.unsafe
+        assertMatrix(matrix { translateAssign(5.0f / 16.0f, 2.0f / 16.0f, 0.0f); rotateZAssign(-0.1f); translateAssign(-5.0f / 16.0f, -2.0f / 16.0f, 0.0f) }, left, 1e-6f)
+    }
 }

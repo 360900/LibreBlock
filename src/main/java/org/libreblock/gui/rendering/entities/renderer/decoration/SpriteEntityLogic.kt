@@ -143,6 +143,9 @@ object SpriteEntityLogic {
             return segments
         }
 
+        /** Every quad of the bolt shaped by [seed]. */
+        fun quads(seed: Long) = segments(seed).flatMap { quads(it) }
+
         private val CORNERS = arrayOf(intArrayOf(-1, -1, 1, -1), intArrayOf(1, -1, 1, 1), intArrayOf(1, 1, -1, 1), intArrayOf(-1, 1, -1, -1))
 
         /** The four quads of a segment, each lower first corner, upper first corner, upper second corner, lower second corner. */

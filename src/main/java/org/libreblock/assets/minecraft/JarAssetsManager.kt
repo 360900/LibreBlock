@@ -83,7 +83,7 @@ class JarAssetsManager(
     }
 
     private fun readClientJar(): Map<String, ByteArray> {
-        val clientJar = FileAssetsUtil.readOrNull(clientJarHash, FileAssetsTypes.GAME, verify = profile.verify)?.let { ByteArrayInputStream(it).readZipArchive() }
+        val clientJar = FileAssetsUtil.readOrNull(clientJarHash, FileAssetsTypes.GAME, verify = profile.verify)?.let { ByteArrayInputStream(it).readZipArchive(filter = ::isAsset) }
         if (clientJar != null) {
             return clientJar
         }
@@ -95,7 +95,7 @@ class JarAssetsManager(
         ).toURL().openStream(), FileAssetsTypes.GAME, compress = false, hash = HashTypes.SHA1)
         check(downloaded.hash == clientJarHash) { "Minecraft client.jar verification failed!" }
 
-        return ByteArrayInputStream(downloaded.data).readZipArchive()
+        return ByteArrayInputStream(downloaded.data).readZipArchive(filter = ::isAsset)
     }
 
     override fun load(latch: AbstractLatch?) {
@@ -200,6 +200,7 @@ class JarAssetsManager(
         const val DEFAULT_TAR_BYTES = 10_000_000
         private val REQUIRED_FILE_PREFIXES = arrayOf(
             "blockstates/",
+            "equipment/",
             "font/",
             "items/",
             "lang/",
@@ -209,6 +210,9 @@ class JarAssetsManager(
             "textures/",
             "recipes/",
         )
+
+        /** Only the jar's `assets/minecraft/` entries are extracted; the rest (classes, data) is never read into memory. */
+        private fun isAsset(name: String) = name.startsWith("assets/" + Namespaces.MINECRAFT + "/")
 
         internal fun isRequired(name: String): Boolean {
             for (prefix in REQUIRED_FILE_PREFIXES) {

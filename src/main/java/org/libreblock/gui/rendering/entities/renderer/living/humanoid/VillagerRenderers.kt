@@ -130,6 +130,7 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
     private val worn = WornHead.Layer(this, WornHead.VILLAGER)
     private val held = HeldItems.Layer(this)
     private val armor = HumanoidArmor.Layer(HumanoidArmor.ZOMBIE_VILLAGER)
+    private val wings = Wings.Layer()
 
     override fun isShaking() = super.isShaking() || entity.isConverting
 
@@ -142,6 +143,7 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
         HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
         submitBase(model.name, model.mesh, pose, base)
         worn.submit(base, pose, state.baby, state.walkPosition)
+        wings.submit(this, base, state.baby, state.partial, state.crouching)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
         if (state.invisible) return

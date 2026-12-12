@@ -93,6 +93,7 @@ class EntitiesRenderer(
 
     override fun postInit(latch: AbstractLatch) {
         features.postInit()
+        renderers.postInit()
     }
 
 

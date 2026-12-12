@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
@@ -35,7 +36,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 
-/** Behavior 81: boats, chest boats, the bamboo raft and the bamboo chest raft with paddle animation and hurt and bubble rocking; the water patch is not drawn (no depth-only render type). */
+/** Behavior 81: boats, chest boats, the bamboo raft and the bamboo chest raft with paddle animation, hurt and bubble rocking and the depth-only water patch. */
 class BoatRenderer(renderer: EntitiesRenderer, entity: Boat, private val model: Textured) : ModelEntityRenderer<Boat>(renderer, entity) {
     private val pose = ModelPose(model.mesh)
 
@@ -47,6 +48,7 @@ class BoatRenderer(renderer: EntitiesRenderer, entity: Boat, private val model: 
         val bubble = if (underwater()) 0.0f else lerp(partial, entity.oldBubbleAngle, entity.bubbleAngle)
         val matrix = MMat4f(base).apply { transform(this, entity.renderInfo.rotation.yaw, entity.timeSinceLastHit - partial, max(entity.damageTaken - partial, 0.0f), entity.hitDirection, bubble) }
         submit(model.name, model.mesh, pose, matrix)
+        if (patched(model, underwater())) submit(PATCH.name, PATCH.mesh, null, matrix, mode = ModelDrawFeature.Mode.DEPTH)
     }
 
     /** The underwater boat state of physics/movement 123a: a water surface above the box top + 0.001 in the rows at the box top. */
@@ -107,6 +109,12 @@ class BoatRenderer(renderer: EntitiesRenderer, entity: Boat, private val model: 
             if (chest) chest(-5.1f)
         }
 
+        /** The water patch, written to depth only; its texture only has to be opaque where the box samples it. */
+        val PATCH = Textured("boat_water_patch", EntityMesh.mesh(128, 64) { part("water_patch", 0, -3, 1, pitch = PI / 2) { box(0, 0, -14, -9, -3, 28, 16, 3) } }, "boat/oak")
+
+        /** Boats and chest boats that are not underwater hide the water inside their hull; rafts do not. */
+        fun patched(model: Textured, underwater: Boolean = false) = !underwater && (model.mesh === BOAT || model.mesh === CHEST_BOAT)
+
         val BOAT = boat(64, false)
         val CHEST_BOAT = boat(128, true)
         val RAFT = raft(64, false)
@@ -123,7 +131,7 @@ class BoatRenderer(renderer: EntitiesRenderer, entity: Boat, private val model: 
 
         val FACTORIES = TYPES.map { type ->
             val model = model(type)
-            Factory<Boat>(minecraft(type), { listOf(model) }) { r, e -> BoatRenderer(r, e, model) }
+            Factory<Boat>(minecraft(type), { listOf(model, PATCH) }) { r, e -> BoatRenderer(r, e, model) }
         }
 
         /** The rowing time of one side: 0 unless [rowing], else the phase interpolated from phase − π/8 to phase. */

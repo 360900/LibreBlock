@@ -25,24 +25,25 @@ import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.GenericColorMeshBuilder
-import java.util.Random
 import kotlin.time.Duration
 
-/** Behavior 84: the lightning bolt, untextured additive quads shaped by a seed drawn on the client when the bolt is created. */
+/** Behavior 84: the lightning bolt, untextured additive quads shaped by the client-side seed, which the bolt redraws on every re-flash. */
 class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) : EntityRenderer<LightningBolt>(renderer, entity) {
-    val seed = Random().nextLong()
     private val bolt = BoltFeature(this).register()
 
-    class BoltFeature(renderer: LightningBoltRenderer) : MeshedFeature<Mesh>(renderer) {
-        private val quads = Lightning.segments(renderer.seed).flatMap { Lightning.quads(it) }
+    class BoltFeature(private val bolt: LightningBoltRenderer) : MeshedFeature<Mesh>(bolt) {
+        private var seed: Long? = null
         private var offset: BlockPosition? = null
         override val layer get() = EntityLayer.Translucent
 
         override fun update(delta: Duration) {
             super.update(delta)
             val offset = renderer.renderer.context.camera.offset.offset
-            if (mesh != null && offset == this.offset) return
+            val seed = bolt.entity.flashes.seed
+            if (mesh != null && offset == this.offset && seed == this.seed) return
             this.offset = offset
+            this.seed = seed
+            val quads = Lightning.quads(seed)
             val origin = Vec3f(renderer.entity.renderInfo.position - offset)
             val mesh = GenericColorMeshBuilder(renderer.renderer.context, quads.size * 4)
             for (quad in quads) {

@@ -16,18 +16,24 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.entities.model.ModelQuad
+import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Dragon fireball, experience orb and fishing bobber quads and the fishing line of rendering/entity-models behaviors 83 and 84. */
 class SpriteRenderersTest {
 
     private fun assertClose(expected: Double, actual: Double) = assertEquals(expected, actual, 1e-6)
+    private fun assertClose(expected: Float, actual: Float) = assertEquals(expected, actual, 1e-5f)
 
     @Test
     fun quadIsOneFrontFace() {
@@ -107,18 +113,84 @@ class SpriteRenderersTest {
         assertClose(-(h * 16.0 / 9.0 * 0.525) * k, hand.x)
     }
 
+    /** A quad's vertices after the painting turn (model X and Y flipped, pixels to blocks): x, y, z, u, v. */
+    private fun ModelQuad.vertices() = (0 until 4).map { floatArrayOf(-positions[it * 3] / 16.0f, -positions[it * 3 + 1] / 16.0f, positions[it * 3 + 2] / 16.0f, uvs[it * 2], uvs[it * 2 + 1]) }
+
+    private fun ModelQuad.at(x: Float, y: Float) = vertices().single { abs(it[0] - x) < 1e-5f && abs(it[1] - y) < 1e-5f }
+
     @Test
-    fun paintingFrontAndBackQuads() {
-        val front = PaintingRenderer.front(4, 2).find("root")!!.cubes.single().quads().single()
-        assertEquals(Directions.NORTH, front.direction)
-        assertEquals(-32.0f, (0 until 4).minOf { front.positions[it * 3] }); assertEquals(32.0f, (0 until 4).maxOf { front.positions[it * 3] })
-        assertEquals(-16.0f, (0 until 4).minOf { front.positions[it * 3 + 1] }); assertEquals(16.0f, (0 until 4).maxOf { front.positions[it * 3 + 1] })
-        assertEquals(-0.5f, front.positions[2])
-        assertEquals(0.0f, front.uvs.min()); assertEquals(1.0f, front.uvs.max())
-        val back = PaintingRenderer.back(4, 2).find("root")!!.cubes.single().quads().single()
-        assertEquals(Directions.SOUTH, back.direction)
-        assertEquals(0.5f, back.positions[2])
-        assertEquals(0.0f, back.uvs.min()); assertEquals(1.0f, back.uvs.max())
+    fun paintingCellsMapTheirPartOfTheFrontAndTheWholeBack() {
+        val (w, h) = 4 to 3
+        val mesh = PaintingRenderer.mesh(w, h)
+        for (j in 0 until h) for (i in 0 until w) {
+            val cubes = mesh.find(PaintingRenderer.cell(i, j))!!.cubes
+            val cell = SpriteEntityLogic.Painting.cell(i, j, w, h)
+            val front = cubes[0].quads().single()
+            assertEquals(Directions.NORTH, front.direction)
+            assertEquals(-1.0f, front.normal.z)
+            for (vertex in front.vertices()) assertEquals(SpriteEntityLogic.Painting.FRONT_Z, vertex[2])
+            front.at(cell.x0, cell.y0).let { assertClose(cell.u0, it[3]); assertClose(cell.v0, it[4]) }
+            front.at(cell.x1, cell.y1).let { assertClose(cell.u1, it[3]); assertClose(cell.v1, it[4]) }
+            val back = cubes[1].quads().single()
+            assertEquals(Directions.SOUTH, back.direction)
+            for (vertex in back.vertices()) assertEquals(SpriteEntityLogic.Painting.BACK_Z, vertex[2])
+            back.at(cell.x1, cell.y1).let { assertClose(1.0f, it[3]); assertClose(0.0f, it[4]) }
+            back.at(cell.x0, cell.y0).let { assertClose(0.0f, it[3]); assertClose(1.0f, it[4]) }
+            val strips = (if (j == h - 1) 1 else 0) + (if (j == 0) 1 else 0) + (if (i == w - 1) 1 else 0) + (if (i == 0) 1 else 0)
+            assertEquals(2 + strips, cubes.size)
+        }
+    }
+
+    @Test
+    fun paintingsBeyondTheTransformLimitAreOneQuadEachSide() {
+        assertTrue(PaintingRenderer.cells(4, 4))
+        assertTrue(PaintingRenderer.cells(7, 9))
+        assertFalse(PaintingRenderer.cells(8, 8))
+        val root = PaintingRenderer.mesh(16, 16).find(EntityMesh.ROOT)!!
+        assertTrue(root.children.isEmpty())
+        val (front, back) = root.cubes.map { it.quads().single() }
+        assertEquals(Directions.NORTH, front.direction); assertEquals(Directions.SOUTH, back.direction)
+        assertEquals(setOf(-128.0f, 128.0f), front.vertices().map { it[0] * 16.0f }.toSet())
+        assertEquals(setOf(0.0f, 1.0f), front.vertices().map { it[3] }.toSet())
+        assertEquals(setOf(0.0f, 1.0f), back.vertices().map { it[4] }.toSet())
+    }
+
+    @Test
+    fun paintingEdgeStripsAreOnePixelDeepAndUseTheBackSprite() {
+        val mesh = PaintingRenderer.mesh(2, 2)
+        fun strip(i: Int, j: Int, direction: Directions) = mesh.find(PaintingRenderer.cell(i, j))!!.cubes.flatMap { it.quads() }.single { it.direction == direction }
+        val top = strip(0, 1, Directions.DOWN)
+        assertEquals(1.0f, -top.normal.y)
+        for (vertex in top.vertices()) assertClose(1.0f, vertex[1])
+        assertEquals(setOf(-0.03125f, 0.03125f), top.vertices().map { it[2] }.toSet())
+        assertEquals(setOf(0.0f, 1.0f), top.vertices().map { it[3] }.toSet())
+        assertEquals(setOf(0.0f, 1.0f / 16.0f), top.vertices().map { it[4] }.toSet())
+        val bottom = strip(1, 0, Directions.UP)
+        assertEquals(-1.0f, -bottom.normal.y)
+        for (vertex in bottom.vertices()) assertClose(-1.0f, vertex[1])
+        assertEquals(setOf(0.0f, 1.0f), bottom.vertices().map { it[3] }.toSet())
+        assertEquals(setOf(0.0f, 1.0f / 16.0f), bottom.vertices().map { it[4] }.toSet())
+        val high = strip(1, 0, Directions.EAST)
+        assertEquals(-1.0f, -high.normal.x)
+        for (vertex in high.vertices()) assertClose(1.0f, vertex[0])
+        assertEquals(setOf(0.0f, 1.0f / 16.0f), high.vertices().map { it[3] }.toSet())
+        assertEquals(setOf(0.0f, 1.0f), high.vertices().map { it[4] }.toSet())
+        val low = strip(0, 1, Directions.WEST)
+        assertEquals(1.0f, -low.normal.x)
+        for (vertex in low.vertices()) assertClose(-1.0f, vertex[0])
+        assertEquals(setOf(0.0f, 1.0f / 16.0f), low.vertices().map { it[3] }.toSet())
+        assertEquals(setOf(0.0f, 1.0f), low.vertices().map { it[4] }.toSet())
+    }
+
+    @Test
+    fun paintingCellLightPositions() {
+        val position = Vec3d(10.5, 64.5, 20.03125)
+        assertEquals(BlockPosition(10, 64, 20), SpriteEntityLogic.Painting.light(position, Directions.NORTH, 0, 0, 2, 2))
+        assertEquals(BlockPosition(11, 65, 20), SpriteEntityLogic.Painting.light(position, Directions.NORTH, 1, 1, 2, 2))
+        assertEquals(BlockPosition(11, 64, 20), SpriteEntityLogic.Painting.light(position, Directions.SOUTH, 0, 0, 2, 2))
+        assertEquals(BlockPosition(10, 64, 20), SpriteEntityLogic.Painting.light(position, Directions.SOUTH, 1, 0, 2, 2))
+        assertEquals(BlockPosition(10, 64, 19), SpriteEntityLogic.Painting.light(Vec3d(10.5, 64.5, 19.5), Directions.WEST, 0, 0, 1, 1))
+        assertEquals(BlockPosition(10, 64, 20), SpriteEntityLogic.Painting.light(Vec3d(10.5, 64.5, 19.5), Directions.EAST, 1, 0, 2, 1))
     }
 
     @Test

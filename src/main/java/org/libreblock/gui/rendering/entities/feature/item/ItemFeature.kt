@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.BlockShader
@@ -115,8 +116,8 @@ open class ItemFeature(
         resolve(stack)?.let { return createMesh(stack, it) }
         val session = renderer.renderer.session
         val model = stack.item.getModel(session) ?: return
-        val display = this.display?.let { model.getDisplay(it) }?.matrix ?: Mat4f.EMPTY
-        val base = MMat4f(display).apply { translateXAssign(-0.5f); translateZAssign(-0.5f) }
+        val display = this.display?.let { model.getDisplay(it) }
+        val base = MMat4f(MeshBlockEntityRenderer.itemPlacement(display?.let { Triple(it.translation, it.rotation, it.scale) }))
         val mesh = BlockMeshBuilder(renderer.renderer.context)
         val consumer = mesh.glint(model.glint(stack))
         val tint = renderer.renderer.context.tints.getItemTint(stack, renderer.entity as? LivingEntity)

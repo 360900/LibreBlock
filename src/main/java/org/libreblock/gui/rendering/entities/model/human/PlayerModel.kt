@@ -26,10 +26,12 @@ import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.BASE_BIT
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.EARS_BIT
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder.Companion.WINGS_BIT
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 
 /** The avatar body drawn with the dynamic skin and cape (rendering/entity-models behaviors 30 to 33, rendering/skins-capes section 5); translucent. */
 class PlayerModel(
@@ -50,10 +52,11 @@ class PlayerModel(
     @Volatile
     private var frame: Frame? = null
 
-    private class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val mask: Int)
+    private class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val mask: Int, val outline: Boolean, val wings: DynamicTexture?)
 
-    fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor) {
-        frame = poses?.let { Frame(it, matrix, tint, mask) }
+    /** Sets this frame's pose; an [outline] frame is not drawn and only gives the glowing outline (behavior 14); [wings] textures the elytra. */
+    fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor, outline: Boolean = false, wings: DynamicTexture? = null) {
+        frame = poses?.let { Frame(it, matrix, tint, mask, outline, wings) }
     }
 
     override fun isVisible() = super.isVisible() && frame != null
@@ -70,10 +73,11 @@ class PlayerModel(
         val debug = avatar.renderer.context.textures.debugTexture.shaderId
         instance.matrix.set(frame.matrix)
         instance.updateModel(definition, frame.poses)
+        if (frame.outline) return
         manager.context.system.reset(faceCulling = false, blending = true)
         shader.use()
         shader.texture = skin?.texture?.shaderId ?: debug
-        shader.cape = skin?.cape?.shaderId ?: debug
+        shader.cape = (frame.wings ?: skin?.cape)?.shaderId ?: debug
         shader.tint = frame.tint
         shader.skinParts = frame.mask
         manager.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
@@ -88,12 +92,16 @@ class PlayerModel(
 
     companion object {
 
-        /** The shown render parts: a spectator only shows its head and hat; the cape needs a cape texture, visibility and no wings layer; the ears need visibility. */
-        fun mask(skinParts: Int, spectator: Boolean, invisible: Boolean, cape: Boolean, layers: Set<String>, ears: Boolean): Int {
+        /**
+         * The shown render parts: a spectator only shows its head and hat; the cape needs a cape texture, visibility and no wings layer; the ears
+         * need visibility; [wings] shows the elytra drawn with the player's own elytra or cape texture.
+         */
+        fun mask(skinParts: Int, spectator: Boolean, invisible: Boolean, cape: Boolean, layers: Set<String>, ears: Boolean, wings: Boolean = false): Int {
             if (spectator) return skinParts and SkinParts.HAT.bitmask
             var mask = skinParts or BASE_BIT
             if (invisible || !cape || EquipmentLayers.WINGS in layers) mask = mask and SkinParts.CAPE.bitmask.inv()
             if (ears && !invisible) mask = mask or EARS_BIT
+            if (wings) mask = mask or WINGS_BIT
             return mask
         }
     }

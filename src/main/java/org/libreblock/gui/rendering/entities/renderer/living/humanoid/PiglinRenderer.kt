@@ -132,6 +132,7 @@ class PiglinRenderer<E : LivingEntity>(
     private val worn = WornHead.Layer(this, WornHead.PIGLIN)
     private val held = HeldItems.Layer(this)
     private val armor = HumanoidArmor.Layer(armorMeshes)
+    private val wings = Wings.Layer()
 
     override fun isShaking() = super.isShaking() || (entity is AbstractPiglin && !entity.isImmuneToZombification && false)
 
@@ -161,6 +162,7 @@ class PiglinRenderer<E : LivingEntity>(
         }
         submitBase(model.name, model.mesh, pose, base, translucent = true)
         worn.submit(base, pose, isBaby, state.walkPosition)
+        wings.submit(this, base, state.baby, state.partial, state.crouching)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
     }

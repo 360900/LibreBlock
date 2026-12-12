@@ -25,8 +25,12 @@ object EntityEasterEggs {
     /** Behavior 11: a player uses its game profile name, any other living entity the first 11 characters of its custom name; avatars need the cape shown. */
     fun Entity.isFlipped(): Boolean {
         if (!FLIP_ENABLED || this !is LivingEntity) return false
-        return isUpsideDown(this is PlayerEntity, if (this is PlayerEntity) additional.name else customName?.message, this is Avatar, this is Avatar && SkinParts.CAPE in skinParts)
+        val player = this is PlayerEntity
+        return isUpsideDown(player, flipName(player, (this as? PlayerEntity)?.additional?.name, customName?.message), this is Avatar, this is Avatar && SkinParts.CAPE in skinParts)
     }
+
+    /** The name compared: a player's game profile name, every other entity's custom name. */
+    fun flipName(player: Boolean, profile: String?, custom: String?) = if (player) profile else custom
 
     fun isUpsideDown(player: Boolean, name: String?, avatar: Boolean, cape: Boolean): Boolean {
         val compared = if (player) name else name?.take(11)

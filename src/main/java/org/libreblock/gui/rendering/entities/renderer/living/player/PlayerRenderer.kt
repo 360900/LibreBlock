@@ -81,12 +81,9 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         EntityRenderLogic.rotations(matrix, placement)
         if (placement.deathTime > 0.0f || placement.sleeping || placement.autoSpin) return
         if (state.fallFlying) {
-            val scale = PlayerMeshes.flyingScale(flyingTicks + state.partial)
-            matrix.rotateXAssign(EntityRenderLogic.rad(scale * (-90.0f - state.headPitch)))
             val vel = entity.physics.velocity
             val front = entity.renderInfo.rotation.front
-            val yaw = PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z)
-            if (yaw != 0.0f) matrix.rotateYAssign(yaw)
+            PlayerMeshes.fallFlying(matrix, PlayerMeshes.flyingScale(flyingTicks + state.partial), state.headPitch, PlayerMeshes.flyingYaw(vel.x.toFloat(), vel.z.toFloat(), front.x, front.z))
         } else if (state.swimming) {
             matrix.rotateXAssign(EntityRenderLogic.rad(-90.0f - state.headPitch))
             matrix.translateAssign(Vec3f(0.0f, -1.0f, 0.3f))
