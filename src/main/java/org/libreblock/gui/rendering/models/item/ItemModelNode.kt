@@ -32,13 +32,17 @@ class ItemDefinition(
 ) {
     var broken = false
 
-    /** Bakes every model node through [models]; a `minecraft:model` that fails breaks the definition, a special one only its node (rules 1 and 14). */
+    /**
+     * Bakes every model node through [models]; a `minecraft:model` that fails (null) breaks the definition, a special one only its node (rules 1 and 14).
+     * A model baked as the missing model, one that cannot be found (rendering/terrain 12), is the missing model of rule 15 in its node only.
+     */
     fun bake(models: (ResourceLocation) -> BakedItemModel?) {
         broken = false
+        fun found(model: BakedItemModel?) = model?.takeUnless { it.id == ItemModelResolver.MISSING }
         fun visit(node: ItemModelNode) {
             when (node) {
-                is ItemModelNode.Model -> node.baked = models(node.model).also { if (it == null) broken = true }
-                is ItemModelNode.Special -> node.baked = if (SpecialItemModels.valid(node.type, node.data)) models(node.base) else null
+                is ItemModelNode.Model -> node.baked = found(models(node.model).also { if (it == null) broken = true })
+                is ItemModelNode.Special -> node.baked = if (SpecialItemModels.valid(node.type, node.data)) found(models(node.base)) else null
                 else -> Unit
             }
             node.children().forEach(::visit)

@@ -104,8 +104,9 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         models.clear()
     }
 
+    /** A model that cannot be found is the missing model in its place (rendering/terrain 12); only a bake failure, null, breaks its definition (rendering/items 1). */
     private fun bake(id: ResourceLocation): BakedItemModel? {
-        val unbaked = models[id] ?: return null
+        val unbaked = models[id] ?: return missing
         return try {
             if (unbaked.generated) generated(id, unbaked) else elements(id, unbaked)
         } catch (error: Exception) {

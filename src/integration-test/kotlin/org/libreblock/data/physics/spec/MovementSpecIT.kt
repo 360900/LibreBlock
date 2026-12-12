@@ -926,4 +926,19 @@ class MovementSpecIT {
         player.position(0.5, 70.15, 0.5)
         player.velocity(0.0, 0.09, 0.0)
     }
+
+    fun `5, 23, 150, 151 and 153 a spectator switch on ground carries the ground velocity without collision`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.tick()
+        player.velocity(0.0, -0.0784, 0.0)
+        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.abilities = Gamemodes.SPECTATOR.abilities
+        player.tick()
+        player.position(0.5, FLOOR - 0.0784, 0.5)
+        player.velocity(0.0, -0.0784 * 0.6, 0.0)
+        player.tick(9)
+        player.position(0.5, FLOOR - 0.0784 * (1.0 - Math.pow(0.6, 7.0)) / 0.4, 0.5)
+        player.velocity(0.0, 0.0, 0.0)
+        assertTrue(player.abilities.flying)
+    }
 }

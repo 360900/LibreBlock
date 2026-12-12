@@ -172,6 +172,13 @@ class ItemModelResolutionTest {
     }
 
     @Test
+    fun `a case naming a model that cannot be found is missing only in its place`() {
+        env.define("map", """{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data","cases":[{"when":"pack:chart","model":${model("pack:item/chart")}}],"fallback":${model("minecraft:item/map")}}}""") { if (it.namespace == "pack") env.missing else ItemTestUtil.model(it) }
+        assertEquals(listOf("minecraft:item/map"), models(env.resolve(stack("map"))))
+        assertEquals(listOf("minecraft:builtin/missing"), models(env.resolve(stack("map", components = mapOf(ItemStackComponents.CUSTOM_MODEL_DATA to mapOf("strings" to listOf("pack:chart")))))))
+    }
+
+    @Test
     fun `vector 7 clock in the nether`() {
         val thresholds = FloatArray(64) { if (it == 0) 0.0f else it - 0.5f }
         val time = ItemRangeProperty.Time(true, "random") { 0.25f }

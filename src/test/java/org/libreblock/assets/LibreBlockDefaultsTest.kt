@@ -91,6 +91,14 @@ class LibreBlockDefaultsTest {
     }
 
     @Test
+    fun `fullscreen resolution row reads as ui screens 40 names it`() {
+        val language = translate(load())
+        assertEquals("Fullscreen Resolution", language.text("options.fullscreen.resolution"))
+        assertEquals("Current", language.text("options.fullscreen.current"))
+        assertEquals("1920x1080 @ 60 Hz, 24-bit", language.forceTranslate("options.fullscreen.entry".toResourceLocation(), 1920, 1080, 60, 24).message)
+    }
+
+    @Test
     fun `vanilla fills keys our defaults lack`() {
         val assets = load(vanilla = pack(mapOf("vanilla.only.key" to "Vanilla only")))
         assertEquals("Vanilla only", translate(assets).text("vanilla.only.key"))
