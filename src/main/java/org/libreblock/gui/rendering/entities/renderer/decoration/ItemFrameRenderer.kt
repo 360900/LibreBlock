@@ -50,6 +50,8 @@ class ItemFrameRenderer<E : ItemFrame>(
 ) : EntityRenderer<E>(renderer, entity) {
     private val frameFeature = ItemFrameFeature(this).register()
 
+    override val renderOffset: Vec3f get() = renderOffset(entity.facing)
+
     override fun updateMatrix(delta: Duration) {
         val offset = renderer.context.camera.offset.offset
         val pos = entity.renderInfo.position

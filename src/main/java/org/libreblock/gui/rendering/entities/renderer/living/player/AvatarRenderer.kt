@@ -88,9 +88,12 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
 
     override fun scale(matrix: MMat4f) = matrix.scaleAssign(Vec3f(PlayerRenderer.SCALE))
 
-    override fun offset(state: LivingRenderState, matrix: MMat4f) {
-        if (state.crouching) matrix.translateAssign(Vec3f(0.0f, PlayerMeshes.crouchOffset(state.scale), 0.0f))
-    }
+    override val renderOffset: Vec3f get() = if (state.crouching) Vec3f(0.0f, PlayerMeshes.crouchOffset(state.scale), 0.0f) else Vec3f.EMPTY
+
+    /** rendering/entity-light-shadows B10: the render offset is removed again before the shadow. */
+    override val shadowOffset: Vec3f get() = Vec3f.EMPTY
+
+    override fun offset(state: LivingRenderState, matrix: MMat4f) = matrix.translateAssign(renderOffset)
 
     /** Applies the skin parts, cape and ears to [pose] and hands the frame to the model; a spectator only shows its head and hat. */
     protected fun submitAvatar(state: LivingRenderState, base: MMat4f, pose: ModelPose, spectator: Boolean, ears: Boolean) {

@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureManager
+import org.libreblock.gui.rendering.entities.feature.flame.FlameFeature
 import org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowFeature
 import org.libreblock.gui.rendering.entities.feature.text.name.EntityNameFeature
@@ -47,6 +48,7 @@ abstract class EntityRenderer<E : Entity>(
 
     val hitbox = HitboxFeature(this).register()
     val name = EntityNameFeature(this).register()
+    val flame = FlameFeature(this).register()
     val shadow = ShadowFeature(this).register()
 
     /** The packed entity light of this frame (rendering/entity-light-shadows A1). */
@@ -61,8 +63,11 @@ abstract class EntityRenderer<E : Entity>(
     open val shadowRadius: Float get() = EntityShadows.radius(entity)
     open val shadowStrength: Float get() = 1.0f
 
+    /** The renderer's render offset, added to the render position (rendering/entity-models, rendering/entity-flames 11). */
+    open val renderOffset: Vec3f get() = Vec3f.EMPTY
+
     /** The render offset the shadow moves with (rendering/entity-light-shadows B10). */
-    open val shadowOffset: Vec3f get() = Vec3f.EMPTY
+    open val shadowOffset: Vec3f get() = renderOffset
 
     /** When set, the position drawn at instead of the entity's, such as an item flying to its collector (rendering/particles rule 145). */
     @Volatile
@@ -122,12 +127,15 @@ abstract class EntityRenderer<E : Entity>(
         features.invalidate()
     }
 
+    /** An entity hidden from the camera still submits its flame (rendering/entity-flames 1.1). */
     open fun collect(drawer: EntityDrawer) {
-        features.collect(drawer)
+        if (!isHidden()) features.collect(drawer) else if (flame.isVisible()) flame.collect(drawer)
     }
 
+    open fun isHidden() = !isVisibleTo(renderer.context.requireSession().camera.entity)
+
     open fun isVisibleTo(camera: Entity) = entity.isVisibleTo(camera)
-    open fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && display?.drawn != false && isVisibleTo(renderer.context.requireSession().camera.entity) && isCameraVisible() // some features are visible through walls, TODO: optimize this case
+    open fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && display?.drawn != false && isCameraVisible() // some features are visible through walls, TODO: optimize this case
 
     /** Spec rendering/camera rule 38. */
     fun isCameraVisible(): Boolean {

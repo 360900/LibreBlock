@@ -15,8 +15,11 @@ package org.libreblock.gui.rendering.chunk.entities.renderer.spawner
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.BlockEntityNbt.int
+import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.entities.block.MobSpawnerBlockEntity
 import org.libreblock.data.entities.block.trial.TrialSpawnerBlockEntity
 import org.libreblock.data.entities.entities.Entity
@@ -54,6 +57,7 @@ class SpawnerDisplayRenderer(override val entity: BlockEntity, private val conte
         }
         val mob = this.mob ?: return
         val partial = BlockEntityRenderSystem.of(context).partial
+        display.light = context.session?.world?.getLight(entity.position)
         display.draw(BlockEntityRenderLogic.spawnerTransform(BlockEntityRenderLogic.spawnerSpin(previous.toFloat(), spin.toFloat(), partial), mob.dimensions.x, mob.dimensions.y))
     }
 
@@ -63,9 +67,16 @@ class SpawnerDisplayRenderer(override val entity: BlockEntity, private val conte
         val type = session.registries.entityType[id] ?: return null
         val position = Vec3d(entity.position.x + 0.5, entity.position.y + 0.4, entity.position.z + 0.5)
         val mob = runCatching { type.build(session, position, EntityRotation(0.0f, 0.0f), null, null)?.apply { init() } }.getOrNull() ?: return null
+        fire(spawnData())?.let { mob.burningTime = it }
         entities.renderers += mob
         mob.renderer?.let { it.display = display; it.features -= it.hitbox; it.features -= it.name } // a display, not a world entity
         return mob
+    }
+
+    private fun spawnData() = when (val entity = entity) {
+        is MobSpawnerBlockEntity -> entity.nextSpawnData?.raw
+        is TrialSpawnerBlockEntity -> entity.nextSpawnData?.raw
+        else -> null
     }
 
     private fun remove() {
@@ -73,5 +84,11 @@ class SpawnerDisplayRenderer(override val entity: BlockEntity, private val conte
         this.mob = null
         this.id = null
         context.renderer[EntitiesRenderer]?.renderers?.minusAssign(mob)
+    }
+
+    companion object {
+
+        /** rendering/entity-flames 4.3: the display mob never ticks, so a positive `Fire` of its spawn data keeps it burning. */
+        fun fire(spawnData: JsonObject?): Int? = spawnData?.map("entity")?.int("Fire", 0)?.toShort()?.toInt()?.takeIf { it > 0 }
     }
 }

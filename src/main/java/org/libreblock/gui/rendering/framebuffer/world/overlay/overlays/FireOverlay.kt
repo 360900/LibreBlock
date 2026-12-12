@@ -50,7 +50,7 @@ class FireOverlay(
             if (player.physics.submersion[lava] > 0.0 && !config.lava) {
                 return false
             }
-            return player.isOnFire
+            return player.showsFire
         }
     private var mesh: Mesh? = null
     private var projection: Mat4f? = null

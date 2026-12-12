@@ -25,6 +25,7 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.particle.*
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
@@ -226,6 +227,9 @@ class ItemPickupParticle(session: PlaySession, val item: Entity, val target: Ent
     var targetX = 0.0; var targetY = 0.0; var targetZ = 0.0
     var previousTargetX = 0.0; var previousTargetY = 0.0; var previousTargetZ = 0.0
     var life = 0
+
+    /** rendering/entity-flames 4.2: the fire flag, extracted once when the animation starts. */
+    val burning = EntityLight.flame(item)
 
     init {
         updateTarget()

@@ -36,13 +36,13 @@ class EndermanRenderer(renderer: EntitiesRenderer, entity: Enderman) : LivingMod
     private val random = Random()
     private val block = BlockFeature(this, null).register()
 
-    override var shadowOffset = Vec3f.EMPTY
+    override var renderOffset = Vec3f.EMPTY
         private set
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         val jitter = if (entity.isScreaming) Vec3f(random.nextGaussian().toFloat() * JITTER, 0.0f, random.nextGaussian().toFloat() * JITTER) else Vec3f.EMPTY
         matrix.translateAssign(jitter)
-        shadowOffset = jitter * placement.scale
+        renderOffset = jitter * placement.scale
         super.rotations(matrix, placement)
     }
 

@@ -50,11 +50,12 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
             iterator.remove()
             renderer.queue += { copy.unload() }
         }
-        for (particle in active) items.getOrPut(particle) { create(particle.item as ItemEntity) }.positionOverride = particle.interpolatedPosition(partial)
+        for (particle in active) items.getOrPut(particle) { create(particle) }.positionOverride = particle.interpolatedPosition(partial)
         return items.values
     }
 
-    private fun create(item: ItemEntity) = ItemEntityRenderer(renderer, item).apply {
+    private fun create(particle: ItemPickupParticle) = ItemEntityRenderer(renderer, particle.item as ItemEntity).apply {
+        flame.frozen = particle.burning
         shadow.enabled = false
         name.enabled = false
         hitbox.enabled = false

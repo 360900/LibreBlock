@@ -550,9 +550,11 @@ class RavagerRenderer(renderer: EntitiesRenderer, entity: Ravager) : LivingModel
 class ShulkerRenderer(renderer: EntitiesRenderer, entity: Shulker) : LivingModelRenderer<Shulker>(renderer, entity) {
     private val pose = ModelPose(UNCOLORED.mesh)
 
+    override val renderOffset: Vec3f get() = entity.renderOffset(entity.renderInfo.partial)?.let { Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()) } ?: Vec3f.EMPTY
+
     override fun updateMatrix(delta: Duration) {
         super.updateMatrix(delta)
-        entity.renderOffset(entity.renderInfo.partial)?.let { matrix.translateAssign(Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat())) }
+        matrix.translateAssign(renderOffset)
     }
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {

@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.feature.register
 
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.block.BlockRegister
+import org.libreblock.gui.rendering.entities.feature.flame.FlameRegister
 import org.libreblock.gui.rendering.entities.feature.hitbox.HitboxManager
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowRegister
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextRegister
@@ -33,6 +34,7 @@ class EntityRenderFeatures(renderer: EntitiesRenderer) : Initializable {
     val block = BlockRegister(renderer).register()
     val lightning = LightningRegister(renderer).register()
     val shadow = ShadowRegister(renderer).register()
+    val flame = FlameRegister(renderer).register()
 
 
     override fun init() {

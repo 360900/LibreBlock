@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.renderer
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -22,6 +23,10 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 class EntityDisplay {
     @Volatile
     var transform = Mat4f()
+
+    /** The block entity's own light, used instead of the entity light by the flame (rendering/entity-flames 16.3.4). */
+    @Volatile
+    var light: LightLevel? = null
 
     @Volatile
     private var last: ValueTimeMark? = null

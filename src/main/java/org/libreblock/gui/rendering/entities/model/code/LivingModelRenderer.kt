@@ -26,7 +26,6 @@ import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlipped
 import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRenderer
 import org.libreblock.gui.rendering.entities.util.EntitySpeed
-import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 import kotlin.time.Duration
@@ -101,7 +100,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     }
 
     /** Invisible living entities still run: their layers and outline decide for themselves (behaviors 14 and 15, edge case 10). */
-    override fun isVisible() = visibility >= EntityVisibilityLevels.OCCLUDED && display?.drawn != false && isCameraVisible()
+    override fun isHidden() = false
 
     companion object {
         val GHOST_ALPHA = (EntityRenderLogic.INVISIBLE_TINT ushr 24) / 255.0f
