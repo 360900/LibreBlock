@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.post
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import java.nio.ByteBuffer
 
 interface PostBackend {
@@ -60,12 +61,12 @@ class PostSampler(
 
 class PostShaderException(message: String) : Exception(message)
 
-enum class PostBlend {
-    NONE,
+enum class PostBlend(val sourceRGB: BlendingFunctions, val destinationRGB: BlendingFunctions, val sourceAlpha: BlendingFunctions, val destinationAlpha: BlendingFunctions) {
+    NONE(BlendingFunctions.ONE, BlendingFunctions.ZERO, BlendingFunctions.ONE, BlendingFunctions.ZERO),
 
     /** Colour over the output by source alpha, output alpha kept (entity outline composite) */
-    OUTLINE,
+    OUTLINE(BlendingFunctions.SOURCE_ALPHA, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, BlendingFunctions.ZERO, BlendingFunctions.ONE),
 
-    /** Straight alpha over the output */
-    OVER,
+    /** Premultiplied colour over the output: the world target starts transparent, so its translucent layers already hold colour × alpha */
+    OVER(BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA),
 }

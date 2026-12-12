@@ -47,7 +47,7 @@ object LevelEventTestUtil {
         "poof", "block",
     ).map { minecraft(it) }
 
-    data class Spawn(val type: ResourceLocation, val position: Vec3d, val velocity: Vec3d, val data: ParticleData)
+    data class Spawn(val type: ResourceLocation, val position: Vec3d, val velocity: Vec3d, val data: ParticleData, val configure: ((Particle) -> Unit)? = null)
 
     class Recorder : AbstractParticleRenderer {
         override val random = Random(0)
@@ -59,7 +59,7 @@ object LevelEventTestUtil {
 
         override fun spawn(session: PlaySession, type: ParticleType, position: Vec3d, velocity: MVec3d, data: ParticleData, configure: ((Particle) -> Unit)?): Particle? {
             counts[type.identifier] = (counts[type.identifier] ?: 0) + 1
-            if (spawns.size < recordLimit) spawns += Spawn(type.identifier, position, Vec3d(velocity.x, velocity.y, velocity.z), data)
+            if (spawns.size < recordLimit) spawns += Spawn(type.identifier, position, Vec3d(velocity.x, velocity.y, velocity.z), data, configure)
             return null
         }
 

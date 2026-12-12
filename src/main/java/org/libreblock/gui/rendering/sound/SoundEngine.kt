@@ -90,8 +90,13 @@ class SoundEngine(
     /** Pitch P (sound/engine 4.3). */
     fun pitch(sound: SoundInstance, variant: ResolvedSound) = (sound.pitch * variant.pitch).coerceIn(0.5f, 2.0f)
 
+    /** Starts [sound]; every request is logged at verbose level with its result. */
     @Synchronized
-    fun play(sound: SoundInstance): StartResult {
+    fun play(sound: SoundInstance): StartResult = start(sound).also { result ->
+        Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Sound ${sound.sound} ${sound.category} at ${sound.position} volume ${sound.volume} pitch ${sound.pitch}: $result" }
+    }
+
+    private fun start(sound: SoundInstance): StartResult {
         if (!sound.canPlay()) return StartResult.NOT_STARTED
         val variant = definitions.select(sound.sound, sound.random)
         if (variant == null) {

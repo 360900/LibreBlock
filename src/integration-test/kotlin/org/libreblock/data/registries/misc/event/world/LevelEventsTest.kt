@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.test.IT
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -478,6 +479,23 @@ class LevelEventsTest {
         sound(session, 2007, data = 8364543)
         assertEquals(particles.counts[minecraft("item")], 8)
         assertEquals(particles.counts[minecraft("instant_effect")], 100)
+    }
+
+    fun `2002 and 2007 colour the potion particles by data times brightness`() {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        session.camera(0.5, 64.5, 0.5)
+        util.setRandom(session, Constant(0, 0.5))
+        for (id in intArrayOf(2002, 2007)) {
+            particles.spawns.clear()
+            sound(session, id, data = 0xFFF82423.toInt())
+            val effect = particles.spawns.first { it.type != minecraft("item") }
+            val particle = object : BillboardParticle(session, 0.0, 0.0, 0.0) {}
+            effect.configure!!.invoke(particle)
+            assertEquals(particle.red, 248 / 255.0f * 0.875f, 1.0e-6f)
+            assertEquals(particle.green, 36 / 255.0f * 0.875f, 1.0e-6f)
+            assertEquals(particle.blue, 35 / 255.0f * 0.875f, 1.0e-6f)
+        }
     }
 
     fun `2003 ender eye`() {

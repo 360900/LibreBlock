@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.system.opengl.post
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.post.*
-import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
@@ -217,11 +216,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
     override fun draw(program: PostProgram, output: PostRenderTarget, samplers: List<PostSampler>, blocks: Map<String, ByteBuffer>, blend: PostBlend) {
         program as Program
         system.shader.shader = null
-        when (blend) {
-            PostBlend.NONE -> system.reset(depthTest = false, blending = false, faceCulling = false)
-            PostBlend.OUTLINE -> system.reset(depthTest = false, blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
-            PostBlend.OVER -> system.reset(depthTest = false, blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
-        }
+        system.reset(depthTest = false, blending = blend != PostBlend.NONE, faceCulling = false, sourceRGB = blend.sourceRGB, destinationRGB = blend.destinationRGB, sourceAlpha = blend.sourceAlpha, destinationAlpha = blend.destinationAlpha)
         system.polygonMode = PolygonModes.FILL
         bind(output)
 

@@ -542,9 +542,10 @@ object LevelEventHandler {
             val vy = 0.01 + 0.5 * random.nextDouble()
             val vz = sin(angle) * d
             val brightness = 0.75f + 0.25f * random.nextFloat()
-            val color = (((red * brightness).toInt() and 0xFF) shl 16) or (((green * brightness).toInt() and 0xFF) shl 8) or ((blue * brightness).toInt() and 0xFF)
-            val particleData = CodecParticleData(type, mapOf("color" to color, "power" to d.toFloat()))
-            insert(session, type, Vec3d(position.x + 0.5 + 0.1 * vx, position.y + 0.3, position.z + 0.5 + 0.1 * vz), MVec3d(vx, vy, vz), particleData)
+            val particleData = CodecParticleData(type, mapOf("color" to -1, "power" to d.toFloat()))
+            insert(session, type, Vec3d(position.x + 0.5 + 0.1 * vx, position.y + 0.3, position.z + 0.5 + 0.1 * vz), MVec3d(vx, vy, vz), particleData) {
+                (it as? BillboardParticle)?.color(red * brightness, green * brightness, blue * brightness)
+            }
         }
     }
 
