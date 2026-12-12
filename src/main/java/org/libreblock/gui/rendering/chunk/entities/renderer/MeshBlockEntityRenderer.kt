@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -128,6 +129,15 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
 
     protected fun drawBlock(mesh: Mesh, matrix: Mat4f, light: LightLevel, blending: Boolean = true) {
         context.system.reset(faceCulling = false, blending = blending)
+        drawMesh(mesh, matrix, light)
+    }
+
+    protected fun drawBlock(mesh: Mesh, matrix: Mat4f, light: LightLevel, settings: RenderSettings) {
+        context.system.set(settings)
+        drawMesh(mesh, matrix, light)
+    }
+
+    private fun drawMesh(mesh: Mesh, matrix: Mat4f, light: LightLevel) {
         val shader = system.block
         shader.use()
         shader.matrix = matrix

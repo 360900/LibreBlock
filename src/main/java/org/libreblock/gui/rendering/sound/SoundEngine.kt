@@ -98,6 +98,7 @@ class SoundEngine(
 
     private fun start(sound: SoundInstance): StartResult {
         if (!sound.canPlay()) return StartResult.NOT_STARTED
+        Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Play sound ${sound.sound} (category=${sound.category}, volume=${sound.volume}, pitch=${sound.pitch}, position=${sound.position})" }
         val variant = definitions.select(sound.sound, sound.random)
         if (variant == null) {
             if (warned.add(sound.sound)) warn("Unable to play sound ${sound.sound}")

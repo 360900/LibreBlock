@@ -23,6 +23,8 @@ import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.models.block.state.render.BlockRender
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.abs
@@ -619,6 +621,16 @@ object BlockEntityRenderLogic {
         source && !extending -> PistonPlan(true, progress >= 0.5f, true)
         else -> PistonPlan(false, null, false)
     }
+
+    /** The light of a drawn moving state at and around its [lookup] position (rendering/block-entity-models 91): the brightest of the cell and its six neighbours. */
+    fun pistonLight(lookup: BlockPosition, light: (BlockPosition) -> LightLevel): LightLevel {
+        var result = light(lookup)
+        for (direction in Directions.VALUES) result = result.max(light(lookup + direction))
+        return result
+    }
+
+    /** The moving block pipeline of a drawn state (rendering/shaders-core 26): translucent blending for translucent models, else none; both cull and write depth. */
+    fun pistonSettings(model: BlockRender?) = if (model?.translucent == true) DefaultSettings.TRANSLUCENT else DefaultSettings.OPAQUE
 
     // copper golem statues
 

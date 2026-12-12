@@ -16,7 +16,18 @@ package org.libreblock.gui.rendering.chunk.entities.model
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.gui.rendering.models.block.state.baked.Shades
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
@@ -203,6 +214,34 @@ class BlockEntityRenderLogicTest {
         assertEquals(BlockEntityRenderLogic.pistonProgress(0.5f, 0.5f, 3.0f), 0.5f)
         assertClose(1.0f, BlockEntityRenderLogic.pistonProgress(0.5f, 1.0f, 2.0f))
         assertClose(0.75f, BlockEntityRenderLogic.pistonProgress(0.5f, 1.0f, 0.5f))
+    }
+
+    private fun model(vararg transparencies: TextureTransparencies) = BakedModel(Array(Directions.SIZE) { side ->
+        transparencies.map { BakedFace(FloatArray(12), UnpackedUVArray(FloatArray(8)), Shades.UP, -1, Directions[side], Texture::class.java.allocate(), transparency = it) }.toTypedArray()
+    }, arrayOfNulls(Directions.SIZE), null, null)
+
+    fun `moving blocks are lit at and around their lookup position`() {
+        val lookup = BlockPosition(10, 64, 0)
+        val lights = mapOf(lookup to LightLevel.EMPTY, lookup + Directions.UP to LightLevel(0, 15), lookup + Directions.WEST to LightLevel(7, 3), lookup + Directions.UP + Directions.UP to LightLevel.MAX)
+        val light = BlockEntityRenderLogic.pistonLight(lookup) { lights[it] ?: LightLevel.EMPTY }
+        assertEquals(light.sky, 15)
+        assertEquals(light.block, 7)
+        assertEquals(BlockEntityRenderLogic.pistonLight(lookup) { if (it == lookup) LightLevel(4, 9) else LightLevel(2, 1) }.raw, LightLevel(4, 9).raw)
+    }
+
+    fun `moving block pipelines`() {
+        for (model in listOf(null, model(TextureTransparencies.OPAQUE), model(TextureTransparencies.OPAQUE, TextureTransparencies.TRANSPARENT))) {
+            val settings = BlockEntityRenderLogic.pistonSettings(model)
+            assertFalse(settings.blending)
+            assertTrue(settings.faceCulling)
+            assertTrue(settings.depthMask)
+        }
+        val translucent = BlockEntityRenderLogic.pistonSettings(model(TextureTransparencies.TRANSPARENT, TextureTransparencies.TRANSLUCENT))
+        assertTrue(translucent.blending)
+        assertTrue(translucent.faceCulling)
+        assertTrue(translucent.depthMask)
+        assertEquals(translucent.sourceRGB, BlendingFunctions.SOURCE_ALPHA)
+        assertEquals(translucent.destinationRGB, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
     }
 
     fun `structure colors and cell bounds`() {

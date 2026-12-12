@@ -38,13 +38,15 @@ class MovingPistonRenderer(entity: PistonBlockEntity, context: RenderContext) : 
         }
         val matrix = cameraMatrix()
         matrix.translateAssign(BlockEntityRenderLogic.pistonOffset(entity.facing, progress, entity.extending))
-        blockMesh("moved", drawn, source)?.let { drawBlock(it, matrix.unsafe, system.light(source), false) }
+        blockMesh("moved", drawn, source)?.let { drawBlock(it, matrix.unsafe, BlockEntityRenderLogic.pistonLight(source, system::light), drawn.settings) }
 
         if (!plan.base) return
         val base = moved.withProperties(BlockProperties.PISTON_EXTENDED to true)
         val lookup = source + movement
-        blockMesh("base", base, source)?.let { drawBlock(it, cameraMatrix().unsafe, system.light(lookup), false) }
+        blockMesh("base", base, source)?.let { drawBlock(it, cameraMatrix().unsafe, BlockEntityRenderLogic.pistonLight(lookup, system::light), base.settings) }
     }
+
+    private val BlockState.settings get() = BlockEntityRenderLogic.pistonSettings(block.model ?: model)
 
     private fun head(moved: BlockState, short: Boolean): BlockState? {
         val block = context.requireSession().registries.block[HEAD] ?: return null
