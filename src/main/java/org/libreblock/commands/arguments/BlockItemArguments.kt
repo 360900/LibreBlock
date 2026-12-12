@@ -656,10 +656,18 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         state.terminalChar('[') ?: return null
         state.cut()
         val conditions = mutableListOf<List<ItemPredicateAlternative>>()
+        val conditionsStart = reader.cursor
         reader.skipWhitespace()
         if (reader.peekOrNull() != ']') {
             while (true) {
-                val alts = parseDisjunction(state, context) ?: return null
+                val alts = parseDisjunction(state, context)
+                if (alts == null) {
+                    if (conditions.isEmpty()) {
+                        reader.cursor = conditionsStart
+                        state.terminalChar(']')
+                    }
+                    return null
+                }
                 conditions += alts
                 reader.skipWhitespace()
                 if (reader.peekOrNull() == ',') {

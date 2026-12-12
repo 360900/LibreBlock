@@ -15,6 +15,7 @@ package org.libreblock.commands.arguments
 
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
@@ -39,6 +40,7 @@ class SessionRegistryView(
             minecraft("attribute") -> session.registries.attribute
             minecraft("menu") -> session.registries.containerType
             minecraft("game_event") -> session.registries.gameEvent
+            CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY -> BuiltinRegistries.find(registry.path)?.registry
             else -> null
         }
     }

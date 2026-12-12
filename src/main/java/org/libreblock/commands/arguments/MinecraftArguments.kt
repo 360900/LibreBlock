@@ -520,6 +520,7 @@ object ComponentArgumentType : CommandArgumentType<Any> {
         val start = reader.cursor
         val value = SnbtGrammar.parseValue(reader)
         try {
+            NbtComponents.requireDecodable(value)
             NbtComponents.validate(value, null)
         } catch (e: Exception) {
             CommandSyntaxError.resetAndThrow(reader, start, "argument.component.invalid", e.message ?: value.toString())
@@ -532,23 +533,19 @@ object ComponentArgumentType : CommandArgumentType<Any> {
 }
 
 object StyleArgumentType : CommandArgumentType<Map<String, Any>> {
-    private val VALID_STYLE_BOOLS = setOf("bold", "italic", "underlined", "strikethrough", "obfuscated")
-
     override fun parse(reader: BrigadierReader, context: CommandParseContext): Map<String, Any> {
         val start = reader.cursor
         val value = SnbtGrammar.parseValue(reader)
         if (value !is Map<*, *>) {
             CommandSyntaxError.resetAndThrow(reader, start, "argument.style.invalid", "Not a map: $value")
         }
-        @Suppress("UNCHECKED_CAST")
-        val map = value as Map<String, Any>
-        for (key in VALID_STYLE_BOOLS) {
-            val v = map[key] ?: continue
-            if (v !is Boolean && v !is Byte) {
-                CommandSyntaxError.resetAndThrow(reader, start, "argument.style.invalid", "Invalid boolean for '$key': $v")
-            }
+        try {
+            NbtComponents.requireStyle(value)
+        } catch (e: IllegalArgumentException) {
+            CommandSyntaxError.resetAndThrow(reader, start, "argument.style.invalid", e.message ?: value.toString())
         }
-        return map
+        @Suppress("UNCHECKED_CAST")
+        return value as Map<String, Any>
     }
 
     override fun listSuggestions(context: CommandParseContext, builder: SuggestionCollector): SuggestionResult =

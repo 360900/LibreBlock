@@ -256,6 +256,11 @@ class BlockItemAndSmallTypesTest {
             ItemPredicateArgumentType.parse(BrigadierReader("*[count=1,]"), c)
         }
 
+        // the optional condition list: "]" is expected right after "[", not after a ','
+        fun predicateSuggestions(text: String) = (ItemPredicateArgumentType.listSuggestions(c, SuggestionCollector(text, 0)) as SuggestionResult.Local).items.map { it.text }
+        assertTrue(predicateSuggestions("*[").containsAll(listOf("!", "]", "minecraft:count", "minecraft:enchantments", "minecraft:custom_name")))
+        assertFalse("]" in predicateSuggestions("*[damage,"))
+
         val pUnknown = assertThrows<CommandSyntaxError> { ParticleArgumentType.parse(BrigadierReader("nope"), c) }
         assertEquals("particle.notFound", pUnknown.key)
         assertEquals(4, pUnknown.position)

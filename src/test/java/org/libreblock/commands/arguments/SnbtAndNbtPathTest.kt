@@ -231,4 +231,19 @@ class SnbtAndNbtPathTest {
         assertEquals("argument.style.invalid", badStyle.key)
         assertEquals(0, badStyle.position)
     }
+
+    @Test
+    fun `component and style values decode with the text component codec`() {
+        val c = CommandParseContext.restricted()
+        for (text in listOf("{foo:1}", "[]", "1", "{text:1}", "{text:'a',color:'nope'}", "{text:'a',extra:[]}", "{translate:'x',with:[{}]}", "{nbt:'a',interpret:true,plain:true,entity:'@s'}", "{nbt:'a'}", "{text:'a',bold:'yes'}")) {
+            val error = assertThrows<CommandSyntaxError>(text) { ComponentArgumentType.parse(BrigadierReader(text), c) }
+            assertEquals("argument.component.invalid", error.key, text)
+            assertEquals(0, error.position, text)
+        }
+        for (text in listOf("'a'", "['a',{text:'b'}]", "{translate:'x',with:[1,true,'s',{keybind:'k'}]}", "{score:{name:'@s',objective:'o'}}", "{nbt:'a',storage:'x:y'}", "{sprite:'item/apple'}", "{text:'a',color:'#+FF0000',bold:1b}", "{type:'text',text:'a',translate:5}")) {
+            ComponentArgumentType.parse(BrigadierReader(text), c)
+        }
+        assertEquals("argument.style.invalid", assertThrows<CommandSyntaxError> { StyleArgumentType.parse(BrigadierReader("{color:'#-1'}"), c) }.key)
+        assertEquals(mapOf("color" to "#-0"), StyleArgumentType.parse(BrigadierReader("{color:'#-0'}"), c))
+    }
 }
