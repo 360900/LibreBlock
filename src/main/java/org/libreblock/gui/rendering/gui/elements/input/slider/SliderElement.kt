@@ -95,7 +95,7 @@ class SliderElement(
     }
 
     override fun forceSilentApply() {
-        textElement.silentApply()
+        textElement.forceSilentApply()
         cacheUpToDate = false
     }
 

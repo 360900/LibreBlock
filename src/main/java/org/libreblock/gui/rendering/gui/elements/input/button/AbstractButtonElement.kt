@@ -118,7 +118,7 @@ abstract class AbstractButtonElement(
     }
 
     override fun forceSilentApply() {
-        textElement.silentApply()
+        textElement.forceSilentApply()
         cacheUpToDate = false
     }
 

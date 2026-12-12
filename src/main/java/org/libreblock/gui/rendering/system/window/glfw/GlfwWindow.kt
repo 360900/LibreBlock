@@ -160,8 +160,7 @@ class GlfwWindow(
                 windowedSize = WindowStartup.clampSize(_size.x, _size.y)
                 if (GameOptionsManager.options.exclusiveFullscreen.value) {
                     val desktop = mode.toVideoMode()
-                    val modes = glfwGetVideoModes(monitor)?.map { it.toVideoMode() } ?: emptyList()
-                    val chosen = WindowStartup.chooseVideoMode(modes, GameOptionsManager.options.fullscreenResolution.mode(), desktop)
+                    val chosen = WindowStartup.chooseVideoMode(videoModes(monitor), GameOptionsManager.options.fullscreenResolution.mode(), desktop)
                     glfwSetWindowMonitor(window, monitor, 0, 0, chosen.width, chosen.height, chosen.refreshRate)
                 } else if (PlatformInfo.OS == OSTypes.WINDOWS) {
                     glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_FALSE)
@@ -183,6 +182,17 @@ class GlfwWindow(
 
             field = value
         }
+
+    override fun refreshFullscreen() {
+        if (!fullscreen) return
+        fullscreen = false
+        fullscreen = true
+    }
+
+    private fun videoModes(monitor: Long) = glfwGetVideoModes(monitor)?.map { it.toVideoMode() } ?: emptyList()
+
+    override val videoModes: List<WindowStartup.VideoMode>
+        get() = currentMonitor().takeIf { it != MemoryUtil.NULL }?.let { videoModes(it) } ?: emptyList()
 
     private fun GLFWVidMode.toVideoMode() = WindowStartup.VideoMode(width(), height(), redBits(), greenBits(), blueBits(), refreshRate())
 

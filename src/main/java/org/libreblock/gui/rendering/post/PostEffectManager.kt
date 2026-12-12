@@ -19,6 +19,7 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -73,7 +74,7 @@ class PostEffectManager(private val context: RenderContext) {
             val partial = session.world.environment.partial
             gameTime = PostGlobals.gameTime(session.world.time.age, partial)
         }
-        return PostGlobals.pack(camera, GLINT_STRENGTH, gameTime, context.window.size, context.environment.profiles.gui.menuBackgroundBlur, false)
+        return PostGlobals.pack(camera, GLINT_STRENGTH, gameTime, context.window.size, context.environment.profiles.gui.menuBackgroundBlur, context.environment.profiles.rendering.textures.filtering == TextureFiltering.RGSS)
     }
 
     /**

@@ -100,6 +100,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     override fun forceSilentApply() {
         super.forceSilentApply()
+        for (entry in placed.toList()) entry.element.forceSilentApply()
         relayout(true)
         cacheUpToDate = false
     }

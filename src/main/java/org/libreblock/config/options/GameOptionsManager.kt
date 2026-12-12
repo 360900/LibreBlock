@@ -78,12 +78,13 @@ object GameOptionsManager : ObserverOwner {
         options = GameOptions(RunConfiguration.home / FILE)
         options.load()
         options.beginStartup()
-        options.onChange = ::changed
         attach(profiles)
     }
 
-    fun attach(profiles: SelectedProfiles) {
+    fun attach(profiles: SelectedProfiles, options: GameOptions = this.options) {
+        this.options = options
         this.profiles = profiles
+        options.onChange = ::changed
         bindings.clear()
         val rendering = profiles.rendering
         val gui = profiles.gui
@@ -93,6 +94,8 @@ object GameOptionsManager : ObserverOwner {
             bind(ao, rendering.light::ambientOcclusion)
             bind(biomeBlendRadius, rendering.biome.blending::radius)
             bind(enableVsync, rendering.advanced::swapInterval, { if (it) 1 else 0 }, { it != 0 })
+            bind(prioritizeChunkUpdates, rendering.performance::chunkUpdatePriority)
+            bind(menuBackgroundBlurriness, gui::menuBackgroundBlur)
             bind(fov, rendering.camera::fov, { it.toFloat() }, { it.toInt() })
             bind(darknessEffectScale, rendering.light::darknessScale, { sqrt(it).toFloat() }, { OptionsSpec.quadraticValue(it.toDouble()) })
             bindFloat(gamma, rendering.light::gamma)

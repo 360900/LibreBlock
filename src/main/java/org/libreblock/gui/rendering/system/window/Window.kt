@@ -20,6 +20,7 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.gui.rendering.RenderingOptions
+import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
@@ -35,6 +36,12 @@ interface Window : ObserverOwner {
     var visible: Boolean
     var resizable: Boolean
     var fullscreen: Boolean
+
+    /** Video modes of the monitor the window is on (ui/options-video, fullscreen resolution). */
+    val videoModes: List<WindowStartup.VideoMode> get() = emptyList()
+
+    /** Applies changed exclusive fullscreen and fullscreen resolution options while fullscreen. */
+    fun refreshFullscreen() = Unit
 
     var swapInterval: Int
 
