@@ -20,9 +20,12 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.framebuffer.IntegratedFramebuffer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
+import org.libreblock.gui.rendering.gui.gui.FileDropTarget
 import org.libreblock.gui.rendering.gui.gui.GUIManager
 import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
@@ -31,6 +34,8 @@ import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeToastLayer
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerListSprites
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogSprites
 import org.libreblock.gui.rendering.gui.hud.HudSprites
@@ -50,7 +55,12 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.title.ReloadOverlay
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.nio.file.Path
 
 class GUIRenderer(
     override val context: RenderContext,
@@ -83,6 +93,7 @@ class GUIRenderer(
     var overlay: ReloadOverlay? = null
 
     override fun init(latch: AbstractLatch) {
+        context.events.listen<FileDropEvent> { onFileDrop(it.paths, it.rejected) }
         gui.init()
         popper.init()
         for (atlas in HUDManager.ATLASES) {
@@ -227,6 +238,19 @@ class GUIRenderer(
         widgetInput.onMouseWheel()
         updateCursorVisibility()
         return popper.onScroll(scrollOffset) || dragged.onScroll(scrollOffset) || gui.onScroll(scrollOffset)
+    }
+
+    /** Dropped files go to the current screen only; names that are no path are reported afterwards (spec ui/pack-selection statement 28). */
+    fun onFileDrop(paths: List<Path>, rejected: Int = 0) {
+        if (overlay != null) return
+        ((gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? FileDropTarget)?.onFileDrop(paths)
+        if (rejected > 0) systemToast(ScreenText.tr(context, "gui.fileDropFailure.title"), ScreenText.tr(context, "gui.fileDropFailure.detail", rejected))
+    }
+
+    /** A system toast (spec ui/screens statement 70); without a HUD to show it the texts are logged. */
+    fun systemToast(title: ChatComponent, message: ChatComponent?) {
+        val toasts = hud?.get(ToastsElement)?.layout ?: return Log.log(LogMessageType.RENDERING, LogLevels.WARN) { listOfNotNull(title.message, message?.message).joinToString(": ") }
+        toasts.add(toasts.SystemToast(null, title, message))
     }
 
     /** The loading-level screen is open: the HUD block, camera overlays included, is not drawn (ui/hud statement 2). */

@@ -17,15 +17,12 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
-import org.libreblock.assets.pack.Pack
-import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen.Section
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -63,7 +60,7 @@ class ModsPacksScreenTest {
         ModLoader.mods += mod
 
         try {
-            val screen = ModsPacksScreen(renderer, Section.MODS)
+            val screen = ModsPacksScreen(renderer)
             screen.onOpen()
 
             assertEquals(screen.mods.map { it.manifest?.name }, listOf("Dummy"))
@@ -78,32 +75,6 @@ class ModsPacksScreenTest {
         } finally {
             ModLoader.mods -= mod
             folder.deleteRecursively()
-        }
-    }
-
-    fun `packs tab lists available and selected packs and renders`() {
-        val renderer = createRenderer()
-        val previous = PackService.folder
-        val folder = Files.createTempDirectory("libreblock-packs-ui")
-        PackService.folder = folder
-
-        try {
-            Files.createDirectories(folder.resolve("Test"))
-            Files.writeString(folder.resolve("Test/pack.mcmeta"), """{"pack": {"description": "Test pack", "pack_format": 46}}""")
-            PackService.refresh()
-            val screen = ModsPacksScreen(renderer, Section.PACKS)
-            screen.onOpen()
-            assertEquals(screen.available.map { (it.value as Pack).id }, listOf("file/Test"))
-            assertEquals((screen.selected.last().value as Pack).id, "vanilla")
-            screen.available.first().onMouseAction(Vec2f(1.0f, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
-            assertTrue(screen.available.first().selected)
-            assertTrue(screen.packInfo.chatComponent.message.isNotEmpty())
-            render(screen)
-            render(PackConfirmScreen(renderer, "title", "message") {})
-        } finally {
-            PackService.folder = previous
-            PackService.refresh()
-            folder.toFile().deleteRecursively()
         }
     }
 

@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.events.RenderEvent
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.events.input.CharInputEvent
+import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
@@ -59,6 +60,7 @@ import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
 import org.lwjgl.glfw.Callbacks.glfwFreeCallbacks
 import org.lwjgl.glfw.GLFW.*
+import org.lwjgl.glfw.GLFWDropCallback
 import org.lwjgl.glfw.GLFWErrorCallback
 import org.lwjgl.glfw.GLFWImage
 import org.lwjgl.glfw.GLFWVidMode
@@ -467,6 +469,7 @@ class GlfwWindow(
     private fun onDrop(window: Long, count: Int, names: Long) {
         if (window != this.window) return
         context.input.input()
+        fire(FileDropEvent.of(context, List(count) { GLFWDropCallback.getName(names, it) }))
     }
 
     private fun onResize(window: Long, width: Int, height: Int) {

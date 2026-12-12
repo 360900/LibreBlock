@@ -11,26 +11,12 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.gui.rendering.gui.gui.screen.title.mods
 
-import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.AbstractConfirmationMenu
+package org.libreblock.gui.rendering.gui.gui
 
-class PackConfirmScreen(
-    guiRenderer: GUIRenderer,
-    title: Any,
-    message: Any,
-    private val yes: Any = PackTexts.text("gui.yes"),
-    private val onConfirm: () -> Unit,
-) : AbstractConfirmationMenu(guiRenderer, title, message) {
+import java.nio.file.Path
 
-    override fun createButtons() = arrayOf(ButtonElement(guiRenderer, yes) {
-        close()
-        onConfirm()
-    })
-
-    init {
-        initButtons()
-    }
+/** A screen that takes files dropped on the window while it is the current screen. */
+interface FileDropTarget {
+    fun onFileDrop(paths: List<Path>)
 }

@@ -25,7 +25,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsAndAttributionScreen
-import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import kotlin.math.roundToInt
 
@@ -42,7 +41,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         button(tr("options.controls")) { guiRenderer.gui.push(ControlsSettingsMenu(guiRenderer)) },
         button(tr("options.language")) { guiRenderer.gui.push(LanguageSettingsMenu(guiRenderer)) },
         button(tr("options.chat")) { guiRenderer.gui.push(ChatSettingsMenu(guiRenderer)) },
-        button(tr("options.resourcepack")) { ModsPacksScreen.open(guiRenderer, ModsPacksScreen.Section.PACKS) },
+        button(tr("options.resourcepack")) { guiRenderer.gui.push(PackSelectionScreen(guiRenderer)) },
         button(tr("options.accessibility")) { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) },
         button(tr("options.telemetry")) {}.apply { disabled = true },
         button(tr("options.credits_and_attribution")) { guiRenderer.gui.push(CreditsAndAttributionScreen(guiRenderer)) },

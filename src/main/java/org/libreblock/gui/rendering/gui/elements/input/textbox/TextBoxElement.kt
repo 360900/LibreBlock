@@ -18,6 +18,7 @@ import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -47,6 +48,8 @@ open class TextBoxElement(
     maxLength: Int = Int.MAX_VALUE,
     private val onChangeCallback: () -> Unit = {},
     parent: Element? = null,
+    /** A styled hint drawn in place of [placeholder], as the gray italic one of search boxes (ui/widgets statement 57 step 8) */
+    private val hint: ChatComponent? = null,
 ) : Element(guiRenderer) {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
     private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 }, System::currentTimeMillis)
@@ -106,7 +109,7 @@ open class TextBoxElement(
         val layout = model.layout()
         val top = model.textTop
         for ((x, piece) in layout.pieces) text(piece, model.textColor, offset + Vec2f(x, top), consumer, options)
-        if (layout.hint) text(placeholder, EditBoxModel.HINT_COLOR, offset + Vec2f(layout.d, top), consumer, options)
+        if (layout.hint) hint?.let { TextElement(guiRenderer, it, background = null, parent = null).render(offset + Vec2f(layout.d, top), consumer, options) } ?: text(placeholder, EditBoxModel.HINT_COLOR, offset + Vec2f(layout.d, top), consumer, options)
         if (layout.cursorShown) {
             if (layout.insertMode) {
                 ColorElement(guiRenderer, Vec2f(1, 11), RGBColor(model.textColor and 0xFFFFFF).rgba()).render(offset + Vec2f(layout.cursorX, top - 1), consumer, options)

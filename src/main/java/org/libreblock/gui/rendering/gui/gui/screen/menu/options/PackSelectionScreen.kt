@@ -1,0 +1,427 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+
+package org.libreblock.gui.rendering.gui.gui.screen.menu.options
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackDrop
+import org.libreblock.assets.pack.PackSelectionModel
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackText
+import org.libreblock.client.resourcepack.PackFolderWatcher
+import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.font.text.TextLayout
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
+import org.libreblock.gui.rendering.gui.gui.FileDropTarget
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.PackList
+import org.libreblock.gui.rendering.gui.gui.screen.spec.PackScreenModel
+import org.libreblock.gui.rendering.gui.gui.screen.spec.PackScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.file.Path
+import javax.imageio.ImageIO
+
+/**
+ * The resource pack selection screen (spec ui/pack-selection): title, drop hint and search box, the Available and the Selected list, Open Pack Folder and Done.
+ * Keep class; a new object on every opening from Options. Done and Escape commit the selection.
+ */
+class PackSelectionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), EscapeHandler, FileDropTarget {
+    private val title = tr("resourcePack.title")
+    private val hint = TextComponent(tr("pack.dropInfo").message, color = ChatColors.GRAY)
+    val model = PackScreenModel(PackSelectionModel(PackService.repository)) { Pair(name(it).message, description(it).message) }
+    val search = add(TextBoxElement(guiRenderer, maxLength = PackScreenSpec.SEARCH_LENGTH, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.packSelection.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(PackScreenSpec.SEARCH_WIDTH, PackScreenSpec.SEARCH_HEIGHT) })
+    val available = add(ListElement(model.available, "pack.available.title"))
+    val selected = add(ListElement(model.selected, "pack.selected.title"))
+    val folder = add(DialogButtonElement(guiRenderer, tr("pack.openFolder"), ScreenSpec.BUTTON_WIDTH, tr("pack.folderInfo")) { PackService.openFolder() })
+    val done = button(tr("gui.done")) { leave() }
+    private val watcher = PackFolderWatcher(PackService.folder)
+    val countdown = PackScreenSpec.Countdown()
+    private val icons = HashMap<String, DynamicTexture?>()
+    private var built = false
+    private var navigation: Pair<KeyCodes, Boolean>? = null
+    private var listCursor = false
+    private var lastY = 0.0f
+    override val keepsState get() = true
+    override val narrationTitle get() = title.message
+
+    init {
+        model.keyboard = { guiRenderer.widgetInput.inputType.isKeyboard }
+        model.onFocus = { list -> element(list).let { if (focusedElement !== it) focus(it) } }
+        model.onIncompatible = { confirmIncompatible(it) }
+        model.onToggle = { pack, selected -> if (pack.id == PackSources.HIGH_CONTRAST) PackService.highContrast = selected }
+    }
+
+    private fun element(list: PackList) = if (list === model.selected) selected else available
+
+    private fun changed() {
+        available.cacheUpToDate = false
+        selected.cacheUpToDate = false
+        done.disabled = model.selected.rows.isEmpty()
+        cacheUpToDate = false
+    }
+
+    private fun searched() {
+        model.search = search.value
+        changed()
+    }
+
+    fun name(pack: Pack): ChatComponent = (pack.title as? PackText)?.let { tr(it.key) } ?: TextComponent(pack.title.toString())
+
+    fun description(pack: Pack): ChatComponent = (pack.description as? PackText)?.let { tr(it.key) } ?: ChatComponent.of(pack.description)
+
+    /** The description wrapped in its gray source decoration (data/resource-packs statement 8). */
+    fun decorated(pack: Pack): ChatComponent {
+        val source = pack.source.key ?: return description(pack)
+        return TextComponent(tr("pack.nameAndSource", description(pack), tr(source)).message, color = ChatColors.GRAY)
+    }
+
+    /** Statement 37: rereads the folder, rebuilds both lists with the current filter and releases the icons. */
+    fun refresh() {
+        model.refresh()
+        countdown.value = 0
+        releaseIcons()
+        changed()
+    }
+
+    private fun releaseIcons() {
+        icons.clear()
+        available.images.clear()
+        selected.images.clear()
+    }
+
+    private fun icon(pack: Pack): DynamicTexture? {
+        if (pack.id in icons) return icons[pack.id]
+        val bytes = try {
+            pack.open().use { it.root("pack.png") }?.let { fit(it) }
+        } catch (_: Throwable) {
+            null
+        }
+        val texture = if (bytes == null) unknownIcon() else context.textures.dynamic.pushRaw("pack-icon:${pack.id}:${bytes.contentHashCode()}") { bytes }
+        icons[pack.id] = texture
+        return texture
+    }
+
+    private fun unknownIcon(): DynamicTexture? {
+        val data = try {
+            context.environment.assets.getOrNull(minecraft("misc/unknown_pack").texture())?.use { it.readBytes() }?.let { fit(it) }
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return context.textures.dynamic.pushRaw("pack-icon:unknown", async = false) { data }
+    }
+
+    override fun layout(width: Int, height: Int) {
+        val header = PackScreenSpec.header(width, HudCanvas.width(guiRenderer, title), HudCanvas.width(guiRenderer, hint))
+        move(search, header.search.x, header.search.y)
+        for (list in arrayOf(available, selected)) {
+            list.state.left = if (list === available) PackScreenSpec.availableLeft(width) else PackScreenSpec.selectedLeft(width)
+            list.state.height = PackScreenSpec.listHeight(height)
+            list.size = Vec2f(PackScreenSpec.LIST_WIDTH, list.state.height)
+            move(list, list.state.left, PackScreenSpec.LIST_TOP)
+        }
+        PackScreenSpec.folder(width, height).let { move(folder, it.x, it.y) }
+        PackScreenSpec.done(width, height).let { move(done, it.x, it.y) }
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val header = PackScreenSpec.header(width, canvas.width(title), canvas.width(hint))
+        canvas.text(title, header.title.x, header.title.y)
+        canvas.text(hint, header.hint.x, header.hint.y)
+    }
+
+    /** First layout: one refresh, then the search box takes focus in edit mode in either input mode (statement 2). */
+    override fun onOpen() {
+        val first = !built
+        built = true
+        super.onOpen()
+        if (!first) return
+        refresh()
+        focus(search)
+    }
+
+    /** Statement 40: the lists get their rectangles again and run the list resize step (ui/gaps A5). */
+    override fun relayoutKeep() {
+        super.relayoutKeep()
+        for (list in arrayOf(model.available, model.selected)) {
+            val row = list.selected
+            if (row != null) list.select(row, false)
+            list.clamp()
+        }
+        changed()
+    }
+
+    override fun tick() {
+        super.tick()
+        if (countdown.tick(watcher.poll())) refresh()
+    }
+
+    /** Statement 39: Done and Escape commit the selection and return to the screen that opened this one. */
+    fun leave() {
+        releaseIcons()
+        model.columns.apply()
+        PackService.commit()
+        close()
+    }
+
+    override fun onEscape() = leave()
+
+    override fun onClose() {
+        super.onClose()
+        watcher.close()
+        releaseIcons()
+        if (listCursor) guiRenderer.requestCursor(CursorShapes.ARROW)
+    }
+
+    private fun listAt(position: Vec2f) = arrayOf(selected, available).firstOrNull { it.state.contains(position.x.toInt(), position.y.toInt()) }
+
+    /** A left press on a row or on the scroll bar is handled by its list, which then takes the focus; any other press inside a list changes nothing (statements 19 and 20). */
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        if (action == MouseActions.RELEASE) {
+            model.available.dragging = false
+            model.selected.dragging = false
+        }
+        val list = listAt(position)
+        if (list == null || action != MouseActions.PRESS) return super.onMouseAction(position, button, action, count)
+        if (button == MouseButtons.LEFT) model.press(list.state, position.x.toInt(), position.y.toInt())
+        lastY = position.y
+        changed()
+        return true
+    }
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        for (list in arrayOf(model.available, model.selected)) {
+            if (list.dragging && !guiRenderer.isKeyDown(KeyCodes.MOUSE_BUTTON_LEFT)) list.dragging = false
+            list.drag(position.y.toDouble(), (position.y - lastY).toDouble())
+        }
+        lastY = position.y
+        val shape = listAt(position)?.cursor(position)
+        if (shape != null || listCursor) guiRenderer.requestCursor(shape ?: CursorShapes.ARROW)
+        listCursor = shape != null
+        changed()
+        return super.onMouseMove(position, absolute)
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        navigation = Pair(key, context.input.isKeyDown(ModifierKeys.SHIFT))
+        val result = super.onKey(key, type)
+        changed()
+        return result
+    }
+
+    /** A list entered by keyboard returns to its selected row, else takes its title row, or its last row for Up and Shift + Tab (statement 26). */
+    override fun onNavigated(element: Element) {
+        val (key, shift) = navigation ?: return
+        if (element is ListElement) model.enter(element.state, key == KeyCodes.KEY_UP || (key == KeyCodes.KEY_TAB && shift))
+    }
+
+    /** Statement 27. */
+    private fun confirmIncompatible(pack: Pack) {
+        val key = pack.compatibility.key
+        lateinit var confirm: ConfirmScreen
+        confirm = ConfirmScreen(guiRenderer, tr("pack.incompatible.confirm.title"), tr("pack.incompatible.confirm.$key"), tr("gui.yes"), tr("gui.no")) { yes ->
+            confirm.close()
+            if (yes) model.select(pack)
+            changed()
+        }
+        guiRenderer.gui.push(confirm)
+    }
+
+    /** Statements 29 to 32. */
+    override fun onFileDrop(paths: List<Path>) {
+        lateinit var confirm: ConfirmScreen
+        confirm = ConfirmScreen(guiRenderer, tr("pack.dropConfirm"), TextComponent(PackDrop.names(paths)), tr("gui.yes"), tr("gui.no")) { yes ->
+            confirm.close()
+            if (yes) drop(paths)
+        }
+        guiRenderer.gui.push(confirm)
+    }
+
+    private fun drop(paths: List<Path>) {
+        val result = PackDrop.test(paths, PackService.detector) ?: return guiRenderer.gui.push(SymlinkWarningScreen(guiRenderer))
+        if (result.candidates.isNotEmpty()) {
+            if (PackDrop.copy(result.candidates, PackService.folder)) guiRenderer.systemToast(tr("pack.copyFailure"), TextComponent(PackService.folder.toString()))
+            refresh()
+        }
+        if (result.rejected.isNotEmpty()) guiRenderer.gui.push(PackAlertScreen(guiRenderer, tr("pack.dropRejected.title"), tr("pack.dropRejected.message", PackDrop.names(result.rejected))))
+    }
+
+    /** One of the two lists (statements 8 to 12 and 15 to 18); its geometry is in GUI pixels in [state]. */
+    inner class ListElement(val state: PackList, titleKey: String) : Element(guiRenderer) {
+        private val title = TextComponent(tr(titleKey).message).bold().underline()
+        val images = HashMap<String, DynamicImageElement>()
+        override val canFocus get() = true
+
+        override fun onFocusChange(focused: Boolean) {
+            if (focused) model.gained(state) else model.lost(state)
+            cacheUpToDate = false
+        }
+
+        override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+            state.wheel(scrollOffset.y.toDouble())
+            cacheUpToDate = false
+            return true
+        }
+
+        override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+            if (type == KeyChangeTypes.RELEASE) return false
+            val mapped = when (key) {
+                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER -> PackScreenModel.Keys.ENTER
+                KeyCodes.KEY_UP -> PackScreenModel.Keys.UP
+                KeyCodes.KEY_DOWN -> PackScreenModel.Keys.DOWN
+                KeyCodes.KEY_LEFT -> PackScreenModel.Keys.LEFT
+                KeyCodes.KEY_RIGHT -> PackScreenModel.Keys.RIGHT
+                else -> return false
+            }
+            if (model.key(state, mapped, context.input.isKeyDown(ModifierKeys.SHIFT))) return true
+            return mapped != PackScreenModel.Keys.ENTER && model.arrow(state, mapped)
+        }
+
+        private fun hovered(x: Int, y: Int) = if (guiRenderer.overlay == null) model.hovered(state, x, y) else null
+
+        /** The pointing hand over a highlighted control and over the bar of a scrolling list (ui/widgets statements 20 and 21). */
+        fun cursor(position: Vec2f): CursorShapes? {
+            CursorRequestTracker.scrollBarCursor(state.bar.isOverBar(position.x.toDouble(), position.y.toDouble()), state.canScroll, state.dragging)?.let { return it }
+            if (guiRenderer.widgetInput.inputType.isKeyboard) return null
+            val x = position.x.toInt()
+            val y = position.y.toInt()
+            val row = hovered(x, y) ?: return null
+            val pack = row.pack ?: return null
+            if (!model.showsControls(state, row, row)) return null
+            return if (model.controls(state, pack).any { it.inZone(x - state.iconLeft, y - state.top(row) - PackScreenSpec.ROW_INSET) }) CursorShapes.HAND else null
+        }
+
+        /** One line, clamped with an unstyled `...` (ui/widgets statement 84). */
+        fun clamped(text: ChatComponent, width: Int): ChatComponent = if (TextLayout.width(text, context.font) <= width) text else TextLayout.ellipsis(text, width.toFloat(), context.font)
+
+        /** At most two wrapped lines, the last one shortened for a `...` in the style of the text (ui/widgets statement 85). */
+        fun lines(text: ChatComponent, width: Int): List<ChatComponent> {
+            val lines = TextLayout.split(text, width.toFloat(), context.font).map { it.text }
+            if (lines.size <= PackScreenSpec.DESCRIPTION_LINES) return lines
+            val last = lines[PackScreenSpec.DESCRIPTION_LINES - 1]
+            val ellipsis = TextLayout.pieces(text).firstOrNull()?.copy(message = TextLayout.ELLIPSIS) ?: TextComponent(TextLayout.ELLIPSIS)
+            val cut = TextLayout.prefix(last, TextLayout.widthF(last, context.font) - TextLayout.width(ellipsis, context.font), context.font)
+            return lines.subList(0, PackScreenSpec.DESCRIPTION_LINES - 1) + listOf<ChatComponent>(BaseComponent(cut, ellipsis))
+        }
+
+        private fun image(pack: Pack): DynamicImageElement? {
+            val texture = icon(pack) ?: return null
+            return images.getOrPut(pack.id) { DynamicImageElement(guiRenderer, texture, size = ICON_SIZE, parent = this) }
+        }
+
+        private fun drawPack(canvas: HudCanvas, row: PackList.Row, pack: Pack, top: Int, hovered: PackList.Row?, x: Int, y: Int) {
+            val left = state.iconLeft
+            val iconTop = top + PackScreenSpec.ROW_INSET
+            val incompatible = !pack.compatibility.compatible
+            if (incompatible) canvas.fill(state.rowLeft + 1, top + 1, state.rowLeft + state.rowWidth - 1, top + PackScreenSpec.PACK_ROW - 1, PackScreenSpec.INCOMPATIBLE_FILL)
+            image(pack)?.let { canvas.element(it, left.toFloat(), iconTop.toFloat()) }
+            val controls = model.showsControls(state, row, hovered)
+            if (controls) {
+                canvas.fill(left, iconTop, left + PackScreenSpec.ICON, iconTop + PackScreenSpec.ICON, PackScreenSpec.CONTROLS_DIM)
+                for (control in model.controls(state, pack)) canvas.sprite(ScreenSprites[guiRenderer, control.sprite(x - left, y - iconTop)], left.toFloat(), iconTop.toFloat(), PackScreenSpec.ICON.toFloat(), PackScreenSpec.ICON.toFloat())
+            }
+            val replaced = controls && incompatible
+            val name = if (replaced) tr("pack.incompatible") else name(pack)
+            val description = if (replaced) TextComponent(tr("pack.incompatible.${pack.compatibility.key}").message, color = ChatColors.GRAY) else decorated(pack)
+            val textLeft = left + PackScreenSpec.TEXT_LEFT
+            canvas.text(clamped(name, state.textWidth), textLeft, iconTop + PackScreenSpec.NAME_TOP)
+            for ((index, line) in lines(description, state.textWidth).withIndex()) {
+                canvas.text(line, textLeft, iconTop + PackScreenSpec.DESCRIPTION_TOP + index * ScreenSpec.FONT_HEIGHT, PackScreenSpec.DESCRIPTION_COLOR)
+            }
+        }
+
+        override fun forceSilentApply() {
+            cacheUpToDate = false
+        }
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            val origin = Vec2f(offset.x - state.left, offset.y - PackScreenSpec.LIST_TOP)
+            val inWorld = context.session != null
+            val clipped = HudCanvas(guiRenderer, origin, consumer.scissor(offset.x, offset.y, offset.x + PackScreenSpec.LIST_WIDTH, offset.y + state.height), options)
+            ScreenBackground.tile(clipped, if (inWorld) LanguageSettingsMenu.LIST_IN_WORLD else LanguageSettingsMenu.LIST, state.left, PackScreenSpec.LIST_TOP, PackScreenSpec.LIST_WIDTH, state.height, ScreenSpec.MENU_TILE, 0, -(state.scroll.toInt() % ScreenSpec.MENU_TILE))
+            val x = guiRenderer.currentMousePosition.x.toInt()
+            val y = guiRenderer.currentMousePosition.y.toInt()
+            val hovered = hovered(x, y)
+            val mouse = !guiRenderer.widgetInput.inputType.isKeyboard
+            for ((index, row) in state.rows.withIndex()) {
+                val top = state.top(index)
+                val height = state.rowHeight(index)
+                if (top + height < PackScreenSpec.LIST_TOP || top > state.bottom) continue
+                model.outline(state, row, hovered, mouse)?.let {
+                    clipped.fill(state.rowLeft, top, state.rowLeft + state.rowWidth, top + height, it)
+                    clipped.fill(state.rowLeft + 1, top + 1, state.rowLeft + state.rowWidth - 1, top + height - 1, BLACK)
+                }
+                val pack = row.pack
+                if (pack == null) clipped.text(title, state.rowLeft + state.rowWidth / 2 - clipped.width(title) / 2, top + PackScreenSpec.ROW_INSET) else drawPack(clipped, row, pack, top, hovered, x, y)
+            }
+            val canvas = HudCanvas(guiRenderer, origin, consumer, options)
+            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, state.left, PackScreenSpec.LIST_TOP - 2, PackScreenSpec.LIST_WIDTH, 2, ScreenSpec.MENU_TILE)
+            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, state.left, state.bottom, PackScreenSpec.LIST_WIDTH, 2, ScreenSpec.MENU_TILE)
+            if (!state.canScroll) return
+            val bar = state.bar
+            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], bar.barX.toFloat(), bar.y.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.height.toFloat())
+            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], bar.barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+        }
+    }
+
+    companion object {
+        private const val BLACK = 0xFF000000.toInt()
+        private const val ICON_PIXELS = 64
+        private val ICON_SIZE = Vec2f(PackScreenSpec.ICON, PackScreenSpec.ICON)
+
+        /** The whole image stretched with nearest sampling to the size of the dynamic textures; null when it does not decode. */
+        fun fit(bytes: ByteArray): ByteArray? {
+            val image = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
+            if (image.width == ICON_PIXELS && image.height == ICON_PIXELS) return bytes
+            val scaled = BufferedImage(ICON_PIXELS, ICON_PIXELS, BufferedImage.TYPE_INT_ARGB)
+            scaled.createGraphics().apply {
+                setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR)
+                drawImage(image, 0, 0, ICON_PIXELS, ICON_PIXELS, null)
+                dispose()
+            }
+            return ByteArrayOutputStream().also { ImageIO.write(scaled, "png", it) }.toByteArray()
+        }
+    }
+}

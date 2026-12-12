@@ -76,8 +76,10 @@ class SymlinkNotAllowedException(val link: Path, val target: Path) : Exception("
 /** Decides which folder entries are packs; returns the path to open, or null */
 class PackDetector(private val allowList: SymlinkAllowList) {
 
+    /** The pack test in the order of spec ui/pack-selection statement 30: a folder's links are checked before its metadata file */
     @Throws(SymlinkNotAllowedException::class)
     fun detectOrThrow(entry: Path): Path? {
+        if (!Files.exists(entry, LinkOption.NOFOLLOW_LINKS)) return null
         var path = entry
         if (entry.isSymbolicLink()) {
             val target = Files.readSymbolicLink(entry)
@@ -86,7 +88,6 @@ class PackDetector(private val allowList: SymlinkAllowList) {
             if (path.isSymbolicLink()) return null
         }
         if (path.isDirectory(LinkOption.NOFOLLOW_LINKS)) {
-            if (!path.resolve("pack.mcmeta").isRegularFile(LinkOption.NOFOLLOW_LINKS)) return null
             Files.walk(path).use { stream ->
                 for (file in stream) {
                     if (!file.isSymbolicLink()) continue
@@ -94,7 +95,7 @@ class PackDetector(private val allowList: SymlinkAllowList) {
                     if (!allowList.allows(target)) throw SymlinkNotAllowedException(file, target)
                 }
             }
-            return path
+            return path.takeIf { it.resolve("pack.mcmeta").isRegularFile(LinkOption.NOFOLLOW_LINKS) }
         }
         if (path.isRegularFile(LinkOption.NOFOLLOW_LINKS) && path.name.endsWith(".zip")) return path
         return null

@@ -53,7 +53,7 @@ object PackService {
     var folder: Path = RunConfiguration.home / "resourcepacks"
     var builtInRoots: List<Path> = emptyList()
     val downloads: Path get() = RunConfiguration.home / "downloads"
-    private val detector by lazy { PackDetector(SymlinkAllowList.read(RunConfiguration.home / SymlinkAllowList.FILE)) }
+    val detector by lazy { PackDetector(SymlinkAllowList.read(RunConfiguration.home / SymlinkAllowList.FILE)) }
 
     /** Every open pack lookup (client and session assets) */
     val managers: MutableSet<PackStackAssetsManager> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
@@ -194,7 +194,7 @@ object PackService {
 
     fun openFolder() {
         Files.createDirectories(folder)
-        SystemUtil.api?.openFile(folder.toFile())
+        SystemUtil.api?.openFile(folder.toAbsolutePath().normalize().toFile())
     }
 
     private object LogProgress : DownloadProgress {

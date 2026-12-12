@@ -13,6 +13,8 @@
 
 package org.libreblock.assets.pack
 
+import java.util.Locale
+
 /** The options lists: [selected] (R) and accepted [incompatible] ids (I) */
 class PackOptions(val selected: MutableList<String> = mutableListOf(), val incompatible: MutableList<String> = mutableListOf()) {
 
@@ -51,16 +53,20 @@ class PackOptions(val selected: MutableList<String> = mutableListOf(), val incom
     }
 }
 
-/** The two columns of the pack screen */
+/** The two unfiltered columns of the pack screen (spec ui/pack-selection statements 17, 21, 22 and 37) */
 class PackSelectionModel(private val repository: PackRepository) {
     /** Top first */
     val selected: MutableList<Pack> = repository.selected.asReversed().toMutableList()
     val available: MutableList<Pack> = repository.available.values.filter { it !in selected }.toMutableList()
 
-    private fun apply() = repository.select(selected.asReversed().map { it.id })
+    /** The selected column, bottom first, becomes the repository selection */
+    fun apply() = repository.select(selected.asReversed().map { it.id })
+
+    private fun column(pack: Pack) = if (pack in selected) selected else available
 
     fun select(pack: Pack) {
-        if (pack in selected || !available.remove(pack)) return
+        available.remove(pack)
+        if (pack in selected) return
         var index = 0
         while (index < selected.size && selected[index].fixed && selected[index].position == PackPosition.TOP) index++
         selected.add(index, pack)
@@ -76,27 +82,50 @@ class PackSelectionModel(private val repository: PackRepository) {
         apply()
     }
 
+    /** The pack's own fixed flag is not tested */
     fun canMoveUp(pack: Pack): Boolean {
-        val index = selected.indexOf(pack)
-        return index > 0 && !selected[index - 1].fixed && !pack.fixed
+        val column = column(pack)
+        val index = column.indexOf(pack)
+        return index > 0 && !column[index - 1].fixed
     }
 
     fun canMoveDown(pack: Pack): Boolean {
-        val index = selected.indexOf(pack)
-        return index >= 0 && index < selected.lastIndex && !selected[index + 1].fixed && !pack.fixed
+        val column = column(pack)
+        val index = column.indexOf(pack)
+        return index >= 0 && index < column.lastIndex && !column[index + 1].fixed
     }
 
     fun move(pack: Pack, up: Boolean) {
         if (if (up) !canMoveUp(pack) else !canMoveDown(pack)) return
-        val index = selected.indexOf(pack)
+        val column = column(pack)
+        val index = column.indexOf(pack)
         val target = if (up) index - 1 else index + 1
-        selected[index] = selected[target]
-        selected[target] = pack
-        apply()
+        column[index] = column[target]
+        column[target] = pack
+        if (column === selected) apply()
     }
 
     /** Fixed and required entries (server and world packs) expose no controls */
     fun interactive(pack: Pack) = !(pack.fixed && pack.required)
 
-    val canFinish get() = selected.isNotEmpty()
+    /** Rereads the folder: selected rows keep their earlier pack data, the available column takes the newly read packs */
+    fun refresh() {
+        repository.refresh()
+        val packs = repository.available.values
+        selected.retainAll { old -> packs.any { same(it, old) } }
+        available.clear()
+        available += packs.filter { pack -> selected.none { same(it, pack) } }
+    }
+
+    companion object {
+
+        fun same(a: Pack, b: Pack) = a.id == b.id && a.title == b.title && a.source == b.source && a.known == b.known
+
+        /** The search filter over a pack's id, title and undecorated description as plain texts */
+        fun matches(search: String, id: String, title: String, description: String): Boolean {
+            if (search.isBlank()) return true
+            val needle = search.lowercase(Locale.ROOT)
+            return needle in id.lowercase(Locale.ROOT) || needle in title.lowercase(Locale.ROOT) || needle in description.lowercase(Locale.ROOT)
+        }
+    }
 }

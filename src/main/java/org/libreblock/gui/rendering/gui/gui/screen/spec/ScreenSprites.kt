@@ -72,6 +72,7 @@ object ScreenSprites {
         for (side in listOf("left", "right")) for (position in listOf("top", "middle", "bottom")) for (selected in listOf("", "_selected")) add("advancements/tab_${side}_$position$selected")
         for (name in listOf("header", "sort_up", "sort_down", "block_mined", "item_broken", "item_crafted", "item_used", "item_picked_up", "item_dropped")) add("statistics/$name")
         add("container/slot")
+        for (control in PackScreenSpec.Controls.entries) for (suffix in listOf("", PackScreenSpec.HIGHLIGHTED)) add(control.path + suffix)
         add(GameModeSwitcherScreen.SLOT)
         add(GameModeSwitcherScreen.SELECTION)
     }
