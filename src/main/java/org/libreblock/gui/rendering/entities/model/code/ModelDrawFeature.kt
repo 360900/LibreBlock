@@ -35,7 +35,7 @@ import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLayer = EntityLayer.Opaque) : DrawableEntityRenderFeature(renderer), OutlinedFeature {
     class Draw(
         val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f, val mode: Mode = Mode.DRAW, val overlay: Int = OverlayTexture.NO_OVERLAY,
-        val glint: Int = 0, val texture: SkeletalInstance.TextureOverride? = null, val decal: Boolean = false, val outline: Boolean = true,
+        val glint: Int = 0, val texture: SkeletalInstance.TextureOverride? = null, val decal: Boolean = false, val outline: Boolean = true, val dissolve: SkeletalInstance.TextureOverride? = null,
     )
 
     /** How a draw is used: drawn and outlined, only outlined (behavior 14, a glowing invisible body), or only written to depth (the boat water mask). */
@@ -76,7 +76,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
             instance.matrix.set(draw.matrix)
             instance.updateModel(draw.definition, draw.poses)
             when (draw.mode) {
-                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal)
+                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve)
                 Mode.DEPTH -> {
                     context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
                     val shader = context.skeletal.lightmapShader
@@ -85,6 +85,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
                     shader.alpha = 1.0f
                     shader.glint = 0
                     shader.texture = LightmapSkeletalShader.NO_TEXTURE
+                    shader.dissolve = LightmapSkeletalShader.NO_TEXTURE
                     instance.draw(shader)
                     continue
                 }

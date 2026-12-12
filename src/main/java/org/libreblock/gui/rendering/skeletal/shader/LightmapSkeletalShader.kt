@@ -35,6 +35,10 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
     /** The shader id of a texture drawn in place of the mesh's own, or [NO_TEXTURE]; [textureScale] maps the mesh's uv into it. */
     var texture by uniform("uTextureOverride", NO_TEXTURE, NativeShader::setUInt)
     var textureScale by uniform("uTextureScale", Vec2f(1.0f, 1.0f))
+
+    /** The shader id of the dissolve mask texture, or [NO_TEXTURE]; [dissolveScale] maps the mesh's uv into it (rendering/shaders-core rule 27). */
+    var dissolve by uniform("uDissolve", NO_TEXTURE, NativeShader::setUInt)
+    var dissolveScale by uniform("uDissolveScale", Vec2f(1.0f, 1.0f))
     override val lightmap: LightmapBuffer by lightmap()
 
     companion object {

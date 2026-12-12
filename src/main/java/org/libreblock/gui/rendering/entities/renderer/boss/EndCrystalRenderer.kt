@@ -15,10 +15,13 @@
 package org.libreblock.gui.rendering.entities.renderer.boss
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
 import org.libreblock.gui.rendering.chunk.entities.model.rotateAxisAssign
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.feature.beam.BeamFeature
+import org.libreblock.gui.rendering.entities.feature.beam.BeamRegister
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
@@ -32,9 +35,11 @@ import kotlin.math.sqrt
 
 /**
  * Behavior 85: the end crystal. The glass and cube rotations about the diagonal axis are not Euler angles, so the
- * part chain is drawn as one mesh per part with its chained matrix. The beam geometry is computed but not drawn (no beam render type).
+ * part chain is drawn as one mesh per part with its chained matrix. The beam to its target uses the end crystal beam render type.
  */
 class EndCrystalRenderer(renderer: EntitiesRenderer, entity: EndCrystal) : ModelEntityRenderer<EndCrystal>(renderer, entity) {
+    private val beam = BeamFeature(this, BeamRegister.CRYSTAL, false).register()
+    override val cullingExempt get() = entity.beamTarget != null
 
     override fun submit(base: MMat4f) {
         val t = entity.time + partial
@@ -45,6 +50,13 @@ class EndCrystalRenderer(renderer: EntitiesRenderer, entity: EndCrystal) : Model
         submit(GLASS.name, GLASS.mesh, null, outer)
         submit(GLASS.name, GLASS.mesh, null, inner)
         submit(CUBE.name, CUBE.mesh, null, cube(inner, t))
+        val target = entity.beamTarget
+        if (target == null) return beam.commit(emptyList(), packedLight)
+        val position = entity.renderInfo.position
+        val offset = Vec3f((target.x + 0.5 - position.x).toFloat(), (target.y + 0.5 - position.y).toFloat(), (target.z + 0.5 - position.z).toFloat())
+        val matrix = MMat4f(base)
+        val length = beamTransform(matrix, offset, height(t))
+        beam.commit(beamVertices(matrix.unsafe, length, t), packedLight)
     }
 
     companion object {
@@ -117,16 +129,27 @@ class EndCrystalRenderer(renderer: EntitiesRenderer, entity: EndCrystal) : Model
             }
         }
 
-        /** The beam frame: [offset] from the crystal to the target block centre, up 2, then the turns toward the crystal; returns the beam length. */
+        /** The beam frame: [offset] from the crystal to the target block centre, then the [tube] toward the crystal; returns the beam length. */
         fun beamTransform(matrix: MMat4f, offset: Vec3f, h: Float): Float {
-            val dx = -offset.x
-            val dy = -offset.y + h
-            val dz = -offset.z
             matrix.translateAssign(offset)
+            return tube(matrix, -offset.x, -offset.y + h, -offset.z)
+        }
+
+        /** The tube frame for the deltas [dx], [dy], [dz]: up 2 blocks, then the Y and X turns that point Z along the deltas; returns their length. */
+        fun tube(matrix: MMat4f, dx: Float, dy: Float, dz: Float): Float {
             matrix.translateAssign(Vec3f(0.0f, 2.0f, 0.0f))
             matrix.rotateYAssign(-atan2(dz, dx) - (PI / 2).toFloat())
             matrix.rotateXAssign(-atan2(sqrt(dx * dx + dz * dz), dy) - (PI / 2).toFloat())
             return sqrt(dx * dx + dy * dy + dz * dz)
         }
+
+        /** The [beam] quads through the tube frame [matrix]: black start ring, white end ring, normal (0, −1, 0) through the frame. */
+        fun beamVertices(matrix: Mat4f, length: Float, t: Float): List<BeamFeature.Vertex> {
+            val normal = BeamFeature.normal(matrix, 0.0f, -1.0f, 0.0f)
+            return beam(length, t).flatMap { quad -> quad.map { BeamFeature.Vertex(BeamFeature.point(matrix, it.position.x, it.position.y, it.position.z), it.u, it.v, normal, if (it.black) BLACK else WHITE) } }
+        }
+
+        const val BLACK = 0xFF000000.toInt()
+        const val WHITE = 0xFFFFFFFF.toInt()
     }
 }

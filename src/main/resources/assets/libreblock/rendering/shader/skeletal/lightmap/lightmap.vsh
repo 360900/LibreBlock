@@ -35,6 +35,12 @@ uniform float uTintAlpha;
 uniform uint uGlint;
 uniform uint uTextureOverride;// a texture drawn in place of the mesh's own (armor trims)
 uniform vec2 uTextureScale;
+uniform uint uDissolve;// the dissolve mask, sampled at the same texture coordinate (rendering/shaders-core rule 27)
+uniform vec2 uDissolveScale;
+
+flat out uint finDissolveArray;
+out float finDissolveLayer;
+out vec2 finDissolveUV;
 
 
 void main() {
@@ -46,6 +52,9 @@ void main() {
         setTexture(vinUV * uTextureScale, uTextureOverride);
     }
     glint_set(uGlint, texture, vinUV, vinPosition);
+    finDissolveArray = uDissolve == NO_TEXTURE_OVERRIDE ? NO_TEXTURE_OVERRIDE : animation_extractArray(uDissolve);
+    finDissolveLayer = float(animation_extractLayer(uDissolve));
+    finDissolveUV = vinUV * uDissolveScale;
 
     finTintColor *= uTintColor;
     finTintColor.a *= uTintAlpha;

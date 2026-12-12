@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.monster
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
@@ -20,7 +22,9 @@ import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonModel
 import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonRenderer
 import org.libreblock.gui.rendering.entities.renderer.boss.WitherModel
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -331,5 +335,66 @@ class MonsterAndBossTest {
         val lengths = (0 until 9).map { mesh.find("tentacle$it")!!.cubes.single().size.y.toInt() }
         assertEquals(listOf(8, 13, 9, 11, 11, 10, 12, 9, 12), lengths)
         assertEquals(24.6f, mesh.find("tentacle4")!!.pivot.y, 1e-4f)
+    }
+
+    @Test
+    fun guardianBeamGeometry() {
+        val b80 = GuardianBeam.compute(80, 0.0f, 80)
+        assertEquals(0xFFFFDF40.toInt(), GuardianBeam.color(b80))
+        val matrix = MMat4f()
+        val length = GuardianBeam.transform(matrix, 0.5f, 3.0f, 4.0f, 0.0f)
+        assertEquals(6.0f, length, 1e-5f)
+        val far = matrix.unsafe * Vec3f(0.0f, 5.0f, 0.0f)
+        assertEquals(3.0f, far.x, 2e-3f); assertEquals(4.5f, far.y, 2e-3f); assertEquals(0.0f, far.z, 2e-3f)
+
+        val quads = GuardianBeam.quads(b80, length)
+        assertEquals(12, quads.size)
+        val first = quads[0]
+        assertEquals(cos(-6.0f + PI.toFloat()) * 0.2f, first.x, 1e-5f)
+        assertEquals(sin(-6.0f + PI.toFloat()) * 0.2f, first.z, 1e-5f)
+        assertEquals(length, first.y); assertEquals(0.4999f, first.u); assertEquals(-1.0f + 2.5f * length, first.v, 1e-5f)
+        assertEquals(0.0f, quads[2].y); assertEquals(0.0f, quads[2].u); assertEquals(-1.0f, quads[2].v, 1e-5f)
+        assertEquals(cos(-6.0f + PI.toFloat() / 2) * 0.2f, quads[4].x, 1e-5f)
+        for (cap in quads.subList(8, 12)) {
+            assertEquals(length, cap.y)
+            assertEquals(0.282f, sqrt(cap.x * cap.x + cap.z * cap.z), 1e-5f)
+        }
+        assertEquals(1.0f, quads[8].v, 1e-5f); assertEquals(0.5f, quads[10].v, 1e-5f); assertEquals(1.0f, quads[9].u)
+
+        val b3 = GuardianBeam.compute(3, 0.5f, 80)
+        assertEquals(0xFF402080.toInt(), GuardianBeam.color(b3))
+        val cap3 = GuardianBeam.quads(b3, 2.0f)
+        assertEquals(0.5f, cap3[8].v, 1e-5f); assertEquals(0.0f, cap3[10].v, 1e-5f)
+    }
+
+    @Test
+    fun enderDragonDeathRays() {
+        val d100 = EnderDragonRenderer.rayVertices(MMat4f().unsafe, 100.0f)
+        assertEquals(22 * 9, d100.size)
+        val random = EntityRenderLogic.Lcg48(432L)
+        val expected = MMat4f()
+        val tau = (2.0 * PI).toFloat()
+        for (ray in 0 until 2) {
+            expected.rotateXAssign(random.nextFloat() * tau); expected.rotateYAssign(random.nextFloat() * tau); expected.rotateZAssign(random.nextFloat() * tau)
+            expected.rotateXAssign(random.nextFloat() * tau); expected.rotateYAssign(random.nextFloat() * tau); expected.rotateZAssign(random.nextFloat() * tau + 0.5f * PI.toFloat() / 2)
+            val length = 20.0f * random.nextFloat() + 5.0f
+            val width = 2.0f * random.nextFloat() + 1.0f
+            val triangles = d100.subList(ray * 9, ray * 9 + 9)
+            for (index in 0 until 9 step 3) {
+                assertEquals(-1, triangles[index].color)
+                assertEquals(0.0f, triangles[index].position.x, 1e-6f)
+            }
+            assertEquals(0x00FF00FF, triangles[1].color)
+            val b = expected.unsafe * Vec3f(0.0f, length, width)
+            val actual = triangles[5].position
+            assertEquals(b.x, actual.x, 1e-4f); assertEquals(b.y, actual.y, 1e-4f); assertEquals(b.z, actual.z, 1e-4f)
+            val l = triangles[1].position
+            assertEquals(sqrt(length * length + width * width), sqrt(l.x * l.x + l.y * l.y + l.z * l.z), 1e-4f)
+        }
+
+        val d180 = EnderDragonRenderer.rayVertices(MMat4f().unsafe, 180.0f)
+        assertEquals(51 * 9, d180.size)
+        assertEquals(0x7FFFFFFF, d180[0].color)
+        assertTrue(EnderDragonRenderer.rayVertices(MMat4f().unsafe, 0.0f).isEmpty())
     }
 }

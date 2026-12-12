@@ -14,25 +14,38 @@
 package org.libreblock.gui.rendering.entities.renderer.boss
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.entities.feature.beam.BeamFeature
+import org.libreblock.gui.rendering.entities.feature.beam.BeamRegister
+import org.libreblock.gui.rendering.entities.feature.beam.RaysFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
-/** Behaviors 69 and 103: ender dragon renderer (bypasses living-entity pipeline) and death ray math. */
+/** Behaviors 69 and 103: ender dragon renderer (bypasses living-entity pipeline), its death dissolve and rays and its healing beam. */
 class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : ModelEntityRenderer<EnderDragon>(renderer, entity) {
     override val cullingExempt get() = true
+    private val rays = RaysFeature(this).register()
+    private val healing = BeamFeature(this, BeamRegister.CRYSTAL, false).register()
     private val pose = ModelPose(EnderDragonModel.MESH)
     private val flight = EnderDragonModel.Flight()
     private var lastAge = -1
@@ -55,8 +68,32 @@ class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : Mod
             scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f))
             translateAssign(Vec3f(0.0f, -1.501f, 0.0f))
         }
-        submit(DRAGON.name, DRAGON.mesh, pose, matrix)
+        val death = if (entity.dragonDeathTime > 0) entity.dragonDeathTime + partial else 0.0f
+        val mask = if (death > 0.0f) dissolveMask() else null
+        if (mask != null) submit(DRAGON.name, DRAGON.mesh, pose, matrix, alpha = dissolveAlpha(death), dissolve = mask) else submit(DRAGON.name, DRAGON.mesh, pose, matrix, overlay = OverlayTexture.pack(0.0f, entity.redOverlay))
         submit(EYES.name, EYES.mesh, pose, matrix, ChatColors.WHITE.rgb(), light = LightLevel.MAX)
+        rays.commit(if (death > 0.0f) rayVertices(MMat4f(matrix).apply { translateAssign(Vec3f(0.0f, -1.0f, -2.0f)) }.unsafe, death) else emptyList())
+        healing.commit(entity.nearestCrystal?.let { healingBeam(base, it) } ?: emptyList(), packedLight)
+    }
+
+    /** The exploding texture as the dissolve mask of the dragon texture's coordinates, once both are uploaded. */
+    private fun dissolveMask(): SkeletalInstance.TextureOverride? {
+        val static = renderer.context.textures.static
+        val mask = static[EXPLODING.resource.texture()]?.takeIf { it.uploaded } ?: return null
+        val layer = static[DRAGON.resource.texture()]?.takeIf { it.uploaded } ?: return null
+        val end = mask.transformUV(Vec2f(1.0f, 1.0f))
+        val from = layer.transformUV(Vec2f(1.0f, 1.0f))
+        return SkeletalInstance.TextureOverride(mask, Vec2f(end.x / from.x, end.y / from.y))
+    }
+
+    /** The end crystal beam tube from the dragon to [crystal]'s bobbing glass, scrolled by the dragon's age. */
+    private fun healingBeam(base: MMat4f, crystal: EndCrystal): List<BeamFeature.Vertex> {
+        val from = entity.renderInfo.position
+        val to = crystal.renderInfo.position
+        val h = EndCrystalRenderer.height(crystal.time + partial)
+        val matrix = MMat4f(base)
+        val length = EndCrystalRenderer.tube(matrix, (to.x - from.x).toFloat(), (to.y + h - from.y).toFloat(), (to.z - from.z).toFloat())
+        return EndCrystalRenderer.beamVertices(matrix.unsafe, length, age)
     }
 
     companion object {
@@ -82,5 +119,35 @@ class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : Mod
         }
 
         fun deathRayGenerator() = EntityRenderLogic.Lcg48(432L)
+
+        /** The ray triangles through [pose] at death time [deathTicks]: the turns accumulate from ray to ray; white origin, magenta tips of alpha 0. */
+        fun rayVertices(pose: Mat4f, deathTicks: Float): List<RaysFeature.Vertex> {
+            val rays = deathRays(deathTicks)
+            val random = deathRayGenerator()
+            val matrix = MMat4f(pose)
+            val origin = ((255.0f * rays.originAlpha).toInt() shl 24) or 0xFFFFFF
+            val vertices = ArrayList<RaysFeature.Vertex>(rays.count * 9)
+            val tau = (PI * 2.0).toFloat()
+            repeat(rays.count) {
+                matrix.rotateXAssign(random.nextFloat() * tau)
+                matrix.rotateYAssign(random.nextFloat() * tau)
+                matrix.rotateZAssign(random.nextFloat() * tau)
+                matrix.rotateXAssign(random.nextFloat() * tau)
+                matrix.rotateYAssign(random.nextFloat() * tau)
+                matrix.rotateZAssign(random.nextFloat() * tau + rays.d * (PI / 2).toFloat())
+                val length = rays.length(random.nextFloat())
+                val width = rays.width(random.nextFloat())
+                val m = matrix.unsafe
+                val o = RaysFeature.Vertex(BeamFeature.point(m, 0.0f, 0.0f, 0.0f), origin)
+                val l = RaysFeature.Vertex(BeamFeature.point(m, -width * SQRT3 / 2.0f, length, -width / 2.0f), TIP)
+                val r = RaysFeature.Vertex(BeamFeature.point(m, width * SQRT3 / 2.0f, length, -width / 2.0f), TIP)
+                val b = RaysFeature.Vertex(BeamFeature.point(m, 0.0f, length, width), TIP)
+                vertices += listOf(o, l, r, o, r, b, o, b, l)
+            }
+            return vertices
+        }
+
+        private val SQRT3 = sqrt(3.0f)
+        private const val TIP = 0x00FF00FF
     }
 }

@@ -76,7 +76,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, camera), scale)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
         if (renderer.cullingExempt) return EntityVisibilityLevels.VISIBLE
         val box = cullingBox(renderer.cullingBox(entity.renderInfo.partial(time)), entity.physics.position)
-        if (box.visible()) return EntityVisibilityLevels.VISIBLE
+        if (box.visible() || renderer.attachedBox()?.visible() == true) return EntityVisibilityLevels.VISIBLE
         val holder = entity.attachment.leashHolder ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
         val holderBox = holder.renderer?.let { it.cullingBox(holder.renderInfo.partial(time)) } ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
         if (holderBox.visible() || enclosing(box, holderBox).visible()) return EntityVisibilityLevels.VISIBLE

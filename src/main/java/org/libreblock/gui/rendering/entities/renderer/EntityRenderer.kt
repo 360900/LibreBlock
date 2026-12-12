@@ -170,6 +170,9 @@ abstract class EntityRenderer<E : Entity>(
     /** The renderer's culling box at [partial] before the 0.5 block growth (rendering/entity-models): the interpolated bounding box. */
     open fun cullingBox(partial: Float): AABB? = entity.defaultAABB?.plus(interpolatedPosition(partial))
 
+    /** A box that keeps the renderer drawn while it is visible even when the culling box is not, such as a guardian's beam (rendering/entity-models behavior 105). */
+    open fun attachedBox(): AABB? = null
+
     protected fun interpolatedPosition(partial: Float): Vec3d = Vec3dUtil.interpolateLinear(partial.toDouble(), entity.physics.oldPosition, entity.physics.position)
 
     open fun updateVisibility(level: EntityVisibilityLevels) {

@@ -30,6 +30,10 @@ out lowp vec4 foutColor;
 flat in vec4 finLight;
 uniform vec4 uOverlay;
 
+flat in uint finDissolveArray;
+in float finDissolveLayer;
+in vec2 finDissolveUV;
+
 // rendering/shaders-core rule 27: texture times lit colour, then the overlay mix of rule 23, then the lightmap, then the inline glint; rule 30 for the separate glint pass
 void main() {
     applyDefaults();
@@ -37,9 +41,14 @@ void main() {
         glint_pass();
         return;
     }
-    applyTint();
     vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
     if (texel.a < ALPHA_CUTOUT) discard;
+    if (finDissolveArray != 0xFFFFFFFFu) {
+        if (finTintColor.a < getTexture(finDissolveArray, vec3(finDissolveUV, finDissolveLayer)).a) discard;
+        foutColor *= vec4(finTintColor.rgb, 1.0f);
+    } else {
+        applyTint();
+    }
     foutColor *= texel;
     glint_alpha();
     foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);

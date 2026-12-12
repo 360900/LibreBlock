@@ -84,4 +84,29 @@ class EndCrystalTest {
         assertVec(Vec3f(-3.0f, -2.0f, 0.0f), matrix.unsafe * Vec3f(0.0f))
         assertVec(Vec3f(0.0f, 2.0f, 0.0f), matrix.unsafe * Vec3f(0.0f, 0.0f, length), trig * 10)
     }
+
+    @Test
+    fun beamVerticesAreBlackAtTheTargetAndWhiteAtTheCrystal() {
+        val vertices = EndCrystalRenderer.beamVertices(MMat4f().unsafe, 32.0f, 10.0f)
+        assertEquals(32, vertices.size)
+        for (vertex in vertices) {
+            val black = vertex.position.z == 0.0f
+            assertEquals(if (black) 0xFF000000.toInt() else -1, vertex.color)
+            assertVec(Vec3f(0.0f, -1.0f, 0.0f), vertex.normal)
+        }
+    }
+
+    @Test
+    fun tubeEndsAtTheBobbingGlass() {
+        // behavior 103 healing beam: deltas = crystal position + h - dragon position; the tube's far end is the outer glass centre
+        val h = EndCrystalRenderer.height(0.0f)
+        val matrix = MMat4f()
+        val length = EndCrystalRenderer.tube(matrix, 10.0f, h, 0.0f)
+        assertVec(Vec3f(0.0f, 2.0f, 0.0f), matrix.unsafe * Vec3f(0.0f))
+        val glass = EndCrystalRenderer.outer(MMat4f().apply { EndCrystalRenderer.root(this) }, 0.0f).unsafe * Vec3f(0.0f)
+        assertVec(Vec3f(10.0f, 0.0f, 0.0f) + glass, matrix.unsafe * Vec3f(0.0f, 0.0f, length), trig * 10)
+        val normal = EndCrystalRenderer.beamVertices(matrix.unsafe, length, 0.0f).first().normal
+        val axis = Vec3f(10.0f, h, 0.0f) / length
+        assertEquals(0.0f, normal.x * axis.x + normal.y * axis.y + normal.z * axis.z, trig)
+    }
 }

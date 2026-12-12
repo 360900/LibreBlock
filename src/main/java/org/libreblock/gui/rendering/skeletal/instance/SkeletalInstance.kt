@@ -72,6 +72,7 @@ class SkeletalInstance(
         shader.overlay = OverlayTexture.color()
         shader.glint = 0
         shader.texture = LightmapSkeletalShader.NO_TEXTURE
+        shader.dissolve = LightmapSkeletalShader.NO_TEXTURE
         draw(shader)
     }
 
@@ -81,9 +82,10 @@ class SkeletalInstance(
     /**
      * Draws lit by [light], tinted by [tint] and mixed with the packed [overlay] texel (rendering/shaders-core rules 23 and 27). [glint] holds the
      * mode bits of [ItemGlint]: inline glint, or with [ItemGlint.OVERLAY] the separate glint pass of rule 30 (depth equal, no depth write, glint
-     * blending). A [decal] writes no depth and passes at equal depth only.
+     * blending). A [decal] writes no depth and passes at equal depth only. A [dissolve] mask discards where [alpha] is below its alpha and
+     * draws the rest opaque (rendering/shaders-core rule 27, entity cutout dissolve).
      */
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false) {
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null) {
         when {
             glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
@@ -98,6 +100,8 @@ class SkeletalInstance(
         shader.glint = glint
         shader.texture = texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
         if (texture != null) shader.textureScale = texture.scale
+        shader.dissolve = dissolve?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
+        if (dissolve != null) shader.dissolveScale = dissolve.scale
         draw(shader)
     }
 

@@ -19,6 +19,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Breeze
 import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.monster.Blaze
@@ -39,11 +40,14 @@ import org.libreblock.data.entities.entities.monster.SulfurCube
 import org.libreblock.data.entities.entities.monster.Vex
 import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.raid.Ravager
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.feature.beam.BeamFeature
+import org.libreblock.gui.rendering.entities.feature.beam.BeamRegister
 import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.scaled
@@ -59,7 +63,14 @@ import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
 import kotlin.math.PI
+import kotlin.math.acos
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.time.Duration
 
 /** Behavior 66: creeper renderer with swell scale and charged energy swirl layer. */
@@ -310,11 +321,38 @@ object GuardianBeam {
         val spin = t * -0.075f
         return Params(t, s, red, green, blue, v0, capV, spin)
     }
+
+    /** The beam frame from the entity origin [matrix]: up [eyeHeight], the Y turn then the X turn that point Y along [dx], [dy], [dz]; returns ℓ = |Δ| + 1. */
+    fun transform(matrix: MMat4f, eyeHeight: Float, dx: Float, dy: Float, dz: Float): Float {
+        val distance = sqrt(dx * dx + dy * dy + dz * dz)
+        matrix.translateAssign(Vec3f(0.0f, eyeHeight, 0.0f))
+        matrix.rotateYAssign((PI / 2).toFloat() - atan2(dz, dx))
+        matrix.rotateXAssign(acos((dy / distance).coerceIn(-1.0f, 1.0f)))
+        return distance + 1.0f
+    }
+
+    /** One beam vertex in the beam frame. */
+    data class Vertex(val x: Float, val y: Float, val z: Float, val u: Float, val v: Float)
+
+    /** The three quads (two crossed planes of radius 0.2 and the cap of radius 0.282 at the far end), spun by the attack time, of length [length]. */
+    fun quads(params: Params, length: Float): List<Vertex> {
+        val v1 = params.v1(length)
+        fun at(angle: Double, radius: Float, y: Float, u: Float, v: Float) = Vertex(cos(params.spin + angle.toFloat()) * radius, y, sin(params.spin + angle.toFloat()) * radius, u, v)
+        return listOf(
+            at(PI, 0.2f, length, 0.4999f, v1), at(PI, 0.2f, 0.0f, 0.4999f, params.v0), at(0.0, 0.2f, 0.0f, 0.0f, params.v0), at(0.0, 0.2f, length, 0.0f, v1),
+            at(PI / 2, 0.2f, length, 0.4999f, v1), at(PI / 2, 0.2f, 0.0f, 0.4999f, params.v0), at(3 * PI / 2, 0.2f, 0.0f, 0.0f, params.v0), at(3 * PI / 2, 0.2f, length, 0.0f, v1),
+            at(3 * PI / 4, 0.282f, length, 0.5f, params.capV + 0.5f), at(PI / 4, 0.282f, length, 1.0f, params.capV + 0.5f), at(7 * PI / 4, 0.282f, length, 1.0f, params.capV), at(5 * PI / 4, 0.282f, length, 0.5f, params.capV),
+        )
+    }
+
+    /** The colour of every vertex: the attack colour at alpha 255. */
+    fun color(params: Params) = (0xFF shl 24) or (params.red shl 16) or (params.green shl 8) or params.blue
 }
 
 /** Behaviors 71 and 105: guardian and elder guardian renderer. */
 open class GuardianRenderer<E : Guardian>(renderer: EntitiesRenderer, entity: E, private val model: Textured) : LivingModelRenderer<E>(renderer, entity) {
     private val pose = ModelPose(model.mesh)
+    private val beam = BeamFeature(this, BeamRegister.GUARDIAN, true).register()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
@@ -329,6 +367,30 @@ open class GuardianRenderer<E : Guardian>(renderer: EntitiesRenderer, entity: E,
             MonsterAnimation.guardianEye(pose, eyeX, above)
         }
         submitBase(model.name, model.mesh, pose, base)
+        beam.commit(entity.target?.let { beam(it, state.partial) } ?: emptyList(), LightLevel.MAX)
+    }
+
+    /** The beam from the eye to the middle of [target], at full-bright light. */
+    private fun beam(target: LivingEntity, partial: Float): List<BeamFeature.Vertex> {
+        val position = entity.renderInfo.position
+        val to = target.renderInfo.position
+        val params = GuardianBeam.compute(entity.clientAttackTime, partial, entity.attackDuration)
+        val frame = MMat4f(matrix)
+        val length = GuardianBeam.transform(frame, entity.eyeHeight, (to.x - position.x).toFloat(), (to.y + target.dimensions.y * 0.5 - position.y - entity.eyeHeight).toFloat(), (to.z - position.z).toFloat())
+        val m = frame.unsafe
+        val normal = BeamFeature.normal(m, 0.0f, 1.0f, 0.0f)
+        val color = GuardianBeam.color(params)
+        return GuardianBeam.quads(params, length).map { BeamFeature.Vertex(BeamFeature.point(m, it.x, it.y, it.z), it.u, it.v, normal, color) }
+    }
+
+    /** The span from the eye to the middle of the target, at their current positions. */
+    override fun attachedBox(): AABB? {
+        val target = entity.target ?: return null
+        val from = entity.physics.position
+        val to = target.physics.position
+        val eye = from.y + entity.eyeHeight
+        val middle = to.y + target.dimensions.y * 0.5
+        return AABB(min(from.x, to.x), min(eye, middle), min(from.z, to.z), max(from.x, to.x), max(eye, middle), max(from.z, to.z))
     }
 
     companion object {
