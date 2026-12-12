@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.commands.CommandCheck
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.config.key.KeyActions
@@ -87,7 +88,8 @@ import org.libreblock.util.system.SystemUtil
 import java.net.URL
 
 /** Chat display and chat screen (spec ui/hud statements 61 to 66, ui/chat). */
-class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayout<Element>, Initializable, LayoutedElement, Skippable {
+class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayout<Element>, Initializable, LayoutedElement, Skippable, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val profile = context.environment.profiles.gui
     private val chatProfile = profile.chat
     private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = ChatText.MAX_LENGTH, properties = TextRenderProperties(font = FilteredFont { guiRenderer.context.font })).apply { parent = this@ChatElement }

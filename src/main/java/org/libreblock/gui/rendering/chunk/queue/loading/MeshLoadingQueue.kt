@@ -32,6 +32,7 @@ class MeshLoadingQueue(
     private val meshes = ArrayDeque<ChunkMeshes>(100)
     private val positions: MutableSet<SectionPosition> = HashSet()
     private val lock = Lock.lock()
+    private var closed = false
 
 
     val max = if (Runtime.getRuntime().maxMemory().bytes > 1.gigabytes) 120 else 60
@@ -75,6 +76,7 @@ class MeshLoadingQueue(
 
 
     operator fun plusAssign(mesh: ChunkMeshes) = lock.locked {
+        if (closed) return@locked mesh.drop()
         this.meshes += mesh
         sort()
 
@@ -121,6 +123,12 @@ class MeshLoadingQueue(
         }
         meshes.clear()
         positions.clear()
+    }
+
+    /** Meshes queued from now on are dropped. */
+    fun close() = lock.locked {
+        closed = true
+        clear()
     }
 
     companion object {

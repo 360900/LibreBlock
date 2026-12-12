@@ -157,6 +157,13 @@ class BlockBreakRenderer(
         return Instance(key, builder.bake(), builder.translucent)
     }
 
+    override fun unload() = lock.locked {
+        for (mesh in unloading) mesh.dispose()
+        unloading.clear()
+        for (instance in instances.values) instance.mesh.dispose()
+        instances = emptyMap()
+    }
+
     override fun postPrepareDraw() = lock.locked {
         for (mesh in unloading) if (mesh.state == MeshStates.LOADED) mesh.unload() else if (mesh.state == MeshStates.PREPARING) mesh.drop()
         unloading.clear()

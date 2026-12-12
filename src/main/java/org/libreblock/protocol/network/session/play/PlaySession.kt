@@ -63,6 +63,7 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.world.World
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
@@ -169,6 +170,8 @@ class PlaySession(
     @Volatile
     var closed = false
         private set
+    @Volatile
+    private var assetsReleased = false
 
     var state by observed(PlaySessionStates.WAITING)
 
@@ -225,7 +228,7 @@ class PlaySession(
                 established = true
                 world.maps.clearAll()
                 telemetry.onDisconnect(MonotonicClock.millis)
-                assets.unload()
+                releaseAssets()
                 state = PlaySessionStates.DISCONNECTED
                 ACTIVE_CONNECTIONS -= this
                 if (CLI.session === this) {
@@ -339,6 +342,17 @@ class PlaySession(
         }
         state = PlaySessionStates.ESTABLISHING
         connection.connect(this)
+    }
+
+    /** The connection ended: the assets are unloaded, but not under a renderer that still draws this session and reads them (a reload, lazily loaded textures). */
+    fun releaseAssets() = synchronized(assets) {
+        assetsReleased = true
+        if (Rendering.current?.session !== this) assets.unload()
+    }
+
+    /** The renderer let go of this session. */
+    fun onDetached() = synchronized(assets) {
+        if (assetsReleased) assets.unload()
     }
 
     override fun terminate() {

@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.primitive.d
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.abilities.Gamemodes
@@ -57,7 +58,8 @@ import org.libreblock.physics.parts.elytra.ElytraPhysics.tickElytra
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerEntity>(entity), SneakAdjuster, ClimbablePhysics {
+class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerEntity>(entity), SneakAdjuster, ClimbablePhysics, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     val sender = MovementPacketSender(this)
 
     override val fluidPushable: Boolean get() = !entity.abilities.flying

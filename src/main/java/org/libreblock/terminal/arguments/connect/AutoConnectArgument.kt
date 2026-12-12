@@ -62,7 +62,11 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
         val account = getAccount()
 
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Checking account $account..." }
-        account.tryCheck(null)
+        try {
+            account.tryCheck(null)
+        } catch (error: Throwable) { // only a server that authenticates needs a working account
+            Log.log(LogMessageType.AUTO_CONNECT, LogLevels.WARN) { "Could not check account $account: $error" }
+        }
 
         fun create(): PlaySession {
             val session = connect.create(version, account)

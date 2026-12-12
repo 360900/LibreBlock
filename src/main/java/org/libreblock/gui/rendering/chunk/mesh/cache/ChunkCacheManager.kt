@@ -25,18 +25,25 @@ class ChunkCacheManager(
 ) {
     private val caches: HashMap<ChunkPosition, Int2ObjectOpenHashMap<ChunkMeshCache>> = HashMap(100)
     private val lock = ReentrantLock()
+    private var closed = false
+    val references = BlockEntityReferences(renderer.context)
 
     fun clear() = lock.locked {
-        for ((position, sections) in caches) {
-            renderer.unloadingQueue += sections.values
+        for (sections in caches.values) {
+            sections.values.forEach(ChunkMeshCache::unload)
         }
         this.caches.clear()
     }
 
-    operator fun set(position: SectionPosition, cache: ChunkMeshCache) = lock.locked {
-        val previous = this.caches.getOrPut(position.chunkPosition) { Int2ObjectOpenHashMap() }.put(position.y, cache) ?: return@locked
+    /** Caches stored from now on are unloaded at once. */
+    fun close() = lock.locked {
+        closed = true
+        clear()
+    }
 
-        renderer.unloadingQueue += previous
+    operator fun set(position: SectionPosition, cache: ChunkMeshCache) = lock.locked {
+        if (closed) return@locked cache.unload()
+        this.caches.getOrPut(position.chunkPosition) { Int2ObjectOpenHashMap() }.put(position.y, cache)?.unload()
     }
 
     private fun remove(position: SectionPosition): ChunkMeshCache? = lock.locked {
@@ -53,13 +60,12 @@ class ChunkCacheManager(
     operator fun get(position: SectionPosition) = remove(position)
 
     operator fun minusAssign(position: SectionPosition) {
-        val cache = remove(position) ?: return
-        renderer.unloadingQueue += cache
+        remove(position)?.unload()
     }
 
     operator fun minusAssign(position: ChunkPosition) {
         val sections = lock.locked { caches.remove(position) } ?: return
 
-        renderer.unloadingQueue += sections.values
+        sections.values.forEach(ChunkMeshCache::unload)
     }
 }

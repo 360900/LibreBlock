@@ -134,7 +134,7 @@ class Chunk(
 
         var executed: Set<ChunkLocalBlockUpdate.Change> = unsafeNull()
         lock.locked {
-            executed = unsafeApply(*updates)
+            executed = synchronized(world.light) { unsafeApply(*updates) }
 
             if (executed.isEmpty()) return
         }

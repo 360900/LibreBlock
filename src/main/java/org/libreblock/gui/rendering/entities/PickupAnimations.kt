@@ -54,6 +54,11 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
         return items.values
     }
 
+    fun unload() {
+        items.values.forEach { it.unload() }
+        items.clear()
+    }
+
     private fun create(particle: ItemPickupParticle) = ItemEntityRenderer(renderer, particle.item as ItemEntity).apply {
         flame.frozen = particle.burning
         lightOverride = particle.light

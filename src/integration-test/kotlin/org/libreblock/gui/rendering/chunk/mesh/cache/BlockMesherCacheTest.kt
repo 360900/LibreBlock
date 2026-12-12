@@ -14,16 +14,21 @@
 package org.libreblock.gui.rendering.chunk.mesh.cache
 
 import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.blocks.state.TestBlockStates
+import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
+import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.*
@@ -176,6 +181,57 @@ class BlockMesherCacheTest {
 
         assertEquals(a.status, TestBlockEntity.State.UNLOADED)
         assertEquals(b.status, TestBlockEntity.State.LOADED)
+    }
+
+    private fun ChunkMeshCache.mesh(vararg renderers: BlockEntityRenderer) = ChunkMeshes(ChunkSection::class.java.allocate(), SectionPosition(0, 0, 0), InSectionPosition(0, 0, 0), InSectionPosition(0, 0, 0), IntInlineSet(), ChunkMeshTypeMap(), arrayOf(*renderers), references)
+
+    fun `renderer removed from the cache stays loaded while a mesh draws it`() {
+        val cache = create()
+        val entity = TestBlockEntity()
+        val mesh = cache.mesh(cache.createEntity(InSectionPosition(1, 2, 3), entity)!!)
+
+        cache.unmark()
+        cache.cleanup()
+        cache.context.queue.work()
+        assertEquals(entity.status, TestBlockEntity.State.LOADED)
+
+        mesh.unload()
+        cache.context.queue.work()
+        assertEquals(entity.status, TestBlockEntity.State.UNLOADED)
+    }
+
+    fun `replaced renderer stays loaded while a mesh draws it`() {
+        val cache = create()
+        val a = TestBlockEntity()
+        val b = TestBlockEntity()
+        val mesh = cache.mesh(cache.createEntity(InSectionPosition(1, 2, 3), a)!!)
+
+        cache.createEntity(InSectionPosition(1, 2, 3), b)
+        cache.context.queue.work()
+        assertEquals(a.status, TestBlockEntity.State.LOADED)
+
+        mesh.drop()
+        cache.context.queue.work()
+        assertEquals(a.status, TestBlockEntity.State.UNLOADED)
+        assertEquals(b.status, TestBlockEntity.State.LOADED)
+    }
+
+    fun `unloaded cache keeps the renderers of its meshes and releases them with the last mesh`() {
+        val cache = create()
+        val entity = TestBlockEntity()
+        val renderer = cache.createEntity(InSectionPosition(1, 2, 3), entity)!!
+        val old = cache.mesh(renderer)
+        val next = cache.mesh(renderer)
+
+        cache.unload()
+        old.unload()
+        cache.context.queue.work()
+        assertEquals(entity.status, TestBlockEntity.State.LOADED)
+
+        next.unload()
+        cache.context.queue.work()
+        assertEquals(entity.status, TestBlockEntity.State.UNLOADED)
+        assertEquals(cache.references.size, 0)
     }
 
     private class TestBlockEntity : BlockEntity(PlaySession::class.java.allocate(), BlockPosition(1, 2, 3), TestBlockStates.ENTITY1) {

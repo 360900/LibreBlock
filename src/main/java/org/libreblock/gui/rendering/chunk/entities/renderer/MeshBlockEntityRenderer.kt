@@ -58,6 +58,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
     override fun unload() {
         for ((_, mesh) in meshes.values) mesh.dispose()
         meshes.clear()
+        items.clear()
     }
 
     override fun drop() {

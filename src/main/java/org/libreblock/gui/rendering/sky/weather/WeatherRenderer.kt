@@ -152,6 +152,13 @@ class WeatherRenderer(
 
     private data class Column(val dx: Int, val dz: Int, val bottom: Int, val top: Int, val block: Int, val sky: Int)
 
+    override fun unload() {
+        mesh?.unload()
+        mesh = null
+        pending?.drop()
+        pending = null
+    }
+
     override fun postPrepareDraw() {
         val pending = this.pending
         this.pending = null

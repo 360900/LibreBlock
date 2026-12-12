@@ -18,15 +18,18 @@ import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
-import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererUtil.maxBusyTime
 
+/** Meshes that left the mesh grid. One is unloaded only after the visible list was rebuilt without it, so a frame never draws an unloaded mesh. */
 class MeshUnloadingQueue(
     private val renderer: ChunkRenderer,
 ) {
-    private val meshes = ArrayDeque<ChunkMeshes>()
-    private val caches = ArrayDeque<ChunkMeshCache>()
+    private val pending = ArrayDeque<ChunkMeshes>()
+    private val retired = ArrayDeque<ChunkMeshes>()
     private val lock = Lock.lock()
+    private var closed = false
+
+    val size get() = lock.locked { pending.size + retired.size }
 
     var updates = 0
         get() {
@@ -35,35 +38,47 @@ class MeshUnloadingQueue(
             return value
         }
 
-    private inline fun <E> work(queue: ArrayDeque<E>, unloader: (E) -> Unit) {
-        if (queue.isEmpty()) return
+    /** Render thread, before the visible list is rebuilt: the meshes queued so far become unloadable. `true` when there are any, so the list must be rebuilt before [work]. */
+    fun retire(): Boolean = lock.locked {
+        if (pending.isEmpty()) return@locked false
+        retired += pending
+        pending.clear()
+        return@locked true
+    }
+
+    /** Unloads retired meshes within the frame's time. */
+    fun work() = lock.locked {
+        if (retired.isEmpty()) return@locked
 
         val start = now()
         val maxTime = renderer.maxBusyTime
 
         var index = 0
-        while (queue.isNotEmpty()) {
+        while (retired.isNotEmpty()) {
             if (index++ % MeshLoadingQueue.BATCH_SIZE == 0 && now() - start >= maxTime) break
 
-            val entry = queue.removeFirst()
-            unloader.invoke(entry)
+            retired.removeFirst().unload()
             updates++
         }
     }
 
-    fun work() = lock.locked {
-        work(this.meshes, ChunkMeshes::unload)
-        work(this.caches, ChunkMeshCache::unload)
+    private fun flush() = lock.locked {
+        retired += pending
+        pending.clear()
+        while (retired.isNotEmpty()) retired.removeFirst().unload()
     }
 
+    /** Render thread, once nothing is drawn any more: unloads everything; meshes queued later are unloaded through the render queue. */
+    fun close() {
+        lock.locked { closed = true }
+        flush()
+    }
 
-    operator fun plusAssign(cache: ChunkMeshCache) = lock.locked { caches += cache }
+    private fun onQueued() {
+        if (closed) renderer.context.queue += { flush() }
+    }
 
-    @JvmName("plusAssignCache")
-    operator fun plusAssign(caches: Collection<ChunkMeshCache>) = lock.locked { this.caches += caches }
+    operator fun plusAssign(mesh: ChunkMeshes) = lock.locked { pending += mesh; onQueued() }
 
-    operator fun plusAssign(mesh: ChunkMeshes) = lock.locked { meshes += mesh }
-
-    @JvmName("plusAssignMesh")
-    operator fun plusAssign(meshes: Collection<ChunkMeshes>) = lock.locked { this.meshes += meshes }
+    operator fun plusAssign(meshes: Collection<ChunkMeshes>) = lock.locked { pending += meshes; onQueued() }
 }

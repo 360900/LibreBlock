@@ -50,7 +50,4 @@ class BlockEntityCacheState {
             if (--left == 0) break
         }
     }
-
-    fun drop() = forEach(BlockEntityRenderer::drop)
-    fun unload() = forEach(BlockEntityRenderer::unload)
 }

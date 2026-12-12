@@ -16,6 +16,9 @@ package org.libreblock.assets.multi
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.io.FileNotFoundException
 import java.io.InputStream
 
@@ -26,6 +29,7 @@ open class PriorityAssetsManager(
     vararg managers: AssetsManager,
 ) : MultiAssetsManager {
     private val managers: MutableSet<AssetsManager> = mutableSetOf()
+    private val optional: MutableSet<AssetsManager> = mutableSetOf()
     override val namespaces: Set<String> get() = managers.flatMapTo(HashSet()) { it.namespaces }
     override val loaded: Boolean
         get() {
@@ -57,6 +61,12 @@ open class PriorityAssetsManager(
 
     operator fun plusAssign(manager: AssetsManager) = add(manager)
 
+    /** A source the client works without: when it can not be loaded it is left out. */
+    fun addOptional(manager: AssetsManager) {
+        optional += manager
+        add(manager)
+    }
+
     override fun get(path: ResourceLocation): InputStream {
         return getOrNull(path) ?: throw FileNotFoundException("Can not find asset $path")
     }
@@ -79,11 +89,20 @@ open class PriorityAssetsManager(
     override fun list(directory: String) = managers.flatMapTo(HashSet()) { it.list(directory) }
 
     override fun load(latch: AbstractLatch?) {
-        for (manager in managers) {
+        for (manager in managers.toList()) {
             if (manager.loaded) {
                 continue
             }
-            manager.load(latch)
+            if (manager !in optional) {
+                manager.load(latch)
+                continue
+            }
+            try {
+                manager.load(latch)
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not load ${manager::class.simpleName}, continuing without it: $error" }
+                managers -= manager
+            }
         }
     }
 

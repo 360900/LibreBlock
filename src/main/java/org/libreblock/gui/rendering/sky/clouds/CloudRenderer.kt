@@ -109,6 +109,15 @@ class CloudRenderer(
         return builder
     }
 
+    override fun unload() {
+        unload?.unload()
+        unload = null
+        mesh?.unload()
+        mesh = null
+        pending?.drop()
+        pending = null
+    }
+
     override fun postPrepareDraw() {
         unload?.unload()
         unload = null

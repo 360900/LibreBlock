@@ -30,13 +30,14 @@ import org.libreblock.data.world.chunk.update.chunk.NeighbourSetUpdate
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import java.lang.Math.floorMod
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 class ChunkManager(
     val world: World,
     chunkCapacity: Int = 0,
 ) {
-    val chunks: LockMap<ChunkPosition, Chunk> = LockMap(HashMap(chunkCapacity), world.lock)
+    val chunks: LockMap<ChunkPosition, Chunk> = LockMap(ConcurrentHashMap(chunkCapacity), world.lock)
     val size = WorldSizeManager(world)
     val ticker = ChunkTicker(this)
     var revision by observed(0)
@@ -46,11 +47,10 @@ class ChunkManager(
     private var loadingRecord = ChunkLoadingRecord()
 
     /** `null` until a server view distance arrives, then chunks are kept in fixed slots around [center]. */
-    private var slots: Array<Chunk?>? = null
+    @Volatile private var storage: Storage? = null
     private var distance: Int? = null
-    var radius = Int.MAX_VALUE
-        private set
-    var center = ChunkPosition.EMPTY
+    val radius get() = storage?.radius ?: Int.MAX_VALUE
+    @Volatile var center = ChunkPosition.EMPTY
         private set
 
     /** Hands over the current loading record and starts a fresh empty record. */
@@ -69,9 +69,9 @@ class ChunkManager(
 
 
     operator fun get(position: ChunkPosition): Chunk? {
-        val slots = this.slots ?: return chunks[position]
-        if (!isInWindow(position)) return null
-        return slots[slot(position)]?.takeIf { it.position == position }
+        val storage = this.storage ?: return chunks.unsafe[position] // never the world lock: the light engine looks chunks up while it runs
+        if (!storage.inWindow(position, center)) return null
+        return storage[position]?.takeIf { it.position == position }
     }
 
     operator fun get(x: Int, z: Int) = this[ChunkPosition(x, z)]
@@ -79,39 +79,27 @@ class ChunkManager(
     /** A chunk kept in storage, even when it is outside the current window and therefore not loaded. */
     fun stored(position: ChunkPosition): Chunk? = chunks[position]
 
-    fun isInWindow(position: ChunkPosition): Boolean {
-        if (slots == null) return true
-        return abs(position.x - center.x) <= radius && abs(position.z - center.z) <= radius
-    }
+    fun isInWindow(position: ChunkPosition) = storage?.inWindow(position, center) ?: true
 
-    private fun slot(position: ChunkPosition): Int {
-        val width = 2 * radius + 1
-        return floorMod(position.z, width) * width + floorMod(position.x, width)
-    }
-
-    fun setCenter(center: ChunkPosition) {
-        this.center = center
-    }
+    fun setCenter(center: ChunkPosition) = synchronized(world.light) { this.center = center } // the window moves between two light engine runs
 
     /** d is the server view distance; r = max(2, d) + 3. */
     fun setRadius(distance: Int) {
         val radius = maxOf(2, distance) + 3
         this.distance = distance
-        if (radius == this.radius && slots != null) return
-        this.radius = radius
+        val previous = this.storage
+        if (radius == previous?.radius) return
 
-        val width = 2 * radius + 1
-        val next = arrayOfNulls<Chunk>(width * width)
-        val previous = this.slots
-        this.slots = next
+        val next = Storage(radius)
         val nextRecord = ChunkLoadingRecord(generation)
-        val held = previous?.filterNotNull() ?: chunks.unsafe.values
+        val held = previous?.slots?.filterNotNull() ?: chunks.unsafe.values
         for (chunk in held) {
-            if (!isInWindow(chunk.position)) continue
-            next[slot(chunk.position)] = chunk
+            if (!next.inWindow(chunk.position, center)) continue
+            next[chunk.position] = chunk
             nextRecord.onColumnAdded(chunk.position)
             nextRecord.recordSections(chunk)
         }
+        synchronized(world.light) { this.storage = next } // the storage is replaced between two light engine runs
         synchronized(recordLock) { loadingRecord = nextRecord }
         revision++
     }
@@ -124,13 +112,13 @@ class ChunkManager(
     /** Removes a stored chunk without the loaded check, for replacing a slot or a loaded chunk. */
     private fun remove(position: ChunkPosition) {
         val chunk = world.lock.locked {
-            val chunk = chunks.unsafe.remove(position) ?: return
-            slots?.let { slots ->
-                val slot = slot(position)
-                if (slots[slot] === chunk) slots[slot] = null
+            val chunk = synchronized(world.light) { // a chunk leaves between two light engine runs, with its light switched off
+                val chunk = chunks.unsafe.remove(position) ?: return
+                storage?.let { if (it[position] === chunk) it[position] = null }
+                chunk.light.enabled = false
+                chunk
             }
             chunk.sections.forEach { it.entities.clear() }
-            chunk.light.enabled = false
             size.onUnload(position)
             return@locked chunk
         }
@@ -162,8 +150,7 @@ class ChunkManager(
         world.lock.locked {
             chunks.unsafe.clear()
             center = ChunkPosition.EMPTY
-            val width = 2 * radius + 1
-            slots = if (distance == null) null else arrayOfNulls(width * width)
+            storage = storage?.let { Storage(it.radius) }
         }
         synchronized(recordLock) { loadingRecord = ChunkLoadingRecord(++generation) }
         size.clear()
@@ -191,11 +178,11 @@ class ChunkManager(
         var created = false
         var occupant: Chunk? = null
         val chunk = world.lock.locked {
-            val slots = this.slots
-            if (slots == null) {
+            val storage = this.storage
+            if (storage == null) {
                 return@locked chunks.unsafe[position]
             }
-            val candidate = slots[slot(position)]
+            val candidate = storage[position]
             if (candidate?.position == position) return@locked candidate
             occupant = candidate
             null
@@ -205,7 +192,7 @@ class ChunkManager(
             created = true
             world.lock.locked {
                 val created = create(position)
-                slots?.let { slots -> slots[slot(position)] = created }
+                storage?.set(position, created)
                 created
             }
         }
@@ -256,6 +243,22 @@ class ChunkManager(
     inline fun forEach(consumer: (Chunk) -> Unit) {
         for ((_, chunk) in this.chunks.unsafe) {
             consumer.invoke(chunk)
+        }
+    }
+
+    /** The slots of one storage radius (protocol/chunk-format 8.2); radius and slots are replaced together, lookups run on other threads. */
+    private class Storage(val radius: Int) {
+        private val width = 2 * radius + 1
+        val slots = arrayOfNulls<Chunk>(width * width)
+
+        private fun slot(position: ChunkPosition) = floorMod(position.z, width) * width + floorMod(position.x, width)
+
+        fun inWindow(position: ChunkPosition, center: ChunkPosition) = abs(position.x - center.x) <= radius && abs(position.z - center.z) <= radius
+
+        operator fun get(position: ChunkPosition) = slots[slot(position)]
+
+        operator fun set(position: ChunkPosition, chunk: Chunk?) {
+            slots[slot(position)] = chunk
         }
     }
 }

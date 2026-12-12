@@ -78,6 +78,12 @@ class SkyRenderer(
     private lateinit var endMesh: Mesh
     private lateinit var flashMesh: Mesh
     private lateinit var screen: Mesh
+    private var meshes: List<Mesh> = emptyList()
+
+    override fun unload() {
+        for (mesh in meshes) mesh.dispose()
+        meshes = emptyList()
+    }
 
     private fun texture(path: ResourceLocation, legacy: ResourceLocation? = null): Texture {
         val texture = path.texture()
@@ -132,7 +138,8 @@ class SkyRenderer(
         screen = object : MeshBuilder(context, PositionOnlyMeshStruct, PrimitiveTypes.TRIANGLE, 3) {}.apply {
             data.add(-1.0f, -1.0f, 0.0f); data.add(3.0f, -1.0f, 0.0f); data.add(-1.0f, 3.0f, 0.0f)
         }.bake()
-        for (mesh in listOf(dome, fan, sunMesh, stars, endMesh, flashMesh, screen) + moonMeshes) mesh.load()
+        meshes = listOf(dome, fan, sunMesh, stars, endMesh, flashMesh, screen) + moonMeshes
+        for (mesh in meshes) mesh.load()
 
         context.events.listen<CameraMatrixChangeEvent> {
             matrix = SkyGeometry.depthRange(it.projectionMatrix, NEAR, FAR, context.system.zeroToOneDepth) * Mat4f(Mat3f(it.viewMatrix))

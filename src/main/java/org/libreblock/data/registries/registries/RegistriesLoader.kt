@@ -19,16 +19,28 @@ import org.libreblock.data.registries.fallback.FallbackRegistries
 import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.protocol.ProtocolVersions
 import org.libreblock.protocol.versions.Version
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 object RegistriesLoader {
 
     fun load(profile: ResourcesProfile, version: Version, latch: AbstractLatch): Registries {
         val registries = if (version >= ProtocolVersions.V_26_4) VanillaRegistries.load(version, latch) else PixLyzerUtil.loadRegistry(version, profile, latch)
-        if (version >= ProtocolVersions.V_26_4) VanillaRelease(version.name).data // the known packs' data pack, which no spec tabulates yet
+        if (version >= ProtocolVersions.V_26_4) prepareKnownPacks(version)
 
         registries.setDefaultParents(version)
 
         return registries
+    }
+
+    /** The known packs' data pack, which no spec tabulates yet. Without it no known pack is selected and the server sends every registry entry inline (data/synced-registries 1.2, 1.4). */
+    private fun prepareKnownPacks(version: Version) {
+        try {
+            VanillaRelease(version.name).data
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Could not prepare the known packs of ${version.name}, the server has to send its registries: $error" }
+        }
     }
 
     private fun Registries.setDefaultParents(version: Version) {

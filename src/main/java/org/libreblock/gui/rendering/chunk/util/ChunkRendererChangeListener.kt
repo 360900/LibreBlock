@@ -19,9 +19,7 @@ import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.block.ChunkLocalBlockUpdate
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
-import org.libreblock.data.world.chunk.update.chunk.ChunkDataUpdate
 import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.sections.SectionReach
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -38,7 +36,7 @@ object ChunkRendererChangeListener {
         when (update) {
             is SingleBlockUpdate -> mark(update.position, update.playerCaused)
             is ChunkLocalBlockUpdate -> for (change in update.change) mark(BlockPosition.of(update.chunk.position, change.position), false)
-            is ChunkDataUpdate -> for (section in update.sections) sections.mark(SectionPosition.of(section), false)
+            else -> Unit // a chunk packet marks nothing itself: its light task marks the columns around it (protocol/chunk-format 8.8)
         }
     }
 

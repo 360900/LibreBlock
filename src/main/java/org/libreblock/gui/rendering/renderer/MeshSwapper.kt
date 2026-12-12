@@ -38,4 +38,11 @@ interface MeshSwapper<T : Mesh> : Renderer {
         this.mesh = nextMesh
         this.nextMesh = null
     }
+
+    override fun unload() {
+        mesh?.dispose()
+        mesh = null
+        nextMesh?.dispose()
+        nextMesh = null
+    }
 }

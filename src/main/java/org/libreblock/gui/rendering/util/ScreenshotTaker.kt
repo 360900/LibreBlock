@@ -78,7 +78,7 @@ class ScreenshotTaker(
     }
 
     fun tickThumbnail(nowMs: Long) {
-        val session = context.session ?: return
+        val session = context.session ?: run { thumbnailSession = null; return }
         if (session !== thumbnailSession) {
             thumbnailSession = session
             thumbnailDone = false

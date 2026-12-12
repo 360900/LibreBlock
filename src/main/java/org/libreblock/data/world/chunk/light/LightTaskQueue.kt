@@ -73,8 +73,10 @@ class LightTaskQueue(private val world: World) {
             world.light.setLit(position, true)
             val chunk = world.chunks[position] ?: return
             val dimension = world.dimension
-            for (height in dimension.minSection..dimension.maxSection) {
-                world.light.setEmpty(position.x, height, position.z, chunk[height]?.blocks?.isEmpty != false)
+            synchronized(world.light) { // a block change on another thread sets the status of its section too: emptiness is read and set between two of them
+                for (height in dimension.minSection..dimension.maxSection) {
+                    world.light.setEmpty(position.x, height, position.z, chunk[height]?.blocks?.isEmpty != false)
+                }
             }
             world.chunks.markForRender(position)
         }

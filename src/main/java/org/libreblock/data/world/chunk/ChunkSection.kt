@@ -55,11 +55,24 @@ class ChunkSection(
 
     fun setBlock(position: InSectionPosition, state: BlockState?, playerCaused: Boolean = false): Boolean {
         val normalized = if (state?.block is AirBlock) null else state
-        val wasEmpty = blocks.isEmpty
-        if (wasEmpty && normalized == null) return false
-        val previous = blocks.set(position, normalized)
-        if (previous == normalized) return false
-        val isEmpty = blocks.isEmpty
+        val inChunk = InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z)
+        val wasEmpty: Boolean
+        val previous: BlockState?
+        val isEmpty: Boolean
+        // the light engine reads block states while it runs: the state and its light checks change together between two runs (light/engine 2.1, 7.1)
+        chunk.lock.lock()
+        try {
+            synchronized(chunk.world.light) {
+                wasEmpty = blocks.isEmpty
+                if (wasEmpty && normalized == null) return false
+                previous = blocks.set(position, normalized)
+                if (previous == normalized) return false
+                isEmpty = blocks.isEmpty
+                chunk.light.onBlockChange(inChunk, wasEmpty, isEmpty, previous, normalized)
+            }
+        } finally {
+            chunk.lock.unlock()
+        }
         if (wasEmpty != isEmpty) {
             chunk.world.chunks?.recordSectionEmptiness(chunk, height, isEmpty)
         }
@@ -73,8 +86,6 @@ class ChunkSection(
         }
         entities.update(position)
 
-        val inChunk = InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z)
-        chunk.light.onBlockChange(inChunk, wasEmpty, isEmpty, previous, normalized)
         chunk.heightmaps.onBlockChange(inChunk)
 
         SingleBlockUpdate(chunk, BlockPosition.of(chunk.position, height, position), previous, normalized, playerCaused).fire(chunk.world.session)

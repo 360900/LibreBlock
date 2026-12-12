@@ -231,6 +231,7 @@ class Rendering(
                 context.session = null
                 context.environment = environment
                 context.models.updateEnvironment()
+                session.onDetached()
                 context.queue += { ignoreAll { context.reloadFonts() } }
             }
         }

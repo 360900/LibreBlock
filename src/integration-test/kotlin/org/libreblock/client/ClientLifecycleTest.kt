@@ -45,6 +45,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
+import java.lang.ref.WeakReference
 import java.util.UUID
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.protocol.packets.s2c.play.entity.player.HealthS2CP
@@ -246,6 +247,70 @@ class ClientLifecycleTest {
         } finally {
             client.stop()
         }
+    }
+
+    private fun Client.play(session: PlaySession) {
+        connect(session, starter = {})
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (state != ClientStates.PLAYING) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for the session to attach" }
+            Thread.sleep(20)
+        }
+    }
+
+    /** The client observes each session it connects; those observers end with the session, so a session that ended is not kept in memory. */
+    fun `client keeps no session that ended`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            var session: PlaySession? = createPlaySession()
+            val ended = WeakReference(session)
+            client.play(session!!)
+            client.leavePlay()
+            session = null
+            assertTrue(client.heldObservers.isEmpty())
+
+            client.play(createPlaySession()) // the render context lets go of the last camera when the next session attaches
+            client.leavePlay()
+            awaitFrames(client.context, 2)
+            for (attempt in 0 until 100) {
+                if (ended.get() == null) break
+                System.gc()
+                Thread.sleep(50)
+            }
+            assertNull(ended.get())
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `assets of an ended session are unloaded when the renderer detached`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+
+            session.releaseAssets() // the connection ended while frames still draw the session
+            assertTrue(session.assets.loaded)
+
+            client.leavePlay()
+            assertFalse(session.assets.loaded)
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `assets of an ended session without a renderer are unloaded at once`() {
+        LibreBlockSIT.setup()
+        val session = createPlaySession()
+
+        session.releaseAssets()
+        assertFalse(session.assets.loaded)
     }
 
     fun `input works across attach detach and environment switch`() {

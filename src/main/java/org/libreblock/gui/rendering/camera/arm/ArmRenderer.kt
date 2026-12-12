@@ -333,6 +333,8 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         for (hand in Hands.entries) unloadMesh(hand)
     }
 
+    override fun unload() = unloadMeshes()
+
     companion object : RendererBuilder<ArmRenderer> {
         private val LEFT_ARM_WIDE = libreblock("left_arm_wide")
         private val RIGHT_ARM_WIDE = libreblock("right_arm_wide")

@@ -180,7 +180,14 @@ class ChunkRenderer(
     /** Drops every mesh outside of frames. */
     fun unloadMeshes() {
         clearMeshes()
-        context.queue += { unloadingQueue.work() }
+        context.queue += { unloadRetired() }
+    }
+
+    /** Render thread: takes the meshes that left the grid out of the visible list, then unloads them. */
+    private fun unloadRetired() {
+        val retired = unloadingQueue.retire()
+        if (sections.changed || retired) collectMeshes()
+        context.profiler("unloading") { unloadingQueue.work() }
     }
 
     /** Drops the meshes of a column that left the mesh grid. */
@@ -203,12 +210,11 @@ class ChunkRenderer(
     }
 
     override fun postPrepareDraw() {
-        context.profiler("unloading") { unloadingQueue.work() }
         context.profiler("loading") { loadingQueue.work() }
         context.profiler("sorting") { resortTranslucent() }
         context.profiler("graph") { sections.update() }
         sections.work()
-        if (sections.changed) collectMeshes()
+        unloadRetired()
     }
 
     private fun collectMeshes() {
@@ -284,8 +290,12 @@ class ChunkRenderer(
     }
 
     override fun unload() {
-        sections.queue.clear()
-        loadingQueue.clear()
+        sections.close()
+        loadingQueue.close()
+        loaded.clear()
+        cache.close()
+        meshes = VisibleMeshes()
+        unloadingQueue.close()
     }
 
     private object CutoutLayer : RenderLayer {

@@ -56,6 +56,14 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
         textShader.load()
     }
 
+    override fun unload() {
+        boxes?.unload()
+        boxes = null
+        texts.values.forEach { it.mesh.unload() }
+        texts.clear()
+        key = null
+    }
+
     override fun registerLayers() {
         layers.register(FillLayer, context.shaders.genericColorShader, this::drawBoxes) { boxes == null }
         layers.register(TextLayer, textShader, this::drawTexts) { highlights.isEmpty() }

@@ -15,13 +15,15 @@ package org.libreblock.gui.rendering.gui.hud.elements.chat
 
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.data.chat.message.internal.InternalChatMessage
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.hud.Skippable
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
-class InternalChatElement(guiRenderer: GUIRenderer) : AbstractChatElement(guiRenderer), Skippable {
+class InternalChatElement(guiRenderer: GUIRenderer) : AbstractChatElement(guiRenderer), Skippable, ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val chatProfile = profile.chat.internal
     private var active = false
         set(value) {

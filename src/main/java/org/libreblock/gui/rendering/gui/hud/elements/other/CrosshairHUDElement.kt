@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.hud.elements.other
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.abilities.Gamemodes
@@ -39,7 +40,8 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRenderer) {
+class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRenderer), ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val profile = guiRenderer.environment.profiles.gui
     private val crosshairProfile = profile.hud.crosshair
     private val data = FloatListUtil.direct(64 * 4, false)
@@ -137,6 +139,8 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
     }
 
     override fun unload() {
+        mesh?.unload()
+        mesh = null
         data.free()
         index.free()
     }

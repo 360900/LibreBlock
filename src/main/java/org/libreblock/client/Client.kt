@@ -84,6 +84,7 @@ class Client(
     @Volatile
     private var retryAction: (() -> Unit)? = null
     private var kickListener: CallbackEventListener<KickEvent>? = null
+    private var observers: SessionObservers? = null
     private var packs: ClientPacks? = null
     @Volatile
     private var lastReason: ChatComponent? = null
@@ -222,13 +223,14 @@ class Client(
         this.quickPlay = quickPlay
         state = ClientStates.CONNECTING
 
+        val observers = SessionObservers().also { this.observers = it }
         (session.connection as? NetworkConnection)?.let { connection ->
-            connection::active.observe(this) { if (it) connected = true }
-            connection::state.observe(this) { if (it == ProtocolStates.CONFIGURATION || it == ProtocolStates.PLAY) configured = true }
+            connection::active.observe(observers) { if (it) connected = true }
+            connection::state.observe(observers) { if (it == ProtocolStates.CONFIGURATION || it == ProtocolStates.PLAY) configured = true }
         }
 
-        session::state.observe(this, instant = true) { onSessionState(session, it) }
-        session::error.observe(this) { error ->
+        session::state.observe(observers, instant = true) { onSessionState(session, it) }
+        session::error.observe(observers) { error ->
             if (error == null) return@observe
             setError(error)
             report(session, error)
@@ -455,7 +457,10 @@ class Client(
         session.transferHandler = null
         kickListener?.let { session.events.unregister(it) }
         kickListener = null
-        if (this.session === session) this.session = null
+        if (this.session === session) {
+            this.session = null
+            observers = null
+        }
         session.terminate()
         if (context.session != null) {
             ignoreAll { rendering.detachSession() }
@@ -482,6 +487,11 @@ class Client(
 
     fun openScreen(open: (GUIRenderer) -> Unit) {
         rendering.runOnRenderThread { gui()?.let(open) }
+    }
+
+    /** Owns the observers of one session: released with it, so the client keeps no ended session reachable. */
+    private class SessionObservers : ObserverOwner {
+        override val heldObservers = ObserverOwner.holder()
     }
 
     companion object {

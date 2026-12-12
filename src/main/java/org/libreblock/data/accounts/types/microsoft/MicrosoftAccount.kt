@@ -31,7 +31,7 @@ import org.libreblock.util.account.minecraft.MinecraftTokens
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.net.ConnectException
+import java.io.IOException
 import java.util.*
 import kotlin.time.Clock
 
@@ -64,7 +64,7 @@ class MicrosoftAccount(
             checkMinecraftToken(innerLatch)
             innerLatch?.dec()
             state = AccountStates.WORKING
-        } catch (exception: ConnectException) {
+        } catch (exception: IOException) {
             innerLatch?.count = 0
             Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Could not check account ($this), we are probably offline" }
             Log.log(LogMessageType.AUTHENTICATION, LogLevels.VERBOSE) { exception }

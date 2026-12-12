@@ -142,6 +142,43 @@ class InputManagerTest {
         assertEquals(pressed, 5123)
     }
 
+    fun `key that opens a handler swallows only its own char`() {
+        val input = create()
+
+        val typed = ArrayList<Int>()
+        val handler = object : InputHandler {
+            override fun onCharPress(char: Int): Boolean {
+                typed += char
+                return true
+            }
+        }
+        input.bindings.register(InputTestUtil.dummy, KeyBinding(mapOf(KeyActions.PRESS to setOf(KeyCodes.KEY_T)))) { input.handler.handler = handler }
+        input.simulate(KeyCodes.KEY_T, KeyChangeTypes.PRESS)
+        input.simulate('t'.code)
+        input.simulate(KeyCodes.KEY_T, KeyChangeTypes.RELEASE)
+        input.simulate('h'.code)
+        input.simulate('i'.code)
+        assertEquals(typed, listOf('h'.code, 'i'.code))
+    }
+
+    fun `key that opens a handler without a char swallows no later char`() {
+        val input = create()
+
+        val typed = ArrayList<Int>()
+        val handler = object : InputHandler {
+            override fun onCharPress(char: Int): Boolean {
+                typed += char
+                return true
+            }
+        }
+        input.bindings.register(InputTestUtil.dummy, KeyBinding(mapOf(KeyActions.PRESS to setOf(KeyCodes.KEY_T)))) { input.handler.handler = handler }
+        input.simulate(KeyCodes.KEY_T, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_T, KeyChangeTypes.RELEASE)
+        input.simulate('h'.code)
+        input.simulate('i'.code)
+        assertEquals(typed, listOf('h'.code, 'i'.code))
+    }
+
     fun `check correct set of cursor mode`() {
         val input = create()
 

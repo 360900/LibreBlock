@@ -90,6 +90,6 @@ class ChunkMesher(
             throw error
         }
 
-        return mesh.build(position)
+        return mesh.build(position, cache.references)
     }
 }

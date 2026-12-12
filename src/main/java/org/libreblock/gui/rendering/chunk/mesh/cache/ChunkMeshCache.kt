@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderers
 
 class ChunkMeshCache(
     val context: RenderContext,
+    val references: BlockEntityReferences = BlockEntityReferences(context),
 ) {
     private var entities: BlockEntityCacheState? = null
 
@@ -36,6 +37,7 @@ class ChunkMeshCache(
             entities = BlockEntityCacheState()
             this.entities = entities
             entities.store(position, renderer)
+            references.retain(renderer)
         }
         renderer = renderer ?: entities.entities[position.index]
 
@@ -43,14 +45,15 @@ class ChunkMeshCache(
             // cached version is empty (or already created when cache was empty
             renderer = BlockEntityRenderers.create(entity, context) ?: return null
             entities.store(position, renderer)
+            references.retain(renderer)
         } else {
             if (renderer.entity !== entity || entities.states[position.index] !== entity.state) {
-                val unload = renderer
-                context.queue += { unload.unload() }
+                references.release(renderer)
                 entities.store(position, null)
 
                 renderer = BlockEntityRenderers.create(entity, context) ?: return null
                 entities.store(position, renderer)
+                references.retain(renderer)
             }
 
             entities.usage[position.index] = true
@@ -66,31 +69,27 @@ class ChunkMeshCache(
     fun cleanup() {
         val entities = entities ?: return
 
-        val remove = ArrayList<BlockEntityRenderer>(minOf(16, entities.count))
-
         for (index in 0 until ChunkSize.BLOCKS_PER_SECTION) {
             val entity = entities.entities[index] ?: continue
             if (entities.usage[index]) continue
 
             entities.entities[index] = null
-            remove += entity
+            references.release(entity)
 
             if (--entities.count == 0) break
         }
         if (entities.count == 0) {
             this.entities = null
         }
-
-        context.queue += { remove.forEach { it.unload() } }
     }
 
     fun unload() {
-        entities?.unload()
+        entities?.forEach { references.release(it) }
         entities = null
     }
 
     fun drop() {
-        entities?.drop()
+        entities?.forEach { references.release(it, true) }
         entities = null
     }
 }

@@ -106,6 +106,14 @@ class ChunkBorderRenderer(
         this.nextTop = top.bake()
     }
 
+    override fun unload() {
+        super<MeshSwapper>.unload()
+        top?.dispose()
+        top = null
+        nextTop?.dispose()
+        nextTop = null
+    }
+
     override fun postPrepareDraw() {
         super<MeshSwapper>.postPrepareDraw()
         if (unloadTop) {

@@ -201,13 +201,13 @@ class ItemFrameRenderer<E : ItemFrame>(
         private fun unloadFrameMesh() {
             val mesh = frameMesh ?: return
             frameMesh = null
-            frameRenderer.renderer.queue += { mesh.unload() }
+            frameRenderer.renderer.queue += { mesh.dispose() }
         }
 
         private fun unloadItemMesh() {
             val mesh = itemMesh ?: return
             itemMesh = null
-            frameRenderer.renderer.queue += { mesh.unload() }
+            frameRenderer.renderer.queue += { mesh.dispose() }
         }
 
         override fun unload() {

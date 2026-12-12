@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MAXIMUM_WINDOW_SIZE
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MINIMUM_WINDOW_SIZE
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_WINDOW_SIZE
+import org.libreblock.gui.rendering.system.window.WindowEventOrder
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.KEY_CODES
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.KEY_CODE_MAPPING
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.glfw
@@ -79,6 +80,7 @@ class GlfwWindow(
     private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode) { glfwGetKeyName(it, 0) } }
     private var keymapPoll = 0L
     override val keymap get() = keyNames.revision
+    private val events = WindowEventOrder<RenderEvent> { it.context.events.fire(it) }
 
 
     // TODO: on poll events get correct window and fire event there
@@ -375,6 +377,7 @@ class GlfwWindow(
 
     override fun pollEvents() {
         glfwPollEvents()
+        events.flush()
         val time = System.nanoTime()
         if (time - keymapPoll < KEYMAP_POLL_NANOS || Thread.currentThread() !== context.thread) return
         keymapPoll = time
@@ -563,10 +566,10 @@ class GlfwWindow(
     private fun fire(event: RenderEvent): Boolean {
         // It looks like glfwPollEvents is mixing threads
         if (Rendering.currentContext != event.context) {
-            event.context.queue += { event.context.events.fire(event) }
+            events.defer(event)
             return false
         }
-        return event.context.events.fire(event)
+        return events.fire(event)
     }
 
     companion object {

@@ -101,6 +101,15 @@ class EntityRendererManager(val renderer: EntitiesRenderer) : Iterable<EntityRen
         this.renderer.queue += { renderer.unload() }
     }
 
+    /** Render thread: unloads every renderer. */
+    fun unloadAll() {
+        val renderers = lock.locked { renderers.unsafe.values.toList().also { renderers.unsafe.clear() } }
+        for (renderer in renderers) {
+            renderer.entity.renderer = null
+            renderer.unload()
+        }
+    }
+
     override fun iterator(): Iterator<EntityRenderer<*>> {
         return renderers.unsafe.values.iterator()
     }

@@ -21,6 +21,7 @@ import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.mesh.cache.BlockEntityReferences
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 
 class ChunkMeshes(
@@ -33,6 +34,7 @@ class ChunkMeshes(
 
     val meshes: ChunkMeshTypeMap,
     val entities: Array<BlockEntityRenderer>?,
+    private val references: BlockEntityReferences? = null,
 ) {
     val center = BlockPosition.of(position, InSectionPosition(8, 8, 8))
 
@@ -51,6 +53,10 @@ class ChunkMeshes(
             meshes.forEach { _, mesh -> mesh.fadeStart = value }
         }
 
+    init {
+        entities?.forEach { references?.retain(it) }
+    }
+
     fun load() {
         meshes.forEach { _, mesh -> mesh.load() }
         entities?.forEach { it.load() }
@@ -58,10 +64,12 @@ class ChunkMeshes(
 
     fun unload() {
         meshes.forEach { _, mesh -> mesh.unload() }
+        entities?.forEach { references?.release(it) }
     }
 
     fun drop() {
         meshes.forEach { _, mesh -> mesh.drop() }
+        entities?.forEach { references?.release(it) }
     }
 
     fun update(camera: BlockPosition, frustum: FrustumResults) {

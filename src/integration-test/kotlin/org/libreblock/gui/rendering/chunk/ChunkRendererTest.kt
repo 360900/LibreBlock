@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk
 
+import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -27,11 +28,14 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.World
+import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.light.LightData
 import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
@@ -41,11 +45,13 @@ import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.physics.entities.living.player.PlayerPhysics
@@ -58,6 +64,8 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.BitSet
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 @Test(groups = ["chunk_renderer"])
@@ -87,6 +95,7 @@ class ChunkRendererTest {
 
         val context = RenderContext::class.java.allocate()
         context::events.forceSet(EventMaster())
+        context::queue.forceSet(Queue())
         context::session.forceSet(session)
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(DummyTextureManager(context))
@@ -259,5 +268,124 @@ class ChunkRendererTest {
         renderer.frames(10)
         assertNull(renderer.loaded[section])
         assertTrue(section !in renderer.sections.visible)
+    }
+
+    private fun ChunkRenderer.drawn() = ChunkMeshTypes.VALUES.flatMap { meshes.meshes[it.ordinal] }
+
+    private fun ChunkRenderer.meshed(): SectionPosition {
+        loadAround()
+        val section = camera()
+        place(section)
+        assertTrue(frames { loaded[section] != null && drawn().isNotEmpty() })
+        return section
+    }
+
+    fun `mesh that left the grid is unloaded only after the visible list dropped it`() {
+        val renderer = create()
+        val section = renderer.meshed()
+        val mesh = renderer.drawn().first()
+
+        renderer.loaded -= section
+        renderer.sections.changed = false // the frame runs between the removal and its change notice
+        renderer.frame()
+
+        assertEquals(mesh.state, MeshStates.UNLOADED)
+        assertTrue(renderer.drawn().isEmpty())
+    }
+
+    fun `meshes dropped at a disconnect stay loaded until the render thread dropped them from the visible list`() {
+        val renderer = create()
+        renderer.meshed()
+        val mesh = renderer.drawn().first()
+
+        Thread { renderer.unloadMeshes() }.apply { start(); join() }
+        assertEquals(mesh.state, MeshStates.LOADED)
+        assertTrue(mesh in renderer.drawn())
+
+        renderer.context.queue.work()
+        assertEquals(mesh.state, MeshStates.UNLOADED)
+        assertTrue(renderer.drawn().isEmpty())
+    }
+
+    fun `frames only draw loaded meshes while other threads drop meshes`() {
+        val renderer = create()
+        val section = renderer.meshed()
+        val stop = AtomicBoolean()
+        val dropper = Thread {
+            var round = 0
+            while (!stop.get()) {
+                when (round++ % 3) {
+                    0 -> renderer.loaded -= section
+                    1 -> renderer.clearMeshes()
+                    else -> renderer.unloadMeshes()
+                }
+                renderer.sections.mark(section, false)
+                Thread.sleep(1)
+            }
+        }
+        dropper.start()
+        var drawn = 0
+        try {
+            repeat(3000) {
+                renderer.frame()
+                renderer.context.queue.work()
+                for (mesh in renderer.drawn()) {
+                    assertEquals(mesh.state, MeshStates.LOADED)
+                    drawn++
+                }
+            }
+        } finally {
+            stop.set(true)
+            dropper.join()
+        }
+        assertTrue(drawn > 0)
+    }
+
+    fun `unload releases every mesh and drops builds that finish later`() {
+        val renderer = create()
+        val section = renderer.meshed()
+        val meshes = renderer.loaded[section]!!
+        renderer.sections.mark(section, false)
+        renderer.sections.extract() // a build is queued or running while the renderer unloads
+
+        renderer.unload()
+
+        meshes.meshes.forEach { _, mesh -> assertEquals(mesh.state, MeshStates.UNLOADED) }
+        assertTrue(renderer.drawn().isEmpty())
+        assertNull(renderer.loaded[section])
+        for (i in 0 until 400) {
+            if (renderer.sections.activeWorkers == 0) break
+            sleep(5.milliseconds)
+        }
+        renderer.context.queue.work()
+        assertEquals(renderer.sections.activeWorkers, 0)
+        assertEquals(renderer.loadingQueue.size, 0)
+        assertEquals(renderer.unloadingQueue.size, 0)
+        assertEquals(renderer.cache.references.size, 0)
+    }
+
+    fun `chunk data marks no section, its light task marks the columns around it`() {
+        val renderer = create()
+        ChunkRendererChangeListener.register(renderer)
+        renderer.session.events.addParent(renderer.context.events)
+        renderer.loadAround()
+        val section = renderer.camera()
+        val column = section.chunkPosition
+        val tracker = renderer.sections.tracker
+        val dimension = renderer.world.dimension
+        for (x in -1..1) for (z in -1..1) for (y in dimension.minSection..dimension.maxSection) tracker.clean(SectionPosition(column.x + x, y, column.z + z))
+
+        val blocks = arrayOfNulls<Array<BlockState?>?>(dimension.sections)
+        blocks[section.y - dimension.minSection] = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION).apply { this[0] = TestBlockStates.MODEL1 }
+        renderer.world.chunks.update(column, ChunkData(blocks = blocks), false)
+        assertFalse(tracker.isDirty(section))
+
+        renderer.world.lightTasks.chunk(column, LightData(BitSet(), BitSet(), BitSet(), BitSet(), emptyList(), emptyList()))
+        renderer.world.lightTasks.frame()
+        for (x in -1..1) for (z in -1..1) {
+            val position = SectionPosition(column.x + x, section.y, column.z + z)
+            assertTrue(tracker.isDirty(position), "$position")
+            assertFalse(tracker.isPlayerCaused(position), "$position")
+        }
     }
 }

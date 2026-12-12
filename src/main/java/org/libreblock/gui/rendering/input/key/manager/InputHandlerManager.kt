@@ -54,6 +54,7 @@ class InputHandlerManager(
     }
 
     fun onKey(code: KeyCodes, change: KeyChangeTypes) {
+        skipChar = false // the character of a key press arrives right after it: another key event means it had none
         if (skipKey) {
             skipKey = false
             return

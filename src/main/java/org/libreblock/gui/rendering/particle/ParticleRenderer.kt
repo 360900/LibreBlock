@@ -183,6 +183,10 @@ class ParticleRenderer(
     override fun unload() {
         for (instance in guardianInstances) if (instance.state == SkeletalModelStates.LOADED) instance.unload()
         guardianInstances.clear()
+        mesh?.unload()
+        translucentMesh?.unload()
+        mesh = null
+        translucentMesh = null
         meshData.free()
         translucentData.free()
     }

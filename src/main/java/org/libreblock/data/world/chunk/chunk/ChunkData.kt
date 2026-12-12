@@ -13,6 +13,7 @@
 
 package org.libreblock.data.world.chunk.chunk
 
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
@@ -44,7 +45,10 @@ class ChunkData(
     }
 
 
-    private fun Chunk.update(blocks: Array<Array<BlockState?>?>, replace: Boolean, affected: MutableSet<ChunkSection>?) {
+    /** The light engine reads block states and source heights while it runs: a chunk's blocks are replaced between two runs (light/engine 2.1, 7.3). */
+    private inline fun Chunk.betweenLightRuns(replace: () -> Unit) = lock.locked { synchronized(world.light) { replace() } }
+
+    private fun Chunk.update(blocks: Array<Array<BlockState?>?>, replace: Boolean, affected: MutableSet<ChunkSection>?) = betweenLightRuns {
         val minSection = world.dimension.minSection
         for ((index, data) in blocks.withIndex()) {
             val height = index + minSection
@@ -72,7 +76,7 @@ class ChunkData(
         this.light.sources.recalculate()
     }
 
-    private fun Chunk.updateSections(sections: Array<ChunkSectionData>, affected: MutableSet<ChunkSection>?) {
+    private fun Chunk.updateSections(sections: Array<ChunkSectionData>, affected: MutableSet<ChunkSection>?) = betweenLightRuns {
         val minSection = world.dimension.minSection
         for ((index, data) in sections.withIndex()) {
             val height = index + minSection

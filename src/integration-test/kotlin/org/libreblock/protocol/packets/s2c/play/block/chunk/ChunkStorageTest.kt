@@ -33,6 +33,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Test(groups = ["chunk-format"])
 class ChunkStorageTest {
@@ -117,6 +118,32 @@ class ChunkStorageTest {
 
         chunks.setRadius(10) // r = 13 again
         assertNull(chunks[position])
+    }
+
+    /** Lookups run on other threads (light engine, mesher) while a radius packet replaces the storage: radius and slots change together. */
+    fun `lookups stay valid while the radius changes`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val chunks = session.world.chunks
+        chunks.setRadius(2)
+        val position = ChunkPosition(3, 0)
+        val chunk = chunks.update(position, ChunkData(), false)
+        val stop = AtomicBoolean()
+        var error: Throwable? = null
+        val reader = Thread {
+            try {
+                while (!stop.get()) {
+                    for (offset in -40..40) chunks[ChunkPosition(offset, offset)]
+                    assertSame(chunks[position], chunk)
+                }
+            } catch (thrown: Throwable) {
+                error = thrown
+            }
+        }
+        reader.start()
+        repeat(20000) { chunks.setRadius(if (it % 2 == 0) 30 else 2) }
+        stop.set(true)
+        reader.join()
+        error?.let { throw it }
     }
 
     fun `radius does not grow below three`() {

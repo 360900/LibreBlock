@@ -68,10 +68,10 @@ object AssetsLoader {
 
         base.addResourcePacks(profile, IntegratedAssets.DEFAULTS)
         if (!profile.assets.disableIndexAssets) {
-            base += IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat, progress)
+            base.addOptional(IndexAssetsManager(profile, property.indexVersion, property.indexHash, profile.assets.indexAssetsTypes.toSet(), version.packFormat, progress))
         }
         if (!profile.assets.disableJarAssets) {
-            base += JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress).also { vanilla += it }
+            base.addOptional(JarAssetsManager(property.jarAssetsHash, property.clientJarHash, profile, version, property.jarAssetsTarBytes ?: JarAssetsManager.DEFAULT_TAR_BYTES, progress).also { vanilla += it })
         }
         base += IntegratedAssets.DEFAULT
         manager += PackStackAssetsManager(base, packs).also { manager.packs = it; PackService.managers += it }

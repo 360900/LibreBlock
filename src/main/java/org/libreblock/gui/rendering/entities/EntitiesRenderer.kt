@@ -88,6 +88,13 @@ class EntitiesRenderer(
         drawer.prepare()
     }
 
+    override fun unload() {
+        queue.work()
+        renderers.unloadAll()
+        pickups.unload()
+        queue.work()
+    }
+
     override fun init(latch: AbstractLatch) {
         context.camera.offset::offset.observe(this) { invalid = true }
         features.init()

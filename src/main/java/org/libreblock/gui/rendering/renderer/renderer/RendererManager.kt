@@ -80,7 +80,11 @@ class RendererManager(
             initialized -= renderer
             postInitialized -= renderer
             pipeline.remove(renderer)
-            renderer.unload()
+            try {
+                renderer.unload()
+            } catch (error: Throwable) { // the other renderers still have to release their buffers
+                error.printStackTrace()
+            }
         }
         pipeline.world.clear()
     }

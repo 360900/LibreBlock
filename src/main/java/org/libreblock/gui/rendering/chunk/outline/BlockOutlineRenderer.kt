@@ -85,6 +85,15 @@ class BlockOutlineRenderer(
     private var unload = false
     private var reload = false
 
+    override fun unload() {
+        for (outline in listOfNotNull(outline, next)) {
+            outline.mesh.dispose()
+            outline.collision?.dispose()
+        }
+        outline = null
+        next = null
+    }
+
     override fun registerLayers() {
         for ((phase, layer) in PHASES) layers.register(layer, shader, { draw(phase) }) { skip(phase) }
     }

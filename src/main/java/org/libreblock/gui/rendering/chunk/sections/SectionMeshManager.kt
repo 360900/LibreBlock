@@ -55,6 +55,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private var generation = -1
     private val records = ArrayList<ChunkLoadingRecord>()
     @Volatile private var resetRequested = false
+    @Volatile private var closed = false
 
     val queue = SectionCompileQueue<Unit>()
     private val running = ConcurrentHashMap<SectionPosition, SectionCompileQueue.Task<Unit>>()
@@ -113,6 +114,13 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             loadedColumns.clear()
             emptySections.clear()
         }
+    }
+
+    /** The renderer is unloaded: no build starts and running builds drop their mesh. */
+    fun close() {
+        closed = true
+        queue.clear()
+        for (task in running.values) task.cancelled = true
     }
 
     private fun discard(column: ChunkPosition) {
@@ -227,14 +235,21 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     }
 
     private fun build(task: SectionCompileQueue.Task<Unit>) {
+        if (closed) return
         val position = task.position
         val section = world.chunks[position.chunkPosition]?.get(position.y)
         if (section == null || section.blocks.isEmpty) {
             if (!task.cancelled) installEmpty(position)
             return
         }
-        val cache = renderer.cache[position] ?: ChunkMeshCache(renderer.context)
-        val mesh = renderer.mesher.mesh(cache, section)
+        val cache = renderer.cache[position] ?: ChunkMeshCache(renderer.context, renderer.cache.references)
+        val mesh = try {
+            renderer.mesher.mesh(cache, section)
+        } catch (error: Throwable) {
+            renderer.cache[position] = cache
+            throw error
+        }
+        if (closed) task.cancelled = true
         if (!task.cancelled) renderer.loadingQueue -= position
         if (cache.isEmpty) cache.drop() else renderer.cache[position] = cache
         if (task.cancelled) return mesh?.drop() ?: Unit

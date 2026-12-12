@@ -22,6 +22,7 @@ import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.mesh.cache.BlockEntityReferences
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
@@ -69,7 +70,7 @@ class ChunkMeshesBuilder(
     }
 
 
-    fun build(position: SectionPosition): ChunkMeshes? {
+    fun build(position: SectionPosition, references: BlockEntityReferences? = null): ChunkMeshes? {
         val meshes = ChunkMeshTypeMap()
 
         meshes[ChunkMeshTypes.OPAQUE] = opaque
@@ -84,7 +85,7 @@ class ChunkMeshesBuilder(
             return null
         }
 
-        return ChunkMeshes(section, position, minPosition, maxPosition, details, meshes, entities)
+        return ChunkMeshes(section, position, minPosition, maxPosition, details, meshes, entities, references)
     }
 
     fun drop() {

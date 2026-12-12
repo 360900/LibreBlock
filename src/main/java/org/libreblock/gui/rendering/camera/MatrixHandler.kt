@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.entities.entities.LivingEntity
@@ -39,7 +40,8 @@ import org.libreblock.protocol.network.session.play.tick.TickUtil
 class MatrixHandler(
     private val context: RenderContext,
     private val camera: Camera,
-) {
+) : ObserverOwner {
+    override val heldObservers = ObserverOwner.holder()
     private val session = context.requireSession()
     private val profile = context.environment.profiles.rendering.camera
     val shaking = CameraShaking(camera, profile)
