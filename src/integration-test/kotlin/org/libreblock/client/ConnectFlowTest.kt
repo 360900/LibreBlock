@@ -13,6 +13,7 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
@@ -183,7 +184,7 @@ class ConnectFlowTest {
             val guiRenderer = context.renderer[GUIRenderer]!!
 
             var next = createPlaySession()
-            ServerConnector.connect(guiRenderer, server) { next }
+            ServerConnector.connect(guiRenderer, server, starter = {}) { next }
             assertEquals(client.state, ClientStates.CONNECTING)
             awaitFrames(context, 2)
             assertSame(screen<ConnectScreen>(guiRenderer)?.session, next)
@@ -514,7 +515,11 @@ class ConnectFlowTest {
         return session
     }
 
+    /** Waits until the render queue ran every task queued before, then for [frames] more frames, so screens those tasks pushed were prepared. */
     private fun awaitFrames(context: RenderContext, frames: Int) {
+        val queued = SimpleLatch(1)
+        context.queue += { queued.dec() }
+        queued.await(30.seconds)
         val start = context.renderStats.totalFrames
         val timeout = TimeSource.Monotonic.markNow() + 30.seconds
         while (context.renderStats.totalFrames < start + frames) {

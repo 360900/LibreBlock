@@ -20,6 +20,7 @@ import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.registry.codec.FlattenedBlockStateCodec
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
@@ -162,12 +163,11 @@ object VerifyIntegratedBlockRegistry {
 
     private fun compare(session: PlaySession, pixlyzer: PixLyzerBlock, integrated: Block, errors: StringBuilder) {
         errors.compare { compareItem(pixlyzer, integrated) }
+        val default = integrated.states.default.properties
+        val states = HashMap<Map<BlockProperty<*>, Any>, BlockState>()
+        for (state in integrated.states) states.putIfAbsent(state.properties, state)
         for (state in pixlyzer.states) {
-            val integratedState = try {
-                integrated.states.withProperties(state.properties)
-            } catch (error: IllegalArgumentException) {
-                continue
-            }
+            val integratedState = states[default + state.properties] ?: continue
 
             errors.compare { compareCollisionShape(state, integratedState) }
             errors.compare { compareOutlineShape(session, state, integratedState) }
