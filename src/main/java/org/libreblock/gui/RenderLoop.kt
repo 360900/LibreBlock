@@ -122,7 +122,7 @@ class RenderLoop(
         }
         val reloaded = context.reloadDone
         context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, realtime.realtimeDelta, done = reloaded)
-        val limit = limit()
+        val limit = limit().also { context.framerateLimit = it }
 
         context.profiler("begin") { context.window.begin() }
 

@@ -23,6 +23,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.camera.Camera
@@ -139,6 +140,10 @@ class RenderContext(
 
     var renderStats: AbstractRenderStats = RenderStats()
         private set
+
+    /** The effective framerate limit snapshotted for the current frame (other/client-lifecycle-telemetry, rule 12). */
+    @Volatile
+    var framerateLimit = OptionsSpec.UNLIMITED_FPS
 
     var font: FontManager = unsafeNull()
 

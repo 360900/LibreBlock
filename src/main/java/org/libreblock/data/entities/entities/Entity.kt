@@ -420,10 +420,9 @@ abstract class Entity(
         }
     }
 
-    /** One entity tick per client tick (world/time-weather-sync rule 20, entity/client-entities 1), also when the timer runs several ticks in one frame; skipped only while another thread holds the entity. */
+    /** One entity tick per client tick (world/time-weather-sync rule 20, entity/client-entities 1, other/client-lifecycle-telemetry rule 18), also when the timer runs several ticks in one frame; skipped only while another thread holds the entity. */
     fun tryTick(): Boolean {
         if (!lock.lock(TickUtil.INTERVAL / 2)) return false
-
         try {
             forceTick()
             return true

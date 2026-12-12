@@ -19,6 +19,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
@@ -195,6 +196,21 @@ class ClientLifecycleTest {
                 context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
                 assertFalse(debug.overlayVisible)
             }
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `every frame snapshots the effective framerate limit for the debug overlay`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            context.framerateLimit = 30
+            awaitFrames(context, 2)
+            assertEquals(context.framerateLimit, OptionsSpec.UNLIMITED_FPS)
         } finally {
             client.stop()
         }

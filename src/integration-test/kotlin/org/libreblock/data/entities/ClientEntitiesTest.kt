@@ -291,4 +291,13 @@ class ClientEntitiesTest {
         assertEquals(phantom.physics.headYaw, 30.0f)
         assertEquals(phantom.bodyYaw, 90.0f)
     }
+
+    fun `catch-up client ticks each tick every entity`() {
+        val session = createSession()
+        val player = remotePlayer(session)
+        session.world.entities.add(null, null, player)
+        val age = player.age
+        repeat(3) { session.world.entities.tick() }
+        assertEquals(player.age, age + 3)
+    }
 }

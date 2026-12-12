@@ -148,7 +148,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         shaded(canvas, "30 fps", left + 1, top + 1)
         shaded(canvas, "60 fps", left + 1, bottom - 29)
         canvas.fill(left, bottom - 30, left + width, bottom - 29, HudCanvas.WHITE)
-        val limit = context.environment.profiles.gui.hud.framerateLimit
+        val limit = context.framerateLimit
         if (limit in 1..250) {
             val y = bottom - HudSpec.fpsSampleHeight(1000.0 / limit) - 1
             canvas.fill(left, y, left + width, y + 1, LIMIT_COLOR)
