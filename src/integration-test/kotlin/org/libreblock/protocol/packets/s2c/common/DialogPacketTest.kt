@@ -14,15 +14,17 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
-import org.libreblock.data.dialog.AfterAction
+import org.libreblock.data.dialog.Dialog
 import org.libreblock.data.dialog.DialogAction
+import org.libreblock.data.dialog.DialogAfterAction
 import org.libreblock.data.dialog.DialogCodec
-import org.libreblock.data.dialog.DialogInput
+import org.libreblock.data.dialog.DialogInputControl
+import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.dialog.DialogRegistry
+import org.libreblock.data.dialog.DialogType
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.events.click.ClickEvents
 import org.libreblock.data.text.events.click.CustomClickEvent
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -50,6 +52,12 @@ class DialogPacketTest {
     private fun session(): PlaySession = createSession().apply {
         dialogs.entries = listOf(ResourceLocation.of("a:first") to notice("first"), ResourceLocation.of("a:second") to notice("second"), ResourceLocation.of("a:third") to notice("third"))
     }
+
+    private fun PlaySession.pause() = dialogs.pauseScreenDialog(serverLinks.isNotEmpty())?.let { dialogs[it] }
+
+    private fun PlaySession.quickActions() = dialogs.quickActionsDialog()?.let { dialogs[it] }
+
+    private fun PlaySession.choices(dialog: Dialog) = dialogs.resolve((dialog.type as DialogType.DialogList).dialogs).map { it.title.message }
 
     private fun decode(session: PlaySession, state: ProtocolStates, body: ByteArray): S2CPacket {
         val buffer = InByteBuffer(body)
@@ -82,9 +90,9 @@ class DialogPacketTest {
         val session = session()
         session.dialogs.tags = mapOf(ResourceLocation.of("a:pair") to intArrayOf(0, 2))
         val list = mapOf("type" to "minecraft:dialog_list", "title" to "list", "dialogs" to "#a:pair")
-        assertEquals(play(session) { writeVarInt(0); writeNBT(list) }.dialog.choices.map { it.title.message }, listOf("first", "third"))
+        assertEquals(session.choices(play(session) { writeVarInt(0); writeNBT(list) }.dialog), listOf("first", "third"))
         val action = mapOf("type" to "minecraft:notice", "title" to "x", "action" to mapOf("label" to "go", "action" to mapOf("type" to "minecraft:show_dialog", "dialog" to "a:second")))
-        assertEquals((play(session) { writeVarInt(0); writeNBT(action) }.dialog.buttons.first().action as DialogAction.ShowDialog).dialog.title.message, "second")
+        assertEquals(session.dialogs.resolve(((play(session) { writeVarInt(0); writeNBT(action) }.dialog.type as DialogType.Notice).action.action as DialogAction.ShowDialog).dialog)!!.title.message, "second")
         assertThrows { play(session) { writeVarInt(0); writeNBT(action + ("action" to mapOf("label" to "go", "action" to mapOf("type" to "minecraft:show_dialog", "dialog" to "a:missing")))) } }
 
         val configuration = PlayOutByteBuffer(session).apply { writeVarInt(DefaultPackets.S2C[ProtocolStates.CONFIGURATION]!!["show_dialog"]!!.let { version.s2c[ProtocolStates.CONFIGURATION, it] }); writeNBT(action) }.toArray()
@@ -110,32 +118,35 @@ class DialogPacketTest {
         )
         val dialog = DialogCodec.decode(node, session.registries)
         assertEquals(dialog.pause, false)
-        assertEquals(dialog.afterAction, AfterAction.WAIT_FOR_RESPONSE)
+        assertEquals(dialog.afterAction, DialogAfterAction.WAIT_FOR_RESPONSE)
         assertEquals(dialog.canCloseWithEscape, false)
-        assertEquals((dialog.cancel?.action as DialogAction.CopyToClipboard).value, "v")
-        assertNull((dialog.buttons.first().action as DialogAction.DynamicCustom).additions)
+        assertEquals((dialog.cancelAction as DialogAction.CopyToClipboard).value, "v")
+        assertNull(((dialog.type as DialogType.MultiAction).actions.first().action as DialogAction.DynamicCustom).additions)
         assertEquals(dialog.inputs.map { it.key }, listOf("b", "t", "o", "n"))
-        assertEquals((dialog.inputs[1] as DialogInput.Text).multiline?.computedHeight, 98)
-        assertEquals((dialog.inputs[2] as DialogInput.SingleOption).initialIndex, 1)
-        assertEquals((dialog.inputs[3] as DialogInput.NumberRange).initialValue, 5.0f)
+        assertEquals((dialog.inputs[1].control as DialogInputControl.Text).multiline?.let { DialogLogic.multilineHeight(it) }, 98)
+        assertEquals(DialogLogic.initialOption(dialog.inputs[2].control as DialogInputControl.SingleOption), 1)
+        assertEquals(DialogLogic.rangeInitial(dialog.inputs[3].control as DialogInputControl.NumberRange), 5.0f)
 
         val notice = DialogCodec.decode(notice("n"), session.registries)
-        assertTrue(notice.cancel === notice.buttons.first())
+        assertTrue(notice.cancelAction === (notice.type as DialogType.Notice).action.action)
         val confirmation = DialogCodec.decode(mapOf("type" to "minecraft:confirmation", "title" to "c", "yes" to mapOf("label" to "y"), "no" to mapOf("label" to "n")), session.registries)
-        assertTrue(confirmation.cancel === confirmation.buttons.last())
+        assertTrue(confirmation.cancelAction === (confirmation.type as DialogType.Confirmation).no.action)
+        val copy = { value: String -> mapOf("type" to "minecraft:copy_to_clipboard", "value" to value) }
+        val actions = DialogCodec.decode(mapOf("type" to "minecraft:confirmation", "title" to "c", "yes" to mapOf("label" to "y", "action" to copy("yes")), "no" to mapOf("label" to "n", "action" to copy("no"))), session.registries)
+        assertEquals((actions.cancelAction as DialogAction.CopyToClipboard).value, "no")
     }
 
     fun `pause screen additions`() {
         val session = session()
-        assertNull(DialogShortcuts.pause(session))
+        assertNull(session.pause())
         session.serverLinks = listOf(ServerLink(ServerLinksS2CP.Label.BuiltIn(0), URI("https://a.test")))
-        assertEquals(DialogShortcuts.pause(session)!!.dialog()!!.type.toString(), "minecraft:server_links")
+        assertTrue(session.pause()!!.type is DialogType.ServerLinks)
         session.dialogs.tags = mapOf(DialogRegistry.PAUSE_SCREEN_ADDITIONS_TAG to intArrayOf(1))
-        assertEquals(DialogShortcuts.pause(session)!!.dialog()!!.title.message, "second")
+        assertEquals(session.pause()!!.title.message, "second")
         session.dialogs.tags = mapOf(DialogRegistry.PAUSE_SCREEN_ADDITIONS_TAG to intArrayOf(0, 1))
-        assertEquals(DialogShortcuts.pause(session)!!.dialog()!!.choices.map { it.title.message }, listOf("first", "second"))
+        assertEquals(session.choices(session.pause()!!), listOf("first", "second"))
         session.dialogs.tags = mapOf(DialogRegistry.PAUSE_SCREEN_ADDITIONS_TAG to intArrayOf())
-        assertEquals(DialogShortcuts.pause(session)!!.dialog()!!.type.toString(), "minecraft:server_links")
+        assertTrue(session.pause()!!.type is DialogType.ServerLinks)
     }
 
     fun `chat custom click events`() {
@@ -148,15 +159,15 @@ class DialogPacketTest {
 
     fun `quick actions`() {
         val session = session()
-        assertNull(DialogShortcuts.quickActions(session))
+        assertNull(session.quickActions())
         session.dialogs.tags = mapOf(DialogRegistry.QUICK_ACTIONS_TAG to intArrayOf())
-        assertNull(DialogShortcuts.quickActions(session))
+        assertNull(session.quickActions())
         session.dialogs.tags = mapOf(DialogRegistry.QUICK_ACTIONS_TAG to intArrayOf(2))
-        assertEquals(DialogShortcuts.quickActions(session)!!.title.message, "third")
+        assertEquals(session.quickActions()!!.title.message, "third")
         session.dialogs.entries += DialogRegistry.QUICK_ACTIONS to mapOf("type" to "minecraft:dialog_list", "title" to "quick", "dialogs" to "#minecraft:quick_actions")
         session.dialogs.tags = mapOf(DialogRegistry.QUICK_ACTIONS_TAG to intArrayOf(0, 2))
-        val dialog = DialogShortcuts.quickActions(session)!!
+        val dialog = session.quickActions()!!
         assertEquals(dialog.title.message, "quick")
-        assertEquals(dialog.choices.map { it.title.message }, listOf("first", "third"))
+        assertEquals(session.choices(dialog), listOf("first", "third"))
     }
 }

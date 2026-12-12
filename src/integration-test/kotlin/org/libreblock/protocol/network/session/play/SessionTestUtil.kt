@@ -28,6 +28,7 @@ import org.libreblock.data.chat.SessionChat
 import org.libreblock.data.chat.signature.SecureChat
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
+import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
@@ -146,7 +147,7 @@ object SessionTestUtil {
         SECURE_CHAT.set(session, SecureChat(session))
         COOKIES.set(session, CookieStorage())
         DEFERRED.set(session, DeferredPackets { session.connection.send(it) })
-        DIALOGS.set(session, DialogRegistry())
+        DIALOGS.set(session, DialogRegistry { tag, lookup -> DialogCodec.decode(tag, session.registries, session.language, lookup) })
         SERVER_LINKS.set(session, emptyList<ServerLink>())
         REPORT_DETAILS.set(session, emptyMap<String, String>())
         TOTEM_ACTIVATION.set(session, TotemActivation())

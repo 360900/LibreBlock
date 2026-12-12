@@ -10,33 +10,54 @@
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
-
 package org.libreblock.data.text.events.click
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.dialog.DialogCodec
-import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.dialog.DialogHolder
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
-/** Opens an inline dialog definition or a reference into the synced dialog registry. */
-data class ShowDialogClickEvent(
-    val dialog: Any?,
+/** Opens a dialog given by registry id or inline definition (spec ui/dialogs statement 1). */
+class ShowDialogClickEvent(
+    val dialog: Any,
 ) : ClickEvent {
 
-    override fun onClick(guiRenderer: GUIRenderer, position: Vec2f, button: MouseButtons, action: MouseActions) {
-        if (button != MouseButtons.LEFT || action != MouseActions.PRESS || dialog == null) return
-        val session = guiRenderer.context.requireSession()
-        val tag = if (dialog is Map<*, *>) dialog else session.dialogs[dialog as? ResourceLocation ?: ResourceLocation.of(dialog.toString())] ?: return
-        DialogStack.show(guiRenderer, session, DialogCodec.decode(tag, session.registries, session.language, session.dialogs.lookup))
+    fun holder(session: PlaySession): DialogHolder? = try {
+        DialogCodec.decodeHolder(dialog, session.registries, session.language, session.dialogs)
+    } catch (error: Throwable) {
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not decode dialog $dialog: $error" }
+        null
     }
 
-    companion object : ClickEventFactory<ShowDialogClickEvent> {
-        override val name = "show_dialog"
+    override fun onClick(guiRenderer: GUIRenderer, position: Vec2f, button: MouseButtons, action: MouseActions) {
+        if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return
+        val session = guiRenderer.context.session ?: return
+        val dialog = try {
+            holder(session)?.let { session.dialogs.resolve(it) }
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not decode dialog ${this.dialog}: $error" }
+            null
+        } ?: return
+        DialogScreens.open(guiRenderer, dialog)
+    }
 
-        override fun build(json: JsonObject, restricted: Boolean) = ShowDialogClickEvent(json["dialog"])
+    override fun hashCode() = dialog.hashCode()
+
+    override fun equals(other: Any?) = other is ShowDialogClickEvent && other.dialog == dialog
+
+    companion object : ClickEventFactory<ShowDialogClickEvent> {
+        override val name: String = "show_dialog"
+
+        override fun build(json: JsonObject, restricted: Boolean): ShowDialogClickEvent {
+            return ShowDialogClickEvent(json["dialog"] ?: throw IllegalArgumentException("Missing dialog"))
+        }
     }
 }

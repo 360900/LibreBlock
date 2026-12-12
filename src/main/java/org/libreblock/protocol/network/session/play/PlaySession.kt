@@ -59,6 +59,7 @@ import org.libreblock.data.social.SocialSession
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.debug.DebugSubscriber
+import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.world.World
 import org.libreblock.data.world.time.ClockManager
@@ -126,7 +127,7 @@ class PlaySession(
     val serverInfo = ServerInfo()
     val predictions = BlockPredictions(this)
     val deferred = DeferredPackets { connection.send(it) }
-    val dialogs = DialogRegistry()
+    val dialogs = DialogRegistry { tag, lookup -> DialogCodec.decode(tag, registries, language, lookup) }
     val advancements: MutableMap<ResourceLocation, Advancement> = mutableMapOf()
     val telemetry = WorldTelemetrySession(
         TelemetryManager(

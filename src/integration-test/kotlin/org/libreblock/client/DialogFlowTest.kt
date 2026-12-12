@@ -18,18 +18,19 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
-import org.libreblock.data.dialog.AfterAction
 import org.libreblock.data.dialog.DialogAction
+import org.libreblock.data.dialog.DialogAfterAction
 import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.dialog.DialogHolder
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogActions
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogWarningScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.WaitingForResponseScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogActions
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -75,8 +76,8 @@ class DialogFlowTest {
     private fun kinds(guiRenderer: GUIRenderer) = guiRenderer.gui.screens.map {
         when (it) {
             is DialogScreen -> "D:" + it.dialog.title.message
-            is WaitingForResponseScreen -> "S"
-            is DialogWarningScreen -> "W"
+            is WaitingScreen -> "S"
+            is DialogConfirmScreen -> if (it.warning) "W" else "C"
             else -> it::class.simpleName
         }
     }
@@ -108,40 +109,40 @@ class DialogFlowTest {
             fun dialog(title: String, after: String = "close", escape: Boolean = true) = DialogCodec.decode(notice(title, after, escape), play.registries)
             fun top() = guiRenderer.gui.screens.first() as DialogScreen
 
-            run { DialogStack.show(guiRenderer, play, dialog("a")) }
+            run { DialogScreens.open(guiRenderer, dialog("a")) }
             assertEquals(kinds(guiRenderer), listOf("D:a"))
-            run { DialogStack.show(guiRenderer, play, dialog("b")) }
+            run { DialogScreens.open(guiRenderer, dialog("b")) }
             assertEquals(kinds(guiRenderer), listOf("D:b"))
 
-            run { DialogWarningScreen.open(guiRenderer, play) }
+            run { DialogScreens.warn(guiRenderer) }
             assertEquals(kinds(guiRenderer), listOf("W", "D:b"))
-            run { DialogStack.show(guiRenderer, play, dialog("c")) }
+            run { DialogScreens.open(guiRenderer, dialog("c")) }
             assertEquals(kinds(guiRenderer), listOf("W", "D:c"))
-            run { DialogStack.clear(guiRenderer) }
+            run { DialogScreens.clear(guiRenderer) }
             assertEquals(kinds(guiRenderer), listOf("W"))
             run { guiRenderer.gui.pop() }
             assertEquals(kinds(guiRenderer), emptyList<String>())
 
-            run { DialogStack.show(guiRenderer, play, dialog("wait", after = "wait_for_response")) }
+            run { DialogScreens.open(guiRenderer, dialog("wait", after = "wait_for_response")) }
             run { DialogActions.run(top(), DialogAction.Custom(ResourceLocation.of("a:b"), null), top().dialog.afterAction) }
             assertEquals(kinds(guiRenderer), listOf("S"))
             assertEquals((network.take() as CustomClickActionC2SP).id, ResourceLocation.of("a:b"))
-            run { DialogStack.clear(guiRenderer) }
+            run { DialogScreens.clear(guiRenderer) }
             assertEquals(kinds(guiRenderer), listOf("S"))
-            run { DialogStack.show(guiRenderer, play, dialog("after")) }
+            run { DialogScreens.open(guiRenderer, dialog("after")) }
             assertEquals(kinds(guiRenderer), listOf("D:after"))
 
-            run { DialogActions.run(top(), null, AfterAction.NONE) }
+            run { DialogActions.run(top(), null, DialogAfterAction.NONE) }
             assertEquals(kinds(guiRenderer), listOf("D:after"))
-            run { top().cancel() }
+            run { top().onEscape() }
             assertEquals(kinds(guiRenderer), emptyList<String>())
 
-            run { DialogStack.show(guiRenderer, play, dialog("stay", escape = false)) }
-            run { top().cancel() }
+            run { DialogScreens.open(guiRenderer, dialog("stay", escape = false)) }
+            run { top().onEscape() }
             assertEquals(kinds(guiRenderer), listOf("D:stay"))
-            run { DialogActions.run(top(), DialogAction.ShowDialog(dialog("next")), AfterAction.CLOSE) }
+            run { DialogActions.run(top(), DialogAction.ShowDialog(DialogHolder.Inline(dialog("next"))), DialogAfterAction.CLOSE) }
             assertEquals(kinds(guiRenderer), listOf("D:next"))
-            run { DialogStack.clear(guiRenderer) }
+            run { DialogScreens.clear(guiRenderer) }
             assertNull(guiRenderer.gui.screens.firstOrNull())
             assertTrue(network.take() == null)
         } finally {

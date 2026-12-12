@@ -23,8 +23,8 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.ProtocolStates
@@ -50,7 +50,7 @@ class ReconfigureScreen(
     }
 
     private fun close() {
-        guiRenderer.gui.rearrange { stack -> stack.removeAll { DialogStack.unwrap(it) === this } }
+        guiRenderer.gui.rearrange { stack -> stack.removeAll { (it as? LayoutedGUIElement<*>)?.layout === this } }
     }
 
     override fun tick() {

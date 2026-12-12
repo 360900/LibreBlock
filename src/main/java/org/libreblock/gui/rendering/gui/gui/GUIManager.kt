@@ -41,9 +41,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreens
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -104,7 +103,7 @@ class GUIManager(
         RespawnMenu.register(guiRenderer)
         TerrainScreen.register(guiRenderer)
         CreditsRollScreen.register(guiRenderer)
-        DialogShortcuts.register(guiRenderer)
+        DialogScreens.register(guiRenderer)
     }
 
     fun unloadPlay() {
@@ -342,8 +341,10 @@ class GUIManager(
         if (elementOrder.isEmpty()) {
             return pause()
         }
-        val dialog = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.element as? DialogScreen
-        if (dialog != null && guiRenderer.dragged.element == null) return dialog.cancel()
+        val top = elementOrder.firstOrNull()
+        if (guiRenderer.dragged.element == null && top is LayoutedGUIElement<*>) {
+            (top.layout as? EscapeHandler)?.let { return it.onEscape() }
+        }
         pop()
     }
 
@@ -428,6 +429,24 @@ class GUIManager(
         } else {
             context.input.handler.handler = guiRenderer
             if (top !== next) onMouseMove(guiRenderer.currentMousePosition)
+        }
+    }
+
+    /** Adds [element] at [index] of the stack (0 is the top) without showing it unless it becomes the top. */
+    fun insert(index: Int, element: LayoutedElement) {
+        if (index <= 0 || elementOrder.isEmpty()) return push(element)
+        val layouted = layout(element)
+        orderLock.lock()
+        elementOrder.add(minOf(index, elementOrder.size), layouted)
+        orderLock.unlock()
+    }
+
+    fun find(element: LayoutedElement): GUIElement? {
+        orderLock.acquire()
+        try {
+            return elementOrder.find { it is LayoutedGUIElement<*> && it.layout === element }
+        } finally {
+            orderLock.release()
         }
     }
 

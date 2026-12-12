@@ -565,6 +565,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
                 libreblock("open_chat") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_T)),
                 libreblock("open_command") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_SLASH)),
                 libreblock("enable_hud") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_F1)),
+                libreblock("quick_actions") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_G)),
             ),
             
             // Debug category

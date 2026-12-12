@@ -15,10 +15,10 @@ package org.libreblock.client.server
 
 import org.libreblock.assets.pack.server.ServerPackStatus
 import org.libreblock.data.dialog.DialogRegistry
+import org.libreblock.data.dialog.DialogType
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.CodeOfConductScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -96,15 +96,17 @@ class MultiplayerSessionTest {
 
     fun `built-in server links dialog`() {
         val session = createSession()
-        assertNull(DialogShortcuts.pause(session))
+        assertNull(session.dialogs.pauseScreenDialog(session.serverLinks.isNotEmpty()))
         session.serverLinks = listOfNotNull(ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://a.example")))
-        val dialog = DialogShortcuts.pause(session)!!.dialog()!!
-        assertEquals(dialog.type, DialogRegistry.SERVER_LINKS)
-        assertEquals(dialog.columns, 1)
-        assertEquals(dialog.buttonWidth, 310)
+        val id = session.dialogs.pauseScreenDialog(session.serverLinks.isNotEmpty())
+        assertEquals(id, DialogRegistry.SERVER_LINKS)
+        val dialog = session.dialogs[id!!]!!
+        val type = dialog.type as DialogType.ServerLinks
+        assertEquals(type.columns, 1)
+        assertEquals(type.buttonWidth, 310)
         assertTrue(dialog.canCloseWithEscape)
-        assertEquals(dialog.cancel!!.width, 200)
-        assertEquals(dialog.cancel!!.label.message, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("gui.back")).message)
+        assertEquals(type.exit!!.width, 200)
+        assertEquals(type.exit!!.label.message, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("gui.back")).message)
         assertEquals(dialog.title.message, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.server_links.title")).message)
         assertNull(session.server)
     }

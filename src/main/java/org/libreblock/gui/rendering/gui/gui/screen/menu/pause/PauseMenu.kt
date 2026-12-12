@@ -20,8 +20,8 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -29,6 +29,9 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Pause
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 /** The pause screen (spec ui/screens statements 21 to 23); without the menu it only shows "Game Paused". */
 class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecScreen(guiRenderer, if (showMenu) Backgrounds.MENU else Backgrounds.NONE) {
@@ -49,11 +52,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                 add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13, disabled = true) {}),
                 add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20, disabled = true) {}),
             )
-            context.session?.let { session ->
-                DialogShortcuts.pause(session)?.let { shortcut ->
-                    rows[Pause.Row.CUSTOM] = listOf(button(shortcut.label, 204) { shortcut.dialog()?.let { DialogStack.show(guiRenderer, session, it) } })
-                }
-            }
+            customButton()?.let { rows[Pause.Row.CUSTOM] = listOf(it) }
             rows[Pause.Row.OPTIONS] = listOf(
                 button(tr("menu.options"), 98) { guiRenderer.gui.push(OptionsMenu) },
                 button(tr("options.worldOptions.button"), 98) { PlaceholderScreen.open(guiRenderer, tr("options.worldOptions.button")) },
@@ -68,6 +67,19 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
     }
 
     private val multiplayer get() = !local && context.session != null
+
+    /** The server's custom options, server links or single addition dialog (spec ui/dialogs statement 42). */
+    private fun customButton(): DialogButtonElement? {
+        val session = context.session ?: return null
+        val id = session.dialogs.pauseScreenDialog(session.serverLinks.isNotEmpty()) ?: return null
+        val dialog = try {
+            session.dialogs[id]
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not decode dialog $id: $error" }
+            null
+        } ?: return null
+        return add(DialogButtonElement(guiRenderer, dialog.buttonTitle, CUSTOM_WIDTH, tr("menu.custom_options.tooltip")) { DialogScreens.open(guiRenderer, dialog) })
+    }
 
     val buttons get() = rows.values.flatten()
 
@@ -86,6 +98,8 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<PauseMenu>> {
+        private const val CUSTOM_WIDTH = 204
+
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<PauseMenu> {
             return LayoutedGUIElement(PauseMenu(guiRenderer))
         }

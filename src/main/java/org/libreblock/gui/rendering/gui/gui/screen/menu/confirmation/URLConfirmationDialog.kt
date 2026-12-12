@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.util.system.SystemUtil
 import java.net.URL
@@ -31,7 +32,8 @@ import java.net.URL
 class URLConfirmationDialog(
     guiRenderer: GUIRenderer,
     val url: URL,
-) : Menu(guiRenderer, 3 * 100.0f + 2 * 4.0f, columnMargin = 4.0f) {
+    private val onDone: () -> Unit = {},
+) : Menu(guiRenderer, 3 * 100.0f + 2 * 4.0f, columnMargin = 4.0f), EscapeHandler {
 
     init {
         this += TextElement(guiRenderer, "chat.link.confirm".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
@@ -50,7 +52,12 @@ class URLConfirmationDialog(
         )
     }
 
-    fun close() = guiRenderer.gui.pop()
+    fun close() {
+        guiRenderer.gui.pop()
+        onDone()
+    }
+
+    override fun onEscape() = close()
 
     fun show() = guiRenderer.gui.push(this)
 

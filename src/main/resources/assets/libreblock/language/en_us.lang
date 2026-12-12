@@ -515,6 +515,7 @@ libreblock:key.toggle_fullscreen=Toggle Fullscreen
 libreblock:key.open_chat=Open Chat
 libreblock:key.open_command=Open Command
 libreblock:key.enable_hud=Toggle HUD
+libreblock:key.quick_actions=Quick Actions
 
 # Debug
 libreblock:key.debug_polygon=Toggle Polygon Mode

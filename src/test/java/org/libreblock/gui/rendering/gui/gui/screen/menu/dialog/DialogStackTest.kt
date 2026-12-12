@@ -12,29 +12,40 @@
  */
 
 
-package org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog
+package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
 import org.junit.jupiter.api.Test
-import org.libreblock.data.dialog.AfterAction
+import org.libreblock.data.dialog.DialogAfterAction
+import org.libreblock.data.dialog.DialogLogic
+import org.libreblock.data.dialog.DialogNavigation
+import org.libreblock.data.dialog.DialogNavigation.Kind
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogStack.Kinds
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DialogStackTest {
 
-    private fun kind(screen: String) = when (screen[0]) {
-        'D', 'N' -> Kinds.DIALOG
-        'S' -> Kinds.WAITING
-        'W' -> Kinds.WARNING
-        else -> Kinds.OTHER
+    private class Stack(screens: Array<out String>) : DialogNavigation.Stack<String> {
+        override val screens = screens.toMutableList()
+
+        override fun kind(screen: String) = when (screen[0]) {
+            'D', 'N' -> Kind.DIALOG
+            'S' -> Kind.WAITING
+            'W' -> Kind.WARNING
+            else -> Kind.OTHER
+        }
+
+        override fun push(screen: String) = screens.add(0, screen)
+        override fun insert(index: Int, screen: String) = screens.add(minOf(index, screens.size), screen)
+        override fun remove(screen: String) {
+            screens.remove(screen)
+        }
     }
 
-    private fun show(vararg stack: String) = stack.toMutableList().also { DialogStack.show(it, "N", ::kind) }
+    private fun show(vararg stack: String) = Stack(stack).also { DialogNavigation.open(it, "N") }.screens
 
-    private fun clear(vararg stack: String) = stack.toMutableList().also { DialogStack.clear(it, ::kind) }
+    private fun clear(vararg stack: String) = Stack(stack).also { DialogNavigation.clear(it) }.screens
 
     @Test
     fun `dialogs replace dialogs and waiting screens`() {
@@ -65,24 +76,24 @@ class DialogStackTest {
 
     @Test
     fun `after actions`() {
-        fun transition(after: AfterAction) = mutableListOf("D", "P").also { DialogStack.transition(it, "D", after) { "S" } }
-        assertEquals(listOf("D", "P"), transition(AfterAction.NONE))
-        assertEquals(listOf("P"), transition(AfterAction.CLOSE))
-        assertEquals(listOf("S", "P"), transition(AfterAction.WAIT_FOR_RESPONSE))
+        fun transition(after: DialogAfterAction) = Stack(arrayOf("D", "P")).also { DialogNavigation.switch(it, "D", DialogNavigation.target(after)) { "S" } }.screens
+        assertEquals(listOf("D", "P"), transition(DialogAfterAction.NONE))
+        assertEquals(listOf("P"), transition(DialogAfterAction.CLOSE))
+        assertEquals(listOf("S", "P"), transition(DialogAfterAction.WAIT_FOR_RESPONSE))
     }
 
     @Test
     fun `waiting screen back button`() {
-        for (ticks in intArrayOf(0, 19)) assertFalse(WaitingForResponseScreen.state(ticks).visible)
+        for (ticks in intArrayOf(0, 19)) assertFalse(DialogLogic.waiting(ticks).visible)
         for ((ticks, countdown) in listOf(20 to 4, 40 to 3, 60 to 2, 80 to 1, 99 to 1)) {
-            val state = WaitingForResponseScreen.state(ticks)
+            val state = DialogLogic.waiting(ticks)
             assertTrue(state.visible)
             assertFalse(state.active)
             assertEquals(countdown, state.countdown)
         }
-        val active = WaitingForResponseScreen.state(100)
+        val active = DialogLogic.waiting(100)
         assertTrue(active.visible && active.active)
-        assertNull(active.countdown)
+        assertEquals(0, active.countdown)
     }
 
     @Test

@@ -23,6 +23,7 @@ import org.libreblock.client.server.ServerPingState
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.offline.OfflineAccount
+import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -40,10 +41,10 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirma
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.CodeOfConductScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogShortcuts
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.DialogWarningScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.session.dialog.WaitingForResponseScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -251,9 +252,9 @@ class MultiplayerScreenTest {
     }
 
     fun `waiting for a response counts down`() = withRendering(environment()) { guiRenderer, _ ->
-        val screen = WaitingForResponseScreen(guiRenderer, createSession())
+        val screen = WaitingScreen(guiRenderer)
         guiRenderer.gui.push(screen)
-        val back = menuButtons(screen).single()
+        val back = screen.button
         repeat(21) { screen.tick() }
         assertTrue(back.disabled)
         assertEquals(back.textElement.chatComponent.message, text("gui.waitingForResponse.button.inactive", 4))
@@ -274,8 +275,8 @@ class MultiplayerScreenTest {
 
     fun `session screens build and render`() = withRendering(environment()) { guiRenderer, context ->
         val session = linksSession(*Array(5) { "https://example.org/$it" })
-        val links = DialogScreen(guiRenderer, session, DialogShortcuts.serverLinks(session)!!)
-        assertEquals(menuButtons(links).map { it.textElement.chatComponent.message }, session.serverLinks.map { it.name(session.language).message } + text("gui.back"))
+        val links = DialogScreen(guiRenderer, session.dialogs[DialogRegistry.SERVER_LINKS]!!, session)
+        assertEquals(links.buttons.map { it.textElement.chatComponent.message }, session.serverLinks.map { it.name(session.language).message } + text("gui.back"))
         guiRenderer.gui.push(links)
         render(context)
         CodeOfConductScreen.open(guiRenderer, session, "Be nice")
@@ -290,10 +291,10 @@ class MultiplayerScreenTest {
     fun `server links warning and link options`() = withRendering(environment()) { guiRenderer, context ->
         val session = linksSession("https://example.org/bugs")
         val chat = guiRenderer.environment.profiles.gui.chat
-        val screen = DialogScreen(guiRenderer, session, DialogShortcuts.serverLinks(session)!!)
+        val screen = DialogScreen(guiRenderer, session.dialogs[DialogRegistry.SERVER_LINKS]!!, session)
         guiRenderer.gui.push(screen)
         render(context)
-        val link = menuButtons(screen).first()
+        val link = screen.buttons.first()
 
         chat.webLinks = false
         link.submit()
@@ -303,8 +304,9 @@ class MultiplayerScreenTest {
         assertEquals(top<URLConfirmationDialog>(guiRenderer)!!.url.toString(), "https://example.org/bugs")
         top<URLConfirmationDialog>(guiRenderer)!!.close()
 
-        DialogWarningScreen.open(guiRenderer, session)
-        val info = top<DialogWarningScreen>(guiRenderer)!!
+        DialogScreens.warn(guiRenderer, session)
+        val info = top<DialogConfirmScreen>(guiRenderer)!!
+        assertTrue(info.warning)
         assertEquals(menuButtons(info).map { it.textElement.chatComponent.message }, listOf(text("menu.disconnect"), text("gui.back")))
         render(context)
     }

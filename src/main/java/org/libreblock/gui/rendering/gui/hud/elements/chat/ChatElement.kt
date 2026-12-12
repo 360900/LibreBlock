@@ -503,6 +503,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         return true
     }
 
+    /** Replaces the typed text, as a dialog suggest command action does (spec ui/dialogs statement 32). */
+    fun replace(text: String) = setInput(text)
+
     /** Statement 26. */
     private fun submit() {
         val raw = input.value

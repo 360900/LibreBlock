@@ -16,6 +16,8 @@ package org.libreblock.data.dialog
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.libreblock.data.dialog.DialogLogic.InputValue
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,22 +25,26 @@ import kotlin.test.assertTrue
 
 class DialogInputTest {
 
-    private fun range(start: Float, end: Float, initial: Float? = null, step: Float? = null) = DialogInput.NumberRange("n", ChatComponent.EMPTY, 200, "options.generic_value", start, end, initial, step)
+    private fun range(start: Float, end: Float, initial: Float? = null, step: Float? = null) = DialogInputControl.NumberRange(200, ChatComponent.EMPTY, "options.generic_value", start, end, initial, step)
 
-    private fun assertValue(input: DialogInput.NumberRange, slider: Float, tag: Float, template: String) {
+    private fun DialogInputControl.NumberRange.initialSlider() = DialogLogic.rangePosition(this, DialogLogic.rangeInitial(this))
+
+    private fun DialogInputControl.NumberRange.value(slider: Float) = DialogLogic.numberValue(DialogLogic.rangeValue(this, slider.toDouble()))
+
+    private fun assertValue(input: DialogInputControl.NumberRange, slider: Float, tag: Float, template: String) {
         val value = input.value(slider)
         assertEquals(tag, value.tag)
         assertEquals(template, value.template)
     }
 
-    private fun text(multiline: DialogInput.Text.Multiline? = null) = DialogInput.Text("t", ChatComponent.EMPTY, 200, true, "", 32, multiline)
+    private fun toggle(onTrue: String = "true", onFalse: String = "false") = DialogInputControl.Toggle(ChatComponent.EMPTY, false, onTrue, onFalse)
 
-    private fun toggle(key: String) = DialogInput.Toggle(key, ChatComponent.EMPTY, 200, false, "true", "false")
+    private fun payload(additions: Map<*, *>?, values: List<Pair<String, InputValue>>) = (DialogLogic.resolve(DialogAction.DynamicCustom(minecraft("a"), additions), DialogLogic.values(values)) as DialogAction.Custom).payload
 
     @Test
     fun `number range without step`() {
         val input = range(0.0f, 10.0f)
-        assertEquals(0.5f, input.initialSlider)
+        assertEquals(0.5f, input.initialSlider())
         assertValue(input, 0.25f, 2.5f, "2.5")
         assertValue(input, 0.5f, 5.0f, "5")
     }
@@ -58,7 +64,7 @@ class DialogInputTest {
     @Test
     fun `number range with reversed bounds`() {
         val input = range(10.0f, 0.0f, initial = 8.0f, step = 3.0f)
-        assertEquals(0.2f, input.initialSlider)
+        assertEquals(0.2f, input.initialSlider())
         assertValue(input, 0.5f, 5.0f, "5")
         assertValue(input, 1.0f, 2.0f, "2")
     }
@@ -66,82 +72,84 @@ class DialogInputTest {
     @Test
     fun `number range with equal bounds`() {
         val input = range(5.0f, 5.0f)
-        assertEquals(0.5f, input.initialSlider)
+        assertEquals(0.5f, input.initialSlider())
         for (slider in floatArrayOf(0.0f, 0.3f, 1.0f)) assertValue(input, slider, 5.0f, "5")
     }
 
     @Test
     fun `negative zero formats as zero`() {
-        assertEquals("0", DialogInput.NumberRange.format(-0.0f))
-        assertEquals("2.5", DialogInput.NumberRange.format(2.5f))
-        assertEquals("-3", DialogInput.NumberRange.format(-3.0f))
+        assertEquals("0", DialogLogic.formatRange(-0.0f))
+        assertEquals("2.5", DialogLogic.formatRange(2.5f))
+        assertEquals("-3", DialogLogic.formatRange(-3.0f))
     }
 
     @Test
     fun `text values`() {
-        val value = text().value("a\"b'c\\d\n\u0001")
+        val value = DialogLogic.textValue("a\"b'c\\d\n\u0001")
         assertEquals("a\"b'c\\d\n\u0001", value.tag)
         assertEquals("a\\\"b\\'c\\\\d\\n\\x01", value.template)
-        assertEquals("\\b\\t\\f\\r\\x1F", DialogInput.Text.escape("\b\t\u000C\r\u001F"))
+        assertEquals("\\b\\t\\f\\r\\x1F", DialogLogic.escape("\b\t\u000C\r\u001F"))
     }
 
     @Test
     fun `multiline height`() {
-        assertEquals(44, DialogInput.Text.Multiline(null, null).computedHeight)
-        assertEquals(98, DialogInput.Text.Multiline(10, null).computedHeight)
-        assertEquals(512, DialogInput.Text.Multiline(60, null).computedHeight)
-        assertEquals(30, DialogInput.Text.Multiline(60, 30).computedHeight)
+        assertEquals(44, DialogLogic.multilineHeight(DialogInputControl.Text.Multiline(null, null)))
+        assertEquals(98, DialogLogic.multilineHeight(DialogInputControl.Text.Multiline(10, null)))
+        assertEquals(512, DialogLogic.multilineHeight(DialogInputControl.Text.Multiline(60, null)))
+        assertEquals(30, DialogLogic.multilineHeight(DialogInputControl.Text.Multiline(60, 30)))
     }
 
     @Test
     fun `email warning`() {
-        assertTrue(DialogInput.Text.looksLikeEmail("me@example.com"))
-        assertTrue(DialogInput.Text.looksLikeEmail("write to x_y@host.test now"))
-        assertFalse(DialogInput.Text.looksLikeEmail("a@b"))
-        assertFalse(DialogInput.Text.looksLikeEmail("@example.com"))
+        assertTrue(DialogLogic.isPii("me@example.com"))
+        assertTrue(DialogLogic.isPii("write to x_y@host.test now"))
+        assertFalse(DialogLogic.isPii("a@b"))
+        assertFalse(DialogLogic.isPii("@example.com"))
     }
 
     @Test
     fun `toggle and option values`() {
-        val toggle = DialogInput.Toggle("b", ChatComponent.EMPTY, 200, false, "yes", "no")
-        assertEquals(DialogValue(1.toByte(), "yes"), toggle.value(true))
-        assertEquals(DialogValue(0.toByte(), "no"), toggle.value(false))
-        val options = listOf(DialogInput.SingleOption.Option("a\"", null, false), DialogInput.SingleOption.Option("b", null, true))
-        val option = DialogInput.SingleOption("o", ChatComponent.EMPTY, 200, true, options)
-        assertEquals(1, option.initialIndex)
-        assertEquals(0, option.copy(options = options.map { it.copy(initial = false) }).initialIndex)
-        assertEquals(DialogValue("a\"", "a\""), option.value(0))
+        val toggle = toggle("yes", "no")
+        assertEquals(InputValue("yes", 1.toByte()), DialogLogic.toggleValue(toggle, true))
+        assertEquals(InputValue("no", 0.toByte()), DialogLogic.toggleValue(toggle, false))
+        val options = listOf(DialogOption("a\"", null, false), DialogOption("b", null, true))
+        val option = DialogInputControl.SingleOption(200, options, ChatComponent.EMPTY, true)
+        assertEquals(1, DialogLogic.initialOption(option))
+        assertEquals(0, DialogLogic.initialOption(option.copy(options = options.map { it.copy(initial = false) })))
+        assertEquals(InputValue("a\"", "a\""), DialogLogic.optionValue(options[0]))
     }
 
     @Test
     fun `dynamic custom payload`() {
-        val values = listOf("k" to toggle("k").value(true), "b" to toggle("b").value(false), "n" to range(0.0f, 10.0f).value(0.25f))
-        val payload = DialogTemplate.payload(linkedMapOf("k" to "old", "keep" to 1), DialogTemplate.tags(values))
+        val values = listOf("k" to DialogLogic.toggleValue(toggle(), true), "b" to DialogLogic.toggleValue(toggle(), false), "n" to range(0.0f, 10.0f).value(0.25f))
+        val payload = payload(linkedMapOf("k" to "old", "keep" to 1), values) as Map<*, *>
         assertEquals(linkedMapOf<Any?, Any?>("k" to 1.toByte(), "keep" to 1, "b" to 0.toByte(), "n" to 2.5f), payload)
         assertEquals(listOf("k", "keep", "b", "n"), payload.keys.toList())
-        assertEquals(mapOf<Any?, Any?>("b" to 0.toByte()), DialogTemplate.payload(null, DialogTemplate.tags(listOf("b" to toggle("b").value(false)))))
+        assertEquals(mapOf<Any?, Any?>("b" to 0.toByte()), payload(null, listOf("b" to DialogLogic.toggleValue(toggle(), false))))
     }
 
     @Test
     fun `repeated input keys keep the last control`() {
-        val values = listOf("k" to toggle("k").value(true), "k" to toggle("k").value(false))
-        assertEquals(mapOf<String, Any>("k" to 0.toByte()), DialogTemplate.tags(values))
-        assertEquals(mapOf("k" to "false"), DialogTemplate.templates(values))
+        val values = DialogLogic.values(listOf("k" to DialogLogic.toggleValue(toggle(), true), "k" to DialogLogic.toggleValue(toggle(), false)))
+        assertEquals(mapOf<String, Any>("k" to 0.toByte()), values.mapValues { it.value.tag })
+        assertEquals(mapOf("k" to "false"), values.mapValues { it.value.template })
     }
 
     @Test
     fun `dynamic command substitution`() {
-        val templates = DialogTemplate.templates(listOf("a" to text().value("hi \"q\"")))
-        assertEquals("/say hi \\\"q\\\"  \$x", DialogTemplate.substitute("/say \$(a) \$(missing) \$x", templates))
-        assertEquals("say hi \\\"q\\\"  \$x", DialogTemplate.command("/say \$(a) \$(missing) \$x", templates))
-        assertEquals("/x", DialogTemplate.command("//x", emptyMap()))
+        val values = DialogLogic.values(listOf("a" to DialogLogic.textValue("hi \"q\"")))
+        val template = DialogTemplate.parse("/say \$(a) \$(missing) \$x")
+        assertEquals("/say hi \\\"q\\\"  \$x", template.instantiate(values.mapValues { it.value.template }))
+        val command = DialogLogic.resolve(DialogAction.DynamicRunCommand(template), values) as DialogAction.RunCommand
+        assertEquals("say hi \\\"q\\\"  \$x", DialogLogic.stripCommand(command.command))
+        assertEquals("/x", DialogLogic.stripCommand("//x"))
     }
 
     @Test
     fun `dynamic command length limit`() {
-        val half = "a".repeat(1000000)
-        assertEquals(2000000, DialogTemplate.substitute("\$(a)\$(a)", mapOf("a" to half)).length)
-        assertThrows<IllegalStateException> { DialogTemplate.substitute("\$(a)\$(a)b", mapOf("a" to half)) }
-        assertThrows<IllegalStateException> { DialogTemplate.substitute("\$(a)\$(a)\$(a)", mapOf("a" to half)) }
+        val half = mapOf("a" to "a".repeat(1000000))
+        assertEquals(2000000, DialogTemplate.parse("\$(a)\$(a)").instantiate(half).length)
+        assertThrows<IllegalStateException> { DialogTemplate.parse("\$(a)\$(a)b").instantiate(half) }
+        assertThrows<IllegalStateException> { DialogTemplate.parse("\$(a)\$(a)\$(a)").instantiate(half) }
     }
 }

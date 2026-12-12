@@ -421,7 +421,7 @@ object DefaultPackets {
             registerPlay("server_links", ::ServerLinksS2CP, threadSafe = false)
             registerPlay("waypoint", ::WaypointS2CP)
             registerPlay("clear_dialog", ::ClearDialogS2CP, threadSafe = false)
-            registerPlay("show_dialog", ::ShowDialogS2CP, threadSafe = false)
+            registerPlay("show_dialog", ::ShowDialogS2CP, threadSafe = false, extra = PacketExtraHandler.Disconnect)
             registerPlay("set_entity_motion", ::VelocityS2CP, threadSafe = false)
 
             registerPlay("set_entity_link", ::EntityAttachS2CP, threadSafe = false)
