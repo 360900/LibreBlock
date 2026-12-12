@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 
@@ -137,7 +138,15 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         canvas.text(dots, (width - canvas.width(dots)) / 2, top + 28 - 11, StatisticsLists.NONE)
     }
 
-    private fun tabAt(x: Float, y: Float) = tabNames.indices.firstOrNull { x >= barX + it * tabWidth && x < barX + (it + 1) * tabWidth && y >= 0 && y < 24 }
+    private fun tabRect(index: Int) = Rect(barX + index * tabWidth, 0, tabWidth, 24)
+
+    private fun tabAt(x: Float, y: Float) = tabNames.indices.firstOrNull { tabRect(it).contains(x.toDouble(), y.toDouble()) }
+
+    /** [rect] in window coordinates. */
+    private fun widget(rect: Rect): Rect {
+        val origin = absolute - (mouse ?: absolute)
+        return Rect(rect.x + origin.x.toInt(), rect.y + origin.y.toInt(), rect.width, rect.height)
+    }
 
     private fun drawTab(canvas: ScreenCanvas, index: Int) {
         val x = barX + index * tabWidth
@@ -265,10 +274,11 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         private var rows = StatisticsLists.items(registries.item.ordered(), registries.block.ordered(), counter::get, blockItems::get, registries.item[minecraft("air")])
         override val size get() = if (rows.isEmpty()) 0 else rows.size + 1
 
+        private fun button(column: Int) = Rect(rowLeft + 2 + StatisticsLists.columnX(column) - 18, entryTop(0) + 3, 18, 18)
+
         private fun buttonAt(x: Float, y: Float): Int? {
-            val top = entryTop(0) + 3
-            if (y < top || y >= top + 18 || y < this.top || y >= bottom) return null
-            return COLUMNS.indices.firstOrNull { val left = rowLeft + 2 + StatisticsLists.columnX(it) - 18; x >= left && x < left + 18 }
+            if (y < this.top || y >= bottom) return null
+            return COLUMNS.indices.firstOrNull { button(it).contains(x.toDouble(), y.toDouble()) }
         }
 
         private fun slotAt(x: Float, y: Float): Item? {
@@ -310,7 +320,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         }
 
         override fun tooltip(x: Float, y: Float): Pair<Any, () -> Popper>? {
-            buttonAt(x, y)?.let { column -> return Pair(column, { TextPopper(guiRenderer, absolute, translate("stat_type.${COLUMNS[column].first.namespace}.${COLUMNS[column].first.path}")) }) }
+            buttonAt(x, y)?.let { column -> return Pair(column, { TextPopper(guiRenderer, absolute, translate("stat_type.${COLUMNS[column].first.namespace}.${COLUMNS[column].first.path}"), widget = widget(button(column))) }) }
             val item = slotAt(x, y) ?: return null
             val stack = ItemStackUtil.of(item, 1, session) ?: return null
             return Pair(item, { ItemInfoPopper(guiRenderer, absolute, stack) })
@@ -389,7 +399,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         val mouse = mouse ?: return hideTooltip()
         val tab = tabAt(mouse.x, mouse.y)
         val next = if (tab != null) {
-            if (active(tab)) null else Pair(tab, { TextPopper(guiRenderer, absolute, translate("gui.stats.none_found")) })
+            if (active(tab)) null else Pair(tab, { TextPopper(guiRenderer, absolute, translate("gui.stats.none_found"), widget = widget(tabRect(tab))) })
         } else {
             lists?.get(this.tab)?.tooltip(mouse.x, mouse.y)
         }

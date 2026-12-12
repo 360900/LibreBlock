@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
+import org.libreblock.gui.rendering.gui.widgets.Rect as WidgetRect
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -117,7 +118,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
         tooltipPopper = null
     }
 
-    private fun updateTooltip(widget: Widget?, position: Vec2f) {
+    private fun updateTooltip(widget: Widget?, position: Vec2f, absolute: Vec2f) {
         val text = widget?.tooltip
         if (text == null) {
             clearTooltip()
@@ -125,10 +126,11 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
         }
         val existing = tooltipPopper
         if (existing != null) {
-            existing.position = position
+            existing.position = absolute
             return
         }
-        val popper = TextPopper(guiRenderer, position, text)
+        val rect = widget.rect
+        val popper = TextPopper(guiRenderer, absolute, text, widget = WidgetRect(rect.x + (absolute.x - position.x).toInt(), rect.y + (absolute.y - position.y).toInt(), rect.width, rect.height))
         tooltipPopper = popper
         guiRenderer.popper += popper
     }
@@ -255,7 +257,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
         } else {
             widget?.element?.onMouseMove(local(widget, position), absolute)
         }
-        updateTooltip(widget, absolute)
+        updateTooltip(widget, position, absolute)
         onMouse(position)
         return true
     }

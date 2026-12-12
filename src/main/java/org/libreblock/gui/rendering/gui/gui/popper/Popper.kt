@@ -22,12 +22,16 @@ import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.TooltipPlacement
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
 
+/** A popup at [position]; with [widget], the rectangle of the widget whose plain tooltip it shows, it takes the menu placement, else it sits beside the cursor. */
 abstract class Popper(
     guiRenderer: GUIRenderer,
     position: Vec2f,
     val background: Boolean = true,
+    private val widget: Rect? = null,
 ) : Element(guiRenderer), LayoutedElement {
     private val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, color = RGBAColor(10, 10, 20, 230))
     open var dead = false
@@ -56,27 +60,21 @@ abstract class Popper(
 
 
     private fun calculateLayoutOffset() {
-        val windowSize = guiRenderer.scaledSize
-        val position = position.mutable()
-        val size = size
+        layoutOffset = place(guiRenderer.scaledSize)
+    }
 
-        // must not be at the position
-        // always try to make it on top of the position
-        // ToDo: if not possible, try: left -> right -> below
-        // if nothing is possible use (0|0)
+    /** Tooltip placement at the mouse [position], ui/widgets statement 98. */
+    protected open fun place(window: Vec2f): Vec2f {
+        val (x, y) = TooltipPlacement.hover(position.x.toInt(), position.y.toInt(), size.x.toInt(), size.y.toInt(), window.x.toInt(), window.y.toInt(), widget)
+        return Vec2f(x, y)
+    }
 
-        val layoutOffset: MVec2f
-
-        // top
-        layoutOffset = position - Vec2f(0.0f, size.y + POSITION_OFFSET)
-        if (!(layoutOffset.unsafe isSmaller EMPTY)) {
-            layoutOffset.x = minOf(maxOf(layoutOffset.x - size.x / 2 - POSITION_OFFSET, 0.0f), windowSize.x - size.x) // try to center element, but clamp on edges (try not to make the popper go out of the window)
-            this.layoutOffset = layoutOffset.unsafe
-            return
-        }
-
-        // failover
-        this.layoutOffset = EMPTY
+    /** Above [position], centred and clamped to the window, `(0|0)` when it does not fit above. */
+    protected fun above(window: Vec2f): Vec2f {
+        val layoutOffset: MVec2f = position.mutable() - Vec2f(0.0f, size.y + POSITION_OFFSET)
+        if (layoutOffset.unsafe isSmaller EMPTY) return EMPTY
+        layoutOffset.x = minOf(maxOf(layoutOffset.x - size.x / 2 - POSITION_OFFSET, 0.0f), window.x - size.x)
+        return layoutOffset.unsafe
     }
 
     fun show() {
@@ -90,5 +88,8 @@ abstract class Popper(
     companion object {
         private val EMPTY = Vec2f.EMPTY
         private const val POSITION_OFFSET = 10.0f
+
+        /** Window rectangle of [element], hovered at [position] in its own space with the mouse at [absolute]. */
+        fun widget(element: Element, position: Vec2f, absolute: Vec2f) = Rect((absolute.x - position.x).toInt(), (absolute.y - position.y).toInt(), element.size.x.toInt(), element.size.y.toInt())
     }
 }

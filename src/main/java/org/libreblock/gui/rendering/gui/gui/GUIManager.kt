@@ -474,7 +474,7 @@ class GUIManager(
             first = elementOrder.firstOrNull()
         }
         orderLock.unlock()
-        element.onClose()
+        if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
         unloadTransient(element)
         first?.onOpen()
         if (index == 0) narrateTop()

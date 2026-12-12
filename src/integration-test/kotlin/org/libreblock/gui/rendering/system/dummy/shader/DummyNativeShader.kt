@@ -26,13 +26,22 @@ import org.libreblock.gui.rendering.system.base.shader.NativeShader
 class DummyNativeShader(
     override val context: RenderContext,
 ) : NativeShader {
-    override val loaded: Boolean = true
+    override var loaded: Boolean = true
+        private set
+    var unloads = 0
+        private set
     override val defines: MutableMap<String, Any> = mutableMapOf()
     val samplers: MutableMap<String, Int> = mutableMapOf()
 
-    override fun load() = Unit
+    override fun load() {
+        loaded = true
+    }
 
-    override fun unload() = Unit
+    override fun unload() {
+        unloads++
+        check(loaded) { "Not loaded!" }
+        loaded = false
+    }
 
     override fun reload() = Unit
 

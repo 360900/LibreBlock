@@ -31,6 +31,15 @@ class TooltipTextWidgetsTest {
     }
 
     @Test
+    fun `hover placement`() {
+        assertEquals(Pair(298, -7), TooltipPlacement.hover(390, 5, 80, 8, 400, 300, null))
+        assertEquals(Pair(132, 120), TooltipPlacement.hover(120, 105, 80, 18, 400, 300, Rect(100, 100, 150, 20)))
+        assertEquals(Pair(132, 25), TooltipPlacement.hover(120, 10, 80, 8, 400, 300, Rect(100, 0, 60, 24)))
+        assertEquals(Pair(298, 25), TooltipPlacement.hover(390, 10, 80, 8, 400, 300, Rect(340, 0, 60, 24)))
+        assertEquals(Pair(132, 234), TooltipPlacement.hover(120, 265, 80, 18, 400, 300, Rect(100, 260, 150, 20)))
+    }
+
+    @Test
     fun `menu placement`() {
         assertEquals(12, TooltipPlacement.menuOffset(108, 100, 20))
         assertEquals(Pair(132, 120), TooltipPlacement.menu(120, 105, 80, 18, 400, 300, Rect(100, 100, 150, 20)))

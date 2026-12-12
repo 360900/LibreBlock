@@ -20,13 +20,15 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.popper.MouseTrackedPopper
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.Rect
 
 open class TextPopper(
     guiRenderer: GUIRenderer,
     position: Vec2f,
     text: Any,
     maxWidth: Int = -1,
-) : MouseTrackedPopper(guiRenderer, position) {
+    widget: Rect? = null,
+) : MouseTrackedPopper(guiRenderer, position, widget = widget) {
     protected val textElement = TextElement(guiRenderer, text, background = null, parent = this)
 
     init {

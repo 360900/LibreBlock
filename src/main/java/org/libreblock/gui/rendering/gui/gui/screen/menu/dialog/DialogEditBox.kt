@@ -51,6 +51,7 @@ class DialogEditBox(
     private val tooltip = DialogTooltip(guiRenderer)
     private var hovered = false
     private var mouse = Vec2f.EMPTY
+    private var hover = Vec2f.EMPTY
 
     private val piiWarning = DialogLogic.PiiWarning()
     val pii get() = piiWarning.shown
@@ -121,7 +122,8 @@ class DialogEditBox(
         mouse = absolute
         cacheUpToDate = false
         context.window.cursorShape = CursorShapes.IBEAM
-        if (pii) tooltip.show(warning, absolute)
+        hover = position
+        if (pii) tooltip.show(warning, this, position, absolute)
         return true
     }
 
@@ -167,7 +169,7 @@ class DialogEditBox(
             accepted = text
             if (!pii && piiWarning.update(text)) {
                 textElement.properties = textElement.properties.copy(forcedColor = argb(DialogLogic.PII_COLOR))
-                if (hovered) tooltip.show(warning, mouse)
+                if (hovered) tooltip.show(warning, this@DialogEditBox, hover, mouse)
             }
             updateCounter()
             super.onChange()

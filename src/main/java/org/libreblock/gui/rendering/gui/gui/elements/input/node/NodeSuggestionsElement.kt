@@ -57,6 +57,8 @@ class NodeSuggestionsElement(guiRenderer: GUIRenderer, position: Vec2f, val inpu
             field = value
         }
 
+    override fun place(window: Vec2f) = above(window)
+
     val activeSuggestion: Suggestion?
         get() {
             val suggestions = suggestions ?: return null

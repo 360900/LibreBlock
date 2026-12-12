@@ -68,6 +68,8 @@ class NodeErrorElement(guiRenderer: GUIRenderer, position: Vec2f) : TextPopper(g
         trackMouse = false
     }
 
+    override fun place(window: Vec2f) = above(window)
+
     private fun updateError(message: String?) {
         this.textElement.text = TextComponent(message).color(ChatColors.RED)
         forceSilentApply()

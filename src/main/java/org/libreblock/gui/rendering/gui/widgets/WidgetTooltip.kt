@@ -87,6 +87,12 @@ object TooltipPlacement {
         return Pair(x, y)
     }
 
+    /** Hover placement: menu placement for a widget's plain tooltip, beside the cursor without a [widget]. */
+    fun hover(mouseX: Int, mouseY: Int, width: Int, height: Int, screenWidth: Int, screenHeight: Int, widget: Rect?): Pair<Int, Int> {
+        if (widget == null) return besideCursor(mouseX, mouseY, width, height, screenWidth, screenHeight)
+        return menu(mouseX, mouseY, width, height, screenWidth, screenHeight, widget)
+    }
+
     fun keyboard(width: Int, height: Int, screenWidth: Int, screenHeight: Int, widget: Rect): Pair<Int, Int> {
         var x = widget.left + 3
         var y = widget.bottom + 4

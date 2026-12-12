@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
@@ -154,7 +155,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
             if (dimmed && popper == null) {
-                popper = TextPopper(guiRenderer, absolute, TextComponent(REDUCED_TOOLTIP)).also { guiRenderer.popper.add(it) }
+                popper = TextPopper(guiRenderer, absolute, TextComponent(REDUCED_TOOLTIP), widget = Popper.widget(this, position, absolute)).also { guiRenderer.popper.add(it) }
             }
             return button.onMouseEnter(position, absolute)
         }

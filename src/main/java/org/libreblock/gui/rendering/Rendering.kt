@@ -50,6 +50,7 @@ class Rendering(
     private var playListeners: Set<EventListener> = emptySet()
     private var playBindings: Set<ResourceLocation> = emptySet()
     private var playShaders: Set<Shader> = emptySet()
+    private val tasks = RenderTasks(context.queue)
 
     fun start(latch: AbstractLatch, render: Boolean = true, audio: Boolean = true) {
         Log.log(LogMessageType.RENDERING, LogLevels.INFO) { "Hello LWJGL ${Version.getVersion()}!" }
@@ -135,6 +136,7 @@ class Rendering(
             }
             context.session?.error = exception
         } finally {
+            tasks.stop()
             Log.log(LogMessageType.RENDERING) { "Destroying render window..." }
             context.state = RenderingStates.STOPPED
             context.window.forceClose()
@@ -172,7 +174,7 @@ class Rendering(
     }
 
     fun attachSession(session: PlaySession) {
-        runOnRenderThread {
+        val attached = runOnRenderThread {
             check(context.session == null) { "A session is already attached" }
             playListeners = context.events.toSet()
             playBindings = context.input.bindings.names()
@@ -193,7 +195,7 @@ class Rendering(
                 removePlayListeners()
                 context.input.bindings.removeAllExcept(playBindings)
                 context.input.unloadPlay()
-                unloadShaders(baseShaders + context.framebuffer.world.persistentShaders())
+                unloadShaders(context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders())
                 playShaders = emptySet()
                 context.session = null
                 context.environment = environment
@@ -206,6 +208,7 @@ class Rendering(
                 startAudioPlayerThread(null)
             }
         }
+        check(attached) { "The render loop is not running" }
     }
 
     fun detachSession() {
@@ -218,7 +221,7 @@ class Rendering(
                 removePlayListeners()
                 context.input.bindings.removeAllExcept(playBindings)
                 context.input.unloadPlay()
-                unloadShaders(playShaders)
+                unloadShaders(playShaders intersect context.system.shader.toSet())
                 playShaders = emptySet()
                 stopAudio()
                 context.session = null
@@ -242,20 +245,12 @@ class Rendering(
         }
     }
 
-    fun runOnRenderThread(action: () -> Unit) {
-        if (Thread.currentThread() === context.thread) {
-            action()
-            return
-        }
-        val latch = SimpleLatch(1)
-        context.queue += {
-            try {
-                action()
-            } finally {
-                latch.dec()
-            }
-        }
-        latch.await()
+    /** Runs [action] on the render thread and waits for it; `false` without running it once the render loop has stopped. */
+    fun runOnRenderThread(action: () -> Unit): Boolean {
+        if (tasks.isStopped) return false
+        if (Thread.currentThread() !== context.thread) return tasks.run(action)
+        action()
+        return true
     }
 
     companion object {

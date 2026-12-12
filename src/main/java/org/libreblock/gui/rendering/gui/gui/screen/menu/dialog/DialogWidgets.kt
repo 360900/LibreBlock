@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -167,10 +168,11 @@ class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?,
 class DialogTooltip(private val guiRenderer: GUIRenderer) {
     private var popper: TextPopper? = null
 
-    fun show(text: ChatComponent?, position: Vec2f) {
+    /** Shows [text] at the mouse [absolute] with the menu placement against [element], hovered at [position] in its own space. */
+    fun show(text: ChatComponent?, element: Element, position: Vec2f, absolute: Vec2f) {
         hide()
         if (text == null) return
-        popper = TextPopper(guiRenderer, position, text).apply { show() }
+        popper = TextPopper(guiRenderer, absolute, text, widget = Popper.widget(element, position, absolute)).apply { show() }
     }
 
     fun hide() {
@@ -188,7 +190,7 @@ open class DialogButtonElement(guiRenderer: GUIRenderer, text: Any, width: Int, 
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        popper.show(tooltip, absolute)
+        popper.show(tooltip, this, position, absolute)
         return super.onMouseEnter(position, absolute)
     }
 
@@ -227,7 +229,7 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
-        popper.show(tooltip, absolute)
+        popper.show(tooltip, this, position, absolute)
         context.window.cursorShape = CursorShapes.HAND
         return true
     }

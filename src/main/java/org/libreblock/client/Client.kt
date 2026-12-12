@@ -16,6 +16,7 @@ package org.libreblock.client
 import org.libreblock.config.options.GameOptionsManager
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
@@ -142,7 +143,7 @@ class Client(
                 environment.assets.unload()
                 return
             }
-            rendering.runOnRenderThread {
+            val applied = rendering.runOnRenderThread {
                 if (state == ClientStates.QUITTING) {
                     environment.assets.unload()
                     return@runOnRenderThread
@@ -182,6 +183,7 @@ class Client(
                     previous.assets.unload()
                 }
             }
+            if (!applied) environment.assets.unload()
         }
     }
 
@@ -459,9 +461,9 @@ class Client(
         kickListener = null
         if (this.session === session) this.session = null
         if (context.session != null) {
-            rendering.detachSession()
+            ignoreAll { rendering.detachSession() }
         }
-        applyPendingEnvironment()
+        ignoreAll { applyPendingEnvironment() }
     }
 
     fun stop() {

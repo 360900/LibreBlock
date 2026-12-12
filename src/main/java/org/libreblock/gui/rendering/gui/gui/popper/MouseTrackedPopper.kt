@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.popper
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.widgets.Rect
 
 
 abstract class MouseTrackedPopper(
@@ -22,7 +23,8 @@ abstract class MouseTrackedPopper(
     position: Vec2f,
     background: Boolean = true,
     trackMouse: Boolean = true,
-) : Popper(guiRenderer, position, background) {
+    widget: Rect? = null,
+) : Popper(guiRenderer, position, background, widget) {
     var trackMouse = trackMouse
         set(value) {
             field = value
