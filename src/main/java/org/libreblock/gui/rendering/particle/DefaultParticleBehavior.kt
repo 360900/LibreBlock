@@ -13,34 +13,14 @@
 
 package org.libreblock.gui.rendering.particle
 
-import org.libreblock.config.profile.profiles.particle.ParticleProfile
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
 import org.libreblock.modding.event.events.CollectItemAnimationEvent
-import org.libreblock.modding.event.events.ExplosionEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 
 object DefaultParticleBehavior {
 
     fun register(session: PlaySession, renderer: ParticleRenderer) {
-        val profile = renderer.context.environment.profiles.particle
-        session.explosion(renderer, profile)
         renderer.context.events.listen<CollectItemAnimationEvent> { renderer.add(ItemPickupParticle(session, it.collectedEntity, it.collector)) }
     }
-
-    private fun PlaySession.explosion(renderer: ParticleRenderer, profile: ParticleProfile) {
-        val explosion = registries.particleType[EXPLOSION] ?: return
-        val emitter = registries.particleType[EXPLOSION_EMITTER] ?: return
-
-        renderer.context.events.listen<ExplosionEvent> {
-            if (!profile.types.explosions) {
-                return@listen
-            }
-            renderer.insert(this, if (it.power >= 2.0f) emitter else explosion, it.position)
-        }
-    }
-
-    private val EXPLOSION = minecraft("explosion")
-    private val EXPLOSION_EMITTER = minecraft("explosion_emitter")
 }

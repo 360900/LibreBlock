@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.frame.FrameLimiter
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
@@ -44,6 +45,7 @@ import org.libreblock.protocol.versions.Versions
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.FileOutputStream
 import kotlin.time.Duration.Companion.milliseconds
@@ -58,6 +60,7 @@ class RenderLoop(
     private var titleSession: PlaySession? = null
     private var baseTitle: String? = null
     private var titleModified = false
+    private var recovering = false
 
     init {
         context.events.listen<WindowCloseEvent> {
@@ -206,7 +209,26 @@ class RenderLoop(
             if (context.state == RenderingStates.QUITTING || !context.state.active || (exitOnSessionEnd && context.session?.established == true)) {
                 break
             }
-            loop()
+            try {
+                loop()
+            } catch (error: OutOfMemoryError) {
+                if (recovering) throw error
+                recovering = true
+                recover(error)
+            }
         }
+    }
+
+    /** The emergency steps of other/client-lifecycle-telemetry 8, then the out-of-memory screen (other/gaps-8 statement 1); a second error crashes. */
+    private fun recover(error: OutOfMemoryError) {
+        Log.log(LogMessageType.RENDERING, LogLevels.FATAL) { error }
+        val session = context.session
+        if (session != null) {
+            val manager = SingleplayerSessions.manager(session)
+            context.rendering.client?.leavePlay() ?: session.terminate()
+            manager?.let { Thread({ it.stop() }, "singleplayer-save-quit").apply { isDaemon = true; start() } }
+        }
+        System.gc()
+        context.renderer[GUIRenderer]?.gui?.open(OutOfMemoryScreen)
     }
 }

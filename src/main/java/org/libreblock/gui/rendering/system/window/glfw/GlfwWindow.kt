@@ -36,6 +36,8 @@ import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
+import org.libreblock.gui.rendering.events.input.PreeditInputEvent
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.frame.WindowStartup
 import org.libreblock.gui.rendering.input.key.GlobalHotkeyGuard
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
@@ -330,6 +332,11 @@ class GlfwWindow(
         glfwSetMouseButtonCallback(window, this::onMouseKeyInput)
 
         glfwSetCharCallback(window, this::onCharInput)
+        try {
+            glfwSetPreeditCallback(window, this::onPreedit)
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Input method pre-edit unavailable: $error" }
+        }
         glfwSetCursorPosCallback(window, this::onMouseMove)
 
         glfwSetWindowSizeCallback(window, this::onResize)
@@ -524,6 +531,13 @@ class GlfwWindow(
         log { "Char input (window=$window, char=${char.toHex()})" }
         if (windowId != window) return
         fire(CharInputEvent(context, char = char))
+    }
+
+    /** A pre-edit update, converted before the window check (spec other/gaps-8 statement 7). */
+    private fun onPreedit(windowId: Long, count: Int, string: Long, blockCount: Int, blockSizes: Long, focusedBlock: Int, caret: Int) {
+        val composition = Composition.of(IntArray(count) { MemoryUtil.memGetInt(string + 4L * it) }, IntArray(blockCount) { MemoryUtil.memGetInt(blockSizes + 4L * it) }, focusedBlock, caret)
+        if (windowId != window) return
+        fire(PreeditInputEvent(context, composition))
     }
 
     private fun onMouseMove(windowId: Long, x: Double, y: Double) {

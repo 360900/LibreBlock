@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.projectile
 
+import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.entities.EntityEffects.particle
@@ -51,7 +52,7 @@ class ThrownEyeOfEnder(session: PlaySession, entityType: EntityType, data: Entit
     override fun onAttack(attacker: Entity): Boolean = false
 
     /** Render distance rule (entity/mob-client-ticks 13). */
-    override fun rendersAt(distance2: Double, viewScale: Double) = !ProjectileMotion.near(age, distance2) && ProjectileMotion.within(distance2, boxSize * 4.0 * 64.0)
+    override fun rendersAt(distance2: Double, viewScale: Double) = !EntityDistanceGates.near(age, distance2) && EntityDistanceGates.projectile(distance2, averageEdge)
 
     companion object : EntityFactory<ThrownEyeOfEnder> {
         private val DEFAULT_ITEM = minecraft("ender_eye")

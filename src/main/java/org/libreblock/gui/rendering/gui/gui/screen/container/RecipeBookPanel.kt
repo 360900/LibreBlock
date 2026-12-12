@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
@@ -146,6 +147,10 @@ class RecipeBookPanel(
     fun onKey(key: KeyCodes, repeat: Boolean): Boolean = element.key(key, if (repeat) KeyChangeTypes.REPEAT else KeyChangeTypes.PRESS)
 
     fun onChar(char: Int): Boolean = element.char(char)
+
+    fun onComposition(composition: Composition?): Boolean = element.compose(composition)
+
+    fun onKeyEvent() = element.keyEvent()
 
     private fun click() {
         if (screen.guiRenderer.environment.profiles.audio.gui.button) session.world.audio?.play2D(BUTTON_CLICK)

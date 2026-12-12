@@ -27,7 +27,6 @@ import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
-import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.EntityAnimations
@@ -562,11 +561,14 @@ abstract class Entity(
         physics.tickRiding()
     }
 
-    /** Average edge length of the bounding box, 1 when not a number. */
-    protected val boxSize: Double get() = ((dimensions.x * 2.0f + dimensions.y) / 3.0f).toDouble().let { if (it.isNaN()) 1.0 else it }
+    /** Average edge length of the current bounding box in double (spec other/gaps-8 statement 23), from the dimensions without one. */
+    protected val averageEdge: Double get() = physics.aabb?.let { ((it.max.x - it.min.x) + (it.max.y - it.min.y) + (it.max.z - it.min.z)) / 3.0 } ?: ((dimensions.x * 2.0 + dimensions.y) / 3.0)
 
-    /** Render distance check at the squared camera distance [distance2]: within 64 box sizes, scaled by [viewScale] (ui/options-video). */
-    open fun rendersAt(distance2: Double, viewScale: Double) = OptionsSpec.entityVisible(distance2, boxSize, viewScale)
+    /** [averageEdge], 1 when not a number. */
+    protected val boxSize: Double get() = averageEdge.let { if (it.isNaN()) 1.0 else it }
+
+    /** The distance gate at the squared camera distance [distance2] and view scale [viewScale] (spec other/gaps-8, Data and identifiers). */
+    open fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.default(distance2, averageEdge, viewScale)
 
     open fun isVisibleTo(camera: Entity) = when {
         camera is PlayerEntity && camera.gamemode == Gamemodes.SPECTATOR -> true

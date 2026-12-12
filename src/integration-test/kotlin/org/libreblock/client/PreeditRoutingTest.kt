@@ -1,0 +1,102 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.LibreBlockSIT
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.CharInputEvent
+import org.libreblock.gui.rendering.events.input.PreeditInputEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.widgets.Composition
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.annotations.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** Composition routing, focus handoff and committed text (spec other/gaps-8 statements 9, 11 and 12). */
+@Test(groups = ["rendering"])
+class PreeditRoutingTest {
+
+    private class Boxes(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
+        val a = TextBoxElement(guiRenderer)
+        val b = TextBoxElement(guiRenderer)
+
+        init {
+            this += a
+            this += b
+        }
+
+        override fun onOpen() {
+            super.onOpen()
+            focus(a)
+        }
+    }
+
+    fun `compositions follow focus and committed text clears them`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.context.window.size = Vec2i(854, 480)
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            awaitFrames(context, 2)
+
+            lateinit var screen: Boxes
+            fire(context) { screen = Boxes(guiRenderer); guiRenderer.gui.push(screen) }
+            awaitFrames(context, 2)
+
+            val composition = Composition.convert("にほん", 1, 1)
+            fire(context) { context.events.fire(PreeditInputEvent(context, composition)) }
+            awaitFrames(context, 2)
+            assertSame(screen.a.composition, composition)
+            assertSame(guiRenderer.preedit.stored, composition)
+
+            fire(context) { screen.focus(screen.b) }
+            awaitFrames(context, 1)
+            assertNull(screen.a.composition)
+            assertSame(screen.b.composition, composition)
+
+            fire(context) { "abc".forEach { context.events.fire(CharInputEvent(context, it.code)) } }
+            awaitFrames(context, 2)
+            assertNull(guiRenderer.preedit.stored)
+            assertNull(screen.b.composition)
+            assertEquals(screen.b.value, "abc")
+        } finally {
+            client.stop()
+        }
+    }
+
+    private fun fire(context: RenderContext, action: () -> Unit) = context.rendering.runOnRenderThread(action)
+
+    private fun awaitFrames(context: RenderContext, frames: Int) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + frames) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
+    }
+}

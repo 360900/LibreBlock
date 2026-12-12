@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.decoration
 
+import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.container.stack.ItemStack
@@ -42,6 +43,8 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
 
     @get:SynchronizedEntityData
     var facing: Directions by data(FACING_DATA, Directions.SOUTH)
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.itemFrame(distance2, viewScale)
 
     override val defaultAABB: AABB
         get() {

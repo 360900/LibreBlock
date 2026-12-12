@@ -23,6 +23,7 @@ import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
+import org.libreblock.gui.rendering.models.item.ItemDefinitionParseException
 import org.libreblock.gui.rendering.models.item.ItemModel
 import org.libreblock.gui.rendering.models.item.ItemModelEnvironment
 import org.libreblock.gui.rendering.models.item.ItemModelPrototype
@@ -89,7 +90,12 @@ class ItemLoader(private val loader: ModelLoader) {
         val data = assets.getOrNull(file)?.readJsonObject() ?: return null
         val modelData = data["model"]
         runCatching { ItemTintSource.ofDefinition(modelData) }.onSuccess { loader.context.tints.registerItemTints(item.identifier, it) }
-        val node = ItemDefinitionNode.parse(modelData)
+        val node = try {
+            ItemDefinitionNode.parse(modelData)
+        } catch (error: ItemDefinitionParseException) {
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Dropping item definition $file: ${error.message}" }
+            return null
+        }
         val specials = node.all()
         if (specials.isEmpty()) return null
         for (special in specials) {

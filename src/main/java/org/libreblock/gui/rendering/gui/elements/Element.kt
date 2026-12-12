@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isGreater
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.horizontal
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.vertical
+import org.libreblock.gui.rendering.gui.widgets.Composition
 
 abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : InputElement, DragTarget, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -265,6 +266,9 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
     }
 
     open fun onFocusChange(focused: Boolean) = Unit
+
+    /** A composition routed down the focus path (spec other/gaps-8 statement 9): containers pass it to their focused child, edit boxes keep it. */
+    open fun onComposition(composition: Composition?) = Unit
     open fun onOpen() = Unit
     open fun onHide() = Unit
     open fun onClose() = Unit

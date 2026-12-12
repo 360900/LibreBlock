@@ -22,6 +22,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class LeashFenceKnotEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : HangingEntity(session, entityType, data, position, rotation) {
 
+    override fun rendersAt(distance2: Double, viewScale: Double) = distance2 < 1024.0
+
     companion object : EntityFactory<LeashFenceKnotEntity> {
         override val identifier = minecraft("leash_knot")
 

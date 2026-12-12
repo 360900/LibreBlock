@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.Trade
 import org.libreblock.data.container.ContainerClicks
@@ -103,7 +104,7 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
 /** anvil: rename text field, repair cost line and error icon (Animated widgets, Anvil). */
 class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<AnvilMenu>(gui, container) {
     override val titleX get() = 60
-    val field = AnvilField(container, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 })
+    val field = AnvilField(container, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { box.model.compositions = gui.preedit }
 
     val fieldText get() = field.text
 
@@ -162,6 +163,12 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
             return false
         }
         field.box.key(key, repeat, mods)
+        return true
+    }
+
+    override fun onScreenComposition(composition: Composition?): Boolean {
+        if (!field.focused) return false
+        field.box.model.preedit.receive(composition)
         return true
     }
 

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
@@ -283,6 +284,10 @@ abstract class Menu(
     override fun onCharPress(char: Int): Boolean {
         focused?.onCharPress(char)
         return true
+    }
+
+    override fun onComposition(composition: Composition?) {
+        focused?.onComposition(composition)
     }
 
     override val capturesTextInput: Boolean get() = focused?.capturesTextInput == true

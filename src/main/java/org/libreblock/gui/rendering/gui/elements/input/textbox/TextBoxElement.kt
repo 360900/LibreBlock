@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
@@ -67,6 +68,9 @@ open class TextBoxElement(
 
     var editable by model::editable
 
+    /** The composition this box holds (spec other/gaps-8 statement 9). */
+    val composition get() = model.preedit.composition
+
     override val canFocus get() = true
     override val capturesTextInput get() = model.capturesText
 
@@ -77,6 +81,7 @@ open class TextBoxElement(
         model.listener = { cacheUpToDate = false; onChangeCallback() }
         model.clipboard = { SystemUtil.api?.getClipboard() ?: "" }
         model.setClipboard = { if (it.isNotEmpty()) SystemUtil.api?.setClipboard(it) }
+        model.compositions = guiRenderer.preedit
     }
 
     override var size: Vec2f
@@ -117,6 +122,13 @@ open class TextBoxElement(
             }
         }
         layout.selection?.let { SelectionHighlight.render(guiRenderer.context.textures.whiteTexture, offset + Vec2f(it.x, it.y), Vec2f(it.width, it.height), consumer, options, model.invert) }
+        if (model.preedit.composition != null) guiRenderer.preedit.register(model.preedit, offset.x + layout.cursorX, offset.y + top)
+    }
+
+    /** Statement 9 of spec other/gaps-8: a routed composition replaces the box's own. */
+    override fun onComposition(composition: Composition?) {
+        model.preedit.receive(composition)
+        cacheUpToDate = false
     }
 
     override fun forceSilentApply() {

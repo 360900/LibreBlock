@@ -40,6 +40,9 @@ class ChunkMeshes(
 
     var visibility = FaceVisibility.ALL
 
+    /** Monotonic ns its compile was scheduled at (spec other/gaps-8 statement 34). */
+    var compileStart = 0L
+
     var delta = BlockPosition()
     var result = FrustumResults.FULLY_INSIDE
 

@@ -39,6 +39,10 @@ class MultiLineEditModel(
     var clipboard: () -> String = { "" }
     var setClipboard: (String) -> Unit = {}
     private var extending = false
+    var focused = false
+        private set
+    val preedit = CompositionHolder(System::currentTimeMillis)
+    var compositions: CompositionSource? = null
 
     val wrapWidth get() = width - 2 * PADDING
     val selectionStart get() = min(cursor, anchor)
@@ -194,6 +198,16 @@ class MultiLineEditModel(
         val line = cursorLine
         return Pair(x + PADDING + glyphs.width(value.substring(line(line).begin, cursor)), y + PADDING + LINE_HEIGHT * line)
     }
+
+    /** Gains text input on focus and loses it on unfocus while a screen is open (spec other/gaps-8 statement 12.3). */
+    fun setFocused(focused: Boolean) {
+        this.focused = focused
+        val source = compositions ?: return
+        if (source.screenOpen) preedit.receive(if (focused) source.stored else null)
+    }
+
+    /** The popup anchor of statements 13 and 14: the unscrolled cursor, so it sits the scroll amount below the visible one. */
+    fun compositionAnchor(): Pair<Int, Int>? = if (preedit.composition == null) null else cursorPosition()
 
     companion object {
         const val PADDING = 4

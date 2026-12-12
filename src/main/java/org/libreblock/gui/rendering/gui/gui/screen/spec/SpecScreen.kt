@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
@@ -276,6 +277,10 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     override fun onCharPress(char: Int): Boolean {
         (focused ?: activeElement)?.onCharPress(char)
         return true
+    }
+
+    override fun onComposition(composition: Composition?) {
+        focused?.onComposition(composition)
     }
 
     override fun tick() {

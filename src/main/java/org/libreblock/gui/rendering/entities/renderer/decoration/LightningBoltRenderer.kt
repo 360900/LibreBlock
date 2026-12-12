@@ -35,6 +35,7 @@ import kotlin.time.Duration
  * This is the only drawing of the bolt; the sky only takes the flash counter (rendering/sky rules 6 and 56).
  */
 class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) : EntityRenderer<LightningBolt>(renderer, entity) {
+    override val cullingExempt get() = true
     private val bolt = BoltFeature(this).register()
 
     class BoltFeature(private val bolt: LightningBoltRenderer) : MeshedFeature<Mesh>(bolt) {

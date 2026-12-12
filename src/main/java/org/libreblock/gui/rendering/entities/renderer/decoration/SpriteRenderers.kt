@@ -103,6 +103,7 @@ class ExperienceOrbRenderer(renderer: EntitiesRenderer, entity: ExperienceOrb) :
 /** Behavior 83: the fishing bobber quad and line, drawn only with a player owner. */
 class FishingBobberRenderer(renderer: EntitiesRenderer, entity: FishingBobber) : ModelEntityRenderer<FishingBobber>(renderer, entity) {
     private val line = LineFeature(this).register()
+    override val cullingExempt get() = true
 
     override fun submit(base: MMat4f) {
         val owner = entity.owner as? PlayerEntity

@@ -13,6 +13,7 @@
 
 package org.libreblock.data.entities.entities.player
 
+import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -31,6 +32,8 @@ class RemotePlayerEntity(
     additional: PlayerAdditional,
 ) : PlayerEntity(session, entityType, data, position, rotation, additional) {
     private var velocityTarget = Vec3d.EMPTY
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.far(distance2, averageEdge, viewScale)
     private var velocitySteps = 0
 
     override fun setVelocityFromPacket(velocity: Vec3d) {

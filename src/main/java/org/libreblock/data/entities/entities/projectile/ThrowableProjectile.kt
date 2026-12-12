@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.projectile
 
+import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -45,7 +46,7 @@ abstract class ThrowableProjectile(session: PlaySession, entityType: EntityType,
     }
 
     /** Render distance rule (entity/mob-client-ticks 13). */
-    override fun rendersAt(distance2: Double, viewScale: Double) = !ProjectileMotion.near(age, distance2) && ProjectileMotion.within(distance2, boxSize * 4.0 * 64.0)
+    override fun rendersAt(distance2: Double, viewScale: Double) = !EntityDistanceGates.near(age, distance2) && EntityDistanceGates.projectile(distance2, averageEdge)
 
     companion object {
         val WATER_DRAG = 0.8f.toDouble()

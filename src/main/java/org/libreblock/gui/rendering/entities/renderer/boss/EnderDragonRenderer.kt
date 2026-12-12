@@ -32,6 +32,7 @@ import kotlin.math.min
 
 /** Behaviors 69 and 103: ender dragon renderer (bypasses living-entity pipeline) and death ray math. */
 class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : ModelEntityRenderer<EnderDragon>(renderer, entity) {
+    override val cullingExempt get() = true
     private val pose = ModelPose(EnderDragonModel.MESH)
     private val flight = EnderDragonModel.Flight()
     private var lastAge = -1

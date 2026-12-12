@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -139,9 +140,9 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
         val previous = focused
         if (previous === widget) return
         focused = widget
-        (previous?.element as? TextInputElement)?.let { it.hideCursor(); it.unmark() }
+        (previous?.element as? TextInputElement)?.let { it.hideCursor(); it.unmark(); it.textInput(false) }
         (previous?.element as? PageButtonElement)?.isFocused = false
-        (widget?.element as? TextInputElement)?.showCursor()
+        (widget?.element as? TextInputElement)?.let { it.showCursor(); it.textInput(true) }
         (widget?.element as? PageButtonElement)?.isFocused = true
         onFocus(previous, widget)
         cacheUpToDate = false
@@ -359,6 +360,10 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
     override fun onClose() {
         clearTooltip()
         super.onClose()
+    }
+
+    override fun onComposition(composition: Composition?) {
+        focused?.takeIf { it.visible }?.element?.onComposition(composition)
     }
 
     override fun onCharPress(char: Int): Boolean {

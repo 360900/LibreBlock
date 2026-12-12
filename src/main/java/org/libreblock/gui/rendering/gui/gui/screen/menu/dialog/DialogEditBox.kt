@@ -12,6 +12,7 @@
  */
 package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.dialog.DialogLogic
@@ -116,6 +117,8 @@ class DialogEditBox(
     }
 
     override fun onCharPress(char: Int) = input.onCharPress(char)
+
+    override fun onComposition(composition: Composition?) = input.onComposition(composition)
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true

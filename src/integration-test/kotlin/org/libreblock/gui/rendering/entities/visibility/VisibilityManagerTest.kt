@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
+import kotlin.time.TimeSource
 
 @Test(groups = ["entities", "rendering"])
 class VisibilityManagerTest {
@@ -42,6 +43,6 @@ class VisibilityManagerTest {
             world[BlockPosition(x, y, z)] = TestBlockStates.OPAQUE1
         }
 
-        assertEquals(VisibilityManager(renderer).getVisibilityLevel(pig), EntityVisibilityLevels.VISIBLE)
+        assertEquals(VisibilityManager(renderer).getVisibilityLevel(pig, TimeSource.Monotonic.markNow()), EntityVisibilityLevels.VISIBLE)
     }
 }

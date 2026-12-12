@@ -58,7 +58,7 @@ object ScreenSprites {
     ) + List(6) { "$PANORAMA$it" to WHOLE } + ("${PANORAMA}overlay" to WHOLE) + BookSignSpec.WOODS.flatMap { listOf(BookSignSpec.signTexture(it, false) to WHOLE, BookSignSpec.signTexture(it, true) to WHOLE) }
 
     private val SPRITES: List<String> = buildList {
-        for (name in listOf("button", "button_highlighted", "button_disabled", "text_field", "text_field_highlighted")) add("widget/$name")
+        for (name in listOf("button", "button_highlighted", "button_disabled", "text_field", "text_field_highlighted", "preedit")) add("widget/$name")
         for (name in listOf("page_forward", "page_forward_highlighted", "page_backward", "page_backward_highlighted")) add("widget/$name")
         for (name in listOf("tab", "tab_selected", "tab_highlighted", "tab_selected_highlighted", "scroller", "scroller_background")) add("widget/$name")
         add("friends/friends")

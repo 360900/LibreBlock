@@ -168,7 +168,7 @@ class MatrixHandler(
 
     private fun updateViewProjectionMatrix() {
         viewProjectionMatrix = projectionMatrix * viewMatrix
-        cullingMatrix = perspective(maxOf(fov, profile.fov)) * viewMatrix
+        cullingMatrix = cullingProjection(maxOf(fov, profile.fov), Vec2f(context.window.size), far) * viewMatrix
     }
 
     private fun updateFront(front: Vec3f, up: Vec3f) {
@@ -197,5 +197,8 @@ class MatrixHandler(
         private val SPYGLASS = minecraft("spyglass")
 
         fun farPlane(renderDistance: Int, cloudRange: Int) = maxOf(renderDistance * 64.0f, cloudRange * 16.0f)
+
+        /** The cull frustum projection of spec other/gaps-8 statement 24.2: near 0.05, clip depth −1 to 1 whatever the device uses. */
+        fun cullingProjection(fov: Float, window: Vec2f, far: Float) = CameraUtil.perspective(fov.rad, window.x / maxOf(window.y, 1.0f), NEAR_PLANE, far, false)
     }
 }

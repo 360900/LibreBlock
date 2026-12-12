@@ -14,6 +14,8 @@
 
 package org.libreblock.gui.rendering.chunk.sections
 
+import org.libreblock.gui.rendering.chunk.transients.TransientBlocks
+import org.libreblock.util.MonotonicClock
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
@@ -60,6 +62,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
 
     val queue = SectionCompileQueue<Unit>()
     private val running = ConcurrentHashMap<SectionPosition, SectionCompileQueue.Task<Unit>>()
+    private val scheduled = ConcurrentHashMap<SectionPosition, Long>()
     private val workers = AtomicInteger()
     val maxWorkers = maxOf(minOf(Runtime.getRuntime().availableProcessors() - 1, DefaultThreadPool.threadCount - 1), 1)
     val activeWorkers get() = workers.get()
@@ -198,6 +201,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         val priority = ChunkUpdatePriority.of(profile.performance.chunkUpdatePriority)
         for ((position, playerCaused) in selected) {
             val initial = !hasMesh(position)
+            scheduled[position] = MonotonicClock.nanos
             running.remove(position)?.cancelled = true
             if (priority.buildsNow(position, playerCaused, cameraBlock)) {
                 queue.cancel(position)
@@ -239,6 +243,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private fun build(task: SectionCompileQueue.Task<Unit>) {
         if (closed) return
         val position = task.position
+        val start = scheduled[position] ?: 0L
         val section = world.chunks[position.chunkPosition]?.get(position.y)
         if (section == null || section.blocks.isEmpty) {
             if (!task.cancelled) installEmpty(position)
@@ -257,6 +262,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         if (task.cancelled) return mesh?.drop() ?: Unit
         if (mesh == null) return installEmpty(position)
         mesh.visibility = SectionOcclusionTracer.calculateVisibility(section.blocks)
+        mesh.compileStart = start
         renderer.loadingQueue += mesh
     }
 
@@ -266,6 +272,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         empty += position
         propagation += position
         changed = true
+        TransientBlocks.of(renderer.context).remove(position, 0L)
     }
 
     /** A compiled mesh replaced the previous one. */
@@ -273,7 +280,11 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         empty -= position
         propagation += position
         changed = true
+        TransientBlocks.of(renderer.context).remove(position, compileStart(position))
     }
+
+    /** The compile start of the section's current mesh, 0 when it is empty or not compiled (spec other/gaps-8 statement 34). */
+    private fun compileStart(position: SectionPosition) = renderer.loaded[position]?.compileStart ?: 0L
 
     /** Graph update after the frame's uploads (6.8 step 3). */
     fun update() {
@@ -281,7 +292,10 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             loadedColumns += record.columnsAdded
             loadedColumns -= record.columnsRemoved
             emptySections += record.sectionsEmpty
-            for (position in record.sectionsNonEmpty) if (emptySections.remove(position)) propagation += position
+            for (position in record.sectionsNonEmpty) if (emptySections.remove(position)) {
+                propagation += position
+                TransientBlocks.of(renderer.context).remove(position, compileStart(position))
+            }
         }
         records.clear()
 

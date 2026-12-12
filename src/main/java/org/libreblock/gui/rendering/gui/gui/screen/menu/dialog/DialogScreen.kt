@@ -12,6 +12,7 @@
  */
 package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.dialog.Dialog
@@ -408,6 +409,10 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     override fun onCharPress(char: Int): Boolean {
         focused?.onCharPress(char)
         return true
+    }
+
+    override fun onComposition(composition: Composition?) {
+        focused?.onComposition(composition)
     }
 
     override fun onEscape() {

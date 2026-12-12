@@ -65,7 +65,7 @@ class EntitiesRenderer(
                     it.invalidate()
                 }
 
-                it.updateVisibility(visibility.getVisibilityLevel(it)) // TODO: only calculate if position, world or frustum changed (but still set it)
+                it.updateVisibility(visibility.getVisibilityLevel(it, time)) // TODO: only calculate if position, world or frustum changed (but still set it)
                 it.enqueueUnload()
 
                 if (!it.isVisible()) return@iterate

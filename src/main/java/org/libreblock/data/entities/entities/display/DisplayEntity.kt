@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.display
 
+import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
@@ -104,6 +105,8 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
     @get:SynchronizedEntityData
     val glowColorOverride: Int
         get() = data.get(GLOW_COLOR_OVERRIDE, -1)
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.display(distance2, viewRange, viewScale)
 
     /** The received values of the interpolated fields. */
     open fun state() = DisplayState(DisplayTransformation(translation, leftRotation, scale, rightRotation), shadowRadius, shadowStrength)

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer
 
+import org.libreblock.data.registries.shapes.aabb.AABB
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -35,6 +36,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.EntityShadows
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
@@ -156,12 +158,19 @@ abstract class EntityRenderer<E : Entity>(
     open fun isVisibleTo(camera: Entity) = entity.isVisibleTo(camera)
     open fun isVisible() = visibility >= EntityVisibilityLevels.VISIBLE && display?.drawn != false && isCameraVisible()
 
-    /** Spec rendering/camera rule 38. */
+    /** Spec rendering/camera rule 38, other/gaps-8 statements 21.3 and 21.4. */
     fun isCameraVisible(): Boolean {
         val camera = renderer.context.requireSession().camera.entity
-        if (entity === camera) return renderer.context.camera.view.view.renderSelf || (entity is LivingEntity && entity.isSleeping)
-        return entity !is LocalPlayerEntity
+        return VisibilityManager.cameraVisible(entity === camera, renderer.context.camera.view.view.renderSelf, entity is LivingEntity && entity.isSleeping, entity is LocalPlayerEntity)
     }
+
+    /** Renderers never frustum-culled (spec other/gaps-8 statement 22.2). */
+    open val cullingExempt: Boolean get() = false
+
+    /** The renderer's culling box at [partial] before the 0.5 block growth (rendering/entity-models): the interpolated bounding box. */
+    open fun cullingBox(partial: Float): AABB? = entity.defaultAABB?.plus(interpolatedPosition(partial))
+
+    protected fun interpolatedPosition(partial: Float): Vec3d = Vec3dUtil.interpolateLinear(partial.toDouble(), entity.physics.oldPosition, entity.physics.position)
 
     open fun updateVisibility(level: EntityVisibilityLevels) {
         this.visibility = level

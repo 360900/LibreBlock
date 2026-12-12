@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.ClientContainer
 import org.libreblock.data.container.Container
@@ -289,7 +290,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             field = value
             search.model.setFocused(value)
         }
-    private val search = ContainerEditBox(80, 9, 50, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { model.listener = { if (it != container.searchText) updateSearch(it) } }
+    private val search = ContainerEditBox(80, 9, 50, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { model.listener = { if (it != container.searchText) updateSearch(it) }; model.compositions = gui.preedit }
     private var draggingScrollbar = false
 
     val searchText get() = container.searchText
@@ -469,6 +470,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             val slot = hoveredSlot
             if (slot != null && (slot !is CreativeMenu.CreativeGridSlot || slot.stack != null)) {
                 container.creativeClick(slot, swap, Container.SWAP, false)
+                ignoringText = true
                 return true
             }
         }
@@ -485,12 +487,25 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         if (key == KeyCodes.KEY_T && !repeat && container.tab != CreativeTabs.SEARCH) {
             selectTab(CreativeTabs.SEARCH)
             suppressChar = true
+            ignoringText = true
             return true
         }
         return arrowScroll(container, focusedSlot, key)
     }
 
     private var suppressChar = false
+    private var ignoringText = false
+
+    override fun onKeyEvent() {
+        ignoringText = false
+    }
+
+    /** Statement 10.1 of spec other/gaps-8: only on the search tab and not while ignoring text input. */
+    override fun onScreenComposition(composition: Composition?): Boolean {
+        if (!composes(container.tab == CreativeTabs.SEARCH, ignoringText) || !searchFocused) return false
+        search.model.preedit.receive(composition)
+        return true
+    }
 
     override fun onSlotKeyPress(key: KeyCodes, repeat: Boolean, focused: MenuSlot?, hovered: MenuSlot?, mods: ContainerInput.Modifiers, time: Long, selection: Boolean, swap: Int?, drop: Boolean, pickItem: Boolean) {
         val target = hovered ?: focused
@@ -522,6 +537,9 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         val LOAD_ACTIVATOR = libreblock("load_toolbar_activator")
 
         fun hotbarKey(index: Int) = libreblock("hotbar_slot_${index + 1}")
+
+        /** Statement 10.1 of spec other/gaps-8: compositions pass only on the search tab while text input is not ignored. */
+        fun composes(searchTab: Boolean, ignoring: Boolean) = searchTab && !ignoring
 
         /** The display name of the first key of a binding, for example `C`. */
         fun keyName(session: PlaySession, binding: ResourceLocation) = KeyDisplayNames.of(session, binding)

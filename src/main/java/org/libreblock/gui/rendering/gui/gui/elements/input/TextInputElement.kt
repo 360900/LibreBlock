@@ -32,6 +32,8 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.Composition
+import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.util.system.SystemUtil
@@ -76,6 +78,7 @@ open class TextInputElement(
         }
     var _pointer = 0
     private var cursorTick = 0
+    val preedit = CompositionHolder(System::currentTimeMillis)
 
     init {
         this.parent = parent
@@ -93,7 +96,22 @@ open class TextInputElement(
         if (cursorTick < 20) {
             cursor.render(offset + cursorOffset, consumer, options)
         }
+        if (preedit.composition != null) guiRenderer.preedit.register(preedit, offset.x + cursorOffset.x, offset.y + cursorOffset.y)
     }
+
+    /** Statement 9 of spec other/gaps-8: a routed composition replaces the box's own. */
+    override fun onComposition(composition: Composition?) {
+        preedit.receive(composition)
+        cacheUpToDate = false
+    }
+
+    /** Statement 12.3: gains text input on focus, loses it on unfocus, only while a screen is open. */
+    fun textInput(gains: Boolean) {
+        val source = guiRenderer.preedit
+        if (source.screenOpen) onComposition(if (gains) source.stored else null)
+    }
+
+    override fun onFocusChange(focused: Boolean) = textInput(focused)
 
     fun hideCursor() {
         cursorTick = 20

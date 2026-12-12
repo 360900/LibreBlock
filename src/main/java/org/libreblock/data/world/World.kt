@@ -12,6 +12,9 @@
  */
 package org.libreblock.data.world
 
+import de.bixilon.kmath.vec.vec3.d.MVec3d
+import org.libreblock.data.world.particle.ExplosionParticles
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kmath.vec.vec3.d.Vec3d
@@ -106,6 +109,9 @@ class World(
     var audio: AbstractAudioPlayer? = null
     val music = MusicManager(session)
     var particle: AbstractParticleRenderer? = null
+
+    /** Pending explosions whose block particles the next level tick samples (spec other/gaps-8 Part 3). */
+    val explosions = ExplosionParticles()
 
     /** Record sounds started by level events 1010, tracked per jukebox block position. */
     val records: MutableMap<BlockPosition, SoundInstance> = mutableMapOf()
@@ -258,6 +264,7 @@ class World(
         lightTasks.tick()
         val simulationDistance = view.simulationDistance
         val cameraPosition = session.player.physics.positionInfo.chunkPosition
+        explosions.tick(session.profiles.particle.status == ParticleStatuses.ALL, random, { this[it]?.block.let { block -> block == null || block is AirBlock } }) { data, position, velocity -> particle?.insert(session, data.type, position, MVec3d(velocity.x, velocity.y, velocity.z), data) }
         lock.acquired { chunks.tick(simulationDistance, cameraPosition) }
         if (runsNormally) {
             try {

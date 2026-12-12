@@ -105,14 +105,31 @@ class EditBoxModel(
             }
         }
     var bordered = true
+
+    /** Setting the flag while focused hands text input over (spec other/gaps-8 statement 12.2.4). */
     var editable = true
+        set(value) {
+            field = value
+            if (focused) textInput(value && editMode)
+        }
     var centred = false
     var shadow = true
     var invert = true
+
+    /** Switching edit mode while focused and editable gains or loses text input (statement 12.2.3). */
     var editMode = true
-        private set
+        private set(value) {
+            val changed = field != value
+            field = value
+            if (changed && focused && editable) textInput(value)
+        }
     var focused = false
         private set
+
+    /** A box may refuse to lose focus (ui/widgets statement 46). */
+    var canLoseFocus = true
+    val preedit = CompositionHolder { clock() }
+    var compositions: CompositionSource? = null
     var active = true
     var maxPixelWidth: Int? = null
     var suggestion: String? = null
@@ -137,13 +154,28 @@ class EditBoxModel(
         else -> x
     }
 
+    /** A focus or unfocus request (ui/widgets statement 46, spec other/gaps-8 statements 12.2.1 and 12.2.2). */
     fun setFocused(focused: Boolean, inputType: InputType = InputType.MOUSE) {
-        if (focused && !this.focused) {
+        if (!focused) {
+            if (!canLoseFocus) return
+            this.focused = false
+            editMode = true
+            if (editable) textInput(false)
+            return
+        }
+        if (!this.focused) {
             focusTime = clock()
             editMode = inputType != InputType.KEYBOARD_ARROW
         }
-        if (!focused) editMode = true
-        this.focused = focused
+        this.focused = true
+        if (editable) textInput(editMode)
+    }
+
+    /** Text input gained delivers the stored last composition, lost delivers none, only while a screen is open (statement 12.1). */
+    private fun textInput(gains: Boolean) {
+        val source = compositions ?: return
+        if (!source.screenOpen) return
+        preedit.receive(if (gains) source.stored else null)
     }
 
     fun setValue(text: String) {

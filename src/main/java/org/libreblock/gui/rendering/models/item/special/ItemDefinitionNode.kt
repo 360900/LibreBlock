@@ -20,9 +20,9 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.chunk.entities.model.rotateAxisAssign
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import org.libreblock.gui.rendering.models.item.ItemDefinitionParseException
+import org.libreblock.gui.rendering.models.item.ItemSelectProperty
+import org.libreblock.util.MonotonicClock
 
 /** A node of an item model definition (`items/<name>.json`), reduced to the special models it selects. */
 sealed interface ItemDefinitionNode {
@@ -60,7 +60,8 @@ sealed interface ItemDefinitionNode {
 
     companion object {
 
-        fun parse(data: Any?): ItemDefinitionNode {
+        /** Parses a definition; [wallClock] is the system wall clock of `minecraft:local_time` (spec other/gaps-8 statement 30). */
+        fun parse(data: Any?, wallClock: () -> Long = System::currentTimeMillis): ItemDefinitionNode {
             if (data !is Map<*, *>) return Empty
             @Suppress("UNCHECKED_CAST")
             data as JsonObject
@@ -71,16 +72,16 @@ sealed interface ItemDefinitionNode {
                     Special(model["type"].toString().substringAfter(':'), model as JsonObject, data["base"]?.let { ResourceLocation.of(it.toString()) }, transformation(data["transformation"]))
                 }
 
-                "composite" -> Composite((data["models"] as? List<*>)?.map { parse(it) } ?: emptyList())
-                "condition" -> parse(data["on_false"])
-                "select" -> select(data)
-                "range_dispatch" -> parse(data["fallback"])
+                "composite" -> Composite((data["models"] as? List<*>)?.map { parse(it, wallClock) } ?: emptyList())
+                "condition" -> parse(data["on_false"], wallClock)
+                "select" -> select(data, wallClock)
+                "range_dispatch" -> parse(data["fallback"], wallClock)
                 else -> Empty
             }
         }
 
-        private fun select(data: JsonObject): ItemDefinitionNode {
-            val fallback = parse(data["fallback"])
+        private fun select(data: JsonObject, wallClock: () -> Long): ItemDefinitionNode {
+            val fallback = parse(data["fallback"], wallClock)
             val cases = (data["cases"] as? List<*>)?.mapNotNull { case ->
                 val case = case as? Map<*, *> ?: return@mapNotNull null
                 val values = when (val values = case["when"]) {
@@ -88,21 +89,17 @@ sealed interface ItemDefinitionNode {
                     null -> return@mapNotNull null
                     else -> setOf(values.toString())
                 }
-                Pair(values, parse(case["model"]))
+                Pair(values, parse(case["model"], wallClock))
             } ?: emptyList()
             val value: (ItemStack) -> String? = when (data["property"]?.toString()?.substringAfter(':')) {
-                "local_time" -> localTime(data["pattern"]?.toString() ?: return fallback, data["time_zone"]?.toString())
+                "local_time" -> localTime(ItemSelectProperty.LocalTime(data["pattern"]?.toString() ?: throw ItemDefinitionParseException("Missing local_time.pattern"), data["locale"]?.toString() ?: "", data["time_zone"]?.toString()), wallClock)
                 "block_state" -> blockState(data["block_state_property"]?.toString() ?: return fallback)
                 else -> return fallback
             }
             return Select(value, cases, fallback)
         }
 
-        private fun localTime(pattern: String, zone: String?): (ItemStack) -> String? {
-            val formatter = runCatching { DateTimeFormatter.ofPattern(pattern) }.getOrNull() ?: return { null }
-            val id = zone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
-            return { formatter.format(LocalDateTime.now(id)) }
-        }
+        private fun localTime(property: ItemSelectProperty.LocalTime, wallClock: () -> Long): (ItemStack) -> String? = { property.getAt(MonotonicClock.millis, wallClock()) }
 
         private fun blockState(property: String): (ItemStack) -> String? = { stack ->
             (stack.components[BLOCK_STATE] as? List<*>)?.firstNotNullOfOrNull { entry ->

@@ -23,10 +23,12 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.FileDropEvent
+import org.libreblock.gui.rendering.events.input.PreeditInputEvent
 import org.libreblock.gui.rendering.framebuffer.IntegratedFramebuffer
 import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.gui.FileDropTarget
 import org.libreblock.gui.rendering.gui.gui.GUIManager
+import org.libreblock.gui.rendering.gui.gui.PreeditLayer
 import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
@@ -74,6 +76,7 @@ class GUIRenderer(
         private set
     val popper = PopperManager(this)
     val dragged = DraggedManager(this)
+    val preedit = PreeditLayer(this)
     val toasts by lazy { RecipeToastLayer.Manager(this) }
     var halfSize: Vec2f = Vec2f()
         private set
@@ -108,6 +111,7 @@ class GUIRenderer(
 
     override fun init(latch: AbstractLatch) {
         context.events.listen<FileDropEvent> { onFileDrop(it.paths, it.rejected) }
+        context.events.listen<PreeditInputEvent> { preedit.route(it.composition) }
         gui.init()
         popper.init()
         for (atlas in HUDManager.ATLASES) {
@@ -228,6 +232,7 @@ class GUIRenderer(
     }
 
     override fun onCharPress(char: Int): Boolean {
+        preedit.route(null)
         if (overlay != null) return true
         return popper.onCharPress(char) || dragged.onCharPress(char) || gui.onCharPress(char)
     }
@@ -274,6 +279,7 @@ class GUIRenderer(
     override fun prepareDrawAsync() {
         if (!levelLoading) hud?.drawAsync()
         gui.drawAsync()
+        preedit.drawAsync()
         popper.drawAsync()
         dragged.drawAsync()
         hud?.drawToastsAsync()
@@ -290,6 +296,7 @@ class GUIRenderer(
     override fun draw() {
         if (!levelLoading) hud?.draw()
         gui.draw()
+        preedit.draw()
         popper.draw()
         dragged.draw()
         hud?.drawToasts()

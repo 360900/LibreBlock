@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.decoration.armorstand
 
+import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -76,6 +77,7 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
     }
 
     override val canRaycast: Boolean get() = !isMarker && super.canRaycast
+    override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.armorStand(distance2, averageEdge)
     override val hitboxColor: RGBAColor? get() = if (isMarker) null else super.hitboxColor
     override var defaultAABB: AABB? = null
     override var dimensions: Vec2f = DIMENSIONS

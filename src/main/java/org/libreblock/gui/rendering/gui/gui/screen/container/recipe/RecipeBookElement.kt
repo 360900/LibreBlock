@@ -13,6 +13,7 @@
  */
 package org.libreblock.gui.rendering.gui.gui.screen.container.recipe
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.stack.ItemStack
@@ -53,7 +54,9 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     private val searchBox = ContainerEditBox(81, 14, RecipeBookWidget.MAX_SEARCH, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply {
         model.bordered = true
         model.listener = { widget.setSearch(it) }
+        model.compositions = gui.preedit
     }
+    private var ignoringText = false
 
     init {
         widget.searchIndexBuilder = { collections ->
@@ -345,10 +348,23 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         if (key == KeyCodes.KEY_T && widget.overlay == null) {
             widget.searchFocused = true
             swallowChar = true
+            ignoringText = true
             return true
         }
         if (key == KeyCodes.KEY_R) return widget.pressRepeat(shift)
         return false
+    }
+
+    /** Statement 10.2 of spec other/gaps-8: only while visible, not spectating and not ignoring text input, to the focused search box. */
+    fun compose(composition: Composition?): Boolean {
+        if (!composes(widget.visible, widget.spectator, ignoringText) || !widget.searchFocused) return false
+        syncSearch()
+        searchBox.model.preedit.receive(composition)
+        return true
+    }
+
+    fun keyEvent() {
+        ignoringText = false
     }
 
     fun char(char: Int): Boolean {
@@ -363,6 +379,9 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     }
 
     companion object {
+        /** Statement 10.2 of spec other/gaps-8. */
+        fun composes(visible: Boolean, spectator: Boolean, ignoring: Boolean) = visible && !spectator && !ignoring
+
         private val SEARCH_HINT = minecraft("gui.recipebook.search_hint")
         private val PAGE = minecraft("gui.recipebook.page")
         private val TAB_ALL = minecraft("gui.recipebook.tab.all")

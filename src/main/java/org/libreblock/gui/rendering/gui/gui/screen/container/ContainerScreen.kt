@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
@@ -585,6 +586,8 @@ abstract class ContainerScreen<C : Container>(
     private fun handleBundleScroll(slot: MenuSlot, dx: Double, dy: Double) = BundleSlotScroll.scroll(container, slot, bundleScrolls.getOrPut(slot.index) { ContainerFormulas.BundleScroll() }, dx, dy)
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        recipeBook?.onKeyEvent()
+        onKeyEvent()
         val mods = modifiers()
         // F3 + H toggles advanced item tooltips (tooltip rule 3)
         if (key == KeyCodes.KEY_H && type == KeyChangeTypes.PRESS && context.input.isKeyDown(KeyCodes.KEY_F3)) {
@@ -722,6 +725,16 @@ abstract class ContainerScreen<C : Container>(
     }
 
     protected open fun onScreenChar(char: Int): Boolean = false
+
+    /** Statements 9 and 10 of spec other/gaps-8: the recipe book's search box, else the screen's own focused box. */
+    override fun onComposition(composition: Composition?) {
+        if (recipeBook?.onComposition(composition) == true || onScreenComposition(composition)) cacheUpToDate = false
+    }
+
+    protected open fun onScreenComposition(composition: Composition?): Boolean = false
+
+    /** Every key press or release, before it is handled; ends text input ignoring (statement 10). */
+    protected open fun onKeyEvent() = Unit
 
     protected fun modifiers() = ContainerInput.Modifiers(
         shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT),

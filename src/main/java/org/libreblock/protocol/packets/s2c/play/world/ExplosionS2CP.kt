@@ -13,6 +13,10 @@
  */
 package org.libreblock.protocol.packets.s2c.play.world
 
+import de.bixilon.kmath.vec.vec3.d.MVec3d
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.world.audio.SoundAttenuation
+import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.modding.event.events.ExplosionEvent
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -22,6 +26,7 @@ import org.libreblock.protocol.packets.s2c.play.sound.PlayedSound
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.*
 
 class ExplosionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readVec3d()
@@ -46,7 +51,12 @@ class ExplosionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
     }
 
+    /** Spec other/gaps-8 statement 16: sound, centre particle, then block particle tracking; the player's motion is never changed. */
     override fun handle(session: PlaySession) {
+        val world = session.world
+        sound(sound, world.random) { sound, pitch, seed -> world.audio?.playLevel(sound.sound, position, SoundCategories.BLOCK, VOLUME, pitch, SoundAttenuation.LINEAR, 0, seed) }
+        particle?.let { world.particle?.insert(session, it.type, position, MVec3d(1.0, 0.0, 0.0), it) }
+        world.explosions.add(ExplosionParticles.Explosion(position, power, blockCount, blockParticles.map { ExplosionParticles.BlockParticle(it.particle, it.scaling, it.speed, it.weight) }))
         session.events.fire(ExplosionEvent(session, position, power))
     }
 
@@ -55,4 +65,15 @@ class ExplosionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     class BlockParticle(val particle: ParticleData, val scaling: Float, val speed: Float, val weight: Int)
+
+    companion object {
+        const val VOLUME = 4.0f
+
+        /** Statement 16.1: only a present sound draws its pitch, then its seed. */
+        fun sound(sound: PlayedSound?, random: Random, play: (PlayedSound, Float, Long) -> Unit) {
+            if (sound == null) return
+            val pitch = ExplosionParticles.pitch(random.nextFloat(), random.nextFloat())
+            play(sound, pitch, random.nextLong())
+        }
+    }
 }

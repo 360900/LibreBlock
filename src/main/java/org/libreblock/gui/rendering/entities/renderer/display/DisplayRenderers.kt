@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.display
 
+import org.libreblock.data.registries.shapes.aabb.AABB
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.entities.entities.display.BlockDisplayEntity
 import org.libreblock.data.entities.entities.display.DisplayEntity
@@ -47,6 +48,14 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
         private set
 
     override val shadowRadius get() = state?.shadowRadius ?: 0.0f
+    override val cullingExempt get() = entity.cullingWidth == 0.0f || entity.cullingHeight == 0.0f
+
+    /** The culling width centred on X and Z and the culling height upward, at the interpolated position (rendering/entity-models 86). */
+    override fun cullingBox(partial: Float): AABB {
+        val position = interpolatedPosition(partial)
+        val half = entity.cullingWidth / 2.0
+        return AABB(position.x - half, position.y, position.z - half, position.x + half, position.y + entity.cullingHeight, position.z + half)
+    }
     override val shadowStrength get() = state?.shadowStrength ?: 0.0f
 
     override fun update(time: ValueTimeMark, delta: Duration) {

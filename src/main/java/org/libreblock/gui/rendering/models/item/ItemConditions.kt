@@ -14,11 +14,8 @@
 package org.libreblock.gui.rendering.models.item
 
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.registries.Registries
-import org.libreblock.protocol.protocol.buffers.codec.Codecs
 
 sealed interface ItemConditionProperty {
     fun test(ctx: ItemResolveContext): Boolean
@@ -107,9 +104,9 @@ sealed interface ItemConditionProperty {
         }
     }
 
-    data class ComponentPredicate(val predicate: ResourceLocation, val value: Any?) : ItemConditionProperty {
-        override fun test(ctx: ItemResolveContext): Boolean =
-            matchPartialPredicate(predicate, value, ctx.stack, ctx.registries)
+    /** The `minecraft:component` condition (spec other/gaps-8 statements 25 to 29); [presence] is the presence form of a component type id. */
+    data class ComponentPredicate(val predicate: ResourceLocation, val value: Any?, val presence: Boolean) : ItemConditionProperty {
+        override fun test(ctx: ItemResolveContext): Boolean = ItemComponentPredicates.matches(predicate, value, presence, ctx.stack, ctx.registries)
     }
 
     companion object {
@@ -164,208 +161,11 @@ sealed interface ItemConditionProperty {
                 "component" -> {
                     val pred = data["predicate"]?.toString() ?: throw ItemDefinitionParseException("Missing component.predicate")
                     if ("value" !in data) throw ItemDefinitionParseException("Missing component.value")
-                    ComponentPredicate(ResourceLocation.of(pred), data["value"])
+                    ItemComponentPredicates.parse(ResourceLocation.of(pred), data["value"])
                 }
 
                 else -> throw ItemDefinitionParseException("Unknown condition property: $prop")
             }
-        }
-
-        fun matchPartialPredicate(predicate: ResourceLocation, value: Any?, stack: ItemStack, registries: Registries?): Boolean {
-            if (predicate.namespace != "minecraft") return false
-            return when (predicate.path) {
-                "damage" -> {
-                    val map = value as? Map<*, *> ?: return false
-                    val max = ItemStackComponents.maxDamage(stack) ?: return false
-                    val dmg = ItemStackComponents.damage(stack) ?: return false
-                    matchIntBounds(map["damage"], dmg) && matchIntBounds(map["durability"], max - dmg)
-                }
-
-                "enchantments", "stored_enchantments" -> {
-                    val comp = if (predicate.path == "enchantments") ItemStackComponents.ENCHANTMENTS else minecraft("stored_enchantments")
-                    val map = ItemStackComponents.get(stack, comp, registries) as? Map<*, *> ?: return false
-                    val list = value as? List<*> ?: return false
-                    list.all { entry ->
-                        val e = entry as? Map<*, *> ?: return@all false
-                        val levels = e["levels"]
-                        val filter = e["enchantments"]
-                        map.entries.any { (k, v) ->
-                            val lvl = (v as? Number)?.toInt() ?: return@any false
-                            matchIntBounds(levels, lvl) && matchIdOrList(filter, k, registries?.enchantment)
-                        }
-                    }
-                }
-
-                "firework_explosion" -> {
-                    val exp = ItemStackComponents.get(stack, ItemStackComponents.FIREWORK_EXPLOSION, registries) as? Map<*, *> ?: return false
-                    matchFireworkExplosion(value as? Map<*, *> ?: return false, exp)
-                }
-
-                "fireworks" -> {
-                    val fw = ItemStackComponents.get(stack, minecraft("fireworks"), registries) as? Map<*, *> ?: return false
-                    val map = value as? Map<*, *> ?: return false
-                    val dur = (fw["flight_duration"] as? Number)?.toInt() ?: 0
-                    if (!matchIntBounds(map["flight_duration"], dur)) return false
-                    val explFilter = map["explosions"] as? Map<*, *> ?: return true
-                    val explosions = fw["explosions"] as? List<*> ?: emptyList<Any?>()
-                    matchCollection(explFilter, explosions) { p, elem ->
-                        matchFireworkExplosion(p as? Map<*, *> ?: return@matchCollection false, elem as? Map<*, *> ?: return@matchCollection false)
-                    }
-                }
-
-                "trim" -> {
-                    val trim = ItemStackComponents.get(stack, ItemStackComponents.TRIM, registries) as? Map<*, *> ?: return false
-                    val map = value as? Map<*, *> ?: return false
-                    val matOk = map["material"] == null || matchTrimRef(map["material"], trim["material"], registries, minecraft("trim_material"))
-                    val patOk = map["pattern"] == null || matchTrimRef(map["pattern"], trim["pattern"], registries, minecraft("trim_pattern"))
-                    matOk && patOk
-                }
-
-                "custom_data" -> {
-                    val data = ItemStackComponents.get(stack, minecraft("custom_data"), registries)
-                    if (value is Map<*, *> && data is Map<*, *>) matchesSubset(value, data) else data == value
-                }
-
-                "potion_contents" -> {
-                    val pc = ItemStackComponents.get(stack, ItemStackComponents.POTION_CONTENTS, registries) as? Map<*, *> ?: return false
-                    val map = value as? Map<*, *> ?: return false
-                    val potionFilter = map["potions"]
-                    if (potionFilter != null) {
-                        val potionId = pc["potion_id"] ?: pc["potion"] ?: return false
-                        if (!matchIdOrList(potionFilter, potionId, registries?.registries?.get(minecraft("potion")))) return false
-                    }
-                    true
-                }
-
-                "writable_book_content" -> {
-                    val book = ItemStackComponents.get(stack, minecraft("writable_book_content"), registries) as? Map<*, *> ?: return false
-                    val map = value as? Map<*, *> ?: return false
-                    val pagesFilter = map["pages"] as? Map<*, *> ?: return true
-                    val pages = book["pages"] as? List<*> ?: emptyList<Any?>()
-                    matchCollection(pagesFilter, pages) { p, elem ->
-                        val raw = (elem as? Map<*, *>)?.get("raw") ?: elem
-                        raw.toString() == p.toString()
-                    }
-                }
-
-                "written_book_content" -> {
-                    val book = ItemStackComponents.get(stack, minecraft("written_book_content"), registries) as? Map<*, *> ?: return false
-                    val map = value as? Map<*, *> ?: return false
-                    if (map["author"] != null && book["author"] != map["author"]) return false
-                    if (map["resolved"] != null && book["resolved"] != map["resolved"]) return false
-                    if (map["title"] != null) {
-                        val title = (book["title"] as? Map<*, *>)?.get("raw") ?: book["title"]
-                        if (title != map["title"]) return false
-                    }
-                    val gen = (book["generation"] as? Number)?.toInt() ?: 0
-                    matchIntBounds(map["generation"], gen)
-                }
-
-                "jukebox_playable" -> {
-                    val jp = ItemStackComponents.get(stack, minecraft("jukebox_playable"), registries) ?: return false
-                    val map = value as? Map<*, *> ?: return false
-                    val song = map["song"] ?: return true
-                    matchTrimRef(song, jp, registries, minecraft("jukebox_song"))
-                }
-
-                "villager/variant" -> {
-                    val variant = ItemStackComponents.get(stack, minecraft("villager/variant"), registries) ?: return false
-                    matchIdOrList(value, variant, registries?.registries?.get(minecraft("villager_type")))
-                }
-
-                "container", "bundle_contents" -> {
-                    val comp = if (predicate.path == "container") minecraft("container") else ItemStackComponents.BUNDLE_CONTENTS
-                    val items = ItemStackComponents.get(stack, comp, registries) as? List<*> ?: return false
-                    val map = value as? Map<*, *> ?: return false
-                    val filter = map["items"] as? Map<*, *> ?: return true
-                    matchCollection(filter, items) { _, _ -> true }
-                }
-
-                "attribute_modifiers" -> {
-                    val mods = ItemStackComponents.get(stack, minecraft("attribute_modifiers"), registries) as? List<*> ?: return false
-                    val map = value as? Map<*, *> ?: return false
-                    val filter = map["modifiers"] as? Map<*, *> ?: return true
-                    matchCollection(filter, mods) { _, _ -> true }
-                }
-
-                else -> ItemStackComponents.has(stack, predicate, false, registries)
-            }
-        }
-
-        private fun matchFireworkExplosion(pred: Map<*, *>, exp: Map<*, *>): Boolean {
-            if (pred["has_twinkle"] != null && exp["has_twinkle"] != pred["has_twinkle"]) return false
-            if (pred["has_trail"] != null && exp["has_trail"] != pred["has_trail"]) return false
-            if (pred["shape"] != null && exp["shape"]?.toString() != pred["shape"]?.toString()) return false
-            return true
-        }
-
-        private fun matchCollection(pred: Map<*, *>, items: List<*>, matcher: (Any?, Any?) -> Boolean): Boolean {
-            if (!matchIntBounds(pred["size"], items.size)) return false
-            val contains = pred["contains"] as? List<*>
-            if (contains != null && !contains.all { c -> items.any { matcher(c, it) } }) return false
-            val counts = pred["count"] as? List<*>
-            if (counts != null) {
-                for (entry in counts) {
-                    val e = entry as? Map<*, *> ?: return false
-                    val n = items.count { matcher(e["test"], it) }
-                    if (!matchIntBounds(e["count"], n)) return false
-                }
-            }
-            return true
-        }
-
-        private fun matchIntBounds(bounds: Any?, value: Int): Boolean = when (bounds) {
-            null -> true
-            is Number -> value == bounds.toInt()
-            is Map<*, *> -> {
-                val min = (bounds["min"] as? Number)?.toInt()
-                val max = (bounds["max"] as? Number)?.toInt()
-                (min == null || value >= min) && (max == null || value <= max)
-            }
-
-            else -> false
-        }
-
-        private fun matchIdOrList(filter: Any?, actual: Any?, registry: Any?): Boolean {
-            if (filter == null) return true
-            val actualStr = resolveIdString(actual, registry)
-            return when (filter) {
-                is String -> actualStr == ResourceLocation.of(filter).toString()
-                is List<*> -> filter.any { actualStr == ResourceLocation.of(it.toString()).toString() }
-                else -> actual == filter
-            }
-        }
-
-        private fun matchTrimRef(filter: Any?, actual: Any?, registries: Registries?, regKey: ResourceLocation): Boolean {
-            val reg = registries?.registries?.get(regKey)
-            return matchIdOrList(filter, actual, reg)
-        }
-
-        private fun resolveIdString(actual: Any?, registry: Any?): String? = when (actual) {
-            is ResourceLocation -> actual.toString()
-            is String -> ResourceLocation.of(actual).toString()
-            is Codecs.IdOr<*> -> if (actual.id >= 0) lookupRegistryName(registry, actual.id) else null
-            is Int -> lookupRegistryName(registry, actual)
-            else -> actual?.toString()
-        }
-
-        private fun lookupRegistryName(registry: Any?, id: Int): String? {
-            if (registry == null) return id.toString()
-            val entry = when (registry) {
-                is org.libreblock.data.registries.registries.registry.Registry<*> -> registry.getOrNull(id)
-                else -> null
-            }
-            return (entry as? org.libreblock.data.registries.identified.Identified)?.identifier?.toString() ?: entry?.toString()
-        }
-
-        private fun matchesSubset(expected: Map<*, *>, actual: Map<*, *>): Boolean {
-            for ((k, v) in expected) {
-                val av = actual[k]
-                if (v is Map<*, *>) {
-                    if (av !is Map<*, *> || !matchesSubset(v, av)) return false
-                } else if (av != v) return false
-            }
-            return true
         }
     }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
+import org.libreblock.gui.rendering.gui.widgets.Composition
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.commands.CommandCheck
@@ -531,6 +532,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         input.onCharPress(if (char == '§'.code) '&'.code else char)
         return true
     }
+
+    override fun onComposition(composition: Composition?) = input.onComposition(composition)
 
     /** Replaces the typed text, as a dialog suggest command action does (spec ui/dialogs statement 32). */
     fun replace(text: String) = setInput(text)

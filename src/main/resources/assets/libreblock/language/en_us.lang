@@ -694,3 +694,4 @@ libreblock:advancements.toast.goal=Goal Reached!
 libreblock:advancements.toast.challenge=Challenge Complete!
 libreblock:recipe.toast.title=New Recipe(s) Unlocked!
 libreblock:recipe.toast.description=Check your recipe book
+libreblock:out_of_memory.message=LibreBlock ran out of memory and closed the world to recover.\n\nRestart LibreBlock before you play again. Giving it more memory or closing other programs may help.

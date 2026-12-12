@@ -27,6 +27,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.chrono.Chronology
 import java.util.Locale
 
 sealed interface ItemSelectProperty {
@@ -148,17 +149,18 @@ sealed interface ItemSelectProperty {
             throw ItemDefinitionParseException("Invalid time_zone '$timeZoneId': ${e.message}")
         }
 
+        /** Statement 30.1 of spec other/gaps-8: the locale also selects the calendar system; the current time is formatted once. */
         private val formatter: DateTimeFormatter = try {
             val loc = if (localeTag.isEmpty()) Locale.ROOT else Locale.forLanguageTag(localeTag.replace('_', '-'))
-            val fmt = DateTimeFormatter.ofPattern(pattern, loc)
-            fmt.format(ZonedDateTime.ofInstant(Instant.EPOCH, zone))
+            val fmt = DateTimeFormatter.ofPattern(pattern, loc).withChronology(Chronology.ofLocale(loc))
+            fmt.format(ZonedDateTime.now(zone))
             fmt
         } catch (e: Exception) {
             throw ItemDefinitionParseException("Invalid local_time pattern '$pattern': ${e.message}")
         }
 
         private var cachedText: String = ""
-        private var nextUpdateTime: Long = 0L
+        private var nextUpdateTime: Long = Long.MIN_VALUE
 
         override fun get(ctx: ItemResolveContext) = getAt(ctx.environment.millis(), System.currentTimeMillis())
 

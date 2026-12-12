@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.entities.entities.projectile
 
+import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import org.libreblock.data.entities.EntityEffects.particle
@@ -221,7 +222,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
     }
 
     /** Render distance rule (entity/mob-client-ticks 5). */
-    override fun rendersAt(distance2: Double, viewScale: Double) = ProjectileMotion.within(distance2, boxSize * 10.0 * 64.0 * viewScale)
+    override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.far(distance2, averageEdge, viewScale)
 
     /** A block hit (entity/client-entities 42). */
     fun onBlockHit(motion: Vec3d) {

@@ -13,10 +13,13 @@
 
 package org.libreblock.gui.rendering.entities.visibility
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
@@ -25,16 +28,23 @@ import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
-import org.libreblock.gui.rendering.util.vec.vec3.Vec3iUtil
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
+/** The entity distance gate, the pipeline gates and the frustum test of spec other/gaps-8 Part 4. */
 class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val frustum = renderer.context.camera.frustum
     private var renderDistance = Double.MAX_VALUE
     private var viewScale = 1.0
     private var chunks: ChunkRenderer? = null
-    private var eyePosition = renderer.session.camera.entity.physics.positionInfo.eyePosition
+
+    /** The view scale k stored once per frame before the entity pass (statement 20). */
+    var scale = 1.0
+        private set
+    private var camera = Vec3d.EMPTY
 
     fun init() {
         renderer.context.events.listen<ViewDistanceChangeEvent> { updateViewDistance(server = it.viewDistance) }
@@ -47,36 +57,78 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     }
 
     fun update() {
-        eyePosition = renderer.session.camera.entity.physics.positionInfo.eyePosition
+        scale = viewScale * GameOptionsManager.options.entityDistanceScaling.value
+        camera = renderer.context.camera.view.view.eyePosition
     }
 
-    /** Entities in a section that is still fading in are hidden, except outside of the build height */
-    private fun isFading(y: Double, position: BlockPosition): Boolean {
+    /** Statement 21.2: outside the build height, or in a compiled section faded in to at least 0.3. */
+    private fun sectionVisible(position: BlockPosition): Boolean {
         val dimension = renderer.session.world.dimension
-        if (y < dimension.minY || y >= dimension.maxY + 1) return false
-        val chunks = chunks ?: renderer.context.renderer[ChunkRenderer]?.also { chunks = it } ?: return false
-        return chunks.getSectionVisibility(position) < ChunkFade.ENTITY_VISIBILITY
+        val chunks = chunks ?: renderer.context.renderer[ChunkRenderer]?.also { chunks = it } ?: return true
+        return sectionGate(position.y < dimension.minY || position.y > dimension.maxY, chunks.sections.hasMesh(position.sectionPosition), chunks.getSectionVisibility(position))
     }
 
-    /** Entities are culled by their distance, the chunk fade-in and the frustum (ui/debug-overlay 8.3, rendering/terrain rule 91), never by the sections in front of them. */
-    fun getVisibilityLevel(renderer: EntityRenderer<*>): EntityVisibilityLevels {
-        val distance = Vec3iUtil.distance2(renderer.entity.physics.positionInfo.eyePosition, eyePosition).toDouble()
-        if (distance >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
+    private fun AABB.visible() = this in frustum
 
+    /** Statement 22: distance gate, culling exemption, grown culling box, then the leash holder. */
+    private fun rendererTest(renderer: EntityRenderer<*>, time: ValueTimeMark): EntityVisibilityLevels {
         val entity = renderer.entity
-        if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, this.renderer.session.camera.entity.renderInfo.eyePosition), viewScale * GameOptionsManager.options.entityDistanceScaling.value)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
-        if (isFading(entity.physics.position.y, entity.physics.positionInfo.position)) return EntityVisibilityLevels.OUT_OF_FRUSTUM
-        val aabb = if (!renderer.isVisible()) entity.physics.aabb else entity.renderInfo.cameraAABB // cameraAABB is only updated if entity is visible
+        if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, camera), scale)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
+        if (renderer.cullingExempt) return EntityVisibilityLevels.VISIBLE
+        val box = cullingBox(renderer.cullingBox(entity.renderInfo.partial(time)), entity.physics.position)
+        if (box.visible()) return EntityVisibilityLevels.VISIBLE
+        val holder = entity.attachment.leashHolder ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
+        val holderBox = holder.renderer?.let { it.cullingBox(holder.renderInfo.partial(time)) } ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
+        if (holderBox.visible() || enclosing(box, holderBox).visible()) return EntityVisibilityLevels.VISIBLE
+        return EntityVisibilityLevels.OUT_OF_FRUSTUM
+    }
 
-        return if (aabb != null && aabb !in frustum) EntityVisibilityLevels.OUT_OF_FRUSTUM else EntityVisibilityLevels.VISIBLE
+    private fun ridesOn(entity: Entity): Boolean {
+        var vehicle = renderer.session.player.attachment.vehicle
+        while (vehicle != null) {
+            if (vehicle === entity) return true
+            vehicle = vehicle.attachment.vehicle
+        }
+        return false
+    }
+
+    /** Statement 21; the camera entity rules (21.3 and 21.4) are the renderer's. */
+    fun getVisibilityLevel(renderer: EntityRenderer<*>, time: ValueTimeMark): EntityVisibilityLevels {
+        val entity = renderer.entity
+        if (Vec3dUtil.distance2(entity.physics.position, camera) >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
+        val test = rendererTest(renderer, time)
+        if (test != EntityVisibilityLevels.VISIBLE && !ridesOn(entity)) return test
+        if (!sectionVisible(entity.physics.positionInfo.position)) return EntityVisibilityLevels.OUT_OF_FRUSTUM
+        return EntityVisibilityLevels.VISIBLE
     }
 
     companion object {
+        const val GROWTH = 0.5
+        const val FALLBACK = 2.0
 
         /** The squared block limit of the profile's own entity distance; none while it is automatic (below 0), then only the rule of ui/options-video applies. */
         fun limit(chunks: Int) = if (chunks < 0) Double.MAX_VALUE else (chunks * ChunkSize.SECTION_LENGTH).toDouble().let { it * it }
 
         /** Entity view scale of ui/options-video at entity distance scaling 1. */
         fun viewScale(client: Int, server: Int) = OptionsSpec.entityViewScale(if (client < 0) server else OptionsSpec.effectiveRenderDistance(client, server), 1.0)
+
+        /** Statements 21.3 and 21.4: the camera entity is drawn only detached or sleeping, the local player only as the camera entity. */
+        fun cameraVisible(camera: Boolean, detached: Boolean, sleeping: Boolean, localPlayer: Boolean) = if (camera) detached || sleeping else !localPlayer
+
+        /** Statement 21.2. */
+        fun sectionGate(outsideBuildHeight: Boolean, compiled: Boolean, fade: Float) = outsideBuildHeight || (compiled && fade >= ChunkFade.ENTITY_VISIBILITY)
+
+        /** Statement 22.3: [box] grown by 0.5 blocks, or the 4 by 4 by 4 box around [position] when it is missing, not a number or of average edge 0. */
+        fun cullingBox(box: AABB?, position: Vec3d): AABB {
+            if (box == null || box.min.x.isNaN() || box.min.y.isNaN() || box.min.z.isNaN() || box.max.x.isNaN() || box.max.y.isNaN() || box.max.z.isNaN() || averageEdge(box) == 0.0) {
+                return AABB(position.x - FALLBACK, position.y - FALLBACK, position.z - FALLBACK, position.x + FALLBACK, position.y + FALLBACK, position.z + FALLBACK)
+            }
+            return AABB(box.min.x - GROWTH, box.min.y - GROWTH, box.min.z - GROWTH, box.max.x + GROWTH, box.max.y + GROWTH, box.max.z + GROWTH)
+        }
+
+        /** Statement 23. */
+        fun averageEdge(box: AABB) = ((box.max.x - box.min.x) + (box.max.y - box.min.y) + (box.max.z - box.min.z)) / 3.0
+
+        fun enclosing(a: AABB, b: AABB) = AABB(min(a.min.x, b.min.x), min(a.min.y, b.min.y), min(a.min.z, b.min.z), max(a.max.x, b.max.x), max(a.max.y, b.max.y), max(a.max.z, b.max.z))
     }
 }
