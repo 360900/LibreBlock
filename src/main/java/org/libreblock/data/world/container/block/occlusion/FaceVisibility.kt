@@ -30,8 +30,6 @@ value class FaceVisibility(val bits: Long) {
     }
 
     fun toPairOcclusion(): BooleanArray {
-        if (bits == ALL_BITS) return SectionOcclusion.NOT_OCCLUDED
-        if (bits == 0L) return SectionOcclusion.ALL_OCCLUDED
         return BooleanArray(CubeDirections.CUBE_DIRECTION_COMBINATIONS) { index ->
             val pair = CubeDirections.PAIRS[index]
             !canSee(pair.a, pair.b)

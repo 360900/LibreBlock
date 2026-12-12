@@ -22,7 +22,6 @@ import org.libreblock.data.registries.blocks.cube.CubeDirections
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.world.chunk.ChunkSize
-import org.libreblock.data.world.container.block.occlusion.SectionOcclusion
 import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.test.IT
@@ -34,25 +33,23 @@ import kotlin.random.Random
 @Test(groups = ["occlusion"])
 class SectionOcclusionTest {
 
-    private fun create(): SectionOcclusion {
+    private fun create(): BlockSectionDataProvider {
         val blocks = BlockSectionDataProvider::class.java.allocate()
-        val occlusion = SectionOcclusion(blocks)
-        blocks::occlusion.forceSet(occlusion)
         blocks::fullOpaque.forceSet(ArrayBitSet(ChunkSize.BLOCKS_PER_SECTION))
-        return occlusion
+        return blocks
     }
 
-    private operator fun SectionOcclusion.set(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int, state: BlockState?) {
+    private operator fun BlockSectionDataProvider.set(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int, state: BlockState?) {
         for (y in minY..maxY) {
             for (z in minZ..maxZ) {
                 for (x in minX..maxX) {
-                    provider[x, y, z] = state
+                    this[x, y, z] = state
                 }
             }
         }
     }
 
-    private val SectionOcclusion.occlusion get() = SectionOcclusionTracer.calculate(provider)
+    private val BlockSectionDataProvider.occlusion get() = SectionOcclusionTracer.calculate(this)
 
     fun `empty section`() {
         val occlusion = create()
@@ -61,7 +58,7 @@ class SectionOcclusionTest {
 
     fun `one block set section`() {
         val occlusion = create()
-        occlusion.provider[0, 0, 0] = TestBlockStates.OPAQUE1
+        occlusion[0, 0, 0] = TestBlockStates.OPAQUE1
         assertEquals(occlusion.occlusion, BooleanArray(15) { false })
     }
 
@@ -106,7 +103,7 @@ class SectionOcclusionTest {
         val occlusion = create()
         val data = SectionOcclusionTest::class.java.getResourceAsStream("/chunk/occlusion_stack_overflow.txt")!!.readAsString().split(';').map { IT.REGISTRIES.block[it]?.states?.default }
         for ((index, state) in data.withIndex()) {
-            occlusion.provider[InSectionPosition(index)] = state
+            occlusion[InSectionPosition(index)] = state
         }
         assertEquals(occlusion.occlusion, BooleanArray(15) { false })
     }
@@ -115,7 +112,7 @@ class SectionOcclusionTest {
         val occlusion = create()
         val data = SectionOcclusionTest::class.java.getResourceAsStream("/chunk/magic_occlusion_chunk.txt")!!.readAsString().split(';').map { IT.REGISTRIES.block[it]?.states?.default }
         for ((index, state) in data.withIndex()) {
-            occlusion.provider[InSectionPosition(index)] = state
+            occlusion[InSectionPosition(index)] = state
         }
 
         // only down is filled with solid bedrock, rest are just random blocks
@@ -149,12 +146,12 @@ class SectionOcclusionTest {
         val random = Random(12)
         for (i in 0 until ChunkSize.BLOCKS_PER_SECTION) {
             if (random.nextBoolean()) {
-                occlusion.provider[InSectionPosition(i)] = TestBlockStates.OPAQUE1
+                occlusion[InSectionPosition(i)] = TestBlockStates.OPAQUE1
             }
         }
         BenchmarkUtil.benchmark(1000) {
             for (i in 0 until 100) {
-                SectionOcclusionTracer.calculate(occlusion.provider)
+                SectionOcclusionTracer.calculate(occlusion)
             }
         }.println()
     }

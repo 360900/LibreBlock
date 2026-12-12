@@ -108,8 +108,6 @@ class World(
     val records: MutableMap<BlockPosition, SoundInstance> = mutableMapOf()
     var nowPlaying: ChatComponent? = null
 
-    var occlusion by observed(0)
-
     private var predictionsBacking: BlockPredictionTable? = null
     val predictions: BlockPredictionTable
         get() = predictionsBacking ?: BlockPredictionTable(this).also { predictionsBacking = it }

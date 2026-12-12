@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.hud.elements.chat
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.commands.CommandCheck
+import org.libreblock.commands.arguments.CommandBoxSettings
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
@@ -484,7 +485,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         escape = false
         submitted = false
         val draft = draft?.takeIf { !command || it.startsWith('/') }
-        setInput(draft ?: if (command) "/" else "", draft != null)
+        setInput(draft ?: if (command) "/" else "", draft != null, START)
         command = false
         history.layout()
         if (bed) leaveBed.textElement.text = translate("multiplayer.stopSleeping")
@@ -521,7 +522,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     private fun reopen() {
         draft = ChatHistory.draft(draft, input.value, false, false, chatProfile.saveDrafts, restored)
         log.resetScroll()
-        setInput(draft ?: "", draft != null)
+        setInput(draft ?: "", draft != null, START)
         history.layout()
         cacheUpToDate = false
     }
@@ -762,9 +763,12 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         private const val INPUT_LEFT = 4
         private const val ELLIPSIS = "..."
 
+        /** The text a chat screen opens with brings up no list (command/arguments rule 31). */
+        private val START = CommandBoxSettings.CHAT_SCREEN.suggestionsShownAtStart
+
         fun open(guiRenderer: GUIRenderer, text: String) {
             guiRenderer.gui.open(ChatElement)
-            guiRenderer.gui[ChatElement].layout.setInput(text)
+            guiRenderer.gui[ChatElement].layout.setInput(text, auto = START)
         }
 
         fun visibility(mode: ChatModes) = when (mode) {

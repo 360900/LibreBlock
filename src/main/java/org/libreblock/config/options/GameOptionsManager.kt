@@ -263,13 +263,6 @@ object GameOptionsManager : ObserverOwner {
         return false
     }
 
-    /** A binding was changed in the key binds screen: its line follows and the options are saved. */
-    fun keyChanged(name: ResourceLocation, binding: KeyBinding) {
-        if (!enabled) return
-        val option = options.keys[OptionKeys.id(name) ?: return] ?: return
-        option.set(OptionKeys.name(binding))
-    }
-
     /** After the window exists: apply the graphics preset (fast, fancy and fabulous overwrite the quality options). */
     fun afterWindow(anisotropyQuirk: Boolean = false) {
         if (!enabled) return

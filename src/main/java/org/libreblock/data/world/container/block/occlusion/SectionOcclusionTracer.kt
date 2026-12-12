@@ -19,23 +19,6 @@ import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.container.block.BlockSectionDataProvider
 
 object SectionOcclusionTracer {
-    fun calculateFast(provider: BlockSectionDataProvider): BooleanArray? {
-        if (provider.fullOpaqueCount < FaceVisibility.OPEN_THRESHOLD) {
-            return SectionOcclusion.NOT_OCCLUDED
-        }
-        if (provider.fullOpaqueCount >= ChunkSize.BLOCKS_PER_SECTION) {
-            return SectionOcclusion.ALL_OCCLUDED
-        }
-
-        val min = provider.minPosition
-        val max = provider.maxPosition
-        if (min.x > 0 && min.y > 0 && min.z > 0 && max.x < ChunkSize.SECTION_MAX_X && max.y < ChunkSize.SECTION_MAX_Y && max.z < ChunkSize.SECTION_MAX_Z) {
-            return SectionOcclusion.NOT_OCCLUDED
-        }
-
-        return null
-    }
-
     fun calculateVisibility(provider: BlockSectionDataProvider): FaceVisibility {
         if (provider.fullOpaqueCount < FaceVisibility.OPEN_THRESHOLD) return FaceVisibility.ALL
         if (provider.fullOpaqueCount >= ChunkSize.BLOCKS_PER_SECTION) return FaceVisibility.NONE

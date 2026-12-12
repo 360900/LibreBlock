@@ -316,10 +316,6 @@ libreblock:singleplayer.error.title=Could not start the world
 
 libreblock:mods_packs.tab.mods=Mods
 libreblock:mods_packs.tab.packs=Resource Packs
-libreblock:mods_packs.select=Select
-libreblock:mods_packs.unselect=Unselect
-libreblock:mods_packs.apply=Apply
-libreblock:mods_packs.default=Pixel Perfection Legacy
 libreblock:mods_packs.no_mods=No mods installed
 libreblock:mods_packs.restart.title=Restart required
 libreblock:mods_packs.restart.text=Resource pack changes are saved.\nRestart LibreBlock to apply them.

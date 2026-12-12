@@ -68,12 +68,6 @@ class SessionUtil(
         session.secureChat.sendChat(trimmed)
     }
 
-    fun sendCommandUnsigned(command: String) {
-        val trimmed = ChatUtil.trimChatMessage(command).removePrefix(COMMAND_PREFIX.toString())
-        ChatUtil.validateChatMessage(session, trimmed)
-        session.connection.send(CommandC2SP(trimmed))
-    }
-
     fun sendCommand(command: String, stack: CommandStack) {
         if (session.profiles.session.signature.sendCommandAsMessage) {
             return sendChatMessage(command)

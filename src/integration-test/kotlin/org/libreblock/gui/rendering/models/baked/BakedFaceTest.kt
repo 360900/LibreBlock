@@ -67,18 +67,25 @@ class BakedFaceTest {
         return mesh
     }
 
+    /** Renders the face into a mesh builder and drops the builder again. */
+    private fun BakedFace.data(tints: RGBArray? = null): FloatArray {
+        val mesh = mesh()
+        try {
+            render(Vec3f(0.0f, 0.0f, 0.0f), mesh, tints, byteArrayOf(0, 0, 0, 0, 0, 0, 0), AmbientOcclusionUtil.EMPTY)
+            return mesh.opaque.data.toArray()
+        } finally {
+            mesh.opaque.drop()
+        }
+    }
+
     fun mixed() {
         // TODO: negative uv is not supported anymore
         val face = BakedFace(floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f), UnpackedUVArray(floatArrayOf(-1f, -2f, -3f, -4f, -5f, -6f, -7f, -8f)), Shades.UP, -1, null, texture())
 
-        val mesh = mesh()
-
-        face.render(Vec3f(0.0f, 0.0f, 0.0f), mesh, null, byteArrayOf(0, 0, 0, 0, 0, 0, 0), AmbientOcclusionUtil.EMPTY)
-
         val texture = 0.buffer()
         val lightTint = 0xFFFFFF.buffer()
 
-        val data = mesh.opaque.data.toArray()
+        val data = face.data()
         val expected = floatArrayOf(
             0f, 1f, 2f, PackedUV(-1f, -2f).raw, texture, lightTint,
             3f, 4f, 5f, PackedUV(-3f, -4f).raw, texture, lightTint,
@@ -93,14 +100,10 @@ class BakedFaceTest {
     fun blockSouth() {
         val face = BakedFace(floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), Shades.UP, -1, null, texture())
 
-        val mesh = mesh()
-
-        face.render(Vec3f(0.0f, 0.0f, 0.0f), mesh, null, byteArrayOf(0, 0, 0, 0, 0, 0, 0), AmbientOcclusionUtil.EMPTY)
-
         val texture = 0.buffer()
         val lightTint = 0xFFFFFF.buffer()
 
-        val data = mesh.opaque.data.toArray()
+        val data = face.data()
         val expected = floatArrayOf(
             0f, 0f, 0f, PackedUV(0f, 0f).raw, texture, lightTint,
             0f, 1f, 0f, PackedUV(0f, 1f).raw, texture, lightTint,
@@ -116,9 +119,7 @@ class BakedFaceTest {
         val tints = RGBArray(2) { if (it == 0) 0x112233.rgb() else 0x445566.rgb() }
         for ((index, expected) in mapOf(-1 to 0xFFFFFF, 0 to 0x112233, 1 to 0x445566, 2 to 0xFFFFFF)) {
             val face = BakedFace(floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), Shades.UP, index, null, texture())
-            val mesh = mesh()
-            face.render(Vec3f(0.0f, 0.0f, 0.0f), mesh, tints, byteArrayOf(0, 0, 0, 0, 0, 0, 0), AmbientOcclusionUtil.EMPTY)
-            assertEquals(mesh.opaque.data.toArray()[5], expected.buffer())
+            assertEquals(face.data(tints)[5], expected.buffer())
         }
     }
 

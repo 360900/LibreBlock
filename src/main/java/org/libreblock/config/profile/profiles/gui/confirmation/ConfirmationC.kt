@@ -20,5 +20,4 @@ class ConfirmationC(profile: GUIProfile) {
     var copyToClipboard by BooleanDelegate(profile, true)
     var openFile by BooleanDelegate(profile, true)
     var openURL by BooleanDelegate(profile, true)
-    var sendMessage by BooleanDelegate(profile, true)
 }

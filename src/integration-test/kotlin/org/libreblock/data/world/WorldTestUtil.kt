@@ -49,7 +49,6 @@ object WorldTestUtil {
 
     fun createWorld(session: PlaySession?, light: Boolean = false, capacity: Int = 0, dimension: DimensionProperties? = null): World {
         val world = World::class.java.allocate()
-        world::occlusion.forceSet(DataObserver(0))
         world::lock.forceSet(RWLock.rwlock())
         world::chunks.forceSet(ChunkManager(world, maxOf(0, capacity)))
         world::light.forceSet(LightEngine(world))
@@ -143,7 +142,7 @@ object WorldTestUtil {
                     }
                     for (sectionHeight in (start.y shr 4)..(end.y shr 4)) {
                         val section = chunk[sectionHeight] ?: continue
-                        section.blocks.recalculate(true)
+                        section.blocks.recalculate()
                     }
                 }
             }

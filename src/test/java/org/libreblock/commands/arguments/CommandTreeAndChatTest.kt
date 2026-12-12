@@ -328,4 +328,36 @@ class CommandTreeAndChatTest {
         assertTrue(ctrl2.submissionBlocked)
         assertTrue(ctrl2.usageLines.any { "chat_screen.messages_not_allowed" in it.message })
     }
+
+    /** Rule 31 and the ui/book-sign-edit command block vectors. */
+    @Test
+    fun `suggestion list is hidden at start in chat and follows the command suggestions option`() {
+        var automatic = true
+        val chat = SuggestionListState(CommandBoxSettings.CHAT_SCREEN) { automatic }
+        assertFalse(chat.shown)
+        chat.start()
+        assertFalse(chat.shown)
+        chat.edit()
+        assertTrue(chat.shown)
+        chat.hide()
+        assertFalse(chat.shown)
+
+        automatic = false
+        chat.edit()
+        assertFalse(chat.shown)
+        chat.start()
+        assertFalse(chat.shown)
+
+        val block = SuggestionListState(CommandBoxSettings.COMMAND_BLOCK) { automatic }
+        block.start()
+        assertFalse(block.shown)
+        block.edit()
+        assertFalse(block.shown)
+        automatic = true
+        block.start()
+        assertTrue(block.shown)
+        block.hide()
+        block.edit()
+        assertTrue(block.shown)
+    }
 }

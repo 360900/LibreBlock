@@ -173,7 +173,7 @@ class BlockSectionDataProviderTest {
         }
 
         BenchmarkUtil.benchmark(iterations = 199_999) {
-            data.recalculate(false)
+            data.recalculate()
         }.println()
     }
 

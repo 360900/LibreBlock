@@ -477,6 +477,24 @@ data class CommandBoxSettings(
     }
 }
 
+/** Whether a command block box shows its suggestion list (rule 31, ui/book-sign-edit): at start only where the box says so, after an edit when Command Suggestions is on, and not after Escape. */
+class SuggestionListState(private val settings: CommandBoxSettings, private val automatic: () -> Boolean) {
+    var shown = false
+        private set
+
+    fun start() {
+        shown = settings.suggestionsShownAtStart && automatic()
+    }
+
+    fun edit() {
+        shown = automatic()
+    }
+
+    fun hide() {
+        shown = false
+    }
+}
+
 /** Rule 32: Narration keys. */
 object CommandNarrationKeys {
     const val SUGGESTION = "narration.suggestion"

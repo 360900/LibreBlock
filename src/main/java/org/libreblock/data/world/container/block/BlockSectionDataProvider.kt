@@ -20,7 +20,6 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.container.SectionDataProvider
-import org.libreblock.data.world.container.block.occlusion.SectionOcclusion
 import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer.isFullyOpaque
 import org.libreblock.data.world.positions.InSectionPosition
 import java.util.BitSet
@@ -40,10 +39,9 @@ class BlockSectionDataProvider(
         private set
     var fullOpaqueCount = 0
         private set
-    val occlusion = SectionOcclusion(this)
 
     init {
-        recalculate(false)
+        recalculate()
     }
 
     override fun create() = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION)
@@ -69,10 +67,6 @@ class BlockSectionDataProvider(
             throw IllegalStateException("Unknown block state at $position")
         }
         return super.set(position, value)
-    }
-
-    override fun recalculate() {
-        recalculate(true)
     }
 
     private fun recalculateFlags() {
@@ -107,11 +101,9 @@ class BlockSectionDataProvider(
         this.fullOpaqueCount = opaque
     }
 
-    fun recalculate(notify: Boolean) {
+    public override fun recalculate() {
         super.recalculate()
         recalculateFlags()
-
-        occlusion.invalidate(notify)
     }
 
     private fun updateFluidCounter(previous: BlockState?, now: BlockState?) {
@@ -169,8 +161,6 @@ class BlockSectionDataProvider(
         updateEntitiesCounter(previous, value)
         updateLuminant(previous, value)
         updateFullOpaque(position, previous, value)
-
-        occlusion.onSet(previous, value)
 
         return previous
     }

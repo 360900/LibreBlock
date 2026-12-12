@@ -14,6 +14,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.commands.arguments.CommandBoxSettings
+import org.libreblock.commands.arguments.SuggestionListState
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.stack.print.PlayerPrintTarget
 import org.libreblock.commands.util.CommandReader
@@ -44,7 +46,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
 
     protected val command = EditTextInput(
         guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES,
-        onCursorMove = { if (!cycling) suggest() },
+        onCursorMove = { if (!cycling) suggest(edit = false) },
         onChange = { if (!cycling) suggest() },
     )
     protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES).apply { editable = false }
@@ -53,6 +55,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     private lateinit var commandBox: Widget
     private lateinit var outputBox: Widget
     private lateinit var track: ButtonElement
+    private val list = SuggestionListState(CommandBoxSettings.COMMAND_BLOCK) { guiRenderer.context.environment.profiles.gui.chat.autoSuggestions }
     private var suggestions: List<SuggestionItem> = emptyList()
     private var current = 0
     private var offset = 0
@@ -73,7 +76,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         button(translate("gui.cancel"), EditScreenSpec.commandCancel(width, height)) { close() }
         focus(commandBox)
         updateButtons()
-        suggest()
+        suggest(true)
     }
 
     protected fun toggle(rect: Rect, action: () -> Unit) = button("", rect) { action(); updateButtons() }.element as ButtonElement
@@ -118,14 +121,16 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         return translate(if (tabCycles) "narration.suggestion.usage.cycle.hidable" else "narration.suggestion.usage.fill.hidable").plain
     }
 
-    private fun suggest() {
+    /** The list appears on open and on edits while Command Suggestions is on (statement 26, command/arguments rule 31); a cursor move keeps it as it is. */
+    private fun suggest(start: Boolean = false, edit: Boolean = true) {
+        if (start) list.start() else if (edit) list.edit()
         val input = command.value
         val cursor = command._pointer.coerceIn(0, input.length)
         suggestions = emptyList()
         current = 0
         offset = 0
         tabCycles = false
-        if (!EditScreenSpec.computesSuggestions(input, cursor)) {
+        if (!list.shown || !EditScreenSpec.computesSuggestions(input, cursor)) {
             cacheUpToDate = false
             return
         }
@@ -145,7 +150,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     }
 
     fun onServerSuggestions(id: Int, start: Int, length: Int, matches: Array<CommandSuggestionsS2CP.Match>) {
-        if (id != transactionId || matches.isEmpty()) return
+        if (id != transactionId || matches.isEmpty() || !list.shown) return
         val input = command.value
         val cursor = command._pointer.coerceIn(0, input.length)
         if (!EditScreenSpec.computesSuggestions(input, cursor)) return
@@ -246,6 +251,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
             }
 
             KeyCodes.KEY_ESCAPE -> {
+                list.hide()
                 suggestions = emptyList()
                 tabCycles = false
                 swallowEscape = true

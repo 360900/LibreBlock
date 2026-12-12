@@ -136,8 +136,6 @@ class ChunkManager(
             updates += NeighbourSetUpdate(neighbour)
             neighbours.array[index] = null
         }
-        world.occlusion++
-
         for (update in updates) {
             world.session.events.fire(WorldUpdateEvent(world.session, update))
         }
