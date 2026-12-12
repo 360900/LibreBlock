@@ -443,6 +443,25 @@ class ContainerScreenVectorsTest {
         assertFalse(keyboardField.focused)
     }
 
+    fun `anvil field select all then typing replaces the name vector 781`() {
+        val s = createSession()
+        val anvil = AnvilMenu(s, ContainerTestUtil.menuType("anvil"), null, 2)
+        val field = AnvilField(anvil)
+        anvil.setItem(0, s.item("stone"))
+        field.poll(keyboard = false)
+        assertEquals(field.text, s.item("stone").getDisplayName(s.language).message)
+        assertEquals(s.takeHex(), "31 00")
+        assertTrue(field.box.key(KeyCodes.KEY_A, false, ContainerInput.Modifiers(control = true)))
+        assertEquals(Pair(field.box.model.selectionStart, field.box.model.selectionEnd), Pair(0, field.text.length))
+        assertEquals(field.box.model.cursor, field.text.length)
+        s.assertNoPacket()
+        assertTrue(field.box.model.onChar('H'.code))
+        assertEquals(s.takeHex(), "31 01 48")
+        assertTrue(field.box.model.onChar('i'.code))
+        assertEquals(s.takeHex(), "31 02 48 69")
+        assertEquals(field.text, "Hi")
+    }
+
     fun `merchant bar scroller tooltips narration and discounts vectors 800 810 811 812 814 816 817 818 819`() {
         val s = createSession()
         val merchant = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 1)

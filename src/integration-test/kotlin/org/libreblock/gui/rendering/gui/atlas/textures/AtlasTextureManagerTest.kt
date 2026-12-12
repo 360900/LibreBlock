@@ -14,9 +14,15 @@
 package org.libreblock.gui.rendering.gui.atlas.textures
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
@@ -88,5 +94,21 @@ class AtlasTextureManagerTest {
         assertEquals(texture.getR(2, 4), 0x00)
         assertEquals(texture.getR(3, 4), 0x00)
         assertEquals(texture.getR(4, 4), 0x00)
+    }
+
+    fun `image smaller than declared maps in proportion`() {
+        assertEquals(AtlasTextureManager.region(Vec2i(32, 32), Vec2i(0, 0), Vec2i(120, 32), Vec2i(120, 32)), Pair(Vec2i(0, 0), Vec2i(32, 32)))
+        assertEquals(AtlasTextureManager.region(Vec2i(64, 64), Vec2i(0, 0), Vec2i(18, 18), Vec2i(32, 32)), Pair(Vec2i(0, 0), Vec2i(36, 36)))
+        assertEquals(AtlasTextureManager.region(Vec2i(512, 256), Vec2i(256, 0), Vec2i(512, 256), Vec2i(512, 256)), Pair(Vec2i(256, 0), Vec2i(256, 256)))
+    }
+
+    fun `missing texture is generated when no pack has it`() {
+        val part = create().add(MissingTexture.TEXTURE, MemoryAssetsManager(), Vec2i(0, 0), Vec2i(16, 16), Vec2i(16, 16))
+        assertEquals(part.size, Vec2i(16, 16))
+        val buffer = (part.texture as Texture).loader.unsafeCast<MemoryLoader>().loader()
+        assertEquals(buffer.getRGBA(0, 0), RGBAColor(0x00, 0x00, 0x00, 0xFF))
+        assertEquals(buffer.getRGBA(8, 0), RGBAColor(0xF8, 0x00, 0xF8, 0xFF))
+        assertEquals(buffer.getRGBA(0, 8), RGBAColor(0xF8, 0x00, 0xF8, 0xFF))
+        assertEquals(buffer.getRGBA(15, 15), RGBAColor(0x00, 0x00, 0x00, 0xFF))
     }
 }

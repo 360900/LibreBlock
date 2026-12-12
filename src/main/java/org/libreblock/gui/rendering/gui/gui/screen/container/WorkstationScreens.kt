@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.colored
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.map.GuiMapDrawer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.block.BeaconEffectC2SP
@@ -55,10 +56,14 @@ class CraftingScreen(gui: GUIRenderer, container: CraftingMenu) : ContainerScree
 }
 
 /** The anvil rename field, separated from rendering for direct testing (Animated widgets, Anvil). */
-class AnvilField(val menu: AnvilMenu) {
-    var text: String = ""
-        private set
+class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
+    val box = ContainerEditBox(103, 12, AnvilMenu.MAX_NAME, glyphs).apply { model.listener = { menu.rename(it) } }
+    val text get() = box.value
     var focused = false
+        set(value) {
+            field = value
+            box.model.setFocused(value)
+        }
     private var last: ItemStack? = null
 
     val editable get() = menu.slots[0].stack != null
@@ -68,6 +73,7 @@ class AnvilField(val menu: AnvilMenu) {
         val current = menu.slots[0].stack
         if (current == last) return
         last = current
+        box.model.editable = current != null
         if (current == null) {
             set("")
             focused = false
@@ -77,16 +83,13 @@ class AnvilField(val menu: AnvilMenu) {
         if (!keyboard) focused = true
     }
 
-    fun set(value: String) {
-        text = value.take(AnvilMenu.MAX_NAME)
-        menu.rename(text)
-    }
+    fun set(value: String) = box.model.setValue(value)
 }
 
 /** anvil: rename text field, repair cost line and error icon (Animated widgets, Anvil). */
 class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<AnvilMenu>(gui, container) {
     override val titleX get() = 60
-    val field = AnvilField(container)
+    val field = AnvilField(container, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 })
 
     val fieldText get() = field.text
 
@@ -122,11 +125,7 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
     }
 
     override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
-        val text = field.text
-        if (text.isNotEmpty() || field.focused) {
-            val shown = if (field.focused) "${text}_" else text
-            canvas.hud.text(TextComponent(shown), left + 62, top + 24, if (field.editable) HudCanvas.WHITE else 0xFFA0A0A0.toInt(), shadow = true)
-        }
+        field.box.draw(canvas.hud, left + 62, top + 24, if (field.editable) HudCanvas.WHITE else 0xFFA0A0A0.toInt())
         drawPlan(canvas, costPlan(container, left, top, imageWidth) { canvas.hud.width(it) })
     }
 
@@ -134,6 +133,7 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
         val inField = x >= left + 59 && x < left + 169 && y >= top + 20 && y < top + 36
         if (inField && field.editable) {
             field.focused = true
+            field.box.model.onClick(x, mods.shift)
             tabOrder.focus(RENAME_STOP)
             return true
         }
@@ -143,23 +143,17 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
 
     override fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
         if (!field.focused || !field.editable) return false
-        if (key == KeyCodes.KEY_BACKSPACE) {
-            if (field.text.isNotEmpty()) field.set(field.text.dropLast(1))
-            return true
-        }
         if (key == KeyCodes.KEY_TAB) {
             field.focused = false
             return false
         }
+        field.box.key(key, repeat, mods)
         return true
     }
 
     override fun onScreenChar(char: Int): Boolean {
         if (!field.focused || !field.editable) return false
-        val c = char.toChar()
-        if (c >= ' ' && c != '\u007f' && c != '§' && field.text.length < AnvilMenu.MAX_NAME) {
-            field.set(field.text + c)
-        }
+        field.box.model.onChar(char)
         return true
     }
 

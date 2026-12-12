@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 
 object MissingTexture {
     val ID = minecraft("missingno")
+    val TEXTURE = minecraft("textures/missingno.png")
     const val SIZE = 16
     const val MAGENTA_ARGB = 0xFFF800F8.toInt()
     const val BLACK_ARGB = 0xFF000000.toInt()

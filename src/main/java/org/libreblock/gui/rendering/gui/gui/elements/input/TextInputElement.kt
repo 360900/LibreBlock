@@ -314,7 +314,12 @@ open class TextInputElement(
                 textElement.unmark()
                 _pointer = value.length
             }
-            else -> return textElement.onKey(key, type)
+            KeyCodes.KEY_A -> {
+                if (!controlDown || shiftDown || guiRenderer.isKeyDown(ModifierKeys.ALT)) return true
+                textElement.mark(0, _value.length)
+                _pointer = _value.length
+            }
+            else -> if (!textElement.onKey(key, type)) return false
         }
         forceApply()
 

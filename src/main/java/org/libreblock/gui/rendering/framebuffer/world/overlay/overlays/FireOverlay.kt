@@ -86,7 +86,7 @@ class FireOverlay(
         private val TEXTURE = minecraft("block/fire_1").texture()
 
         val TINT = RGBAColor(255, 255, 255, HudSpec.FIRE_TINT ushr 24)
-        private val FIRE_UV = arrayOf(Vec2f(1.0f, 1.0f), Vec2f(0.0f, 1.0f), Vec2f(0.0f, 0.0f), Vec2f(1.0f, 0.0f))
+        private val FIRE_UV = arrayOf(Vec2f(1.0f, 1.0f), Vec2f(1.0f, 0.0f), Vec2f(0.0f, 0.0f), Vec2f(0.0f, 1.0f))
 
         override fun build(context: RenderContext): FireOverlay {
             return FireOverlay(context)

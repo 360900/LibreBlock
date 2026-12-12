@@ -26,7 +26,7 @@ import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.TooltipPlacement
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
 
-/** A popup at [position]; with [widget], the rectangle of the widget whose plain tooltip it shows, it takes the menu placement, else it sits beside the cursor. */
+/** A popup at [position]; with [widget], the rectangle of the widget whose plain tooltip it shows, it takes the menu placement (below or above the widget while it has keyboard focus), else it sits beside the cursor. */
 abstract class Popper(
     guiRenderer: GUIRenderer,
     position: Vec2f,
@@ -63,9 +63,9 @@ abstract class Popper(
         layoutOffset = place(guiRenderer.scaledSize)
     }
 
-    /** Tooltip placement at the mouse [position], ui/widgets statement 98. */
+    /** Tooltip placement at the mouse [position], or below or above the [widget] while it has keyboard focus (ui/widgets statement 98). */
     protected open fun place(window: Vec2f): Vec2f {
-        val (x, y) = TooltipPlacement.hover(position.x.toInt(), position.y.toInt(), size.x.toInt(), size.y.toInt(), window.x.toInt(), window.y.toInt(), widget)
+        val (x, y) = TooltipPlacement.place(position.x.toInt(), position.y.toInt(), size.x.toInt(), size.y.toInt(), window.x.toInt(), window.y.toInt(), widget, guiRenderer.widgetInput.inputType.isKeyboard)
         return Vec2f(x, y)
     }
 

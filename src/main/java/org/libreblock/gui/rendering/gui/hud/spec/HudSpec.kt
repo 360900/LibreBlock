@@ -239,14 +239,14 @@ object HudSpec {
     fun deathTiltZ(deathTicks: Int): Float = 40.0f - 8000.0f / (min(deathTicks, 20) + 200)
 
     /**
-     * View-space corners (bottom-left, bottom-right, top-right, top-left) of a fire quad (statement 5d): a 1 by 1 quad at depth -0.5,
+     * View-space corners (bottom-left, top-left, top-right, bottom-right, the winding of every overlay quad) of a fire quad (statement 5d): a 1 by 1 quad at depth -0.5,
      * rotated by -10 degrees times [side] about the vertical axis, then translated by (0.24 times [side], -0.3, 0).
      */
     fun fireQuad(side: Float): List<FloatArray> {
         val angle = Math.toRadians(-10.0 * side)
         val cos = cos(angle).toFloat()
         val sin = sin(angle).toFloat()
-        return listOf(-0.5f to -0.5f, 0.5f to -0.5f, 0.5f to 0.5f, -0.5f to 0.5f).map { (x, y) ->
+        return listOf(-0.5f to -0.5f, -0.5f to 0.5f, 0.5f to 0.5f, 0.5f to -0.5f).map { (x, y) ->
             floatArrayOf(x * cos - 0.5f * sin + 0.24f * side, y - 0.3f, -x * sin - 0.5f * cos)
         }
     }

@@ -19,6 +19,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 
 class AtlasTextureManager(private val context: RenderContext) {
     private val cache: MutableMap<ResourceLocation, TextureBuffer> = HashMap()
@@ -27,7 +28,7 @@ class AtlasTextureManager(private val context: RenderContext) {
     private fun getTexture(texture: ResourceLocation, assets: AssetsManager): TextureBuffer {
         this.cache[texture]?.let { return it }
 
-        val data = assets[texture].readTexture()
+        val data = if (texture == MissingTexture.TEXTURE && texture !in assets) MissingTexture.createImage() else assets[texture].readTexture()
         this.cache[texture] = data
 
         return data
@@ -35,11 +36,7 @@ class AtlasTextureManager(private val context: RenderContext) {
 
     fun add(texture: ResourceLocation, assets: AssetsManager, start: Vec2i, end: Vec2i, resolution: Vec2i): CodeTexturePart {
         val buffer = getTexture(texture, assets)
-        val scale = buffer.size / resolution
-
-        val realStart = start * scale
-        val realEnd = end * scale
-        val size = realEnd - realStart
+        val (realStart, size) = region(buffer.size, start, end, resolution)
 
         val target = request(size)
 
@@ -70,6 +67,15 @@ class AtlasTextureManager(private val context: RenderContext) {
         }
         this.cache.clear()
         this.textures.clear()
+    }
+
+    companion object {
+
+        /** The start and size in a [texture] sized image of the part [start] to [end] of an image declared as [resolution], in proportion, so an image smaller than declared still maps to whole pixels. */
+        fun region(texture: Vec2i, start: Vec2i, end: Vec2i, resolution: Vec2i): Pair<Vec2i, Vec2i> {
+            val realStart = start * texture / resolution
+            return Pair(realStart, end * texture / resolution - realStart)
+        }
     }
 
     private data class Target(

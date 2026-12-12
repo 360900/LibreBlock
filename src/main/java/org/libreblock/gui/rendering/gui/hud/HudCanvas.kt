@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -132,6 +133,11 @@ class HudCanvas(
     }
 
     fun width(text: ChatComponent): Int = width(gui, text)
+
+    /** A text selection highlight over w by h at (x, y) (ui/widgets statement 57 step 10). */
+    fun selection(x: Int, y: Int, width: Int, height: Int, invert: Boolean = true) {
+        SelectionHighlight.render(gui.context.textures.whiteTexture, Vec2f(offset.x + x * scale, offset.y + y * scale), Vec2f(width * scale, height * scale), consumer, options, invert)
+    }
 
     companion object {
         const val WHITE = 0xFFFFFFFF.toInt()

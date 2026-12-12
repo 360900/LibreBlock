@@ -93,6 +93,12 @@ object TooltipPlacement {
         return menu(mouseX, mouseY, width, height, screenWidth, screenHeight, widget)
     }
 
+    /** Below or above a [widget] focused in a [keyboard] input mode, else the hover placement at the mouse. */
+    fun place(mouseX: Int, mouseY: Int, width: Int, height: Int, screenWidth: Int, screenHeight: Int, widget: Rect?, keyboard: Boolean): Pair<Int, Int> {
+        if (keyboard && widget != null) return keyboard(width, height, screenWidth, screenHeight, widget)
+        return hover(mouseX, mouseY, width, height, screenWidth, screenHeight, widget)
+    }
+
     fun keyboard(width: Int, height: Int, screenWidth: Int, screenHeight: Int, widget: Rect): Pair<Int, Int> {
         var x = widget.left + 3
         var y = widget.bottom + 4

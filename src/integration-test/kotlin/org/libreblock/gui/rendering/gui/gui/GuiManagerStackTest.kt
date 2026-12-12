@@ -149,9 +149,33 @@ class GuiManagerStackTest {
         }
     }
 
+    @Test(timeOut = 30_000)
+    fun `a screen opened from play already has the released pointer`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val screen = TestScreen(renderer)
+            runOnRenderThread(client.context) { renderer.gui.rearrange { it += renderer.gui.layout(screen) } }
+            assertSame(screen.handlerOnOpen, renderer)
+        } finally {
+            client.stop()
+        }
+    }
+
     private class TestScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
+        var handlerOnOpen: Any? = null
+
         init {
             this += ButtonElement(guiRenderer, "Test") {}
+        }
+
+        override fun onOpen() {
+            handlerOnOpen = context.input.handler.handler
+            super.onOpen()
         }
     }
 

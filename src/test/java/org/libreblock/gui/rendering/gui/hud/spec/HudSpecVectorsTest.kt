@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.DebugSide
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.PitchDirection
 import kotlin.math.PI
+import kotlin.math.sign
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -426,6 +427,17 @@ class HudSpecVectorsTest {
         assertContentEquals(floatArrayOf(0.5f * cos + 0.5f * sin + 0.24f, 0.2f, 0.5f * sin - 0.5f * cos), right[2], 0.00001f)
         assertContentEquals(floatArrayOf(0.5f * cos - 0.5f * sin - 0.24f, 0.2f, -0.5f * sin - 0.5f * cos), left[2], 0.00001f)
         assertEquals(0xE5FFFFFF.toInt(), HudSpec.FIRE_TINT)
+    }
+
+    @Test
+    fun `fire quads keep the overlay winding so face culling keeps them`() {
+        fun area(corners: List<FloatArray>) = corners.indices.sumOf { i ->
+            val (x0, y0, z0) = corners[i]
+            val (x1, y1, z1) = corners[(i + 1) % corners.size]
+            (x0 / -z0 * (y1 / -z1) - x1 / -z1 * (y0 / -z0)).toDouble()
+        }
+        val overlay = area(listOf(floatArrayOf(-1.0f, -1.0f, -1.0f), floatArrayOf(-1.0f, 1.0f, -1.0f), floatArrayOf(1.0f, 1.0f, -1.0f), floatArrayOf(1.0f, -1.0f, -1.0f)))
+        for (side in floatArrayOf(1.0f, -1.0f)) assertEquals(sign(overlay), sign(area(HudSpec.fireQuad(side))))
     }
 
     private fun assertContentEquals(expected: FloatArray, actual: FloatArray, delta: Float) {

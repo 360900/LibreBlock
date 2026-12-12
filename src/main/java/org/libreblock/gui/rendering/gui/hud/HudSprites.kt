@@ -18,10 +18,12 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 
 /** GUI sprites of the 26.4 HUD (spec ui/hud, Data and identifiers), keyed by sprite id path. */
 object HudSprites {
     val ATLAS = libreblock("hud/sprites")
+    private const val MISSING = "missingno"
 
     private val SPRITES: Map<String, Pair<Int, Int>> = buildMap {
         put("hud/hotbar", Pair(182, 22))
@@ -79,8 +81,10 @@ object HudSprites {
         for ((path, size) in SPRITES) {
             data[path] = element("minecraft:gui/sprites/$path", size.first, size.second)
         }
+        data[MISSING] = element(MissingTexture.ID.toString(), MissingTexture.SIZE, MissingTexture.SIZE)
         gui.atlas.load(ATLAS, data)
     }
 
-    operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
+    /** The sprite [path], or the missing sprite when the atlas does not contain it (rendering/textures rule 41). */
+    operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.let { it[path] ?: it[MISSING] }
 }

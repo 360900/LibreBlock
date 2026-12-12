@@ -223,7 +223,8 @@ abstract class Menu(
         activeElement?.onMouseLeave()
         activeElement = element
         focused = element
-        element?.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        val node = layoutRects().find { it.element === element } ?: return
+        node.element.onMouseEnter(Vec2f.EMPTY, layoutOffset + Vec2f(node.rect.x, node.rect.y))
     }
 
     private class MenuNode(val element: Element, override var rect: Rect) : WidgetNode {

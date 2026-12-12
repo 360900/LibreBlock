@@ -18,13 +18,15 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerEditBox
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.protocol.buffers.play.FurnaceRecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.ShapedRecipeDisplay
@@ -48,6 +50,10 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     private var lastFrame = TimeSource.Monotonic.markNow()
     private var swallowChar = false
     private var language = session.language
+    private val searchBox = ContainerEditBox(81, 14, RecipeBookWidget.MAX_SEARCH, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply {
+        model.bordered = true
+        model.listener = { widget.setSearch(it) }
+    }
 
     init {
         widget.searchIndexBuilder = { collections ->
@@ -57,6 +63,10 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     private val type get() = widget.type
     private val shift get() = gui.isKeyDown(ModifierKeys.SHIFT)
+
+    private fun syncSearch() {
+        if (searchBox.model.focused != widget.searchFocused) searchBox.model.setFocused(widget.searchFocused)
+    }
 
     fun resolve(display: SlotDisplay) = resolved.getOrPut(display) { resolver.resolve(display) }
 
@@ -141,9 +151,9 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         val y = panelY + 13
         canvas.fill(x - 1, y - 1, x + 82, y + 15, if (widget.searchFocused) 0xFFFFFFFF.toInt() else 0xFFA0A0A0.toInt())
         canvas.fill(x, y, x + 81, y + 14, 0xFF000000.toInt())
-        val cursor = if (widget.searchFocused && System.currentTimeMillis() / 300 % 2 == 0L) "_" else ""
+        syncSearch()
         if (widget.search.isEmpty()) canvas.text(session.language.forceTranslate(SEARCH_HINT).apply { setFallbackColor(ChatColors.GRAY) }.italic(), x + 4, y + 3, 0xFFA0A0A0.toInt(), false)
-        canvas.text(TextComponent(widget.search + cursor), x + 4, y + 3, 0xFFFFFFFF.toInt())
+        searchBox.draw(canvas.hud, x, y, 0xFFFFFFFF.toInt())
     }
 
     private fun filterName(highlighted: Boolean): String {
@@ -281,7 +291,11 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         }
         val search = inside(x, y, panelX + 25, panelY + 13, 81, 14)
         widget.searchFocused = search || (button == MouseButtons.LEFT && inside(x, y, panelX + 8, panelY + 13, 17, 14))
-        if (widget.searchFocused) return true
+        if (widget.searchFocused) {
+            syncSearch()
+            if (search) searchBox.model.onClick(x.toDouble(), shift)
+            return true
+        }
         if (button == MouseButtons.LEFT) {
             if (filterHovered(x, y)) {
                 widget.pressFilter()
@@ -319,9 +333,11 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         if (widget.searchFocused) {
             when (key) {
                 KeyCodes.KEY_ESCAPE -> return false
-                KeyCodes.KEY_BACKSPACE -> widget.setSearch(widget.search.dropLast(1))
                 KeyCodes.KEY_ENTER, KeyCodes.KEY_TAB -> widget.searchFocused = false
-                else -> Unit
+                else -> {
+                    syncSearch()
+                    searchBox.key(key, type == KeyChangeTypes.REPEAT, ContainerInput.Modifiers(shift, gui.isKeyDown(ModifierKeys.CONTROL), gui.isKeyDown(ModifierKeys.ALT)))
+                }
             }
             return true
         }
@@ -341,8 +357,8 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             swallowChar = false
             return true
         }
-        if (char < 0x20 || char == 0x7F) return true
-        widget.setSearch(widget.search + String(Character.toChars(char)))
+        syncSearch()
+        searchBox.model.onChar(char)
         return true
     }
 

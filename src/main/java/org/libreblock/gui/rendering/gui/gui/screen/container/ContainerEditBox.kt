@@ -1,0 +1,59 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.container
+
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
+import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
+
+/** An unbordered single-line edit box of a container screen (ui/widgets statements 49 to 58), drawn onto the screen canvas. */
+class ContainerEditBox(width: Int, height: Int, maxLength: Int, glyphs: GlyphWidths, clock: () -> Long = System::currentTimeMillis) {
+    val model = EditBoxModel(0, 0, width, height, glyphs, clock).apply {
+        bordered = false
+        this.maxLength = maxLength
+    }
+
+    val value get() = model.value
+
+    fun key(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
+        var flags = 0
+        if (mods.shift) flags = flags or WidgetKeys.MOD_SHIFT
+        if (mods.control) flags = flags or WidgetKeys.MOD_CTRL
+        if (mods.alt) flags = flags or WidgetKeys.MOD_ALT
+        return model.onKey(WidgetKeys.fromKeyCode(key, flags, repeat, PlatformInfo.OS == OSTypes.MAC))
+    }
+
+    fun selectAll() {
+        model.moveCursor(model.value.length, false)
+        model.setAnchor(0)
+    }
+
+    /** Statement 57 at (x, y): the text, the selection, then the cursor, all in [color]. */
+    fun draw(hud: HudCanvas, x: Int, y: Int, color: Int) {
+        model.x = x
+        model.y = y
+        val layout = model.layout()
+        val top = model.textTop
+        for ((left, piece) in layout.pieces) hud.text(TextComponent(piece), left, top, color)
+        layout.selection?.let { hud.selection(it.x, it.y, it.width, it.height, model.invert) }
+        if (!layout.cursorShown) return
+        if (layout.insertMode) hud.fill(layout.cursorX, top - 1, layout.cursorX + 1, top + 10, color) else hud.text(TextComponent("_"), layout.cursorX, top, color)
+    }
+}

@@ -86,9 +86,11 @@ class GlfwWindow(
             }
             glfwSetInputMode(window, GLFW_CURSOR, value.glfw)
             if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, (value == CursorModes.DISABLED).glfw)
-            if (field == CursorModes.DISABLED) glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0)
+            val released = field == CursorModes.DISABLED
+            if (released) glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0)
             field = value
             skipMouse = true
+            if (released) onMouseMove(window, _size.x / 2.0, _size.y / 2.0)
         }
     private val standardCursors = mutableMapOf<CursorShapes, Long>()
     override var cursorShape: CursorShapes = CursorShapes.ARROW

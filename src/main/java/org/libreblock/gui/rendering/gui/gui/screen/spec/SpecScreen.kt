@@ -216,7 +216,8 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         activeElement?.takeIf { it !== element }?.onMouseLeave()
         activeElement = element
         focused = element
-        element?.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        val entry = placed.find { it.element === element } ?: return
+        entry.element.onMouseEnter(Vec2f.EMPTY, layoutOffset + Vec2f(entry.x, entry.y))
     }
 
     val focusedElement get() = focused

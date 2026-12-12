@@ -32,10 +32,10 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -275,7 +275,11 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     private val operatorItemsTab = session.profiles.controls.interaction.operatorItemsTab
     private var searchFocused = false
-    private var replaceSearch = false
+        set(value) {
+            field = value
+            search.model.setFocused(value)
+        }
+    private val search = ContainerEditBox(80, 9, 50, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { model.listener = { if (it != container.searchText) updateSearch(it) } }
     private var draggingScrollbar = false
 
     val searchText get() = container.searchText
@@ -320,7 +324,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     private fun selectTab(tab: CreativeTabs) {
         container.searchText = ""
-        replaceSearch = false
+        search.model.setValue("")
         searchFocused = tab == CreativeTabs.SEARCH
         container.selectTab(tab)
         rebuildTabOrder()
@@ -348,8 +352,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         drawPlan(canvas, scrollbarPlan(container, left, top))
 
         if (container.tab == CreativeTabs.SEARCH) {
-            val shown = if (searchFocused) "${searchText}_" else searchText
-            canvas.hud.text(TextComponent(shown), left + 82, top + 6, HudCanvas.WHITE, shadow = true)
+            search.draw(canvas.hud, left + 82, top + 6, HudCanvas.WHITE)
         }
     }
 
@@ -405,9 +408,10 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             val inSearch = x >= left + 82 && x < left + 162 && y >= top + 6 && y < top + 15
             if (inSearch) {
                 searchFocused = true
+                search.model.onClick(x, mods.shift)
                 return true
             }
-            if (slotAt(x, y) is CreativeMenu.CreativeGridSlot) replaceSearch = true
+            if (slotAt(x, y) is CreativeMenu.CreativeGridSlot) search.selectAll()
         }
         return false
     }
@@ -447,16 +451,12 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
                 return true
             }
         }
-        if (key == KeyCodes.KEY_BACKSPACE) {
-            if (searchText.isNotEmpty()) updateSearch(if (replaceSearch) "" else searchText.dropLast(1))
-            replaceSearch = false
-            return true
-        }
         if (key == KeyCodes.KEY_TAB) {
             searchFocused = false
             return false
         }
         if (key == KeyCodes.KEY_ESCAPE) return false
+        search.key(key, repeat, mods)
         return true
     }
 
@@ -488,11 +488,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             return true
         }
         if (container.tab != CreativeTabs.SEARCH || !searchFocused) return false
-        val c = char.toChar()
-        if (c < ' ' || c == '\u007f') return true
-        val base = if (replaceSearch) "" else searchText
-        replaceSearch = false
-        if (base.length < 50) updateSearch(base + c)
+        search.model.onChar(char)
         return true
     }
 

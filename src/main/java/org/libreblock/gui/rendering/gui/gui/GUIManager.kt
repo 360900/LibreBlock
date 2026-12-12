@@ -435,14 +435,14 @@ class GUIManager(
             if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
             unloadTransient(element)
         }
+        if (after.isNotEmpty()) context.input.handler.handler = guiRenderer
         if (top !== next) next?.onOpen()
         if (after.isEmpty()) {
             context.input.handler.handler = null
             guiRenderer.popper.clear()
             guiRenderer.dragged.element = null
-        } else {
-            context.input.handler.handler = guiRenderer
-            if (top !== next) onMouseMove(guiRenderer.currentMousePosition)
+        } else if (top !== next) {
+            onMouseMove(guiRenderer.currentMousePosition)
         }
     }
 

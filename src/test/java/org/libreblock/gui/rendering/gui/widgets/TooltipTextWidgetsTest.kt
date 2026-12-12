@@ -57,6 +57,14 @@ class TooltipTextWidgetsTest {
     }
 
     @Test
+    fun `keyboard focus places at the widget, not at the mouse`() {
+        assertEquals(Pair(103, 124), TooltipPlacement.place(0, 0, 80, 18, 400, 300, Rect(100, 100, 150, 20), true))
+        assertEquals(Pair(103, 248), TooltipPlacement.place(0, 0, 80, 18, 400, 300, Rect(100, 270, 150, 20), true))
+        assertEquals(Pair(132, 120), TooltipPlacement.place(120, 105, 80, 18, 400, 300, Rect(100, 100, 150, 20), false))
+        assertEquals(Pair(112, 88), TooltipPlacement.place(100, 100, 80, 8, 400, 300, null, true))
+    }
+
+    @Test
     fun sizing() {
         val plain = TooltipLayout(listOf(70, 80))
         assertEquals(Pair(80, 18), Pair(plain.width, plain.height))
