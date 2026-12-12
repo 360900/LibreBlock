@@ -74,13 +74,18 @@ class AgentTest(unittest.TestCase):
     def test_pick_rotates_and_sticks(self):
         self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
         self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
-        (claude_agent,), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
-        self.assertEqual(dirtyroom.pick(), (claude_agent, 0.0))
-        dirtyroom.mark_limited(claude_agent, 1e10)
+        (first, second), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
+        self.assertEqual(dirtyroom.pick(), (first, 0.0))
+        dirtyroom.mark_limited(first, 1e10)
+        self.assertEqual(dirtyroom.pick(), (second, 0.0))
+        dirtyroom.mark_limited(first, 1.0)
+        self.assertEqual(dirtyroom.pick()[0], second)  # sticks to the current model
+        dirtyroom.mark_limited(second, 1e10)
+        dirtyroom.mark_limited(first, 1e10)
         self.assertEqual(dirtyroom.pick()[0], anthropic)
-        dirtyroom.mark_limited(claude_agent, 1.0)
-        self.assertEqual(dirtyroom.pick()[0], claude_agent)  # back off the paid model as soon as a flat-rate one resets
-        dirtyroom.mark_limited(claude_agent, 1e10)
+        dirtyroom.mark_limited(first, 1.0)
+        self.assertEqual(dirtyroom.pick()[0], first)  # back off the paid model as soon as a flat-rate one resets
+        dirtyroom.mark_limited(first, 1e10)
         dirtyroom.mark_limited(anthropic, 3e10)
         self.assertEqual(dirtyroom.pick(), (None, 1e10))
 
@@ -93,7 +98,7 @@ class AgentTest(unittest.TestCase):
                 self.assertRaises(SystemExit) as end, redirect_stderr(io.StringIO()):
             dirtyroom.agent("clean", "impl-x", Path("brief.md"))
         self.assertEqual(end.exception.code, 0)
-        self.assertEqual([call.args[2] for call in runs.call_args_list], [dirtyroom.ROTATION[0], dirtyroom.ROTATION[0], dirtyroom.LAST_RESORT[0]])  # a rerun, then the next model
+        self.assertEqual([call.args[2] for call in runs.call_args_list], [dirtyroom.ROTATION[0], dirtyroom.ROTATION[0], dirtyroom.ROTATION[1]])  # a rerun, then the next model
 
     def test_run_opencode_stops_a_hung_run(self):
         with mock.patch.object(dirtyroom, "IDLE", 1):
