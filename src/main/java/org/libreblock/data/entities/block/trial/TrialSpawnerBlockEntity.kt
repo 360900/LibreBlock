@@ -49,8 +49,6 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     var nextMobSpawnsAt = 0L
         private set
-    var spawnData: SpawnData? = null
-        private set
     var nextSpawnData: SpawnData? = null
         private set
     var registeredPlayers: Set<UUID> = emptySet()
@@ -74,7 +72,7 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     override fun read(nbt: JsonObject) {
         nextMobSpawnsAt = nbt.long("next_mob_spawns_at", 0)
-        spawnData = nbt.map("spawn_data")?.let { spawnData(it) }
+        nextSpawnData = nbt.map("spawn_data")?.let { spawnData(it) }
         registeredPlayers = runCatching { uuids(nbt.list("registered_players")) }.getOrDefault(emptySet())
         currentMobs = runCatching { uuids(nbt.list("current_mobs")) }.getOrDefault(emptySet())
         cooldownEndsAt = nbt.long("cooldown_ends_at", 0)

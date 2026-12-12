@@ -249,6 +249,23 @@ class BlockEntitySpecTest {
         assertEquals(entity.displayMob, "minecraft:a")
     }
 
+    fun `58 trial spawner render loaded spawn data`() {
+        val session = session()
+        val state = testState("trial_spawner", BlockProperties.TRIAL_SPAWNER_STATE to TrialSpawnerStates.WAITING_FOR_PLAYERS)
+        val entity = TrialSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state)
+        entity.load(mapOf("spawn_data" to mapOf("entity" to mapOf("id" to "minecraft:breeze"))))
+        session.world::random.forceSet(object : Random() {
+            override fun nextInt(bound: Int): Int = throw AssertionError("drew $bound")
+        })
+        entity.prepareRender()
+        assertEquals(entity.nextSpawnData?.entityId, "minecraft:breeze")
+        assertEquals(entity.displayMob, "minecraft:breeze")
+
+        entity.load(emptyMap())
+        assertNull(entity.nextSpawnData)
+        assertEquals(entity.displayMob, "minecraft:breeze")
+    }
+
     fun `68 render gate`() {
         val session = session()
         val chest = ChestBlockEntity(session, BlockPosition(0, 0, 0), state("chest"))
