@@ -27,10 +27,12 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.util.KUtil.toResourceLocation
 
 class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
@@ -46,8 +48,6 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         val lengthTicks get() = JukeboxSong.lengthTicks(lengthSeconds)
         val finishedAt get() = lengthTicks + JukeboxSong.END_PADDING
     }
-
-    private val playable get() = minecraft("jukebox_playable")
 
     override fun read(nbt: JsonObject) {
         val newItem = itemStack(session, nbt["RecordItem"])
@@ -72,8 +72,10 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         return a.item == b.item && a.components == b.components
     }
 
+    /** The song of the stack's `minecraft:jukebox_playable` over its item's default (block/entities 185). */
     private fun songFor(stack: ItemStack): Song? {
-        val value = stack.components[playable] ?: return null
+        val value = ItemData[stack, PLAYABLE] ?: return null
+        if (value is Codecs.IdOr<*>) return session.registries.jukeboxSong.getOrNull(value.id)?.let { Song(it.identifier, it.lengthSeconds) }
         val id = when (value) {
             is String -> value
             is Map<*, *> -> value["id"]?.toString() ?: value["song"]?.toString()
@@ -117,7 +119,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     }
 
     private fun playlistCondition(): Boolean {
-        if (item?.components?.get(playable) == null) return false
+        if (item?.let { ItemData.has(it, PLAYABLE) } != true) return false
         val above = position + 1
         val block = session.world[above]?.block ?: return false
         if (block.identifier.path !in JUKEBOX_CONTAINERS) return false
@@ -133,7 +135,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         for (offset in 1..size) {
             val slot = Math.floorMod(start + offset, size)
             val stack = container.items[slot] ?: continue
-            if (stack.components[playable] == null) continue
+            if (!ItemData.has(stack, PLAYABLE)) continue
             playlistPosition = slot
             container.items[slot] = item
             item = stack
@@ -161,6 +163,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
 
     companion object : BlockEntityFactory<JukeboxBlockEntity> {
         override val identifier = minecraft("jukebox")
+        private const val PLAYABLE = "minecraft:jukebox_playable"
         private val JUKEBOX_CONTAINERS = setOf("chest", "trapped_chest", "barrel", "hopper", "dispenser", "dropper", "shulker_box")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = JukeboxBlockEntity(session, position, state)

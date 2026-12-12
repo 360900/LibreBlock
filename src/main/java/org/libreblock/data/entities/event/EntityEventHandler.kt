@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.monster.Guardian
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.world.audio.GuardianAttackSound
 import org.libreblock.data.world.audio.SnifferDiggingSound
 import org.libreblock.gui.rendering.particle.types.TrackingEmitter
@@ -43,7 +44,7 @@ object EntityEventHandler {
     private val TOTEM_SOUND = minecraft("item.totem.use")
     private val TOTEM_PARTICLE = minecraft("totem_of_undying")
     private val TOTEM_OF_UNDYING = minecraft("totem_of_undying")
-    private val DEATH_PROTECTION = minecraft("death_protection")
+    private const val DEATH_PROTECTION = "minecraft:death_protection"
 
     fun handle(session: PlaySession, entity: Entity, eventId: Int) {
         if (entity === session.player) {
@@ -93,15 +94,10 @@ object EntityEventHandler {
         session.totemActivation.activate(deathProtection(session, entity) ?: return, entity.random)
     }
 
-    private fun hasDeathProtection(stack: ItemStack): Boolean {
-        if (DEATH_PROTECTION in stack.components.removed) return false
-        return DEATH_PROTECTION in stack.components.added || stack.item.identifier == TOTEM_OF_UNDYING
-    }
-
     private fun deathProtection(session: PlaySession, player: LocalPlayerEntity): ItemStack? {
         for (hand in arrayOf(Hands.MAIN, Hands.OFF)) {
             val stack = player.equipment[hand.slot]
-            if (stack != null && hasDeathProtection(stack)) return stack
+            if (stack != null && ItemData.has(stack, DEATH_PROTECTION)) return stack
         }
         return ItemStackUtil.of(session.registries.item[TOTEM_OF_UNDYING] ?: return null)
     }

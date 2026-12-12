@@ -809,6 +809,14 @@ class BlockEntitySpecTest {
         assertEquals(entity.elapsed, 50L)
     }
 
+    fun `jukebox plays the default song of a disc`() {
+        val session = session()
+        val entity = JukeboxBlockEntity(session, BlockPosition(3, 64, 3), state("jukebox"))
+        entity.load(mapOf("RecordItem" to mapOf("id" to "minecraft:music_disc_cat", "count" to 1), "ticks_since_song_started" to 10L))
+        assertEquals(entity.song?.id, minecraft("cat"))
+        assertEquals(entity.elapsed, 10L)
+    }
+
     fun `65 vault config`() {
         val session = session()
         val entity = VaultBlockEntity(session, BlockPosition(3, 64, 3), state("vault"))

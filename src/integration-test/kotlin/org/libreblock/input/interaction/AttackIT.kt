@@ -13,6 +13,11 @@
 
 package org.libreblock.input.interaction
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.camera.target.targets.EntityTarget
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.entities.player.Hands
@@ -32,6 +37,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.create
 import org.libreblock.input.interaction.InteractionSpecUtil.encode
 import org.libreblock.input.interaction.InteractionSpecUtil.entity
 import org.libreblock.input.interaction.InteractionSpecUtil.hold
+import org.libreblock.input.interaction.InteractionSpecUtil.item
 import org.libreblock.input.interaction.InteractionSpecUtil.modify
 import org.libreblock.input.interaction.InteractionSpecUtil.press
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
@@ -40,6 +46,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP.Actions
 import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -106,6 +113,17 @@ class AttackIT {
         assertEquals(action(packets[0]), action(Actions.STAB, BlockPosition(0, 0, 0), Directions.DOWN, 0))
         assertEquals(player.swing.active!!.type, SwingTypes.STAB)
         assertEquals(player.attackCounter, 1)
+    }
+
+    fun `attack range bounds are single precision`() {
+        val player = create()
+        val range = linkedMapOf("min_reach" to 0.0f, "max_reach" to 2.2f, "min_creative_reach" to 0.0f, "max_creative_reach" to 5.0f, "hitbox_margin" to 0.1f, "mob_factor" to 1.0f)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = ItemStack(item(player.session, "stick"), components = ItemComponents(mapOf(InteractionComponents.ATTACK_RANGE to range)))
+        val entity = player.session.entity(AABB(0.0, 65.0, 2.5, 1.0, 66.0, 3.5))
+        val eye = player.session.camera.target.eye(player)
+        fun inRange(distance: Double) = player.session.camera.interactions.attack.inRange(EntityTarget(Vec3d(eye.x, eye.y, eye.z + distance), distance, Directions.NORTH, entity))
+        assertTrue(inRange(2.29999995))
+        assertFalse(inRange(2.30000003))
     }
 
     fun `attack an entity`() {

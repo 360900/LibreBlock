@@ -57,11 +57,13 @@ import org.libreblock.data.registries.effects.other.OtherEffect
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
@@ -246,14 +248,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     /** Using an item with `minecraft:blocks_attacks` for at least its block delay (entity/combat-visuals 22). */
     val isBlocking: Boolean
         get() {
-            val stack = usingItem ?: return false
-            if (BLOCKS_ATTACKS in stack.components.removed) return false
-            val blocks = stack.components[BLOCKS_ATTACKS]?.nullCast<Map<String, Any?>>()
-            val delay = when {
-                blocks != null -> (blocks["block_delay_seconds"] as? Number)?.toFloat() ?: 0.0f
-                stack.item.identifier == SHIELD -> 0.25f
-                else -> return false
-            }
+            val delay = ItemData.blockDelaySeconds(usingItem ?: return false) ?: return false
             return usingTicks >= Math.round(delay * 20.0f)
         }
     val isAlive: Boolean get() = !removed && health > 0.0
@@ -544,7 +539,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     private fun breakItem(slot: EquipmentSlots) {
         val stack = equipment[slot] ?: return
         val position = physics.position
-        val sound = if (BREAK_SOUND in stack.components.removed) null else EntityEffects.soundId(session, stack.components[BREAK_SOUND]) ?: if (stack.durability != null) ITEM_BREAK else null
+        val sound = EntityEffects.soundId(session, InteractionComponents[stack, BREAK_SOUND, session.registries])
         if (sound != null && !isSilent) localSound(sound, position, 0.8f, 0.8f + random.nextFloat() * 0.4f)
         val data = itemData(stack)
         val pitch = physics.rotation.pitch
@@ -568,10 +563,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         const val HEAD_STEPS = 3
         private val BUBBLE = minecraft("bubble")
         private val PORTAL = minecraft("portal")
-        private val ITEM_BREAK = minecraft("entity.item.break")
         private val BREAK_SOUND = minecraft("break_sound")
-        private val BLOCKS_ATTACKS = minecraft("blocks_attacks")
-        private val SHIELD = minecraft("shield")
         private val DAMAGE_TYPE = minecraft("damage_type")
         private val NO_HURT_SOUND = minecraft("no_hurt_sound")
         private val BREAK_SLOTS = EquipmentSlots.VALUES.associateBy { it.breakEvent }

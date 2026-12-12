@@ -17,12 +17,14 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.Trigonometry
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
 import org.libreblock.data.registries.effects.movement.MovementEffect
+import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.input.camera.PlayerMovementInput
-import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
@@ -44,8 +46,11 @@ object ElytraPhysics {
         if (!ignoreGround && onGround) return false
         if (entity.attachment.vehicle != null) return false
         if (entity.effects[MovementEffect.Levitation] != null) return false
-        return entity.equipment[EquipmentSlots.CHEST]?.item is ElytraItem
+        return EquipmentSlots.VALUES.any { slot -> entity.equipment[slot]?.let { isGlider(it, slot) } == true }
     }
+
+    /** physics/movement statement 80: a `minecraft:glider` worn in its equippable slot that the next damage does not break. */
+    fun isGlider(stack: ItemStack, slot: EquipmentSlots) = ItemData.has(stack, "minecraft:glider") && ItemData.equippable(stack)?.slot == slot && !PerItemPredictions.nextDamageBreaks(stack)
 
     fun LocalPlayerPhysics.tickElytra(previous: PlayerMovementInput, toggled: Boolean, vehicle: Entity?) {
         if (!keys.jump || previous.jump || toggled || vehicle != null) return

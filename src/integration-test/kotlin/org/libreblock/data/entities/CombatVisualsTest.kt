@@ -349,6 +349,25 @@ class CombatVisualsTest {
         assertEquals(first.velocity.z, 0.15, 1.0E-5)
     }
 
+    fun `slot item break plays the default break sound of the item`() {
+        val (session, _) = prepareSession()
+        val audio = RecordingAudio()
+        session.world.audio = audio
+        val pig = spawn(session, Pig(session, entityType(session, "pig"), EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY))
+        val expected = listOf("shield" to "item.shield.break", "stone" to "entity.item.break", "iron_pickaxe" to "entity.item.break")
+        for ((item, sound) in expected) {
+            audio.calls.clear()
+            pig.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(itemOf(session, item))
+            EntityEventHandler.handle(session, pig, 47)
+            assertEquals(audio.calls.map { it.sound }, listOf(minecraft(sound)), item)
+            assertEquals(audio.calls[0].volume, 0.8f)
+        }
+        audio.calls.clear()
+        pig.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(itemOf(session, "shield"), components = ItemComponents(removed = setOf(minecraft("break_sound"))))
+        EntityEventHandler.handle(session, pig, 47)
+        assertEquals(audio.calls, emptyList<Any>())
+    }
+
     fun `ravager stun tick and roar event vectors`() {
         val (session, particles) = prepareSession()
         val ravagerType = entityType(session, "ravager", 1.95f, 2.2f, 1.9f)

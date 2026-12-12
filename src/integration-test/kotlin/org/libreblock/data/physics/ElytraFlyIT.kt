@@ -16,6 +16,7 @@ package org.libreblock.data.physics
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.MathConstants.PIf
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -28,11 +29,13 @@ import org.libreblock.data.physics.potion.LevitationIT.Companion.applyLevitation
 import org.libreblock.data.physics.potion.SlowFallingIT.Companion.applySlowFalling
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.MovementInputActions
 import org.libreblock.input.camera.PlayerMovementInput
+import org.libreblock.physics.parts.elytra.ElytraPhysics
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -41,6 +44,7 @@ import org.testng.annotations.Test
 
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
 class ElytraFlyIT {
+    private val DAMAGE = minecraft("damage")
 
     private fun LocalPlayerEntity.equip() {
         val stack = ItemStack(session.registries.item[ElytraItem] ?: throw SkipException("Can not get elytra!"))
@@ -65,6 +69,33 @@ class ElytraFlyIT {
 
         player.assertPosition(17.0, 9.045402850275698, 8.022321988785174)
         player.assertVelocity(0.0, -0.22096514368182157, 0.02232198878517446)
+    }
+
+    fun `nearly broken glider does not start`() {
+        val player = createPlayer(createSession(3))
+        player.forceTeleport(Vec3d(17.0, 9.5, 8.0))
+        player.equip()
+        player.equipment[EquipmentSlots.CHEST] = player.equipment[EquipmentSlots.CHEST]!!.copy(components = ItemComponents(mapOf(DAMAGE to 431)))
+
+        player.runTicks(3)
+        player.startElytra()
+        player.runTicks(1)
+
+        assertFalse(player.isFlyingWithElytra)
+    }
+
+    fun `glider items`() {
+        val session = createSession()
+        val elytra = ItemStack(session.registries.item[minecraft("elytra")]!!)
+        assertTrue(ElytraPhysics.isGlider(elytra, EquipmentSlots.CHEST))
+        assertFalse(ElytraPhysics.isGlider(elytra, EquipmentSlots.MAIN_HAND))
+        assertTrue(ElytraPhysics.isGlider(elytra.copy(components = ItemComponents(mapOf(DAMAGE to 430))), EquipmentSlots.CHEST))
+        assertFalse(ElytraPhysics.isGlider(elytra.copy(components = ItemComponents(mapOf(DAMAGE to 431))), EquipmentSlots.CHEST))
+        assertTrue(ElytraPhysics.isGlider(elytra.copy(components = ItemComponents(mapOf(DAMAGE to 431, minecraft("unbreakable") to Unit))), EquipmentSlots.CHEST))
+        assertFalse(ElytraPhysics.isGlider(elytra.copy(components = ItemComponents(removed = setOf(minecraft("glider")))), EquipmentSlots.CHEST))
+        val chestplate = ItemStack(session.registries.item[minecraft("diamond_chestplate")]!!)
+        assertFalse(ElytraPhysics.isGlider(chestplate, EquipmentSlots.CHEST))
+        assertTrue(ElytraPhysics.isGlider(chestplate.copy(components = ItemComponents(mapOf(minecraft("glider") to Unit))), EquipmentSlots.CHEST))
     }
 
     fun notFly() {

@@ -20,6 +20,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.stack.StackableItem
+import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -42,6 +43,7 @@ object ItemRules {
     val ENCHANTMENTS = minecraft("enchantments")
     val STORED_ENCHANTMENTS = minecraft("stored_enchantments")
     val MAX_DAMAGE = minecraft("max_damage")
+    val MAX_STACK_SIZE = minecraft("max_stack_size")
     val BUCKET = minecraft("bucket")
     val PAPER = minecraft("paper")
     val MAP = minecraft("map")
@@ -57,7 +59,8 @@ object ItemRules {
 
     fun sameItem(a: ItemStack?, b: ItemStack?) = a != null && b != null && a.item == b.item
 
-    fun maxStackSize(stack: ItemStack): Int = stack.components.maxStackSize ?: (stack.item as? StackableItem)?.maxStackSize ?: 64
+    /** The stack's `minecraft:max_stack_size` over its item's default (spec `data/item-defaults` statements 3 and 6). */
+    fun maxStackSize(stack: ItemStack): Int = InteractionComponents[stack, MAX_STACK_SIZE] as Int? ?: (stack.item as? StackableItem)?.maxStackSize ?: 64
 
     /** The value of a component on [stack]: the added value, nothing when removed, else the item's default. */
     fun component(session: PlaySession, stack: ItemStack, type: ResourceLocation): Any? {

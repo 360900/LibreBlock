@@ -35,6 +35,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
+import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.tags.MinecraftTagTypes
 
@@ -75,8 +76,6 @@ object VehicleEquipment {
     )
 
     private val DEFAULT_CAN_TURN_IN_BOATS = setOf(minecraft("breeze"))
-
-    private val SADDLE_ITEM = minecraft("saddle")
 
     fun isInEntityTag(entity: Entity, tag: ResourceLocation, fallback: Set<ResourceLocation>): Boolean {
         val loaded = entity.session.tags[MinecraftTagTypes.ENTITY_TYPE]?.get(tag)
@@ -138,23 +137,8 @@ object VehicleEquipment {
         return isValidEquippable(entity, stack, EQUIPPABLE_SLOT_BODY, "body")
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun equippableOf(stack: ItemStack): Map<String, Any?>? {
-        if (EQUIPPABLE in stack.components.removed) return null
-        val added = stack.components[EQUIPPABLE] as? Map<String, Any?>
-        if (added != null) return added
-        val id = stack.item.identifier
-        if (id == SADDLE_ITEM) {
-            return mapOf("slot" to EQUIPPABLE_SLOT_SADDLE, "allowed_entities" to Codecs.IdSet(CAN_EQUIP_SADDLE.toString(), null))
-        }
-        if (id.namespace == "minecraft" && id.path.endsWith("_harness")) {
-            return mapOf("slot" to EQUIPPABLE_SLOT_BODY, "allowed_entities" to Codecs.IdSet(CAN_EQUIP_HARNESS.toString(), null))
-        }
-        return null
-    }
-
     private fun isValidEquippable(entity: Entity, stack: ItemStack, expectedSlotId: Int, expectedSlotName: String): Boolean {
-        val component = equippableOf(stack) ?: return false
+        val component = InteractionComponents.map(stack, EQUIPPABLE, entity.session.registries) ?: return false
         val slot = component["slot"]
         val slotMatches = when (slot) {
             is Number -> slot.toInt() == expectedSlotId

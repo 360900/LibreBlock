@@ -14,6 +14,7 @@
 package org.libreblock.data.builtin
 
 import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
@@ -130,5 +131,15 @@ class ItemDefaultsBindingTest {
         assertTrue(InteractionComponents.has(ItemStack(item("sweet_berries")), InteractionComponents.CONSUMABLE))
         assertEquals(InteractionComponents.canDestroyInCreative(ItemStack(item("diamond_sword"))), false)
         assertEquals(InteractionComponents.canDestroyInCreative(ItemStack(item("diamond_spear"))), true)
+    }
+
+    fun `menus take the stack limit from the defaults`() {
+        for (name in listOf("diamond_pickaxe", "iron_chestplate", "elytra", "shield", "potion", "splash_potion", "writable_book", "water_bucket")) {
+            assertEquals(ItemRules.maxStackSize(ItemStack(item(name))), 1, name)
+        }
+        assertEquals(ItemRules.maxStackSize(ItemStack(item("ender_pearl"))), 16)
+        assertEquals(ItemRules.maxStackSize(ItemStack(item("bucket"))), 16)
+        assertEquals(ItemRules.maxStackSize(ItemStack(item("stone"))), 64)
+        assertEquals(ItemRules.maxStackSize(ItemStack(item("potion"), components = ItemComponents(mapOf(minecraft("max_stack_size") to 16)))), 16)
     }
 }

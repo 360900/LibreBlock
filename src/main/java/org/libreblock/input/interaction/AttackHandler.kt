@@ -82,9 +82,9 @@ class AttackHandler(
         val stack = player.items.inventory[EquipmentSlots.MAIN_HAND]
         val range = InteractionComponents.map(stack, InteractionComponents.ATTACK_RANGE) ?: return true
         val (min, max) = interactions.camera.target.reach(player, range)
-        val margin = (range["hitbox_margin"] as Float).toDouble()
+        val margin = range["hitbox_margin"] as Float
         val distance = sqrt(TargetHandler.distance2(interactions.camera.target.eye(player), target.position))
-        return distance >= min - margin && distance <= max + margin
+        return distance >= (min.toFloat() - margin).toDouble() && distance <= (max.toFloat() + margin).toDouble()
     }
 
     /** Statement 24. */

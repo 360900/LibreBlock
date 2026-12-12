@@ -66,10 +66,7 @@ data class JukeboxSong(
             return minecraft(item.path.removePrefix("music_disc_")).takeIf { it in REQUIRED }
         }
 
-        fun playable(stack: ItemStack): Boolean {
-            if (stack.components[PLAYABLE] != null) return true
-            return PLAYABLE !in stack.components.removed && defaultSong(stack.item.identifier) != null
-        }
+        fun playable(stack: ItemStack) = ItemData.has(stack, PLAYABLE.toString())
 
         /** The `comparator_output` of the song [stack] names with `minecraft:jukebox_playable`, 0 without one. */
         fun comparatorOutput(stack: ItemStack, registries: Registries): Int {
