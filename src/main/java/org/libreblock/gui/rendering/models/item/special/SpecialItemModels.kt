@@ -85,7 +85,8 @@ object SpecialItemModels {
         else -> ChestTypes.SINGLE
     }
 
-    private fun patterns(components: ItemComponents, registries: Registries?): List<Pair<String, DyeColors>> {
+    /** The banner pattern layers of [components] as pattern ids or asset ids with their dye colours. */
+    fun patterns(components: ItemComponents, registries: Registries?): List<Pair<String, DyeColors>> {
         val layers = components[BANNER_PATTERNS] as? List<*> ?: return emptyList()
         return layers.mapNotNull { layer ->
             val layer = layer as? Map<*, *> ?: return@mapNotNull null

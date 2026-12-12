@@ -16,6 +16,7 @@ package org.libreblock.data.container
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.Trade
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.creative.CreativeTabs
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
@@ -521,6 +522,23 @@ class ContainerScreenVectorsTest {
         val order = TabOrder().also { MerchantScreen.tabStops(it, merchant) }
         assertEquals(order.step(), MerchantScreen.TradeFocus(0))
         assertSame(order.step(), merchant.slots[0])
+    }
+
+    fun `loom pattern icons and result preview`() {
+        val s = createSession()
+        s.registries.synced[LoomMenu.BANNER_PATTERN] = listOf(minecraft("creeper") to mapOf("asset_id" to "minecraft:creeper_face", "translation_key" to "x"), minecraft("flower") to null)
+        assertEquals(LoomScreen.patternAsset(s, 0), "creeper_face")
+        assertEquals(LoomScreen.patternAsset(s, 1), "flower")
+        assertNull(LoomScreen.patternAsset(s, 2))
+
+        assertEquals(LoomScreen.patternIcon("creeper", 60, 13), listOf(
+            Draw.Fill(64, 15, 69, 25, -12103854),
+            Draw.Texture(minecraft("textures/entity/banner/creeper.png"), 64, 15, 5, 10, 0.0f, 1.0f / 64.0f, 21.0f / 64.0f, 41.0f / 64.0f),
+        ))
+
+        fun face(sprite: String, tint: Int) = Draw.Texture(minecraft("textures/entity/banner/$sprite.png"), 141, 8, 20, 40, 1.0f / 64.0f, 1.0f / 64.0f, 21.0f / 64.0f, 41.0f / 64.0f, tint)
+        assertEquals(LoomScreen.previewPlan(DyeColors.RED, listOf("minecraft:creeper" to DyeColors.WHITE), 0, 0), listOf(face("banner_base", -1), face("base", -5231066), face("creeper", -393218)))
+        assertEquals(LoomScreen.previewPlan(DyeColors.WHITE, List(17) { "minecraft:stripe_top" to DyeColors.GRAY }, 0, 0).size, 18)
     }
 
     fun `loom and stonecutter rebuilds vectors 821 822`() {

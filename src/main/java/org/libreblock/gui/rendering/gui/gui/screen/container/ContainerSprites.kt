@@ -24,6 +24,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
 
 /** The sprites and backgrounds of container screens, with the nine-slice scaling of their sprite metadata. */
 object ContainerSprites {
@@ -199,6 +200,12 @@ object ContainerSprites {
                 is Draw.Region -> sprite(op.path, op.spriteWidth, op.spriteHeight, op.u, op.v, op.x, op.y, op.width, op.height)
                 is Draw.Background -> background(op.name, op.x, op.y, op.u, op.v, op.width, op.height, op.sheetWidth, op.sheetHeight)
                 is Draw.Fill -> hud.fill(op.x0, op.y0, op.x1, op.y1, op.color)
+                is Draw.Texture -> {
+                    val texture = gui.context.textures.static[op.texture]?.takeIf { it.state == TextureStates.LOADED } ?: return
+                    val scale = hud.scale
+                    val offset = hud.offset
+                    hud.consumer.addQuad(offset.x + op.x * scale, offset.y + op.y * scale, offset.x + (op.x + op.width) * scale, offset.y + (op.y + op.height) * scale, texture, op.u0, op.v0, op.u1, op.v1, HudCanvas.argb(op.color), hud.options)
+                }
                 is Draw.Text -> hud.text(op.text, op.x, op.y, op.color, op.shadow)
                 is Draw.Count -> {
                     val label = TextComponent(op.count)
@@ -236,6 +243,9 @@ sealed interface Draw {
     data class Region(val path: String, val spriteWidth: Int, val spriteHeight: Int, val u: Int, val v: Int, val x: Int, val y: Int, val width: Int, val height: Int) : Draw
     data class Background(val name: String, val x: Int, val y: Int, val u: Int, val v: Int, val width: Int, val height: Int, val sheetWidth: Int = 256, val sheetHeight: Int = 256) : Draw
     data class Fill(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val color: Int) : Draw
+
+    /** The uv fraction ([u0], [v0]) to ([u1], [v1]) of the texture file [texture] stretched over w by h at (x, y), tinted [color]. */
+    data class Texture(val texture: ResourceLocation, val x: Int, val y: Int, val width: Int, val height: Int, val u0: Float, val v0: Float, val u1: Float, val v1: Float, val color: Int = HudCanvas.WHITE) : Draw
     data class Text(val text: ChatComponent, val x: Int, val y: Int, val color: Int, val shadow: Boolean) : Draw
 
     /** An item at (x, y); [count] forces the count text (null: the normal decoration, which omits a count of 1). */
