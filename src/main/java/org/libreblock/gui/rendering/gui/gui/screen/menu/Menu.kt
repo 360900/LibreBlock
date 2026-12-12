@@ -302,15 +302,28 @@ abstract class Menu(
         focused = null
     }
 
+    /** Keep class of spec ui/gaps A2: a return keeps the widgets' state and focus and applies no initial focus. */
+    protected open val keepsState: Boolean get() = false
+    private var opened = false
+
     override fun onOpen() {
         super.onOpen()
+        if (opened && keepsState) {
+            if (guiRenderer.widgetInput.inputType.isKeyboard) focused?.let { focus(it) }
+            return
+        }
+        opened = true
         reset()
         if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
     }
 
+    /** Another screen opened over this one; a keep-class screen only clears a focus capturing text input (spec ui/gaps A1). */
     override fun onHide() {
         super.onHide()
-        reset()
+        if (!keepsState) return reset()
+        activeElement?.onMouseLeave()
+        activeElement = null
+        if (focused?.capturesTextInput == true) focused = null
     }
 
     override fun onClose() {

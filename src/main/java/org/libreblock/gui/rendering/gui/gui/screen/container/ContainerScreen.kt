@@ -146,6 +146,16 @@ abstract class ContainerScreen<C : Container>(
         cacheUpToDate = false
     }
 
+    /** Another screen opened over this one: a recipe book search box capturing text input loses focus (spec ui/gaps A1). */
+    override fun onHide() {
+        super.onHide()
+        val book = recipeBook ?: return
+        if (!book.searchFocused) return
+        val previous = tabOrder.focused
+        tabOrder.clearFocus()
+        book.onFocusChanged(previous, null)
+    }
+
     override fun onClose() {
         super.onClose()
         if (closed) return

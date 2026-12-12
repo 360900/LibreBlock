@@ -169,10 +169,10 @@ class DebugShortcuts(private val context: RenderContext) {
             feedback(if (option.value) "debug.improvedTransparency.on" else "debug.improvedTransparency.off")
         }
         chord("debug_gamemode_switcher", KeyCodes.KEY_F4) {
-            val gui = context.renderer[GUIRenderer]?.gui ?: return@chord
-            if (gui.elementOrder.isNotEmpty()) return@chord
+            val renderer = context.renderer[GUIRenderer] ?: return@chord
+            if (renderer.gui.elementOrder.isNotEmpty()) return@chord
             if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.gamemodes.error")
-            gui.push(GameModeSwitcherScreen)
+            renderer.gui.push(GameModeSwitcherScreen(renderer))
         }
         chord("debug_options", KeyCodes.KEY_F6, ignoreConsumer = true) {
             val gui = context.renderer[GUIRenderer]?.gui ?: return@chord

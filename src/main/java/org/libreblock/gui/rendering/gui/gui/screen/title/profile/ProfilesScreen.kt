@@ -181,10 +181,10 @@ class ProfilesScreen(
 
     private fun settingsScreen(manager: StorageProfileManager<*>?): (() -> Unit)? = when (manager) {
         AccountProfileManager -> ({ AccountsScreen.open(guiRenderer) })
-        ControlsProfileManager -> ({ guiRenderer.gui.push(ControlsSettingsMenu) })
-        ErosProfileManager -> ({ guiRenderer.gui.push(LanguageSettingsMenu) })
-        GUIProfileManager -> ({ guiRenderer.gui.push(GUISettingsMenu) })
-        RenderingProfileManager -> ({ guiRenderer.gui.push(VideoSettingsMenu) })
+        ControlsProfileManager -> ({ guiRenderer.gui.push(ControlsSettingsMenu(guiRenderer)) })
+        ErosProfileManager -> ({ guiRenderer.gui.push(LanguageSettingsMenu(guiRenderer)) })
+        GUIProfileManager -> ({ guiRenderer.gui.push(GUISettingsMenu(guiRenderer)) })
+        RenderingProfileManager -> ({ guiRenderer.gui.push(VideoSettingsMenu(guiRenderer)) })
         ResourcesProfileManager -> ({ ModsPacksScreen.open(guiRenderer, ModsPacksScreen.Section.PACKS) })
         else -> null
     }

@@ -294,6 +294,14 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         tabOrder.add(SEARCH_STOP, 0) { if (container.tab == CreativeTabs.SEARCH) SEARCH_STOP else null }
     }
 
+    /** Another screen opened over this one: the search box capturing text input loses focus (spec ui/gaps A1). */
+    override fun onHide() {
+        super.onHide()
+        if (!searchFocused) return
+        searchFocused = false
+        if (tabOrder.focused === SEARCH_STOP) tabOrder.clearFocus()
+    }
+
     override fun onOpen() {
         super.onOpen()
         container.creative.sync.attach()

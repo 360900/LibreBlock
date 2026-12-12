@@ -229,10 +229,11 @@ class GUIRenderer(
         return popper.onScroll(scrollOffset) || dragged.onScroll(scrollOffset) || gui.onScroll(scrollOffset)
     }
 
-    private val hudHidden get() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen
+    /** The loading-level screen is open: the HUD block, camera overlays included, is not drawn (ui/hud statement 2). */
+    val levelLoading get() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen
 
     override fun prepareDrawAsync() {
-        if (!hudHidden) hud?.drawAsync()
+        if (!levelLoading) hud?.drawAsync()
         gui.drawAsync()
         popper.drawAsync()
         dragged.drawAsync()
@@ -247,7 +248,7 @@ class GUIRenderer(
     }
 
     override fun draw() {
-        if (!hudHidden) hud?.draw()
+        if (!levelLoading) hud?.draw()
         gui.draw()
         popper.draw()
         dragged.draw()

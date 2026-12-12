@@ -35,13 +35,24 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-/** The pause screen (spec ui/screens statements 21 to 23); without the menu it only shows "Game Paused". */
+/** The pause screen (spec ui/screens statements 21 to 23); without the menu it only shows "Game Paused". Rebuild class: every return and resize builds its buttons anew (spec ui/gaps A4). */
 class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecScreen(guiRenderer, if (showMenu) Backgrounds.MENU else Backgrounds.NONE) {
     private val local = context.session?.let { SingleplayerSessions.manager(it) } != null
     private val rows: MutableMap<Pause.Row, List<Element>> = LinkedHashMap()
 
     init {
         guiRenderer.context.session?.camera?.interactions?.use?.cancel()
+        build()
+    }
+
+    override fun rebuild(): Boolean {
+        clearWidgets()
+        rows.clear()
+        build()
+        return true
+    }
+
+    private fun build() {
         if (showMenu) {
             rows[Pause.Row.BACK] = listOf(button(tr("menu.returnToGame"), 204) { guiRenderer.gui.pop() })
             rows[Pause.Row.ADVANCEMENTS] = listOf(
@@ -56,7 +67,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
             )
             customButton()?.let { rows[Pause.Row.CUSTOM] = listOf(it) }
             rows[Pause.Row.OPTIONS] = listOf(
-                button(tr("menu.options"), 98) { guiRenderer.gui.push(OptionsMenu) },
+                button(tr("menu.options"), 98) { guiRenderer.gui.push(OptionsMenu(guiRenderer)) },
                 button(tr("options.worldOptions.button"), 98) { PlaceholderScreen.open(guiRenderer, tr("options.worldOptions.button")) },
             )
             lateinit var disconnect: ButtonElement

@@ -124,4 +124,23 @@ class ToastSpecTest {
         assertEquals(100, ToastSpec.NowPlaying.width(63))
         assertEquals(-50.0f, ToastSpec.NowPlaying.x(100, 0.5f))
     }
+
+    @Test
+    fun `toasts run unseen while the HUD is hidden (ui gaps C)`() {
+        val animation = ToastSpec.Animation()
+        val wanted = { time: Long -> if (time < ToastSpec.duration(1.0)) Visibility.SHOW else Visibility.HIDE }
+        assertTrue(animation.update(0, wanted))
+        assertEquals(listOf("in"), ToastSpec.sounds(listOf<String?>(null), animation.state, "in", "out"))
+        assertFalse(ToastSpec.drawn(false))
+        assertFalse(animation.update(600, wanted))
+        assertFalse(animation.update(3000, wanted))
+        assertTrue(ToastSpec.drawn(true))
+        assertEquals(267.0f, ToastSpec.x(427, ToastSpec.WIDTH, animation.portion(3000)))
+        assertEquals(0, ToastSpec.y(0, ToastSpec.SLOT_HEIGHT))
+        assertFalse(animation.update(5599, wanted))
+        assertTrue(animation.update(5600, wanted))
+        assertEquals(listOf("out"), ToastSpec.sounds(listOf<String?>(), animation.state, "in", "out"))
+        assertFalse(animation.finished(6199))
+        assertTrue(animation.finished(6201))
+    }
 }

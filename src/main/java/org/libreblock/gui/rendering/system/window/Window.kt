@@ -40,6 +40,9 @@ interface Window : ObserverOwner {
     /** Video modes of the monitor the window is on (ui/options-video, fullscreen resolution). */
     val videoModes: List<WindowStartup.VideoMode> get() = emptyList()
 
+    /** The monitor the window is on, 0 for none. */
+    val monitor: Long get() = 0L
+
     /** Applies changed exclusive fullscreen and fullscreen resolution options while fullscreen. */
     fun refreshFullscreen() = Unit
 

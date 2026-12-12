@@ -43,13 +43,18 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private val options = GameOptionsManager.options
     private val rendering = guiRenderer.context.profile
     private val window = guiRenderer.context.window
-    private val modes = window.videoModes
-    private var textures = textureState()
-    private var resolution = options.fullscreenResolution.value
+    private var modes = window.videoModes
+    private val textures = textureState()
+    private val resolution = options.fullscreenResolution.value
     private val refreshers = ArrayList<Pair<Any, () -> Unit>>()
     private var refreshing = false
+    private var monitor = window.monitor
 
     init {
+        rows()
+    }
+
+    private fun rows() {
         header(tr("options.video.display"))
         big(resolution())
         small(
@@ -87,8 +92,8 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             toggle("options.vignette", options.vignette),
             cycle("options.attackIndicator", options.attackIndicator, listOf(0, 1, 2)) { if (it == 0) "OFF" else tr(if (it == 1) "options.attack.crosshair" else "options.attack.hotbar").message },
             SliderElement(guiRenderer, "", 0.0f, 40.0f, (options.chunkSectionFadeInTime.value * 20.0).toFloat(), { OptionsSpec.chunkFade(it.toInt() / 20.0) }) { changed(null) { options.chunkSectionFadeInTime.set(it.toInt() / 20.0) } }.also { slider -> refreshers += Pair(slider) { slider.value = (options.chunkSectionFadeInTime.value * 20.0).toFloat() } },
-            ButtonElement(guiRenderer, tr("menu.options.video.gui")) { guiRenderer.gui.push(GUISettingsMenu) },
-            ButtonElement(guiRenderer, tr("menu.options.video.clouds")) { guiRenderer.gui.push(CloudSettingsMenu) },
+            ButtonElement(guiRenderer, tr("menu.options.video.gui")) { guiRenderer.gui.push(GUISettingsMenu(guiRenderer)) },
+            ButtonElement(guiRenderer, tr("menu.options.video.clouds")) { guiRenderer.gui.push(CloudSettingsMenu(guiRenderer)) },
             toggle(tr("menu.options.video.fog").message, { rendering.fog.enabled }) { rendering.fog.enabled = it },
             toggle(tr("menu.options.video.fullbright").message, { rendering.light.fullbright }) { rendering.light.fullbright = it },
             fovEffects(),
@@ -96,6 +101,19 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             ButtonElement(guiRenderer, tr("profiles.title")) { ProfilesScreen.open(guiRenderer) },
         )
         refresh()
+    }
+
+    /** After the keep steps, a window now on another monitor applies the waiting sliders and rebuilds the list (spec ui/gaps A4). */
+    override fun relayoutKeep() {
+        super.relayoutKeep()
+        if (window.monitor == monitor) return
+        flush()
+        rebuildList {
+            refreshers.clear()
+            monitor = window.monitor
+            modes = window.videoModes
+            rows()
+        }
     }
 
     private fun textureState() = Triple(options.mipmapLevels.value, options.textureFiltering.value, options.maxAnisotropyBit.value)
@@ -191,13 +209,6 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         return slider
     }
 
-    override fun onOpen() {
-        super.onOpen()
-        textures = textureState()
-        resolution = options.fullscreenResolution.value
-        refresh()
-    }
-
     override fun onClose() {
         super.onClose()
         if (options.fullscreenResolution.value != resolution) window.refreshFullscreen()
@@ -207,7 +218,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         val control = if (PlatformInfo.OS == OSTypes.MAC) ModifierKeys.SUPER else ModifierKeys.CONTROL
         if (scrollOffset.y != 0.0f && guiRenderer.context.input.isKeyDown(control)) {
-            VideoOptionsSpec.guiScaleStep(options.guiScale.value, options.maxGuiScale(), sign(scrollOffset.y).toInt())?.let { changed(null) { options.guiScale.set(it) }; return true }
+            VideoOptionsSpec.guiScaleStep(options.guiScale.value, options.maxGuiScale(), sign(scrollOffset.y).toInt())?.let { changed(null) { options.guiScale.set(it) }; scrollTo(0.0); return true }
         }
         return super.onScroll(position, scrollOffset)
     }

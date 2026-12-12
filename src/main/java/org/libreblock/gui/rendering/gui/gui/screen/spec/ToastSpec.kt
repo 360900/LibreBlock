@@ -64,6 +64,9 @@ object ToastSpec {
         fun finished(now: Long) = state == Visibility.HIDE && start >= 0 && now - start > SLIDE_MS
     }
 
+    /** Toasts keep updating every frame but draw only while the HUD is shown, with or without a screen (spec ui/gaps C1, C2). */
+    fun drawn(hudShown: Boolean) = hudShown
+
     fun x(width: Int, toastWidth: Int, portion: Float) = width - toastWidth * portion
     fun y(slot: Int, toastHeight: Int) = slot * toastHeight
     fun slotsNeeded(height: Int) = (height + SLOT_HEIGHT - 1) / SLOT_HEIGHT

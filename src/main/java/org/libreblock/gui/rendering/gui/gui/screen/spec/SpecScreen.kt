@@ -52,7 +52,20 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     override var activeElement: Element? = null
     override var activeDragElement: Element? = null
     private var focused: Element? = null
+        set(value) {
+            if (field === value) return
+            field?.onFocusChange(false)
+            field = value
+            value?.onFocusChange(true)
+        }
     private var laidOut = Pair(-1, -1)
+    private var opened = false
+
+    /** Keep class of spec ui/gaps A2: a relayout re-places the widgets, keeping their values, focus and scroll; a return keeps focus and applies no initial focus. */
+    protected open val keepsState: Boolean get() = false
+
+    /** Rebuild class of spec ui/gaps A2: drops every widget and builds them anew from current state; false when the screen does not rebuild. */
+    protected open fun rebuild(): Boolean = false
 
     /** Redraws every frame, for animated screens. */
     protected open val animated = false
@@ -60,6 +73,9 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     override val menuBlur: Boolean get() = backgroundType == Backgrounds.MENU
 
     val widgets: List<Element> get() = placed.map { it.element }
+
+    /** The top-left corner of a placed widget in GUI pixels. */
+    fun position(element: Element): Vec2f? = placed.find { it.element === element }?.let { Vec2f(it.x, it.y) }
 
     val width get() = guiRenderer.scaledSize.x.toInt()
     val height get() = guiRenderer.scaledSize.y.toInt()
@@ -87,6 +103,14 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         placed.removeAll { it.element === element }
         if (focused === element) focused = null
         if (activeElement === element) activeElement = null
+    }
+
+    /** Drops every widget, for a rebuild. */
+    protected fun clearWidgets() {
+        activeElement?.onMouseLeave()
+        activeElement = null
+        focused = null
+        placed.clear()
     }
 
     protected fun tr(key: String, vararg data: Any?): ChatComponent = ScreenText.tr(context, key, *data)
@@ -139,10 +163,11 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         return null
     }
 
+    /** A click focuses the clicked widget after its action ran (spec ui/gaps A8). */
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         val pair = getAt(position)
-        if (action == MouseActions.PRESS) focused = pair?.first?.takeIf { it.canFocus }
         pair?.first?.onMouseAction(pair.second, button, action, count)
+        if (action == MouseActions.PRESS) focused = pair?.first?.takeIf { it.canFocus && placed.any { entry -> entry.element === it } }
         return true
     }
 
@@ -152,13 +177,14 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         return true
     }
 
+    /** Hover follows the pointer only in mouse mode; in keyboard modes the highlight stays on the focused widget (ui/widgets statements 7 and 8). */
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        super<AbstractLayout>.onMouseMove(position, absolute)
+        if (!guiRenderer.widgetInput.inputType.isKeyboard) super<AbstractLayout>.onMouseMove(position, absolute)
         return true
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        super<AbstractLayout>.onMouseEnter(position, absolute)
+        if (!guiRenderer.widgetInput.inputType.isKeyboard) super<AbstractLayout>.onMouseEnter(position, absolute)
         return true
     }
 
@@ -239,22 +265,47 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         super.tick()
     }
 
-    private fun reset() {
+    override val capturesTextInput: Boolean get() = focused?.capturesTextInput == true
+
+    private fun unhover() {
         for (entry in placed) if (entry.element is AbstractButtonElement) entry.element.onMouseLeave()
         activeElement = null
-        focused = null
     }
 
-    override fun onOpen() {
-        super.onOpen()
-        reset()
+    /** Clears focus, places the widgets and applies initial focus (ui/widgets statement 18). */
+    protected fun initialFocus() {
+        unhover()
+        focused = null
         forceSilentApply()
         if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
     }
 
+    /** The keep-class relayout step (spec ui/gaps A2): re-places the widgets and draws the kept focus in keyboard mode. */
+    protected open fun relayoutKeep() {
+        forceSilentApply()
+        if (guiRenderer.widgetInput.inputType.isKeyboard) focused?.let { focus(it) }
+    }
+
+    /** A first open builds and applies initial focus; a later one runs the relayout step of the screen's class (spec ui/gaps A1). */
+    override fun onOpen() {
+        super.onOpen()
+        unhover()
+        if (opened && keepsState) return relayoutKeep()
+        if (opened) rebuild()
+        opened = true
+        initialFocus()
+    }
+
+    override fun onGuiResize() {
+        if (!opened) return
+        if (keepsState) relayoutKeep() else if (rebuild()) initialFocus()
+    }
+
+    /** Another screen opened over this one: only a widget capturing text input loses focus (spec ui/gaps A1). */
     override fun onHide() {
         super.onHide()
-        reset()
+        unhover()
+        if (focused?.capturesTextInput == true) focused = null
     }
 
     /** Closes the screen even when Escape is disabled on it. */

@@ -171,7 +171,9 @@ class GUIManager(
             }
             element.apply()
         }
+        val top = elementOrder.firstOrNull()
         orderLock.release()
+        ((top as? LayoutedGUIElement<*>)?.layout as? Screen)?.onGuiResize()
     }
 
     override fun drawAsync() {

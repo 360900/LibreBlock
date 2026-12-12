@@ -112,6 +112,7 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
 
     override fun onHide() {
         super.onHide()
+        focus(null)
         guiRenderer.context.queue += { close() }
     }
 

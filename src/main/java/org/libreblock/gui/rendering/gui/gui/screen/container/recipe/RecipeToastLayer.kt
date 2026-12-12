@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
@@ -63,6 +64,7 @@ class RecipeToastLayer(guiRenderer: GUIRenderer) : Element(guiRenderer), Layoute
             toast = null
             return
         }
+        if (!ToastSpec.drawn(guiRenderer.hud?.enabled != false)) return
         val canvas = RecipeBookCanvas(guiRenderer, offset, consumer, options)
         val x = (size.x - WIDTH * shown.portion(now)).toInt()
         val y = 0

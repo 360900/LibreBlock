@@ -349,9 +349,11 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
         forceSilentApply()
     }
 
+    /** Another screen opened over this one: a focused widget capturing text input loses focus (spec ui/gaps A1). */
     override fun onHide() {
         clearTooltip()
         super.onHide()
+        if (capturesTextInput) focus(null)
     }
 
     override fun onClose() {

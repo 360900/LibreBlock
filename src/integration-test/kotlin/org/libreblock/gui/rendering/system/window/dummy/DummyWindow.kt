@@ -38,6 +38,7 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     override var cursorMode: CursorModes = CursorModes.NORMAL
     override var cursorShape: CursorShapes = CursorShapes.ARROW
     override var title: String = ""
+    override var monitor: Long = 0L
     override val iconified: Boolean by observed(false)
     override val focused: Boolean by observed(true)
 

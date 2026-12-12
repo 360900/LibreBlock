@@ -51,10 +51,12 @@ class OverlayManager(
     }
 
     override fun draw() {
-        val hudHidden = context.renderer[GUIRenderer]?.hud?.enabled == false
+        val gui = context.renderer[GUIRenderer]
+        val hudHidden = gui?.hud?.enabled == false
+        val loading = gui?.levelLoading == true
         for (overlay in overlays) {
             overlay.update()
-            if (!overlay.render || (hudHidden && overlay in hud)) {
+            if (!overlay.render || !drawn(overlay in hud, hudHidden, loading)) {
                 continue
             }
             context.system.reset(blending = true, depthTest = false)
@@ -64,5 +66,8 @@ class OverlayManager(
 
     companion object {
         const val OVERLAY_Z = 0.0f
+
+        /** HUD camera overlays draw neither while the HUD is hidden nor under the loading-level screen; their state keeps updating (spec ui/gaps D1 to D3). */
+        fun drawn(hudOverlay: Boolean, hudHidden: Boolean, levelLoading: Boolean) = !hudOverlay || (!hudHidden && !levelLoading)
     }
 }

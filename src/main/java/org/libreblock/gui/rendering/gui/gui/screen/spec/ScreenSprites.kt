@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 
 /** Sprites and whole textures of the non-container screens (spec ui/screens, Data and identifiers). */
 object ScreenSprites {
@@ -50,6 +51,10 @@ object ScreenSprites {
         ADVANCEMENT_WINDOW to Pair(Pair(256, 256), Pair(252, 140)),
         CREDITS_VIGNETTE to WHOLE,
         GameModeSwitcherScreen.BACKGROUND to Pair(Pair(128, 128), Pair(125, 75)),
+        LanguageSettingsMenu.LIST to WHOLE,
+        LanguageSettingsMenu.LIST_IN_WORLD to WHOLE,
+        LanguageSettingsMenu.HEADER_IN_WORLD to WHOLE,
+        LanguageSettingsMenu.FOOTER_IN_WORLD to WHOLE,
     ) + List(6) { "$PANORAMA$it" to WHOLE } + ("${PANORAMA}overlay" to WHOLE) + BookSignSpec.WOODS.flatMap { listOf(BookSignSpec.signTexture(it, false) to WHOLE, BookSignSpec.signTexture(it, true) to WHOLE) }
 
     private val SPRITES: List<String> = buildList {

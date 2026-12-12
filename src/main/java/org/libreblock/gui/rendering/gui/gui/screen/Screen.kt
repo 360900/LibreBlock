@@ -55,4 +55,7 @@ abstract class Screen(
     override fun drawAsync() {
         if (context.session == null) cacheUpToDate = false
     }
+
+    /** The relayout step of the current screen on a GUI resize (spec ui/gaps A2), after its widgets were placed for the new size. */
+    open fun onGuiResize() = Unit
 }

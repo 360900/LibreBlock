@@ -11,59 +11,252 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.language.LanguageUtil.languages
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.GUIBuilder
-import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenRelayout
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.gui.widgets.SelectionList
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
-class LanguageSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRenderer, PREFERRED_WIDTH) {
+/**
+ * The language screen (spec ui/screens statement 50): search box, a list of the languages of every pack and a footer with Font Settings and Done.
+ * Keep class; the search box takes initial focus and the list opens centred on the current language (spec ui/gaps A4, A7).
+ */
+class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     private val profile = guiRenderer.context.environment.profiles.eros.general
-    private val title = TextElement(guiRenderer, "menu.options.language.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-    private val done = ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
-    private val buttons = guiRenderer.context.environment.assets.languages().entries.sortedBy { it.key }.map { (code, info) -> LanguageButton(code, info.toString()) }
+    private val languages = guiRenderer.context.environment.assets.languages().entries.sortedBy { it.key }.map { (code, info) -> Language(code, info.name, info.region) }
+    val search = add(TextBoxElement(guiRenderer, placeholder = tr("gui.language.search").message, onChangeCallback = { filter() }).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
+    val list = add(LanguageList())
+    private val font = button(TextComponent(tr("options.font.title").message + "...")) { guiRenderer.gui.push(FontSettingsMenu(guiRenderer)) }
+    private val done = button(tr("gui.done")) {
+        apply()
+        guiRenderer.gui.pop()
+    }
+    private var built = false
+    override val keepsState get() = true
+    override val narrationTitle get() = tr("options.language.title").message
 
-    init {
-        val list = ScrollListElement(guiRenderer, ROW_HEIGHT)
-        list.items = buttons
-        this += title
-        this += list
-        this += done
-        buttons.find { it.code.equals(profile.language, ignoreCase = true) }?.let { it.selected = true; list.scrollTo(it) }
+    class Language(val code: String, val name: String, val region: String) {
+        val text = "$name ($region)"
+        fun matches(query: String) = name.contains(query, ignoreCase = true) || region.contains(query, ignoreCase = true)
     }
 
-    private fun select(code: String) {
+    init {
+        list.chosen = languages.find { it.code.equals(profile.language, ignoreCase = true) }
+        list.entries = languages
+        list.scroll = list.chosen?.let { ScreenRelayout.languageCentre(height, languages.indexOf(it), languages.size) } ?: 0.0
+    }
+
+    private fun filter() {
+        val query = search.value.trim()
+        list.entries = languages.filter { it.matches(query) }
+        list.scroll = list.scroll
+        cacheUpToDate = false
+    }
+
+    private fun apply(language: Language? = list.chosen) {
+        val code = language?.code ?: return
         val changed = profile.language != code
         profile.language = code
         IntegratedLanguage.load(code)
         if (changed) PackService.run { PackService.reloads.reload() }
-        for (button in buttons) button.selected = button.code == code
-        title.text = "menu.options.language.title".i18n()
-        done.textElement.text = "menu.options.done".i18n()
+        cacheUpToDate = false
     }
 
-    private inner class LanguageButton(val code: String, val name: String) : ButtonElement(guiRenderer, name, false, { select(code) }) {
-        var selected = false
+    override fun layout(width: Int, height: Int) {
+        val stack = ScreenSpec.FONT_HEIGHT + STACK_SPACING + SEARCH_HEIGHT
+        val headerTop = (ScreenRelayout.LANGUAGE_HEADER - stack) / 2
+        move(search, ScreenSpec.alignX(width, SEARCH_WIDTH), headerTop + ScreenSpec.FONT_HEIGHT + STACK_SPACING)
+        list.size = Vec2f(width, ScreenRelayout.languageListHeight(height))
+        move(list, 0, ScreenRelayout.LANGUAGE_HEADER)
+        val buttons = footerTop(height) + ScreenSpec.FONT_HEIGHT + STACK_SPACING
+        move(font, width / 2 - ScreenSpec.BUTTON_WIDTH - BUTTON_GAP / 2, buttons)
+        move(done, width / 2 + BUTTON_GAP / 2, buttons)
+    }
+
+    private fun footerTop(height: Int) = height - ScreenRelayout.LANGUAGE_FOOTER + (ScreenRelayout.LANGUAGE_FOOTER - ScreenSpec.FONT_HEIGHT - STACK_SPACING - ScreenSpec.BUTTON_HEIGHT) / 2
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val title = tr("options.language.title")
+        val stack = ScreenSpec.FONT_HEIGHT + STACK_SPACING + SEARCH_HEIGHT
+        canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), (ScreenRelayout.LANGUAGE_HEADER - stack) / 2)
+        val warning = tr("options.languageAccuracyWarning")
+        canvas.text(warning, ScreenSpec.centeredLeft(width / 2, canvas.width(warning)), footerTop(height), WARNING_COLOR)
+    }
+
+    /** First open: the list resize step with the first layout's size, then the search box takes focus in either input mode (spec ui/gaps A7). */
+    override fun onOpen() {
+        val first = !built
+        built = true
+        super.onOpen()
+        if (!first) return
+        list.resize()
+        focus(search)
+    }
+
+    override fun relayoutKeep() {
+        super.relayoutKeep()
+        list.resize()
+    }
+
+    /** The language list: rows 270 wide and 18 high, the selected entry being the chosen language (spec ui/gaps A5, ui/widgets statements 73 to 76). */
+    inner class LanguageList : Element(guiRenderer) {
+        var entries: List<Language> = emptyList()
             set(value) {
                 field = value
-                textElement.text = if (value) "» $name «" else name
+                cacheUpToDate = false
             }
+        var chosen: Language? = null
+            set(value) {
+                field = value
+                cacheUpToDate = false
+            }
+        var scroll = 0.0
+            set(value) {
+                field = value.coerceIn(0.0, max().toDouble())
+                cacheUpToDate = false
+            }
+        private var focused = false
+        private var hovered: Int? = null
+        override val canFocus get() = entries.isNotEmpty()
+
+        private val height get() = size.y.toInt()
+        private val rowLeft get() = size.x.toInt() / 2 - ROW_WIDTH / 2
+        private fun max() = ScreenRelayout.maxScroll(ScreenRelayout.LANGUAGE_ROW * entries.size, height)
+        private fun entryTop(index: Int) = ScreenRelayout.FIRST_OFFSET - scroll.toInt() + ScreenRelayout.LANGUAGE_ROW * index
+        private val selected get() = chosen?.let { entries.indexOf(it) }?.takeIf { it >= 0 }
+
+        /** The list resize step (spec ui/gaps A5). */
+        fun resize() {
+            scroll = ScreenRelayout.resize(scroll, 0, height, List(entries.size) { ScreenRelayout.LANGUAGE_ROW }, selected)
+        }
+
+        private fun select(index: Int, keyboard: Boolean) {
+            chosen = entries[index]
+            val top = entryTop(index)
+            if (!keyboard && top + 2 >= 0 && top + ScreenRelayout.LANGUAGE_ROW - 2 <= height) return
+            scroll = ScreenRelayout.scrollIntoView(scroll, 0, height, ScreenRelayout.LANGUAGE_ROW * index, ScreenRelayout.LANGUAGE_ROW, max())
+        }
+
+        override fun onFocusChange(focused: Boolean) {
+            this.focused = focused
+            if (focused && selected == null && entries.isNotEmpty()) select(0, true)
+            cacheUpToDate = false
+        }
+
+        private fun indexAt(position: Vec2f): Int? {
+            val x = position.x.toInt()
+            val y = position.y.toInt()
+            if (x < rowLeft || x >= rowLeft + ROW_WIDTH || y < 0 || y >= height) return null
+            return entries.indices.firstOrNull { y >= entryTop(it) && y < entryTop(it) + ScreenRelayout.LANGUAGE_ROW }
+        }
+
+        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+            if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
+            val index = indexAt(position) ?: return true
+            select(index, false)
+            if (count >= 2) apply(entries[index])
+            return true
+        }
+
+        override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+            val index = indexAt(position)
+            if (index != hovered) cacheUpToDate = false
+            hovered = index
+            return true
+        }
+
+        override fun onMouseEnter(position: Vec2f, absolute: Vec2f) = onMouseMove(position, absolute)
+
+        override fun onMouseLeave(): Boolean {
+            if (hovered != null) cacheUpToDate = false
+            hovered = null
+            return true
+        }
+
+        override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+            scroll -= scrollOffset.y * (ScreenRelayout.LANGUAGE_ROW / 2)
+            return true
+        }
+
+        override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+            if (type == KeyChangeTypes.RELEASE || entries.isEmpty()) return false
+            val index = selected
+            when (key) {
+                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> apply()
+                KeyCodes.KEY_UP -> if (index != null && index > 0) select(index - 1, true) else return false
+                KeyCodes.KEY_DOWN -> if (index != null && index < entries.lastIndex) select(index + 1, true) else return false
+                else -> return false
+            }
+            return true
+        }
+
+        override fun forceSilentApply() {
+            cacheUpToDate = false
+        }
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            val width = size.x.toInt()
+            val inWorld = context.session != null
+            val clipped = HudCanvas(guiRenderer, offset, consumer.scissor(offset.x, offset.y, offset.x + width, offset.y + height), options)
+            ScreenBackground.tile(clipped, if (inWorld) LIST_IN_WORLD else LIST, 0, 0, width, height, ScreenSpec.MENU_TILE, 0, -(scroll.toInt() % ScreenSpec.MENU_TILE))
+            val keyboard = guiRenderer.widgetInput.inputType.isKeyboard
+            for ((index, language) in entries.withIndex()) {
+                val top = entryTop(index)
+                if (top + ScreenRelayout.LANGUAGE_ROW < 0 || top > height) continue
+                val outline = when {
+                    language === chosen -> if (focused) HudCanvas.WHITE else SelectionList.OUTLINE_GREY
+                    index == hovered && !keyboard -> SelectionList.OUTLINE_GREY
+                    else -> null
+                }
+                if (outline != null) {
+                    clipped.fill(rowLeft, top, rowLeft + ROW_WIDTH, top + ScreenRelayout.LANGUAGE_ROW, outline)
+                    clipped.fill(rowLeft + 1, top + 1, rowLeft + ROW_WIDTH - 1, top + ScreenRelayout.LANGUAGE_ROW - 1, 0xFF000000.toInt())
+                }
+                val text = TextComponent(language.text)
+                clipped.text(text, width / 2 - clipped.width(text) / 2, top + (ScreenRelayout.LANGUAGE_ROW - ScreenSpec.FONT_HEIGHT) / 2 + 1)
+            }
+            val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+            ScreenBackground.tile(canvas, if (inWorld) HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, -2, width, 2, ScreenSpec.MENU_TILE)
+            ScreenBackground.tile(canvas, if (inWorld) FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width, 2, ScreenSpec.MENU_TILE)
+            val bar = ScrollArea(0, 0, width, height, ScreenRelayout.LANGUAGE_ROW * entries.size + ScreenRelayout.PADDING)
+            bar.amount = scroll
+            if (!bar.canScroll) return
+            val barX = rowLeft + ROW_WIDTH + 8
+            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX.toFloat(), 0.0f, ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())
+            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+        }
     }
 
-    companion object : GUIBuilder<LayoutedGUIElement<LanguageSettingsMenu>> {
-        private const val PREFERRED_WIDTH = 220.0f
-        private const val ROW_HEIGHT = 24.0f
-
-        override fun build(guiRenderer: GUIRenderer) = LayoutedGUIElement(LanguageSettingsMenu(guiRenderer))
+    companion object {
+        const val ROW_WIDTH = 270
+        private const val SEARCH_WIDTH = 200
+        private const val SEARCH_HEIGHT = 15
+        private const val STACK_SPACING = 4
+        private const val BUTTON_GAP = 8
+        private const val WARNING_COLOR = 0xFFBABABA.toInt()
+        const val LIST = "textures/gui/menu_list_background"
+        const val LIST_IN_WORLD = "textures/gui/inworld_menu_list_background"
+        const val HEADER_IN_WORLD = "textures/gui/inworld_header_separator"
+        const val FOOTER_IN_WORLD = "textures/gui/inworld_footer_separator"
     }
 }

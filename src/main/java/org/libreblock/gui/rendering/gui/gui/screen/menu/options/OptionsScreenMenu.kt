@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 /** An options screen: delayed sliders apply 600 ms after the last change, and removing the screen flushes them and saves `options.txt`. */
 abstract class OptionsScreenMenu(guiRenderer: GUIRenderer, preferredWidth: Float) : Menu(guiRenderer, preferredWidth) {
     private val pending = LinkedHashMap<String, Pair<Long, () -> Unit>>()
+    override val keepsState get() = true
 
     /** A slider over the integers `[min, max]` using the integer slider mapping of ui/options-video. */
     protected fun intSlider(label: String, min: Int, max: Int, initial: Int, apply: (Int) -> Unit): SliderElement {
@@ -48,6 +49,11 @@ abstract class OptionsScreenMenu(guiRenderer: GUIRenderer, preferredWidth: Float
     override fun tick() {
         super.tick()
         flush(System.currentTimeMillis())
+    }
+
+    override fun onHide() {
+        super.onHide()
+        GameOptionsManager.save()
     }
 
     override fun onClose() {

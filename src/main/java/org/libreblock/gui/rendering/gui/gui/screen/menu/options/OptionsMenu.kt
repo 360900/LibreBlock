@@ -29,22 +29,23 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.mods.ModsPacksScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import kotlin.math.roundToInt
 
-/** The options screen (spec ui/screens statement 37). */
+/** The options screen (spec ui/screens statement 37); keep class, each button opens a new sub-screen (spec ui/gaps A3, A4). */
 class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+    override val keepsState get() = true
     private val camera = guiRenderer.context.profile.camera
     private val fov = add(SliderElement(guiRenderer, "FOV", 30.0f, 110.0f, camera.fov.coerceIn(30.0f, 110.0f), { OptionsSpec.fov(it.roundToInt()) }) { camera.fov = it.roundToInt().toFloat() })
     private val online = button(tr("options.online")) { PlaceholderScreen.open(guiRenderer, tr("options.online")) }
     private val grid: List<Element> = listOf(
         button(tr("options.skinCustomisation")) { PlaceholderScreen.open(guiRenderer, tr("options.skinCustomisation")) },
-        button(tr("options.sounds")) { guiRenderer.gui.push(MusicSettingsMenu) },
-        button(tr("options.video")) { guiRenderer.gui.push(VideoSettingsMenu) },
-        button(tr("options.controls")) { guiRenderer.gui.push(ControlsSettingsMenu) },
-        button(tr("options.language")) { guiRenderer.gui.push(LanguageSettingsMenu) },
-        button(tr("options.chat")) { guiRenderer.gui.push(ChatSettingsMenu) },
+        button(tr("options.sounds")) { guiRenderer.gui.push(MusicSettingsMenu(guiRenderer)) },
+        button(tr("options.video")) { guiRenderer.gui.push(VideoSettingsMenu(guiRenderer)) },
+        button(tr("options.controls")) { guiRenderer.gui.push(ControlsSettingsMenu(guiRenderer)) },
+        button(tr("options.language")) { guiRenderer.gui.push(LanguageSettingsMenu(guiRenderer)) },
+        button(tr("options.chat")) { guiRenderer.gui.push(ChatSettingsMenu(guiRenderer)) },
         button(tr("options.resourcepack")) { ModsPacksScreen.open(guiRenderer, ModsPacksScreen.Section.PACKS) },
-        button(tr("options.accessibility")) { guiRenderer.gui.push(AccessibilityMenu) },
+        button(tr("options.accessibility")) { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) },
         button(tr("options.telemetry")) {}.apply { disabled = true },
-        button(tr("options.credits_and_attribution")) { guiRenderer.gui.push(CreditsAndAttributionScreen) },
+        button(tr("options.credits_and_attribution")) { guiRenderer.gui.push(CreditsAndAttributionScreen(guiRenderer)) },
     )
     private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }
 
@@ -53,6 +54,11 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     val buttons get() = grid
+
+    override fun onHide() {
+        super.onHide()
+        GameOptionsManager.save()
+    }
 
     override fun onClose() {
         super.onClose()
