@@ -254,6 +254,9 @@ class ItemPickupParticle(session: PlaySession, val item: Entity, val target: Ent
     /** rendering/entity-flames 4.2: the fire flag, extracted once when the animation starts. */
     val burning = EntityLight.flame(item)
 
+    /** rendering/entity-light-shadows A13.1: the light extracted once, with partial tick 1, when the animation starts. */
+    val light = EntityLight.light(item, 1.0f, session.world::getLight)
+
     init {
         updateTarget()
         saveTarget()

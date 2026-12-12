@@ -19,7 +19,11 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.swing.SwingTypes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.Item
 
 /** Spec rendering/camera rules 46 and 54 to 62. */
 class HandTransformsTest {
@@ -152,7 +156,10 @@ class HandTransformsTest {
 
     @Test
     fun `crossbow charge ticks`() {
-        assertEquals(listOf(25, 20, 15, 10), (0..3).map { UseAnimations.chargeTicks(it) })
+        val crossbow = object : Item(minecraft("crossbow")) {}
+        fun stack(level: Int) = ItemStack(crossbow, components = ItemComponents(mapOf(minecraft("enchantments") to mapOf("minecraft:quick_charge" to level))))
+        assertEquals(listOf(25, 20, 15, 10), (0..3).map { UseAnimations.chargeTicks(stack(it)) })
+        assertEquals(25, UseAnimations.chargeTicks(ItemStack(crossbow)))
     }
 
     @Test

@@ -192,19 +192,40 @@ class EntityFlamesTest {
     }
 
     @Test
-    fun infiniteHeightStopsAtTheVertexLimit() {
+    fun infiniteHeightStopsAtTheFlameCap() {
         assertEquals(Float.POSITIVE_INFINITY, EntityFlames.height(0.0f, 1.0f))
-        assertEquals(EntityFlames.MAX_QUADS, EntityFlames.count(Float.POSITIVE_INFINITY))
+        assertEquals(4096, EntityFlames.FLAME_QUADS)
+        assertEquals(EntityFlames.FLAME_QUADS, EntityFlames.count(Float.POSITIVE_INFINITY))
     }
 
     @Test
     fun hugeHeightNeverDecreases() {
         assertEquals(8388609.0f, 8388609.0f - EntityFlames.STEP)
-        assertEquals(EntityFlames.MAX_QUADS, EntityFlames.count(8388609.0f))
+        assertEquals(EntityFlames.FLAME_QUADS, EntityFlames.count(8388609.0f))
         assertEquals(8388607.5f, 8388608.0f - EntityFlames.STEP)
         assertEquals(8388607.0f, 8388607.5f - EntityFlames.STEP)
-        assertEquals(EntityFlames.MAX_QUADS, EntityFlames.count(8388608.0f))
+        assertEquals(EntityFlames.FLAME_QUADS, EntityFlames.count(8388608.0f))
         assertTrue(EntityFlames.count(8388608.0f, Int.MAX_VALUE) > 4194303)
+    }
+
+    @Test
+    fun flameCapKeepsShorterFlames() {
+        val below = 4095 * EntityFlames.STEP
+        assertEquals(EntityFlames.count(below, Int.MAX_VALUE), EntityFlames.count(below))
+        assertEquals(4095, EntityFlames.count(4094.5f * EntityFlames.STEP))
+        assertEquals(4096, EntityFlames.count(4095.5f * EntityFlames.STEP))
+        assertEquals(4096, EntityFlames.count(5000.0f * EntityFlames.STEP))
+        assertEquals(5000, EntityFlames.count(4999.5f * EntityFlames.STEP, Int.MAX_VALUE))
+        assertEquals(EntityFlames.quads(4096), EntityFlames.quads(5000).take(4096))
+    }
+
+    @Test
+    fun capAndBatchLimitTogether() {
+        val batch = EntityFlames.Batch()
+        val count = EntityFlames.count(Float.POSITIVE_INFINITY)
+        repeat(1023) { assertEquals(4096, batch.reserve(count)) }
+        assertEquals(4095, batch.reserve(count))
+        assertEquals(0, batch.reserve(EntityFlames.count(1.0f)))
     }
 
     @Test

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.models.item
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.world.positions.BlockPosition
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -85,7 +86,7 @@ sealed interface ItemRangeProperty {
         override fun get(ctx: ItemResolveContext): Float {
             val owner = ctx.livingOwner ?: return 0.0f
             if ((ItemStackComponents.get(ctx.stack, ItemStackComponents.CHARGED_PROJECTILES, ctx.registries) as? List<*>)?.isNotEmpty() == true) return 0.0f
-            return (CROSSBOW_USE_DURATION - owner.remainingUseTicks).toFloat() / CROSSBOW_CHARGE_TICKS
+            return (CROSSBOW_USE_DURATION - owner.remainingUseTicks).toFloat() / PerItemPredictions.crossbowChargeDuration(ctx.stack, ctx.registries)
         }
     }
 
@@ -175,7 +176,6 @@ sealed interface ItemRangeProperty {
 
     companion object {
         const val CROSSBOW_USE_DURATION = 72000
-        const val CROSSBOW_CHARGE_TICKS = 25
 
         private fun bool(data: JsonObject, key: String, default: Boolean) = data[key] as? Boolean ?: default
 

@@ -184,6 +184,14 @@ class VehicleTest {
     }
 
     @Test
+    fun hurtRockUsesTheSineTable() {
+        // entity/combat-visuals: hurt time 1, damage 10, direction 1, partial 0 rocks by S(1.0) = 0.8414514 degrees, not the exact 0.8414710
+        assertEquals(0.8414514f, MinecartRenderer.rockAngle(1.0f, 10.0f, 1), 1.0e-7f)
+        assertEquals(-0.8414514f, MinecartRenderer.rockAngle(1.0f, 10.0f, -1), 1.0e-7f)
+        assertEquals(0.0f, MinecartRenderer.rockAngle(0.0f, 10.0f, 1))
+    }
+
+    @Test
     fun tntMinecartFuse5() {
         val fuse = MinecartRenderer.fuseRemaining(5, 0.5f)
         assertEquals(5.5f, fuse)

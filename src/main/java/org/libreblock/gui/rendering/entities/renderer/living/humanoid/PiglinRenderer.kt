@@ -158,7 +158,7 @@ class PiglinRenderer<E : LivingEntity>(
             val z = entity as ZombifiedPiglin
             PiglinAnimation.zombifiedPiglin(pose, state, z.isAggressive, MobItems.mainHandEmpty(z), isBaby)
         } else {
-            PiglinAnimation.piglin(pose, state, poseOf(), isBaby)
+            PiglinAnimation.piglin(pose, state, poseOf(), isBaby, HumanoidAnimation.crossbowCharge(entity))
         }
         submitBase(model.name, model.mesh, pose, base, translucent = true)
         worn.submit(base, pose, isBaby, state.walkPosition)

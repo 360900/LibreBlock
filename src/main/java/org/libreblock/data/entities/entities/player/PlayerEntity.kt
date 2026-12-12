@@ -32,6 +32,8 @@ import org.libreblock.data.entities.interpolation.SteppedInterpolator
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.item.items.dye.DyeableItem
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
@@ -143,28 +145,22 @@ abstract class PlayerEntity(
         SPEAR,
     }
 
+    /** rendering/entity-models 34: a charged crossbow holds; the using hand with use ticks left takes its use animation's pose. */
     fun armPose(hand: Hands): ArmPose {
         val stack = equipment[hand.slot] ?: return ArmPose.EMPTY
-        val isUsingThis = usingHand == hand
-        val id = stack.item.identifier
-        val hasBlocksAttacks = BLOCKS_ATTACKS !in stack.components.removed && (BLOCKS_ATTACKS in stack.components.added || id == SHIELD)
-        if (isUsingThis && hasBlocksAttacks) return ArmPose.BLOCK
-        if (id == CROSSBOW) {
-            val charged = (stack.components[CHARGED_PROJECTILES] as? List<*>)?.isNotEmpty() == true
-            if (charged && swing.active == null) return ArmPose.CROSSBOW_HOLD
-            if (isUsingThis) return ArmPose.CROSSBOW_CHARGE
+        if (stack.item.identifier == CROSSBOW && ItemData.templates(stack, "minecraft:charged_projectiles").isNotEmpty() && swing.active == null) return ArmPose.CROSSBOW_HOLD
+        if (usingHand != hand || PerItemPredictions.useDuration(stack, session.registries) - usingTicks <= 0) return ArmPose.ITEM
+        return when (PerItemPredictions.useAnimation(stack)) {
+            "block" -> ArmPose.BLOCK
+            "bow" -> ArmPose.BOW_AND_ARROW
+            "trident" -> ArmPose.THROW_TRIDENT
+            "crossbow" -> ArmPose.CROSSBOW_CHARGE
+            "spyglass" -> ArmPose.SPYGLASS
+            "toot_horn" -> ArmPose.TOOT_HORN
+            "brush" -> ArmPose.BRUSH
+            "spear" -> ArmPose.SPEAR
+            else -> ArmPose.ITEM
         }
-        if (isUsingThis) {
-            return when (id) {
-                BOW -> ArmPose.BOW_AND_ARROW
-                TRIDENT -> ArmPose.THROW_TRIDENT
-                SPYGLASS -> ArmPose.SPYGLASS
-                GOAT_HORN -> ArmPose.TOOT_HORN
-                BRUSH -> ArmPose.BRUSH
-                else -> if (KINETIC_WEAPON in stack.components.added && KINETIC_WEAPON !in stack.components.removed) ArmPose.SPEAR else ArmPose.ITEM
-            }
-        }
-        return ArmPose.ITEM
     }
 
     fun stopSleepingWithoutWakeUpdate() {
@@ -218,16 +214,7 @@ abstract class PlayerEntity(
         val MAIN_ARM_DATA = Avatar.MAIN_ARM_DATA
 
         private val SNEAKING = Vec2f(0.6f, 1.5f)
-        private val BLOCKS_ATTACKS = minecraft("blocks_attacks")
-        private val CHARGED_PROJECTILES = minecraft("charged_projectiles")
-        private val KINETIC_WEAPON = minecraft("kinetic_weapon")
-        private val SHIELD = minecraft("shield")
-        private val BOW = minecraft("bow")
         private val CROSSBOW = minecraft("crossbow")
-        private val TRIDENT = minecraft("trident")
-        private val SPYGLASS = minecraft("spyglass")
-        private val GOAT_HORN = minecraft("goat_horn")
-        private val BRUSH = minecraft("brush")
         const val PLAYER_STEPS = 3
         const val PLAYER_WEIGHT = 2
 

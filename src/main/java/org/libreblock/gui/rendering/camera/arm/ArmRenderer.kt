@@ -215,7 +215,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     /** Rules 54 to 62. */
     private fun pose(player: LocalPlayerEntity, hand: Hands, stack: ItemStack, matrix: MMat4f, s: Float, type: SwingTypes?, a: Float, v: Float, partial: Float) {
         val using = player.using?.takeIf { it.hand == hand }
-        val (animation, duration) = UseAnimations.of(stack)
+        val (animation, duration) = UseAnimations.of(stack, player.session.registries)
         val remaining = using?.let { duration - it.tick } ?: 0
         val time = duration - (remaining - partial + 1.0f)
         if (HandTransforms.spinPose(stack.item.identifier == UseAnimations.CROSSBOW_ITEM, using != null && remaining > 0, player.isRiptideAttacking)) return HandTransforms.spinAttack(matrix, s, v)
@@ -223,7 +223,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             val charged = UseAnimations.isChargedCrossbow(stack)
             HandTransforms.itemArm(matrix, s, v)
             if (using != null && remaining > 0 && !charged) {
-                HandTransforms.crossbowCharge(matrix, s, time, UseAnimations.chargeTicks(quickCharge(stack)))
+                HandTransforms.crossbowCharge(matrix, s, time, UseAnimations.chargeTicks(stack, player.session.registries))
             } else {
                 HandTransforms.itemSwing(matrix, s, type, a)
                 if (charged && a < 0.001f && hand == Hands.MAIN) HandTransforms.crossbowCharged(matrix, s)
@@ -263,8 +263,6 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val delay = (data?.get("delay_ticks") as? Number)?.toInt() ?: 0
         return SpearAnimation.Use(time, delay, duration("dismount_conditions"), duration("knockback_conditions"), duration("damage_conditions"))
     }
-
-    private fun quickCharge(stack: ItemStack) = stack.enchanting.enchantments.entries.firstOrNull { it.key.identifier == QUICK_CHARGE }?.value ?: 0
 
     private fun swapScale(stack: ItemStack?) = if (stack != null && UseAnimations.isSpear(stack)) SPEAR_SWAP_SCALE else 1.0f
 
@@ -341,7 +339,6 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         private val LEFT_ARM_SLIM = libreblock("left_arm_slim")
         private val RIGHT_ARM_SLIM = libreblock("right_arm_slim")
         private val KINETIC_WEAPON = minecraft("kinetic_weapon")
-        private val QUICK_CHARGE = minecraft("quick_charge")
         private const val SPEAR_SWAP_SCALE = 1.95f
 
         /** Rule 40; only the sleeping test reads the camera entity (rendering/first-person-light 12 and 13). */

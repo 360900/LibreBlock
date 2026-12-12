@@ -359,4 +359,52 @@ class EntityLightTest {
         assertEquals(arrowHit("minecart"), 100)
         assertEquals(arrowHit("zombie"), 0)
     }
+
+    fun `item entity resting in fire burns every tick and stops once out`() {
+        val session = world()
+        session[0, 64, 0] = session.state("fire")
+        val item = session.spawn<Entity>("item", Vec3d(0.5, 64.0, 0.5))
+        repeat(5) {
+            item.forceTick()
+            assertEquals(item.burningTime, 160, "tick $it")
+        }
+        assertTrue(item.physics.onGround)
+        session[0, 64, 0] = null
+        item.forceTick()
+        assertEquals(item.burningTime, 0)
+    }
+
+    fun `experience orb base tick clears fire`() {
+        val session = world()
+        session[0, 64, 0] = session.state("fire")
+        val orb = session.spawn<Entity>("experience_orb", Vec3d(0.5, 64.0, 0.5))
+        orb.forceTick()
+        orb.forceTick()
+        assertEquals(orb.burningTime, 160)
+        session[0, 64, 0] = null
+        orb.forceTick()
+        assertEquals(orb.burningTime, 0)
+    }
+
+    fun `piston move of the local player runs its own pass`() {
+        val session = world()
+        session[1, 64, 0] = session.state("fire")
+        val player = session.spawn(onGround = true)
+        val physics = player.physics()
+        physics.moves.clear()
+        val start = physics.tickStart
+        physics.move(Vec3d(1.0, 0.0, 0.0), pushed = true)
+        assertEquals(physics.position.x, 1.5, 1.0E-9)
+        assertEquals(player.burningTime, 160)
+        assertTrue(physics.moves.isEmpty())
+        assertEquals(physics.tickStart, start)
+    }
+
+    fun `piston move of an item entity ignites it`() {
+        val session = world()
+        session[1, 64, 0] = session.state("lava")
+        val item = session.spawn<Entity>("item", Vec3d(0.5, 64.0, 0.5))
+        item.physics.move(Vec3d(1.0, 0.0, 0.0), pushed = true)
+        assertEquals(item.burningTime, 300)
+    }
 }

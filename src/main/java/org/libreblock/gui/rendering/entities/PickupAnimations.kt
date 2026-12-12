@@ -56,6 +56,7 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
 
     private fun create(particle: ItemPickupParticle) = ItemEntityRenderer(renderer, particle.item as ItemEntity).apply {
         flame.frozen = particle.burning
+        lightOverride = particle.light
         shadow.enabled = false
         name.enabled = false
         hitbox.enabled = false

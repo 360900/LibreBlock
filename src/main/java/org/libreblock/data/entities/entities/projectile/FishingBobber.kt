@@ -114,6 +114,7 @@ class FishingBobber(session: PlaySession, entityType: EntityType, data: EntityDa
         val physics = physics
         val velocity = physics.velocity
         physics.submersion.tick()
+        baseTickFire()
         if (owner !is PlayerEntity) return discard()
         if (physics.onGround) {
             if (++groundLife >= 1200) return discard()

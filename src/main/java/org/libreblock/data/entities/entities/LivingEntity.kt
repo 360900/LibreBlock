@@ -138,7 +138,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         }
 
     @get:SynchronizedEntityData // aka using riptide
-    val isRiptideAttacking: Boolean
+    open val isRiptideAttacking: Boolean
         get() = getLivingEntityFlag(0x04)
 
     private val _health: Float? by data(HEALTH_DATA, null)

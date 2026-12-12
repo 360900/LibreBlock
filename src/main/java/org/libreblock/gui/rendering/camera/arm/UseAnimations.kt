@@ -18,8 +18,8 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.ItemData
-import org.libreblock.protocol.protocol.buffers.codec.Codecs
-import kotlin.math.floor
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
+import org.libreblock.data.registries.registries.Registries
 
 /** Item use animations (protocol/item-components ids) and the first-person item rules 42, 56 and 57 of spec rendering/camera. */
 enum class UseAnimations {
@@ -51,28 +51,20 @@ enum class UseAnimations {
         private const val BLOCKS_ATTACKS = "minecraft:blocks_attacks"
         private const val KINETIC_WEAPON = "minecraft:kinetic_weapon"
         private const val CHARGED_PROJECTILES = "minecraft:charged_projectiles"
-        private const val INSTRUMENT = "minecraft:instrument"
 
         operator fun get(id: Int) = VALUES.getOrNull(id) ?: NONE
 
-        private fun instrument(stack: ItemStack): Int {
-            val value = ItemData[stack, INSTRUMENT] ?: return 0
-            val inline = (value as? Codecs.IdOr<*>)?.value as? Map<*, *> ?: value as? Map<*, *> ?: return 0
-            val seconds = (inline["use_duration"] as? Number)?.toFloat() ?: return 0
-            return floor(seconds * 20.0f).toInt()
-        }
-
         private fun consumable(stack: ItemStack) = ItemData.consumable(stack)?.let { consumable -> Pair(VALUES.firstOrNull { it.name.equals(consumable.animation, true) } ?: NONE, (consumable.seconds * 20.0f).toInt()) }
 
-        /** Rule 57: the use animation and use duration D. */
-        fun of(stack: ItemStack): Pair<UseAnimations, Int> {
+        /** Rule 57: the use animation and use duration D; a goat horn's instrument may be a registry entry. */
+        fun of(stack: ItemStack, registries: Registries? = null): Pair<UseAnimations, Int> {
             val identifier = stack.item.identifier
             val fixed = when {
                 identifier == BOW_ITEM -> Pair(BOW, LONG)
                 identifier == CROSSBOW_ITEM -> Pair(CROSSBOW, LONG)
                 identifier == TRIDENT_ITEM -> Pair(TRIDENT, LONG)
                 identifier == SPYGLASS_ITEM -> Pair(SPYGLASS, 1200)
-                identifier == GOAT_HORN -> Pair(TOOT_HORN, instrument(stack))
+                identifier == GOAT_HORN -> Pair(TOOT_HORN, PerItemPredictions.goatHornDuration(stack, registries))
                 identifier == BRUSH_ITEM -> Pair(BRUSH, 200)
                 identifier.namespace == "minecraft" && identifier.path.endsWith("bundle") -> Pair(BUNDLE, 200)
                 else -> null
@@ -103,7 +95,7 @@ enum class UseAnimations {
             return setOf(using)
         }
 
-        /** Rule 56: charge ticks from the quick charge level. */
-        fun chargeTicks(quickCharge: Int) = floor((1.25f - 0.25f * quickCharge) * 20.0f).toInt()
+        /** Rule 56: charge ticks from the crossbow's `minecraft:crossbow_charge_time` enchantment effects. */
+        fun chargeTicks(stack: ItemStack, registries: Registries? = null) = PerItemPredictions.crossbowChargeDuration(stack, registries)
     }
 }

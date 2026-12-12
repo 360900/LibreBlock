@@ -140,7 +140,7 @@ open class EntityItemOwner(val entity: Entity) : ItemOwnerView {
         }
 
     override val useDuration get() = useStack?.let { PerItemPredictions.useDuration(it, entity.session.registries) } ?: 0
-    override val remainingUseTicks get() = useDuration - (local?.using?.tick ?: 0)
+    override val remainingUseTicks get() = useDuration - (livingEntity?.usingTicks ?: 0)
 
     override fun cooldown(stack: ItemStack, partialTick: Float) = local?.items?.cooldown?.fraction(stack, partialTick) ?: 0.0f
 }

@@ -39,6 +39,8 @@ class UseAnimationsTest {
         assertEquals(Pair(UseAnimations.TRIDENT, 72000), UseAnimations.of(stack("trident")))
         assertEquals(Pair(UseAnimations.SPYGLASS, 1200), UseAnimations.of(stack("spyglass")))
         assertEquals(Pair(UseAnimations.TOOT_HORN, 0), UseAnimations.of(stack("goat_horn")))
+        assertEquals(Pair(UseAnimations.TOOT_HORN, 140), UseAnimations.of(stack("goat_horn", mapOf("instrument" to mapOf("use_duration" to 7.0f, "range" to 256.0f)))))
+        assertEquals(Pair(UseAnimations.TOOT_HORN, 70), UseAnimations.of(stack("goat_horn", mapOf("instrument" to mapOf("use_duration" to 3.5f, "range" to 64.0f)))))
         assertEquals(Pair(UseAnimations.BRUSH, 200), UseAnimations.of(stack("brush")))
         assertEquals(Pair(UseAnimations.BUNDLE, 200), UseAnimations.of(stack("red_bundle")))
     }

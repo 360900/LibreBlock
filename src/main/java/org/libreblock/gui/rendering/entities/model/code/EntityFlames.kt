@@ -37,6 +37,9 @@ object EntityFlames {
     const val OFFSET_STEP = 0.02f
     const val VERTEX_LIMIT = 16777215
     const val MAX_QUADS = VERTEX_LIMIT / 4
+
+    /** LibreBlock's answer to the open question: one flame draws at most this many quads, so a huge box cannot build a huge mesh. */
+    const val FLAME_QUADS = 4096
     val SPRITES = listOf(minecraft("block/fire_0"), minecraft("block/fire_1"))
 
     /** Statement 6: the box size of the render state; a display entity's box is 0 by 0. */
@@ -49,7 +52,7 @@ object EntityFlames {
     fun height(width: Float, height: Float) = height / scale(width)
 
     /** 6.3: quads drawn while the 32-bit height stays above 0, stopping at [limit] (a huge or infinite height never runs down). */
-    fun count(height: Float, limit: Int = MAX_QUADS): Int {
+    fun count(height: Float, limit: Int = FLAME_QUADS): Int {
         var left = height
         var count = 0
         while (left > 0.0f && count < limit) {

@@ -102,6 +102,17 @@ object InsideBlocksPhysics {
         tickStart = position
     }
 
+    /** physics/movement 77 and 115, rendering/entity-light-shadows A6a case 3: a piston move runs one extra pass for that move alone. */
+    fun EntityPhysics<*>.applyPushedInsideBlocks(start: Vec3d) {
+        val recorded = ArrayList(moves)
+        val begin = tickStart
+        moves.clear()
+        moves += start to position
+        applyInsideBlocks()
+        moves += recorded
+        tickStart = begin
+    }
+
     fun EntityPhysics<*>.applyInsideBlocksSegment(start: Vec3d, end: Vec3d) {
         val aabb = aabb ?: return
         runInsideBlocksPass(aabb, listOf(start to end), split = false)

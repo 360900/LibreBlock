@@ -44,6 +44,7 @@ import org.libreblock.physics.handlers.movement.SneakAdjuster
 import org.libreblock.physics.handlers.movement.StepAdjuster
 import org.libreblock.physics.parts.CollisionMovementPhysics.collide
 import org.libreblock.physics.parts.InsideBlocksPhysics
+import org.libreblock.physics.parts.InsideBlocksPhysics.applyPushedInsideBlocks
 import org.libreblock.physics.submersion.SubmersionState
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -351,13 +352,17 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         // TODO: prevent moving into unloaded chunks
 
         val length2 = collisionMovement.length2()
+        val start = position
         if (length2 > 1.0E-7 || adjusted.length2() - length2 < 1.0E-7) {
-            val start = position
             forceTeleport(position + collisionMovement.unsafe)
-            if (deferInsideBlocks) moves += start to position
+            if (deferInsideBlocks && !pushed) moves += start to position
         }
         if (entity.attachment.vehicle == null) walkDistance += collisionMovement.xz.length().toFloat() * 0.6f
-        if (deferInsideBlocks) return moveDeferred(adjusted.unsafe, collisionMovement.unsafe)
+        if (deferInsideBlocks) {
+            moveDeferred(adjusted.unsafe, collisionMovement.unsafe)
+            if (pushed) applyPushedInsideBlocks(start)
+            return
+        }
 
         val vertical = updateCollision(adjusted.unsafe, collisionMovement.unsafe)
 

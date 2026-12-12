@@ -48,6 +48,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
 
     /** Firework rocket client tick (entity/client-entities 45). */
     override fun tick() {
+        baseTickFire()
         val physics = physics
         val velocity = physics.velocity
         val id = _attachedEntity

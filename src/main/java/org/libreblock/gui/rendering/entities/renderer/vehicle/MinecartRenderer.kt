@@ -39,12 +39,12 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.TNTRenderLogic
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
+import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Behaviors 82 and 126: every minecart with its display block; the old (default) rail placement, not the experimental new one. */
@@ -211,9 +211,12 @@ class MinecartRenderer(renderer: EntitiesRenderer, entity: AbstractMinecart) : M
             matrix.rotateZAssign(rad(-pitch))
         }
 
+        /** Behaviors 81 and 126, entity/combat-visuals 5: the hurt rock in degrees, with the table sine. */
+        fun rockAngle(hurt: Float, damage: Float, direction: Int) = SineTable.sin(hurt.toDouble()) * hurt * damage / 10.0f * direction
+
         /** The hurt rock around +X while [hurt] is above 0. */
         fun rock(matrix: MMat4f, hurt: Float, damage: Float, direction: Int) {
-            if (hurt > 0.0f) matrix.rotateXAssign(rad(sin(hurt) * hurt * damage / 10.0f * direction))
+            if (hurt > 0.0f) matrix.rotateXAssign(rad(rockAngle(hurt, damage, direction)))
         }
 
         /** The display block transform: scale 0.75, translate −0.5, (offset − 8)/16, 0.5, turn 90 degrees around Y. */

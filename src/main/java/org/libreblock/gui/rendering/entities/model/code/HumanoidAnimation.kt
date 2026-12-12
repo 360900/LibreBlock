@@ -14,7 +14,9 @@
 
 package org.libreblock.gui.rendering.entities.model.code
 
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rotlerp
@@ -58,6 +60,9 @@ object HumanoidAnimation {
     fun ModelPose.arm(arm: Arms) = this[if (arm == Arms.RIGHT) "right_arm" else "left_arm"]
 
     /** Behavior 19 to 21 and 24 to 28: reset, head, walk, passenger, crouch and arm poses, without swing, bob and swim. */
+    /** Behavior 25: the charge fraction of the crossbow [entity] is using, 0 while it uses nothing. */
+    fun crossbowCharge(entity: LivingEntity) = entity.usingItem?.let { PerItemPredictions.crossbowChargeProgress(it, entity.usingTicks, entity.session.registries) } ?: 0.0f
+
     fun setup(pose: ModelPose, state: LivingRenderState, input: Input = Input(), bob: Boolean = true) {
         pose.reset()
         val head = pose["head"]

@@ -148,6 +148,12 @@ object PerItemPredictions {
         }
     }
 
+    /** rendering/entity-models 25: the used ticks, clamped to the charge duration, divided by that duration. */
+    fun crossbowChargeProgress(stack: ItemStack, usedTicks: Int, registries: Registries? = null): Float {
+        val duration = crossbowChargeDuration(stack, registries)
+        return usedTicks.coerceIn(0, duration).toFloat() / duration
+    }
+
     /** Statement 17: crossbow release check. */
     fun releaseCrossbow(stack: ItemStack, remainingTicks: Int, registries: Registries? = null): Boolean {
         val charged = ItemData.templates(stack, "minecraft:charged_projectiles")

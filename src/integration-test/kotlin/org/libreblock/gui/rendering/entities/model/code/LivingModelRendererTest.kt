@@ -22,6 +22,7 @@ import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
@@ -34,6 +35,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.time.TimeSource
 
 /** rendering/entity-models behaviors 10 and 13 to 15, entity/combat-visuals behaviors 1 and 2, rendering/particles rule 145. */
 @Test(groups = ["entity_renderer", "rendering"])
@@ -110,5 +112,20 @@ class LivingModelRendererTest {
         pickup.tick()
         assertTrue(pickup.removed)
         assertTrue(animations.sync(listOf(pickup), 0.0f).isEmpty())
+    }
+
+    fun `picked up item keeps the light of the animation start`() {
+        val renderer = EntityRendererTestUtil.create()
+        val session = renderer.session
+        val item = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY).apply { init() }
+        item.burningTime = 100
+        val pickup = ItemPickupParticle(session, item, renderer.createEntity(Pig))
+        assertEquals(pickup.light, EntityLight.light(item, 1.0f, session.world::getLight))
+        assertEquals(pickup.light.block, 15)
+        item.burningTime = 0
+        assertEquals(EntityLight.light(item, 1.0f, session.world::getLight).block, session.world.getLight(BlockPosition(0, 64, 0)).block)
+        val copy = PickupAnimations(renderer).sync(listOf(pickup), 0.0f).single()
+        copy.update(TimeSource.Monotonic.markNow())
+        assertEquals(copy.light, pickup.light)
     }
 }

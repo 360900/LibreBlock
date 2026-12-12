@@ -73,6 +73,10 @@ abstract class EntityRenderer<E : Entity>(
     @Volatile
     var positionOverride: Vec3d? = null
 
+    /** When set, the light extracted once instead of every frame, such as for an item-pickup animation (rendering/entity-light-shadows A13.1). */
+    @Volatile
+    var lightOverride: LightLevel? = null
+
     /** Set when a block entity draws this entity, such as a spawner's display mob. */
     @Volatile
     var display: EntityDisplay? = null
@@ -102,7 +106,7 @@ abstract class EntityRenderer<E : Entity>(
     open fun update(time: ValueTimeMark, delta: Duration) {
         updateRenderInfo(time)
         updateMatrix(delta)
-        light = getCurrentLight()
+        light = lightOverride ?: getCurrentLight()
         features.update(delta)
     }
 

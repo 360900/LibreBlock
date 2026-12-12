@@ -52,6 +52,7 @@ class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) 
     }
 
     override fun tick() {
+        entity.baseTickFire()
         tickOldPosition = position
         // This is not 100% vanilla, but performance optimized
         if (position.y < entity.session.world.dimension.minY - 20.0) return // ignore out of world entities
@@ -62,6 +63,8 @@ class ItemEntityPhysics(entity: ItemEntity) : EntityPhysics<ItemEntity>(entity) 
         if (!onGround || (velocity.x * velocity.x + velocity.z * velocity.z) > 9.999999747378752E-6 || (entity.age + (entity.id ?: 0)) % 4 == 0) {
             move()
             updateFriction()
+        } else {
+            checkBlockCollisions()
         }
         submersion.tick()
     }

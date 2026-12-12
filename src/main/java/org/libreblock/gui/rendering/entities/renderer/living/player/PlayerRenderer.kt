@@ -96,6 +96,7 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         input.using = entity.usingHand?.getArm(state.mainArm)
         input.rightArm = armPose(Arms.RIGHT, state)
         input.leftArm = armPose(Arms.LEFT, state)
+        input.crossbowCharge = HumanoidAnimation.crossbowCharge(entity)
         if ((if (state.mainArm == Arms.RIGHT) input.rightArm else input.leftArm).twoHanded) {
             if (state.mainArm == Arms.RIGHT) input.leftArm = if (held(Arms.LEFT, state) == null) ArmPose.EMPTY else ArmPose.ITEM
             else input.rightArm = if (held(Arms.RIGHT, state) == null) ArmPose.EMPTY else ArmPose.ITEM

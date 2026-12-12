@@ -148,7 +148,7 @@ class BoatRenderer(renderer: EntitiesRenderer, entity: Boat, private val model: 
         fun transform(matrix: MMat4f, yaw: Float, hurt: Float, damage: Float, direction: Int, bubble: Float) {
             matrix.translateAssign(Vec3f(0.0f, LIFT, 0.0f))
             matrix.rotateYAssign(rad(180.0f - yaw))
-            if (hurt > 0.0f) matrix.rotateXAssign(rad(sin(hurt) * hurt * damage / 10.0f * direction))
+            if (hurt > 0.0f) matrix.rotateXAssign(rad(MinecartRenderer.rockAngle(hurt, damage, direction)))
             if (bubble != 0.0f) matrix.rotateAxisAssign(Vec3f(1.0f, 0.0f, 1.0f), rad(bubble))
             matrix.scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f))
             matrix.rotateYAssign(rad(90.0f))

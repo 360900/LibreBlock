@@ -93,6 +93,9 @@ class LocalPlayerEntity(
     var autoSpinAttackTicks = 0
     var autoSpinAttackDamage = 0.0f
 
+    /** physics/movement 90 and 99: a locally started riptide spin is active before the server's flag arrives. */
+    override val isRiptideAttacking: Boolean get() = super.isRiptideAttacking || autoSpinAttackTicks > 0
+
     /** Created on login and kept across respawns; null before the first login. */
     var statistics: StatisticsCounter? = null
 
@@ -169,7 +172,6 @@ class LocalPlayerEntity(
             return
         }
         if (strength.tick(items.inventory[EquipmentSlots.MAIN_HAND])) hands.resetSwap()
-        if (autoSpinAttackTicks > 0) autoSpinAttackTicks--
         items.cooldown.tick()
         items.inventory.tick()
         session.camera.interactions.use.tickUsing()

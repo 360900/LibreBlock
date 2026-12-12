@@ -21,7 +21,9 @@ import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.primitive.d
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.MovementPacketSender
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
@@ -352,11 +354,28 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     override fun travel(input: MovementInput) {
+        val box = aabb
         when {
             entity.attachment.vehicle != null -> super.travel(input)
             entity.isSwimming -> travelSwimming(input)
             entity.abilities.flying -> travelFlying(input)
             else -> super.travel(input)
+        }
+        if (entity.autoSpinAttackTicks > 0 && box != null) autoSpinAttack(box)
+    }
+
+    /** physics/movement 91: after travel the spin loses a tick, then ends on the first living entity touched or, touching nothing, on a horizontal collision. */
+    private fun autoSpinAttack(before: AABB) {
+        entity.autoSpinAttackTicks--
+        val area = before + (aabb ?: return)
+        val touched = entity.session.world.entities.filter { it !== entity && !(it is PlayerEntity && it.gamemode == Gamemodes.SPECTATOR) && it.physics.aabb?.intersects(area) == true }
+        when {
+            touched.any { it is LivingEntity } -> {
+                entity.autoSpinAttackTicks = 0
+                velocity *= -0.2
+            }
+
+            touched.isEmpty() && horizontalCollision -> entity.autoSpinAttackTicks = 0
         }
     }
 
