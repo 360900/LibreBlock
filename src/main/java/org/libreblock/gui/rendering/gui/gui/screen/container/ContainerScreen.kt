@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.Container
@@ -22,6 +23,9 @@ import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.DurableItem
@@ -38,6 +42,9 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
+import org.libreblock.gui.rendering.entities.portrait.GuiPortrait
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
@@ -95,6 +102,7 @@ abstract class ContainerScreen<C : Container>(
     private var closed = false
     private var initialized = false
     private var overlays: MutableList<() -> Unit>? = null
+    private var portrait: EntityPortrait? = null
 
     override var canPop = false
 
@@ -166,6 +174,8 @@ abstract class ContainerScreen<C : Container>(
             lastHoveredBundle = -1
         }
         container.close()
+        portrait?.unload()
+        portrait = null
     }
 
     /** Closes from the client (closing rule 1, tooltip rule 8.7). */
@@ -263,6 +273,32 @@ abstract class ContainerScreen<C : Container>(
     }
 
     protected abstract fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int)
+
+    /** The follow rule: [entity] drawn inside ([x0], [y0]) to ([x1], [y1]) relative to the image at [scale] pixels per block, facing the mouse. */
+    protected fun drawEntity(canvas: ContainerSprites.Canvas, entity: Entity, x0: Int, y0: Int, x1: Int, y1: Int, scale: Float, offset: Float, mouseX: Int, mouseY: Int) {
+        val portrait = portrait(entity) ?: return
+        val divisor = (entity as? LivingEntity)?.let { it.attributes[MinecraftAttributes.SCALE].toFloat() } ?: 1.0f
+        val height = entity.dimensions.y / divisor
+        val (body, head, pitch) = ContainerFormulas.follow(left + x0, top + y0, left + x1, top + y1, scale, offset, height, entity.eyeHeight / divisor, mouseX, mouseY)
+        val matrix = GuiPortrait.follow(left + x0, top + y0, left + x1, top + y1, scale, height / 2.0f + offset, -pitch)
+        drawPortrait(canvas, portrait.quads(EntityPortrait.Pose(body, head, pitch)), matrix, x0, y0, x1, y1)
+    }
+
+    /** The mount of a mount screen inside (26, 18) to (78, 70) at scale 17 with a vertical follow offset of 0.25 (Mount screens). */
+    protected fun drawMount(canvas: ContainerSprites.Canvas, mount: Entity, mouseX: Int, mouseY: Int) = drawEntity(canvas, mount, 26, 18, 78, 70, 17.0f, 0.25f, mouseX, mouseY)
+
+    /** Draws portrait [quads] placed by [matrix], clipped to ([x0], [y0]) to ([x1], [y1]) relative to the image. */
+    protected fun drawPortrait(canvas: ContainerSprites.Canvas, quads: List<EntityPortrait.Quad>, matrix: Mat4f, x0: Int, y0: Int, x1: Int, y1: Int) {
+        val hud = canvas.hud
+        GuiPortrait.draw(quads, matrix, left + x0, top + y0, left + x1, top + y1, hud.offset, hud.scale, hud.consumer, hud.options)
+    }
+
+    /** The portrait of [entity], kept while the screen shows the same entity. */
+    protected fun portrait(entity: Entity): EntityPortrait? {
+        this.portrait?.let { if (it.entity === entity) return it else it.unload() }
+        val entities = context.renderer[EntitiesRenderer] ?: return null
+        return EntityPortrait(entities, entity).also { this.portrait = it }
+    }
 
     protected open fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) = Unit
 

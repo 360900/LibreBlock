@@ -23,6 +23,7 @@ import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 
 /** The extracted state of a living entity for one frame (rendering/entity-models behaviors 2, 9 to 12 and 19). */
 class LivingRenderState {
@@ -98,6 +99,16 @@ class LivingRenderState {
         }
         swing = entity.swingAnimation(partial)
         swingArm = if (entity.swingingHand == Hands.MAIN) mainArm else mainArm.opposite()
+    }
+
+    /** inventory/containers follow rule: the portrait's body yaw, head yaw and head pitch (0 while fall flying), drawn at entity scale 1. */
+    fun portrait(pose: EntityPortrait.Pose) {
+        bodyRotation = pose.bodyYaw
+        val sign = if (upsideDown) -1.0f else 1.0f
+        headYaw = sign * pose.headYaw
+        headPitch = if (fallFlying) 0.0f else sign * pose.headPitch
+        height /= scale
+        scale = 1.0f
     }
 
     fun placement(flip: Float = 90.0f) = EntityRenderLogic.Placement(

@@ -20,7 +20,10 @@ import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.types.*
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
@@ -29,6 +32,10 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.map.MapRecord
 import org.libreblock.data.world.map.WorldMaps
+import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
+import org.libreblock.gui.rendering.entities.portrait.GuiPortrait
+import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateX
+import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateZ
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.colored
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
@@ -571,6 +578,25 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
             canvas.sprite(sprite, left + 8, top + 48, 16, 16)
         }
         if (container.error) canvas.sprite("container/smithing/error", left + 65, top + 46, 28, 21)
+        drawStand(canvas)
+    }
+
+    /** The armour-stand preview of the result inside (121, 20) to (161, 80) at scale 25 (Smithing). */
+    private fun drawStand(canvas: ContainerSprites.Canvas) {
+        val stand = stand ?: return
+        equip(session, stand, container.slots[3].stack)
+        val portrait = portrait(stand) ?: return
+        val matrix = GuiPortrait.place(left + 121, top + 20, left + 161, top + 80, 25.0f, 1.0f) {
+            rotateX(25.0f)
+            rotateZ(180.0f)
+        }
+        drawPortrait(canvas, portrait.quads(EntityPortrait.Pose(210.0f, 0.0f, 25.0f)), matrix, 121, 20, 161, 80)
+    }
+
+    private val stand by lazy {
+        val type = session.registries.entityType[ArmorStand.identifier] ?: return@lazy null
+        val stand = runCatching { type.build(session, session.player.physics.position, EntityRotation(0.0f, 0.0f), null, null)?.apply { init() } }.getOrNull() as? ArmorStand
+        stand?.apply { data[ArmorStand.FLAGS_DATA] = (SHOW_ARMS or NO_BASE_PLATE).toByte() }
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
@@ -588,10 +614,20 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
     }
 
     companion object {
+        private const val SHOW_ARMS = 0x04
+        private const val NO_BASE_PLATE = 0x08
+        private val SLOTS = mapOf("head" to EquipmentSlots.HEAD, "chest" to EquipmentSlots.CHEST, "legs" to EquipmentSlots.LEGS, "feet" to EquipmentSlots.FEET)
         private val TEMPLATE_ICONS = listOf("container/slot/smithing_template_armor_trim", "container/slot/smithing_template_netherite_upgrade")
 
         /** Whether the error tooltip shows: the flag is set and the image-relative mouse is in the box one pixel larger than the icon, 64 ≤ x < 94 and 45 ≤ y < 68. */
         fun errorTooltip(error: Boolean, x: Int, y: Int) = error && x in 64 until 94 && y in 45 until 68
+
+        /** The result on the head, chest, legs or feet when its equippable slot says so, otherwise in the left hand (the stand's off hand). */
+        fun equip(session: PlaySession, stand: ArmorStand, result: ItemStack?) {
+            for (slot in EquipmentSlots.VALUES) stand.equipment[slot] = null
+            result ?: return
+            stand.equipment[SLOTS[ItemRules.equipmentSlot(session, result)] ?: EquipmentSlots.OFF_HAND] = result
+        }
     }
 }
 

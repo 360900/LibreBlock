@@ -177,6 +177,7 @@ class PlayerInventoryScreen(gui: GUIRenderer, container: PlayerInventory) : Cont
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         canvas.background("inventory", left, top, 0, 0, imageWidth, imageHeight)
+        drawEntity(canvas, session.player, 26, 8, 75, 78, 30.0f, 0.0625f, mouseX, mouseY)
     }
 
     override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean = false
@@ -202,6 +203,7 @@ class HorseScreen(gui: GUIRenderer, container: HorseMenu) : ContainerScreen<Hors
             canvas.sprite("container/horse/chest_slots", 90, 54, 0, 0, left + 79, top + 17, container.columns * 18, 54)
         }
         drawPlan(canvas, slotFrames(container, left, top))
+        drawMount(canvas, container.mount, mouseX, mouseY)
     }
 
     companion object {
@@ -218,5 +220,6 @@ class NautilusScreen(gui: GUIRenderer, container: NautilusMenu) : ContainerScree
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         canvas.background("nautilus", left, top, 0, 0, imageWidth, imageHeight)
         drawPlan(canvas, HorseScreen.slotFrames(container, left, top))
+        drawMount(canvas, container.mount, mouseX, mouseY)
     }
 }

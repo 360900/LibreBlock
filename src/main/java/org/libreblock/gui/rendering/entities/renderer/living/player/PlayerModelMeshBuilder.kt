@@ -41,7 +41,7 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
     )
 
     override fun addQuad(positions: FaceVertexData, uv: UnpackedUVArray, transform: Int, normal: Vec3f, texture: ShaderTexture, path: String) {
-        val part = path.getSkinPart()?.ordinal?.inc() ?: path.getRenderPart()
+        val part = part(path)
         val partTransformNormal = ((part shl 19) or (transform shl 12) or SkeletalMeshUtil.encodeNormal(normal)).buffer()
 
         // TODO: verify render order
@@ -49,24 +49,34 @@ open class PlayerModelMeshBuilder(context: RenderContext) : AbstractSkeletalMesh
         addIndexQuad()
     }
 
-    private fun String.getSkinPart(): SkinParts? = when (this) {
-        "head.hat" -> SkinParts.HAT
-        "body.jacket" -> SkinParts.JACKET
-        "left_leg.pants" -> SkinParts.LEFT_PANTS
-        "right_leg.pants" -> SkinParts.RIGHT_PANTS
-        "left_arm.sleeve" -> SkinParts.LEFT_SLEEVE
-        "right_arm.sleeve" -> SkinParts.RIGHT_SLEEVE
-        else -> split('.').firstNotNullOfOrNull { CODE_PARTS[it] }
-    }
-
-    private fun String.getRenderPart() = when (split('.').lastOrNull { !it.startsWith("cube") }) {
-        "left_ear", "right_ear" -> EARS
-        "left_wing", "right_wing" -> WINGS
-        "body", "left_arm", "right_arm", "left_leg", "right_leg" -> BASE
-        else -> 0x00
-    }
-
     companion object {
+
+        /** The render part of a model part [path]: a skin part's ordinal plus 1, or [EARS], [BASE] or [WINGS], or 0 for parts always shown. */
+        fun part(path: String) = path.getSkinPart()?.ordinal?.inc() ?: path.getRenderPart()
+
+        /** Whether render [part] is shown under the render [mask]. */
+        fun shown(part: Int, mask: Int) = part == 0 || (1 shl (part - 1)) and mask != 0
+
+        /** Whether render [part] samples the cape layer: the cape and the player-textured elytra. */
+        fun cape(part: Int) = part == SkinParts.CAPE.ordinal + 1 || part == WINGS
+
+        private fun String.getSkinPart(): SkinParts? = when (this) {
+            "head.hat" -> SkinParts.HAT
+            "body.jacket" -> SkinParts.JACKET
+            "left_leg.pants" -> SkinParts.LEFT_PANTS
+            "right_leg.pants" -> SkinParts.RIGHT_PANTS
+            "left_arm.sleeve" -> SkinParts.LEFT_SLEEVE
+            "right_arm.sleeve" -> SkinParts.RIGHT_SLEEVE
+            else -> split('.').firstNotNullOfOrNull { CODE_PARTS[it] }
+        }
+
+        private fun String.getRenderPart() = when (split('.').lastOrNull { !it.startsWith("cube") }) {
+            "left_ear", "right_ear" -> EARS
+            "left_wing", "right_wing" -> WINGS
+            "body", "left_arm", "right_arm", "left_leg", "right_leg" -> BASE
+            else -> 0x00
+        }
+
         /** Render part indices after the skin parts; part p is shown when bit p - 1 of the render mask is set. */
         const val EARS = 9
         const val BASE = 10

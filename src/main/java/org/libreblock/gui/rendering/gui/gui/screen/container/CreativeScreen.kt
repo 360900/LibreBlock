@@ -354,6 +354,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             else -> "creative_inventory/tab_items"
         }
         canvas.background(bg, left, top, 0, 0, imageWidth, imageHeight)
+        modelRect(container.tab)?.let { drawEntity(canvas, session.player, it[0], it[1], it[2], it[3], 20.0f, 0.0625f, mouseX, mouseY) }
 
         if (container.tab in tabs) drawTab(canvas, container.tab, true)
 

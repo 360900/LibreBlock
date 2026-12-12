@@ -39,7 +39,7 @@ class PlayerModel(
     renderer: AvatarRenderer<*>,
     model: BakedSkeletalModel,
     val type: SkinModel,
-    private val definition: BlockEntityModel,
+    val definition: BlockEntityModel,
 ) : DrawableEntityRenderFeature(renderer), OutlinedFeature {
     private val avatar = renderer
     private val shader = renderer.renderer.features.player.shader
@@ -50,10 +50,12 @@ class PlayerModel(
     /** The skin parts plus the base and ears render bits, with hidden layers removed. */
     var mask = 0x00
 
+    /** This frame's pose, or null when nothing is drawn. */
     @Volatile
-    private var frame: Frame? = null
+    var frame: Frame? = null
+        private set
 
-    private class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?)
+    class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?)
 
     /**
      * Sets this frame's pose, lit by [tint] and mixed with the packed [overlay] (behavior 13); an [outline] frame is not drawn and only gives the

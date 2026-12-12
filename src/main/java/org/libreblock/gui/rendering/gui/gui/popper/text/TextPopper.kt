@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.MouseTrackedPopper
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.TooltipLayout
 
 open class TextPopper(
     guiRenderer: GUIRenderer,
@@ -30,9 +31,11 @@ open class TextPopper(
     widget: Rect? = null,
 ) : MouseTrackedPopper(guiRenderer, position, widget = widget) {
     protected val textElement = TextElement(guiRenderer, text, background = null, parent = this)
+    override val tooltipSprites: Pair<String, String>? get() = DEFAULT_SPRITES
 
     init {
-        if (maxWidth > 0) textElement.prefMaxSize = Vec2f(maxWidth.toFloat(), -1.0f)
+        val wrap = if (maxWidth <= 0 && widget != null) TooltipLayout.WRAP else maxWidth
+        if (wrap > 0) textElement.prefMaxSize = Vec2f(wrap.toFloat(), -1.0f)
         forceSilentApply()
     }
 

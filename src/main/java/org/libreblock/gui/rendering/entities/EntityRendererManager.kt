@@ -70,6 +70,9 @@ class EntityRendererManager(val renderer: EntitiesRenderer) : Iterable<EntityRen
         else -> DummyEntityRenderer(this@EntityRendererManager.renderer, this)
     }
 
+    /** A renderer of [entity] that this manager does not track, such as the private renderer of a GUI portrait. */
+    fun create(entity: Entity): EntityRenderer<*>? = ignoreAll { entity.createRenderer() }
+
     operator fun plusAssign(entity: Entity) = add(entity)
     fun add(entity: Entity): Unit = renderers.lock.locked {
         val renderer = ignoreAll { entity.createRenderer() } ?: return@locked

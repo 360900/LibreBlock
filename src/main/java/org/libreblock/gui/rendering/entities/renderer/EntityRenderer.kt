@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.entities.feature.shadow.ShadowFeature
 import org.libreblock.gui.rendering.entities.feature.text.name.EntityNameFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.EntityShadows
+import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import kotlin.time.Duration
@@ -81,12 +82,17 @@ abstract class EntityRenderer<E : Entity>(
     @Volatile
     var display: EntityDisplay? = null
 
+    /** Set on a private renderer that extracts a GUI portrait: drawn in its own space at the feet, at full light (rendering/entity-light-shadows A13.2). */
+    @Volatile
+    var portrait: EntityPortrait.Pose? = null
+
     fun <T : EntityRenderFeature> T.register(): T {
         features += this
         return this
     }
 
     protected open fun updateMatrix(delta: Duration) {
+        if (portrait != null) return matrix.clearAssign()
         val offset = renderer.context.camera.offset.offset
         val position = positionOverride ?: entity.renderInfo.position
 
@@ -106,12 +112,13 @@ abstract class EntityRenderer<E : Entity>(
     open fun update(time: ValueTimeMark, delta: Duration) {
         updateRenderInfo(time)
         updateMatrix(delta)
-        light = lightOverride ?: getCurrentLight()
-        features.update(delta)
+        light = if (portrait != null) LightLevel.MAX else lightOverride ?: getCurrentLight()
+        if (portrait == null) features.update(delta)
     }
 
     open fun updateRenderInfo(time: ValueTimeMark) {
         entity.draw(time)
+        if (portrait != null) return
         this.distance2 = Vec3dUtil.distance2(entity.renderInfo.eyePosition, renderer.session.camera.entity.renderInfo.eyePosition)
     }
 

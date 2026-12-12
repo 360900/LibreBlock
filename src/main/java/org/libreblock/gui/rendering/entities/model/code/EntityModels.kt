@@ -28,10 +28,15 @@ import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.loader.SkeletalLoader
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 /** Registration of code-built entity models as skeletal models. */
 object EntityModels {
     private val registered: MutableMap<SkeletalLoader, MutableSet<ResourceLocation>> = Collections.synchronizedMap(WeakHashMap())
+    private val definitions: MutableMap<ResourceLocation, BlockEntityModel> = ConcurrentHashMap()
+
+    /** The textured mesh registered under [name], for drawing outside the skeletal pipeline such as a GUI portrait. */
+    fun definition(name: ResourceLocation) = definitions[name]
 
     /** The texture resource of an entity texture path below textures/entity, without extension. */
     fun texture(path: String) = minecraft("entity/$path")
@@ -40,6 +45,7 @@ object EntityModels {
     fun name(model: String, texture: String) = libreblock("entity_model/$model/${texture.replace('/', '.')}")
 
     fun register(loader: ModelLoader, name: ResourceLocation, model: BlockEntityModel) {
+        definitions[name] = model
         val names = registered.getOrPut(loader.skeletal) { HashSet() }
         if (!names.add(name)) return
         loader.skeletal.register(name, SkeletalModelBuilder.build(model))

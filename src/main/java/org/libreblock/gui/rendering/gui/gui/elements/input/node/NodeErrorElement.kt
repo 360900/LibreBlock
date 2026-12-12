@@ -64,6 +64,8 @@ class NodeErrorElement(guiRenderer: GUIRenderer, position: Vec2f) : TextPopper(g
             field = value
         }
 
+    override val tooltipSprites: Pair<String, String>? get() = null
+
     init {
         trackMouse = false
     }

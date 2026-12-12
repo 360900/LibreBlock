@@ -100,11 +100,11 @@ object ItemStackDrawer {
         }
     }
 
-    /** The layers transformed by their local and display transforms, offset by [offset]. */
-    fun world(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec3f, consumer: BlockVertexConsumer) {
+    /** The layers transformed by their local and display transforms, offset by [offset]; [shade] bakes the face shade into the tint. */
+    fun world(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec3f, consumer: BlockVertexConsumer, shade: Boolean = true) {
         collect(context, state, stack) { positions, uv, texture, tint, direction, glint ->
             val color = RGBColor(tint and 0xFFFFFF)
-            consumer.glint(glint).addQuad(offset, positions, uv, texture, 0xFF, direction?.let { TintUtil.calculateTint(color, it.shade) } ?: color, AmbientOcclusionUtil.EMPTY)
+            consumer.glint(glint).addQuad(offset, positions, uv, texture, 0xFF, direction?.takeIf { shade }?.let { TintUtil.calculateTint(color, it.shade) } ?: color, AmbientOcclusionUtil.EMPTY)
         }
     }
 

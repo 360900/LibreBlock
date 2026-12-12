@@ -20,9 +20,13 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
+import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.TooltipLayout
 import org.libreblock.gui.rendering.gui.widgets.TooltipPlacement
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
 
@@ -46,10 +50,14 @@ abstract class Popper(
             forceApply()
         }
 
+    /** The background and frame sprites of a tooltip (ui/widgets statement 99), or null for the plain fill of other popups. */
+    protected open val tooltipSprites: Pair<String, String>? get() = null
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (background) {
-            backgroundElement.render(offset, consumer, options)
-        }
+        if (!background) return
+        val sprites = tooltipSprites ?: return backgroundElement.render(offset, consumer, options)
+        val canvas = ContainerSprites.Canvas(HudCanvas(guiRenderer, offset, consumer, options))
+        for (sprite in tooltip(sprites, size.x.toInt(), size.y.toInt()) { ContainerSprites[guiRenderer, it] != null }) canvas.draw(sprite)
     }
 
     override fun forceSilentApply() {
@@ -88,6 +96,13 @@ abstract class Popper(
     companion object {
         private val EMPTY = Vec2f.EMPTY
         private const val POSITION_OFFSET = 10.0f
+        val DEFAULT_SPRITES = Pair("tooltip/background", "tooltip/frame")
+
+        /** ui/widgets statement 99: the background, then the frame, over content of [width] by [height] at the origin; a missing style sprite falls back to the default one. */
+        fun tooltip(sprites: Pair<String, String>, width: Int, height: Int, loaded: (String) -> Boolean): List<Draw.Sprite> {
+            val frame = TooltipLayout.frame(0, 0, width, height)
+            return listOf(sprites.first.takeIf(loaded) ?: DEFAULT_SPRITES.first, sprites.second.takeIf(loaded) ?: DEFAULT_SPRITES.second).map { Draw.Sprite(it, frame.x, frame.y, frame.width, frame.height) }
+        }
 
         /** Window rectangle of [element], hovered at [position] in its own space with the mouse at [absolute]. */
         fun widget(element: Element, position: Vec2f, absolute: Vec2f) = Rect((absolute.x - position.x).toInt(), (absolute.y - position.y).toInt(), element.size.x.toInt(), element.size.y.toInt())
