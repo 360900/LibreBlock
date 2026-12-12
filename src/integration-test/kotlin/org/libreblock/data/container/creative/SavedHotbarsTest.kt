@@ -17,6 +17,7 @@ import org.libreblock.data.container.creative.CreativeTestUtil.id
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.testng.Assert.assertEquals
@@ -59,6 +60,7 @@ class SavedHotbarsTest {
         assertEquals(paper.id, "paper")
         assertTrue(CreativeInventory.CREATIVE_SLOT_LOCK in paper.components.added)
         assertEquals(CreativeTooltip.name(paper, session).message, "Save hotbar with C + 3")
+        assertEquals(ContainerTooltips.hoverName(session, paper).message, "Save hotbar with C + 3")
     }
 
     fun `saved message`() {

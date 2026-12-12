@@ -57,7 +57,6 @@ import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap
-import java.nio.ByteBuffer
 import java.security.PublicKey
 import java.time.Instant
 import java.util.*
@@ -236,10 +235,9 @@ class PlayServerboundPacketsTest {
     }
 
     fun `player abilities`() {
-        val packet = ToggleFlyC2SP(Abilities(invulnerable = true, flying = true, allowFly = true, flyingSpeed = 0.05f, walkingSpeed = 0.1f))
-        val expected = ByteBuffer.allocate(9).put(0x07).putFloat(0.05f).putFloat(0.1f).array()
-
-        assertEquals(session.bytes(packet), expected)
+        val abilities = Abilities(invulnerable = true, flying = true, allowFly = true, flyingSpeed = 0.05f, walkingSpeed = 0.1f)
+        assertEquals(session.bytes(ToggleFlyC2SP(abilities)), bytes(0x02))
+        assertEquals(session.bytes(ToggleFlyC2SP(abilities.copy(flying = false))), bytes(0x00))
     }
 
     fun `set beacon`() {

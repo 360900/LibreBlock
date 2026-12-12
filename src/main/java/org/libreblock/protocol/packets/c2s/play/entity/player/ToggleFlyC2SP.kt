@@ -23,14 +23,9 @@ class ToggleFlyC2SP(
     val abilities: Abilities,
 ) : PlayC2SPacket {
 
+    /** protocol/packets-play-serverbound 40, unchanged from 26.3: only the flags byte, 0x02 flying. */
     override fun write(buffer: PlayOutByteBuffer) {
-        var flags = 0
-        if (abilities.invulnerable) flags = flags or 0x01
-        if (abilities.flying) flags = flags or 0x02
-        if (abilities.allowFly) flags = flags or 0x04
-        buffer.writeByte(flags)
-        buffer.writeFloat(abilities.flyingSpeed)
-        buffer.writeFloat(abilities.walkingSpeed)
+        buffer.writeByte(if (abilities.flying) 0x02 else 0x00)
     }
 
     override fun log(reducedLog: Boolean) {

@@ -132,6 +132,18 @@ class ToggleBindingTest {
         assertFalse(BindingsManager.SNEAK in input.bindings)
     }
 
+    fun `held sprint on Control goes down with the Control+B narrator combination registered`() {
+        val input = create()
+        input.bindings.registerCheck(
+            BindingsManager.SPRINT to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_LEFT_CONTROL)),
+            InputTestUtil.dummy to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_LEFT_CONTROL), KeyActions.PRESS to setOf(KeyCodes.KEY_B), ignoreConsumer = true),
+        )
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.PRESS)
+        assertTrue(BindingsManager.SPRINT in input.bindings)
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.RELEASE)
+        assertFalse(BindingsManager.SPRINT in input.bindings)
+    }
+
     fun `key repeat counts as a press`() {
         val input = create()
         var drops = 0

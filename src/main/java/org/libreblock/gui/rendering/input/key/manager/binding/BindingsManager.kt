@@ -253,8 +253,8 @@ class BindingsManager(
                 }
             }
             
-            // Skip satisfied bindings if the current key is being used in another combination.
-            if (pressed && partiallyMatchedBindings.isNotEmpty() && name !in partiallyMatchedBindings) {
+            // Skip satisfied bindings if the current key is being used in another combination; held bindings always follow their key (ui/controls statements 7 and 55, sprint on Control with the Control+B narrator hotkey).
+            if (pressed && partiallyMatchedBindings.isNotEmpty() && name !in partiallyMatchedBindings && KeyActions.CHANGE !in state.binding.action) {
                 val binding = state.binding
                 val bindingModifiers = binding.action[KeyActions.MODIFIER] ?: emptySet()
                 val usesCurrentKey = binding.action.values.any { code in it }
