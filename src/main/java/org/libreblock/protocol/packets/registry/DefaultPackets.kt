@@ -348,13 +348,13 @@ object DefaultPackets {
 
             registerPlay("chunk_batch_finished", ::ChunkBatchDoneS2CP, threadSafe = false)
             registerPlay("chunk_batch_start", ::ChunkBatchStartS2CP, threadSafe = false)
-            registerPlay("chunks_biomes", ::ChunkBiomeS2CP, lowPriority = true)
-            registerPlay("set_chunk_cache_center", ::ChunkCenterS2CP)
-            registerPlay("light_update", ::ChunkLightS2CP, lowPriority = true)
-            registerPlay("level_chunk_with_light", ::ChunkS2CP, lowPriority = true)
+            registerPlay("chunks_biomes", ::ChunkBiomeS2CP, threadSafe = false)
+            registerPlay("set_chunk_cache_center", ::ChunkCenterS2CP, threadSafe = false)
+            registerPlay("light_update", ::ChunkLightS2CP, threadSafe = false)
+            registerPlay("level_chunk_with_light", ::ChunkS2CP, threadSafe = false)
             registerPlay("set_simulation_distance", ::SimulationDistanceS2CP)
             registerPlay("forget_level_chunk", ::UnloadChunkS2CP, threadSafe = false)
-            registerPlay("set_chunk_cache_radius", ::ViewDistanceS2CP)
+            registerPlay("set_chunk_cache_radius", ::ViewDistanceS2CP, threadSafe = false)
 
             registerPlay("set_border_center", ::CenterWorldBorderS2CP, threadSafe = false)
             registerPlay("initialize_border", ::InitializeWorldBorderS2CP, threadSafe = false)
