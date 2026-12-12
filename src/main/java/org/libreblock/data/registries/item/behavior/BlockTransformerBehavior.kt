@@ -24,7 +24,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 
-/** `minecraft:block_transformer` block use: item/client-behavior statement 29.7 with data/synced-registries 5.17. */
+/** `minecraft:block_transformer` block use: item/client-behavior statement 29.7 with data/synced-registries 5.17 and item/use-gaps statements 8 to 10. */
 object BlockTransformerBehavior {
     val COMPONENT = minecraft("block_transformer")
     private val REGISTRY = minecraft("block_transformer")
@@ -47,9 +47,9 @@ object BlockTransformerBehavior {
 
     /**
      * The first record that allows [face] and whose block state provider yields a state at the clicked block, or null.
-     * [predicate] tests a worldgen block predicate at the clicked block and answers null for one it cannot evaluate, which stops the search.
+     * [predicate] tests a block predicate at the clicked block ([BlockPredicates.test]) and answers null for one it cannot evaluate, which stops the search.
      */
-    fun match(records: List<Map<*, *>>, face: Directions, registries: Registries, predicate: (Map<*, *>) -> Boolean? = ::predicate): Transform? {
+    fun match(records: List<Map<*, *>>, face: Directions, registries: Registries, predicate: (Map<*, *>) -> Boolean?): Transform? {
         for (record in records) {
             val disallowed = (record["disallowed_faces"] as? List<*>)?.map { it.toString().lowercase() } ?: emptyList()
             if (face.name.lowercase() in disallowed) continue
@@ -57,9 +57,6 @@ object BlockTransformerBehavior {
         }
         return null
     }
-
-    /** Worldgen block predicates: data/synced-registries 5.17 names their types but defines only `minecraft:true` by its name; every other type is unknown. */
-    fun predicate(condition: Map<*, *>): Boolean? = if (condition["type"]?.toString()?.removePrefix("minecraft:") == "true") true else null
 
     private fun Map<*, *>.transform() = Transform(
         sound = this["sound"],

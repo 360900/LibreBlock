@@ -32,6 +32,7 @@ import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
@@ -77,15 +78,16 @@ class ItemClientBehaviorIT {
             record(mapOf("type" to "minecraft:copy_properties", "source" to mapOf("Name" to "minecraft:dirt")), "particle" to "wax_off", "transform_type" to "copper_chest"),
         )
         val records = BlockTransformerBehavior.records(player.stack("stick", components = mapOf("block_transformer" to 0)), registries)!!
-        assertEquals(BlockTransformerBehavior.match(records, Directions.UP, registries), BlockTransformerBehavior.Transform(null, 3005, false, false))
-        assertEquals(BlockTransformerBehavior.match(records, Directions.DOWN, registries), BlockTransformerBehavior.Transform(null, 3004, true, true))
+        assertEquals(BlockTransformerBehavior.match(records, Directions.UP, registries) { true }, BlockTransformerBehavior.Transform(null, 3005, false, false))
+        assertEquals(BlockTransformerBehavior.match(records, Directions.DOWN, registries) { true }, BlockTransformerBehavior.Transform(null, 3004, true, true))
         assertNull(BlockTransformerBehavior.records(player.stack("stick"), registries))
     }
 
     fun `rule based providers`() {
         val player = create()
         val registries = player.session.registries
-        fun match(provider: Any?) = BlockTransformerBehavior.match(listOf(record(provider)), Directions.UP, registries)
+        val level = player.session.camera.interactions.use.predictions.level
+        fun match(provider: Any?) = BlockTransformerBehavior.match(listOf(record(provider)), Directions.UP, registries) { BlockPredicates.test(it, level, BlockPosition(0, 64, 0)) }
         val dirt = mapOf("Name" to "minecraft:dirt")
         assertEquals(match(mapOf("type" to "minecraft:rule_based", "rules" to listOf(mapOf("if_true" to mapOf("type" to "minecraft:true"), "then" to dirt))))?.consume, true)
         assertNull(match(mapOf("type" to "minecraft:rule_based", "rules" to emptyList<Any>())))

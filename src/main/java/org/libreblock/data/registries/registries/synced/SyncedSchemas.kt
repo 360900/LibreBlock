@@ -15,6 +15,7 @@ package org.libreblock.data.registries.registries.synced
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector.Companion.has
 import org.libreblock.tags.TagManager
@@ -27,6 +28,9 @@ object SyncedSchemas {
     private val DAMAGE_TYPE = minecraft("damage_type")
     private val TEST_ENVIRONMENT = minecraft("test_environment")
     private val BLOCK_STATE_PROVIDER = minecraft("worldgen/block_state_provider")
+    private val BLOCK = minecraft("block")
+    private val FLUID = minecraft("fluid")
+    private val BIOME = minecraft("worldgen/biome")
     private val SCALING = setOf("never", "when_caused_by_living_non_player", "always")
     private val SLOTS = setOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle")
     private const val MIN_SCALE = 1.0E-5f
@@ -122,10 +126,7 @@ object SyncedSchemas {
             "block_transformer" -> {
                 require(data is List<*> && data.size in 1..200) { "Block transformer needs 1 to 200 records" }
                 for (record in data) record.compound().let {
-                    when (val provider = it["block_state_provider"]) {
-                        null -> throw IllegalArgumentException("Missing block state provider")
-                        is String -> references.element(BLOCK_STATE_PROVIDER, provider)
-                    }
+                    provider(it["block_state_provider"] ?: throw IllegalArgumentException("Missing block state provider"), references)
                     it.enum("particle", "none", "scrape", "wax_on", "wax_off")
                     it.enum("drop_strategy", "from_middle", "clicked_face")
                     it.enum("transform_type", "single_block", "copper_chest")
@@ -133,6 +134,19 @@ object SyncedSchemas {
                 }
             }
         }
+    }
+
+    /** A block state provider holder: a reference, or an inline provider whose rule-based predicates decode by item/use-gaps statements 1 to 7. */
+    private fun provider(provider: Any, references: SyncedReferences) {
+        if (provider is String) return references.element(BLOCK_STATE_PROVIDER, provider)
+        val map = provider as? Map<*, *> ?: return
+        if (map["type"]?.toString()?.removePrefix("minecraft:") != "rule_based") return
+        for (rule in map["rules"] as? List<*> ?: throw IllegalArgumentException("Missing rules")) {
+            val compound = rule.compound()
+            BlockPredicates.validate(compound["if_true"], { references.element(BLOCK, it) }, { references.element(FLUID, it) }, { references.holderSet(BIOME, it) })
+            provider(compound["then"] ?: throw IllegalArgumentException("Missing then"), references)
+        }
+        map["fallback"]?.let { provider(it, references) }
     }
 
     private fun variant(data: Any?, vararg models: String) = data.compound().let { it.required("asset_id", "baby_asset_id"); it.enum("model", *models) }

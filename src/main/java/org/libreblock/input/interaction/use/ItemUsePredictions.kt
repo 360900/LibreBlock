@@ -25,6 +25,8 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.entities.block.CopperGolemStatueBlockEntity
+import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.Painting
@@ -38,10 +40,13 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
+import org.libreblock.data.registries.item.behavior.BoneMealBehavior
 import org.libreblock.data.registries.item.behavior.BucketBehavior
 import org.libreblock.data.registries.item.behavior.ConsumeParticle
 import org.libreblock.data.registries.item.behavior.CushionPlacement
+import org.libreblock.data.registries.item.behavior.HoneycombBehavior
 import org.libreblock.data.registries.item.behavior.ItemBehaviorHelpers
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.ItemUseCallbacks
@@ -61,10 +66,15 @@ import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.isLegacySolid
 import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.tick.Ticks
@@ -72,6 +82,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.MinecraftTagTypes
+import kotlin.math.max
 
 /** Per-item client predictions of item/client-behavior (statements 10 to 29b) and the context [ItemUseLifecycle] runs in. */
 class ItemUsePredictions(private val use: UseHandler) {
@@ -227,6 +238,9 @@ class ItemUsePredictions(private val use: UseHandler) {
             path == "ender_eye" && block == END_PORTAL_FRAME -> return UseHandler.Results.SUCCESS
             path == "firework_rocket" -> return if (player.isFlyingWithElytra) UseHandler.Results.PASS else UseHandler.Results.SUCCESS
             path == "cushion" || path.endsWith("_cushion") -> return placeCushion(target)
+            path == "bone_meal" -> return if (BoneMealBehavior.use(level, target.blockPosition, target.direction)) UseHandler.Results.SUCCESS else UseHandler.Results.PASS
+            path == "honeycomb" -> return wax(target, hand, stack)
+            path == "shears" && trim(target) -> return UseHandler.Results.SUCCESS
         }
         placeEntity(target, stack, hand, path)?.let { return it }
         if (path == "compass" && block == LODESTONE) {
@@ -258,7 +272,7 @@ class ItemUsePredictions(private val use: UseHandler) {
     private fun transform(target: BlockTarget, hand: Hands, stack: ItemStack, records: List<Map<*, *>>): UseHandler.Results {
         if (PerItemPredictions.isBlockTransformerSuppressed(hand, player.items.inventory[Hands.OFF], player.isSneaking)) return UseHandler.Results.PASS
         if ((stack.item as? InteractingToolItem)?.transforms(session) == false) return UseHandler.Results.FAIL
-        val transform = BlockTransformerBehavior.match(records, target.direction, session.registries) ?: return UseHandler.Results.PASS
+        val transform = BlockTransformerBehavior.match(records, target.direction, session.registries) { BlockPredicates.test(it, level, target.blockPosition) } ?: return UseHandler.Results.PASS
         if (transform.consume && ItemData.maxStackSize(stack) > 1 && !player.abilities.infiniteMaterials) player.items.inventory[hand] = stack.with(count = stack.count - 1)
         SyncedData.sound(session.registries, transform.sound)?.let { session.world.audio?.play(it, target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK) }
         transform.levelEvent?.let { event ->
@@ -266,6 +280,75 @@ class ItemUsePredictions(private val use: UseHandler) {
             if (transform.copperChest) BlockTransformerBehavior.connectedChest(target.blockPosition, target.state)?.let { LevelEventHandler.handle(session, event, it, 0, false) }
         }
         return UseHandler.Results.SUCCESS
+    }
+
+    /** Statement 29.8 with item/use-gaps 19 to 22. */
+    private fun wax(target: BlockTarget, hand: Hands, stack: ItemStack): UseHandler.Results {
+        val position = target.blockPosition
+        val id = target.state.block.identifier
+        if (id !in HoneycombBehavior.WAXABLE) return UseHandler.Results.PASS
+        val waxed = session.registries.block[HoneycombBehavior.waxed(id)]?.states?.default?.copy(target.state) ?: return UseHandler.Results.PASS
+        player.items.inventory[hand] = stack.with(count = stack.count - 1)
+        session.world[position] = waxed
+        LevelEventHandler.handle(session, WAX_ON, position, 0, false)
+        session.world.audio?.play(HONEYCOMB_WAX_ON, position, 1.0f, 1.0f, SoundCategories.BLOCK)
+        if (id in HoneycombBehavior.COPPER_CHESTS) BlockTransformerBehavior.connectedChest(position, target.state)?.let {
+            LevelEventHandler.handle(session, WAX_ON, it, 0, false)
+            session.world.audio?.play(HONEYCOMB_WAX_ON, position, 1.0f, 1.0f, SoundCategories.BLOCK)
+        }
+        return UseHandler.Results.SUCCESS
+    }
+
+    /** Statement 29.9 with item/use-gaps 24 and 25: whether the shears trimmed a growing plant head. */
+    private fun trim(target: BlockTarget): Boolean {
+        val state = target.state
+        if (state.block.identifier !in HoneycombBehavior.PLANT_HEADS) return false
+        val age = state.properties.keys.firstOrNull { it.name == "age" } ?: return false
+        if (state[age] == HoneycombBehavior.MAX_AGE) return false
+        session.world.audio?.play(GROWING_PLANT_CROP, target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK)
+        session.world[target.blockPosition] = state.withProperties(age to HoneycombBehavior.MAX_AGE)
+        return true
+    }
+
+    /**
+     * item/use-gaps statements 23 and 26: the item-use reactions of copper doors, trapdoors and chests, copper golem statues, signs and cave vines with berries,
+     * with the empty-hand path of the main hand; null when the block does not react.
+     */
+    fun react(target: BlockTarget, hand: Hands, stack: ItemStack?): UseHandler.Results? {
+        val id = target.state.block.identifier
+        val position = target.blockPosition
+        val axe = stack != null && session.tags.isIn(MinecraftTagTypes.ITEM, AXES, stack.item)
+        return when {
+            id in HoneycombBehavior.OPENABLE -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null
+            id in HoneycombBehavior.COPPER_GOLEM_STATUES -> if (stack?.item?.identifier == HONEYCOMB || axe || session.world.getBlockEntityOrNull(position) !is CopperGolemStatueBlockEntity) null else cyclePose(target)
+            id in HoneycombBehavior.WAXED_COPPER_GOLEM_STATUES -> if (axe) null else cyclePose(target)
+            (id == CAVE_VINES || id == CAVE_VINES_PLANT) && target.state.properties.entries.any { it.key.name == "berries" && it.value == true } -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null
+            id.namespace == "minecraft" && id.path.endsWith("_sign") -> sign(target, hand, stack, session.world.getBlockEntityOrNull(position) as? SignBlockEntity ?: return null)
+            else -> null
+        }
+    }
+
+    private fun cyclePose(target: BlockTarget): UseHandler.Results {
+        target.state.properties.keys.firstOrNull { it.name == "copper_golem_pose" }?.let { session.world[target.blockPosition] = target.state.cycle(it) }
+        return UseHandler.Results.SUCCESS
+    }
+
+    private fun sign(target: BlockTarget, hand: Hands, stack: ItemStack?, sign: SignBlockEntity): UseHandler.Results? {
+        val path = target.state.block.identifier.path
+        val item = stack?.item?.identifier
+        if (hand == Hands.MAIN && item != null && item.namespace == "minecraft" && item.path.endsWith("_hanging_sign") && path.endsWith("_hanging_sign")) {
+            val facing = target.state.properties.values.firstOrNull { it is Directions } as Directions?
+            val skips = if (path.endsWith("_wall_hanging_sign")) facing == null || target.direction.axis != facing.axis else target.direction == Directions.DOWN
+            if (skips && !(sign.waxed && (sign.front.text + sign.back.text).any { it.clickable() })) return null
+        }
+        val applicator = item in HoneycombBehavior.SIGN_APPLICATORS
+        return if (!sign.waxed && (!applicator || !player.abilities.mayBuild)) UseHandler.Results.SUCCESS_NO_SWING else UseHandler.Results.SUCCESS
+    }
+
+    private fun ChatComponent.clickable(): Boolean = when (this) {
+        is TextComponent -> clickEvent != null
+        is BaseComponent -> parts.any { it.clickable() }
+        else -> false
     }
 
     /** Statement 29.12 with entity/types (Placing a cushion): no local consumption or entity. */
@@ -346,7 +429,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
     }
 
-    /** Statement 29a.8: whether a painting (of the largest placeable variant, then the stack's own) or a frame can be placed at [at] facing [face]. */
+    /** Statement 29a.8 with item/use-gaps 27 to 30: whether a painting (of the largest placeable variant, then the stack's own) or a frame can be placed at [at] facing [face]. */
     private fun canHang(stack: ItemStack, at: BlockPosition, face: Directions, painting: Boolean): Boolean {
         if (!painting) return canHang(PerItemPredictions.hangingBox(at, face), at, face, false)
         val motifs = session.registries.motif
@@ -371,7 +454,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         val world = session.world
         if (!world.border.isInside(box) || !world.isSpaceEmpty(aabb = box)) return false
         fun diode(state: BlockState?) = state?.block?.identifier == REPEATER || state?.block?.identifier == COMPARATOR
-        fun solid(state: BlockState?) = state != null && (state.stateFlags?.solid ?: (BlockStateFlags.FULL_OPAQUE in state.flags))
+        fun solid(state: BlockState?) = state.isLegacySolid()
         val supported = if (painting) {
             PerItemPredictions.paintingSupport(box, face).all { world[it].let { state -> solid(state) || diode(state) } }
         } else {
@@ -484,7 +567,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         }
     }
 
-    /** Statement 29.6. */
+    /** Statement 29.6 with item/use-gaps 16 to 18: the client never knows a cloud's owner, so only the water branch runs. */
     private fun fillBottle(hand: Hands, stack: ItemStack): ItemUseOutcome {
         val hit = targets.fluidRay(TargetHandler.FluidModes.SOURCE_ONLY) as? BlockTarget ?: return ItemUseOutcome.PASS
         if (hit.state.block.identifier != WATER) return ItemUseOutcome.PASS
@@ -521,6 +604,25 @@ class ItemUsePredictions(private val use: UseHandler) {
         return (9..44).any { isArrow(inventory.items[it]) }
     }
 
+    /** The client level as block predicates and bone meal read it (item/use-gaps). */
+    val level = object : BlockPredicates.Level {
+        override val registries get() = session.registries
+        override val tags get() = session.tags
+        override val minY get() = session.world.dimension.minY
+        override val height get() = session.world.dimension.height
+        override val seaLevel get() = session.world.seaLevel
+        override fun get(position: BlockPosition) = session.world[position]
+        override fun rawLight(position: BlockPosition) = session.world.getLight(position).let { max(it.block, it.sky) }
+        override fun surface(heightmap: Int, x: Int, z: Int): Int? {
+            if (heightmap < 0) return null
+            val chunk = session.world.chunks[ChunkPosition(x shr 4, z shr 4)] ?: return minY
+            return chunk.heightmaps[heightmap]?.let { minY + it[((z and 0x0F) shl 4) or (x and 0x0F)] }
+        }
+
+        override fun biome(position: BlockPosition) = session.world.biomes[position]
+        override fun obstructed(box: AABB) = session.world.entities.any { !it.removed && PlaceableItem.blocksBuilding(it) && it.physics.aabb?.intersects(box) == true }
+    }
+
     private val bucketWorld = object : BucketBehavior.WorldAccess {
         override val gamemode get() = player.gamemode
         override val infiniteMaterials get() = player.abilities.infiniteMaterials
@@ -538,7 +640,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun blockAt(position: BlockPosition) = session.world[position]
         override fun isAir(state: BlockState?) = state == null || state.block.identifier in AIRS
-        override fun isReplaceableByFluid(state: BlockState?) = state == null || state.block is ReplaceableBlock || BlockStateFlags.COLLISIONS !in state.flags
+        override fun isReplaceableByFluid(state: BlockState?) = state == null || state.block.base.replaceable || state.block is ReplaceableBlock || !state.isLegacySolid()
         override fun isWaterloggable(state: BlockState?) = state != null && BlockProperties.WATERLOGGED in state.properties
         override fun isWaterlogged(state: BlockState?) = state?.properties?.get(BlockProperties.WATERLOGGED) == true
         override fun fluidSourceLevel(state: BlockState?) = state?.properties?.get(BlockProperties.FLUID_LEVEL) as? Int
@@ -611,5 +713,12 @@ class ItemUsePredictions(private val use: UseHandler) {
         val POTION = minecraft("potion")
         val POTION_CONTENTS = minecraft("potion_contents")
         val BOTTLE_FILL = minecraft("item.bottle.fill")
+        val HONEYCOMB = minecraft("honeycomb")
+        val HONEYCOMB_WAX_ON = minecraft("item.honeycomb.wax_on")
+        val GROWING_PLANT_CROP = minecraft("block.growing_plant.crop")
+        val AXES = minecraft("axes")
+        val CAVE_VINES = minecraft("cave_vines")
+        val CAVE_VINES_PLANT = minecraft("cave_vines_plant")
+        const val WAX_ON = 3003
     }
 }

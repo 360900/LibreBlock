@@ -18,7 +18,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
 
-/** The legacy solid flag of a block state, see spec `fluid/client-rendering` rule 13. */
+/** The legacy solid flag of a block state, see spec `fluid/client-rendering` rule 13 and `item/use-gaps` statements 27 to 30. */
 object LegacySolid {
     private val WOODS = listOf("oak", "spruce", "birch", "acacia", "cherry", "jungle", "dark_oak", "pale_oak", "crimson", "warped", "mangrove", "bamboo", "poplar")
     private val COLORS = listOf("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")

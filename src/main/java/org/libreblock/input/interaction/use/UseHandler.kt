@@ -113,7 +113,8 @@ class UseHandler(
                     val result = useOn(target, hand)
                     if (result.success) {
                         if (result == Results.SUCCESS) {
-                            if (stack != null && (player.gamemode == Gamemodes.CREATIVE || inventory[hand]?.count != stack.count)) player.hands.resetHeight(hand)
+                            val after = inventory[hand]
+                            if (stack != null && after != null && (player.gamemode == Gamemodes.CREATIVE || after.count != stack.count)) player.hands.resetHeight(hand)
                             interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
                         }
                         return
@@ -176,9 +177,12 @@ class UseHandler(
                     session.events.fire(OpenBlockEditorEvent(session, target.blockPosition))
                     return Results.SUCCESS
                 }
-            } else if (block is InteractBlockHandler) {
-                val result = block.interact(session, target, hand, stack).result
-                if (result.success) return result
+            } else {
+                predictions.react(target, hand, stack)?.let { return it }
+                if (block is InteractBlockHandler) {
+                    val result = block.interact(session, target, hand, stack).result
+                    if (result.success) return result
+                }
             }
         }
         if (stack == null || stack in player.items.cooldown) return Results.PASS
