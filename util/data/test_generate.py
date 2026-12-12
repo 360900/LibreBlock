@@ -16,6 +16,7 @@ import unittest
 import block_states
 import builtin_registries
 import item_defaults
+import packet_ids
 import sound_events
 import spec
 
@@ -332,14 +333,168 @@ class ItemDefaultsTest(unittest.TestCase):
         self.assertEqual(item_defaults.holder_set(["minecraft:wolf"]), "minecraft:wolf")
 
 
-GENERATORS = (builtin_registries, sound_events, block_states, item_defaults)
+CHANGES = """---
+id: protocol/packet-changes
+---
+
+## Behavior
+
+### Id tables
+
+Status: unchanged (same name and format as the 26.3 digest), new, renamed (name only), changed (26.4 format below).
+
+Handshake, serverbound: 0 minecraft:intention, changed.
+
+Status: clientbound 0 minecraft:status_response, 1 minecraft:pong_response; serverbound 0 minecraft:status_request, 1 minecraft:ping_request. All unchanged.
+
+Login, clientbound:
+
+| id | packet | status |
+|---|---|---|
+| 0 | minecraft:login_disconnect | unchanged |
+| 1 | minecraft:key | renamed from minecraft:hello, changed |
+
+Login, serverbound:
+
+| id | packet | status |
+|---|---|---|
+| 0 | minecraft:hello | unchanged |
+
+Configuration, clientbound: 0 minecraft:cookie_request, 2 minecraft:disconnect, all unchanged. 1 minecraft:commands, new in this state, same format as play clientbound 17.
+
+Configuration, serverbound: 0 minecraft:client_information, 1 minecraft:custom_payload (changed); all others unchanged.
+
+Play, clientbound. Only id 2 is new.
+
+| id | packet | status |
+|---|---|---|
+| 0 | minecraft:bundle_delimiter | unchanged |
+| 1 | minecraft:debug/event | renamed from minecraft:debug_event |
+
+Play, serverbound. Changed: 1 (format).
+
+0 minecraft:accept_teleportation, 1 minecraft:change_difficulty (changed).
+
+### Login sequence
+
+1. Client sends 0 minecraft:hello.
+"""
+
+CONFIGURATION = """---
+id: protocol/packets-login-configuration
+---
+
+## Behavior
+
+### Id tables
+
+Status per packet: unchanged.
+
+Configuration clientbound:
+
+| id | packet | status |
+|---|---|---|
+| 0 | minecraft:cookie_request | unchanged |
+| 1 | minecraft:commands | new in this state |
+| 2 | minecraft:disconnect | unchanged |
+
+Configuration serverbound:
+
+| id | packet | status |
+|---|---|---|
+| 0 | minecraft:client_information | unchanged |
+| 1 | minecraft:custom_payload | unchanged |
+
+### Formats
+"""
+
+CLIENTBOUND = """---
+id: protocol/packets-play-clientbound
+---
+
+## Behavior
+
+### Id table
+
+| id | packet | status |
+|---|---|---|
+| 0 | minecraft:bundle_delimiter | unchanged, framing rules below |
+| 1 | minecraft:debug/event | renamed |
+
+### Bundles
+"""
+
+SERVERBOUND = """---
+id: protocol/packets-play-serverbound
+---
+
+## Behavior
+
+### Id list
+
+0 minecraft:accept_teleportation, 1 minecraft:change_difficulty (format change).
+
+### Format changes in 26.4
+"""
 
 
-@unittest.skipUnless(all((spec.SPECS / f"{generator.SPEC}.md").exists() for generator in GENERATORS), "needs the reviewed specs")
+def packets(changes=CHANGES, configuration=CONFIGURATION, clientbound=CLIENTBOUND, serverbound=SERVERBOUND):
+    return packet_ids.parse(changes, configuration, clientbound, serverbound)
+
+
+class PacketIdsTest(unittest.TestCase):
+    def test_tables(self):
+        self.assertEqual(packets(), {
+            "handshake": {"serverbound": ["intention"]},
+            "status": {"clientbound": ["status_response", "pong_response"], "serverbound": ["status_request", "ping_request"]},
+            "login": {"clientbound": ["login_disconnect", "key"], "serverbound": ["hello"]},
+            "configuration": {"clientbound": ["cookie_request", "commands", "disconnect"], "serverbound": ["client_information", "custom_payload"]},
+            "play": {"clientbound": ["bundle_delimiter", "debug/event"], "serverbound": ["accept_teleportation", "change_difficulty"]},
+        })
+
+    def test_missing_id(self):
+        with self.assertRaisesRegex(ValueError, "configuration clientbound: ids are not 0..1"):
+            packets(CHANGES.replace("0 minecraft:cookie_request, ", ""))
+        with self.assertRaisesRegex(ValueError, "login clientbound: ids are not 0..0"):
+            packets(CHANGES.replace("| 0 | minecraft:login_disconnect | unchanged |\n", ""))
+
+    def test_repeated_id(self):
+        with self.assertRaisesRegex(ValueError, "play serverbound: repeated id"):
+            packets(CHANGES.replace("1 minecraft:change_difficulty (changed)", "0 minecraft:change_difficulty (changed)"))
+
+    def test_repeated_packet(self):
+        with self.assertRaisesRegex(ValueError, "play clientbound: repeated packet"):
+            packets(CHANGES.replace("| 1 | minecraft:debug/event |", "| 1 | minecraft:bundle_delimiter |"))
+
+    def test_other_namespace(self):
+        with self.assertRaisesRegex(ValueError, "Not in the minecraft namespace"):
+            packets(CHANGES.replace("| 0 | minecraft:hello |", "| 0 | custom:hello |"))
+
+    def test_state_specs_must_agree(self):
+        with self.assertRaisesRegex(ValueError, "configuration serverbound: packet-changes and the state's spec differ at id 1"):
+            packets(configuration=CONFIGURATION.replace("| 1 | minecraft:custom_payload |", "| 1 | minecraft:pong |"))
+        with self.assertRaisesRegex(ValueError, "play clientbound: packet-changes and the state's spec differ at id 2"):
+            packets(clientbound=CLIENTBOUND.replace("| 1 | minecraft:debug/event | renamed |", "| 1 | minecraft:debug/event | renamed |\n| 2 | minecraft:animate | new |"))
+        with self.assertRaisesRegex(ValueError, "play serverbound: packet-changes and the state's spec differ at id 0"):
+            packets(serverbound=SERVERBOUND.replace("0 minecraft:accept_teleportation", "0 minecraft:attack"))
+
+    def test_missing_paragraph(self):
+        with self.assertRaises(KeyError):
+            packets(CHANGES.replace("Handshake, serverbound: 0 minecraft:intention, changed.\n", ""))
+
+
+GENERATORS = (builtin_registries, sound_events, block_states, item_defaults, packet_ids)
+
+
+def specs(generator):
+    return getattr(generator, "SPECS", (generator.SPEC,))
+
+
+@unittest.skipUnless(all((spec.SPECS / f"{name}.md").exists() for generator in GENERATORS for name in specs(generator)), "needs the reviewed specs")
 class IntegratedTest(unittest.TestCase):
     def test_integrated_files_are_current(self):
         for generator in GENERATORS:
-            data = generator.parse(spec.read(generator.SPEC))
+            data = generator.load() if hasattr(generator, "load") else generator.parse(spec.read(generator.SPEC))
             self.assertEqual((spec.DATA / f"{generator.NAME}.json").read_text(encoding="utf-8"), getattr(generator, "dump", spec.dump)(data), generator.NAME)
 
 

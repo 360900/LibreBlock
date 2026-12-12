@@ -28,6 +28,7 @@ open class PacketRegistry(
 ) {
     private val name: MutableMap<String, PacketType> = hashMapOf()
     private val clazz: MutableMap<KClass<out Packet>, PacketType> = hashMapOf()
+    val names: Set<String> get() = name.keys
 
 
     fun register(name: String, clazz: KClass<out Packet>? = null, factory: PacketFactory? = null, threadSafe: Boolean = this.threadSafe, lowPriority: Boolean = false, extra: PacketExtraHandler? = this.extra): PacketRegistry {

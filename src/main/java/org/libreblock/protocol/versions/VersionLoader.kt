@@ -19,8 +19,8 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
+import org.libreblock.data.builtin.BuiltinData
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.registry.PacketMapping
 import org.libreblock.protocol.protocol.PacketDirections
@@ -32,6 +32,7 @@ import org.libreblock.util.logging.LogMessageType
 
 object VersionLoader {
     private val INDEX = libreblock("mapping/versions.json")
+    const val PACKET_IDS = "packet_ids"
     const val VANILLA = "26.4"
     const val PROTOCOL = 778
 
@@ -88,21 +89,14 @@ object VersionLoader {
         return version
     }
 
-    /** Packet ids from the release's own data generator, matched to our packets by vanilla packet id. */
-    private fun mapping(packets: Map<String, Map<String, Map<String, Int>>>): Pair<PacketMapping, PacketMapping> {
+    /** Packet ids from our own table of state -> `clientbound` or `serverbound` -> packet names in id order, matched to our packets by name. */
+    internal fun mapping(packets: Map<String, Map<String, List<String>>> = BuiltinData.read(PACKET_IDS)): Pair<PacketMapping, PacketMapping> {
         val s2c = PacketMapping(PacketDirections.SERVER_TO_CLIENT)
         val c2s = PacketMapping(PacketDirections.CLIENT_TO_SERVER)
         for ((name, directions) in packets) {
             val state = ProtocolStates[name] ?: continue
             for ((mapping, bound) in arrayOf(s2c to "clientbound", c2s to "serverbound")) {
-                for ((packet, id) in directions[bound] ?: continue) {
-                    val type = DefaultPackets[mapping.direction][state]?.get(packet.removePrefix("minecraft:"))
-                    if (type == null) {
-                        Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Can not find packet $packet in $state ${mapping.direction}!" }
-                        continue
-                    }
-                    mapping.register(state, type, id)
-                }
+                loadMapping(state, mapping.direction, mapping, directions[bound] ?: continue)
             }
         }
         return s2c to c2s
@@ -115,7 +109,7 @@ object VersionLoader {
         for ((versionId, data) in index) {
             load(versionId, index, data)
         }
-        Versions.register(VanillaRelease(VANILLA).let { Version(it.name, ProtocolVersions.V_26_4, PROTOCOL, VersionTypes.RELEASE, lazy { mapping(it.data.packets) }) })
+        Versions.register(Version(VANILLA, ProtocolVersions.V_26_4, PROTOCOL, VersionTypes.RELEASE, lazy { mapping() }))
 
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Versions loaded!" }
     }
