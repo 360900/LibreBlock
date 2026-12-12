@@ -79,6 +79,7 @@ Answers to questions asked during the session:
 - GPU: asked for dGPU, then: "Nevermind the dGPU, then. Running it on iGPU is not going to be a problem that we'll optimize the game anyway."
 - Models: "Until I say otherwise, replace all models in the workflow with opus 5.5."
 - Models, 2026-12-12: "I have a free fable reset. Switch all models to fable temporarily. (fable 5.2)"
+- Data and sounds, 2026-12-12 (asked: subtitles in the default sound pack, known packs, the 881 missing sound warnings): "I'm still building the sound pack."; "Have the dirty room write the event-to-subtitle-key table as a spec."; "Spec the built-in data pack."
 - Pushing (asked after the HUD and block-entity work): "push local commits". Parallelism: "increase subagents that you run in parallel".
 - Agent count: "increase and decrease subagents dynamically, making sure you are not underutilizing the resources we have. launch as many subagents as possible so we can develop everything rapidly. The hard cap is 100 agents, anything below that is fine and you are in charge."
 - Pushing local commits (2026-12-11): "2. Yes." RAM cap (`lb-share`): "3. However you think would be the best."
