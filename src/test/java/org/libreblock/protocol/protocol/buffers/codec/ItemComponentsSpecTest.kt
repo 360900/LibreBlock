@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
+import de.bixilon.kutil.buffer.bytes.`in`.ByteBufferUnderflowException
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -108,6 +109,27 @@ class ItemComponentsSpecTest {
 
     @Test
     fun `painting variant inline`() = roundTrip("minecraft:painting/variant", "00 01 01 03 61 3A 62 00 00")
+
+    @Test
+    fun `banner pattern layers by id and inline`() {
+        roundTrip("minecraft:banner_patterns", "01 06 0E")
+        roundTrip("minecraft:banner_patterns", "01 00 03 61 3A 62 01 6B 0E")
+    }
+
+    @Test
+    fun `banner pattern holder 0 needs an inline pattern`() {
+        assertThrows(ByteBufferUnderflowException::class.java) {
+            ItemComponentCodecs["minecraft:banner_patterns"].read(InByteBuffer(bytes("01 00 0E")))
+        }
+    }
+
+    @Test
+    fun `codec nbt components need a tag`() {
+        for (id in listOf("minecraft:map_decorations", "minecraft:recipes", "minecraft:debug_stick_state", "minecraft:lock", "minecraft:container_loot")) {
+            assertThrows(ByteBufferUnderflowException::class.java, { ItemComponentCodecs[id].read(InByteBuffer(ByteArray(0))) }, id)
+            assertThrows(IllegalArgumentException::class.java, { ItemComponentCodecs[id].read(InByteBuffer(bytes("00"))) }, id)
+        }
+    }
 
     @Test
     fun `custom model data float list`() = roundTrip("minecraft:custom_model_data", "01 7F C0 00 00 00 00 00")

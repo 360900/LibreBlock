@@ -31,11 +31,13 @@ import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.versions.Version
 import io.netty.channel.ChannelHandlerContext
-import io.netty.handler.codec.MessageToMessageEncoder
+import io.netty.channel.ChannelOutboundHandlerAdapter
+import io.netty.channel.ChannelPromise
+import io.netty.handler.codec.EncoderException
 
 class PacketEncoder(
     private val client: NettyClient,
-) : MessageToMessageEncoder<C2SPacket>() {
+) : ChannelOutboundHandlerAdapter() {
     private val version: Version? = client.session.version
 
     // TODO: tests
@@ -96,8 +98,18 @@ class PacketEncoder(
         return ArbitraryByteArray(0, length, temporary)
     }
 
-    override fun encode(context: ChannelHandlerContext?, packet: C2SPacket, out: MutableList<Any>) {
-        out += encode(packet) ?: return
+    /** A packet another thread queued before the connection ended has no state to be encoded in: it is dropped, nothing is sent. */
+    override fun write(context: ChannelHandlerContext, message: Any, promise: ChannelPromise) {
+        if (message !is C2SPacket) {
+            context.write(message, promise)
+            return
+        }
+        val data = try {
+            encode(message)
+        } catch (error: Throwable) {
+            throw error as? EncoderException ?: EncoderException(error)
+        }
+        if (data == null) promise.trySuccess() else context.write(data, promise)
     }
 
     companion object {

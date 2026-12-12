@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network.network.client.netty.pipeline.encoding
 
+import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
@@ -26,7 +27,10 @@ import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP.Actions
 import org.libreblock.protocol.packets.c2s.play.PingC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
+import io.netty.channel.embedded.EmbeddedChannel
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["network"])
@@ -62,6 +66,27 @@ class PacketEncoderTest {
         val data = PingC2SP(0x1122334455667788).encode()
 
         assertEquals(data, byteArrayOf(0x1E) + payload)
+    }
+
+    private fun channel(state: ProtocolStates?): EmbeddedChannel {
+        val connection = NetworkConnection(ServerAddress("test"), false)
+        val session = createSession(version = "1.20.4")
+        session::connection.forceSet(connection)
+        val channel = EmbeddedChannel(PacketEncoder(NettyClient(connection, session)))
+        connection.state = state
+        return channel
+    }
+
+    fun `write encodes in the current state`() {
+        val channel = channel(ProtocolStates.PLAY)
+        assertTrue(channel.writeAndFlush(PingC2SP(0x1122334455667788)).isSuccess)
+        assertEquals(channel.readOutbound<ArbitraryByteArray>().toArray(), byteArrayOf(0x1E) + payload)
+    }
+
+    fun `packet queued before the connection ended is dropped`() {
+        val channel = channel(null)
+        assertTrue(channel.writeAndFlush(PingC2SP(0x1122334455667788)).isSuccess)
+        assertNull(channel.readOutbound())
     }
 
     fun `encode status handshake`() {
