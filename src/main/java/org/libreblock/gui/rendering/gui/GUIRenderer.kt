@@ -57,6 +57,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.title.ReloadOverlay
+import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.logging.Log
@@ -295,6 +296,7 @@ class GUIRenderer(
 
     override fun draw() {
         if (!levelLoading) hud?.draw()
+        context.renderer[TitleBackgroundRenderer]?.takeUnless { it.skip }?.draw()
         gui.draw()
         preedit.draw()
         popper.draw()

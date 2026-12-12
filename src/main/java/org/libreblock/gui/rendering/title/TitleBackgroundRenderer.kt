@@ -26,7 +26,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
-import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
@@ -39,7 +38,7 @@ import org.libreblock.util.collections.ints.IntListUtil
 /** Draws the end portal layers and the scrolling credits background with its vignette behind the screen on top (spec ui/title-loading, statements 23 and 29). */
 class TitleBackgroundRenderer(
     override val context: RenderContext,
-) : Renderer, Drawable {
+) : Renderer {
     override val framebuffer: IntegratedFramebuffer get() = context.framebuffer.gui
     override val skip: Boolean get() = screen.let { it == null || (!it.endPortal && !it.vignette) }
 
@@ -52,7 +51,8 @@ class TitleBackgroundRenderer(
 
     private val screen get() = (gui?.gui?.elementOrder?.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? BackgroundScreen
 
-    override fun draw() {
+    /** Draws the top screen's background: by the GUI renderer after the HUD block and before the screens (ui/hud statement 2). */
+    fun draw() {
         val gui = gui ?: return
         val screen = screen ?: return
         if (screen.endPortal) drawEndPortal()
@@ -153,7 +153,8 @@ class TitleBackgroundRenderer(
 
     companion object : RendererBuilder<TitleBackgroundRenderer> {
         private const val TILE = 32
-        private val SCREEN = floatArrayOf(-1.0f, -1.0f, 0.0f, 1.0f, -1.0f, 0.0f, 1.0f, 1.0f, 0.0f, -1.0f, 1.0f, 0.0f)
+        /** The full-screen quad in clip space, listed so the front-face quad indices (0, 3, 2, 1) wind counter-clockwise and survive back-face culling. */
+        val SCREEN = floatArrayOf(-1.0f, -1.0f, 0.0f, -1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, -1.0f, 0.0f)
 
         override fun build(context: RenderContext): TitleBackgroundRenderer {
             return TitleBackgroundRenderer(context)
