@@ -115,7 +115,7 @@ class RenderContext(
     val narrator by lazy {
         val chat = { this.environment.profiles.gui.chat }
         Narrator(NarratorBackend.system(), { chat().narrator }, { chat().narrator = it }, { this.environment.profiles.audio.volume.gain(SoundCategories.VOICE) }).apply {
-            translator = { key, data -> (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(key), *data).message }
+            translator = { key, data -> (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(key), *data).plain }
         }
     }
 
@@ -125,6 +125,10 @@ class RenderContext(
         private set
 
     var font: FontManager = unsafeNull()
+
+    /** Counts the font rebuilds. Whatever keeps glyphs or text sizes (GUI mesh caches, text layouts, world text meshes) records it and rebuilds when it differs, drawn in the frame of the rebuild or not */
+    @Volatile
+    var fontRevision = 0
 
     /**
      * Rebuilds the fonts and their glyph textures from the current assets, on the render thread.

@@ -168,8 +168,10 @@ abstract class Element(val guiRenderer: GUIRenderer, estimate: Int = 32) : Input
             return
         }
 
-        if (!cacheUpToDate || cache.animated || cache.offset != offset || guiRenderer.resolutionUpdate || cache.options != options || cache.halfSize != guiRenderer.halfSize) {
+        val fonts = context.fontRevision
+        if (!cacheUpToDate || cache.animated || cache.fonts != fonts || cache.offset != offset || guiRenderer.resolutionUpdate || cache.options != options || cache.halfSize != guiRenderer.halfSize) {
             this.cache.clear()
+            cache.fonts = fonts
             cache.halfSize = guiRenderer.halfSize
             cache.offset = offset
             cache.options = options

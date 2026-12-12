@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.KeymapWatcher
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MAXIMUM_WINDOW_SIZE
 import org.libreblock.gui.rendering.system.window.Window.Companion.DEFAULT_MINIMUM_WINDOW_SIZE
@@ -66,7 +67,6 @@ import org.lwjgl.glfw.GLFWImage
 import org.lwjgl.glfw.GLFWVidMode
 import org.lwjgl.system.Configuration
 import org.lwjgl.system.MemoryUtil
-import java.util.concurrent.ConcurrentHashMap
 
 
 class GlfwWindow(
@@ -76,7 +76,9 @@ class GlfwWindow(
     private var mouse = Vec2f.EMPTY
     private var skipMouse = true
     private var window = -1L
-    private val keyNames = ConcurrentHashMap<KeyCodes, String>()
+    private val keyNames = KeymapWatcher { code -> GlfwUtil.layoutName(code, ::glfwGetKeyScancode) { glfwGetKeyName(it, 0) } }
+    private var keymapPoll = 0L
+    override val keymap get() = keyNames.revision
 
 
     // TODO: on poll events get correct window and fire event there
@@ -373,6 +375,10 @@ class GlfwWindow(
 
     override fun pollEvents() {
         glfwPollEvents()
+        val time = System.nanoTime()
+        if (time - keymapPoll < KEYMAP_POLL_NANOS || Thread.currentThread() !== context.thread) return
+        keymapPoll = time
+        keyNames.poll()
     }
 
     private fun setOpenGLVersion(major: Int, minor: Int, coreProfile: Boolean) {
@@ -537,10 +543,8 @@ class GlfwWindow(
 
     /** Layout names may only be queried on the window thread; other threads get the last names seen there. */
     override fun keyName(code: KeyCodes): String? {
-        if (Thread.currentThread() !== context.thread) return keyNames[code]
-        val name = GlfwUtil.layoutName(code, ::glfwGetKeyScancode) { glfwGetKeyName(it, 0) }
-        if (name == null) keyNames -= code else keyNames[code] = name
-        return name
+        if (Thread.currentThread() !== context.thread) return keyNames.last(code)
+        return keyNames.read(code)
     }
 
     override fun setIcon(vararg buffers: TextureBuffer) {
@@ -566,6 +570,7 @@ class GlfwWindow(
     }
 
     companion object {
+        private const val KEYMAP_POLL_NANOS = 250_000_000L
         private val initLatch = SimpleLatch(1)
 
         init {

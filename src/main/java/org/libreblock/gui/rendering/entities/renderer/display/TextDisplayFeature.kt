@@ -47,6 +47,8 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
     var height = DisplayRenderLogic.height(1)
         private set
 
+    private var fonts = -1
+
     /** The camera-relative text pose; nothing is drawn while null. */
     var transform: MMat4f? = null
 
@@ -64,7 +66,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
     override fun update(delta: Duration) {
         super.update(delta)
         val key = this.key ?: return
-        if (unload || this.mesh == null) createMesh(key)
+        if (unload || this.mesh == null || fonts != renderer.renderer.context.fontRevision) createMesh(key)
         val transform = this.transform ?: return
         val offset = DisplayRenderLogic.blockOffset(width, height)
         matrix = MMat4f(transform).apply { translateAssign(Vec3f(offset.x, offset.y, 0.0f)) }
@@ -72,6 +74,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
 
     private fun createMesh(key: Key) {
         val context = renderer.renderer.context
+        fonts = context.fontRevision
         val properties = properties(key.flags)
         val info = TextRenderInfo(Vec2f(key.lineWidth.toFloat(), Float.MAX_VALUE))
         ChatComponentRenderer.render(TextOffset(), context.font, properties, info, null, null, key.text)

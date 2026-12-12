@@ -60,12 +60,12 @@ class KeyDisplayNamesTest {
         assertEquals(KeyDisplayNames.of(KeyCodes.MOUSE_BUTTON_5, layout, language), "Button 5")
     }
 
-    fun `bindings show their first key, unbound ones the unknown key`() {
+    fun `bindings show their first key, unbound ones the name of the unbound key`() {
         val session = session()
         assertEquals(KeyDisplayNames.of(session, BindingsManager.SNEAK), "Left Shift")
         assertEquals(KeyDisplayNames.of(session.profiles.controls.bindings[BindingsManager.SNEAK], layout, session.language), "Left Shift")
-        assertEquals(KeyDisplayNames.of(KeyBinding(emptyMap<KeyActions, Set<KeyCodes>>()), layout, session.language), "Unknown")
-        assertEquals(KeyDisplayNames.of(null, layout, session.language), "Unknown")
+        assertEquals(KeyDisplayNames.of(KeyBinding(emptyMap<KeyActions, Set<KeyCodes>>()), layout, session.language), "Unbound")
+        assertEquals(KeyDisplayNames.of(null, layout, session.language), "Unbound")
     }
 
     fun `mount overlay names the sneak key`() {

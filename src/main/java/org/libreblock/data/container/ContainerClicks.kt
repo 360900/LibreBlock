@@ -22,6 +22,9 @@ import org.libreblock.protocol.packets.c2s.play.container.ContainerButtonC2SP
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.packets.c2s.play.item.BundleItemSelectedC2SP
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 /** Applies a click locally and sends it with the changed slots (spec inventory/containers, Changed slots and the click packet). */
 object ContainerClicks {
@@ -42,17 +45,29 @@ object ContainerClicks {
             changes[index] = stack
         }
         check(changes.size <= MAX_CHANGES) { "Too many changed slots: ${changes.size}" }
-        for (stack in changes.values) validateHash(container, stack)
-        validateHash(container, container.floating)
+        val error = (changes.values + container.floating).firstNotNullOfOrNull { hashError(container, it) }
+        if (error != null) {
+            Log.log(LogMessageType.NETWORK_OUT, LogLevels.WARN) { "Container click not sent: $error" }
+            return
+        }
         container.session.connection.send(ContainerClickC2SP(container.id, container.serverRevision, slot, mode, button, 0, changes, container.floating))
     }
 
-    private fun validateHash(container: Container, stack: ItemStack?) {
-        if (stack == null) return
+    /**
+     * Why [stack] can not travel as a hashed slot, null when it can: an added component that fails to hash, such as a negative `minecraft:repair_cost` from the wire or from an anvil result predicted with one.
+     * The click stays applied locally and no click packet is sent (protocol/item-components, Hashed slot; inventory/anvil statement 29).
+     */
+    fun hashError(container: Container, stack: ItemStack?): String? {
+        if (stack == null) return null
         val registries = container.session.registries
         for ((type, value) in stack.components.added) {
-            ComponentDataForm.of(type, value, registries) ?: throw IllegalArgumentException("Component $type has no data form")
+            try {
+                ComponentDataForm.of(type, value, registries) ?: return "component $type has no data form"
+            } catch (error: Exception) {
+                return "component $type does not hash: ${error.message}"
+            }
         }
+        return null
     }
 
     /** Sends the drag of click rule 5: start marker, one continue marker per slot, end marker. */

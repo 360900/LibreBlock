@@ -95,4 +95,13 @@ class FontReloadTest {
         context.font.reload(context)
         assertEquals(context.font.default['a'.code]!!.advance, 5.0f)
     }
+
+    fun `every reload starts a new font revision`() {
+        val (context, _, _) = create()
+        val revision = context.fontRevision
+        context.font.reload(context)
+        assertEquals(context.fontRevision, revision + 1)
+        context.font.reload(context)
+        assertEquals(context.fontRevision, revision + 2)
+    }
 }

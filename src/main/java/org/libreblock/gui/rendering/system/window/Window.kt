@@ -91,6 +91,9 @@ interface Window : ObserverOwner {
     /** The name the keyboard layout gives the key, if any */
     fun keyName(code: KeyCodes): String? = null
 
+    /** Counts the keyboard layout changes; key names shown from an older count are refreshed (ui/controls statement 78) */
+    val keymap: Int get() = 0
+
     fun resetCursor() {
         cursorShape = CursorShapes.ARROW
     }

@@ -81,7 +81,7 @@ class SocialEntryElement(
     }
 
     override fun narratable() = NarratableEntry(this, focused, hovered) { output ->
-        output.add(NarrationElements.TITLE, entry.name, status().message)
+        output.add(NarrationElements.TITLE, entry.name, status().plain)
         val narrator = context.narrator
         if (focused) output.nest().add(NarrationElements.TITLE, narrator.translate("gui.friends.player_options")) else output.add(NarrationElements.USAGE, narrator.translate("gui.player_interactions.narration.entry", entry.name))
     }

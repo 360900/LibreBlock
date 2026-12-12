@@ -47,7 +47,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     private var scroll = 0.0
     override val keepsState get() = true
 
-    override val narrationTitle get() = title.message
+    override val narrationTitle get() = title.plain
 
     protected fun header(text: ChatComponent) {
         rows += Header(add(HeaderElement(guiRenderer, text)))

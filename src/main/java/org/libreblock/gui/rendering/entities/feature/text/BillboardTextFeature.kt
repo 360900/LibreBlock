@@ -51,6 +51,7 @@ open class BillboardTextFeature(
         }
     private var obfuscated = text != null && TextLayout.obfuscated(text)
     private var pending = false
+    private var fonts = -1
     var offset: Float = offset
         set(value) {
             if (field == value) return
@@ -61,7 +62,7 @@ open class BillboardTextFeature(
 
     override fun update(delta: Duration) {
         super.update(delta)
-        if (unload || this.mesh == null || obfuscated || pending) {
+        if (unload || this.mesh == null || obfuscated || pending || fonts != renderer.renderer.context.fontRevision) {
             val text = this.text ?: return
             if (text.length == 0) return
             createMesh(text)
@@ -74,6 +75,7 @@ open class BillboardTextFeature(
     }
 
     private fun createMesh(text: ChatComponent) {
+        fonts = renderer.renderer.context.fontRevision
         val mesh = BillboardTextMeshBuilder(renderer.renderer.context)
         val info = ChatComponentRenderer.render3d(renderer.renderer.context, PROPERTIES, MAX_SIZE, mesh, text)
 

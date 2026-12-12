@@ -61,6 +61,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     val done = button(tr("gui.done")) { guiRenderer.gui.pop() }
     private var scroll = 0.0
     private var lastCapture = 0L
+    private var keymap = context.window.keymap
 
     /** The binding waiting for a key, if any. */
     var selected: Row.Key? = null
@@ -70,7 +71,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         }
 
     override val keepsState get() = true
-    override val narrationTitle get() = tr("controls.keybinds.title").message
+    override val narrationTitle get() = tr("controls.keybinds.title").plain
 
     sealed interface Row {
         class Category(val category: KeyBindTable.Category) : Row
@@ -218,6 +219,15 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     override fun onClose() {
         super.onClose()
         GameOptionsManager.save()
+    }
+
+    /** A keyboard layout change refreshes the displayed key names (ui/controls statement 78). */
+    override fun tick() {
+        super.tick()
+        val keymap = context.window.keymap
+        if (keymap == this.keymap) return
+        this.keymap = keymap
+        refresh()
     }
 
     private fun listTop() = ScreenSpec.HEADER

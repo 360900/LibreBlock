@@ -53,7 +53,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
     private var built = false
     override val keepsState get() = true
-    override val narrationTitle get() = tr("options.language.title").message
+    override val narrationTitle get() = tr("options.language.title").plain
 
     class Language(val code: String, val name: String, val region: String) {
         val text = "$name ($region)"

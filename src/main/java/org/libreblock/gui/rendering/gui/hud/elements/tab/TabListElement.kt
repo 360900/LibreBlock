@@ -64,7 +64,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
     private fun narrate() {
         val names = session.tabList.uuid.values.joinToString(", ") { it.name }
-        context.narrator.say(NarratorChannels.SYSTEM_NOW, session.language.forceTranslate(NARRATION, names).message)
+        context.narrator.say(NarratorChannels.SYSTEM_NOW, session.language.forceTranslate(NARRATION, names).plain)
     }
 
     override fun tick() {

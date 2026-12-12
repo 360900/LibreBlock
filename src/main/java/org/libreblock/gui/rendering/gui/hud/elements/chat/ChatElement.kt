@@ -432,10 +432,10 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     /** Screen narration (statement 29). */
     fun narration(): String {
-        val usage = StringBuilder(translate("chat_screen.usage").message)
-        if (restricted != null) usage.append(". ").append(translate("chat_screen.restricted.narration").message)
-        val parts = mutableListOf(translate("chat_screen.title").message, usage.toString())
-        if (input.value.isNotEmpty()) parts += translate("chat_screen.message", null, input.value).message
+        val usage = StringBuilder(translate("chat_screen.usage").plain)
+        if (restricted != null) usage.append(". ").append(translate("chat_screen.restricted.narration").plain)
+        val parts = mutableListOf(translate("chat_screen.title").plain, usage.toString())
+        if (input.value.isNotEmpty()) parts += translate("chat_screen.message", null, input.value).plain
         return parts.joinToString(". ")
     }
 
@@ -635,7 +635,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val back = { guiRenderer.gui.pop() }
         val title = translate("chat.link.confirm")
         val warning = translate("chat.link.warning")
-        session?.chat?.narrator?.narrate(ChatNarrator.Kind.SYSTEM, "${title.message}. $url. ${warning.message}")
+        session?.chat?.narrator?.narrate(ChatNarrator.Kind.SYSTEM, "${title.plain}. $url. ${warning.plain}")
         ChatConfirmScreen(guiRenderer, title, TextComponent(url.toString()), warning, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(
             translate("gui.yes") to { SystemUtil.api?.openURL(url); back() },
             translate("chat.copy") to { SystemUtil.api?.setClipboard(url.toString()); back() },

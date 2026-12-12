@@ -17,6 +17,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.DefaultOverlays
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 
 class OverlayManager(
     private val context: RenderContext,
@@ -59,13 +60,16 @@ class OverlayManager(
             if (!overlay.render || !drawn(overlay in hud, hudHidden, loading)) {
                 continue
             }
-            context.system.reset(blending = true, depthTest = false)
+            context.system.set(SETTINGS)
             overlay.draw()
         }
     }
 
     companion object {
         const val OVERLAY_Z = 0.0f
+
+        /** Screen overlays blend as translucent (rendering/shaders-core, Blend functions; fluid/client-rendering statement 28), so a tint alpha below 1 lets the view through instead of adding the whole texture to it. */
+        val SETTINGS = DefaultSettings.TRANSLUCENT.copy(depthTest = false)
 
         /** HUD camera overlays draw neither while the HUD is hidden nor under the loading-level screen; their state keeps updating (spec ui/gaps D1 to D3). */
         fun drawn(hudOverlay: Boolean, hudHidden: Boolean, levelLoading: Boolean) = !hudOverlay || (!hudHidden && !levelLoading)

@@ -106,6 +106,7 @@ class FontManager(default: FontType? = null) {
         postInit(latch)
         latch.dec()
         latch.await()
+        context.fontRevision++
     }
 
     companion object {
@@ -122,8 +123,8 @@ class FontManager(default: FontType? = null) {
             val profile = context.environment.profiles.gui
             manager.options = options(profile.forceUnicodeFont, profile.japaneseGlyphVariants)
             manager.load(context, latch)
-            profile::forceUnicodeFont.observe(manager) { manager.options = options(it, profile.japaneseGlyphVariants) }
-            profile::japaneseGlyphVariants.observe(manager) { manager.options = options(profile.forceUnicodeFont, it) }
+            profile::forceUnicodeFont.observe(manager) { manager.options = options(it, profile.japaneseGlyphVariants); context.fontRevision++ }
+            profile::japaneseGlyphVariants.observe(manager) { manager.options = options(profile.forceUnicodeFont, it); context.fontRevision++ }
 
             return manager
         }

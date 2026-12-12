@@ -119,7 +119,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, WID
         val blockedEmpty = session.tabList.uuid.keys.none { social.isAccountBlocked(it) }
         val key = SocialList.emptyNarration(tab, search.value, shown.isEmpty(), focusedElement === search, manager.muted.isEmpty(), blockedEmpty) ?: return
         val text = if (key == "gui.player_interactions.empty_blocked") text(key, link()) else text(key)
-        context.narrator.say(NarratorChannels.SYSTEM_NOW, text.message)
+        context.narrator.say(NarratorChannels.SYSTEM_NOW, text.plain)
     }
 
     private fun update(event: TabListEntryChangeEvent) {
@@ -190,7 +190,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, WID
             if (!available(session)) {
                 val text = session.language.forceTranslate(minecraft("multiplayer.other_players.not_available"))
                 session.chat.overlay(text, false)
-                context.narrator.say(NarratorChannels.SYSTEM_NOW, text.message)
+                context.narrator.say(NarratorChannels.SYSTEM_NOW, text.plain)
                 return
             }
             if (keybind) guiRenderer.hud?.get(ToastsElement)?.layout?.dismiss(ToastsElement.Kinds.OTHER_PLAYERS)

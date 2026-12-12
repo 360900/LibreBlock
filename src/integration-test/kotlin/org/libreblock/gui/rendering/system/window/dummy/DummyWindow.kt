@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.RenderEvent
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
@@ -56,6 +57,19 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     }
 
     override fun pollEvents() = Unit
+
+    /** The keyboard layout: the names [keyName] gives; a change counts in [keymap] */
+    var layout: Map<KeyCodes, String> = emptyMap()
+        set(value) {
+            field = value
+            keymap++
+        }
+
+    @Volatile
+    override var keymap = 0
+        private set
+
+    override fun keyName(code: KeyCodes) = layout[code]
 
     override fun setIcon(vararg buffers: TextureBuffer) = Unit
 

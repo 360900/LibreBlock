@@ -24,6 +24,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
+import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -72,7 +73,7 @@ class FireOverlay(
             mesh = createMesh(projection).apply { load() }
             this.projection = projection
         }
-        context.system.reset(blending = true, depthTest = false)
+        context.system.set(OverlayManager.SETTINGS)
         shader.use()
         mesh?.draw()
     }

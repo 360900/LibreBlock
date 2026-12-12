@@ -79,7 +79,7 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
             seen = current
             val text = context.requireSession().language.forceTranslate(KEY, data = arrayOf(current))
             show(text, true)
-            context.narrator.say(NarratorChannels.SYSTEM_NOW, text.message)
+            context.narrator.say(NarratorChannels.SYSTEM_NOW, text.plain)
             return
         }
         if (state.active) {

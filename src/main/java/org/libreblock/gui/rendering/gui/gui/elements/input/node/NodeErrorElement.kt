@@ -21,7 +21,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 
-class NodeErrorElement(guiRenderer: GUIRenderer, position: Vec2f) : TextPopper(guiRenderer, position, ChatComponent.EMPTY) {
+class NodeErrorElement(guiRenderer: GUIRenderer, position: Vec2f) : TextPopper(guiRenderer, position, ChatComponent.EMPTY, tooltip = false) {
     var error: Throwable? = null
         set(value) {
             if (field == value) {

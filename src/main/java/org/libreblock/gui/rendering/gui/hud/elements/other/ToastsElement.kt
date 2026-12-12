@@ -178,7 +178,12 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         enqueue(RecipeToast(results.toMutableList()))
     }
 
-    private fun frame(now: Long) {
+    /** Toasts shown, sliding ones included, and toasts waiting for a free slot */
+    val shown get() = visible.size
+    val waiting get() = queue.size
+
+    /** One frame of toast updates, drawn or not: animations and visible times advance, finished toasts free their slots, the queue fills free slots and the toast sounds play (ui/gaps C2). */
+    fun update(now: Long = System.currentTimeMillis()) {
         while (true) pending.poll()?.invoke() ?: break
         var flipped: Visibility? = null
         val iterator = visible.iterator()
@@ -198,11 +203,11 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     override fun drawAsync() {
         if (visible.isNotEmpty() || queue.isNotEmpty() || pending.isNotEmpty()) cacheUpToDate = false
+        update()
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val now = System.currentTimeMillis()
-        frame(now)
         if (!ToastSpec.drawn(guiRenderer.hud?.enabled != false)) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         for (entry in visible) {

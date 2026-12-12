@@ -64,7 +64,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
             objects = (front.first + back.first).any { line -> TextLayout.pieces(line).any { it is ObjectComponent } }
         }
         val obfuscated = obfuscated || (objects && (front.first + back.first).any { TextLayout.pending(it, context.font) })
-        val key = meshKey(listOf(front, back, outline, light, context.camera.offset.offset, entity.state), obfuscated)
+        val key = meshKey(listOf(front, back, outline, light, context.camera.offset.offset, entity.state, context.fontRevision), obfuscated)
         val outlines = mesh("outline", key) { build(front, back, outline, true) }
         val text = mesh("text", key) { build(front, back, outline, false) } ?: return
         system.text.use()

@@ -151,6 +151,20 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
             return stringBuilder.toString()
         }
 
+    override val plain: String
+        get() {
+            val builder = StringBuilder()
+            for (part in parts) {
+                val plain = part.plain
+                if (builder.length + plain.length >= VisitBudget.MAX_PLAIN_LENGTH) {
+                    builder.append(plain, 0, VisitBudget.MAX_PLAIN_LENGTH - builder.length)
+                    break
+                }
+                builder.append(plain)
+            }
+            return builder.toString()
+        }
+
     override fun obfuscate(): BaseComponent {
         for (part in parts) part.obfuscate(); return this
     }

@@ -31,15 +31,7 @@ object ChatText {
     private const val DEFAULT_FONT = "minecraft:default"
 
     /** The raw concatenated string, legacy codes kept. */
-    fun raw(text: ChatComponent): String = StringBuilder().apply { raw(text, this) }.toString()
-
-    private fun raw(text: ChatComponent, builder: StringBuilder) {
-        when (text) {
-            is BaseComponent -> for (part in text.parts) raw(part, builder)
-            is TextComponent -> builder.append(text.raw ?: text.message)
-            else -> builder.append(text.message)
-        }
-    }
+    fun raw(text: ChatComponent): String = text.plain
 
     fun usesCustomFont(text: ChatComponent): Boolean = when (text) {
         is BaseComponent -> text.parts.any { usesCustomFont(it) }

@@ -81,7 +81,10 @@ open class TextElement(
         }
 
     override var size: Vec2f
-        get() = super.size
+        get() {
+            refreshFonts()
+            return super.size
+        }
         set(value) {}
 
     override var text: Any = text
@@ -102,6 +105,7 @@ open class TextElement(
     private var layoutText: ChatComponent = EmptyComponent
     private var obfuscated = false
     private var objects = false
+    private var fonts = -1
     var onInsert: ((String) -> Unit)? = null
 
     var _chatComponent: ChatComponent = unsafeNull()
@@ -153,7 +157,15 @@ open class TextElement(
         return result
     }
 
+    /** Lays the text out again when the fonts were rebuilt since the last layout, so no size or line is kept from the old glyphs */
+    private fun refreshFonts() {
+        if (fonts == context.fontRevision) return
+        updatePrefSize(_chatComponent)
+        forceSilentApply()
+    }
+
     private fun updateText(text: ChatComponent) {
+        fonts = context.fontRevision
         val maxSize = MVec2f(maxSize).withBackgroundSize(-1.0f)
         val layout = if (empty) text else layout(text, maxSize)
         val info = TextRenderInfo(maxSize.unsafe)
@@ -193,8 +205,14 @@ open class TextElement(
         }
     }
 
+    override fun render(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        refreshFonts()
+        super.render(offset, consumer, options)
+    }
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         if (empty) return
+        refreshFonts()
         if (obfuscated || (objects && TextLayout.pending(layoutText, context.font))) GuiAnimation.mark()
         val info = this.info
         val properties = this.properties

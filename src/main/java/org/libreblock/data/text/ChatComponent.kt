@@ -44,6 +44,12 @@ interface ChatComponent {
      */
     val message: String
 
+    /**
+     * The unstyled plain text extraction used for copying, narration and string conversion: every piece in order with its legacy codes kept as raw characters,
+     * an object as its fallback text, cut at 1048576 UTF-16 units (data/nbt-text-components statements 6 to 8). [message] is the styled extraction without the codes.
+     */
+    val plain: String get() = message
+
 
     fun toJson(): Any
     fun toNbt(): Any

@@ -64,7 +64,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
         val muted = social.manager.toggleMute(entry.uuid)
         val feedback = text(if (muted) "gui.player_options.mute.feedback" else "gui.player_options.unmute.feedback", entry.name)
         session.events.fire(ChatMessageEvent(session, SimpleChatMessage(feedback, session.registries.messageType[DefaultMessageTypes.CHAT]!!)))
-        context.narrator.say(NarratorChannels.SYSTEM_NOW, feedback.message)
+        context.narrator.say(NarratorChannels.SYSTEM_NOW, feedback.plain)
         update()
         changed()
     }

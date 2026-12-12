@@ -167,6 +167,28 @@ class NbtTextComponentsTest {
         assertTrue(parsed.formatting.isEmpty())
     }
 
+    /** Statements 6 to 8: unstyled plain text extraction (copying, narration, string conversion) keeps the raw section signs that styled extraction strips. */
+    @Test
+    fun `plain text extraction keeps legacy codes`() {
+        val text = decode(mapOf("text" to "§ca§lb§rc", "bold" to true, "extra" to listOf("§od", mapOf("text" to "e§"))))
+        assertEquals("abcde", text.message)
+        assertEquals("§ca§lb§rc§ode§", text.plain)
+        assertEquals("§za§", decode("§za§").plain)
+        assertEquals("a", decode("§za§").message)
+        assertEquals("§chello bob!", decode(mapOf("translate" to "§chello %s!", "with" to listOf("bob"))).plain)
+        assertEquals("plain", decode("plain").plain)
+        assertEquals("", ChatComponent.EMPTY.plain)
+    }
+
+    @Test
+    fun `plain text extraction emits the object fallback and stops at 1048576 units`() {
+        val sprite = decode(mapOf("text" to "a§c", "extra" to listOf(mapOf("object" to "atlas", "sprite" to "minecraft:block/stone"), "b")))
+        assertEquals("a§c[block/stone]b", sprite.plain)
+        val long = BaseComponent(TextComponent("x".repeat(VisitBudget.MAX_PLAIN_LENGTH - 2)), decode("§cyz"), TextComponent("tail"))
+        assertEquals(VisitBudget.MAX_PLAIN_LENGTH, long.plain.length)
+        assertTrue(long.plain.endsWith("x§c"))
+    }
+
     @Test
     fun `utf-16 decomposition`() {
         assertEquals(listOf(0xFFFD, 'A'.code), TextCodePoints.of("\uD800A").toList())

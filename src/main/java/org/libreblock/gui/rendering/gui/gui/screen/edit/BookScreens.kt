@@ -110,7 +110,7 @@ class BookEditScreen(guiRenderer: GUIRenderer, val hand: Hands, pages: List<Stri
         super.onOpen()
     }
 
-    override fun narration() = EditScreenSpec.bookNarration(translate("book.edit.title").message, translate("book.pageIndicator", model.page + 1, model.pages.size).message)
+    override fun narration() = EditScreenSpec.bookNarration(translate("book.edit.title").plain, translate("book.pageIndicator", model.page + 1, model.pages.size).plain)
 
     private fun update() {
         back.visible = model.backVisible
@@ -232,7 +232,7 @@ open class BookViewScreen(guiRenderer: GUIRenderer, pages: List<ChatComponent>, 
 
     override fun narration(): String {
         val (page, count) = model.indicator
-        return EditScreenSpec.bookViewNarration(translate("book.view.title").message, translate("book.pageIndicator", page, count).message, (pages.getOrNull(model.page) ?: ChatComponent.EMPTY).message)
+        return EditScreenSpec.bookViewNarration(translate("book.view.title").plain, translate("book.pageIndicator", page, count).plain, (pages.getOrNull(model.page) ?: ChatComponent.EMPTY).plain)
     }
 
     private fun pageRect() = Rect(EditScreenSpec.pageTextX(width), EditScreenSpec.PAGE_TEXT_Y, EditScreenSpec.PAGE_WIDTH, EditScreenSpec.MAX_LINES * EditScreenSpec.LINE_HEIGHT)

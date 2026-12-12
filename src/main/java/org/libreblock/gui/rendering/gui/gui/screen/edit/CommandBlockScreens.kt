@@ -107,15 +107,15 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         val item = suggestions[current]
         val tooltip = item.tooltip
         return if (tooltip != null) {
-            translate("narration.suggestion.tooltip", current + 1, suggestions.size, item.text, tooltip.message).message
+            translate("narration.suggestion.tooltip", current + 1, suggestions.size, item.text, tooltip.plain).plain
         } else {
-            translate("narration.suggestion", current + 1, suggestions.size, item.text).message
+            translate("narration.suggestion", current + 1, suggestions.size, item.text).plain
         }
     }
 
     fun usageNarration(): String? {
         if (suggestions.isEmpty()) return null
-        return translate(if (tabCycles) "narration.suggestion.usage.cycle.hidable" else "narration.suggestion.usage.fill.hidable").message
+        return translate(if (tabCycles) "narration.suggestion.usage.cycle.hidable" else "narration.suggestion.usage.fill.hidable").plain
     }
 
     private fun suggest() {

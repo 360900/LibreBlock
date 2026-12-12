@@ -32,6 +32,9 @@ class GuiMeshCache(
     var offset: Vec2f = Vec2f.EMPTY
     var options: GUIVertexOptions? = null
 
+    /** The font revision the cached drawing was built with (RenderContext.fontRevision) */
+    var fonts = -1
+
     /** Whether the cached drawing changes every frame, see [GuiAnimation] */
     var animated = false
 

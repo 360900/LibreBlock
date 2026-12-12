@@ -261,6 +261,7 @@ class GUIRenderer(
         gui.drawAsync()
         popper.drawAsync()
         dragged.drawAsync()
+        hud?.drawToastsAsync()
         toasts.drawAsync()
         val overlay = overlay ?: return
         if (!overlay.update()) {
@@ -276,6 +277,7 @@ class GUIRenderer(
         gui.draw()
         popper.draw()
         dragged.draw()
+        hud?.drawToasts()
         toasts.draw()
         overlay?.element?.let {
             it.postPrepare()

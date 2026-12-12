@@ -26,7 +26,7 @@ class NarratableEntry(val element: Any, val focused: Boolean, val hovered: Boole
         fun widget(element: Element, focused: Boolean, hovered: Boolean) = NarratableEntry(element, focused, hovered) { it.add(NarrationElements.TITLE, label(element)) }
 
         private fun label(element: Element) = when (element) {
-            is AbstractButtonElement -> element.textElement.chatComponent.message
+            is AbstractButtonElement -> element.textElement.chatComponent.plain
             is TextBoxElement -> element.value
             else -> ""
         }

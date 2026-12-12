@@ -42,6 +42,8 @@ open class TextComponent(
     var raw: String? = null
     var rawParent: TextComponent? = null
 
+    override val plain: String get() = (raw ?: message).take(VisitBudget.MAX_PLAIN_LENGTH)
+
     override fun obfuscate(): TextComponent {
         formatting += FormattingCodes.OBFUSCATED; return this
     }

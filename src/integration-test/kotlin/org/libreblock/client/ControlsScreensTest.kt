@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -144,6 +145,25 @@ class ControlsScreensTest {
         fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)) }
         assertEquals(binds.key("key.jump"), "key.keyboard.f2")
         fire(context) { binds.set("key.jump", "key.keyboard.space") }
+    }
+
+    fun `an unbound binding is named unbound and a keyboard layout change refreshes the key names`() = run { context, gui ->
+        val window = context.window as DummyWindow
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(context, 2)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        val rows = binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>()
+        val forward = rows.first { it.entry.id == "key.forward" }
+        val smooth = rows.first { it.entry.id == "key.smoothCamera" }
+        assertEquals(smooth.change.textElement.chatComponent.message, ScreenText.tr(context, "key.keyboard.unknown").message)
+        assertEquals(smooth.change.textElement.chatComponent.message, "Unbound")
+        assertEquals(forward.change.textElement.chatComponent.message, ScreenText.tr(context, "key.keyboard.w").message)
+        window.layout = mapOf(KeyCodes.KEY_W to "z")
+        fire(context) { binds.tick() }
+        assertEquals(forward.change.textElement.chatComponent.message, "Z")
+        window.layout = emptyMap()
+        fire(context) { binds.tick() }
+        assertEquals(forward.change.textElement.chatComponent.message, ScreenText.tr(context, "key.keyboard.w").message)
     }
 
     fun `a rebound key drives the live binding`() = run { context, gui ->

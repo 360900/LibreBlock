@@ -47,6 +47,7 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
     private class Text(val mesh: Mesh, val width: Float)
 
     private var key: Any? = null
+    private var fonts = -1
     private var highlights: List<GameTestHighlights.Highlight> = emptyList()
     private var boxes: Mesh? = null
     private val texts = HashMap<String, Text>()
@@ -63,14 +64,16 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
     override fun prePrepareDraw() {
         val highlights = context.requireSession().debugSubscriber.highlights()
         val offset = context.camera.offset.offset
-        val key = Pair(highlights.map { it.absolute }, offset)
+        val key = Triple(highlights.map { it.absolute }, offset, context.fontRevision)
         if (key == this.key) return
+        val fonts = key.third == this.fonts
+        this.fonts = key.third
         this.key = key
         this.highlights = highlights
         boxes?.unload()
         boxes = null
         val used = highlights.map { it.text }.toSet()
-        texts.keys.filter { it !in used }.forEach { texts.remove(it)?.mesh?.unload() }
+        texts.keys.filter { !fonts || it !in used }.forEach { texts.remove(it)?.mesh?.unload() }
         if (highlights.isEmpty()) return
         val builder = LineMeshBuilder(context)
         for (highlight in highlights) builder.drawLazyAABB(highlight.box, color(GameTestHighlights.COLOR))

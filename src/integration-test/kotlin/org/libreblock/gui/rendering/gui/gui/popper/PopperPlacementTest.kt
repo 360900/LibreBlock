@@ -51,6 +51,15 @@ class PopperPlacementTest {
         assertEquals(popper.layoutOffset, Vec2f(132, 288 - padded - k))
     }
 
+    /** ui/widgets statements 97 and 98: each line is 10 high and the content 2 lower than their sum; the language icon of the title screen at GUI scale 2. */
+    fun `tooltip content is ten per line less two`() {
+        assertEquals(TextPopper(gui, Vec2f(100, 100), "Tooltip").size.y, 8.0f)
+        assertEquals(TextPopper(gui, Vec2f(100, 100), "Tool\ntip").size.y, 18.0f)
+        val icon = TextPopper(GuiRenderTestUtil.create(Vec2f(427, 240)), Vec2f(213, 189), "Tool\ntip", widget = Rect(204, 180, 20, 20))
+        assertEquals(icon.size.y, 18.0f)
+        assertEquals(icon.layoutOffset, Vec2f(225, 156))
+    }
+
     fun `follows the mouse`() {
         val popper = TextPopper(gui, Vec2f(100, 100), "Tooltip")
         popper.position = Vec2f(390, 5)

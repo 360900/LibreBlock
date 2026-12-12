@@ -209,7 +209,7 @@ abstract class Menu(
     /** Whether a focused text box takes key input. */
     val typing get() = focused is TextBoxElement || focused is TextInputElement
 
-    override val narrationTitle get() = (rows.firstOrNull()?.singleOrNull() as? TextElement)?.chatComponent?.message ?: ""
+    override val narrationTitle get() = (rows.firstOrNull()?.singleOrNull() as? TextElement)?.chatComponent?.plain ?: ""
 
     override fun narratables(): List<NarratableEntry> = elements.flatMap { element ->
         when {

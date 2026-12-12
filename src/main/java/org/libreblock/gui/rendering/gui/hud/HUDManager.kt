@@ -60,6 +60,7 @@ class HUDManager(
     var enabled: Boolean = true
 
     private var values: Collection<HUDElement> = emptyList()
+    private var toasts: Collection<HUDElement> = emptyList()
 
     fun register(hudBuilder: HUDBuilder<*>) {
         val hudElement = hudBuilder.build(guiRenderer)
@@ -123,7 +124,7 @@ class HUDManager(
         hudElements.lock.acquire()
         val order = DEFAULT_ELEMENTS.map { it.identifier }
         val screen = guiRenderer.gui.elementOrder.isNotEmpty()
-        val sorted = hudElements.entries.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) order.size else index } }
+        val sorted = hudElements.entries.filter { it.key != ToastsElement.identifier }.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) order.size else index } }
         this.values = sorted.filter { enabled || it.key in UNHIDDEN || (screen && it.key in HIDDEN_WITH_SCREEN) }.map { it.value }
         hudElements.lock.release()
         tickElements(sorted.map { it.value })
@@ -132,6 +133,16 @@ class HUDManager(
 
     override fun draw() {
         drawElements(values)
+    }
+
+    /** The toast stage: it follows the HUD block and the open screen and runs every frame, also when the loading-level screen skips the HUD block or the HUD is hidden (ui/hud statement 2, ui/gaps C2). */
+    fun drawToastsAsync() {
+        toasts = listOfNotNull(hudElements[ToastsElement.identifier])
+        prepareElements(toasts)
+    }
+
+    fun drawToasts() {
+        drawElements(toasts)
     }
 
     fun unload() {
@@ -149,7 +160,7 @@ class HUDManager(
 
 
     companion object {
-        private val UNHIDDEN = setOf(SleepOverlayElement.identifier, ToastsElement.identifier)
+        private val UNHIDDEN = setOf(SleepOverlayElement.identifier)
         private val HIDDEN_WITH_SCREEN = setOf(SoundCaptionsElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier)
         val ATLASES = listOf(
             minecraft("hud/hud"),

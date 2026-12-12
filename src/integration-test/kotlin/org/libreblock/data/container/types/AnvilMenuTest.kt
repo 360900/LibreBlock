@@ -27,6 +27,7 @@ import org.libreblock.data.registries.registries.synced.KnownPackRepository
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.gui.rendering.gui.gui.screen.container.AnvilField
 import org.libreblock.gui.rendering.gui.gui.screen.container.AnvilScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -338,6 +339,49 @@ class AnvilMenuTest {
         menu.put(menu.sword(), menu.book("unbreaking" to 1, repairCost = Int.MAX_VALUE))
         assertEquals(menu.cost, Int.MAX_VALUE)
         assertEquals(menu.result!!.int("repair_cost"), Int.MAX_VALUE)
+    }
+
+    fun `negative repair costs from the wire lower the penalty and have no lower bound in the result`() {
+        val menu = anvil()
+        menu.put(menu.sword("repair_cost" to -10), name = "X")
+        assertEquals(menu.cost, 0)
+        assertEquals(menu.result!!.customName, "X")
+        assertEquals(menu.result!!.int("repair_cost"), 0)
+        assertFalse(menu.takeable)
+        menu.put(menu.sword("repair_cost" to -5), menu.book("unbreaking" to 1, repairCost = -7))
+        assertEquals(menu.cost, 0)
+        assertEquals(menu.result!!.int("repair_cost"), -9)
+        assertEquals(menu.result!!.enchantments(), ench("unbreaking" to 1))
+        menu.put(menu.sword("repair_cost" to Int.MIN_VALUE), menu.book("unbreaking" to 1, repairCost = Int.MIN_VALUE))
+        assertEquals(menu.cost, 0)
+        assertEquals(menu.result!!.int("repair_cost"), 1)
+    }
+
+    /** protocol/item-components, Hashed slot: a changed or carried stack that fails to hash (repair_cost is an int of at least 0 in its data form) sends no click packet; the click stays applied locally. */
+    fun `a click on a stack with a negative repair cost is applied locally and not sent`() {
+        val menu = anvil()
+        val sword = menu.sword("repair_cost" to -5)
+        menu.put(sword, menu.book("unbreaking" to 1, repairCost = -7))
+        assertEquals(menu.result!!.int("repair_cost"), -9)
+        assertTrue(ContainerClicks.hashError(menu, menu.result)!!.contains("minecraft:repair_cost"))
+        assertNull(ContainerClicks.hashError(menu, menu.sword("repair_cost" to 3)))
+
+        ContainerClicks.click(menu, 0, 0, Container.PICKUP)
+        menu.session.assertNoPacket()
+        assertEquals(menu.floating!!.int("repair_cost"), -5)
+        assertNull(menu[0])
+        assertNull(menu.result)
+
+        ContainerClicks.click(menu, 0, 0, Container.PICKUP)
+        menu.session.assertNoPacket()
+        assertNull(menu.floating)
+        assertEquals(menu.result!!.int("repair_cost"), -9)
+
+        val input = ContainerInput(menu)
+        input.press(0, menu.slots[0], false, ContainerInput.Modifiers(), 0L)
+        input.release(0, menu.slots[0], false, ContainerInput.Modifiers())
+        menu.session.assertNoPacket()
+        assertEquals(menu.floating!!.int("repair_cost"), -5)
     }
 
     fun `a custom name longer than 50 keeps the stored name`() {
