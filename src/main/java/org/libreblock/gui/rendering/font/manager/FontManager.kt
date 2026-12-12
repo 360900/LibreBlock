@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.font.types.PostInitFontType
 import org.libreblock.gui.rendering.font.types.font.EmptyFont
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontOptions
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -119,7 +120,7 @@ class FontManager(default: FontType? = null) {
         fun create(context: RenderContext, latch: AbstractLatch): FontManager {
             val manager = FontManager()
             manager.objects = ObjectCodePointRenderer.Provider(context)::get
-            manager.language = { context.session?.languageOrNull }
+            manager.language = { context.session?.languageOrNull ?: context.environmentOrNull?.let { ScreenText.client(it.assets, it.profiles.eros.general.language) } }
             val profile = context.environment.profiles.gui
             manager.options = options(profile.forceUnicodeFont, profile.japaneseGlyphVariants)
             manager.load(context, latch)

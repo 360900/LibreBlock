@@ -14,18 +14,27 @@
 package org.libreblock.gui.rendering.gui.screen.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.client.ClientOptions
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.accounts.AccountProperties
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsAndAttributionScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -36,6 +45,9 @@ import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.ByteArrayInputStream
+import java.io.FileNotFoundException
+import java.io.InputStream
 import java.util.Locale
 
 @Test(groups = ["gui"])
@@ -56,6 +68,37 @@ class TitleScreenTest {
         )
         assertEquals(screen.accountLabel.chatComponent.message, "Player")
         assertEquals(screen.versionLabel.chatComponent.message, "LibreBlock 1.21.4")
+    }
+
+    private class MemoryAssets(private val files: Map<String, String>) : AssetsManager {
+        override val loaded = true
+        override fun get(path: ResourceLocation): InputStream = getOrNull(path) ?: throw FileNotFoundException(path.toString())
+        override fun getOrNull(path: ResourceLocation) = files[path.toString()]?.let { ByteArrayInputStream(it.toByteArray()) }
+        override val namespaces get() = files.keys.mapTo(HashSet()) { it.substringBefore(':') }
+        override fun list(directory: String) = files.keys.map { ResourceLocation.of(it) }.filter { it.path.startsWith("$directory/") }
+        override fun load(latch: AbstractLatch?) = Unit
+        override fun unload() = Unit
+        override fun getAssetsManager(path: ResourceLocation) = if (path.toString() in files) this else null
+    }
+
+    /** ui/screens statements 13 and 16: the button labels come from the game language and its packs, read again after a reload; the credits label stays LibreBlock's own. */
+    fun `buttons follow the game language and the credits label stays libreblock's`() {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
+        val files = mutableMapOf("minecraft:lang/en_us.json" to """{"menu.singleplayer":"Solo","menu.multiplayer":"Together","menu.options":"Settings...","menu.quit":"Leave","title.credits":"Copyright Publisher. Do not distribute!"}""")
+        val renderer = GuiRenderTestUtil.create()
+        renderer.context.environment = RenderEnvironment(createProfiles(), SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this += MemoryAssets(files) }, null)
+        ScreenText.invalidate()
+        val screen = TitleScreen(renderer, "Player", "26.4")
+        assertEquals(screen.buttons.map { it.textElement.chatComponent.message }, listOf("Solo", "Together", "Mods & Packs", "Settings...", "Leave"))
+        assertEquals(screen.credits.message, "Credits")
+
+        files["minecraft:lang/en_us.json"] = """{"menu.singleplayer":"Alone"}"""
+        ScreenText.invalidate()
+        screen.tick()
+        assertEquals(screen.singleplayer.textElement.chatComponent.message, "Alone")
+        assertEquals(screen.quit.textElement.chatComponent.message, "Quit Game")
+        ScreenText.invalidate()
     }
 
     fun `title screen layout follows minecraft`() {

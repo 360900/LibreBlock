@@ -44,4 +44,19 @@ class ScreenTextTest {
         assertNotSame(first, ScreenText.client(assets, "en_us"))
         assertNotSame(ScreenText.client(assets, "en_us"), ScreenText.client(assets("minecraft:lang/en_us.json" to """{"a":"B"}"""), "en_us"))
     }
+
+    @Test
+    fun `a reload that can not load the language keeps the previous one`() {
+        ScreenText.invalidate()
+        val files = mutableMapOf("minecraft:lang/en_us.json" to """{"a":"A"}""")
+        val assets = PriorityAssetsManager().apply { this += MemoryPack(files) }
+        val first = ScreenText.client(assets, "en_us")!!
+        val revision = ScreenText.revision
+        files["minecraft:lang/en_us.json"] = """{"a":"""
+        ScreenText.invalidate()
+        assertEquals(revision + 1, ScreenText.revision)
+        assertSame(first, ScreenText.client(assets, "en_us"))
+        assertEquals("A", ScreenText.client(assets, "en_us")!!.forceTranslate(minecraft("a")).message)
+        assertSame(first, ScreenText.client(assets, "xx_yy_missing"))
+    }
 }

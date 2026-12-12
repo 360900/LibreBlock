@@ -24,6 +24,7 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -40,6 +41,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Title
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TransformedGuiConsumer
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
@@ -71,14 +73,14 @@ class TitleScreen(
     private val progress: AssetsProgress? = null,
     private val access: AccountAccess = AccountAccess.of(guiRenderer.context.environmentOrNull?.profiles?.account?.selected),
 ) : SpecScreen(guiRenderer, Backgrounds.NONE) {
-    val singleplayer = add(TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) { SelectWorldScreen.open(guiRenderer) })
-    val multiplayer = add(TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerWarningScreen.openMultiplayer(guiRenderer) })
+    val singleplayer = add(TitleButtonElement(guiRenderer, tr("menu.singleplayer")) { SelectWorldScreen.open(guiRenderer) })
+    val multiplayer = add(TitleButtonElement(guiRenderer, tr("menu.multiplayer")) { MultiplayerWarningScreen.openMultiplayer(guiRenderer) })
     val modsPacks = add(TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) { ModsPacksScreen.open(guiRenderer) })
     val friends = add(IconButtonElement(guiRenderer, "friends/friends", Title.FRIENDS_ICON, Title.FRIENDS_ICON, disabled = true, tooltip = tr("gui.friends.open.tooltip")) {})
     val language = add(IconButtonElement(guiRenderer, "icon/language", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.language.tooltip")) { guiRenderer.gui.push(LanguageSettingsMenu(guiRenderer)) })
     val accessibility = add(IconButtonElement(guiRenderer, "icon/accessibility", Title.SMALL_ICON, Title.SMALL_ICON, tooltip = tr("options.accessibility.tooltip")) { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) })
-    val options = add(TitleButtonElement(guiRenderer, "menu.options".i18n()) { guiRenderer.gui.push(OptionsMenu(guiRenderer)) }.apply { size = Vec2f(98, 20) })
-    val quit = add(TitleButtonElement(guiRenderer, "menu.quit".i18n()) { ShutdownManager.shutdown() }.apply { size = Vec2f(98, 20) })
+    val options = add(TitleButtonElement(guiRenderer, tr("menu.options")) { guiRenderer.gui.push(OptionsMenu(guiRenderer)) }.apply { size = Vec2f(98, 20) })
+    val quit = add(TitleButtonElement(guiRenderer, tr("menu.quit")) { ShutdownManager.shutdown() }.apply { size = Vec2f(98, 20) })
     val buttons = listOf(singleplayer, multiplayer, modsPacks, options, quit)
     private val icons: List<Element> = listOf(friends, language, accessibility)
 
@@ -109,7 +111,17 @@ class TitleScreen(
 
     override fun onOpen() {
         Panorama.stopped = false
+        relabel()
         super.onOpen()
+    }
+
+    private var labels = ScreenText.revision
+
+    /** Statements 13 and 16: the labels follow the game language and the packs, read again when the screen shows and after each resource reload. */
+    private fun relabel() {
+        labels = ScreenText.revision
+        for ((button, key) in listOf(singleplayer to "menu.singleplayer", multiplayer to "menu.multiplayer", options to "menu.options", quit to "menu.quit")) button.textElement.text = tr(key)
+        cacheUpToDate = false
     }
 
     override fun drawBackground(canvas: HudCanvas) = ScreenBackground.panorama(canvas)
@@ -174,6 +186,7 @@ class TitleScreen(
 
     override fun tick() {
         super.tick()
+        if (labels != ScreenText.revision) relabel()
         val name = context.environmentOrNull?.profiles?.account?.selected?.username ?: "menu.no_account".i18n()
         if (accountLabel.text != name) {
             accountLabel.text = name
@@ -221,7 +234,8 @@ class TitleScreen(
         return super.onMouseAction(position, button, action, count)
     }
 
-    private val credits get() = tr("title.credits")
+    /** LibreBlock's own credits label: the game's translations of `title.credits` carry the publisher's copyright line. */
+    val credits get() = IntegratedLanguage.LANGUAGE.forceTranslate(minecraft("title.credits"))
 
     private fun overCredits(position: Vec2f): Boolean {
         val width = HudCanvas.width(guiRenderer, credits)

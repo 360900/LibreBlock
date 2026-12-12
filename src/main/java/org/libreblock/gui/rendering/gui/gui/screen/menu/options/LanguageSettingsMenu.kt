@@ -79,8 +79,10 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         val changed = profile.language != code
         profile.language = code
         IntegratedLanguage.load(code)
-        if (changed) PackService.run { PackService.reloads.reload() }
         cacheUpToDate = false
+        if (!changed) return
+        GameOptionsManager.save()
+        PackService.run { PackService.reloads.reload() }
     }
 
     override fun layout(width: Int, height: Int) {

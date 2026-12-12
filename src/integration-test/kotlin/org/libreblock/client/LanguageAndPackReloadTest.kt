@@ -1,0 +1,173 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.LibreBlockSIT
+import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptions
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.events.input.MouseMoveEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** The language screen applies and saves its choice (ui/screens 50), menus without a world use the client language for text order (data/translations-fonts 17) and a pack reload rebuilds the textures (data/resource-packs 37). */
+@Test(groups = ["rendering"], singleThreaded = true)
+class LanguageAndPackReloadTest {
+
+    private fun run(test: (RenderContext, GUIRenderer) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        val listeners = PackService.reloadListeners.toList()
+        try {
+            client.context.window.size = Vec2i(854, 480)
+            client.start(audio = false, assets = false)
+            val guiRenderer = client.context.renderer[GUIRenderer]!!
+            awaitFrames(client.context, 2)
+            test(client.context, guiRenderer)
+        } finally {
+            client.stop()
+            PackService.reloadListeners.clear()
+            PackService.reloadListeners += listeners
+        }
+    }
+
+    private fun language(context: RenderContext, test: (LanguageSettingsMenu) -> Unit): String {
+        val profile = context.environment.profiles.eros.general
+        val previous = profile.language
+        try {
+            PackService.reloadListeners.clear()
+            fire(context) { context.renderer[GUIRenderer]!!.let { it.gui.push(LanguageSettingsMenu(it)) } }
+            awaitFrames(context, 2)
+            test(screen<LanguageSettingsMenu>(context)!!)
+            val reloaded = CountDownLatch(1)
+            PackService.run { reloaded.countDown() }
+            reloaded.await(30, TimeUnit.SECONDS)
+            return profile.language
+        } finally {
+            profile.language = previous
+            IntegratedLanguage.load(previous)
+        }
+    }
+
+    fun `done applies the chosen language`() = run { context, gui ->
+        val code = language(context) { screen ->
+            fire(context) { screen.list.chosen = LanguageSettingsMenu.Language("xx_yy", "X", "Y") }
+            click(context, gui, screen, screen.widgets[3])
+        }
+        assertEquals(code, "xx_yy")
+    }
+
+    fun `a chosen language is saved to the options file`() = run { context, gui ->
+        val file = Files.createTempFile("libreblock-options", ".txt")
+        try {
+            GameOptionsManager.enabled = true
+            GameOptionsManager.attach(context.environment.profiles, GameOptions(file))
+            language(context) { screen ->
+                fire(context) { screen.list.chosen = LanguageSettingsMenu.Language("xx_yy", "X", "Y") }
+                click(context, gui, screen, screen.widgets[3])
+            }
+            assertTrue("lang:xx_yy" in Files.readAllLines(file))
+        } finally {
+            GameOptionsManager.enabled = false
+            Files.deleteIfExists(file)
+        }
+    }
+
+    fun `enter on the list applies the chosen language`() = run { context, _ ->
+        val code = language(context) { screen ->
+            fire(context) {
+                screen.focus(screen.list)
+                screen.list.chosen = LanguageSettingsMenu.Language("zz_zz", "Z", "Z")
+            }
+            key(context, KeyCodes.KEY_ENTER)
+        }
+        assertEquals(code, "zz_zz")
+    }
+
+    fun `text order without a world follows the client language`() = run { context, _ ->
+        val language = context.font.language()
+        assertNotNull(language)
+        assertSame(language, ScreenText.client(context.environment.assets, context.environment.profiles.eros.general.language))
+    }
+
+    fun `a pack reload rebuilds the textures`() = run { context, _ ->
+        val textures = context.profile.textures
+        val previous = textures.mipmaps
+        val mipmaps = if (previous == 1) 2 else 1
+        try {
+            textures.mipmaps = mipmaps
+            PackService.reloads.reload()
+            awaitFrames(context, 2)
+            assertEquals(context.textures.static.mipmaps, mipmaps)
+        } finally {
+            textures.mipmaps = previous
+        }
+    }
+
+    private fun click(context: RenderContext, gui: GUIRenderer, screen: SpecScreen, element: Element) {
+        val local = screen.position(element)!! + element.size / 2.0f
+        val size = Vec2f(context.window.size)
+        fire(context) { context.events.fire(MouseMoveEvent(context, position = Vec2f(local.x * size.x / gui.scaledSize.x, local.y * size.y / gui.scaledSize.y), delta = Vec2f.EMPTY)) }
+        awaitFrames(context, 1)
+        key(context, KeyCodes.MOUSE_BUTTON_LEFT)
+    }
+
+    private fun key(context: RenderContext, code: KeyCodes) {
+        fire(context) {
+            context.events.fire(KeyInputEvent(context, code, KeyChangeTypes.PRESS))
+            context.events.fire(KeyInputEvent(context, code, KeyChangeTypes.RELEASE))
+        }
+        awaitFrames(context, 1)
+    }
+
+    private fun fire(context: RenderContext, action: () -> Unit) = context.rendering.runOnRenderThread(action)
+
+    private inline fun <reified T> screen(context: RenderContext): T? {
+        return (context.renderer[GUIRenderer]!!.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
+    }
+
+    private fun awaitFrames(context: RenderContext, frames: Int) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + frames) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
+    }
+}

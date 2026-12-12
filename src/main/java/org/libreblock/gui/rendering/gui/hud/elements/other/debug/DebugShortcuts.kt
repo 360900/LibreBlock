@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -35,7 +36,6 @@ import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
-import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.input.controls.DebugActions
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
@@ -152,7 +152,7 @@ class DebugShortcuts(private val context: RenderContext) {
         chord("debug_dump_textures", KeyCodes.KEY_S) { dumpTextures() }
         chord("debug_reload_resources", KeyCodes.KEY_T) {
             feedback("debug.reload_resourcepacks.message")
-            context.reloadManager.requestReload(ResourceReloadManager.ReloadReason.MANUAL)
+            PackService.run { PackService.reloads.reload() }
         }
         chord("debug_version", KeyCodes.KEY_V) {
             feedback("debug.version.header")

@@ -22,6 +22,7 @@ import org.libreblock.client.server.ServerData.ResourcePackPolicy
 import org.libreblock.client.server.ServerList
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
@@ -64,9 +65,12 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             LanguageUtil.reload(session.profiles.session.language ?: session.profiles.eros.general.language, session.assets) { code -> client.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
         }
         client.rendering.runOnRenderThread {
-            client.context.reloadFonts()
-            client.context.tints.reload()
-            if (client.state == ClientStates.TITLE) client.context.renderer[GUIRenderer]?.reloadAtlas()
+            val context = client.context
+            context.renderer[GUIRenderer]?.reloadAtlas()
+            context.reloadTextures()
+            context.system.shader.reload()
+            context.reloadFonts()
+            context.tints.reload()
         }
     }
 
