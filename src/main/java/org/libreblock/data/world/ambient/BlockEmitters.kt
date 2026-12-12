@@ -187,7 +187,7 @@ object BlockEmitters {
     private fun leafTint(emit: AmbientEmit): Int {
         val state = emit.state ?: return -1
         val provider = (state.block as? TintedBlock)?.tintProvider ?: return -1
-        return 0xFF shl 24 or provider.getBlockTint(state, emit.session.world.biomes[emit.position], emit.position, 0).rgb
+        return provider.getBlockTint(state, emit.session.world.biomes[emit.position], emit.position, 0).rgb
     }
 
     private fun rainsAt(emit: AmbientEmit, position: BlockPosition): Boolean {

@@ -97,6 +97,7 @@ object GameOptionsManager : ObserverOwner {
             bind(prioritizeChunkUpdates, rendering.performance::chunkUpdatePriority)
             bind(menuBackgroundBlurriness, gui::menuBackgroundBlur)
             bind(fov, rendering.camera::fov, { it.toFloat() }, { it.toInt() })
+            bindFloat(fovEffectScale, rendering.camera::fovEffects)
             bind(darknessEffectScale, rendering.light::darknessScale, { sqrt(it).toFloat() }, { OptionsSpec.quadraticValue(it.toDouble()) })
             bindFloat(gamma, rendering.light::gamma)
             bind(guiScale, gui::scale, { it.toFloat() }, { it.toInt() })

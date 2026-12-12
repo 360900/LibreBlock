@@ -56,6 +56,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         }
         client.rendering.runOnRenderThread {
             client.context.reloadFonts()
+            client.context.tints.reload()
             if (client.state == ClientStates.TITLE) client.context.renderer[GUIRenderer]?.reloadAtlas()
         }
     }

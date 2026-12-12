@@ -20,16 +20,23 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.entities.renderer.living.monster.GuardianRenderer
 import org.libreblock.gui.rendering.particle.mesh.ParticleConsumer
 import org.libreblock.gui.rendering.particle.mesh.ParticleMeshBuilder
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
+import org.libreblock.gui.rendering.particle.types.ElderGuardianParticle
 import org.libreblock.gui.rendering.particle.types.Particle
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
@@ -64,6 +71,8 @@ class ParticleRenderer(
     val engine = ParticleEngine(random)
     private val sprites: MutableMap<ResourceLocation, Texture> = HashMap()
     @Volatile private var lastTick = System.nanoTime()
+    @Volatile private var guardians = FloatArray(0)
+    private val guardianInstances = ArrayList<SkeletalInstance>()
 
     override val skip get() = !enabled
 
@@ -81,6 +90,21 @@ class ParticleRenderer(
     override fun registerLayers() {
         layers.register(OpaqueLayer, shader, renderer = { mesh?.draw() }, skip = { mesh == null })
         layers.register(PARTICLE_TRANSLUCENT, shader, renderer = { translucentMesh?.draw() }, skip = { translucentMesh == null })
+        layers.register(PARTICLE_TRANSLUCENT, null, renderer = ::drawGuardians, skip = { guardians.isEmpty() })
+    }
+
+    /** The elder guardian group of rule 126: drawn after the billboards, without frustum culling, as the elder guardian model in camera space. */
+    private fun drawGuardians() {
+        val progress = guardians
+        val model = GuardianRenderer.ELDER_MODEL
+        val baked = context.models.skeletal[model.name] ?: return
+        val view = context.camera.matrix.viewMatrix
+        for ((index, a) in progress.withIndex()) {
+            val instance = guardianInstances.getOrNull(index) ?: baked.createInstance(context).apply { load() }.also { guardianInstances += it }
+            instance.matrix.set(ElderGuardianParticle.matrix(view, a).unsafe)
+            instance.updateModel(model.mesh)
+            instance.draw(LightLevel.MAX, ChatColors.WHITE.rgb(), true, ElderGuardianParticle.alpha(a))
+        }
     }
 
     override fun init(latch: AbstractLatch) {
@@ -140,6 +164,7 @@ class ParticleRenderer(
                 if (center !in frustum) continue
                 particle.render(consumer, partial)
             }
+            guardians = engine[ParticleGroups.ELDER_GUARDIAN].filter { it is ElderGuardianParticle && !it.removed }.map { (it as ElderGuardianParticle).progress(partial) }.toFloatArray()
         } finally {
             engine.lock.unlock()
         }
@@ -156,6 +181,8 @@ class ParticleRenderer(
     override fun removeAll() = engine.clear()
 
     override fun unload() {
+        for (instance in guardianInstances) if (instance.state == SkeletalModelStates.LOADED) instance.unload()
+        guardianInstances.clear()
         meshData.free()
         translucentData.free()
     }

@@ -551,7 +551,6 @@ libreblock:menu.options.video.brightness=Brightness
 libreblock:menu.options.video.view_bobbing=View Bobbing
 libreblock:menu.options.video.fullbright=Fullbright
 libreblock:menu.options.video.fog=Fog
-libreblock:menu.options.video.dynamic_fov=Dynamic FOV
 
 ### Cloud Settings
 

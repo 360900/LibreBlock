@@ -58,10 +58,10 @@ data class Biome(
     companion object : IdentifierCodec<Biome> {
         private val HEX = Regex("#[0-9a-fA-F]{6}")
 
-        /** A biome effect color: `#RRGGBB`, a packed integer or 3 floats (rendering/item-glint-dye, rule 15). */
+        /** A biome effect color: `#RRGGBB` and 3 floats decode opaque, a packed integer keeps its alpha (rendering/item-glint-dye, rule 15; world/biome-blending, Edge cases 3). */
         fun parseColor(value: Any): RGBColor = when (value) {
-            is String -> RGBColor(value.also { require(HEX.matches(it)) { "Invalid biome color: $it" } }.substring(1).toInt(16))
-            else -> RGBColor(ItemTintSource.parseRgb(value) and 0xFFFFFF)
+            is String -> RGBColor((0xFF shl 24) or value.also { require(HEX.matches(it)) { "Invalid biome color: $it" } }.substring(1).toInt(16))
+            else -> RGBColor(ItemTintSource.parseRgb(value))
         }
 
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): Biome {

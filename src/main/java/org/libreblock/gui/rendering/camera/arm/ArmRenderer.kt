@@ -46,7 +46,9 @@ import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.map.FirstPersonMapLayout
+import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
@@ -62,7 +64,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     val shader = context.system.shader.create(libreblock("entities/player/arm")) { ArmShader(it) }
     private val itemShader = FirstPersonItemShader(context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
     private val meshes = arrayOfNulls<Mesh>(2)
-    private val meshStacks = arrayOfNulls<ItemStack>(2)
+    private val meshKeys = arrayOfNulls<Any>(2)
 
     override fun init(latch: AbstractLatch) {
         registerModels()
@@ -186,7 +188,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             return
         }
         pose(player, hand, stack, matrix, s, type, a, v, partial)
-        drawItem(hand, arm, stack, matrix, projection, light)
+        drawItem(player, hand, arm, stack, matrix, projection, light)
     }
 
     private fun mapSwingType(type: SwingTypes?) = when (type) {
@@ -283,31 +285,23 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         model.mesh.draw()
     }
 
-    private fun drawItem(hand: Hands, arm: Arms, stack: ItemStack, matrix: MMat4f, projection: Mat4f, light: LightLevel) {
-        val session = context.requireSession()
-        val model = stack.item.getModel(session) ?: return
+    private fun drawItem(player: LocalPlayerEntity, hand: Hands, arm: Arms, stack: ItemStack, matrix: MMat4f, projection: Mat4f, light: LightLevel) {
         val left = arm == Arms.LEFT
-        val display = model.getDisplay(if (left) DisplayPositions.FIRST_PERSON_LEFT_HAND else DisplayPositions.FIRST_PERSON_RIGHT_HAND)
-        if (display != null) {
-            val rotation = display.rotation
-            HandTransforms.display(matrix, left, floatArrayOf(Math.toDegrees(rotation.x.toDouble()).toFloat(), Math.toDegrees(rotation.y.toDouble()).toFloat(), Math.toDegrees(rotation.z.toDouble()).toFloat()), floatArrayOf(display.translation.x, display.translation.y, display.translation.z), floatArrayOf(display.scale.x, display.scale.y, display.scale.z))
+        val models = context.models.item.models
+        val mesh = if (models.loaded) {
+            val state = models.resolve(stack, if (left) DisplayContext.FIRST_PERSON_LEFT_HAND else DisplayContext.FIRST_PERSON_RIGHT_HAND, player, player.id + if (left) 3 else 4)
+            mesh(hand, Pair(state.context, state.identity)) { builder -> ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder) }
         } else {
-            matrix.translateAssign(-0.5f, -0.5f, -0.5f)
-        }
-
-        var mesh = meshes[hand.ordinal]
-        if (mesh == null || meshStacks[hand.ordinal] != stack) {
-            mesh?.dispose()
-            meshes[hand.ordinal] = null
-            meshStacks[hand.ordinal] = null
-            val builder = BlockMeshBuilder(context, emission = true)
-            model.render(Vec3f.EMPTY, builder.glint(model.glint(stack)), stack, context.tints.getItemTint(stack, session.player))
-            if (builder.data.isEmpty) return builder.drop()
-            mesh = builder.bake()
-            mesh.load()
-            meshes[hand.ordinal] = mesh
-            meshStacks[hand.ordinal] = stack
-        }
+            val model = stack.item.getModel(context.requireSession()) ?: return
+            val display = model.getDisplay(if (left) DisplayPositions.FIRST_PERSON_LEFT_HAND else DisplayPositions.FIRST_PERSON_RIGHT_HAND)
+            if (display != null) {
+                val rotation = display.rotation
+                HandTransforms.display(matrix, left, floatArrayOf(Math.toDegrees(rotation.x.toDouble()).toFloat(), Math.toDegrees(rotation.y.toDouble()).toFloat(), Math.toDegrees(rotation.z.toDouble()).toFloat()), floatArrayOf(display.translation.x, display.translation.y, display.translation.z), floatArrayOf(display.scale.x, display.scale.y, display.scale.z))
+            } else {
+                matrix.translateAssign(-0.5f, -0.5f, -0.5f)
+            }
+            mesh(hand, stack) { builder -> model.render(Vec3f.EMPTY, builder.glint(model.glint(stack)), stack, context.tints.getItemTint(stack, player)) }
+        } ?: return
 
         context.system.reset(faceCulling = false, depthTest = true, blending = true, depthMask = true)
         itemShader.use()
@@ -317,10 +311,24 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         mesh.draw()
     }
 
+    /** The cached item mesh of [hand], rebuilt when [key] changes; the resolved model's identity changes with the compass and clock needles. */
+    private fun mesh(hand: Hands, key: Any, build: (BlockMeshBuilder) -> Unit): Mesh? {
+        meshes[hand.ordinal]?.let { if (meshKeys[hand.ordinal] == key) return it }
+        unloadMesh(hand)
+        val builder = BlockMeshBuilder(context, emission = true)
+        build(builder)
+        if (builder.data.isEmpty) return builder.drop().let { null }
+        val mesh = builder.bake()
+        mesh.load()
+        meshes[hand.ordinal] = mesh
+        meshKeys[hand.ordinal] = key
+        return mesh
+    }
+
     private fun unloadMesh(hand: Hands) {
         meshes[hand.ordinal]?.dispose()
         meshes[hand.ordinal] = null
-        meshStacks[hand.ordinal] = null
+        meshKeys[hand.ordinal] = null
     }
 
     private fun unloadMeshes() {

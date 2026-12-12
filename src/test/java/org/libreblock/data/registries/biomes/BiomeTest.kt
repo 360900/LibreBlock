@@ -64,8 +64,8 @@ class BiomeTest {
         )
 
         assertEquals(RGBColor(0x3F76E4), biome.waterColor)
-        assertEquals(RGBColor(0x112233), biome.grassColor)
-        assertEquals(RGBColor(0xFF7F00), biome.foliageColor)
+        assertEquals(RGBColor(0xFF112233.toInt()), biome.grassColor)
+        assertEquals(RGBColor(0xFFFF7F00.toInt()), biome.foliageColor)
         assertEquals(RGBColor(0x7B5334), biome.dryFoliageColor)
         assertEquals(GrassColorModifiers.SWAMP, biome.grassModifier)
         assertEquals(true, biome.frozen)

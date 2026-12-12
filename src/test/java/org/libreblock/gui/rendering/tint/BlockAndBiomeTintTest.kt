@@ -27,7 +27,6 @@ import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.size.DoubleSizeBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.Colors
-import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.tint.sampler.BiomeTintCache
@@ -145,7 +144,7 @@ class BlockAndBiomeTintTest {
         grass.pixels = IntArray(1000) { 0xFF112233.toInt() }
         assertEquals(0xFFFF00FF.toInt(), grass.lookup(0.5, 1.0))
 
-        val full = IntArray(65536) { it }
+        val full = IntArray(65536) { (0xFF shl 24) or it }
         grass.pixels = full
         assertEquals(65280, ColorMapTint.index(1.0, 0.0))
         assertEquals(0xFF00FF00.toInt(), grass.getBlockColorArgb(Biome(minecraft("hot_dry"), temperature = 2.0f, downfall = -0.5f), 0, 0))
@@ -155,8 +154,8 @@ class BlockAndBiomeTintTest {
     fun `foliage and dry foliage overrides and fallbacks`() {
         val foliage = FoliageTintCalculator()
         val dry = DryFoliageTintCalculator()
-        assertEquals(0x48B518.rgb(), foliage.getBlockColor(null))
-        assertEquals(0x5C3C32.rgb(), dry.getBlockColor(null))
+        assertEquals(0xFF48B518.toInt().rgb(), foliage.getBlockColor(null))
+        assertEquals(0xFF5C3C32.toInt().rgb(), dry.getBlockColor(null))
 
         val custom = Biome(minecraft("custom"), 0.5f, 0.5f, foliageColor = 0x123456.rgb(), dryFoliageColor = 0x654321.rgb())
         assertEquals(0x123456.rgb(), foliage.getBlockColor(custom))
@@ -235,10 +234,10 @@ class BlockAndBiomeTintTest {
                 ),
             ),
         )
-        assertEquals(0x3F76E4.rgb(), biome.waterColor)
+        assertEquals(0xFF3F76E4.toInt().rgb(), biome.waterColor)
         assertEquals(0x79C05A.rgb(), biome.grassColor)
-        assertEquals(RGBColor(0, 127, 255), biome.foliageColor)
-        assertEquals(0x5C3C32.rgb(), biome.dryFoliageColor)
+        assertEquals(0xFF007FFF.toInt().rgb(), biome.foliageColor)
+        assertEquals(0xFF5C3C32.toInt().rgb(), biome.dryFoliageColor)
         assertEquals(GrassColorModifiers.DARK_FOREST, biome.grassModifier)
 
         assertThrows<IllegalArgumentException> {

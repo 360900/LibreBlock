@@ -31,6 +31,7 @@ import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.tint.item.ItemTintContext
 import org.libreblock.gui.rendering.tint.item.ItemTintSource
 import org.libreblock.gui.rendering.tint.sampler.BiomeTintCache
@@ -52,11 +53,22 @@ class TintManager(val context: RenderContext) {
     }
 
 
-    fun init(assetsManager: AssetsManager) {
+    /** Reads the colour maps and clears the block tint cache, on resource load and every reload (world/biome-blending 2.1 and 5.4). */
+    fun loadColorMaps(assetsManager: AssetsManager) {
         grass.init(assetsManager)
         foliage.init(assetsManager)
         dryFoliage.init(assetsManager)
         context.session?.world?.biomes?.clearTints()
+    }
+
+    fun reload() {
+        if (context.session == null) return
+        loadColorMaps(environment.assets)
+        context.renderer[ChunkRenderer]?.sections?.requestReset()
+    }
+
+    fun init(assetsManager: AssetsManager) {
+        loadColorMaps(assetsManager)
 
         val session = context.requireSession()
         if (session != null) {
@@ -118,7 +130,7 @@ class TintManager(val context: RenderContext) {
             val biome = session.world.biomes[pos]
             provider.getParticleTint(state, biome, pos).rgb
         }
-        return (argb and 0xFFFFFF).rgb()
+        return argb.rgb()
     }
 
     fun getFluidTint(chunk: Chunk, fluid: Fluid, position: BlockPosition): RGBColor {

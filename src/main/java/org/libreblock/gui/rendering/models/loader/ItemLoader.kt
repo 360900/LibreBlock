@@ -26,8 +26,6 @@ import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.models.item.ItemModel
 import org.libreblock.gui.rendering.models.item.ItemModelPrototype
 import org.libreblock.gui.rendering.models.item.ItemModels
-import org.libreblock.gui.rendering.models.item.ItemRender
-import org.libreblock.gui.rendering.models.item.NeedleItemRender
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
@@ -76,7 +74,6 @@ class ItemLoader(private val loader: ModelLoader) {
         models.clear()
         models.load(assets, session.registries)
         for (item in session.registries.item) {
-            loadNeedle(item)?.let { item.model = it; continue }
             loadItemDefinition(item, session.registries)?.let { item.model = it; continue }
             if (item is BlockItem<*> || item is PixLyzerBlockItem) continue // block models are loaded in a different step
             if (item.model != null) continue // already has a model set
@@ -85,23 +82,6 @@ class ItemLoader(private val loader: ModelLoader) {
             val prototype = model.load(loader.context.textures)
             item.model = prototype
         }
-    }
-
-    private fun loadNeedle(item: Item): NeedleItemRender? {
-        val (kind, prefix, count) = when (item.identifier.path) {
-            "compass" -> Triple(NeedleItemRender.Kind.COMPASS, "item/compass_", 32)
-            "recovery_compass" -> Triple(NeedleItemRender.Kind.RECOVERY_COMPASS, "item/recovery_compass_", 32)
-            "clock" -> Triple(NeedleItemRender.Kind.CLOCK, "item/clock_", 64)
-            else -> return null
-        }
-        val frames = ArrayList<ItemRender>(count)
-        for (i in 0 until count) {
-            val name = ResourceLocation(item.identifier.namespace, "$prefix%02d".format(i))
-            val model = loadItem(name) ?: return null
-            val proto = model.load(loader.context.textures) ?: return null
-            frames += proto.bake()
-        }
-        return NeedleItemRender(loader.context, kind, frames.toTypedArray())
     }
 
     private fun loadItemDefinition(item: Item, registries: Registries): SpecialItemRender? {

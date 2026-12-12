@@ -179,6 +179,18 @@ class ItemModelResolutionTest {
     }
 
     @Test
+    fun `compass definition picks its sprite through range dispatch`() {
+        val entries = (0..32).joinToString(",") { """{"threshold":${if (it == 0) 0.0f else it - 0.5f},"model":${model("minecraft:item/compass_%02d".format((16 + it) % 32))}}""" }
+        fun range(target: String) = """{"type":"minecraft:range_dispatch","property":"minecraft:compass","target":"$target","scale":32.0,"entries":[$entries]}"""
+        env.define("compass", """{"model":{"type":"minecraft:condition","property":"minecraft:has_component","component":"minecraft:lodestone_tracker","on_true":${range("lodestone")},"on_false":${range("spawn")}}}""")
+        val owner = TestOwner(localPlayer = false, position = de.bixilon.kmath.vec.vec3.d.Vec3d(0.5, 64.0, 0.5))
+        val level = TestLevel(spawnPosition = org.libreblock.data.world.positions.BlockPosition(10, 64, 0))
+        assertEquals(listOf("minecraft:item/compass_08"), models(env.resolve(stack("compass"), DisplayContext.FIXED, owner, level)))
+        owner.visualYaw = 90.0f
+        assertEquals(listOf("minecraft:item/compass_00"), models(env.resolve(stack("compass"), DisplayContext.FIXED, owner, level)))
+    }
+
+    @Test
     fun `vector 7 clock in the nether`() {
         val thresholds = FloatArray(64) { if (it == 0) 0.0f else it - 0.5f }
         val time = ItemRangeProperty.Time(true, "random") { 0.25f }

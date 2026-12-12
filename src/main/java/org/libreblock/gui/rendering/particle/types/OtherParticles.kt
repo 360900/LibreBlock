@@ -13,7 +13,10 @@
 
 package org.libreblock.gui.rendering.particle.types
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.abilities.Gamemodes
@@ -216,7 +219,27 @@ class ElderGuardianParticle(session: PlaySession, x: Double, y: Double, z: Doubl
         gravity = 0.0f
     }
 
-    fun alpha(partial: Float) = 0.05f + 0.5f * ParticleMath.sin(PI.toFloat() * ((age + partial) / lifetime))
+    /** The animation fraction a = (age + partial) ÷ lifetime at the render partial tick. */
+    fun progress(partial: Float) = (age + partial) / lifetime
+
+    companion object {
+        const val SCALE = 0.42553192f
+
+        fun alpha(progress: Float) = 0.05f + 0.5f * ParticleMath.sin(PI.toFloat() * progress)
+
+        /** The camera-space pose of rule 126 placed in the world through the inverse of the rigid [view] matrix. */
+        fun matrix(view: Mat4f, progress: Float): MMat4f {
+            val matrix = MMat4f(1.0f)
+            for (row in 0 until 3) {
+                for (column in 0 until 3) matrix[row, column] = view[column, row]
+                matrix[row, 3] = -(view[0, row] * view[0, 3] + view[1, row] * view[1, 3] + view[2, row] * view[2, 3])
+            }
+            matrix.rotateXAssign((60.0f - 150.0f * progress).rad)
+            matrix.scaleAssign(SCALE, -SCALE, -SCALE)
+            matrix.translateAssign(0.0f, -0.56f, 3.5f)
+            return matrix
+        }
+    }
 }
 
 /** Item-pickup animation of rule 145. */
@@ -641,7 +664,7 @@ object OtherParticles {
         "block_crumble" to { terrain(it)?.apply { setVelocity(0.0, 0.0, 0.0); lifetime = 1 + it.engine.nextInt(10) } },
         "dust_pillar" to { terrain(it)?.apply { setVelocity(it.engine.nextGaussian() / 30.0, it.velocityY + it.engine.nextGaussian() / 2.0, it.engine.nextGaussian() / 30.0); lifetime = 20 + it.engine.nextInt(20) } },
         "falling_dust" to { fallingDust(it) },
-        "item" to { ItemPieceParticle(it.session, it.x, it.y, it.z, it.own, it.velocity).apply { texture = ParticleWorld.itemSprite(session, (it.data as? ItemParticleData)?.template?.let { template -> session.registries.item[template.item] }) } },
+        "item" to { ItemPieceParticle(it.session, it.x, it.y, it.z, it.own, it.velocity).apply { texture = (it.data as? ItemParticleData).let { data -> ParticleWorld.itemSprite(session, data?.template?.let { template -> session.registries.item[template.item] }, data?.stack) } } },
         "item_slime" to { item(it, "slime_ball", null) },
         "item_cobweb" to { item(it, "cobweb", null) },
         "sulfur_cube_goo" to { item(it, null, null) },

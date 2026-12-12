@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.block.CopperGolemStatueBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -44,10 +45,12 @@ class CopperGolemStatueRenderer(
             }
         }
 
-        fun pose(entity: CopperGolemStatueBlockEntity): String {
-            val property = entity.state.properties.entries.firstOrNull { it.key.name == "pose" }?.value ?: return "standing"
-            return property.toString().lowercase()
-        }
+        const val POSE = "copper_golem_pose"
+
+        fun pose(entity: CopperGolemStatueBlockEntity) = pose(entity.state)
+
+        /** The statue pose of the 26.4 `copper_golem_pose` property (data/block-states, Property domains; rendering/block-entity-models behavior 92). */
+        fun pose(state: BlockState) = state.properties.entries.firstOrNull { it.key.name == POSE }?.value?.toString()?.lowercase() ?: "standing"
 
         fun model(context: RenderContext, entity: CopperGolemStatueBlockEntity): BakedSkeletalModel =
             context.models.skeletal[BlockEntityModelRegistry.golem(pose(entity), oxidation(entity))]

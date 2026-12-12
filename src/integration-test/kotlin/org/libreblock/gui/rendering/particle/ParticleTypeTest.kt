@@ -523,7 +523,7 @@ class ParticleTypeTest {
         val particle = create(session, "elder_guardian", 0.0, 64.0, 0.0, own = own) as ElderGuardianParticle
         assertEquals(own.draws, 1)
         assertEquals(particle.lifetime, 30); assertEquals(particle.group, ParticleGroups.ELDER_GUARDIAN)
-        assertEquals(particle.alpha(0.0f), 0.05f, 1.0E-6f)
+        assertEquals(ElderGuardianParticle.alpha(particle.progress(0.0f)), 0.05f, 1.0E-6f)
         particle.ticks(30)
         assertFalse(particle.removed)
         particle.ticks(1)

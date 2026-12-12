@@ -49,7 +49,7 @@ class GrassTintCalculator : ColorMapTint(FILE, FALLBACK_ARGB) {
     }
 
     fun getBlockColor(biome: Biome?, x: Int = 0, z: Int = 0): RGBColor {
-        return (getBlockColorArgb(biome, x, z) and 0xFFFFFF).rgb()
+        return getBlockColorArgb(biome, x, z).rgb()
     }
 
     override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor {

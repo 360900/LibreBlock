@@ -91,7 +91,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             ButtonElement(guiRenderer, tr("menu.options.video.clouds")) { guiRenderer.gui.push(CloudSettingsMenu) },
             toggle(tr("menu.options.video.fog").message, { rendering.fog.enabled }) { rendering.fog.enabled = it },
             toggle(tr("menu.options.video.fullbright").message, { rendering.light.fullbright }) { rendering.light.fullbright = it },
-            toggle(tr("menu.options.video.dynamic_fov").message, { rendering.camera.fovEffects > 0.0f }) { rendering.camera.fovEffects = if (it) 1.0f else 0.0f },
+            fovEffects(),
             ButtonElement(guiRenderer, tr("menu.pause.options.debug")) { guiRenderer.gui.push(DebugMenu) },
             ButtonElement(guiRenderer, tr("profiles.title")) { ProfilesScreen.open(guiRenderer) },
         )
@@ -145,6 +145,17 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             slider.value = min + VideoOptionsSpec.sliderPosition(get().coerceIn(min, max), min, max).toFloat() * (max - min)
             slider.disabled = !active()
         }
+        return slider
+    }
+
+    /** FOV Effects, a scale from 0 to 1 stored as the square of the slider position (rendering/camera rules 23 and 24, Data and identifiers). */
+    private fun fovEffects(): SliderElement {
+        val caption = tr("options.fovEffectScale").message
+        lateinit var slider: SliderElement
+        slider = SliderElement(guiRenderer, caption, 0.0f, 1.0f, VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value).toFloat(), { OptionsSpec.percentOrOff(caption, VideoOptionsSpec.quadraticValue(it.toDouble())) }) {
+            if (!refreshing) changed(slider) { options.fovEffectScale.set(VideoOptionsSpec.quadraticValue(it.toDouble())) }
+        }
+        refreshers += Pair(slider) { slider.value = VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value).toFloat() }
         return slider
     }
 

@@ -276,8 +276,9 @@ class SyncedRegistriesTest {
 
     fun `biome effect colors`() {
         assertEquals(Biome.parseColor(0x3F76E4).rgb, 0x3F76E4)
-        assertEquals(Biome.parseColor("#3F76E4").rgb, 0x3F76E4)
-        assertEquals(Biome.parseColor(listOf(1.0f, 0.5f, 0.0f)).rgb, 0xFF7F00)
+        assertEquals(Biome.parseColor(0x803F76E4.toInt()).rgb, 0x803F76E4.toInt())
+        assertEquals(Biome.parseColor("#3F76E4").rgb, 0xFF3F76E4.toInt())
+        assertEquals(Biome.parseColor(listOf(1.0f, 0.5f, 0.0f)).rgb, 0xFFFF7F00.toInt())
     }
 
     fun `blended block tint`() {
@@ -408,9 +409,10 @@ class SyncedRegistriesTest {
     }
 
     fun `water color forms`() {
-        for (color in listOf<Any>(0xFF7F00, "#FF7F00", listOf(1.0f, 0.5f, 0.0f))) {
-            assertEquals(Biome.deserialize(null, rl("a"), mapOf("effects" to mapOf("water_color" to color))).waterColor!!.rgb, 0xFF7F00, "$color")
+        for (color in listOf<Any>(0xFFFF7F00.toInt(), "#FF7F00", listOf(1.0f, 0.5f, 0.0f))) {
+            assertEquals(Biome.deserialize(null, rl("a"), mapOf("effects" to mapOf("water_color" to color))).waterColor!!.rgb, 0xFFFF7F00.toInt(), "$color")
         }
+        assertEquals(Biome.deserialize(null, rl("a"), mapOf("effects" to mapOf("water_color" to 0xFF7F00))).waterColor!!.rgb, 0xFF7F00)
     }
 
     fun `trim tooltip`() {

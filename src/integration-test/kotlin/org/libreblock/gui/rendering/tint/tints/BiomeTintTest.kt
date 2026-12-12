@@ -36,21 +36,21 @@ class BiomeTintTest {
 
     fun `badlands overrides`() {
         val biome = biome("badlands", 2.0f, 0.0f, mapOf("grass_color" to "#90814d", "foliage_color" to "#9e814d", "water_color" to "#3f76e4"))
-        assertEquals(grass.getBlockColor(biome).rgb, 0x90814D)
-        assertEquals(foliage.getBlockColor(biome).rgb, 0x9E814D)
+        assertEquals(grass.getBlockColor(biome).rgb, 0xFF90814D.toInt())
+        assertEquals(foliage.getBlockColor(biome).rgb, 0xFF9E814D.toInt())
     }
 
     fun swamp() {
         val biome = biome("swamp", 0.8f, 0.9f, mapOf("grass_color_modifier" to "swamp", "foliage_color" to "#6a7039", "water_color" to "#617b64"))
-        assertEquals(foliage.getBlockColor(biome).rgb, 0x6A7039)
-        assertEquals(WaterTintProvider.getFluidTint(biome, BlockPosition(0, 64, 0)).rgb, 0x617B64)
+        assertEquals(foliage.getBlockColor(biome).rgb, 0xFF6A7039.toInt())
+        assertEquals(WaterTintProvider.getFluidTint(biome, BlockPosition(0, 64, 0)).rgb, 0xFF617B64.toInt())
         val color = grass.getBlockColor(biome, 100, -50).rgb
-        assertTrue(color == 0x4C763C || color == 0x6A7039)
+        assertTrue(color == 0xFF4C763C.toInt() || color == 0xFF6A7039.toInt())
     }
 
     fun `plains water`() {
         val biome = biome("plains", 0.8f, 0.4f, mapOf("water_color" to "#3f76e4"))
-        assertEquals(WaterTintProvider.getFluidTint(biome, BlockPosition(0, 64, 0)).rgb, 0x3F76E4)
+        assertEquals(WaterTintProvider.getFluidTint(biome, BlockPosition(0, 64, 0)).rgb, 0xFF3F76E4.toInt())
     }
 
     fun `pink petals`() {

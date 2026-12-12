@@ -24,7 +24,7 @@ enum class GrassColorModifiers {
     ;
 
     fun modifyColor(baseRgb: Int, x: Int, z: Int): Int = when (this) {
-        NONE -> (0xFF shl 24) or (baseRgb and 0xFFFFFF)
+        NONE -> baseRgb
         DARK_FOREST -> (0xFF shl 24) or (((baseRgb and 0xFEFEFE) + 0x28340A) ushr 1)
         SWAMP -> BiomeInfoNoise.swampGrassColor(x, z)
     }

@@ -91,7 +91,7 @@ class BiomeBlendingTest {
         val foliage = FoliageTintCalculator().apply { pixels = IntArray(65536) { 0xFF112233.toInt() } }
         val dry = DryFoliageTintCalculator().apply { pixels = IntArray(65536) { 0xFF445566.toInt() } }
         val plain = Biome(minecraft("plains"), 0.8f, 0.4f, waterColor = 0x3F76E4.rgb())
-        val overridden = Biome(minecraft("custom"), 0.8f, 0.4f, waterColor = 0x010203.rgb(), foliageColor = 0xABCDEF.rgb(), dryFoliageColor = 0x654321.rgb())
+        val overridden = Biome(minecraft("custom"), 0.8f, 0.4f, waterColor = 0x010203.rgb(), foliageColor = 0xFFABCDEF.toInt().rgb(), dryFoliageColor = 0xFF654321.toInt().rgb())
 
         assertEquals(0xFF112233.toInt(), foliage.getBlockColorArgb(plain))
         assertEquals(0xFFABCDEF.toInt(), foliage.getBlockColorArgb(overridden))
@@ -120,6 +120,17 @@ class BiomeBlendingTest {
         // Radius 2 (5x5 = 25 samples) forces alpha to 255; radius 0 returns the single sample unchanged
         assertEquals(0xFF3F76E4.toInt(), BiomeTintCache.blend(2, 0, 64, 0) { _, _, _ -> 0x003F76E4 })
         assertEquals(0x003F76E4, BiomeTintCache.blend(0, 0, 64, 0) { _, _, _ -> 0x003F76E4 })
+    }
+
+    @Test
+    fun `raw integer effect colors keep their alpha at radius 0`() {
+        val biome = Biome.deserialize(null, minecraft("custom"), mapOf("temperature" to 0.5f, "downfall" to 0.5f, "effects" to mapOf("water_color" to 0x003F76E4, "grass_color" to 0x10203040, "foliage_color" to 0x20304050, "dry_foliage_color" to "#304050")))
+        val water = WaterTintProvider.getFluidTint(biome, BlockPosition(0, 64, 0)).rgb
+        assertEquals(0x003F76E4, BiomeTintCache.blend(0, 0, 64, 0) { _, _, _ -> water })
+        assertEquals(0xFF3F76E4.toInt(), BiomeTintCache.blend(2, 0, 64, 0) { _, _, _ -> water })
+        assertEquals(0x10203040, GrassTintCalculator().getBlockColorArgb(biome, 0, 0))
+        assertEquals(0x20304050, FoliageTintCalculator().getBlockColorArgb(biome))
+        assertEquals(0xFF304050.toInt(), DryFoliageTintCalculator().getBlockColorArgb(biome))
     }
 
     @Test

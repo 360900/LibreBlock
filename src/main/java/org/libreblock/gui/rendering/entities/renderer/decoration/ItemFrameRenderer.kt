@@ -36,7 +36,10 @@ import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.map.MapGeometry
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
+import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
@@ -75,7 +78,7 @@ class ItemFrameRenderer<E : ItemFrame>(
         private var frameMesh: Mesh? = null
         private var frameMeshMapVariant: Boolean? = null
         private var itemMesh: Mesh? = null
-        private var itemMeshStack: ItemStack? = null
+        private var itemMeshKey: Any? = null
         private var itemDisplayMatrix: Mat4f = Mat4f.EMPTY
 
         private val frameModelMatrix = MMat4f()
@@ -117,11 +120,17 @@ class ItemFrameRenderer<E : ItemFrame>(
                 frameMeshMapVariant = null
             }
 
-            if (activeItem != itemMeshStack) {
+            val models = frameRenderer.renderer.context.models.item.models
+            val state = activeItem?.takeIf { models.loaded }?.let { models.resolve(it, DisplayContext.FIXED, EntityItemOwner(entity), entity.id ?: 0) }
+            val key = state?.let { Pair(activeItem, it.identity) } ?: activeItem
+            if (key != itemMeshKey) {
                 unloadItemMesh()
-                itemMeshStack = activeItem
+                itemMeshKey = key
                 val itemStack = activeItem
-                if (itemStack != null) {
+                if (itemStack != null && state != null) {
+                    itemDisplayMatrix = Mat4f()
+                    if (!state.empty) itemMesh = BlockMeshBuilder(frameRenderer.renderer.context).apply { ItemStackDrawer.world(frameRenderer.renderer.context, state, itemStack, Vec3f.EMPTY, this) }.bake()
+                } else if (itemStack != null) {
                     val model = itemStack.item.getModel(frameRenderer.renderer.session)
                     if (model != null) {
                         itemDisplayMatrix = itemPlacement(model.getDisplay(DisplayPositions.FIXED))
@@ -205,7 +214,7 @@ class ItemFrameRenderer<E : ItemFrame>(
             unloadFrameMesh()
             unloadItemMesh()
             frameMeshMapVariant = null
-            itemMeshStack = null
+            itemMeshKey = null
         }
     }
 

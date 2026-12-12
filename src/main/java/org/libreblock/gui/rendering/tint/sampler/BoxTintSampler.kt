@@ -37,7 +37,7 @@ class BoxTintSampler(val radius: Int, private val cache: BiomeTintCache? = null)
                 color(biome(chunk, position, target - position), target).rgb
             }
         }
-        return ((cache?.get(resolver, sample.x, sample.y, sample.z, compute) ?: compute()) and 0xFFFFFF).rgb()
+        return (cache?.get(resolver, sample.x, sample.y, sample.z, compute) ?: compute()).rgb()
     }
 
     override fun getFluidTint(chunk: Chunk, position: BlockPosition, provider: TintProvider): RGBColor {

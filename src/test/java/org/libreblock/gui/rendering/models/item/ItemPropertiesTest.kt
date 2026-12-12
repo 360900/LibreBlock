@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -271,6 +272,17 @@ class ItemPropertiesTest {
         val near = TestLevel(spawnPosition = BlockPosition(0, 64, 0))
         owner.position = Vec3d(0.5, 64.5, 0.5)
         assertEquals(ItemWobbler.posmod(ItemRangeProperty.Compass.hash(3), 1.0f), compass.get(ctx(stack("compass"), owner, level = near, seed = 3)), 1.0E-6f)
+    }
+
+    @Test
+    fun `item frame visual yaw`() {
+        assertEquals(-180.0f, frameYaw(Directions.SOUTH, 0))
+        assertEquals(-90.0f, frameYaw(Directions.WEST, 0))
+        assertEquals(0.0f, frameYaw(Directions.NORTH, 0))
+        assertEquals(90.0f, frameYaw(Directions.EAST, 0))
+        assertEquals(135.0f, frameYaw(Directions.EAST, 1))
+        assertEquals(-135.0f, frameYaw(Directions.UP, 1))
+        assertEquals(45.0f, frameYaw(Directions.DOWN, 1))
     }
 
     @Test

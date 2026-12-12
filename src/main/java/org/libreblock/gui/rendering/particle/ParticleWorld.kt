@@ -26,10 +26,13 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
+import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.ItemOwnerView
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
@@ -105,9 +108,16 @@ object ParticleWorld {
 
     fun blockSprite(state: BlockState, position: BlockPosition): Texture? = (state.block.model ?: state.model)?.getParticleTexture(Random(0L), position)
 
-    fun itemSprite(session: PlaySession, item: Item?): Texture? {
+    /** The item particle sprite chosen by the item model resolver (rendering/particles rule 116; rendering/items rules 3 and 6). */
+    fun itemSprite(session: PlaySession, item: Item?, stack: ItemStack? = null): Texture? {
+        val missing = Rendering.current?.textures?.debugTexture
+        val models = Rendering.current?.models?.item?.models
+        if (models != null && models.loaded) {
+            val target = stack ?: item?.let { ItemStack(it) } ?: return missing
+            return models.resolve(target, DisplayContext.GROUND, null as ItemOwnerView?, 0).particle(Random(0L)) as? Texture ?: missing
+        }
         val model = item?.getModel(session)
-        return (if (model is BlockRender) model.getParticleTexture(Random(0L), BlockPosition.EMPTY) else model?.particle) ?: Rendering.current?.textures?.debugTexture
+        return (if (model is BlockRender) model.getParticleTexture(Random(0L), BlockPosition.EMPTY) else model?.particle) ?: missing
     }
 
     fun tint(state: BlockState, position: BlockPosition) = Rendering.current?.tints?.getParticleTint(state, position)

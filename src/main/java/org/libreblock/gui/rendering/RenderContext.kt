@@ -90,6 +90,7 @@ class RenderContext(
                 textures.reload()
                 system.shader.reload()
                 reloadFonts()
+                tints.reload()
             }
         },
     )

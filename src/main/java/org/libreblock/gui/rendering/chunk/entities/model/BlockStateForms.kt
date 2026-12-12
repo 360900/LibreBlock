@@ -21,6 +21,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.gui.rendering.chunk.entities.renderer.golem.CopperGolemStatueRenderer
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -169,8 +170,7 @@ object BlockStateForms {
     }
 
     private fun golem(state: BlockState, path: String): Form {
-        val pose = state.properties.entries.firstOrNull { it.key.name == "pose" }?.value?.toString()?.lowercase() ?: "standing"
-        return Form(SpecialModel.Golem(pose, golemTexture(path)), golemMatrix(state.facing()))
+        return Form(SpecialModel.Golem(CopperGolemStatueRenderer.pose(state), golemTexture(path)), golemMatrix(state.facing()))
     }
 
     private fun oxidation(path: String) = COPPER.firstOrNull { path.contains(it) }

@@ -17,9 +17,11 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
+import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
@@ -32,6 +34,33 @@ import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.world.World
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import kotlin.math.abs
+
+/** The visual yaw of rendering/items rule 22b for an entity owner, in degrees. */
+fun visualYaw(entity: Entity, local: Boolean): Float = when {
+    local -> entity.physics.rotation.yaw
+    entity is LivingEntity -> entity.bodyYaw
+    entity is ItemFrame -> frameYaw(entity.facing, entity.itemRotation)
+    else -> entity.physics.rotation.yaw
+}
+
+fun frameYaw(facing: Directions, itemRotation: Int): Float {
+    val index = when (facing) {
+        Directions.SOUTH -> 0; Directions.WEST -> 1; Directions.NORTH -> 2; Directions.EAST -> 3
+        else -> -1
+    }
+    val correction = when (facing) {
+        Directions.UP -> 90; Directions.DOWN -> -90
+        else -> 0
+    }
+    return wrapDegrees(180.0f + 90.0f * index + 45.0f * itemRotation + correction)
+}
+
+private fun wrapDegrees(degrees: Float): Float {
+    var value = degrees % 360.0f
+    if (value >= 180.0f) value -= 360.0f
+    if (value < -180.0f) value += 360.0f
+    return value
+}
 
 /** The client world as seen by item model properties. */
 class ClientItemLevel(private val world: World) : ItemLevelView {
@@ -85,7 +114,7 @@ open class EntityItemOwner(val entity: Entity) : ItemOwnerView {
     override val localPlayer get() = entity === session.player
     override val camera get() = entity === session.camera.entity
     override val position: Vec3d get() = entity.physics.position
-    override val visualYaw get() = entity.physics.rotation.yaw
+    override val visualYaw get() = visualYaw(entity, localPlayer)
     override val level get() = ClientItemLevel(session.world)
     override val entityType get() = entity.type.identifier
     override val mainArm

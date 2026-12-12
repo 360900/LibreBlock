@@ -31,11 +31,11 @@ class FoliageTintCalculator : ColorMapTint(FILE, FALLBACK_ARGB) {
 
     fun getBlockColorArgb(biome: Biome?): Int {
         if (biome == null) return FALLBACK_ARGB
-        biome.foliageColor?.let { return (0xFF shl 24) or (it.rgb and 0xFFFFFF) }
+        biome.foliageColor?.let { return it.rgb }
         return lookupClamped(biome.temperature, biome.downfall)
     }
 
-    fun getBlockColor(biome: Biome?): RGBColor = (getBlockColorArgb(biome) and 0xFFFFFF).rgb()
+    fun getBlockColor(biome: Biome?): RGBColor = getBlockColorArgb(biome).rgb()
 
     override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor {
         return getBlockColor(biome)

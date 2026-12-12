@@ -75,6 +75,14 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `fov effect scale reaches the camera as a scale`() {
+        val options = attach("fovEffectScale:0.25")
+        assertEquals(0.25f, profiles.rendering.camera.fovEffects)
+        profiles.rendering.camera.fovEffects = 0.5f
+        assertEquals(0.5, options.fovEffectScale.value)
+    }
+
+    @Test
     fun `fast preset overwrites the quality options the renderer reads`() {
         val options = attach("graphicsPreset:\"fast\"", "renderDistance:4", "menuBackgroundBlurriness:9")
         options.applyPreset()
