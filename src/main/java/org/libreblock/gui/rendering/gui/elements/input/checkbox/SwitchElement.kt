@@ -16,6 +16,9 @@ package org.libreblock.gui.rendering.gui.elements.input.checkbox
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.Atlas.Companion.get
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -38,7 +41,7 @@ open class SwitchElement(
     disabled: Boolean = false,
     parent: Element?,
     var onChange: (state: Boolean) -> Unit,
-) : AbstractCheckboxElement(guiRenderer) {
+) : AbstractCheckboxElement(guiRenderer), NarratableWidget {
     protected val textElement = TextElement(guiRenderer, text, background = null).apply { this.parent = this@SwitchElement }
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
     private val disabledAtlas get() = atlas["disabled"]
@@ -74,6 +77,8 @@ open class SwitchElement(
             field = value
             forceApply()
         }
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.checkbox(output, textElement.chatComponent.plain, state, !disabled, focused)
 
     override val canFocus: Boolean
         get() = !disabled

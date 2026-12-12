@@ -37,6 +37,9 @@ class CodeOfConductScreen(
     codeOfConduct: String,
 ) : Menu(guiRenderer, 2 * 150.0f + 8.0f, columnMargin = 8.0f) {
     private val hash = ServerData.codeOfConductHash(codeOfConduct)
+
+    /** The title, a line feed and the conduct text (ui/narration 49). */
+    override val narrationTitle = text("multiplayer.codeOfConduct.title").plain + "\n" + codeOfConduct
     val check = SwitchElement(guiRenderer, text("multiplayer.codeOfConduct.check"), parent = null) {}
     val acknowledge = ButtonElement(guiRenderer, "gui.acknowledge".i18n()) { acknowledge() }
     val disconnect = ButtonElement(guiRenderer, "menu.disconnect".i18n()) { disconnect() }

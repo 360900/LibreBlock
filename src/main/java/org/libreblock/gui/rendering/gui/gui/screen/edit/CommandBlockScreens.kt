@@ -42,6 +42,7 @@ import org.libreblock.protocol.packets.s2c.play.chat.CommandSuggestionsS2CP
 
 /** Shared command editor layout, command suggestions, submit and cancel (statements 25, 26 and 29). */
 abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minecart: Boolean) : EditScreen(guiRenderer) {
+    override val narratesOnResize get() = true
     private data class SuggestionItem(val start: Int, val end: Int, val text: String, val tooltip: ChatComponent? = null)
 
     protected val command = EditTextInput(

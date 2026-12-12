@@ -152,9 +152,11 @@ class ServerPinger {
             if (online != null && max != null) {
                 server.status = playerCount(online, max)
                 server.players = playerList(online, status.sample)
+                server.playerCount = Pair(online, max)
             } else {
                 server.status = TextComponent(translate("multiplayer.status.unknown").message).color(ChatColors.DARK_GRAY)
                 server.players = emptyList()
+                server.playerCount = null
             }
             server.enforcesSecureChat = status.enforcesSecureChat
             val icon = status.favicon ?: return false
@@ -169,6 +171,7 @@ class ServerPinger {
             server.motd = ChatComponent.of(status.motd)
             server.status = playerCount(status.online, status.max)
             server.players = emptyList()
+            server.playerCount = Pair(status.online, status.max)
         }
 
         const val ANONYMOUS_ID = "00000000-0000-0000-0000-000000000000"

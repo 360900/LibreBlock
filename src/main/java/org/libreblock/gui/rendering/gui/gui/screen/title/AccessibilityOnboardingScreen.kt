@@ -20,6 +20,7 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -52,7 +53,10 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     private val prompt = Prompt()
     private val wordmark = TitleScreen.Wordmark(guiRenderer)
     private val panel = add(TextPanel(IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("accessibility.onboarding.screen.title"))))
-    private val narratorButton = button("", ScreenSpec.BUTTON_WIDTH) { narrator.change(narrator.mode.next()); syncNarrator() }.apply { disabled = !speaks }
+    private val narratorButton = button("", ScreenSpec.BUTTON_WIDTH) { narrator.change(narrator.mode.next()); syncNarrator() }.apply {
+        disabled = !speaks
+        cycle = { CycleNarration(tr("options.narrator").message, tr(narrator.mode.key).message, tr(narrator.mode.next().key).message) }
+    }
     private val sounds = add(IconTextButton(tr("options.sounds"), "icon/music_notes", 16, 16, null) { open(MusicSettingsMenu(guiRenderer)) })
     private val accessibility = add(IconTextButton(tr("accessibility.onboarding.accessibility.button"), "icon/accessibility", 15, 15, tr("options.accessibility.tooltip")) { open(AccessibilityMenu(guiRenderer)) })
     private val language = add(IconTextButton(tr("options.language"), "icon/language", 15, 15, tr("options.language.tooltip")) { open(LanguageSettingsMenu(guiRenderer)) })

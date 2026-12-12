@@ -118,6 +118,8 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
 
     override val animated get() = showMenu && context.environment.profiles.audio.musicToast.pauseMenu
 
+    override val narrationTitle get() = tr(if (showMenu) "menu.game" else "menu.paused").plain
+
     override fun drawBackground(canvas: HudCanvas) {
         super.drawBackground(canvas)
         drawNowPlaying(canvas)

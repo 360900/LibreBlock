@@ -53,9 +53,9 @@ class PlayerInventory(
     init {
         result(0, 154, 28, holderless = true)
         for (index in 0 until 4) own(1 + index, 98 + (index % 2) * 18, 18 + (index / 2) * 18, SlotSection.INPUT)
-        for ((index, armor) in ARMOR.withIndex()) add(EquipmentSlot(this, items, ARMOR_OFFSET + index, 8, 8 + index * 18, armor, "container/slot/${ARMOR_ICONS[index]}"))
+        for ((index, armor) in ARMOR.withIndex()) add(EquipmentSlot(this, items, ARMOR_OFFSET + index, 8, 8 + index * 18, armor, "container/slot/${ARMOR_ICONS[index]}")).narrationName = "narration.slot.name.$armor"
         playerBlock(8, 84)
-        own(OFFHAND_SLOT, 77, 62, SlotSection.EQUIPMENT, "container/slot/shield")
+        own(OFFHAND_SLOT, 77, 62, SlotSection.EQUIPMENT, "container/slot/shield").narrationName = "narration.slot.name.offhand"
 
         this.items::slots.observeMap(this) {
             if (!direct && (it.removes.any { (slot, _) -> slot >= ARMOR_OFFSET } || it.adds.any { (slot, _) -> slot >= ARMOR_OFFSET })) changes++

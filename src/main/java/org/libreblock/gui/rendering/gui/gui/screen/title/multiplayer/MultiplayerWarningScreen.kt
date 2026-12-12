@@ -30,6 +30,9 @@ class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 *
     private val profile = guiRenderer.environment.profiles.eros.server.list
     val check = SwitchElement(guiRenderer, ServerPinger.translate("multiplayerWarning.check"), parent = null) {}
 
+    /** The bold header, a line feed and the warning text (ui/narration 49). */
+    override val narrationTitle get() = ServerPinger.translate("multiplayerWarning.header").plain + "\n" + ServerPinger.translate("multiplayerWarning.message").plain
+
     init {
         this += TextElement(guiRenderer, TextComponent(ServerPinger.translate("multiplayerWarning.header").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += TextElement(guiRenderer, ServerPinger.translate("multiplayerWarning.message"), background = null).apply { prefMaxSize = Vec2f(guiRenderer.scaledSize.x - 100.0f - 2 * PADDING, -1.0f) }

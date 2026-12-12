@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.gui.narrator.NarratableRow
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.narrator.Narratable
@@ -214,8 +215,12 @@ abstract class Menu(
 
     override fun narratables(): List<NarratableEntry> = elements.flatMap { element ->
         when {
+            element is ScrollListElement && element.items.isNotEmpty() && element.items.all { it is NarratableRow } -> {
+                val rows = element.items.map { it as NarratableRow }
+                listOf(NarratableRow.list(element, rows, rows.firstOrNull { it === focused }, rows.firstOrNull { it.rowHovered && !guiRenderer.widgetInput.inputType.isKeyboard }))
+            }
             element is ScrollListElement -> element.items.filterIsInstance<Narratable>().map { it.narratable() }
-            element.canFocus -> listOf(NarratableEntry.widget(element, element === focused, element === activeElement))
+            element.canFocus -> listOf(NarratableEntry.widget(element, element === focused, element === activeElement && !guiRenderer.widgetInput.inputType.isKeyboard))
             else -> emptyList()
         }
     }

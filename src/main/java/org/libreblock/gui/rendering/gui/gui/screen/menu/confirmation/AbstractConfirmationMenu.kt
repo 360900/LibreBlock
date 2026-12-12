@@ -14,7 +14,9 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -31,6 +33,8 @@ abstract class AbstractConfirmationMenu(
 ) : Menu(guiRenderer) {
 
     protected abstract fun createButtons(): Array<ButtonElement>
+
+    override val narrationTitle get() = WidgetNarration.join(ChatComponent.of(text).plain, ChatComponent.of(subtext).plain)
 
     fun close() {
         guiRenderer.gui.pop()

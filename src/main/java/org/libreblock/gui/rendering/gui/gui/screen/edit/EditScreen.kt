@@ -20,6 +20,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -43,7 +46,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** In-game screen with widgets at absolute GUI pixel positions (spec ui/book-sign-edit, statements 1 to 3). */
-abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
+abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), NarratableScreen {
     protected val session = guiRenderer.context.requireSession()
     open val isInGame: Boolean get() = true
     open val pausesGame: Boolean get() = true
@@ -74,6 +77,17 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
     val height get() = size.y.toInt()
 
     open fun narration(): String = ""
+
+    override val narrationTitle get() = narration()
+
+    /** The visible focusable widgets, each with its tooltip as hint (ui/narration 11, 32). */
+    override fun narratables() = widgets.filter { it.visible && it.focusable && it.element.canFocus }.map { widget ->
+        val entry = NarratableEntry.widget(widget.element, widget === focused, widget === hovered && !lastInputKeyboard)
+        NarratableEntry(widget.element, entry.focused, entry.hovered) { output ->
+            entry.narrate(output)
+            widget.tooltip?.let { output.add(NarrationElements.HINT, it.plain) }
+        }
+    }
 
     protected fun resetLayout() {
         built = null

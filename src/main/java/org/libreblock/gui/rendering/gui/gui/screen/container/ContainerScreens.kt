@@ -18,6 +18,8 @@ import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.*
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.SlotNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.system.window.CursorShapes
@@ -103,6 +105,19 @@ class CrafterScreen(gui: GUIRenderer, container: CrafterMenu) : ContainerScreen<
         }
         super.drawSlot(canvas, slot, highlight)
     }
+
+    /** Crafter grid slots (ui/narration 39): "Disabled" contents, enable or disable usage and no hint while empty. */
+    override fun slotTitle(output: NarrationOutput, slot: MenuSlot, group: String, position: String?): String {
+        if (slot.index in 0 until 9 && container.disabled(slot.index)) return SlotNarration.title(output, output.tr("narration.crafter_slot.disabled"), group, position)
+        return super.slotTitle(output, slot, group, position)
+    }
+
+    override fun slotUsage(output: NarrationOutput, slot: MenuSlot, focused: Boolean): String? {
+        if (slot.index !in 0 until 9) return super.slotUsage(output, slot, focused)
+        return SlotNarration.crafterUsage(output, focused, container.disabled(slot.index), slot.stack == null, container.floating != null) ?: super.slotUsage(output, slot, focused)
+    }
+
+    override fun slotHint(slot: MenuSlot) = if (slot.index in 0 until 9 && slot.stack == null) null else super.slotHint(slot)
 
     override fun emptySlotTooltip(slot: MenuSlot): List<ChatComponent>? {
         if (slot.index !in 0 until 9 || container.disabled(slot.index) || container.spectator || container.floating != null) return null

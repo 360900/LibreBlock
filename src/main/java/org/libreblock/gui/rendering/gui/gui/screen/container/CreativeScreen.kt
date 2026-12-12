@@ -15,6 +15,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import org.libreblock.gui.rendering.gui.widgets.Composition
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.ClientContainer
 import org.libreblock.data.container.Container
@@ -33,6 +35,10 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.SlotNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -385,6 +391,44 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         val icon = session.registries.item[tab.icon]?.let { ItemStackUtil.of(it) } ?: return
         drawItem(canvas, icon, tx + 5, ty + if (tab.top) 9 else 7, decorations = false)
     }
+
+    override val narratesOnResize get() = true
+
+    /** The two named tab bars and the search box (ui/narration 38). */
+    override fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
+        if (id === SEARCH_STOP) return NarratableEntry(id, keyboardInput && tabOrder.focused === id, false, rank) { WidgetNarration.editBox(it, it.tr("itemGroup.search"), container.searchText) }
+        if (id !== TOP_BAR_STOP && id !== BOTTOM_BAR_STOP) return super.stopNarratable(id, rank)
+        val top = id === TOP_BAR_STOP
+        val tabs = visibleTabs().filter { it.top == top }
+        val focused = keyboardInput && tabOrder.focused === container.tab
+        val hovered = if (keyboardInput) null else tabAt(mouseX, mouseY)?.takeIf { it in tabs }
+        return NarratableEntry(id, focused, hovered != null, rank) { output ->
+            val tab = WidgetNarration.narratedRow(output.trigger, hovered, container.tab.takeIf { it in tabs }) ?: return@NarratableEntry
+            val bar = output.tr(if (top) "narration.tab_navigation.top" else "narration.tab_navigation.bottom")
+            WidgetNarration.tab(output, CreativeTooltip.translate(session, tab.translationKey).plain, "", null, tabs.indexOf(tab), tabs.size, bar, focused, PlatformInfo.OS == OSTypes.MAC)
+        }
+    }
+
+    /** Picker cells, the destroy slot and the player slots a tab shows (ui/narration 28, 38). */
+    override fun slotTitle(output: NarrationOutput, slot: MenuSlot, group: String, position: String?): String {
+        val contents = slot.stack?.let { narrationStack(output, it).narration }
+        return when {
+            slot is CreativeMenu.CreativeGridSlot -> SlotNarration.creativeTitle(output, contents, narrationTitle, container.startRow(), slot.storage, container.entries.size)
+            slot === container.destroySlot -> output.tr("inventory.binSlot")
+            else -> SlotNarration.title(output, contents, ((slot as? CreativeMenu.WrappedSlot)?.wrapped ?: slot).narrationName?.let { output.tr(it) } ?: group, position)
+        }
+    }
+
+    override fun slotUsage(output: NarrationOutput, slot: MenuSlot, focused: Boolean): String? {
+        val carried = container.floating
+        if (slot === container.destroySlot) return SlotNarration.destroyUsage(output, focused, carried?.let { narrationStack(output, it) })
+        if (slot !is CreativeMenu.CreativeGridSlot) return super.slotUsage(output, slot, focused)
+        val stack = slot.stack
+        val same = carried != null && stack != null && carried.item == stack.item && carried.components == stack.components
+        return SlotNarration.creativeUsage(output, focused, carried?.let { narrationStack(output, it) }, same, carried != null && carried.count < ItemRules.maxStackSize(carried)) { super.slotUsage(output, slot, focused) }
+    }
+
+    override fun slotHint(slot: MenuSlot) = if (slot === container.destroySlot) null else super.slotHint(slot)
 
     override fun emptySlotTooltip(slot: MenuSlot): List<ChatComponent>? {
         if (slot === container.destroySlot) return listOf(session.language.tr("inventory.binSlot"))

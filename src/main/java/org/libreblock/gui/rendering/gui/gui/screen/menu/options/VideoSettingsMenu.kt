@@ -20,6 +20,7 @@ import org.libreblock.config.options.FullscreenResolutionOption
 import org.libreblock.config.options.GameOption
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
@@ -144,7 +145,9 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private fun <T> cycle(key: String, option: GameOption<T>, values: List<T>, label: (T) -> String): ButtonElement {
         val caption = tr(key).message
         lateinit var button: ButtonElement
-        button = ButtonElement(guiRenderer, "") { changed(null) { option.set(values[(values.indexOf(option.value) + 1) % values.size]) } }
+        fun next() = values[(values.indexOf(option.value) + 1) % values.size]
+        button = ButtonElement(guiRenderer, "") { changed(null) { option.set(next()) } }
+        button.cycle = { CycleNarration(caption, label(option.value), label(next())) }
         refreshers += Pair(button) { button.textElement.text = OptionsSpec.generic(caption, label(option.value)) }
         return button
     }

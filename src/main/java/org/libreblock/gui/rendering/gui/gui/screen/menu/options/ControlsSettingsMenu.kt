@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
@@ -56,6 +57,8 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRend
             set(!get())
             button.textElement.text = label()
         }
+        fun mode(toggle: Boolean) = tr(if (toggle) "options.key.toggle" else "options.key.hold").message
+        button.cycle = { CycleNarration(tr(caption).message, mode(get()), mode(!get())) }
         return button
     }
 

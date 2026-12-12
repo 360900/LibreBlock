@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.connect
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -40,6 +41,7 @@ class DisconnectedScreen(
     reports: Path? = null,
     back: () -> Unit,
 ) : SpecScreen(guiRenderer) {
+    override val narrationTitle get() = WidgetNarration.join(titleText.plain, reasonText.plain)
     private val title = add(TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
     private val reason = add(TextElement(guiRenderer, reasonText, background = null, properties = ConfirmScreen.WRAPPED))
     private val reconnect = retry?.let { button(tr("session.kick.reconnect_button"), Disconnected.BUTTON_WIDTH) { it() } }

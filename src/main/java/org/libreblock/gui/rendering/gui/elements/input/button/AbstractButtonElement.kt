@@ -15,6 +15,10 @@ package org.libreblock.gui.rendering.gui.elements.input.button
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.gui.narrator.CycleNarration
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
@@ -35,7 +39,7 @@ abstract class AbstractButtonElement(
     guiRenderer: GUIRenderer,
     text: Any,
     disabled: Boolean = false,
-) : Element(guiRenderer) {
+) : Element(guiRenderer), NarratableWidget {
     val textElement = TextElement(guiRenderer, text, background = null, parent = this)
     protected abstract val disabledAtlas: AtlasElement?
     protected abstract val normalAtlas: AtlasElement?
@@ -95,6 +99,22 @@ abstract class AbstractButtonElement(
 
     override val canFocus: Boolean
         get() = !disabled
+
+    /** Replaces the narrated title (ui/narration 15); null narrates "<label> button". */
+    var narrationTitle: ((NarrationOutput) -> String)? = null
+
+    /** The narration of the button's tooltip, its hint (ui/narration 32). */
+    var tooltipNarration: (() -> String?)? = null
+
+    /** Set on cycle buttons (ui/narration 16, 17). */
+    var cycle: (() -> CycleNarration)? = null
+    var iconCycle = false
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) {
+        val tooltip = tooltipNarration?.invoke()
+        cycle?.let { return WidgetNarration.cycle(output, it(), !disabled, focused, tooltip, iconCycle) }
+        WidgetNarration.button(output, narrationTitle?.invoke(output) ?: WidgetNarration.buttonTitle(output, textElement.chatComponent.plain), !disabled, focused, tooltip)
+    }
 
 
     init {

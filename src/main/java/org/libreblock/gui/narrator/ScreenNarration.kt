@@ -102,12 +102,15 @@ class NarrationSelector<T : Any> {
 
 enum class NarrationElements { TITLE, POSITION, HINT, USAGE }
 
+/** Writes the parts of a pass at one depth; [trigger] is the pass trigger and [tr] translates into plain text (ui/narration 1). */
 interface NarrationOutput {
+    val trigger: NarrationTriggers
+    fun tr(key: String, vararg data: Any?): String
     fun add(type: NarrationElements, vararg text: String)
     fun nest(): NarrationOutput
 }
 
-/** Narration fragments by element type and depth, spoken once while unchanged (ui/social-accessibility 2.6). */
+/** Narration fragments by element type and depth, spoken once while unchanged (ui/social-accessibility 2.6); list parts and parts written twice in a pass always count as changed (ui/narration 2, 3). */
 class NarrationCollector {
     private class Key(val type: NarrationElements, val depth: Int) : Comparable<Key> {
         override fun compareTo(other: Key) = compareValuesBy(this, other, { it.type }, { it.depth })
@@ -120,7 +123,13 @@ class NarrationCollector {
     private val entries = TreeMap<Key, Entry>()
     private var generation = 0
 
+    private var translator: (String, Array<out Any?>) -> String = { key, _ -> key }
+    private var trigger = NarrationTriggers.SYSTEM
+
     private inner class Output(private val depth: Int) : NarrationOutput {
+        override val trigger get() = this@NarrationCollector.trigger
+        override fun tr(key: String, vararg data: Any?) = translator(key, data)
+
         override fun add(type: NarrationElements, vararg text: String) {
             val contents = text.toList()
             val entry = entries[Key(type, depth)]
@@ -128,7 +137,7 @@ class NarrationCollector {
                 entries[Key(type, depth)] = Entry(generation, contents, false)
                 return
             }
-            if (entry.contents != contents || entry.generation != generation - 1) entry.narrated = false
+            if (entry.contents != contents || entry.generation != generation - 1 || contents.size > 1) entry.narrated = false
             entry.contents = contents
             entry.generation = generation
         }
@@ -136,8 +145,10 @@ class NarrationCollector {
         override fun nest(): NarrationOutput = Output(depth + 1)
     }
 
-    fun update(builder: (NarrationOutput) -> Unit) {
+    fun update(trigger: NarrationTriggers = NarrationTriggers.SYSTEM, translator: (String, Array<out Any?>) -> String = this.translator, builder: (NarrationOutput) -> Unit) {
         generation++
+        this.trigger = trigger
+        this.translator = translator
         builder(Output(0))
     }
 

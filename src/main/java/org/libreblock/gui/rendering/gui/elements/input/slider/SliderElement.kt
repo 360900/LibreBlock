@@ -17,6 +17,9 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -43,7 +46,7 @@ class SliderElement(
     initialValue: Float,
     private val format: ((Float) -> String)? = null,
     private val onChange: (Float) -> Unit
-) : Element(guiRenderer), MouseCapturing {
+) : Element(guiRenderer), MouseCapturing, NarratableWidget {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
 
     lateinit var textElement: TextElement
@@ -78,6 +81,8 @@ class SliderElement(
     }
 
     override val canFocus: Boolean get() = !disabled
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.slider(output, textElement.chatComponent.plain, !disabled, focused, model.adjustMode)
 
     private fun normalize(value: Float) = if (max == min) 0.0 else ((value - min) / (max - min)).toDouble()
 

@@ -52,6 +52,9 @@ class TabOrder {
         focused = target
     }
 
+    /** The available stops with their ranks in insertion order, the narration candidates (ui/narration 36). */
+    fun available(): List<Pair<Any, Int>> = stops.filter { it.focusable() != null }.map { it.id to it.rank }
+
     private fun ordered(): List<Pair<Stop, Any>> = stops
         .sortedWith(compareBy<Stop> { it.rank }.thenBy { it.order })
         .mapNotNull { stop -> stop.focusable()?.let { stop to it } }

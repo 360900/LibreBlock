@@ -34,6 +34,9 @@ class ServerData(
     @Volatile var protocol = PROTOCOL
     @Volatile var ping = -1L
     @Volatile var players: List<ChatComponent> = emptyList()
+
+    /** The online and maximum player count of the last status answer, when it gave one (ui/narration 41). */
+    @Volatile var playerCount: Pair<Int, Int>? = null
     @Volatile var enforcesSecureChat = false
 
     val isLan get() = kind == Kinds.LAN

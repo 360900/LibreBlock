@@ -22,6 +22,10 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
@@ -51,7 +55,7 @@ open class TextBoxElement(
     parent: Element? = null,
     /** A styled hint drawn in place of [placeholder], as the gray italic one of search boxes (ui/widgets statement 57 step 8) */
     private val hint: ChatComponent? = null,
-) : Element(guiRenderer) {
+) : Element(guiRenderer), NarratableWidget {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
     private val model = EditBoxModel(0, 0, 0, HEIGHT.toInt(), GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 }, System::currentTimeMillis)
     private var hovered = false
@@ -71,6 +75,17 @@ open class TextBoxElement(
 
     /** The composition this box holds (spec other/gaps-8 statement 9). */
     val composition get() = model.preedit.composition
+
+    /** The box name of its narrated title (ui/narration 20). */
+    var narrationName: () -> String = { hint?.plain ?: placeholder }
+
+    /** Replaces the narrated title, for boxes that append to it (ui/narration 55 (c)). */
+    var narrationTitle: ((NarrationOutput) -> String)? = null
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) {
+        narrationTitle?.let { return output.add(NarrationElements.TITLE, it(output)) }
+        WidgetNarration.editBox(output, narrationName(), value)
+    }
 
     override val canFocus get() = true
     override val capturesTextInput get() = model.capturesText

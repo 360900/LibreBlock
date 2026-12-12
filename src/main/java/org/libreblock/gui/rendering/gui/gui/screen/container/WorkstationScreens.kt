@@ -103,6 +103,7 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
 
 /** anvil: rename text field, repair cost line and error icon (Animated widgets, Anvil). */
 class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<AnvilMenu>(gui, container) {
+    override val narratesOnResize get() = true
     override val titleX get() = 60
     val field = AnvilField(container, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { box.model.compositions = gui.preedit }
 

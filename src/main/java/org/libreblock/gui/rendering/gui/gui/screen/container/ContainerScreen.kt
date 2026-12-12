@@ -30,6 +30,11 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemBarCalculator
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.SlotNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -64,7 +69,7 @@ abstract class ContainerScreen<C : Container>(
     val container: C,
     var imageWidth: Int = 176,
     var imageHeight: Int = 166,
-) : Screen(guiRenderer), AsyncDrawable {
+) : Screen(guiRenderer), AsyncDrawable, NarratableScreen {
     val session = guiRenderer.context.requireSession()
     override val menuBlur get() = false
     val input = ContainerInput(container)
@@ -310,6 +315,62 @@ abstract class ContainerScreen<C : Container>(
     }
 
     protected open fun screenTitle(): ChatComponent? = container.title
+
+    override val narrationTitle get() = screenTitle()?.plain ?: ""
+
+    /** One candidate per slot group plus the screen's own stops, ranked by the Tab order (ui/narration 27, 36). */
+    override fun narratables(): List<NarratableEntry> {
+        val sections = container.slots.groupBy { it.section }
+        return tabOrder.available().mapNotNull { (id, rank) -> if (id is SlotSection) slotGroup(id, sections[id] ?: return@mapNotNull null, rank) else stopNarratable(id, rank) }
+    }
+
+    /** The candidate of a non-slot stop; every available stop counts even when it narrates nothing. */
+    protected open fun stopNarratable(id: Any, rank: Int): NarratableEntry? {
+        val focused = keyboardInput && tabOrder.focused === id
+        return recipeBook?.narratable(id, rank, focused, keyboardInput, mouseX.toInt(), mouseY.toInt()) ?: NarratableEntry(id, focused, false, rank) {}
+    }
+
+    private fun slotGroup(section: SlotSection, slots: List<MenuSlot>, rank: Int): NarratableEntry {
+        val members = slots.filter { it.active }
+        val focused = focusedSlot?.takeIf { it in members }
+        val hovered = hoveredSlot?.takeIf { !keyboardInput && it in members }
+        return NarratableEntry(section, focused != null, hovered != null, rank) { output ->
+            val slot = WidgetNarration.narratedRow(output.trigger, hovered, focused) ?: return@NarratableEntry
+            val shape = SlotNarration.shape(members.map { it.x to it.y })
+            val index = members.indexOf(slot)
+            SlotNarration.group(output, slotTitle(output, slot, groupName(output, section), SlotNarration.position(output, shape, members.size, index)), slotHint(slot), slotUsage(output, slot, slot === focused), SlotNarration.groupUsage(output, shape, members.size), focused != null)
+        }
+    }
+
+    protected open fun groupName(output: NarrationOutput, section: SlotSection) = when (section) {
+        SlotSection.CONTAINER -> narrationTitle
+        SlotSection.DESTROY_ITEM -> output.tr("inventory.binSlot")
+        else -> output.tr("narration.slot_group.${section.name.lowercase()}")
+    }
+
+    protected fun narrationStack(output: NarrationOutput, stack: ItemStack): SlotNarration.Stack {
+        val name = ContainerTooltips.hoverName(session, stack).plain
+        return SlotNarration.Stack(SlotNarration.item(output, stack.count, name), name, ItemRules.bundle(session, stack))
+    }
+
+    /** Statement 28: contents, the slot's own name or the group name, and the position. */
+    protected open fun slotTitle(output: NarrationOutput, slot: MenuSlot, group: String, position: String?) =
+        SlotNarration.title(output, slot.stack?.let { narrationStack(output, it).narration }, slot.narrationName?.let { output.tr(it) } ?: group, position)
+
+    /** Statement 29. */
+    protected open fun slotUsage(output: NarrationOutput, slot: MenuSlot, focused: Boolean): String? {
+        val carried = container.floating
+        val stack = slot.stack
+        return SlotNarration.usage(output, focused, container.spectator, carried?.let { narrationStack(output, it) }, stack?.let { narrationStack(output, it) }, stack != null && slot.mayPickup(), carried != null && slot.mayPlace(carried))
+    }
+
+    /** Statement 31: the tooltip the screen would build now, whether or not it is shown. */
+    protected open fun slotHint(slot: MenuSlot): String? {
+        val stack = slot.stack
+        if (stack != null) return SlotNarration.hint(ContainerTooltips.buildLines(session, stack, ContainerGUIManager.advancedTooltips, this is CreativeScreen, extraSlotTooltipLines(slot, stack)).map { it.plain })
+        recipeBook?.ghostStackFor(slot)?.let { ghost -> return SlotNarration.hint(ContainerTooltips.buildLines(session, ghost, ContainerGUIManager.advancedTooltips).map { it.plain }, ghost = true) }
+        return emptySlotTooltip(slot)?.joinToString("\n") { it.plain }
+    }
 
     protected open fun drawSlot(canvas: ContainerSprites.Canvas, slot: MenuSlot, highlight: Boolean) {
         drawPlan(canvas, slotPlan(slot, left, top, highlight, input.preview(slot), container.floating))

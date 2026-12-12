@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.spec
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -41,6 +42,8 @@ open class ConfirmScreen(
     val yesButton = button(yes) { onAnswer(true) }
     val noButton = button(no) { onAnswer(false) }
     private var ticks = 0
+
+    override val narrationTitle get() = WidgetNarration.join(title.plain, message.chatComponent.plain)
 
     init {
         add(this.message)

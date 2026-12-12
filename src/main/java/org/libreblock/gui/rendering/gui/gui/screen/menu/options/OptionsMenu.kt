@@ -31,6 +31,7 @@ import kotlin.math.roundToInt
 /** The options screen (spec ui/screens statement 37); keep class, each button opens a new sub-screen (spec ui/gaps A3, A4). */
 class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override val keepsState get() = true
+    override val narrationTitle get() = tr("options.title").plain
     private val camera = guiRenderer.context.profile.camera
     private val fov = add(SliderElement(guiRenderer, "FOV", 30.0f, 110.0f, camera.fov.coerceIn(30.0f, 110.0f), { OptionsSpec.fov(it.roundToInt()) }) { camera.fov = it.roundToInt().toFloat() })
     private val online = button(tr("options.online")) { guiRenderer.gui.push(OnlineOptionsMenu(guiRenderer)) }

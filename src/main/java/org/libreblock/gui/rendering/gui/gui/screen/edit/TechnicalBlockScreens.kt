@@ -54,6 +54,7 @@ private fun EditScreen.label(key: String, x: Int, y: Int, offset: Vec2f, consume
 
 /** Jigsaw block editor (statements 30 and 31). */
 class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : EditScreen(guiRenderer) {
+    override val narratesOnResize get() = true
     private val pool = field(entity.pool, 128) { update() }
     private val name = field(entity.name, 128) { update() }
     private val target = field(entity.target, 128) { update() }
@@ -136,6 +137,7 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
 
 /** Structure block editor (statements 32 and 33). */
 class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockEntity) : EditScreen(guiRenderer) {
+    override val narratesOnResize get() = true
     private val name = EditTextInput(guiRenderer, entity.name, 128, FIELD, typed = EditScreenSpec::structureNameChar)
     private val position = arrayOf(entity.posX, entity.posY, entity.posZ).map { field(it.toString(), 15) }
     private val sizes = arrayOf(entity.sizeX, entity.sizeY, entity.sizeZ).map { field(it.toString(), 15) }

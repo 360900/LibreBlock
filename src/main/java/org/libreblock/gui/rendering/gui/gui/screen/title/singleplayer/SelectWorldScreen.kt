@@ -69,6 +69,7 @@ class SelectWorldScreen(
         entries = worlds.map { WorldEntryElement(guiRenderer, it, ::select, ::play) }
         list.items = entries
         setSelected(entries.firstOrNull { it.world === previous } ?: entries.firstOrNull())
+        guiRenderer.gui.narration.changed(this)
     }
 
     private fun select(entry: WorldEntryElement) = setSelected(entry)

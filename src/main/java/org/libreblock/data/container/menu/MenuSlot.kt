@@ -41,6 +41,9 @@ open class MenuSlot(
     open fun mayPickup() = true
     open val active: Boolean get() = true
 
+    /** The translation key of the slot's own narrated name, or null to use its group's name (ui/narration 28). */
+    var narrationName: String? = null
+
     /** Hover highlighting with the mouse; only the crafter result slot refuses it (common rule 5). */
     open val hoverHighlight: Boolean get() = true
 

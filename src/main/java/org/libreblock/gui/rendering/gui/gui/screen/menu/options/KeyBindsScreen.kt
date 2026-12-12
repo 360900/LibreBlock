@@ -25,6 +25,11 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationSelector
+import org.libreblock.gui.narrator.RowNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -78,12 +83,27 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         class Key(val entry: KeyBindTable.Entry, val change: ButtonElement, val reset: ButtonElement) : Row
     }
 
+    private val rowSelector = NarrationSelector<Element>()
+
     init {
         for (row in keys) {
             add(row.change)
             add(row.reset)
+            val action = { output: NarrationOutput -> output.tr(row.entry.id) }
+            row.change.narrationTitle = { RowNarration.keyBind(it, action(it), row.change.textElement.chatComponent.plain.takeUnless { InputKey.parse(key(row.entry.id)) == InputKey.UNKNOWN }, false, false) }
+            row.change.tooltipNarration = { tooltip(row)?.plain }
+            row.reset.narrationTitle = { it.tr("narrator.controls.reset", action(it)) }
         }
         refresh()
+    }
+
+    /** The key list is one widget-row list candidate; category rows hold no widget (ui/narration 22, 43). */
+    override fun narratables(): List<NarratableEntry> {
+        val pointer = guiRenderer.currentMousePosition
+        val rects = rows.indices.map { intArrayOf(OptionsSpec.keyRowLeft(width), rowTop(it), OptionsSpec.KEY_ROW_WIDTH, OptionsSpec.KEY_ROW_HEIGHT) }
+        val hovered = WidgetNarration.hoveredRow(intArrayOf(0, listTop(), width, listBottom(height) - listTop()), rects, pointer.x.toDouble(), pointer.y.toDouble(), true, !guiRenderer.widgetInput.inputType.isKeyboard)
+        val list = widgetRowList(rows, rows.map { if (it is Row.Key) listOf(it.change, it.reset) else emptyList() }, hovered, rowSelector)
+        return listOf(list) + super.narratables().filter { entry -> keys.none { it.change === entry.element || it.reset === entry.element } }
     }
 
     private inner class KeyButton : ButtonElement(guiRenderer, "", onSubmit = {}) {

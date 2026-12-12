@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarratableRow
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -32,7 +33,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 abstract class ServerListEntry(
     guiRenderer: GUIRenderer,
     protected val screen: MultiplayerScreen,
-) : Element(guiRenderer) {
+) : Element(guiRenderer), NarratableRow {
     private val background = ColorElement(guiRenderer, Vec2f.EMPTY, NORMAL_COLOR)
     private var tooltip: Pair<ChatComponent, TextPopper>? = null
     protected var mouse: Vec2f? = null
@@ -46,6 +47,9 @@ abstract class ServerListEntry(
         }
 
     override val canFocus get() = true
+
+    override val rowSelected get() = selected
+    override val rowHovered get() = mouse != null
 
     open val joinable get() = true
 

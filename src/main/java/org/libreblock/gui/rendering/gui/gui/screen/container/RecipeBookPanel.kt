@@ -19,6 +19,9 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.RecipeBookNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
@@ -91,6 +94,21 @@ class RecipeBookPanel(
     }
 
     private fun toggleHovered(x: Int, y: Int) = element.toggleHovered(x, y)
+
+    /** The narration candidate of one of the panel's stops (ui/narration 33, 37), or null when [id] is not one. */
+    fun narratable(id: Any, rank: Int, focused: Boolean, keyboard: Boolean, mouseX: Int, mouseY: Int): NarratableEntry? {
+        val language = session.language
+        return when (id) {
+            STOP_TOGGLE -> NarratableEntry(id, focused, !keyboard && toggleHovered(mouseX, mouseY), rank) { RecipeBookNarration.toggle(it, visible, true, focused, language.tr(TOGGLE_TOOLTIP).plain) }
+            STOP_PREV, STOP_NEXT -> NarratableEntry(id, focused, false, rank) { RecipeBookNarration.page(it, id === STOP_NEXT, widget.page, widget.pages, focused) }
+            STOP_SEARCH -> NarratableEntry(id, focused, false, rank) { WidgetNarration.editBox(it, it.tr("gui.recipebook.search_box"), widget.search) }
+            STOP_FILTER -> NarratableEntry(id, focused, false, rank) {
+                RecipeBookNarration.filter(it, it.tr(RecipeBookWidget.filterTooltip(widget.type, widget.filterButton)), it.tr(RecipeBookWidget.filterTooltip(widget.type, !widget.filterButton)), focused)
+            }
+            STOP_TABS, STOP_OVERLAY, STOP_GRID -> NarratableEntry(id, focused, false, rank) {}
+            else -> null
+        }
+    }
 
     fun drawToggle(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, focused: Any?) {
         val sprite = if (toggleHovered(mouseX, mouseY) || focused === STOP_TOGGLE) "recipe_book/button_highlighted" else "recipe_book/button"

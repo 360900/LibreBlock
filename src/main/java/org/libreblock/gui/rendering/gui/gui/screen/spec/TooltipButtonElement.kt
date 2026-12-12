@@ -25,6 +25,10 @@ import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 class TooltipButtonElement(guiRenderer: GUIRenderer, text: Any, val tooltip: ChatComponent?, onSubmit: () -> Unit) : ButtonElement(guiRenderer, text, onSubmit = onSubmit) {
     private var popper: TextPopper? = null
 
+    init {
+        tooltipNarration = { tooltip?.plain }
+    }
+
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         if (tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip, widget = Popper.widget(this, position, absolute)).apply { show() }
         return super.onMouseEnter(position, absolute)

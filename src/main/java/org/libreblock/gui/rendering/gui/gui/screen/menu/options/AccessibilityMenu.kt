@@ -18,6 +18,7 @@ import org.libreblock.assets.pack.PackSources
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.GameOption
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.accessibility.AccessibilityEffects
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -79,6 +80,8 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             button.textElement.text = OptionsSpec.onOff(caption, options.highContrast.value)
         }
         button.disabled = !available
+        fun onOff(on: Boolean) = tr(if (on) "options.on" else "options.off").message
+        button.cycle = { CycleNarration(caption, onOff(options.highContrast.value), onOff(!options.highContrast.value)) }
         return button
     }
 

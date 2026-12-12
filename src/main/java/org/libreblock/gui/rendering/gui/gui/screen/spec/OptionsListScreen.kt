@@ -17,8 +17,15 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.options.GameOption
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.chat.ChatDelayQueue
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.CycleNarration
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationSelector
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -46,6 +53,8 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     }
 
     private val rows = ArrayList<Row>()
+    private var rowTops = IntArray(0)
+    private val rowSelector = NarrationSelector<Element>()
     private val pending = LinkedHashMap<String, Pair<Long, () -> Unit>>()
     private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }
     private var scroll = 0.0
@@ -88,6 +97,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
             set(!get())
             button.textElement.text = OptionsSpec.onOff(caption, get())
         }
+        button.cycle = { CycleNarration(caption, onOff(get()), onOff(!get())) }
         return button
     }
 
@@ -100,10 +110,12 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     protected fun <T> cycleOption(key: String, option: GameOption<T>, values: List<T>, label: (T) -> String): ButtonElement {
         val caption = tr(key).message
         lateinit var button: ButtonElement
+        fun next() = values[(values.indexOf(option.value) + 1) % values.size]
         button = ButtonElement(guiRenderer, OptionsSpec.generic(caption, label(option.value))) {
-            option.set(values[(values.indexOf(option.value) + 1) % values.size])
+            option.set(next())
             button.textElement.text = OptionsSpec.generic(caption, label(option.value))
         }
+        button.cycle = { CycleNarration(caption, label(option.value), label(next())) }
         return button
     }
 
@@ -138,8 +150,15 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     /** The narrator cycle button; [syncNarrator] keeps it in step with Ctrl+B (ui/social-accessibility 2.3). */
     protected fun narratorOption(): ButtonElement {
         val narrator = context.narrator
-        return ButtonElement(guiRenderer, "") { narrator.change(narrator.mode.next()); syncNarrator() }.also { narratorButton = it; syncNarrator() }
+        fun label(mode: NarratorModes) = tr(if (narrator.backend.active) mode.key else "options.narrator.notavailable").message
+        return ButtonElement(guiRenderer, "") { narrator.change(narrator.mode.next()); syncNarrator() }.also {
+            narratorButton = it
+            it.cycle = { CycleNarration(tr("options.narrator").message, label(narrator.mode), label(narrator.mode.next())) }
+            syncNarrator()
+        }
     }
+
+    private fun onOff(on: Boolean) = tr(if (on) "options.on" else "options.off").message
 
     fun syncNarrator() {
         val narrator = context.narrator
@@ -188,7 +207,9 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         val bottom = height - ScreenSpec.FOOTER
         val clip = Rect(0, top, width, bottom - top)
         var y = OptionsSpec.firstRowTop(top) - scroll.toInt()
+        rowTops = IntArray(rows.size)
         for ((index, row) in rows.withIndex()) {
+            rowTops[index] = y
             val rowHeight = if (row is Header) OptionsSpec.headerHeight(index == 0) else OptionsSpec.ROW_HEIGHT
             val visible = OptionsSpec.entryDrawn(y, rowHeight, top, bottom)
             when (row) {
@@ -263,10 +284,26 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         forceSilentApply()
     }
 
+    /** The row under the pointer (ui/narration 21, 22). */
+    private fun hoveredRow(): Int? {
+        val pointer = guiRenderer.currentMousePosition
+        val heights = heights()
+        val rects = rows.indices.map { intArrayOf(OptionsSpec.rowLeft(width), rowTops.getOrElse(it) { 0 }, OptionsSpec.ROW_WIDTH, heights[it]) }
+        return WidgetNarration.hoveredRow(intArrayOf(0, ScreenSpec.HEADER, width, OptionsSpec.listHeight(height)), rects, pointer.x.toDouble(), pointer.y.toDouble(), true, !guiRenderer.widgetInput.inputType.isKeyboard)
+    }
+
+    /** The options list is one widget-row list candidate, before the footer (ui/narration 22). */
+    override fun narratables(): List<NarratableEntry> {
+        val listed = rows.flatMap { it.elements }.toSet()
+        return listOf(widgetRowList(rows, rows.map { it.elements }, hoveredRow(), rowSelector)) + super.narratables().filter { it.element !in listed }
+    }
+
     /** A section header: a focusable text widget, filled black and outlined white only while focused (ui/widgets statements 78 and 90). */
-    class HeaderElement(guiRenderer: GUIRenderer, val text: ChatComponent) : Element(guiRenderer) {
+    class HeaderElement(guiRenderer: GUIRenderer, val text: ChatComponent) : Element(guiRenderer), NarratableWidget {
         private var focused = false
         override val canFocus get() = true
+
+        override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.text(output, text.plain)
 
         init {
             _size = Vec2f(HudCanvas.width(guiRenderer, text) + 2 * PADDING, ScreenSpec.FONT_HEIGHT + 2 * PADDING)

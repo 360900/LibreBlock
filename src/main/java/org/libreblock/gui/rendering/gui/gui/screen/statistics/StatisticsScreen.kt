@@ -15,6 +15,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.statistics
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.language.LanguageUtil.translation
 import org.libreblock.data.registries.blocks.flags.BlockFlags
@@ -29,6 +31,11 @@ import org.libreblock.data.registries.statistics.StatisticsLists
 import org.libreblock.data.registries.statistics.StatisticsLists.COLUMNS
 import org.libreblock.data.registries.statistics.StatisticsLists.CUSTOM
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.RowNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -50,7 +57,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 
 /** The statistics screen (spec ui/advancements-stats statements 33 to 39). */
-class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element> {
+class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen {
     private val session = context.requireSession()
     private val registries = session.registries
     private val counter = session.player.statistics ?: StatisticsCounter()
@@ -110,6 +117,29 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     }
 
     private fun active(index: Int) = index == 0 || lists?.get(index)?.size?.let { it > 0 } == true
+
+    override val narrationTitle get() = translate("gui.stats").plain
+
+    /** The tab bar, the current list and the footer Done button at rank 1 (ui/narration 11, 23, 44). */
+    override fun narratables(): List<NarratableEntry> {
+        val mouse = mouse?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }
+        val hoveredTab = mouse?.let { tabAt(it.x, it.y) }
+        val entries = ArrayList<NarratableEntry>()
+        entries += NarratableEntry(tabNames, false, hoveredTab != null) { output ->
+            val index = WidgetNarration.narratedRow(output.trigger, hoveredTab, tab) ?: return@NarratableEntry
+            WidgetNarration.tab(output, tabNames[index].plain, "", if (lists != null && !active(index)) output.tr("gui.stats.none_found") else null, index, tabNames.size, null, false, PlatformInfo.OS == OSTypes.MAC)
+        }
+        lists?.get(tab)?.let { list ->
+            val hovered = mouse?.let { list.indexAt(it.x, it.y) }
+            entries += NarratableEntry(list, list.focused, hovered != null) { output ->
+                val index = WidgetNarration.narratedRow(output.trigger, hovered, list.selected.takeIf { it >= 0 }) ?: return@NarratableEntry
+                WidgetNarration.selectionList(output, list.rowTitle(output, index), index, list.size, list.focused)
+            }
+        }
+        val doneHovered = mouse != null && mouse.x >= doneX && mouse.y >= doneY && mouse.x < doneX + done.size.x && mouse.y < doneY + done.size.y
+        entries += NarratableEntry.widget(done, false, doneHovered, 1)
+        return entries
+    }
 
     private fun <T> AbstractRegistry<T>.indexed() = (0 until size).mapNotNull { id -> getOrNull(id)?.let { id to it } }
 
@@ -254,11 +284,15 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         }
 
         open fun tooltip(x: Float, y: Float): Pair<Any, () -> Popper>? = null
+
+        abstract fun rowTitle(output: NarrationOutput, index: Int): String?
     }
 
     private inner class GeneralList : StatisticsList(14, true) {
         private val entries = StatisticsLists.general(registries.customStatistic.indexed().map { (id, statistic) -> Triple(id, translate(StatisticsLists.customKey(statistic.namespace, statistic.path)), StatisticFormatter.of(statistic)) }) { it.second.message }
         override val size get() = entries.size
+
+        override fun rowTitle(output: NarrationOutput, index: Int) = entries[index].let { (id, name, formatter) -> RowNarration.generalStat(output, name.plain, ChatComponent.of(formatter.format(counter[CUSTOM, id])).plain) }
 
         override fun drawEntry(canvas: ScreenCanvas, index: Int, cx: Int, cy: Int, cr: Int, cm: Int) {
             val (id, name, formatter) = entries[index]
@@ -273,6 +307,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         private val sort = StatisticsLists.Sort()
         private var rows = StatisticsLists.items(registries.item.ordered(), registries.block.ordered(), counter::get, blockItems::get, registries.item[minecraft("air")])
         override val size get() = if (rows.isEmpty()) 0 else rows.size + 1
+
+        override fun rowTitle(output: NarrationOutput, index: Int) = if (index == 0) null else output.tr("narration.item", session.language.forceTranslate(rows[index - 1].translationKey).plain)
 
         private fun button(column: Int) = Rect(rowLeft + 2 + StatisticsLists.columnX(column) - 18, entryTop(0) + 3, 18, 18)
 
@@ -330,6 +366,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private inner class MobsList : StatisticsList(36, true) {
         private val rows = StatisticsLists.mobs(registries.entityType.ordered(), counter::get).map { row(it) }
         override val size get() = rows.size
+
+        override fun rowTitle(output: NarrationOutput, index: Int) = RowNarration.mobStat(output, rows[index][1].first.plain, rows[index][2].first.plain)
 
         private fun row(type: EntityType): List<Pair<ChatComponent, Int>> {
             val name = session.language.forceTranslate(type.translationKey ?: type.identifier.translation("entity"))

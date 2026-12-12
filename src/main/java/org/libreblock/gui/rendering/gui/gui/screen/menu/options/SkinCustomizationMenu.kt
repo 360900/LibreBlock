@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import org.libreblock.config.options.GameOptions
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
@@ -43,6 +44,8 @@ class SkinCustomizationMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRen
             profile.mainArm = if (profile.mainArm == Arms.LEFT) Arms.RIGHT else Arms.LEFT
             button.textElement.text = text()
         }
+        fun arm(arm: Arms) = tr("options.mainHand.${arm.name.lowercase()}").message
+        button.cycle = { CycleNarration(caption, arm(profile.mainArm), arm(if (profile.mainArm == Arms.LEFT) Arms.RIGHT else Arms.LEFT)) }
         return button
     }
 

@@ -20,6 +20,10 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.languages
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.RowNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
@@ -133,7 +137,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     /** The language list: rows 270 wide and 18 high, the selected entry being the chosen language (spec ui/gaps A5, ui/widgets statements 73 to 76). */
-    inner class LanguageList : Element(guiRenderer) {
+    inner class LanguageList : Element(guiRenderer), NarratableWidget {
         var entries: List<Language> = emptyList()
             set(value) {
                 field = value
@@ -158,6 +162,12 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         private fun max() = ScreenRelayout.maxScroll(ScreenRelayout.LANGUAGE_ROW * entries.size, height)
         private fun entryTop(index: Int) = ScreenRelayout.FIRST_OFFSET - scroll.toInt() + ScreenRelayout.LANGUAGE_ROW * index
         private val selected get() = chosen?.let { entries.indexOf(it) }?.takeIf { it >= 0 }
+
+        /** A selection list: the hovered row unless the trigger is keyboard, else the chosen one (ui/narration 21, 42). */
+        override fun narrate(output: NarrationOutput, focused: Boolean) {
+            val index = WidgetNarration.narratedRow(output.trigger, hovered?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }, selected) ?: return
+            WidgetNarration.selectionList(output, RowNarration.select(output, entries[index].text), index, entries.size, focused)
+        }
 
         /** The list resize step (spec ui/gaps A5). */
         fun resize() {

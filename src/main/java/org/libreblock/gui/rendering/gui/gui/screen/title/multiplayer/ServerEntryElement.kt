@@ -27,6 +27,8 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.RowNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
@@ -54,6 +56,18 @@ class ServerEntryElement(
 
     init {
         update()
+    }
+
+    /** Statement 41 of ui/narration; a server not yet pinged narrates as online with ping 0 and a null message of the day. */
+    override fun rowTitle(output: NarrationOutput): String {
+        val state = when (server.state) {
+            ServerPingState.PINGING -> RowNarration.ServerStates.PINGING
+            ServerPingState.UNREACHABLE -> RowNarration.ServerStates.UNREACHABLE
+            ServerPingState.INCOMPATIBLE -> RowNarration.ServerStates.INCOMPATIBLE
+            else -> RowNarration.ServerStates.ONLINE
+        }
+        val pinged = server.state != ServerPingState.INITIAL
+        return RowNarration.server(output, server.name, state, if (pinged) server.ping.coerceAtLeast(0) else 0, if (pinged) server.motd.plain else null, server.version.plain, server.playerCount, server.players.map { it.plain })
     }
 
     private val statusText: ChatComponent

@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.social.SocialList
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.narrator.NarratorChannels
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -38,10 +39,14 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
     private val mute = ButtonElement(guiRenderer, "") { toggleMute() }
 
     init {
+        mute.tooltipNarration = { text(if (social.manager.isMuted(entry.uuid)) "gui.player_options.unmute.tooltip" else "gui.player_options.mute.tooltip").plain }
         this += TextElement(guiRenderer, text("gui.player_options.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 6.0f))
         this += SocialEntryElement.Face(guiRenderer, entry)
-        this += ButtonElement(guiRenderer, entry.name) { SystemUtil.api?.setClipboard(entry.name) }
+        this += ButtonElement(guiRenderer, entry.name) { SystemUtil.api?.setClipboard(entry.name) }.apply {
+            narrationTitle = { WidgetNarration.buttonTitle(it, it.tr("gui.friends.my_profile_name.narration", entry.name)) }
+            tooltipNarration = { text("chat.copy").plain }
+        }
         this += status
         this += ButtonElement(guiRenderer, text("gui.player_options.send_request"), disabled = true) {}
         this += mute

@@ -52,7 +52,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
 
     init {
         this += TextElement(guiRenderer, "Debug Options", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        search = TextBoxElement(guiRenderer, placeholder = "Search...", onChangeCallback = { rebuild() })
+        search = TextBoxElement(guiRenderer, placeholder = "Search...", onChangeCallback = { rebuild(); guiRenderer.gui.narration.changed(this) })
         this += search
         add(
             ButtonElement(guiRenderer, "Profile: Default") { debug.load("default"); rebuild() },

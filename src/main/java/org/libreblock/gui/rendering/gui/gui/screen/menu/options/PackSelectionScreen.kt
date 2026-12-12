@@ -28,6 +28,10 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.RowNarration
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -289,10 +293,19 @@ class PackSelectionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), E
     }
 
     /** One of the two lists (statements 8 to 12 and 15 to 18); its geometry is in GUI pixels in [state]. */
-    inner class ListElement(val state: PackList, titleKey: String) : Element(guiRenderer) {
+    inner class ListElement(val state: PackList, titleKey: String) : Element(guiRenderer), NarratableWidget {
         private val title = TextComponent(tr(titleKey).message).bold().underline()
         val images = HashMap<String, DynamicImageElement>()
         override val canFocus get() = true
+
+        /** A selection list of pack rows and its header row (ui/narration 21, 42). */
+        override fun narrate(output: NarrationOutput, focused: Boolean) {
+            val origin = position(this) ?: return
+            val pointer = guiRenderer.currentMousePosition - origin
+            val hovered = if (guiRenderer.widgetInput.inputType.isKeyboard) null else hovered(pointer.x.toInt(), pointer.y.toInt())
+            val row = WidgetNarration.narratedRow(output.trigger, hovered, state.selected ?: state.focused) ?: return
+            WidgetNarration.selectionList(output, row.pack?.let { RowNarration.select(output, name(it).plain) } ?: title.plain, state.rows.indexOf(row), state.rows.size, focused)
+        }
 
         override fun onFocusChange(focused: Boolean) {
             if (focused) model.gained(state) else model.lost(state)

@@ -20,6 +20,9 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.NarrationPriorities
+import org.libreblock.gui.narrator.NarrationSelector
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
@@ -272,7 +275,26 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     override val narrationTitle: String get() = ""
 
-    override fun narratables() = placed.filter { it.visible && it.element.canFocus }.map { NarratableEntry.widget(it.element, it.element === focused, it.element === activeElement) }
+    /** Hovered means the pointer is on the widget while the last input was the mouse (ui/narration 13). */
+    protected fun hovered(element: Element) = element === activeElement && !guiRenderer.widgetInput.inputType.isKeyboard
+
+    protected open fun narrationRank(element: Element) = 0
+
+    /**
+     * A widget-row list as one candidate (ui/narration 22): [rows] holds each row's widgets left to right, [hoveredRow] the row under the pointer;
+     * [selector] remembers the last terminal widget of the list.
+     */
+    protected fun widgetRowList(list: Any, rows: List<List<Element>>, hoveredRow: Int?, selector: NarrationSelector<Element>): NarratableEntry {
+        val focusedRow = rows.indexOfFirst { focused != null && focused in it }.takeIf { it >= 0 }
+        return NarratableEntry(list, focusedRow != null, hoveredRow != null) { output ->
+            val index = WidgetNarration.narratedRow(output.trigger, hoveredRow, focusedRow) ?: return@NarratableEntry
+            val widgets = rows[index]
+            val pick = selector.select(widgets, output.trigger) { NarrationPriorities.of(it === focused, hovered(it), output.trigger) }?.entry
+            WidgetNarration.widgetRow(output, pick?.let { { deeper -> NarratableEntry.widget(it, it === focused, hovered(it)).narrate(deeper) } }, widgets.indexOf(pick), widgets.size, index, rows.size)
+        }
+    }
+
+    override fun narratables() = placed.filter { it.visible && it.element.canFocus }.map { NarratableEntry.widget(it.element, it.element === focused, hovered(it.element), narrationRank(it.element)) }
 
     override fun onCharPress(char: Int): Boolean {
         (focused ?: activeElement)?.onCharPress(char)

@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -52,6 +53,7 @@ class CreateWorldScreen(
     private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
 
     init {
+        seedBox.narrationTitle = { WorldNarration.seedBox(it, it.tr("selectWorld.enterSeed"), seedBox.value) }
         this += TextElement(guiRenderer, "createWorld.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
         this += label("createWorld.name".i18n())
         this += nameBox

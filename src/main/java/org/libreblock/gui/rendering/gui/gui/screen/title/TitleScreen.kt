@@ -73,6 +73,7 @@ class TitleScreen(
     private val progress: AssetsProgress? = null,
     private val access: AccountAccess = AccountAccess.of(guiRenderer.context.environmentOrNull?.profiles?.account?.selected),
 ) : SpecScreen(guiRenderer, Backgrounds.NONE) {
+    override val narrationTitle get() = tr("narrator.screen.title").plain
     val singleplayer = add(TitleButtonElement(guiRenderer, tr("menu.singleplayer")) { SelectWorldScreen.open(guiRenderer) })
     val multiplayer = add(TitleButtonElement(guiRenderer, tr("menu.multiplayer")) { MultiplayerWarningScreen.openMultiplayer(guiRenderer) })
     val modsPacks = add(TitleButtonElement(guiRenderer, "menu.mods_packs".i18n()) { ModsPacksScreen.open(guiRenderer) })

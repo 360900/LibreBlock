@@ -27,9 +27,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 /** furnace, blast_furnace and smoker: ingredient, fuel, result and four data slots (Menu layouts, Animated widgets). */
 class FurnaceMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int, val kind: Kind) : Container(session, type, title, id, 4) {
     init {
-        own(0, 56, 17, SlotSection.INPUT)
-        add(FuelSlot(this))
-        result(2, 116, 35)
+        own(0, 56, 17, SlotSection.INPUT).narrationName = "narration.slot.name.ingredient"
+        add(FuelSlot(this)).narrationName = "narration.slot.name.fuel"
+        result(2, 116, 35).narrationName = "narration.slot.name.result"
         playerBlock(8, 84)
     }
 
@@ -67,9 +67,9 @@ class FurnaceMenu(session: PlaySession, type: ContainerType, title: ChatComponen
 /** brewing_stand: three bottles, the ingredient, the fuel and four data slots. */
 class BrewingStandMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id, 4) {
     init {
-        for ((index, position) in BOTTLES.withIndex()) own(index, position.first, position.second, SlotSection.RESULT, "container/slot/potion", 1) { ItemRules.potionInput(it) }
-        own(3, 79, 17, SlotSection.INPUT) { ingredient(it) }
-        own(4, 17, 17, SlotSection.FUEL, "container/slot/brewing_fuel") { ItemRules.brewingFuel(session, it) }
+        for ((index, position) in BOTTLES.withIndex()) own(index, position.first, position.second, SlotSection.RESULT, "container/slot/potion", 1) { ItemRules.potionInput(it) }.narrationName = "narration.slot.name.potion"
+        own(3, 79, 17, SlotSection.INPUT) { ingredient(it) }.narrationName = "narration.slot.name.ingredient"
+        own(4, 17, 17, SlotSection.FUEL, "container/slot/brewing_fuel") { ItemRules.brewingFuel(session, it) }.narrationName = "narration.slot.name.fuel"
         playerBlock(8, 84)
     }
 

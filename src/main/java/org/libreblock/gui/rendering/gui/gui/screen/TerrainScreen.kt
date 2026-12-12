@@ -17,6 +17,8 @@ package org.libreblock.gui.rendering.gui.gui.screen
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
@@ -38,6 +40,13 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
     init {
         canPop = false
     }
+
+    private var narrated = 0L
+
+    override val narrateNavigation get() = false
+
+    /** Server progress is unknown on this screen, so its title stays empty (ui/narration 52). */
+    override fun narrateTitle(output: NarrationOutput) = WidgetNarration.loadingTitle(output, null)
 
     override val menuBlur get() = reason == WorldLoadReasons.OTHER
     override val endPortal get() = reason == WorldLoadReasons.END_PORTAL
@@ -73,7 +82,11 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
     /** Closes once the client load sent player_loaded and the session plays (statement 24). */
     override fun tick() {
         super.tick()
-        if (session.state != PlaySessionStates.SPAWNING || context.session !== session) close()
+        if (session.state != PlaySessionStates.SPAWNING || context.session !== session) return close()
+        val now = System.currentTimeMillis()
+        if (now - narrated <= WidgetNarration.LOADING_NARRATION_MS) return
+        narrated = now
+        guiRenderer.gui.narration.changed(this)
     }
 
     companion object {

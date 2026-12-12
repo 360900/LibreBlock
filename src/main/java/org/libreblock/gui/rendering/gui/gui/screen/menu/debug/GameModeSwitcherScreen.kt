@@ -20,6 +20,10 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -35,13 +39,24 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 
 /** Game mode switcher of ui/controls statement 66, opened by F3+F4; drawn per spec ui/gaps part B. */
-class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
+class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), NarratableScreen {
     override val menuBlur get() = false
     private val session = guiRenderer.context.requireSession()
     private val state = State(defaultSelection(session.player.gamemode, session.player.previousGamemode))
     private var drawn = Frame(state.highlighted, emptyList())
     private val icons = ICONS.map { id -> session.registries.item[minecraft(id)]?.let { ScreenCanvas.item(guiRenderer, ItemStack(it)) } }
     val selected: Gamemodes get() = state.highlighted
+
+    override val narrationTitle get() = ScreenText.tr(context, "gameMode.${state.highlighted.name.lowercase()}").plain
+    override val narrateNavigation get() = false
+
+    override fun narratables() = emptyList<NarratableEntry>()
+
+    /** The hovered mode's name and the switch key usage; no widget, position or screen usage (ui/narration 53). */
+    override fun narrateTitle(output: NarrationOutput) {
+        output.add(NarrationElements.TITLE, narrationTitle)
+        output.add(NarrationElements.USAGE, output.tr("debug.gamemodes.select_next", KeyDisplayNames.of(context, KeyCodes.KEY_F4)))
+    }
 
     /** What one frame draws: the mode name and the slots showing the selection sprite. */
     data class Frame(val name: Gamemodes, val selection: List<Int>)
