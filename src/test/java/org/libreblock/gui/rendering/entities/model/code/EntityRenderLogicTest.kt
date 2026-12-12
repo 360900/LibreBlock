@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.direction.Directions
 import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isUpsideDown
 import kotlin.math.PI
 import kotlin.math.abs
@@ -52,6 +53,22 @@ class EntityRenderLogicTest {
             rotateZAssign(PI.toFloat())
         }.flipAndDrop()
         assertMatrix(expected, EntityRenderLogic.placement(EntityRenderLogic.Placement(bodyRotation = 0.0f, height = 1.8f, upsideDown = true)))
+    }
+
+    @Test
+    fun `sleeping in a south bed steps back by the standing eye height and turns by the bed angle`() {
+        assertEquals(90.0f, EntityRenderLogic.bedAngle(Directions.SOUTH))
+        assertEquals(0.0f, EntityRenderLogic.bedAngle(Directions.WEST))
+        assertEquals(270.0f, EntityRenderLogic.bedAngle(Directions.NORTH))
+        assertEquals(180.0f, EntityRenderLogic.bedAngle(Directions.EAST))
+        val expected = MMat4f().apply {
+            translateAssign(Vec3f(0.0f, 0.0f, -1.52f))
+            rotateYAssign(EntityRenderLogic.rad(90.0f))
+            rotateZAssign(EntityRenderLogic.rad(90.0f))
+            rotateYAssign(EntityRenderLogic.rad(270.0f))
+        }.flipAndDrop()
+        val placement = EntityRenderLogic.Placement(bodyRotation = 33.0f, sleeping = true, bedStep = Directions.SOUTH.vectorf, bedAngle = 90.0f, sleepingEyeHeight = 1.62f)
+        assertMatrix(expected, EntityRenderLogic.placement(placement))
     }
 
     @Test

@@ -404,35 +404,17 @@ open class GuardianRenderer<E : Guardian>(renderer: EntitiesRenderer, entity: E,
 /** Behaviors 72, 142 and 151: warden renderer with 5 emissive layers and 6 keyframe animations. */
 class WardenRenderer(renderer: EntitiesRenderer, entity: Warden) : LivingModelRenderer<Warden>(renderer, entity) {
     private val pose = ModelPose(BASE.mesh)
-    private val emerge = AnimationState()
-    private val dig = AnimationState()
-    private val roar = AnimationState()
-    private val sniff = AnimationState()
-    private val attack = AnimationState()
-    private val sonicBoom = AnimationState()
-    private var lastPose: Poses? = null
 
+    /** Behavior 151, driven by the warden's own trackers (entity/mob-client-ticks 26, entity/combat-visuals 30). */
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        val cur = entity.pose
-        if (cur != lastPose) {
-            lastPose = cur
-            emerge.stop(); dig.stop(); roar.stop(); sniff.stop()
-            when (cur) {
-                Poses.EMERGING -> emerge.start(state.age)
-                Poses.DIGGING -> dig.start(state.age)
-                Poses.ROARING -> roar.start(state.age)
-                Poses.SNIFFING -> sniff.start(state.age)
-                else -> Unit
-            }
-        }
         pose.reset()
         MonsterAnimation.warden(pose, state.headYaw, state.headPitch, state.age, state.walkPosition, state.walkSpeed, 0.0f)
-        MonsterKeyframes.WARDEN_EMERGE.apply(pose, emerge, state.age)
-        MonsterKeyframes.WARDEN_DIG.apply(pose, dig, state.age)
-        MonsterKeyframes.WARDEN_ROAR.apply(pose, roar, state.age)
-        MonsterKeyframes.WARDEN_SNIFF.apply(pose, sniff, state.age)
-        MonsterKeyframes.WARDEN_ATTACK.apply(pose, attack, state.age)
-        MonsterKeyframes.WARDEN_SONIC_BOOM.apply(pose, sonicBoom, state.age)
+        MonsterKeyframes.WARDEN_EMERGE.apply(pose, entity.emerge, state.age)
+        MonsterKeyframes.WARDEN_DIG.apply(pose, entity.digging, state.age)
+        MonsterKeyframes.WARDEN_ROAR.apply(pose, entity.roar, state.age)
+        MonsterKeyframes.WARDEN_SNIFF.apply(pose, entity.sniff, state.age)
+        MonsterKeyframes.WARDEN_ATTACK.apply(pose, entity.attack, state.age)
+        MonsterKeyframes.WARDEN_SONIC_BOOM.apply(pose, entity.sonicBoom, state.age)
         submitBase(BASE.name, BASE.mesh, pose, base)
         if (state.invisible) return
         for ((layer, alpha) in MonsterAnimation.wardenLayers(state.age, 0.0f, 0.0f)) {

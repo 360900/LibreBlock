@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.entities.model.code
 
+import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import kotlin.math.min
 
 /**
@@ -74,6 +75,12 @@ class KeyframeAnimation(val length: Float, val looping: Boolean, val channels: L
     fun apply(pose: ModelPose, state: AnimationState, age: Float) {
         if (!state.started) return
         apply(pose, elapsed(age, state.start))
+    }
+
+    /** A play driven by an entity's keyframe state tracker (entity/mob-client-ticks, Notation). */
+    fun apply(pose: ModelPose, state: TrackerState, age: Float) {
+        if (!state.started) return
+        apply(pose, state.elapsed(age) / 1000.0f)
     }
 
     /** A walk-driven play at truncate(walk position × 50 × maximum speed) milliseconds with amplitude min(1, speed × scale factor). */

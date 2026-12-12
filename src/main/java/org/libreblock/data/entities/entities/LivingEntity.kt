@@ -20,6 +20,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.container.equipment.EntityEquipment
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityAnimations
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.EntityEffects.entitySound
@@ -49,6 +50,7 @@ import org.libreblock.data.entities.event.events.damage.DamageListener
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.SteppedInterpolator
+import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.StatusEffectType
@@ -120,6 +122,15 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
             return super.eyeHeight
         }
 
+    /** The standing-pose eye height, which places a sleeping entity in its bed (rendering/entity-models 9). */
+    val standingEyeHeight: Float
+        get() {
+            val baby = type.babySize
+            if (isBabyForSize && baby != null) return baby.eyeHeight * sizeScale
+            if (isBabyForSize) return type.eyeHeight * 0.5f * sizeScale
+            return type.eyeHeight * sizeScale
+        }
+
     override val canRaycast: Boolean get() = super.canRaycast && health > 0.0
     override val name: ChatComponent? get() = super.name
 
@@ -179,6 +190,10 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     open val isSleeping: Boolean
         get() = bedPosition != null
+
+    /** The facing of the bed at the sleeping position, null without a bed there (rendering/entity-models 9 and 11, rendering/camera 20). */
+    val bedFacing: Directions?
+        get() = bedPosition?.let { session.world[it] }?.takeIf { it.block.identifier.path.endsWith("_bed") }?.getFacing()
 
 
     override val hitboxColor: RGBAColor?

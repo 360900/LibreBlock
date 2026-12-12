@@ -14,7 +14,6 @@ package org.libreblock.data.entities.entities.player
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -25,6 +24,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.entities.interpolation.EntityInterpolator
@@ -105,13 +105,16 @@ abstract class PlayerEntity(
     override val isNameVisible get() = true
     override val name: ChatComponent? get() = additional.tabDisplayName
 
+    /** Shoulder parrot variants, absent when no parrot rides there (protocol/entity-metadata, Parrot shoulder). */
     @get:SynchronizedEntityData
-    val leftShoulderData: JsonObject?
-        get() = data.get(LEFT_SHOULDER_DATA_DATA, null)
+    val leftShoulderParrot: Parrot.ParrotVariants?
+        get() = shoulderParrot(LEFT_SHOULDER_DATA_DATA)
 
     @get:SynchronizedEntityData
-    val rightShoulderData: JsonObject?
-        get() = data.get(RIGHT_SHOULDER_DATA_DATA, null)
+    val rightShoulderParrot: Parrot.ParrotVariants?
+        get() = shoulderParrot(RIGHT_SHOULDER_DATA_DATA)
+
+    private fun shoulderParrot(field: EntityDataField) = data.get<Int?>(field, null)?.let { Parrot.ParrotVariants.VALUES[it.coerceIn(0, Parrot.ParrotVariants.VALUES.lastIndex)] }
 
     @get:SynchronizedEntityData
     open val lastDeathPosition: GlobalPosition?

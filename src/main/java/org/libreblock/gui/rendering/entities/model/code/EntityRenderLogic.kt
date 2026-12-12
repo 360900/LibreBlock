@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.scoreboard.NameTagVisibilities
 import kotlin.math.PI
 import kotlin.math.cos
@@ -177,7 +178,7 @@ object EntityRenderLogic {
         val flip: Float = 90.0f,
         val upsideDown: Boolean = false,
         val sleeping: Boolean = false,
-        /** Bed direction step and angle while sleeping with a known bed. */
+        /** Bed direction step and angle while sleeping with a known bed, and the standing eye height that places the body in it. */
         val bedStep: Vec3f? = null,
         val bedAngle: Float? = null,
         val sleepingEyeHeight: Float = 0.2f,
@@ -185,6 +186,15 @@ object EntityRenderLogic {
         val pitch: Float = 0.0f,
         val age: Float = 0.0f,
     )
+
+    /** Behavior 11: the sleeping turn for a bed facing south, west, north or east. */
+    fun bedAngle(facing: Directions) = when (facing) {
+        Directions.SOUTH -> 90.0f
+        Directions.WEST -> 0.0f
+        Directions.NORTH -> 270.0f
+        Directions.EAST -> 180.0f
+        else -> null
+    }
 
     /** Behavior 11: the turn and the one exclusive branch after it, in degrees. */
     fun rotations(matrix: MMat4f, placement: Placement) = with(placement) {

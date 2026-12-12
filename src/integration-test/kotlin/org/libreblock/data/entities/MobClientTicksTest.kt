@@ -27,6 +27,7 @@ import org.libreblock.data.entities.entities.animal.Cat
 import org.libreblock.data.entities.entities.animal.Chicken
 import org.libreblock.data.entities.entities.animal.Goat
 import org.libreblock.data.entities.entities.animal.Panda
+import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.animal.PolarBear
 import org.libreblock.data.entities.entities.animal.Rabbit
 import org.libreblock.data.entities.entities.animal.Sheep
@@ -274,6 +275,47 @@ class MobClientTicksTest {
         assertEquals(warden.heartbeatDelay, 25)
         warden.set("WARDEN_ANGER", 80)
         assertEquals(warden.heartbeatDelay, 10)
+    }
+
+    fun `warden events start the attack and sonic boom trackers`() {
+        val (session, _) = session()
+        val warden = spawn<Warden>(session, "warden")
+        warden.age = 12
+        warden.set("ENTITY_POSE", Poses.ROARING)
+        assertTrue(warden.roar.started)
+        warden.handleEvent(4)
+        assertFalse(warden.roar.started)
+        assertEquals(warden.attack.start, 12)
+        warden.age = 30
+        warden.handleEvent(62)
+        assertEquals(warden.sonicBoom.start, 30)
+        assertEquals(warden.attack.start, 12)
+        warden.set("ENTITY_POSE", Poses.SNIFFING)
+        assertEquals(warden.sonicBoom.start, 30)
+        assertEquals(warden.sniff.start, 30)
+    }
+
+    fun `every client tick ticks every entity`() {
+        val (session, _) = session()
+        val player = player(session)
+        val age = player.age
+        repeat(3) {
+            session.world.entities.tick()
+            for (i in 0 until 100) if (player.age < age + it + 1) Thread.sleep(10)
+        }
+        assertEquals(player.age, age + 3)
+    }
+
+    fun `shoulder parrots read the optional variant`() {
+        val (session, _) = session()
+        val player = player(session)
+        assertNull(player.leftShoulderParrot)
+        player.set("PLAYER_LEFT_SHOULDER_DATA", 2)
+        assertEquals(player.leftShoulderParrot, Parrot.ParrotVariants.GREEN)
+        player.set("PLAYER_RIGHT_SHOULDER_DATA", 99)
+        assertEquals(player.rightShoulderParrot, Parrot.ParrotVariants.GREY)
+        player.set("PLAYER_RIGHT_SHOULDER_DATA", -2)
+        assertEquals(player.rightShoulderParrot, Parrot.ParrotVariants.RED_BLUE)
     }
 
     fun `sheep head eat position`() {

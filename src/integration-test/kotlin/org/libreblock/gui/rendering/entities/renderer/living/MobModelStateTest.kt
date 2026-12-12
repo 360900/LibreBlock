@@ -18,9 +18,11 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.animal.Bee
+import org.libreblock.data.entities.entities.animal.IronGolem
 import org.libreblock.data.entities.entities.animal.water.Squid
 import org.libreblock.data.entities.entities.monster.Allay
 import org.libreblock.data.entities.entities.monster.Skeleton
+import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
@@ -38,7 +40,7 @@ import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** rendering/entity-models behaviors 44, 46, 110, 111 and 115 with the client state of entity/mob-client-ticks 22, 23 and 27. */
+/** rendering/entity-models behaviors 44, 46, 94, 110, 111, 115 and 151 with the client state of entity/mob-client-ticks 22, 23, 26, 27 and 40. */
 @Test(groups = ["entity_renderer", "rendering"])
 class MobModelStateTest {
 
@@ -100,6 +102,25 @@ class MobModelStateTest {
         assertEquals(right.x, (-PI / 2.0 + 0.8).toFloat(), 1.0E-5f)
         assertEquals(right.y, -0.1f, 1.0E-5f)
         assertEquals(zombie.draw(0.0f).rotation("root.left_arm").x, 0.0f, 1.0E-5f)
+    }
+
+    fun `iron golem arms take the attack and flower counters`() {
+        val golem = EntityRendererTestUtil.create().create(IronGolem) as LivingModelRenderer<IronGolem>
+        golem.entity.handleEvent(11)
+        assertEquals(golem.draw(0.0f).rotation("root.right_arm").x, -0.8f + 0.025f * (-2.5f / 17.5f), 1.0E-5f)
+        assertEquals(golem.draw(0.0f).rotation("root.left_arm").x, 0.0f, 1.0E-5f)
+        golem.entity.handleEvent(4)
+        assertEquals(golem.draw(0.5f).rotation("root.right_arm").x, -0.8f, 1.0E-5f)
+        assertEquals(golem.draw(0.5f).rotation("root.left_arm").x, -0.8f, 1.0E-5f)
+    }
+
+    fun `warden sonic boom animation runs from event 62`() {
+        val warden = EntityRendererTestUtil.create().create(Warden) as LivingModelRenderer<Warden>
+        warden.entity.age = 100
+        val rest = warden.draw(0.5f).rotation("root.bone.body.right_ribcage").y
+        warden.entity.handleEvent(62)
+        warden.entity.age = 137
+        assertEquals(warden.draw(0.5f).rotation("root.bone.body.right_ribcage").y - rest, (125.0 * PI / 180.0).toFloat(), 1.0E-3f)
     }
 
     fun `a skeleton holding a spear takes the spear arm pose`() {

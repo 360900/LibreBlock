@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.quadruped
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.animal.Armadillo
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.entities.model.code.AnimationState
@@ -366,6 +368,18 @@ object PetAnimations {
                 ratio < 0.75f -> Crackiness.LOW
                 else -> Crackiness.NONE
             }
+        }
+
+        /** The attack animation counter minus the partial tick while the counter is above 0, else 0. */
+        fun attackTicks(counter: Int, partial: Float) = if (counter > 0) counter - partial else 0.0f
+
+        /** The flower layer, after the right arm transform: the poppy block model spanning 0 to 1. */
+        fun flowerTransform(matrix: MMat4f): MMat4f = matrix.apply {
+            translateAssign(Vec3f(-1.1875f, 1.0625f, -0.9375f))
+            translateAssign(Vec3f(0.5f, 0.5f, 0.5f))
+            scaleAssign(Vec3f(0.5f))
+            rotateXAssign(-PI_F / 2.0f)
+            translateAssign(Vec3f(-0.5f, -0.5f, -0.5f))
         }
 
         fun animate(pose: ModelPose, headYaw: Float, headPitch: Float, position: Float, speed: Float, attackTicks: Float, flowerTicks: Int) {

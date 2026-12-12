@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -27,6 +28,7 @@ import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -38,6 +40,8 @@ import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPose
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAnimation
+import org.libreblock.gui.rendering.entities.renderer.living.creature.ParrotRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
@@ -125,6 +129,8 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (slim) 0.5f else 0.0f) }
         worn.submit(base, pose, state.baby, state.walkPosition)
         submitStuck(base, pose)
+        shoulderParrot(state, base, entity.leftShoulderParrot, 0.4f)
+        shoulderParrot(state, base, entity.rightShoulderParrot, -0.4f)
         val arm = input.using ?: return
         val stack = held(arm, state) ?: return
         if (state.swing >= 0.00001f || stack.item.identifier != SPYGLASS) return
@@ -132,6 +138,15 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
     }
 
     private val spinPose by lazy { ModelPose(PlayerMeshes.SPIN_ATTACK) }
+    private val parrotPose by lazy { ModelPose(ParrotRenderer.MESH) }
+
+    /** Behavior 32: the shoulder parrot layer, in its on-shoulder pose with the player's animation inputs and flap 0. */
+    private fun shoulderParrot(state: LivingRenderState, base: MMat4f, variant: Parrot.ParrotVariants?, x: Float) {
+        val model = ParrotRenderer.VARIANTS[variant ?: return] ?: return
+        parrotPose.reset()
+        CreatureAnimation.parrot(parrotPose, CreatureAnimation.ParrotPose.ON_SHOULDER, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, 0.0f)
+        submit(model.name, model.mesh, parrotPose, MMat4f(base).apply { translateAssign(Vec3f(x, if (state.crouching) -1.3f else -1.5f, 0.0f)) }, ChatColors.WHITE.rgb())
+    }
 
     private fun held(arm: Arms, state: LivingRenderState): ItemStack? {
         val hand = if (arm == state.mainArm) Hands.MAIN else Hands.OFF

@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
@@ -51,6 +52,8 @@ class LivingRenderState {
     var passenger = false
     var crouching = false
     var sleeping = false
+    var bed: Directions? = null
+    var sleepingEyeHeight = 1.62f
     var swimming = false
     var swimAmount = 0.0f
     var fallFlying = false
@@ -90,6 +93,8 @@ class LivingRenderState {
         val pose = entity.pose
         crouching = pose == Poses.SNEAKING
         sleeping = pose == Poses.SLEEPING
+        bed = if (sleeping) entity.bedFacing else null
+        sleepingEyeHeight = entity.standingEyeHeight
         swimming = pose == Poses.SWIMMING
         swimAmount = entity.oldSwimAmount + partial * (entity.swimAmount - entity.oldSwimAmount)
         fallFlying = pose == Poses.ELYTRA_FLYING
@@ -121,6 +126,9 @@ class LivingRenderState {
         flip = flip,
         upsideDown = upsideDown,
         sleeping = sleeping,
+        bedStep = bed?.vectorf,
+        bedAngle = bed?.let { EntityRenderLogic.bedAngle(it) },
+        sleepingEyeHeight = sleepingEyeHeight,
         autoSpin = spinAttack,
         pitch = headPitch,
         age = age,

@@ -244,6 +244,7 @@ class FoxRenderer(renderer: EntitiesRenderer, entity: Fox) : QuadrupedRenderer<F
 /** Behavior 94: iron golem renderer with body sway and crackiness layers. */
 class IronGolemRenderer(renderer: EntitiesRenderer, entity: IronGolem) : LivingModelRenderer<IronGolem>(renderer, entity) {
     private val pose = ModelPose(MESH)
+    private val flower = BlockFeature(this, null).register()
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         super.rotations(matrix, placement)
@@ -253,16 +254,18 @@ class IronGolemRenderer(renderer: EntitiesRenderer, entity: IronGolem) : LivingM
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        PetAnimations.IronGolem.animate(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, 0.0f, 0)
+        val flowerTicks = entity.offerFlower
+        PetAnimations.IronGolem.animate(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, PetAnimations.IronGolem.attackTicks(entity.attackTicks, state.partial), flowerTicks)
         submitBase(BASE.name, BASE.mesh, pose, base)
-        if (state.invisible) return
-        val crack = when (PetAnimations.IronGolem.crackiness(entity.health.toFloat(), entity.attributes[MinecraftAttributes.MAX_HEALTH].toFloat())) {
+        val crack = if (state.invisible) null else when (PetAnimations.IronGolem.crackiness(entity.health.toFloat(), entity.attributes[MinecraftAttributes.MAX_HEALTH].toFloat())) {
             PetAnimations.IronGolem.Crackiness.LOW -> CRACK_LOW
             PetAnimations.IronGolem.Crackiness.MEDIUM -> CRACK_MEDIUM
             PetAnimations.IronGolem.Crackiness.HIGH -> CRACK_HIGH
             PetAnimations.IronGolem.Crackiness.NONE -> null
-        } ?: return
-        submit(crack.name, crack.mesh, pose, base)
+        }
+        if (crack != null) submit(crack.name, crack.mesh, pose, base)
+        flower.state = if (flowerTicks > 0) entity.session.registries.block[POPPY]?.states?.default else null
+        if (flowerTicks > 0) flower.transform = MMat4f(base).apply { HeldItems.part(this, pose["right_arm"]); PetAnimations.IronGolem.flowerTransform(this) }
     }
 
     companion object {
@@ -273,6 +276,7 @@ class IronGolemRenderer(renderer: EntitiesRenderer, entity: IronGolem) : LivingM
         val CRACK_MEDIUM = Textured("iron_golem", MESH, "iron_golem/iron_golem_crackiness_medium")
         val CRACK_HIGH = Textured("iron_golem", MESH, "iron_golem/iron_golem_crackiness_high")
         val FACTORY = Factory<IronGolem>(IronGolem.identifier, { listOf(BASE, CRACK_LOW, CRACK_MEDIUM, CRACK_HIGH) }) { r, e -> IronGolemRenderer(r, e) }
+        private val POPPY = minecraft("poppy")
     }
 }
 

@@ -24,8 +24,6 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
-import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
-import org.libreblock.data.registries.blocks.types.pixlyzer.entity.BedBlock
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.CameraView
 import org.libreblock.input.camera.MovementInputActions
@@ -43,8 +41,7 @@ interface PersonView : CameraView {
         val position = minecart(entity, eye) ?: entity.renderInfo.position.plus(y = eye)
         val rotation = if (entity is LocalPlayerEntity) entity.physics.rotation else entity.renderInfo.rotation
         if (detached || entity !is LivingEntity || !entity.isSleeping) return Pair(position, rotation)
-        val bed = entity.bedPosition?.let { camera.context.requireSession().world[it] }?.takeIf { it.block is BedBlock }
-        val yaw = bed?.let { BED_YAW[it.getFacing()] }
+        val yaw = entity.bedFacing?.let { BED_YAW[it] }
         return Pair(CameraPlacement.sleeping(position), CameraPlacement.sleeping(yaw))
     }
 

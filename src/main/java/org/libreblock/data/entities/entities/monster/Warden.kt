@@ -35,13 +35,10 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.floor
 
 class Warden(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Mob(session, entityType, data, position, rotation) {
-    var roarAnimation = false
 
     override fun setObjectData(data: Int) {
         if (data == 1) this.data[POSE_DATA] = Poses.EMERGING
     }
-    var attacking = false
-        private set
     var tendrilAnimation = 0
         private set
     var oldTendrilAnimation = 0
@@ -55,6 +52,8 @@ class Warden(session: PlaySession, entityType: EntityType, data: EntityData, pos
     val digging = AnimationState()
     val roar = AnimationState()
     val sniff = AnimationState()
+    val attack = AnimationState()
+    val sonicBoom = AnimationState()
 
     init {
         data.observe<Poses>(POSE_DATA) {
@@ -99,18 +98,17 @@ class Warden(session: PlaySession, entityType: EntityType, data: EntityData, pos
             particle(EntityEffects.BLOCK, Vec3d(x, position.y, position.z + EntityAngles.lerp(random.nextFloat(), -0.7f, 0.7f)), data = data)
         }
     }
-    var sonicBoomAnimation = false
-        private set
 
+    /** Events 4, 61 and 62 (entity/combat-visuals 30). */
     override fun handleEvent(id: Int): Boolean {
         when (id) {
             4 -> {
-                roarAnimation = false
-                attacking = true
+                roar.stop()
+                attack.start(age)
             }
 
             61 -> tendrilAnimation = 10
-            62 -> sonicBoomAnimation = true
+            62 -> sonicBoom.start(age)
             else -> return super.handleEvent(id)
         }
         return true
