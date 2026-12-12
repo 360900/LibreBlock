@@ -36,11 +36,7 @@ class DecoratedPotBlockEntityRenderer(
     private val context: RenderContext,
 ) : BlockEntityRenderer {
     private val base = pass(BlockEntityModelRegistry.potBase(), BlockEntityModels.POT_BASE)
-    private val sides = SIDES.map { side ->
-        val pattern = BlockEntityRenderLogic.potPattern(entity.side(side))
-        val name = BlockEntityModelRegistry.potSide(pattern, side)
-        pass(name, sideDefinition(side))
-    }
+    private val sides = arrayOfNulls<Pair<ResourceLocation, Pass>>(BlockEntityRenderLogic.POT_SIDES.size)
     private var light = LightLevel.MAX
 
     override fun update(light: LightLevel) {
@@ -67,7 +63,15 @@ class DecoratedPotBlockEntityRenderer(
         }
 
         draw(base, matrix)
-        for (side in sides) draw(side, matrix)
+        for ((index, name) in BlockEntityRenderLogic.potSides(entity).withIndex()) draw(side(index, name), matrix)
+    }
+
+    /** Decorations can arrive in a block entity data update after the renderer was created. */
+    private fun side(index: Int, name: ResourceLocation): Pass {
+        sides[index]?.takeIf { it.first == name }?.let { return it.second }
+        val pass = pass(name, sideDefinition(BlockEntityRenderLogic.POT_SIDES[index]))
+        sides[index] = Pair(name, pass)
+        return pass
     }
 
     private fun draw(pass: Pass, matrix: MMat4f) {
@@ -84,7 +88,6 @@ class DecoratedPotBlockEntityRenderer(
     private data class Pass(val instance: SkeletalInstance, val definition: BlockEntityModel)
 
     private companion object {
-        val SIDES = listOf("back", "left", "right", "front")
         fun sideDefinition(side: String) = when (side) {
             "back" -> BlockEntityModels.POT_BACK
             "left" -> BlockEntityModels.POT_LEFT

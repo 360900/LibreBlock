@@ -13,9 +13,15 @@
 
 package org.libreblock.gui.rendering.chunk.entities.renderer.end
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.collections.primitive.ints.HeapIntList
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.time.WorldTime
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
+import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer
 
 class EndCubeRendererTest {
 
@@ -33,6 +39,29 @@ class EndCubeRendererTest {
         assertEquals(16, EndCubeRenderer.COLORS.size)
         assertEquals(0.022087f, EndCubeRenderer.COLORS[0].x)
         assertEquals(0.661491f, EndCubeRenderer.COLORS[15].z)
+    }
+
+    @Test
+    fun `every cube face is front facing from outside`() {
+        val flags = BooleanArray(2)
+        EndCubeRenderer.index(object : QuadConsumer {
+            override fun addIndexQuad(front: Boolean, reverse: Boolean) {
+                flags[0] = front
+                flags[1] = reverse
+            }
+        })
+        for ((direction, positions) in BlockEntityRenderLogic.END_CUBE_FACES) {
+            val indices = HeapIntList()
+            IndexUtil.addTriangleQuad(indices, 0, flags[0], flags[1])
+            assertEquals(6, indices.size, "$direction")
+            for (triangle in 0 until 2) {
+                val (a, b, c) = (0 until 3).map { indices[triangle * 3 + it] * 3 }
+                val u = Vec3f(positions[b] - positions[a], positions[b + 1] - positions[a + 1], positions[b + 2] - positions[a + 2])
+                val v = Vec3f(positions[c] - positions[a], positions[c + 1] - positions[a + 1], positions[c + 2] - positions[a + 2])
+                val normal = Vec3f(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x)
+                assertTrue(normal.x * direction.vectorf.x + normal.y * direction.vectorf.y + normal.z * direction.vectorf.z > 0.0f, "$direction triangle $triangle")
+            }
+        }
     }
 
     @Test

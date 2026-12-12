@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer
 import org.libreblock.gui.rendering.util.mesh.integrated.GenericColorMeshBuilder
 import kotlin.math.cos
 import kotlin.math.sin
@@ -121,9 +122,12 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             for ((direction, positions) in BlockEntityRenderLogic.END_CUBE_FACES) {
                 if (direction !in faces) continue
                 for (vertex in 0 until 4) builder.addVertex(positions, vertex * 3, ChatColors.WHITE)
-                builder.addIndexQuad()
+                index(builder)
             }
             return builder.bake()
         }
+
+        /** Rule 70 lists corners counter-clockwise seen from outside, the reverse of the engine's front quad order. */
+        fun index(builder: QuadConsumer) = builder.addIndexQuad(front = false, reverse = true)
     }
 }

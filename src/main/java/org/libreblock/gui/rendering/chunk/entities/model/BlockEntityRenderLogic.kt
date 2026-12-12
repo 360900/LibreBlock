@@ -18,6 +18,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
@@ -320,6 +321,11 @@ object BlockEntityRenderLogic {
         if (!path.endsWith("_pottery_sherd")) return null
         return path.removeSuffix("_pottery_sherd").takeIf { it in BlockEntityModelRegistry.POT_PATTERNS }
     }
+
+    val POT_SIDES = listOf("back", "left", "right", "front")
+
+    /** The side models of [pot] from its current decorations, in [POT_SIDES] order. */
+    fun potSides(pot: DecoratedPotBlockEntity) = POT_SIDES.map { BlockEntityModelRegistry.potSide(potPattern(pot.side(it)), it) }
 
     fun bannerPatternAsset(pattern: String) = pattern.substringAfter(':')
 

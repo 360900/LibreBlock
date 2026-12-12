@@ -247,6 +247,21 @@ class BlockEntityModelVectorTest {
         assertEquals(BlockEntityRenderLogic.potPatternSprite("angler"), "entity/decorated_pot/angler_pottery_pattern")
     }
 
+    fun `decorated pot sides follow a later data update`() {
+        val pot = DecoratedPotBlockEntity(createSession(1), BlockPosition(0, 0, 0), state("decorated_pot"))
+        val blank = BlockEntityRenderLogic.POT_SIDES.map { BlockEntityModelRegistry.potSide(null, it) }
+        assertEquals(BlockEntityRenderLogic.potSides(pot), blank)
+        pot.updateNBT(mapOf("sherds" to mapOf("back" to mapOf("id" to "minecraft:angler_pottery_sherd"), "left" to mapOf("id" to "minecraft:brick"), "front" to mapOf("id" to "minecraft:skull_pottery_sherd"))))
+        assertEquals(BlockEntityRenderLogic.potSides(pot), listOf(
+            BlockEntityModelRegistry.potSide("angler", "back"),
+            BlockEntityModelRegistry.potSide(null, "left"),
+            BlockEntityModelRegistry.potSide(null, "right"),
+            BlockEntityModelRegistry.potSide("skull", "front"),
+        ))
+        pot.updateNBT(emptyMap())
+        assertEquals(BlockEntityRenderLogic.potSides(pot), blank)
+    }
+
     fun `decorated pot wobble`() {
         val pot = DecoratedPotBlockEntity(createSession(1), BlockPosition(0, 0, 0), state("decorated_pot"))
         pot.wobble = DecoratedPotBlockEntity.Wobble.POSITIVE
