@@ -307,6 +307,18 @@ class ContainerMenusAndTooltipsVectorsTest {
         val regIdx = advLines.indexOf("minecraft:stone")
         assertTrue(advLines[regIdx - 1].contains("240"))
         assertEquals(ContainerTooltips.buildLines(s, damaged, advanced = false).size, 1)
+        // item/client-behavior 38.1 and 49.1: unbreakable or undamaged stacks have no durability line, damage is clamped to the maximum
+        assertEquals(ContainerTooltips.durability(s, damaged), Pair(10, 250))
+        assertEquals(ContainerTooltips.durability(s, s.item("stone", 1, ItemComponents(added = mapOf(ItemRules.MAX_DAMAGE to 250, ContainerTooltips.DAMAGE to 10, ContainerTooltips.UNBREAKABLE to Unit)))), null)
+        assertEquals(ContainerTooltips.durability(s, s.item("stone", 1, ItemComponents(added = mapOf(ItemRules.MAX_DAMAGE to 250, ContainerTooltips.DAMAGE to 0)))), null)
+        assertEquals(ContainerTooltips.durability(s, s.item("stone", 1, ItemComponents(added = mapOf(ItemRules.MAX_DAMAGE to 250, ContainerTooltips.DAMAGE to 300)))), Pair(250, 250))
+        // item/client-behavior edge case "Dyed color alpha bits": the advanced colour line formats the raw integer
+        s.language = ARGUMENTS
+        val dyedLines = ContainerTooltips.buildLines(s, s.item("stone", 1, ItemComponents(added = mapOf(ContainerTooltips.DYED_COLOR to 0x1A2B3C))), advanced = true).map { it.message }
+        val alphaLines = ContainerTooltips.buildLines(s, s.item("stone", 1, ItemComponents(added = mapOf(ContainerTooltips.DYED_COLOR to 0x7F1A2B3C))), advanced = true).map { it.message }
+        s.language = language
+        assertTrue(dyedLines.any { "#1A2B3C" in it }, "$dyedLines")
+        assertTrue(alphaLines.any { "#7F1A2B3C" in it }, "$alphaLines")
 
         // Vector 742: custom tooltip_style sprites
         val styled = s.item("stone", 1, ItemComponents(added = mapOf(ContainerTooltips.TOOLTIP_STYLE to "minecraft:custom")))

@@ -41,6 +41,13 @@ class WindowLifecycleTest {
     }
 
     @Test
+    fun `window title name carries the modified marker and the version`() {
+        assertEquals("LibreBlock* 26.4", WindowTitle.name(true, "26.4", "LibreBlock"))
+        assertEquals("LibreBlock 26.4", WindowTitle.name(false, "26.4", "LibreBlock"))
+        assertEquals("LibreBlock* 26.4 - Other", WindowTitle.format(WindowTitle.ConnectionType.OTHER, WindowTitle.name(true, "26.4", "LibreBlock")) { "Other" })
+    }
+
+    @Test
     fun `global hotkey guard suppresses f3 keybind grace and mouse overlay`() {
         assertTrue(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = false, lastSelectionMs = 0L, nowMs = 100L))
         assertFalse(GlobalHotkeyGuard.canTrigger(f3Down = true, controlsScreenOpen = false, lastSelectionMs = 0L, nowMs = 100L))

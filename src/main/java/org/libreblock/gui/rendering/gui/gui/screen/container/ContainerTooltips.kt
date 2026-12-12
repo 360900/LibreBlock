@@ -24,7 +24,6 @@ import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
-import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -152,6 +151,14 @@ object ContainerTooltips {
         return Pair("${prefix}_background", "${prefix}_frame")
     }
 
+    /** Damage and maximum damage of a damaged stack (item/client-behavior statement 38.1): both components present, not unbreakable, damage clamped and above 0; else null. */
+    fun durability(session: PlaySession, stack: ItemStack): Pair<Int, Int>? {
+        val maxDamage = (ItemRules.component(session, stack, ItemRules.MAX_DAMAGE) as? Number)?.toInt() ?: return null
+        val damage = ((ItemRules.component(session, stack, DAMAGE) as? Number)?.toInt() ?: return null).coerceIn(0, maxDamage)
+        if (ItemRules.has(session, stack, UNBREAKABLE) || damage <= 0) return null
+        return Pair(damage, maxDamage)
+    }
+
     /** Total component count of [stack] (defaults + added - removed, tooltip rule 1.15). */
     fun componentCount(session: PlaySession, stack: ItemStack): Int {
         val keys = HashSet<String>(session.registries.misc.getComponents(stack.item).keys)
@@ -180,7 +187,7 @@ object ContainerTooltips {
         if (!isHidden(session, stack, DYED_COLOR)) {
             val dyed = (ItemRules.component(session, stack, DYED_COLOR) as? Number)?.toInt()
             if (dyed != null) {
-                lines += if (advanced) lang.tr("item.color", "#%06X".format(dyed and 0xFFFFFF)).colored(ChatColors.GRAY)
+                lines += if (advanced) lang.tr("item.color", "#%06X".format(dyed)).colored(ChatColors.GRAY)
                 else lang.tr("item.dyed").italic().colored(ChatColors.GRAY)
             }
         }
@@ -214,11 +221,7 @@ object ContainerTooltips {
 
         // 1.15 Advanced tooltips
         if (advanced) {
-            val maxDamage = (ItemRules.component(session, stack, ItemRules.MAX_DAMAGE) as? Number)?.toInt() ?: (stack.item as? DurableItem)?.maxDurability ?: 0
-            val damage = (ItemRules.component(session, stack, DAMAGE) as? Number)?.toInt() ?: stack.durability?.let { maxDamage - it.durability } ?: 0
-            if (maxDamage > 0 && damage > 0 && !isHidden(session, stack, DAMAGE)) {
-                lines += lang.tr("item.durability", maxDamage - damage, maxDamage)
-            }
+            durability(session, stack)?.takeIf { !isHidden(session, stack, DAMAGE) }?.let { (damage, maxDamage) -> lines += lang.tr("item.durability", maxDamage - damage, maxDamage) }
             lines += TextComponent(stack.item.identifier.toString(), color = ChatColors.DARK_GRAY)
             val count = componentCount(session, stack)
             if (count > 0) lines += lang.tr("item.components", count).colored(ChatColors.DARK_GRAY)

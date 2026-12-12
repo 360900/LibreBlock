@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScre
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -257,10 +258,10 @@ class MultiplayerScreenTest {
         val back = screen.button
         repeat(21) { screen.tick() }
         assertTrue(back.disabled)
-        assertEquals(back.textElement.chatComponent.message, text("gui.waitingForResponse.button.inactive", 4))
+        assertEquals(back.textElement.chatComponent.message, ScreenText.tr(guiRenderer.context, "gui.waitingForResponse.button.inactive", 4).message)
         repeat(79) { screen.tick() }
         assertTrue(back.disabled)
-        assertEquals(back.textElement.chatComponent.message, text("gui.waitingForResponse.button.inactive", 1))
+        assertEquals(back.textElement.chatComponent.message, ScreenText.tr(guiRenderer.context, "gui.waitingForResponse.button.inactive", 1).message)
         assertFalse(screen.canPop)
         screen.tick()
         assertFalse(back.disabled)

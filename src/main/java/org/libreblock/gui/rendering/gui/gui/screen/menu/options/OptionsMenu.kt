@@ -36,7 +36,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     private val fov = add(SliderElement(guiRenderer, "FOV", 30.0f, 110.0f, camera.fov.coerceIn(30.0f, 110.0f), { OptionsSpec.fov(it.roundToInt()) }) { camera.fov = it.roundToInt().toFloat() })
     private val online = button(tr("options.online")) { PlaceholderScreen.open(guiRenderer, tr("options.online")) }
     private val grid: List<Element> = listOf(
-        button(tr("options.skinCustomisation")) { PlaceholderScreen.open(guiRenderer, tr("options.skinCustomisation")) },
+        button(tr("options.skinCustomisation")) { guiRenderer.gui.push(SkinCustomizationMenu(guiRenderer)) },
         button(tr("options.sounds")) { guiRenderer.gui.push(MusicSettingsMenu(guiRenderer)) },
         button(tr("options.video")) { guiRenderer.gui.push(VideoSettingsMenu(guiRenderer)) },
         button(tr("options.controls")) { guiRenderer.gui.push(ControlsSettingsMenu(guiRenderer)) },

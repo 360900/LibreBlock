@@ -78,6 +78,7 @@ object RenderLoader {
 
         system.init()
         system.reset()
+        window.maxSize = Vec2i(system.maxTextureSize, system.maxTextureSize)
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "We are running on ${system.vendorString} (detected ${system.vendor}). Version is ${system.version} and we got an ${system.gpuType}." }
 

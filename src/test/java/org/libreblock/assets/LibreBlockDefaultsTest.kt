@@ -118,6 +118,13 @@ class LibreBlockDefaultsTest {
     }
 
     @Test
+    fun `book editor buttons read as ui screens 63 names them`() {
+        val language = translate(load())
+        assertEquals("Sign", language.text("book.signButton"))
+        assertEquals("Done", language.text("gui.done"))
+    }
+
+    @Test
     fun `vanilla fills keys our defaults lack`() {
         val assets = load(vanilla = pack(mapOf("vanilla.only.key" to "Vanilla only")))
         assertEquals("Vanilla only", translate(assets).text("vanilla.only.key"))

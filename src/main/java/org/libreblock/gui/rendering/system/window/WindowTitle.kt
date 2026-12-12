@@ -23,6 +23,9 @@ object WindowTitle {
         OTHER("title.multiplayer.other"),
     }
 
+    /** The program name, `*` when the client brand reports a modified client (any brand but vanilla), a space and the version name (other/client-lifecycle-telemetry statement 28). */
+    fun name(modified: Boolean, version: String, name: String = RunConfiguration.APPLICATION_NAME) = name + (if (modified) "*" else "") + " " + version
+
     fun format(
         connection: ConnectionType? = null,
         name: String = RunConfiguration.APPLICATION_NAME,

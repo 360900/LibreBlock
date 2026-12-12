@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.FocusDirection
 import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
@@ -44,7 +45,8 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** A screen whose widgets sit at absolute GUI pixel positions computed from W and H (spec ui/screens statements 1 to 6). */
 abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrounds = Backgrounds.MENU) : Screen(guiRenderer), AbstractLayout<Element>, AsyncDrawable, NarratableScreen {
-    class Placed(val element: Element, var x: Int = 0, var y: Int = 0, var visible: Boolean = true, var alpha: Float = 1.0f)
+    /** A placed widget; with a [clip] it draws and takes the pointer only inside that rectangle (a list's rows, ui/widgets statement 73). */
+    class Placed(val element: Element, var x: Int = 0, var y: Int = 0, var visible: Boolean = true, var alpha: Float = 1.0f, var clip: Rect? = null)
 
     enum class Backgrounds { MENU, IN_GAME, DEATH, NONE }
 
@@ -92,11 +94,12 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         return add(button)
     }
 
-    protected fun move(element: Element, x: Int, y: Int, visible: Boolean = true) {
+    protected fun move(element: Element, x: Int, y: Int, visible: Boolean = true, clip: Rect? = null) {
         val entry = placed.find { it.element === element } ?: return
         entry.x = x
         entry.y = y
         entry.visible = visible
+        entry.clip = clip
     }
 
     protected fun remove(element: Element) {
@@ -142,7 +145,9 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         drawBackground(canvas)
         for (entry in placed.toList()) {
             if (!entry.visible || entry.alpha <= 0.0f) continue
-            canvas.element(entry.element, entry.x.toFloat(), entry.y.toFloat(), entry.alpha)
+            val clip = entry.clip
+            val target = if (clip == null) canvas else HudCanvas(guiRenderer, offset, consumer.scissor(offset.x + clip.x, offset.y + clip.y, offset.x + clip.x + clip.width, offset.y + clip.y + clip.height), options)
+            target.element(entry.element, entry.x.toFloat(), entry.y.toFloat(), entry.alpha)
         }
         drawForeground(canvas)
     }
@@ -155,6 +160,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         relayout()
         for (entry in placed.asReversed()) {
             if (!entry.visible) continue
+            entry.clip?.let { if (position.x < it.x || position.y < it.y || position.x >= it.x + it.width || position.y >= it.y + it.height) continue }
             val x = position.x - entry.x
             val y = position.y - entry.y
             val size = entry.element.size

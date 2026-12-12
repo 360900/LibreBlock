@@ -14,14 +14,21 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import org.libreblock.assets.AssetsManager
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.LanguageUtil
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
 
-/** Looks up a game translation key: the session's language when it has the key, else the client's own copy of the English string. */
+/** Looks up a game translation key: the session's language, else the client's game language (no world loaded), else the client's own copy of the English string. */
 object ScreenText {
+    private class Loaded(val assets: AssetsManager, val code: String, val language: Translator?)
+
+    @Volatile
+    private var loaded: Loaded? = null
 
     fun tr(context: RenderContext?, key: String, vararg data: Any?): ChatComponent {
         return trOrNull(context, key, *data) ?: IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), null, false, key, *data)
@@ -32,7 +39,19 @@ object ScreenText {
             context?.session?.language
         } catch (_: UninitializedPropertyAccessException) {
             null
-        }
+        } ?: context?.environmentOrNull?.let { client(it.assets, it.profiles.eros.general.language) }
         return language?.translate(minecraft(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(minecraft(key), null, false, *data)
+    }
+
+    /** The game language [code] of the client's [assets], used while no world is loaded; loaded again when the assets or the code change. */
+    fun client(assets: AssetsManager, code: String): Translator? {
+        val loaded = loaded
+        if (loaded != null && loaded.assets === assets && loaded.code == code) return loaded.language
+        return Loaded(assets, code, LanguageUtil.reload(code, assets)).also { this.loaded = it }.language
+    }
+
+    /** A resource reload finished: the next lookup loads the language again. */
+    fun invalidate() {
+        loaded = null
     }
 }

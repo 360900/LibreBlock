@@ -124,6 +124,9 @@ object OptionsSpec {
     fun rightColumn(width: Int) = width / 2 + 5
     fun firstRowTop(listTop: Int) = listTop + 2
     fun headerHeight(first: Boolean) = if (first) 18 else 36
+
+    /** ui/widgets statement 73: an entry is drawn, clipped to the list, when its bottom is at or below the list top and its top at or above the list bottom. */
+    fun entryDrawn(entryTop: Int, entryHeight: Int, listTop: Int, listBottom: Int) = entryTop + entryHeight >= listTop && entryTop <= listBottom
     fun listHeight(height: Int) = height - 2 * ScreenSpec.HEADER
 
     /** Key binds list (statement 44). */

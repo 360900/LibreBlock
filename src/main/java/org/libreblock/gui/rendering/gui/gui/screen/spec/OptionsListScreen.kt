@@ -24,8 +24,9 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.Rect
 
-/** An option sub-screen (spec ui/screens statements 38 and 39): title header, scrolling options list, Done footer. Keep class with the list resize step (spec ui/gaps A4, A5). */
+/** An option sub-screen (spec ui/screens statements 38 and 39): title header, scrolling options list whose rows are clipped to it (ui/widgets statement 73), Done footer. Keep class with the list resize step (spec ui/gaps A4, A5). */
 abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: ChatComponent) : SpecScreen(guiRenderer) {
     sealed interface Row {
         val elements: List<Element>
@@ -130,34 +131,24 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     override fun layout(width: Int, height: Int) {
         val top = ScreenSpec.HEADER
         val bottom = height - ScreenSpec.FOOTER
+        val clip = Rect(0, top, width, bottom - top)
         var y = OptionsSpec.firstRowTop(top) - scroll.toInt()
         for ((index, row) in rows.withIndex()) {
+            val rowHeight = if (row is Header) OptionsSpec.headerHeight(index == 0) else OptionsSpec.ROW_HEIGHT
+            val visible = OptionsSpec.entryDrawn(y, rowHeight, top, bottom)
             when (row) {
-                is Header -> {
-                    val extra = OptionsSpec.headerHeight(index == 0) - 18
-                    val element = row.element
-                    val elementY = y + extra + 1
-                    move(element, width / 2 - element.size.x.toInt() / 2, elementY, elementY + HeaderElement.PADDING >= top && elementY + HeaderElement.PADDING + ScreenSpec.FONT_HEIGHT <= bottom)
-                    y += OptionsSpec.headerHeight(index == 0)
-                }
-
-                is Big -> {
-                    place(row.element, OptionsSpec.rowLeft(width), y + 2, top, bottom)
-                    y += OptionsSpec.ROW_HEIGHT
-                }
-
+                is Header -> move(row.element, width / 2 - row.element.size.x.toInt() / 2, y + rowHeight - 18 + 1, visible, clip)
+                is Big -> move(row.element, OptionsSpec.rowLeft(width), y + 2, visible, clip)
                 is Small -> {
-                    place(row.left, OptionsSpec.rowLeft(width), y + 2, top, bottom)
-                    row.right?.let { place(it, OptionsSpec.rightColumn(width), y + 2, top, bottom) }
-                    y += OptionsSpec.ROW_HEIGHT
+                    move(row.left, OptionsSpec.rowLeft(width), y + 2, visible, clip)
+                    row.right?.let { move(it, OptionsSpec.rightColumn(width), y + 2, visible, clip) }
                 }
             }
+            y += rowHeight
         }
         val layout = ScreenSpec.HeaderFooter(width, height)
         move(done, layout.centerX(200), layout.footerButtonY)
     }
-
-    private fun place(element: Element, x: Int, y: Int, top: Int, bottom: Int) = move(element, x, y, y >= top && y + ScreenSpec.BUTTON_HEIGHT <= bottom)
 
     override fun drawForeground(canvas: HudCanvas) {
         canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)

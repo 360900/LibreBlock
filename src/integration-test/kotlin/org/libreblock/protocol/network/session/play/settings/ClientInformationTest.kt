@@ -76,6 +76,29 @@ class ClientInformationTest {
         assertEquals(session.take()!!::class, SettingsC2SP::class)
     }
 
+    fun `skin parts changed in a batch go out in one packet`() {
+        val session = createSession()
+        val manager = ClientSettingsManager(session)
+        val skin = session.profiles.session.skin
+        manager.initSkins()
+        session.drain()
+        manager.reset()
+        manager.batch {
+            skin.jacket = !skin.jacket
+            manager.sendClientSettings()
+            skin.hat = !skin.hat
+            assertNull(session.take())
+        }
+        try {
+            val packet = session.take() as SettingsC2SP
+            assertEquals(packet.skinParts.toSet(), skin.parts)
+            assertNull(session.take())
+        } finally {
+            skin.jacket = !skin.jacket
+            skin.hat = !skin.hat
+        }
+    }
+
     fun `view distance stays the client option`() {
         val session = createSession()
         val manager = ClientSettingsManager(session)

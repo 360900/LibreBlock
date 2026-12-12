@@ -34,6 +34,7 @@ import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.client.Client
 import org.libreblock.client.ClientOptions
+import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
@@ -75,6 +76,7 @@ object LibreBlock {
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { KUtil.initBootClasses() }
         CommandLineArguments.parse(args)
         GameOptionsManager.enabled = true
+        ShutdownWatchdog.enabled = true
         Log.log(LogMessageType.OTHER, LogLevels.INFO) { "Starting LibreBlock..." }
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "We are running on ${PlatformInfo.OS.name.lowercase()} with an ${PlatformInfo.ARCHITECTURE.name.lowercase()} cpu. Java version is ${Runtime.version()}!" }
 

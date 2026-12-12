@@ -2597,7 +2597,7 @@
   "book.page_button.previous": "Previous Page",
   "book.sign.title": "Sign Book",
   "book.sign.titlebox": "Book Title",
-  "book.signButton": "Done",
+  "book.signButton": "Sign",
   "book.view.title": "View Book",
   "build.spawn_protection": "%1$s's spawn protection stops you from building here",
   "build.tooHigh": "You can't build above %1$s blocks",

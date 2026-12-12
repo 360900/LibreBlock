@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElem
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
@@ -423,7 +424,7 @@ class ConnectFlowTest {
             assertEquals(disconnected.reasonText.message, "A network packet error occurred")
             assertNotNull(disconnected.report)
             assertNotNull(disconnected.openReports)
-            assertEquals(menuButtons(disconnected), listOf("Reconnect", "Report bug to the server", "Show Report Folder", "Back to Server List"))
+            assertEquals(menuButtons(disconnected), listOf("Reconnect", ScreenText.tr(context, "gui.report_to_server").message, ScreenText.tr(context, "gui.open_report_dir").message, "Back to Server List"))
             val reports = RunConfiguration.home.resolve("debug").toFile().listFiles()!!.filter { it.name.matches(Regex("disconnect-\\d{4}-\\d{2}-\\d{2}_\\d{2}\\.\\d{2}\\.\\d{2}-client\\.txt")) }
             assertTrue(reports.isNotEmpty())
             client.backToTitle()

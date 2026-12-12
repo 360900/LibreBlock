@@ -18,6 +18,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.client.Client
+import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.RenderLoader.attachPlay
 import org.libreblock.gui.rendering.RenderLoader.loadBase
@@ -157,6 +158,7 @@ class Rendering(
             loop = null
             contexts.remove()
             current = null
+            ShutdownWatchdog.closed()
         }
     }
 

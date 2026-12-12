@@ -142,4 +142,14 @@ class OptionsSpecTest {
         assertEquals("4x", OptionsSpec.anisotropic(fabulous.anisotropic).substringAfter(": "))
         assertNull(OptionsSpec.preset(OptionsSpec.Preset.CUSTOM))
     }
+
+    @Test
+    fun `options list rows cut by the list edges still draw`() {
+        // Video Settings at 427 by 240: list 33 to 207; a row whose top is 190 sticks out below the list but draws clipped
+        assertTrue(OptionsSpec.entryDrawn(190, 25, 33, 207))
+        assertTrue(OptionsSpec.entryDrawn(207, 25, 33, 207))
+        assertFalse(OptionsSpec.entryDrawn(208, 25, 33, 207))
+        assertTrue(OptionsSpec.entryDrawn(8, 25, 33, 207))
+        assertFalse(OptionsSpec.entryDrawn(7, 25, 33, 207))
+    }
 }

@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
 import org.libreblock.modding.event.events.KickEvent
 
@@ -50,6 +51,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
     }
 
     private fun onReload() {
+        ScreenText.invalidate()
         val session = client.session
         if (session != null) {
             LanguageUtil.reload(session.profiles.session.language ?: session.profiles.eros.general.language, session.assets) { code -> client.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }

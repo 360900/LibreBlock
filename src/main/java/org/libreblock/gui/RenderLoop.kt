@@ -13,6 +13,8 @@
 
 package org.libreblock.gui
 
+import org.libreblock.assets.properties.version.AssetsVersionProperties
+import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
@@ -38,6 +40,7 @@ import org.libreblock.gui.rendering.system.window.WindowTitle
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
@@ -54,9 +57,13 @@ class RenderLoop(
     private val realtime = TickTimer()
     private var titleSession: PlaySession? = null
     private var baseTitle: String? = null
+    private var titleModified = false
 
     init {
-        context.events.listen<WindowCloseEvent> { context.state = RenderingStates.QUITTING }
+        context.events.listen<WindowCloseEvent> {
+            context.state = RenderingStates.QUITTING
+            ShutdownWatchdog.closeRequested()
+        }
     }
 
     /** Effective framerate limit of ui/options-video, snapshotted before rendering (other/client-lifecycle-telemetry, rule 12). */
@@ -70,10 +77,12 @@ class RenderLoop(
 
     private fun updateTitle() {
         val session = context.session
-        if (session !== titleSession || baseTitle == null) {
+        val modified = context.environmentOrNull?.profiles?.session?.fakeBrand != true
+        if (session !== titleSession || modified != titleModified || baseTitle == null) {
             titleSession = session
+            titleModified = modified
             val connection = session?.let { if (SingleplayerSessions.manager(it) != null) WindowTitle.ConnectionType.SINGLEPLAYER else WindowTitle.ConnectionType.OTHER }
-            baseTitle = WindowTitle.format(connection) { session!!.language.forceTranslate(minecraft(it)).message }
+            baseTitle = WindowTitle.format(connection, WindowTitle.name(modified, AssetsVersionProperties.latest?.name ?: Versions.AUTOMATIC.name)) { session!!.language.forceTranslate(minecraft(it)).message }
         }
         var title = baseTitle!!
         if (RenderConstants.SHOW_FPS_IN_WINDOW_TITLE) title += " | FPS: ${context.renderStats.smoothAvgFPS.rounded10}"

@@ -38,6 +38,9 @@ class ClientSettingsManager(
     @Volatile
     private var sent: Information? = null
 
+    @Volatile
+    private var held = 0
+
     data class Information(
         val locale: String,
         val viewDistance: Int,
@@ -118,12 +121,25 @@ class ClientSettingsManager(
 
     /** Called whenever options change; only play sends, and only when the information differs from what this play phase last sent */
     fun sendClientSettings() {
+        if (held > 0) return
         val state = session.connection.nullCast<NetworkConnection>()?.state
         if (session.connection is NetworkConnection && state != ProtocolStates.PLAY) return
         val information = information()
         if (information == sent) return
         sent = information
         session.connection.send(information.packet())
+    }
+
+    /** Runs [changes] without sending, then sends the resulting information once (ui/screens statement 47: skin parts are sent when their screen closes). */
+    @Synchronized
+    fun batch(changes: () -> Unit) {
+        held++
+        try {
+            changes()
+        } finally {
+            held--
+        }
+        sendClientSettings()
     }
 
     companion object {
