@@ -34,5 +34,8 @@ void main() {
     #ifdef ALPHA_CUTOFF
     if (foutColor.a < ALPHA_CUTOFF) discard;
     #endif
+    #ifdef OPAQUE_LAYER
+    foutColor.a = 1.0f;
+    #endif
     if (finFade < 1.0f) foutColor.rgb = mix(fog_fade_background(), foutColor.rgb, finFade);
 }

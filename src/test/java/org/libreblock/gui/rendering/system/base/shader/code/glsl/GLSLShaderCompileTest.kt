@@ -24,6 +24,8 @@ import org.junit.jupiter.api.TestInstance
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.file.ResourcesAssetsUtil
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.lwjgl.util.shaderc.Shaderc.*
 import kotlin.test.assertNull
@@ -85,6 +87,16 @@ class GLSLShaderCompileTest {
                 DynamicTest.dynamicTest("$file $defines") {
                     compile(file, assets[file].readAsString(), defines)?.let { fail("$file does not compile:\n$it") }
                 }
+            }
+        }
+    }
+
+    @TestFactory
+    fun `chunk shader compiles for every terrain layer`(): List<DynamicTest> = ChunkMeshTypes.entries.flatMap { type ->
+        listOf("vsh", "fsh").map { stage ->
+            DynamicTest.dynamicTest("$type $stage") {
+                val file = ResourceLocation("libreblock", "rendering/shader/chunk/chunk.$stage")
+                compile(file, assets[file].readAsString(), ChunkRenderer.layerDefines(type))?.let { fail("$file ($type) does not compile:\n$it") }
             }
         }
     }

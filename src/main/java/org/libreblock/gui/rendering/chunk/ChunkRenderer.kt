@@ -122,14 +122,10 @@ class ChunkRenderer(
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
-        for ((shader, cutoff) in arrayOf(solidShader to null, cutoutShader to CUTOUT_THRESHOLD, translucentShader to TRANSLUCENT_THRESHOLD)) {
-            shader.native.defines["DISABLE_ALPHA_DISCARD"] = ""
-            if (cutoff != null) shader.native.defines["ALPHA_CUTOFF"] = "${cutoff}f"
+        for ((shader, type) in arrayOf(solidShader to ChunkMeshTypes.OPAQUE, cutoutShader to ChunkMeshTypes.CUTOUT, translucentShader to ChunkMeshTypes.TRANSLUCENT, textShader to ChunkMeshTypes.TEXT)) {
+            shader.native.defines += layerDefines(type)
             shader.load()
         }
-        textShader.native.defines["DISABLE_MIPMAPS"] = ""
-        textShader.native.defines["ALPHA_CUTOUT"] = "0.1f"
-        textShader.load()
 
 
         context.events.listen<VisibilityGraphChangeEvent> { visibility.invalidate(VisibilityGraphInvalidReason.VISIBILITY_GRAPH) }
@@ -373,6 +369,14 @@ class ChunkRenderer(
     companion object : RendererBuilder<ChunkRenderer> {
         const val CUTOUT_THRESHOLD = 0.5f
         const val TRANSLUCENT_THRESHOLD = 0.1f
+
+        /** Solid and cutout draw without blending (rendering/terrain rule 33): their fragments are opaque, so the sky the world is composited over never shows through mipmapped cutout texels. */
+        fun layerDefines(type: ChunkMeshTypes): Map<String, String> = when (type) {
+            ChunkMeshTypes.OPAQUE -> mapOf("DISABLE_ALPHA_DISCARD" to "", "OPAQUE_LAYER" to "")
+            ChunkMeshTypes.CUTOUT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${CUTOUT_THRESHOLD}f", "OPAQUE_LAYER" to "")
+            ChunkMeshTypes.TRANSLUCENT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${TRANSLUCENT_THRESHOLD}f")
+            ChunkMeshTypes.TEXT -> mapOf("DISABLE_MIPMAPS" to "", "ALPHA_CUTOUT" to "0.1f")
+        }
 
         override fun build(context: RenderContext) = ChunkRenderer(context.requireSession(), context)
     }
