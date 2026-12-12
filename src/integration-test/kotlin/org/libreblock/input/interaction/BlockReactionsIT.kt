@@ -529,6 +529,28 @@ class BlockReactionsIT {
         assertEquals(pickaxe.swung, Hands.MAIN)
     }
 
+    fun `block items placing a block of another id`() {
+        val ore = Level()
+        ore.place("redstone_ore", "lit" to false)
+        ore.hold("redstone", 5)
+        val packets = ore.use(Directions.UP)
+        assertEquals(packets.uses(), listOf(Hands.MAIN to 1))
+        assertTrue(packets.none { it is UseItemC2SP })
+        assertEquals(ore.dust.size, 6)
+        assertEquals(ore.session.world[above]!!.block.identifier, minecraft("redstone_wire"))
+        assertEquals(ore.count(), 4)
+        assertEquals(ore.swung, Hands.MAIN)
+
+        val seeds = Level()
+        seeds.place("stone")
+        seeds.hold("wheat_seeds", 5)
+        val failed = seeds.use(Directions.UP)
+        assertEquals(failed.uses(), listOf(Hands.MAIN to 1))
+        assertTrue(failed.none { it is UseItemC2SP })
+        assertNull(seeds.session.world[above])
+        assertEquals(seeds.count(), 5)
+    }
+
     fun `redstone ore attack`() {
         val level = Level()
         level.place("redstone_ore", "lit" to false)

@@ -93,7 +93,7 @@ class ClientAudioTest {
                 music.delay = 2
             }
             client.rendering.audioPlayer = audio
-            await { minecraft(MENU) in backend.played }
+            await { minecraft(MENU) in backend.played && audio.music.track != null }
             assertEquals(audio.music.track?.sound, minecraft(MENU))
 
             WidgetSound.playClick(client.context.renderer[GUIRenderer]!!)

@@ -16,6 +16,7 @@ package org.libreblock.data.registries.item.items.pixlyzer
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.Rarities
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.factory.clazz.MultiClassFactory
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.factory.PixLyzerItemFactories
@@ -48,9 +49,11 @@ open class PixLyzerItem(identifier: ResourceLocation, registries: Registries, da
             val className = data["class"]?.toString()
             var factory = PixLyzerItemFactories[className]
             if (factory == null) {
+                val placing = BlockFlags.placing(identifier)?.takeIf { registries.block[it] != null }
                 factory = when {
                     "food_properties" in data -> PixLyzerFoodItem
                     registries.block[identifier] != null -> PixLyzerBlockItem
+                    placing != null -> return PixLyzerBlockItem(identifier, registries, data + ("block" to placing))
                     else -> PixLyzerItem
                 }
             }

@@ -24,6 +24,7 @@ import org.libreblock.data.registries.blocks.shapes.int
 import org.libreblock.data.registries.blocks.shapes.bool
 import org.libreblock.data.registries.blocks.shapes.str
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.materials.PushReactions
 import org.libreblock.data.world.positions.BlockPosition
@@ -95,6 +96,7 @@ data class FluidContent(
 
 object BlockFlags {
     private val FILE = libreblock("blocks/flags.json")
+    private val POWDER_SNOW_BUCKET = minecraft("powder_snow_bucket")
 
     val blocks: Map<ResourceLocation, BlockFlagData> by lazy {
         IntegratedAssets.DEFAULT[FILE].readJson<Map<String, Map<String, Any>>>().entries.associate { (id, data) ->
@@ -102,7 +104,15 @@ object BlockFlags {
         }
     }
 
+    private val placing: Map<ResourceLocation, ResourceLocation> by lazy {
+        blocks.entries.mapNotNull { (block, data) -> data.item?.takeIf { it !in blocks && it != POWDER_SNOW_BUCKET }?.let { it to block } }.toMap()
+    }
+
     operator fun get(block: ResourceLocation) = if (IntegratedAssets.DEFAULT.loaded) blocks[block] else null
+
+    /** The block registered for [item] when no block has the item's id (block/state-flags, Item), such as `minecraft:redstone_wire` for `minecraft:redstone`. */
+    fun placing(item: ResourceLocation) = if (IntegratedAssets.DEFAULT.loaded) placing[item] else null
+
     fun rule(block: ResourceLocation): StateFlags.Rule = blocks[block]?.rule ?: throw IllegalArgumentException("Unknown block flags: $block")
 
     fun lightUpdate(previous: StateFlags?, next: StateFlags?, previousLuminance: Int, luminance: Int): Boolean {
