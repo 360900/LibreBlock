@@ -80,6 +80,8 @@ class LocalPlayerEntity(
             super.burningTime = if (abilities.invulnerable) minOf(value, 1) else value
         }
     var previousGamemode: Gamemodes? = null
+    /** The own player-list entry once found; kept until the next login or respawn (ui/spectator-menu statement 2a). */
+    var listEntry: PlayerAdditional.ListEntry? = null
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
     override var reducedDebugInfo by observed(false)

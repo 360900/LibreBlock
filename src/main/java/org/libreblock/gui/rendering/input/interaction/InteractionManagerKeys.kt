@@ -64,6 +64,12 @@ class InteractionManagerKeys(
         ) { interactions.press(InteractionManager.Keys.PICK) }
     }
 
+    private fun registerSpectatorHotbar() {
+        input.bindings.register(SPECTATOR_HOTBAR, KeyBinding(
+            KeyActions.PRESS to setOf(KeyCodes.MOUSE_BUTTON_MIDDLE),
+        )) { interactions.press(InteractionManager.Keys.SPECTATOR_HOTBAR) }
+    }
+
     private fun registerDrop() {
         input.bindings.register(DROP_ITEM, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_Q),
@@ -84,19 +90,19 @@ class InteractionManagerKeys(
         for (i in 1..PlayerInventory.HOTBAR_SLOTS) {
             input.bindings.register(libreblock("hotbar_slot_$i"), KeyBinding(
                 KeyActions.PRESS to setOf(KeyCodes.KEY_CODE_MAP["$i"]!!),
-            )) { if (!saveOrLoadHotbar(i - 1)) interactions.hotbar.selectSlot(i - 1) }
+            )) { interactions.pressHotbar(i - 1) }
         }
 
         val session = interactions.session
         val scroll = ScrollInput()
         input.context.events.listen<MouseScrollEvent> {
-            if (input.handler.handler != null) return@listen // a screen consumes it
+            if (input.handler.handler != null || interactions.overlay()) return@listen // a screen consumes it
             val mouse = input.context.environment.profiles.controls.mouse
             val steps = scroll.accumulate(ScrollInput.scale(it.offset.x.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll), ScrollInput.scale(it.offset.y.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll))
             if (steps[0] == 0 && steps[1] == 0) return@listen
             val player = session.player
-            if (player.gamemode == Gamemodes.SPECTATOR) {
-                if (steps[1] != 0) player.abilities = player.abilities.copy(flyingSpeed = ScrollInput.flightSpeed(player.abilities.flyingSpeed, steps[1]))
+            if (interactions.spectatorMenu.active) {
+                if (!interactions.spectatorMenu.scroll(ScrollInput.wheel(steps)) && steps[1] != 0) player.abilities = player.abilities.copy(flyingSpeed = ScrollInput.flightSpeed(player.abilities.flyingSpeed, steps[1]))
                 return@listen
             }
             interactions.hotbar.selectSlot(ScrollInput.hotbar(player.items.hotbar, ScrollInput.wheel(steps)))
@@ -130,10 +136,13 @@ class InteractionManagerKeys(
         interactions.screen = { input.handler.handler != null }
         interactions.mouseGrabbed = { input.context.window.cursorMode == CursorModes.DISABLED }
         interactions.control = { input.isKeyDown(ModifierKeys.CONTROL) }
+        interactions.saveOrLoad = ::saveOrLoadHotbar
+        interactions.spectatorMenu.menu = input.context.spectatorMenu
         registerAttack()
         registerInteraction()
         registerDrop()
         registerPick()
+        registerSpectatorHotbar()
         registerHotbar()
         registerSpectate()
     }
@@ -151,6 +160,7 @@ class InteractionManagerKeys(
         private val USE_ITEM = libreblock("use_item")
         private val SWAP = libreblock("swap_items")
         private val PICK = libreblock("pick_item")
+        private val SPECTATOR_HOTBAR = libreblock("spectator_hotbar")
 
         private val DROP_ITEM = libreblock("drop_item")
 

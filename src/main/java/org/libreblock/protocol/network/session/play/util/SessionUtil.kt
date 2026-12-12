@@ -108,6 +108,7 @@ class SessionUtil(
 
     fun prepareSpawn() {
         session.player.items.reset()
+        session.player.listEntry = null
         session.player.physics.reset()
         session.player.sounds.removed = true
         session.player.sounds = PlayerSounds(session.player)

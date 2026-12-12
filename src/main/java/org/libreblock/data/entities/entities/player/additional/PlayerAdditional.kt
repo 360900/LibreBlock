@@ -47,6 +47,9 @@ class PlayerAdditional(
     var listPriority by observed(listPriority)
     var hat by observed(hat)
 
+    /** The game mode of this player-list entry, set only by player info updates; re-adding the local player's entry replaces it (ui/spectator-menu statement 2a). */
+    var entry = ListEntry(gamemode)
+
     var tabDisplayName: ChatComponent = unsafeNull()
         private set
 
@@ -82,6 +85,7 @@ class PlayerAdditional(
         data.listed?.let { listed = it }
         data.listPriority?.let { listPriority = it }
         data.hat?.let { hat = it }
+        data.gamemode?.let { entry.gamemode = it }
     }
 
     override fun compareTo(other: PlayerAdditional): Int {
@@ -100,4 +104,6 @@ class PlayerAdditional(
 
         return 0
     }
+
+    class ListEntry(@Volatile var gamemode: Gamemodes = Gamemodes.SURVIVAL)
 }

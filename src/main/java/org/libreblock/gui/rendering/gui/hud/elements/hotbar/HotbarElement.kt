@@ -70,6 +70,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     private var guiTick = 0L
     private var bar = HudSpec.ContextualBar.EMPTY
     private val styles = WaypointStyles(context.environment.assets)
+    private val spectator = SpectatorHotbar(guiRenderer)
     private var lastPop = 0
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
@@ -119,7 +120,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         drawBarBackground(canvas)
         drawLevel(canvas)
         drawBarForeground(canvas)
-        if (gamemode == Gamemodes.SPECTATOR) return
+        if (gamemode == Gamemodes.SPECTATOR) return spectator.draw(canvas)
         drawItemHotbar(canvas)
         drawSelectedName(canvas)
     }

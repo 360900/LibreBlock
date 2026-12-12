@@ -27,8 +27,13 @@ class HotbarHandler(
         private set
 
     fun selectSlot(slot: Int) {
-        if (session.player.gamemode == Gamemodes.SPECTATOR) return
         session.player.items.hotbar = slot
+    }
+
+    /** Hotbar key [slot]: the spectator menu, creative save or load, else the slot (ui/controls statement 47, ui/spectator-menu statement 3). */
+    fun key(slot: Int) {
+        if (interactions.spectatorMenu.hotbarKey(slot) || interactions.saveOrLoad(slot)) return
+        selectSlot(slot)
     }
 
     fun sync() {

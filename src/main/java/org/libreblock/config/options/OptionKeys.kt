@@ -26,7 +26,7 @@ object OptionKeys {
     val BINDINGS: Map<String, ResourceLocation> = linkedMapOf(
         "key.attack" to "attack", "key.use" to "use_item", "key.forward" to "move_forward", "key.left" to "move_left", "key.back" to "move_backwards", "key.right" to "move_right",
         "key.jump" to "move_jump", "key.sneak" to "move_sneak", "key.sprint" to "move_sprint", "key.drop" to "drop_item", "key.inventory" to "local_inventory", "key.chat" to "open_chat",
-        "key.playerlist" to "enable_tab_list", "key.pickItem" to "pick_item", "key.command" to "open_command_chat", "key.otherPlayers" to "social_interactions", "key.toggleGui" to "enable_hud",
+        "key.playerlist" to "enable_tab_list", "key.pickItem" to "pick_item", "key.spectatorHotbar" to "spectator_hotbar", "key.command" to "open_command_chat", "key.otherPlayers" to "social_interactions", "key.toggleGui" to "enable_hud",
         "key.toggleSpectatorShaderEffects" to "toggle_spectator_shader_effects", "key.screenshot" to "take_screenshot", "key.togglePerspective" to "camera_third_person", "key.smoothCamera" to "smooth_camera",
         "key.fullscreen" to "toggle_fullscreen", "key.swapOffhand" to "swap_items", "key.saveToolbarActivator" to "save_toolbar_activator", "key.loadToolbarActivator" to "load_toolbar_activator",
         "key.advancements" to "advancements", "key.quickActions" to "quick_actions", "key.debug.overlay" to "toggle_debug_hud",

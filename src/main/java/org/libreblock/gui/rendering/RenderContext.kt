@@ -54,6 +54,7 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.narrator.Narrator
 import org.libreblock.gui.narrator.NarratorBackend
+import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -80,6 +81,8 @@ class RenderContext(
     lateinit var camera: Camera
 
     val input = InputManager(this)
+    /** Survives disconnects and world changes (ui/spectator-menu statement 2). */
+    val spectatorMenu = SpectatorMenu()
     val fpsCounter = FpsCounter()
     val reloadManager = ResourceReloadManager(
         onStartReload = {

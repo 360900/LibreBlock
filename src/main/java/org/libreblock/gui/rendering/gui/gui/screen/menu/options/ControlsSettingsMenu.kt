@@ -540,6 +540,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
                 libreblock("local_inventory") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_E)),
                 libreblock("advancements") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_L)),
                 libreblock("stop_spectating") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_LEFT_SHIFT)),
+                libreblock("spectator_hotbar") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.MOUSE_BUTTON_MIDDLE)),
             ),
             
             // Hotbar category

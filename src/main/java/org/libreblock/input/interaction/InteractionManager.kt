@@ -21,6 +21,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.input.interaction.breaking.BreakHandler
+import org.libreblock.input.interaction.spectator.SpectatorMenuHandler
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -34,10 +35,13 @@ class InteractionManager(val camera: SessionCamera) {
     val breaking = BreakHandler(this)
     val use = UseHandler(this)
     val spectate = SpectateHandler(this)
+    val spectatorMenu = SpectatorMenuHandler(this)
 
-    enum class Keys { ATTACK, USE, PICK, DROP, DROP_STACK, SWAP }
+    enum class Keys { ATTACK, USE, PICK, DROP, DROP_STACK, SWAP, SPECTATOR_HOTBAR }
 
     private val queue = ConcurrentLinkedQueue<Keys>()
+    private val hotbarPresses = IntArray(9)
+    private var spectatorPresses = 0
     @Volatile var attackDown = false
     @Volatile var useDown = false
 
@@ -46,6 +50,8 @@ class InteractionManager(val camera: SessionCamera) {
     var overlay: () -> Boolean = { false }
     var mouseGrabbed: () -> Boolean = { true }
     var control: () -> Boolean = { false }
+    /** Creative hotbar save or load for a hotbar key; true when it acted. */
+    var saveOrLoad: (Int) -> Boolean = { false }
 
     var missTime = 0
 
@@ -59,6 +65,9 @@ class InteractionManager(val camera: SessionCamera) {
         queue += key
     }
 
+    /** A hotbar key press, handled one per key per tick in key order (ui/controls statement 47). */
+    fun pressHotbar(slot: Int) = synchronized(hotbarPresses) { hotbarPresses[slot]++ }
+
     fun tick() = synchronized(this) {
         use.tickDelay()
         hotbar.sync()
@@ -71,8 +80,10 @@ class InteractionManager(val camera: SessionCamera) {
     }
 
     private fun handleKeys() {
+        for (slot in hotbarPresses.indices) if (takeHotbar(slot)) hotbar.key(slot)
         val keys = ArrayList<Keys>()
         while (true) keys += queue.poll() ?: break
+        spectatorPresses += keys.count { it == Keys.SPECTATOR_HOTBAR }
         for (key in keys) when (key) {
             Keys.SWAP -> hotbar.swap()
             Keys.DROP -> hotbar.drop(false)
@@ -86,15 +97,21 @@ class InteractionManager(val camera: SessionCamera) {
             for (key in keys) if (key == Keys.ATTACK) instant = attack.start() or instant
             for (key in keys) if (key == Keys.USE) use.start()
             for (key in keys) if (key == Keys.PICK) pick.pick(control())
+            repeat(spectatorPresses) { spectatorMenu.spectatorKey() }
+            spectatorPresses = 0
             if (useDown && use.delay == 0 && session.player.using == null) use.start()
         }
         attack.continueAttack(!screen() && !instant && attackDown && mouseGrabbed())
     }
 
+    private fun takeHotbar(slot: Int) = synchronized(hotbarPresses) { (hotbarPresses[slot] > 0).also { if (it) hotbarPresses[slot]-- } }
+
     /** A screen opened while none was: stops breaking (block/client-prediction 17) and drops pending presses except attack and use (ui/controls statements 9 and 68). */
     fun screenOpened() = synchronized(this) {
         breaking.stop()
         queue.removeIf { it != Keys.ATTACK && it != Keys.USE }
+        synchronized(hotbarPresses) { hotbarPresses.fill(0) }
+        spectatorPresses = 0
     }
 
     fun swing(hand: Hands, animation: ResourceLocation, stack: ItemStack?) {

@@ -67,6 +67,9 @@ object HudSprites {
         put("hud/effect_background_ambient", Pair(24, 24))
         put("friends/profile", Pair(24, 24))
         put("friends/profile_highlighted", Pair(24, 24))
+        for (name in listOf("teleport_to_player", "teleport_to_team", "scroll_left", "scroll_right", "close")) {
+            put("spectator/$name", Pair(16, 16))
+        }
     }
 
     private fun element(texture: String, width: Int, height: Int): JsonObject = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(width, height)))

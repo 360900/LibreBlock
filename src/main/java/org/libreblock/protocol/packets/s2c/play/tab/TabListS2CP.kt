@@ -70,7 +70,7 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             if (item == null) {
                 val name = data.name ?: continue // player not added, only contains data. ignore it
 
-                item = if (entity === session.player) session.player.additional else PlayerAdditional(name)
+                item = if (entity === session.player) session.player.additional.apply { entry = PlayerAdditional.ListEntry() } else PlayerAdditional(name)
                 session.secureChat.reset(item)
 
                 session.tabList.uuid[uuid] = item
