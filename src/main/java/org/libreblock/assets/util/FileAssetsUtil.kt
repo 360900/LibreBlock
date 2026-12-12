@@ -25,9 +25,17 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.*
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ConcurrentHashMap
 
 object FileAssetsUtil {
+    private val DOWNLOADS = ConcurrentHashMap<String, CompletableFuture<Unit>>()
 
     private fun save(input: InputStream, type: String, compress: Boolean, hash: HashTypes, close: Boolean, store: OutputStream?): String {
         val temp = FileUtil.createTempFile()
@@ -56,10 +64,54 @@ object FileAssetsUtil {
         }
 
         file.mkdirParent()
-
-        Files.move(temp.toPath(), file.toPath())
+        store(temp.toPath(), file.toPath())
 
         return hash
+    }
+
+    /** Puts [temp] at [target] in one step, so readers never see a partial file; a file already stored under the same hash is replaced by identical content. */
+    private fun store(temp: Path, target: Path) {
+        try {
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (error: AtomicMoveNotSupportedException) {
+            val part = Files.createTempFile(target.parent, target.fileName.toString(), ".part")
+            try {
+                Files.move(temp, part, StandardCopyOption.REPLACE_EXISTING)
+                Files.move(part, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                Files.deleteIfExists(part)
+            }
+        } catch (error: FileAlreadyExistsException) {
+            Files.deleteIfExists(temp)
+        }
+    }
+
+    /** Stores the data of [open] under [hash] unless it is stored already; concurrent calls for one file share a single download and its result. */
+    fun download(hash: String, type: String, compress: Boolean = true, lazy: Boolean = true, open: () -> InputStream) {
+        if (verify(hash, type, lazy, compress)) return
+        val key = "$type/$hash"
+        val own = CompletableFuture<Unit>()
+        val running = DOWNLOADS.putIfAbsent(key, own)
+        if (running != null) {
+            try {
+                running.join()
+            } catch (error: CompletionException) {
+                throw error.cause ?: error
+            }
+            return
+        }
+        try {
+            if (!verify(hash, type, lazy, compress)) {
+                val actual = save(open(), type, compress, hash.hashType, true, null)
+                if (actual != hash) throw IOException("Hash does not match (type=$type, expected=$hash, hash=$actual)")
+            }
+            own.complete(Unit)
+        } catch (error: Throwable) {
+            own.completeExceptionally(error)
+            throw error
+        } finally {
+            DOWNLOADS.remove(key, own)
+        }
     }
 
     fun save(input: InputStream, type: String, compress: Boolean = true, hash: HashTypes = HashTypes.SHA256, close: Boolean = true): String {

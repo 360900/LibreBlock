@@ -22,6 +22,7 @@ import org.libreblock.data.world.positions.ChunkPosition
 /** Queued light work; runs in packet order, a bounded number per client frame, then the light engine runs. */
 class LightTaskQueue(private val world: World) {
     private val tasks = ArrayDeque<LightTask>()
+    private val running = Any()
     @Volatile private var frames = false
 
     fun reset() {
@@ -50,11 +51,12 @@ class LightTaskQueue(private val world: World) {
         if (!frames) run()
     }
 
-    private fun run() {
+    /** One frame's tasks and engine run; the headless tick and the first client frame never run tasks at the same time. */
+    private fun run() = synchronized(running) {
         val queued = synchronized(tasks) { tasks.size }
         val count = if (queued >= 1000) queued else maxOf(10, queued / 10)
         repeat(minOf(count, queued)) {
-            val task = synchronized(tasks) { tasks.removeFirst() }
+            val task = synchronized(tasks) { tasks.removeFirstOrNull() } ?: return@repeat
             task.run()
         }
         world.light.run()

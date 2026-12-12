@@ -36,7 +36,6 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.FileAssetsUtil
 import org.libreblock.assets.util.FileAssetsUtil.toAssetName
-import org.libreblock.assets.util.HashTypes
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -46,7 +45,6 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet
 import java.io.ByteArrayInputStream
-import java.io.IOException
 import java.io.InputStream
 
 /**
@@ -72,29 +70,26 @@ class IndexAssetsManager(
     }
 
     private fun downloadAssetsIndex(): Map<String, Any> {
-        Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading assets index ($indexHash)" }
-        val data = FileAssetsUtil.read(profile.source.mojangPackages.formatPlaceholder(
-            "fullHash" to indexHash,
-            "filename" to "$assetsVersion.json",
-        ).toURL().openStream(), FileAssetsTypes.GAME, hash = HashTypes.SHA1).data
+        FileAssetsUtil.download(indexHash, FileAssetsTypes.GAME, lazy = !verify) {
+            Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading assets index ($indexHash)" }
+            profile.source.mojangPackages.formatPlaceholder(
+                "fullHash" to indexHash,
+                "filename" to "$assetsVersion.json",
+            ).toURL().openStream()
+        }
+        val data = FileAssetsUtil.read(indexHash, FileAssetsTypes.GAME, verify = verify)
 
         return Jackson.MAPPER.readValue(data, Jackson.JSON_MAP_TYPE)
     }
 
     fun verifyAsset(property: AssetsProperty) {
-        if (FileAssetsUtil.verify(property.hash, type = property.type.type, lazy = !verify)) {
-            return
-        }
-        val url = profile.source.minecraftResources.formatPlaceholder(
-            "hashPrefix" to property.hash.substring(0, 2),
-            "fullHash" to property.hash,
-        ).toURL()
-
-        Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading asset $url" }
-
-        val hash = FileAssetsUtil.save(url.openStream(), type = property.type.type, hash = HashTypes.SHA1)
-        if (hash != property.hash) {
-            throw IOException("Verification of asset failed (expected=${property.hash}, hash=$hash)!")
+        FileAssetsUtil.download(property.hash, property.type.type, lazy = !verify) {
+            val url = profile.source.minecraftResources.formatPlaceholder(
+                "hashPrefix" to property.hash.substring(0, 2),
+                "fullHash" to property.hash,
+            ).toURL()
+            Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading asset $url" }
+            url.openStream()
         }
     }
 

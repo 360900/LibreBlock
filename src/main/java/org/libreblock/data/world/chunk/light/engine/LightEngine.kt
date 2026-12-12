@@ -25,10 +25,11 @@ import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import java.util.concurrent.ConcurrentHashMap
 
 /** The client light engine, spec `light/engine`: a block light and, with sky light, a sky light storage. */
 class LightEngine(val world: World) {
-    private val lit = HashSet<Long>()
+    private val lit: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     val block = BlockLightStorage(this)
     val sky = SkyLightStorage(this)
     val hasSky get() = world.dimension.hasSkyLight()

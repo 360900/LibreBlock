@@ -55,7 +55,7 @@ class MapS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             xOffset = buffer.readUnsignedByte()
             yOffset = buffer.readUnsignedByte()
             val length = buffer.readVarInt()
-            if (length < 0 || length > buffer.size - buffer.offset) {
+            if (length < 0 || length > buffer.remaining) {
                 throw IllegalArgumentException("Invalid map patch length $length")
             }
             colors = buffer.readByteArray(length)

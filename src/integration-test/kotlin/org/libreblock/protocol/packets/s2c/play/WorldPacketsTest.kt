@@ -14,6 +14,7 @@
 
 package org.libreblock.protocol.packets.s2c.play
 
+import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.block.sign.SignSides
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -37,6 +38,7 @@ import org.libreblock.protocol.packets.s2c.play.sign.SignEditorS2CP
 import org.libreblock.protocol.packets.s2c.play.world.DifficultyS2CP
 import org.libreblock.protocol.packets.s2c.play.world.GameRuleValuesS2CP
 import org.libreblock.protocol.packets.s2c.play.world.TimeS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
@@ -151,6 +153,26 @@ class WorldPacketsTest {
         assertEquals(patch.colors.toList(), listOf<Byte>(0x04))
 
         readVectorError(session, "35 00 00 00 01 01 28 00 00 00 00 00", ::MapS2CP)
+    }
+
+    /** A packet as the decoder hands it over: the body starts after the packet id, not at array offset 0. */
+    private fun decoded(frame: ByteArray): MapS2CP {
+        val buffer = PlayInByteBuffer(ArbitraryByteArray(1, frame.size - 1, frame), session)
+        val packet = MapS2CP(buffer)
+        assertEquals(buffer.remaining, 0)
+        return packet
+    }
+
+    fun `map item data patch after the packet id`() {
+        assertEquals(decoded(bytes("35 01 02 01 00 01 01 02 03 01 04")).colors.toList(), listOf<Byte>(0x04))
+
+        val full = decoded(bytes("35 07 00 00 00 80 80 00 00 80 80 01") + ByteArray(16384) { it.toByte() })
+        assertEquals(full.columns, 128)
+        assertEquals(full.rows, 128)
+        assertEquals(full.colors.size, 16384)
+        assertEquals(full.colors[16383], 0xFF.toByte())
+
+        assertThrows(Throwable::class.java) { decoded(bytes("35 01 02 01 00 01 01 02 03 02 04")) }
     }
 
     fun `game rule values`() {

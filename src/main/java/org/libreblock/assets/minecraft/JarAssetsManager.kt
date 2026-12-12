@@ -14,6 +14,7 @@
 package org.libreblock.assets.minecraft
 
 import com.fasterxml.jackson.databind.JsonNode
+import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.string.StringUtil.formatPlaceholder
 import de.bixilon.kutil.url.URLUtil.toURL
@@ -83,19 +84,15 @@ class JarAssetsManager(
     }
 
     private fun readClientJar(): Map<String, ByteArray> {
-        val clientJar = FileAssetsUtil.readOrNull(clientJarHash, FileAssetsTypes.GAME, verify = profile.verify)?.let { ByteArrayInputStream(it).readZipArchive(filter = ::isAsset) }
-        if (clientJar != null) {
-            return clientJar
+        FileAssetsUtil.download(clientJarHash, FileAssetsTypes.GAME, compress = false, lazy = !profile.verify) {
+            Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading minecraft jar ($clientJarHash)" }
+            profile.source.pistonObjects.formatPlaceholder(
+                "fullHash" to clientJarHash,
+                "filename" to "client.jar",
+            ).toURL().openStream()
         }
 
-        Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading minecraft jar ($clientJarHash)" }
-        val downloaded = FileAssetsUtil.read(profile.source.pistonObjects.formatPlaceholder(
-            "fullHash" to clientJarHash,
-            "filename" to "client.jar",
-        ).toURL().openStream(), FileAssetsTypes.GAME, compress = false, hash = HashTypes.SHA1)
-        check(downloaded.hash == clientJarHash) { "Minecraft client.jar verification failed!" }
-
-        return ByteArrayInputStream(downloaded.data).readZipArchive(filter = ::isAsset)
+        return ByteArrayInputStream(FileAssetsUtil.read(clientJarHash, FileAssetsTypes.GAME, verify = profile.verify, compress = false)).readZipArchive(filter = ::isAsset)
     }
 
     override fun load(latch: AbstractLatch?) {
@@ -103,14 +100,15 @@ class JarAssetsManager(
 
         progress?.addTotal(1)
 
-        if (tryLoadAssets()) {
-            progress?.step()
-            return
+        if (!tryLoadAssets()) {
+            FileAssetsUtil.download(jarAssetsHash, FileAssetsTypes.GAME, lazy = !profile.verify) { ByteArrayInputStream(buildAssets()) }
+            check(tryLoadAssets()) { "Could not load the jar assets ($jarAssetsHash)" }
         }
+        progress?.step()
+    }
 
+    private fun buildAssets(): ByteArray {
         val clientJar = readClientJar()
-
-        val assets: MutableMap<String, ByteArray> = mutableMapOf()
 
         val output = ByteArrayOutputStream(expectedTarBytes)
         val tar = TarOutputStream(output)
@@ -135,9 +133,6 @@ class JarAssetsManager(
                 continue
             }
 
-            if (!VanillaBrandingAssets.isBlocked(cutFilename)) {
-                assets[cutFilename] = outData
-            }
             tar.putNextEntry(TarEntry(TarHeader.createHeader(filename, outData.size.toLong(), 0L, false, 777).apply { generalize() }))
             tar.write(outData)
             tar.flush()
@@ -145,16 +140,13 @@ class JarAssetsManager(
 
         tar.close()
         val tarBytes = output.toByteArray()
-        val savedHash = FileAssetsUtil.save(ByteArrayInputStream(tarBytes), FileAssetsTypes.GAME)
         PathUtil.getAssetsPath(hash = clientJarHash, type = FileAssetsTypes.GAME).toFile().delete()
 
-        if (savedHash != jarAssetsHash) {
-            throw InvalidAssetException("jar_assets".toResourceLocation(), savedHash, jarAssetsHash, tarBytes.size)
+        val hash = HashTypes.SHA256.createDigest().digest(tarBytes).toHex()
+        if (hash != jarAssetsHash) {
+            throw InvalidAssetException("jar_assets".toResourceLocation(), hash, jarAssetsHash, tarBytes.size)
         }
-
-        this.assets = assets
-        loaded = true
-        progress?.step()
+        return tarBytes
     }
 
     override fun get(path: ResourceLocation): InputStream {

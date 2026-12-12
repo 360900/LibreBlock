@@ -41,8 +41,8 @@ class SkySources(private val chunk: Chunk) {
         return chunk[y shr 4]?.blocks?.get(InSectionPosition(x, y and 0x0F, z))
     }
 
-    /** Recomputes every column from the chunk's sections, 8.3. */
-    fun recalculate() {
+    /** Recomputes every column from the chunk's sections, 8.3; never in the middle of an engine run. */
+    fun recalculate() = synchronized(chunk.world.light) {
         val minSection = chunk.world.dimension.minSection
         var highest = chunk.world.dimension.maxSection
         while (highest >= minSection && chunk[highest].let { it == null || it.blocks.isEmpty }) highest--
@@ -68,8 +68,8 @@ class SkySources(private val chunk: Chunk) {
         return minY - 1
     }
 
-    /** Updates a column after a block change at height [y], 8.4. */
-    fun onBlockChange(x: Int, y: Int, z: Int) {
+    /** Updates a column after a block change at height [y], 8.4; never in the middle of an engine run. */
+    fun onBlockChange(x: Int, y: Int, z: Int): Unit = synchronized(chunk.world.light) {
         val index = (z shl 4) or x
         val previous = heights[index]
         if (y + 1 < previous) return

@@ -40,15 +40,17 @@ class ChunkLight(
     /** Light of a light section, `null` outside the S + 2 light sections. */
     fun section(height: SectionHeight): SectionLight? = sections.getOrNull(height - minSection + 1)
 
-    /** Block change in this chunk, spec `light/engine` 3.1 and 7.1. */
+    /** Block change in this chunk, spec `light/engine` 3.1 and 7.1; status, source height and checks change together between two engine runs. */
     fun onBlockChange(position: InChunkPosition, wasEmpty: Boolean, empty: Boolean, previous: BlockState?, next: BlockState?) {
         val engine = chunk.world.light
         val x = chunk.position.x * 16 + position.x
         val z = chunk.position.z * 16 + position.z
-        if (wasEmpty != empty) engine.setEmpty(chunk.position.x, position.sectionHeight, chunk.position.z, empty)
-        if (!LightRules.triggersUpdate(previous, next)) return
-        sources.onBlockChange(position.x, position.y, position.z)
-        engine.check(x, position.y, z)
+        synchronized(engine) {
+            if (wasEmpty != empty) engine.setEmpty(chunk.position.x, position.sectionHeight, chunk.position.z, empty)
+            if (!LightRules.triggersUpdate(previous, next)) return
+            sources.onBlockChange(position.x, position.y, position.z)
+            engine.check(x, position.y, z)
+        }
     }
 
     operator fun get(position: InChunkPosition): LightLevel {
