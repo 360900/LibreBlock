@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.MAX_RESOLUTION
@@ -151,20 +152,7 @@ class OpenGlTextureArray(
             val slots = layout.add(resolution, textures, maxLayers)
             textures.clear()
 
-            for ((array, added) in slots.groupBy { it.array }) {
-                resize(array)
-                bind(array)
-                for (slot in added) {
-                    val texture = slot.texture
-                    val size = texture.size
-                    val uvEnd = if (size.x == array.resolution && size.y == array.resolution) null else Vec2f(size) / array.resolution
-                    texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd, texture.sampler.flags)
-                    glUpload(texture, array.resolution)
-                    if (texture.animation == null) {
-                        texture.data = TextureData.NULL
-                    }
-                }
-            }
+            uploadSlots(slots)
             total += slots.size
         }
 
@@ -174,6 +162,33 @@ class OpenGlTextureArray(
             animator.init()
         }
         refreshShaders()
+    }
+
+    private fun uploadSlots(slots: List<TextureArrayLayout.Slot>) {
+        for ((array, added) in slots.groupBy { it.array }) {
+            resize(array)
+            bind(array)
+            for (slot in added) {
+                val texture = slot.texture
+                val size = texture.size
+                val uvEnd = if (size.x == array.resolution && size.y == array.resolution) null else Vec2f(size) / array.resolution
+                texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd, texture.sampler.flags)
+                glUpload(texture, array.resolution)
+                if (texture.animation == null) {
+                    texture.data = TextureData.NULL
+                }
+            }
+        }
+    }
+
+    override fun uploaded() = layout.textures
+
+    override fun reupload(textures: Collection<Texture>) {
+        for (handle in handles.values) gl { glDeleteTextures(handle) }
+        handles.clear()
+        allocated.clear()
+        system.boundTexture = -1
+        uploadSlots(textures.filter { it.state == TextureStates.LOADED }.mapNotNull { layout[it] })
     }
 
     override fun arrayCount(): Int = layout.size

@@ -15,11 +15,11 @@ package org.libreblock.gui.rendering.chunk.util
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
+import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.block.ChunkLocalBlockUpdate
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
 import org.libreblock.data.world.chunk.update.chunk.ChunkDataUpdate
-import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
@@ -38,7 +38,6 @@ object ChunkRendererChangeListener {
         when (update) {
             is SingleBlockUpdate -> mark(update.position, update.playerCaused)
             is ChunkLocalBlockUpdate -> for (change in update.change) mark(BlockPosition.of(update.chunk.position, change.position), false)
-            is ChunkLightUpdate -> sections.mark(SectionPosition.of(update.section), false)
             is ChunkDataUpdate -> for (section in update.sections) sections.mark(SectionPosition.of(section), false)
         }
     }
@@ -47,6 +46,7 @@ object ChunkRendererChangeListener {
         val events = renderer.context.events
 
         events.listen<WorldUpdateEvent> { renderer.handle(it.update) }
+        events.listen<SectionMarkEvent> { for (section in it.sections) renderer.sections.mark(section, false) }
 
         renderer.session::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED) renderer.unloadMeshes() }
     }

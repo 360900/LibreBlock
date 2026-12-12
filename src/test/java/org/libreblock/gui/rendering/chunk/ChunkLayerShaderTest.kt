@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk
 
 import org.junit.jupiter.api.Test
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,6 +36,21 @@ class ChunkLayerShaderTest {
         assertEquals("0.5f", ChunkRenderer.layerDefines(ChunkMeshTypes.CUTOUT)["ALPHA_CUTOFF"])
         assertEquals("0.1f", ChunkRenderer.layerDefines(ChunkMeshTypes.TRANSLUCENT)["ALPHA_CUTOFF"])
         assertFalse("ALPHA_CUTOFF" in ChunkRenderer.layerDefines(ChunkMeshTypes.OPAQUE))
+    }
+
+    @Test
+    fun `terrain layers sample through the terrain sampler, text keeps its own`() {
+        for (type in listOf(ChunkMeshTypes.OPAQUE, ChunkMeshTypes.CUTOUT, ChunkMeshTypes.TRANSLUCENT)) assertTrue("TERRAIN_SAMPLING" in ChunkRenderer.layerDefines(type))
+        assertFalse("TERRAIN_SAMPLING" in ChunkRenderer.layerDefines(ChunkMeshTypes.TEXT))
+    }
+
+    @Test
+    fun `anisotropy only with anisotropic filtering, capped by the device`() {
+        assertEquals(1.0f, ChunkRenderer.anisotropy(TextureFiltering.NONE, 2, 16.0f))
+        assertEquals(1.0f, ChunkRenderer.anisotropy(TextureFiltering.RGSS, 3, 16.0f))
+        assertEquals(4.0f, ChunkRenderer.anisotropy(TextureFiltering.ANISOTROPIC, 2, 16.0f))
+        assertEquals(8.0f, ChunkRenderer.anisotropy(TextureFiltering.ANISOTROPIC, 3, 16.0f))
+        assertEquals(2.0f, ChunkRenderer.anisotropy(TextureFiltering.ANISOTROPIC, 3, 2.0f))
     }
 
     @Test

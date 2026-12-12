@@ -20,6 +20,7 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.AbstractLatch.Companion.child
+import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -32,8 +33,10 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 abstract class StaticTextureArray(
     val context: RenderContext,
     val async: Boolean,
-    val mipmaps: Int,
+    mipmaps: Int,
 ) : TextureArray {
+    var mipmaps = mipmaps
+        private set
     protected val named: MutableMap<ResourceLocation, Texture> = mutableMapOf()
     protected val other: MutableSet<Texture> = mutableSetOf()
     protected val pending: MutableList<Texture> = mutableListOf()
@@ -80,7 +83,7 @@ abstract class StaticTextureArray(
         }
     }
 
-    protected abstract fun arrayIndices(): Collection<Int>
+    abstract fun arrayIndices(): Collection<Int>
 
     protected abstract fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int)
 
@@ -231,4 +234,25 @@ abstract class StaticTextureArray(
     }
 
     protected open fun unload(textures: Collection<Texture>) = Unit
+
+    /** Every texture that holds a layer */
+    protected open fun uploaded(): Collection<Texture> = emptyList()
+
+    /** Uploads [textures] again into their layers, the arrays rebuilt with the current [mipmaps] */
+    protected open fun reupload(textures: Collection<Texture>) = Unit
+
+    /** A resource reload: every uploaded texture is loaded again, from the current atlases and with [mipmaps] levels, and uploaded into its layer (rendering/textures rules 2 and 21). */
+    fun rebuild(mipmaps: Int) {
+        if (state != TextureArrayStates.UPLOADED) return
+        this.mipmaps = mipmaps
+        val textures = uploaded().toList()
+        val latch = SimpleLatch(0)
+        for (texture in textures) {
+            latch.inc()
+            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) { try { texture.reload(context) } finally { latch.dec() } }
+        }
+        latch.await()
+        reupload(textures)
+        refreshShaders()
+    }
 }

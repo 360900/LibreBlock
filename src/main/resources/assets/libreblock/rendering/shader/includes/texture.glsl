@@ -109,6 +109,37 @@ lowp vec4 getTexture(uint handle, vec3 uv) {
     #endif
 }
 
+#ifdef TERRAIN_SAMPLING
+uniform bool uUseRGSS;
+
+lowp vec4 texture_grad(uint array, vec3 uv, vec2 du, vec2 dv) {
+    #define TEXTURE_OP(s) textureGrad(s, uv, du, dv)
+    TEXTURE_SELECT(array, TEXTURE_OP)
+    #undef TEXTURE_OP
+    return vec4(1.0f);
+}
+
+// rendering/terrain rule 28, rendering/shaders-core rule 25: texel-snapped nearest sampling through the linear terrain sampler, blended into a rotated grid supersample with RGSS
+lowp vec4 texture_terrain(uint handle, vec3 uv, vec2 du, vec2 dv) {
+    uint array = handle & TEXTURE_ARRAY_MASK;
+    vec2 s = 1.0f / vec2(texture_size(array));
+    vec2 t = max(sqrt(du * du + dv * dv), vec2(1.0e-9f));
+    vec2 c = round(uv.xy / s) - 0.5f;
+    vec2 o = clamp((uv.xy / s - c - 0.5f) * s / t + 0.5f, 0.0f, 1.0f);
+    vec4 nearest = texture_grad(array, vec3((c + o) * s, uv.z), du, dv);
+    if (!uUseRGSS) return nearest;
+    float texel = min(s.x, s.y);
+    float blend = smoothstep(1.0f, 2.0f, max(t.x, t.y) / texel);
+    if (blend <= 0.0f) return nearest;
+    float lod = max(0.0f, log2(sqrt(length(du) * length(dv)) / texel));
+    vec4 rgss = texture_lod(array, vec3(uv.xy + vec2(0.125f, 0.375f) * s, uv.z), lod)
+        + texture_lod(array, vec3(uv.xy + vec2(-0.125f, -0.375f) * s, uv.z), lod)
+        + texture_lod(array, vec3(uv.xy + vec2(0.375f, -0.125f) * s, uv.z), lod)
+        + texture_lod(array, vec3(uv.xy + vec2(-0.375f, 0.125f) * s, uv.z), lod);
+    return mix(nearest, rgss * 0.25f, blend);
+}
+#endif
+
 void applyDefaults() {
     foutColor = vec4(1.0f);
 }

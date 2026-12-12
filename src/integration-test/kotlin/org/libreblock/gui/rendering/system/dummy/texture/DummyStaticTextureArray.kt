@@ -54,6 +54,8 @@ class DummyStaticTextureArray(context: RenderContext, private val maxLayers: Int
 
     override fun arrayIndices(): Collection<Int> = layout.indices
 
+    override fun uploaded() = layout.textures
+
     override fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int) {
         shader.native.setTexture("$name[$index]", textureUnit)
     }

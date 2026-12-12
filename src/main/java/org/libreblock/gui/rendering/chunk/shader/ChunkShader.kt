@@ -25,7 +25,7 @@ import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
-class ChunkShader(
+open class ChunkShader(
     native: NativeShader,
 ) : Shader(native), TextureShader, LightShader, ViewProjectionShader, FogShader {
     override val terrainFog get() = true

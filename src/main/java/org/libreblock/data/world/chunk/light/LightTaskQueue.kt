@@ -14,10 +14,10 @@
 package org.libreblock.data.world.chunk.light
 
 import org.libreblock.data.world.World
-import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.light.section.ChunkLightUtil.hasSkyLight
-import org.libreblock.data.world.chunk.update.chunk.ChunkDataUpdate
+import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
 
 /** Queued light work; runs in packet order, a bounded number per client frame, then the light engine runs. */
 class LightTaskQueue(private val world: World) {
@@ -67,21 +67,6 @@ class LightTaskQueue(private val world: World) {
         world.light.handoff(position, data.handoff(dimension.sections, dimension.hasSkyLight()))
     }
 
-    /** Fires re-render marks for the given section heights of the chunk and its eight neighbours. */
-    private fun mark(chunk: Chunk, heights: Collection<Int>) {
-        markChunk(chunk, heights)
-        for (neighbour in chunk.neighbours.array) {
-            if (neighbour == null) continue
-            markChunk(neighbour, heights)
-        }
-    }
-
-    private fun markChunk(chunk: Chunk, heights: Collection<Int>) {
-        val sections = heights.mapNotNull { chunk.sections[it] }.toSet()
-        if (sections.isEmpty()) return
-        ChunkDataUpdate(chunk, sections).fire(world.session)
-    }
-
     private inner class ChunkLightTask(private val position: ChunkPosition, private val data: LightData) : LightTask {
         override fun run() {
             handoff(position, data)
@@ -91,22 +76,14 @@ class LightTaskQueue(private val world: World) {
             for (height in dimension.minSection..dimension.maxSection) {
                 world.light.setEmpty(position.x, height, position.z, chunk[height]?.blocks?.isEmpty != false)
             }
-            mark(chunk, chunk.sections.sections.filterNotNull().map { it.height })
+            world.chunks.markForRender(position)
         }
     }
 
     private inner class UpdateLightTask(private val position: ChunkPosition, private val data: LightData) : LightTask {
         override fun run() {
             handoff(position, data)
-            world.chunks[position]?.let { chunk ->
-                val minSection = world.dimension.minSection
-                val heights = HashSet<Int>()
-                for (i in 0..world.dimension.sections + 1) {
-                    if (!data.skyMask[i] && !data.blockMask[i] && !data.emptySkyMask[i] && !data.emptyBlockMask[i]) continue
-                    heights += minSection - 1 + i
-                }
-                mark(chunk, heights)
-            }
+            world.session.events.fire(SectionMarkEvent(world.session, marks(position, data, world.dimension.minSection, world.dimension.sections)))
             world.light.setLit(position, true)
         }
     }
@@ -119,6 +96,20 @@ class LightTaskQueue(private val world: World) {
             for (height in dimension.minSection..dimension.maxSection) {
                 world.light.setEmpty(position.x, height, position.z, true)
             }
+        }
+    }
+
+    companion object {
+
+        /** Light update marks (protocol/chunk-format section 7 step 7): each light section with a bit in any of the four masks, with its 26 neighbours, whether loaded or not. */
+        fun marks(position: ChunkPosition, data: LightData, minSection: Int, sections: Int): Set<SectionPosition> {
+            val marks = LinkedHashSet<SectionPosition>()
+            for (i in 0..sections + 1) {
+                if (!data.skyMask[i] && !data.blockMask[i] && !data.emptySkyMask[i] && !data.emptyBlockMask[i]) continue
+                val y = minSection - 1 + i
+                for (dx in -1..1) for (dy in -1..1) for (dz in -1..1) marks += SectionPosition(position.x + dx, y + dy, position.z + dz)
+            }
+            return marks
         }
     }
 

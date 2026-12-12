@@ -18,8 +18,7 @@ import de.bixilon.kutil.collections.CollectionUtil.synchronizedListOf
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.chunk.light.LightTestUtil.assertLight
-import org.libreblock.data.world.chunk.update.WorldUpdateEvent
-import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
+import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -186,9 +185,8 @@ class BlockLightBreakIT {
         world[BlockPosition(8, 24, 8)] = TestBlockStates.TORCH14
         world.light.run()
         val events: MutableList<SVec3i> = synchronizedListOf()
-        world.session.events.listen<WorldUpdateEvent> {
-            if (it.update !is ChunkLightUpdate) return@listen
-            events += SVec3i(it.update.chunk.position.x, (it.update as ChunkLightUpdate).section.height, it.update.chunk.position.z)
+        world.session.events.listen<SectionMarkEvent> {
+            for (section in it.sections) events += SVec3i(section.x, section.y, section.z)
         }
         world[BlockPosition(8, 24, 8)] = null
         assertEquals(events.size, 0)

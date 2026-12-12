@@ -58,6 +58,16 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         }
     }
 
+    /** Puts [next] in the place of [previous], dropping the copy [next] was appended as */
+    fun replace(previous: TextureAnimation, next: TextureAnimation) = synchronized(this) {
+        val index = animations.indexOf(previous)
+        if (index < 0) return@synchronized
+        animations.remove(next)
+        animations[index] = next
+    }
+
+    fun remove(animation: TextureAnimation) = synchronized(this) { animations.remove(animation) }
+
     fun create(texture: Texture, sprite: AtlasSprite, levels: Array<TextureBuffer>): TextureAnimation {
         val animation = TextureAnimation(texture, sprite, levels)
         synchronized(this) {

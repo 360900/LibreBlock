@@ -22,6 +22,8 @@ import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.OptionsSpec
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
@@ -39,6 +41,7 @@ import org.libreblock.gui.rendering.chunk.queue.loading.MeshLoadingQueue
 import org.libreblock.gui.rendering.chunk.queue.loading.MeshUnloadingQueue
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
 import org.libreblock.gui.rendering.chunk.shader.ChunkShader
+import org.libreblock.gui.rendering.chunk.shader.TerrainShader
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
@@ -64,9 +67,9 @@ class ChunkRenderer(
     override val layers = LayerSettings()
     private val profile = context.environment.profiles.block
     private val shader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
-    private val solidShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
-    private val cutoutShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
-    private val translucentShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
+    private val solidShader = context.system.shader.create(libreblock("chunk")) { TerrainShader(it) }
+    private val cutoutShader = context.system.shader.create(libreblock("chunk")) { TerrainShader(it) }
+    private val translucentShader = context.system.shader.create(libreblock("chunk")) { TerrainShader(it) }
     private val textShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
     val world = session.world
 
@@ -91,6 +94,12 @@ class ChunkRenderer(
             val meshes = meshes
             val time = System.currentTimeMillis()
             val fade = profile.rendering.chunkFade
+            val units = context.textures.static.arrayIndices()
+            if (shader is TerrainShader) {
+                val textures = context.environment.profiles.rendering.textures
+                shader.rgss = textures.filtering == TextureFiltering.RGSS
+                context.system.terrainSampler(units, anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy))
+            }
             meshes.lock.locked {
                 for (mesh in meshes.meshes[type.ordinal]) {
                     shader.sectionVisibility = ChunkFade.visibility(time - mesh.fadeStart, fade)
@@ -98,6 +107,7 @@ class ChunkRenderer(
                 }
             }
             shader.sectionVisibility = 1.0f
+            if (shader is TerrainShader) context.system.terrainSampler(units, null)
         }) { meshes.meshes[type.ordinal].isEmpty() }
     }
 
@@ -297,11 +307,14 @@ class ChunkRenderer(
         const val CUTOUT_THRESHOLD = 0.5f
         const val TRANSLUCENT_THRESHOLD = 0.1f
 
+        /** The terrain sampler's anisotropy (rendering/terrain rule 28): 2^[bit] capped at the device's [max] with Anisotropic filtering, else 1. */
+        fun anisotropy(filtering: TextureFiltering, bit: Int, max: Float) = if (filtering == TextureFiltering.ANISOTROPIC) OptionsSpec.effectiveAnisotropy(bit, max) else 1.0f
+
         /** Solid and cutout draw without blending (rendering/terrain rule 33): their fragments are opaque, so the sky the world is composited over never shows through mipmapped cutout texels. */
         fun layerDefines(type: ChunkMeshTypes): Map<String, String> = when (type) {
-            ChunkMeshTypes.OPAQUE -> mapOf("DISABLE_ALPHA_DISCARD" to "", "OPAQUE_LAYER" to "")
-            ChunkMeshTypes.CUTOUT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${CUTOUT_THRESHOLD}f", "OPAQUE_LAYER" to "")
-            ChunkMeshTypes.TRANSLUCENT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${TRANSLUCENT_THRESHOLD}f")
+            ChunkMeshTypes.OPAQUE -> mapOf("DISABLE_ALPHA_DISCARD" to "", "OPAQUE_LAYER" to "", "TERRAIN_SAMPLING" to "")
+            ChunkMeshTypes.CUTOUT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${CUTOUT_THRESHOLD}f", "OPAQUE_LAYER" to "", "TERRAIN_SAMPLING" to "")
+            ChunkMeshTypes.TRANSLUCENT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${TRANSLUCENT_THRESHOLD}f", "TERRAIN_SAMPLING" to "")
             ChunkMeshTypes.TEXT -> mapOf("DISABLE_MIPMAPS" to "", "ALPHA_CUTOUT" to "0.1f")
         }
 

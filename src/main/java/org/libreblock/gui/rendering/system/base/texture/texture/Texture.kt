@@ -87,6 +87,17 @@ class Texture(
         state = TextureStates.LOADED
     }
 
+    /** Loads the texture again, from the current atlases and with the array's current mipmap levels; an animation keeps its place in the animator. */
+    @Synchronized
+    fun reload(context: RenderContext) {
+        val previous = animation
+        state = TextureStates.DECLARED
+        animation = null
+        load(context)
+        val animator = context.textures.static.animator
+        if (previous != null) animation?.let { animator.replace(previous, it) } ?: animator.remove(previous)
+    }
+
     private fun load(context: RenderContext, sprite: AtlasSprite) {
         this.sprite = sprite
         this._size = Vec2i(sprite.width, sprite.height)

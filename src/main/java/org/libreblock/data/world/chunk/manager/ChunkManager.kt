@@ -23,6 +23,7 @@ import org.libreblock.data.world.chunk.manager.size.WorldSizeManager
 import org.libreblock.data.world.chunk.neighbours.ChunkNeighbourUtil
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
+import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.update.chunk.ChunkDataUpdate
 import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.chunk.update.chunk.NeighbourSetUpdate
@@ -244,17 +245,12 @@ class ChunkManager(
         ticker.tick(simulationDistance, cameraPosition)
     }
 
-    /** Re-render marks for the loaded chunks among [position] and its eight neighbours, even when [position] itself is not loaded. */
+    /** Re-render marks for every layer of [position]'s column and of its eight neighbours, loaded or not (world/client-chunks 6.2). */
     fun markForRender(position: ChunkPosition) {
-        for (x in -1..1) for (z in -1..1) {
-            markChunk(get(ChunkPosition(position.x + x, position.z + z)) ?: continue)
-        }
-    }
-
-    private fun markChunk(chunk: Chunk) {
-        val sections = chunk.sections.sections.filterNotNull().toSet()
-        if (sections.isEmpty()) return
-        ChunkDataUpdate(chunk, sections).fire(world.session)
+        val dimension = world.dimension
+        val sections = ArrayList<SectionPosition>(9 * dimension.sections)
+        for (x in -1..1) for (z in -1..1) for (y in dimension.minSection..dimension.maxSection) sections += SectionPosition(position.x + x, y, position.z + z)
+        world.session.events.fire(SectionMarkEvent(world.session, sections))
     }
 
     inline fun forEach(consumer: (Chunk) -> Unit) {

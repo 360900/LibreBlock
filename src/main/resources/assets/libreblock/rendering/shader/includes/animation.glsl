@@ -53,7 +53,11 @@ in mediump vec2 finTextureUV;
 
 
 void applyTexel() {
+    #ifdef TERRAIN_SAMPLING
+vec4 texel = texture_terrain(finTextureArray, vec3(finTextureUV, finTextureLayer), dFdx(finTextureUV), dFdy(finTextureUV));
+    #else
 vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+    #endif
     #ifdef ALPHA_CUTOUT
     if (texel.a < ALPHA_CUTOUT) discard;
     #else

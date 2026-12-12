@@ -110,6 +110,12 @@ interface RenderSystem {
     val version: String
     val gpuType: String
 
+    /** Largest anisotropy the device filters with, 1 without anisotropic filtering */
+    val maxAnisotropy: Float get() = 1.0f
+
+    /** Binds the terrain sampler of rendering/terrain rule 28 (clamp to edge, linear filtering between linear mipmaps, [anisotropy] samples) to the texture [units], or unbinds it when [anisotropy] is null */
+    fun terrainSampler(units: Collection<Int>, anisotropy: Float?) = Unit
+
     var clearColor: RGBAColor
 
     var viewport: Vec2i

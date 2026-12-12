@@ -18,6 +18,7 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -34,6 +35,7 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
@@ -137,5 +139,28 @@ class TextureLoadingTest {
         assertNotNull(lamp.animation)
         assertEquals(lamp.size.y, 16)
         assertEquals(context.textures.static.animator.size, 1)
+    }
+
+    fun `rebuild reloads every uploaded texture from the current atlases with the new mipmap levels`() {
+        val context = context(true)
+        context::profile.forceSet(createProfiles().rendering)
+        val static = context.textures.static
+        val stone = static.create(minecraft("textures/block/stone.png"))
+        val lamp = static.create(minecraft("textures/block/lamp.png"))
+        static.load(null)
+        static.upload(null)
+        val animation = lamp.animation!!
+        val sprite = stone.sprite!!
+        assertEquals(stone.data.collect().size, 1)
+
+        context.textures.atlases = TextureAtlasRegistry.build(context.environment.assets, 4, TextureFiltering.NONE, 2, 16384)
+        static.rebuild(2)
+
+        assertEquals(static.mipmaps, 2)
+        assertNotSame(stone.sprite, sprite)
+        assertEquals(stone.data.collect().map { it.size.x }, listOf(16, 8, 4))
+        assertEquals(lamp.data.collect().size, 3)
+        assertNotSame(lamp.animation, animation)
+        assertEquals(static.animator.size, 1)
     }
 }

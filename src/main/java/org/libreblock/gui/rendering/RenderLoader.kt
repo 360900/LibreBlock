@@ -105,8 +105,7 @@ object RenderLoader {
     fun RenderContext.loadPlay(latch: AbstractLatch) {
         val playSession = requireSession()
         playSession.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
-        val config = profile.textures
-        textures.atlases = TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, Long.MAX_VALUE))
+        textures.atlases = buildAtlases()
         camera = Camera(this)
         skeletal = SkeletalManager(this)
 
@@ -128,6 +127,18 @@ object RenderLoader {
         renderer.initPlay(latch)
 
         models.loadDynamic(latch)
+    }
+
+    private fun RenderContext.buildAtlases(): TextureAtlasRegistry {
+        val config = profile.textures
+        return TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, Long.MAX_VALUE))
+    }
+
+    /** The texture step of a resource reload: the atlases and the static texture arrays are built again with the current mipmap levels, texture filtering and anisotropy (rendering/textures rules 2 and 21). */
+    fun RenderContext.reloadTextures() {
+        if (textures.atlases != null) textures.atlases = buildAtlases()
+        textures.static.rebuild(profile.textures.mipmaps)
+        textures.reload()
     }
 
     fun RenderContext.finishPlay(latch: AbstractLatch) {

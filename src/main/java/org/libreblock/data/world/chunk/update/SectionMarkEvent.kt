@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2026 Moritz Zwerger
+ * Copyright (C) 2026 LibreBlock contributors
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -11,14 +11,14 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.data.world.chunk.update.chunk
+package org.libreblock.data.world.chunk.update
 
-import org.libreblock.data.world.chunk.ChunkSection
-import org.libreblock.data.world.chunk.chunk.Chunk
-import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
+import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.modding.event.events.session.play.PlaySessionEvent
+import org.libreblock.protocol.network.session.play.PlaySession
 
-/** Re-mesh mark of the light engine for one section, spec `light/engine` section 12. */
-data class ChunkLightUpdate(
-    override val chunk: Chunk,
-    val section: ChunkSection,
-) : AbstractWorldUpdate
+/** Re-render marks for sections, whether or not their chunk or section exists (world/client-chunks 6.2); marks outside the dirty tracker are ignored there. */
+class SectionMarkEvent(
+    session: PlaySession,
+    val sections: Collection<SectionPosition>,
+) : PlaySessionEvent(session)

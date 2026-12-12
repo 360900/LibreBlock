@@ -50,10 +50,12 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap
+import org.lwjgl.opengl.EXTTextureFilterAnisotropic
 import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL20
 import org.lwjgl.opengl.GL30.*
 import org.lwjgl.opengl.GL32
+import org.lwjgl.opengl.GL33
 import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
 import org.lwjgl.opengl.GL43.glDebugMessageCallback
 import org.lwjgl.opengl.GL45
@@ -131,6 +133,9 @@ class OpenGlRenderSystem(
         if (capabilities.OpenGL45 || capabilities.GL_ARB_clip_control) {
             gl { GL45.glClipControl(GL20.GL_LOWER_LEFT, GL45.GL_ZERO_TO_ONE) }
             zeroToOneDepth = true
+        }
+        if (capabilities.OpenGL46 || capabilities.GL_ARB_texture_filter_anisotropic || capabilities.GL_EXT_texture_filter_anisotropic) {
+            maxAnisotropy = gl { glGetFloat(EXTTextureFilterAnisotropic.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT) }.coerceAtLeast(1.0f)
         }
         gl { glClearDepth(0.0) }
         gl { glEnable(GL32.GL_TEXTURE_CUBE_MAP_SEAMLESS) }
@@ -235,6 +240,31 @@ class OpenGlRenderSystem(
     override lateinit var vendorString: String
         private set
     override val maxTextureSize: Int get() = gl { glGetInteger(GL_MAX_TEXTURE_SIZE) }
+    override var maxAnisotropy = 1.0f
+        private set
+    private var terrainSampler = -1
+    private var terrainAnisotropy = 1.0f
+
+    override fun terrainSampler(units: Collection<Int>, anisotropy: Float?) {
+        if (anisotropy == null) {
+            for (unit in units) gl { GL33.glBindSampler(unit, 0) }
+            return
+        }
+        if (terrainSampler < 0) {
+            terrainSampler = gl { GL33.glGenSamplers() }
+            gl { GL33.glSamplerParameteri(terrainSampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR) }
+            gl { GL33.glSamplerParameteri(terrainSampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR) }
+            gl { GL33.glSamplerParameteri(terrainSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE) }
+            gl { GL33.glSamplerParameteri(terrainSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE) }
+            terrainAnisotropy = 1.0f
+        }
+        val samples = anisotropy.coerceIn(1.0f, maxAnisotropy)
+        if (samples != terrainAnisotropy) {
+            gl { GL33.glSamplerParameterf(terrainSampler, EXTTextureFilterAnisotropic.GL_TEXTURE_MAX_ANISOTROPY_EXT, samples) }
+            terrainAnisotropy = samples
+        }
+        for (unit in units) gl { GL33.glBindSampler(unit, terrainSampler) }
+    }
     override lateinit var version: String
         private set
     override lateinit var gpuType: String

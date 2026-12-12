@@ -14,7 +14,12 @@
 package org.libreblock.data.world.chunk.light
 
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
@@ -23,6 +28,7 @@ import java.util.BitSet
 @Test(groups = ["chunk-format"])
 class LightTaskQueueTest {
     private val small = DimensionProperties(minY = 0, height = 16)
+    private val tall = DimensionProperties(minY = 0, height = 32)
     private val tasks = LightTaskQueue::class.java.getDeclaredField("tasks").apply { isAccessible = true }
 
     private fun queue(): LightTaskQueue = ChunkFormatTestUtil.session(small).world.lightTasks
@@ -57,6 +63,44 @@ class LightTaskQueueTest {
         queue.frame()
 
         assertEquals(queue.queued(), 0)
+    }
+
+    private fun marks(session: PlaySession): MutableList<SectionPosition> {
+        val marks = ArrayList<SectionPosition>()
+        session.events.listen<SectionMarkEvent> { marks += it.sections }
+        return marks
+    }
+
+    private fun columns(center: ChunkPosition, ys: IntRange) = HashSet<SectionPosition>().apply { for (x in -1..1) for (z in -1..1) for (y in ys) add(SectionPosition(center.x + x, y, center.z + z)) }
+
+    fun `chunk light task marks every layer of the 3 x 3 columns, sections or not`() {
+        val session = ChunkFormatTestUtil.session(tall)
+        val position = ChunkPosition(4, -2)
+        session.world.chunks.update(position, ChunkData(), false)
+        val marks = marks(session)
+        session.world.lightTasks.chunk(position, LightData(BitSet(), BitSet(), BitSet(), BitSet(), emptyList(), emptyList()))
+        session.world.lightTasks.frame()
+
+        assertEquals(marks.toSet(), columns(position, 0..1))
+        assertEquals(marks.size, 18)
+    }
+
+    fun `light update task marks each listed light section with its 26 neighbours, loaded or not`() {
+        val session = ChunkFormatTestUtil.session(tall)
+        val marks = marks(session)
+        val position = ChunkPosition(7, 3)
+        session.world.lightTasks.update(position, LightData(BitSet(), BitSet(), BitSet().apply { set(0) }, BitSet().apply { set(3) }, emptyList(), emptyList()))
+        session.world.lightTasks.frame()
+
+        assertEquals(marks.toSet(), columns(position, -2..0) + columns(position, 1..3))
+    }
+
+    fun `chunk biomes mark every layer of the 3 x 3 columns`() {
+        val session = ChunkFormatTestUtil.session(tall)
+        val marks = marks(session)
+        session.world.chunks.markForRender(ChunkPosition(0, 0))
+
+        assertEquals(marks.toSet(), columns(ChunkPosition(0, 0), 0..1))
     }
 
     fun `tick runs tasks when no frame has run`() {

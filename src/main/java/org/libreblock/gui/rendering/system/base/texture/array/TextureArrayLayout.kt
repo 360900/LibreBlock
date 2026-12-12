@@ -28,6 +28,7 @@ class TextureArrayLayout(private val units: TextureUnits) {
 
     val indices: List<Int> get() = arrays.map { it.unit }
     val size: Int get() = arrays.size
+    val textures: Set<Texture> get() = slots.keys
 
     operator fun get(texture: Texture): Slot? = slots[texture]
 

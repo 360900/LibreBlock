@@ -21,10 +21,11 @@ import org.libreblock.data.world.chunk.light.engine.LightStorage.Companion.index
 import org.libreblock.data.world.chunk.light.engine.LightStorage.Companion.key
 import org.libreblock.data.world.chunk.light.section.ChunkLightUtil.hasSkyLight
 import org.libreblock.data.world.chunk.light.types.LightLevel
-import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
+import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.data.world.positions.SectionPosition
 import java.util.concurrent.ConcurrentHashMap
 
 /** The client light engine, spec `light/engine`: a block light and, with sky light, a sky light storage. */
@@ -114,12 +115,10 @@ class LightEngine(val world: World) {
         remesh(marks)
     }
 
+    /** Each gathered section once, sections with no chunk included, 12.3. */
     private fun remesh(marks: Set<Long>) {
-        for (key in marks) {
-            val chunk = world.chunks[ChunkPosition(LightStorage.x(key), LightStorage.z(key))] ?: continue
-            val section = chunk[LightStorage.y(key)] ?: continue
-            ChunkLightUpdate(chunk, section).fire(world.session)
-        }
+        if (marks.isEmpty()) return
+        world.session.events.fire(SectionMarkEvent(world.session, marks.map { SectionPosition(LightStorage.x(it), LightStorage.y(it), LightStorage.z(it)) }))
     }
 
     private fun chunk(sx: Int, sz: Int): Chunk? {

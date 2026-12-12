@@ -18,7 +18,7 @@ import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.biome.source.PalettedBiomeArray
-import org.libreblock.data.world.chunk.update.WorldUpdateTestUtil.collectUpdates
+import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.ChunkData
@@ -26,7 +26,9 @@ import org.libreblock.data.world.chunk.chunk.ChunkSectionData
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.tint.sampler.BiomeTintCache
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
@@ -237,12 +239,13 @@ class ChunkPacketFormatTest {
         val neighbour = session.world.chunks.update(ChunkPosition(1, 0), ChunkData(), false)
         neighbour.sections.create(0)
         val cache = fillTints(session)
-        val updates = session.world.collectUpdates()
+        val marks = ArrayList<SectionPosition>()
+        session.events.listen<SectionMarkEvent> { marks += it.sections }
 
         ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 00 00 00 00 00 00 00 00 02 00 03"))).handle(session)
 
         assertTints(cache)
-        assertEquals(updates.map { it.chunk }, listOf(neighbour))
+        assertEquals(marks.toSet(), HashSet<SectionPosition>().apply { for (x in -1..1) for (z in -1..1) add(SectionPosition(x, 0, z)) })
     }
 
     fun `chunk biomes negative count`() {

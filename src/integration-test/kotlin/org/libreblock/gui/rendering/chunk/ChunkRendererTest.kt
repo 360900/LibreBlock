@@ -32,6 +32,7 @@ import org.libreblock.data.registries.effects.attributes.EntityAttributes
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
 import org.libreblock.data.world.positions.BlockPosition
@@ -191,6 +192,21 @@ class ChunkRendererTest {
             assertTrue(tracker.isPlayerCaused(position), "$position")
         }
         assertTrue(tracker.isDirty(section))
+    }
+
+    fun `section marks reach sections without a chunk section`() {
+        val renderer = create()
+        ChunkRendererChangeListener.register(renderer)
+        renderer.loadAround()
+        val section = renderer.camera()
+        val tracker = renderer.sections.tracker
+        tracker.clean(section)
+        assertNull(renderer.world.chunks[section.chunkPosition]!![section.y])
+
+        renderer.context.events.fire(SectionMarkEvent(renderer.session, listOf(section)))
+
+        assertTrue(tracker.isDirty(section))
+        assertFalse(tracker.isPlayerCaused(section))
     }
 
     fun `marked block entity marks its section`() {

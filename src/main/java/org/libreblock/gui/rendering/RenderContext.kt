@@ -23,6 +23,7 @@ import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.config.profile.ProfileOptions
+import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.frame.FpsCounter
@@ -87,7 +88,7 @@ class RenderContext(
     val reloadManager = ResourceReloadManager(
         onStartReload = {
             queue += {
-                textures.reload()
+                reloadTextures()
                 system.shader.reload()
                 reloadFonts()
                 tints.reload()
