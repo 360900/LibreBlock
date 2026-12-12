@@ -26,7 +26,7 @@ import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.chunk.entities.renderer.sign.SignTextRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
@@ -181,7 +181,12 @@ class TextDrawingTest {
 
     @Test
     fun `outline passes`() {
-        assertEquals(listOf(Vec2f(-1, -1), Vec2f(-1, 0), Vec2f(-1, 1), Vec2f(0, -1), Vec2f(0, 1), Vec2f(1, -1), Vec2f(1, 0), Vec2f(1, 1)), SignTextRenderer.OUTLINE)
+        val passes = BlockEntityRenderLogic.signPasses(BlockEntityRenderLogic.SignText(-1, 0xFF000000.toInt(), true))
+        assertEquals(listOf(Vec2f(-1, -1), Vec2f(-1, 0), Vec2f(-1, 1), Vec2f(0, -1), Vec2f(0, 1), Vec2f(1, -1), Vec2f(1, 0), Vec2f(1, 1)), passes.dropLast(1).map { Vec2f(it.dx, it.dy) })
+        assertTrue(passes.dropLast(1).all { it.outline && !it.polygonOffset && it.color == 0xFF000000.toInt() })
+        assertEquals(BlockEntityRenderLogic.SignPass(-1, 0, 0, false), passes.last())
+        assertTrue(passes.last().polygonOffset)
+        assertEquals(listOf(BlockEntityRenderLogic.SignPass(-10092544, 0, 0, false)), BlockEntityRenderLogic.signPasses(BlockEntityRenderLogic.SignText(-10092544, null, false)))
         val properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, forcedColor = argb(0xFF000000.toInt()), outline = Vec2f(-1, 1))
         val quads = draw(TextComponent("A", color = ChatColors.RED).underline().strikethrough(), properties = properties)
         assertEquals(listOf(Quad(Vec2f(9.0f, 21.0f), Vec2f(17.0f, 29.0f), 0.0f, 0.0f, 0xFF000000.toInt(), true)), quads)
@@ -205,6 +210,21 @@ class TextDrawingTest {
         val unknown = ChatComponent.of("""{"type":"object","sprite":"minecraft:block/stone","atlas":"foo:bar"}""")
         assertEquals("[block/stone@foo:bar]", unknown.message)
         assertEquals(6, TextLayout.width(unknown, fonts))
+    }
+
+    @Test
+    fun `object glyph waits for its texture`() {
+        val texture = object : DynamicTexture("late") {
+            override val shaderId = 0
+        }
+        fonts.objects = { ObjectCodePointRenderer(listOf(ObjectCodePointRenderer.Layer(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f)))) }
+        val stone = ChatComponent.of("""{"type":"object","sprite":"minecraft:block/stone"}""")
+        assertTrue(TextLayout.pending(stone, fonts))
+        assertEquals(emptyList<Quad>(), draw(stone))
+        texture.state = DynamicTextureState.LOADED
+        assertTrue(!TextLayout.pending(stone, fonts))
+        assertEquals(listOf(Quad(Vec2f(10.0f, 19.0f), Vec2f(18.0f, 27.0f), 0.0f, 0.0f, 0xFFFFFFFF.toInt(), true)), draw(stone))
+        assertTrue(!TextLayout.pending(TextComponent("A"), fonts))
     }
 
     @Test

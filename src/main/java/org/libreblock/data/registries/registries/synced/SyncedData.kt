@@ -29,6 +29,14 @@ object SyncedData {
         else -> registries.syncedData[registry]?.get(ResourceLocation.of(holder.toString())) as? Map<*, *>
     }
 
+    /** The entry name a holder refers to, null for an inline value. */
+    fun identifier(registries: Registries, registry: ResourceLocation, holder: Any?): ResourceLocation? = when (holder) {
+        null, is Map<*, *> -> null
+        is Codecs.IdOr<*> -> if (holder.id >= 0) identifier(registries, registry, holder.id) else null
+        is Int -> registries.syncedRegistry(registry)?.getOrNull(holder)?.let { identifier(it) }
+        else -> ResourceLocation.of(holder.toString())
+    }
+
     /** A sound event holder: a registry id, an identifier or an inline `{sound_id, range?}`. */
     fun sound(registries: Registries, value: Any?): ResourceLocation? = when (value) {
         null -> null

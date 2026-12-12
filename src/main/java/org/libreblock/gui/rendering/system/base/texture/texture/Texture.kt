@@ -65,6 +65,13 @@ class Texture(
 
     override val shaderId get() = renderData.shaderTextureId
 
+    /** Whether the texture holds a layer of its array, so [shaderId] and the uv transforms can be used */
+    val uploaded: Boolean
+        get() {
+            val data: TextureRenderData? = renderData
+            return state == TextureStates.LOADED && data != null
+        }
+
 
     @Synchronized
     fun load(context: RenderContext) {

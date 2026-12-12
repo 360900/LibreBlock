@@ -13,11 +13,15 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.mount
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -25,13 +29,19 @@ import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactor
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.model.code.EntityModels
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
+import org.libreblock.gui.rendering.entities.model.code.EquipmentLayers
+import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Behavior 155 without trims and glint: equipment asset layers of a layer type drawn on a posed model. Models are registered at load
- * time for the known assets [ASSETS], whose files `<namespace>:equipment/<path>.json` are read then.
+ * Behavior 155: equipment asset layers of a layer type drawn on a posed model, with the trim and the enchantment glint. Layer models are
+ * registered at load time for the known assets [ASSETS], whose files `<namespace>:equipment/<path>.json` are read then; the trim and the
+ * trimmed armor glint pass are drawn with the model of the first layer.
  */
 object MountEquipment {
     private val EQUIPPABLE = minecraft("equippable")
@@ -42,12 +52,21 @@ object MountEquipment {
     /** A model that draws the layers of [type]: model key and mesh. */
     class Use(val type: String, val model: String, val mesh: BlockEntityModel)
 
-    class Layer(val texture: ResourceLocation, val dyeable: Boolean, val undyed: Int?, val player: Boolean = false)
+    class Layer(val texture: ResourceLocation, val dyeable: Boolean, val undyed: Int?, val player: Boolean = false) {
+        val layer get() = EquipmentLayers.Layer(texture, dyeable, undyed, player)
+    }
 
-    /** One drawn layer; [player] layers take the player texture override when one is given. */
-    class Draw(val name: ResourceLocation, val tint: RGBColor, val player: Boolean = false)
+    /** A trim image [base] recoloured to [palette], drawn in place of the texture file [layer] of the model. */
+    class TrimTexture(val base: ResourceLocation, val palette: ResourceLocation?, val layer: ResourceLocation)
+
+    /**
+     * One submission: a layer ([player] layers take the player texture override when one is given) with its inline [glint] mode, the trim
+     * ([trim], a [decal] passes at equal depth only) or the trimmed armor glint pass ([ItemGlint.OVERLAY], never outlined).
+     */
+    class Draw(val name: ResourceLocation, val tint: RGBColor, val player: Boolean = false, val glint: Int = 0, val trim: TrimTexture? = null, val decal: Boolean = false, val outline: Boolean = true)
 
     private val loaded: MutableMap<ResourceLocation, Map<String, List<Layer>>> = ConcurrentHashMap()
+    private val overrides: MutableMap<ResourceLocation, List<EquipmentLayers.TrimOverride>> = ConcurrentHashMap()
 
     fun parse(json: Map<*, *>): Map<String, List<Layer>> {
         val layers = json["layers"] as? Map<*, *> ?: return emptyMap()
@@ -80,7 +99,9 @@ object MountEquipment {
 
     private fun load(loader: ModelLoader, asset: ResourceLocation) = loaded.getOrPut(asset) {
         try {
-            loader.context.environment.assets.getOrNull(ResourceLocation(asset.namespace, "equipment/${asset.path}.json"))?.readJsonObject()?.let(::parse) ?: emptyMap()
+            val json = loader.context.environment.assets.getOrNull(ResourceLocation(asset.namespace, "equipment/${asset.path}.json"))?.readJsonObject() ?: return@getOrPut emptyMap()
+            overrides[asset] = EquipmentLayers.parseAsset(json).trimOverrides
+            parse(json)
         } catch (error: Exception) {
             emptyMap()
         }
@@ -104,13 +125,55 @@ object MountEquipment {
         else -> 0
     }
 
-    /** The layers of [type] that [asset] draws on [model], in list order. */
-    fun draws(asset: ResourceLocation?, type: String, model: String, dye: Int = 0): List<Draw> {
-        val layers = loaded[asset ?: return emptyList()]?.get(type) ?: return emptyList()
-        return layers.mapNotNull { layer -> color(layer, dye).takeIf { it != 0 }?.let { Draw(name(model, type, layer.texture), RGBColor(it and 0xFFFFFF), layer.player) } }
+    /** The trim of [stack] with its pattern and material entries (data/synced-registries 5.10); an inline entry has no name to match an override. */
+    fun trim(stack: ItemStack?, registries: Registries): EquipmentLayers.Trim? {
+        val trim = ItemData[stack ?: return null, "minecraft:trim"] as? Map<*, *> ?: return null
+        val pattern = SyncedData.entry(registries, PATTERNS, trim["pattern"]) ?: return null
+        val material = SyncedData.entry(registries, MATERIALS, trim["material"]) ?: return null
+        val asset = pattern["asset_id"]?.toString()?.let { ResourceLocation.of(it) } ?: return null
+        val palette = material["palette_id"]?.toString()?.let { ResourceLocation.of(it) } ?: return null
+        val decal = pattern["decal"].let { it == true || (it is Number && it.toInt() != 0) }
+        return EquipmentLayers.Trim(SyncedData.identifier(registries, PATTERNS, trim["pattern"]) ?: INLINE, asset, SyncedData.identifier(registries, MATERIALS, trim["material"]) ?: INLINE, palette, decal)
     }
 
-    fun draws(stack: ItemStack?, use: Use) = if (stack == null) emptyList() else draws(asset(stack), use.type, use.model, dye(stack))
+    /** The submissions of [asset] for [type] on [model] in order (behavior 155 steps 2 to 7): the drawn layers, then the trim and its glint pass. */
+    fun draws(asset: ResourceLocation?, type: String, model: String, dye: Int = 0, foil: Boolean = false, trim: EquipmentLayers.Trim? = null): List<Draw> {
+        val layers = loaded[asset ?: return emptyList()]?.get(type) ?: return emptyList()
+        return draws(layers, overrides[asset].orEmpty(), type, model, dye, foil, trim)
+    }
+
+    fun draws(layers: List<Layer>, overrides: List<EquipmentLayers.TrimOverride>, type: String, model: String, dye: Int = 0, foil: Boolean = false, trim: EquipmentLayers.Trim? = null): List<Draw> {
+        if (layers.isEmpty()) return emptyList()
+        val plan = EquipmentLayers.resolve(EquipmentLayers.Asset(mapOf(type to layers.map { it.layer }), overrides), type, if (dye == 0) null else dye and 0xFFFFFF, foil, trim)
+        val first = layers.first().texture
+        return plan.submissions.map {
+            when (it.kind) {
+                EquipmentLayers.PassKind.LAYER -> Draw(name(model, type, it.layer!!.texture), RGBColor(it.color and 0xFFFFFF), it.layer.usePlayerTexture, if (it.glint) GLINT else 0)
+                EquipmentLayers.PassKind.TRIM, EquipmentLayers.PassKind.TRIM_DECAL -> Draw(name(model, type, first), WHITE, trim = TrimTexture(it.texture!!, it.palette, texture(type, first).texture()), decal = it.kind == EquipmentLayers.PassKind.TRIM_DECAL)
+                EquipmentLayers.PassKind.TRIM_GLINT -> Draw(name(model, type, first), WHITE, glint = GLINT or ItemGlint.OVERLAY, outline = false)
+            }
+        }
+    }
+
+    /** The submissions of [stack] on [use]: its dye, its foil and, with [registries], its trim. */
+    fun draws(stack: ItemStack?, use: Use, registries: Registries? = null, asset: ResourceLocation? = asset(stack)): List<Draw> {
+        if (stack == null) return emptyList()
+        return draws(asset, use.type, use.model, dye(stack), ItemGlint.hasFoil(stack), registries?.let { trim(stack, it) })
+    }
+
+    /** Submits [draw] on [mesh]; a trim is left out until its texture is there. */
+    fun LivingModelRenderer<*>.submit(draw: Draw, mesh: BlockEntityModel, pose: ModelPose?, base: MMat4f, translucent: Boolean = state.ghost) {
+        val texture = draw.trim?.let { renderer.trims.override(it) ?: return }
+        submit(draw.name, mesh, pose, base, tint = draw.tint, translucent = translucent, glint = draw.glint, texture = texture, decal = draw.decal, outline = draw.outline)
+    }
+
+    private val PATTERNS = minecraft("trim_pattern")
+    private val MATERIALS = minecraft("trim_material")
+    private val INLINE = ResourceLocation("libreblock", "inline")
+    private val WHITE = RGBColor(0xFFFFFF)
+
+    /** The inline armor glint (rendering/item-glint-dye rules 4 and 6). */
+    const val GLINT = ItemGlint.STANDARD or ItemGlint.ARMOR
 }
 
 /** A factory that also registers the equipment layer models of its [equipment] uses. */

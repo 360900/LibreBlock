@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRender
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.glint.GlintTexture
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
@@ -76,12 +77,14 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         return quads
     }
 
+    /** A model draw with its inline glint, a trim with its own texture; the separate glint pass of trimmed armor has no flat counterpart and is left out. */
     private fun model(draw: ModelDrawFeature.Draw, quads: MutableList<Quad>) {
+        if (draw.glint and ItemGlint.OVERLAY != 0) return
         val textures = entities.context.textures.static
         val color = color(draw.tint, draw.alpha)
         for (quad in CodeModelEmitter.quads(EntityModels.definition(draw.name) ?: draw.definition, draw.matrix, draw.poses)) {
-            val texture = textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED } ?: continue
-            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, color, overlay = draw.overlay)
+            val texture = draw.texture?.texture ?: textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED } ?: continue
+            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, color, draw.glint, overlay = draw.overlay)
         }
     }
 

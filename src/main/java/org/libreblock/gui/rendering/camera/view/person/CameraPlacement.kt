@@ -22,7 +22,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-/** Camera placement of spec rendering/camera, rules 9, 12 and 17 to 20, with exact trigonometry. */
+/** Camera placement of spec rendering/camera, rules 8 to 10, 12 and 17 to 20, with exact trigonometry. */
 object CameraPlacement {
     const val BASE_DISTANCE = 4.0f
     const val NEAR = 0.05
@@ -35,6 +35,16 @@ object CameraPlacement {
         lerp(partial, previous.x, position.x),
         lerp(partial, previous.y, position.y) + eyeHeight,
         lerp(partial, previous.z, position.z),
+    )
+
+    /** Rule 8: a camera entity frozen by the tick rate is placed at partial tick 1. */
+    fun partial(frozen: Boolean, partial: Float) = if (frozen) 1.0f else partial
+
+    /** Rule 10: the eye of a rider of a minecart with a pending track step, from the cart's interpolated position [cart]. */
+    fun minecart(cart: Vec3d, riding: Vec3d, cartPosition: Vec3d, attachment: Vec3d, eyeHeight: Double) = Vec3d(
+        cart.x + (riding.x - cartPosition.x - attachment.x),
+        cart.y + (riding.y - cartPosition.y - attachment.y) + eyeHeight,
+        cart.z + (riding.z - cartPosition.z - attachment.z),
     )
 
     fun forward(rotation: EntityRotation): Vec3d {

@@ -20,6 +20,7 @@ import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
@@ -100,6 +101,7 @@ open class TextElement(
     private var empty: Boolean = true
     private var layoutText: ChatComponent = EmptyComponent
     private var obfuscated = false
+    private var objects = false
     var onInsert: ((String) -> Unit)? = null
 
     var _chatComponent: ChatComponent = unsafeNull()
@@ -161,6 +163,7 @@ open class TextElement(
         }
         layoutText = layout
         obfuscated = !empty && TextLayout.obfuscated(layout)
+        objects = !empty && TextLayout.pieces(layout).any { it is ObjectComponent }
         _size = MVec2f(info.size).withBackgroundSize().unsafe
         this.info = info
     }
@@ -192,7 +195,7 @@ open class TextElement(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         if (empty) return
-        if (obfuscated) GuiAnimation.mark()
+        if (obfuscated || (objects && TextLayout.pending(layoutText, context.font))) GuiAnimation.mark()
         val info = this.info
         val properties = this.properties
         val initialOffset = offset + margin.offset

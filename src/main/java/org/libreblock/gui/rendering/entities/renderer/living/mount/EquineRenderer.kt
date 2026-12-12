@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.mount
 
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.horse.AbstractChestedHorse
@@ -51,16 +52,16 @@ class EquineRenderer<E : AbstractHorse>(renderer: EntitiesRenderer, entity: E, p
         val armorUse = type.armor
         if (armorUse != null && armor != null) {
             val stack = entity.equipment[EquipmentSlots.BODY]
-            val draws = MountEquipment.draws(HumanoidArmor.equippable(stack)?.asset, armorUse.type, armorUse.model, MountEquipment.dye(stack))
+            val draws = MountEquipment.draws(stack, armorUse, entity.session.registries, HumanoidArmor.equippable(stack)?.asset)
             if (draws.isNotEmpty()) animate(armor, state, Form.ADULT)
-            for (draw in draws) submit(draw.name, armorUse.mesh, armor, base, tint = draw.tint)
+            for (draw in draws) submit(draw, armorUse.mesh, armor, base)
         }
         val stack = entity.equipment[EquipmentSlots.SADDLE] ?: return
-        val draws = MountEquipment.draws(stack, type.saddle)
+        val draws = MountEquipment.draws(stack, type.saddle, entity.session.registries)
         if (draws.isEmpty()) return
         animate(saddle, state, Form.ADULT)
         saddleLines(saddle, entity.attachment.passengers.isNotEmpty())
-        for (draw in draws) submit(draw.name, type.saddle.mesh, saddle, base, tint = draw.tint)
+        for (draw in draws) submit(draw, type.saddle.mesh, saddle, base)
     }
 
     private fun animate(pose: ModelPose, state: LivingRenderState, form: Form) {

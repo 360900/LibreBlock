@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.system.opengl.error.OpenGlError
 import org.libreblock.gui.rendering.system.opengl.error.OpenGlException
 import org.libreblock.gui.rendering.system.opengl.query.OpenGlQuery
 import org.libreblock.gui.rendering.system.opengl.shader.OpenGlShaderManagement
+import org.libreblock.gui.rendering.system.opengl.texture.OpenGlFloatTable
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureManager
 import org.libreblock.gui.rendering.system.opengl.vendor.OpenGlVendor
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
@@ -281,6 +282,8 @@ class OpenGlRenderSystem(
         val index = index?.let { OpenGlIndexBuffer(this, it, !reused) }
         return OpenGlVertexBuffer(this, primitive, struct, buffer, index)
     }
+
+    override fun createFloatTable() = OpenGlFloatTable(this)
 
     override fun createFloatUniformBuffer(data: FloatBuffer): FloatOpenGlUniformBuffer {
         return FloatOpenGlUniformBuffer(this, nextUniformBufferIndex++, data)

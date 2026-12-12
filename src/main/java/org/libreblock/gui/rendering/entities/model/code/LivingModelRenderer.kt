@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlippe
 import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRenderer
 import org.libreblock.gui.rendering.entities.util.EntitySpeed
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
@@ -95,9 +96,12 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
      * Submits a model; without an explicit [tint] it is the base model in white with the living [overlay] of behavior 13, an explicit tint
      * draws without overlay unless one is given, such as the hurt row of a coloured cutout copy (behavior 15, [layerOverlay]).
      */
-    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY) {
+    fun submit(
+        name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY,
+        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = true,
+    ) {
         val feature = if (translucent) this.translucent else opaque
-        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay))
+        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline))
     }
 
     /** Invisible living entities still run: their layers and outline decide for themselves (behaviors 14 and 15, edge case 10). */

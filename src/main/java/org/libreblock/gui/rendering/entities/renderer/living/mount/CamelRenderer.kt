@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.mount
 
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.horse.Camel
@@ -168,11 +169,11 @@ class CamelRenderer<E : Camel>(renderer: EntitiesRenderer, entity: E, private va
         animate(pose, state)
         submitBase(model.name, model.mesh, pose, base)
         if (state.baby) return
-        val draws = MountEquipment.draws(entity.equipment[EquipmentSlots.SADDLE], type.saddle)
+        val draws = MountEquipment.draws(entity.equipment[EquipmentSlots.SADDLE], type.saddle, entity.session.registries)
         if (draws.isEmpty()) return
         animate(saddle, state)
         saddle["reins"].visible = entity.attachment.passengers.isNotEmpty()
-        for (draw in draws) submit(draw.name, SADDLE_MESH, saddle, base, tint = draw.tint)
+        for (draw in draws) submit(draw, SADDLE_MESH, saddle, base)
     }
 
     private fun updateStates(state: LivingRenderState) {

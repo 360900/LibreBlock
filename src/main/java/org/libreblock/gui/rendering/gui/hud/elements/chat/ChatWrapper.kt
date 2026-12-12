@@ -16,10 +16,12 @@ package org.libreblock.gui.rendering.gui.hud.elements.chat
 
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.gui.rendering.font.text.TextLayout
 
-/** Splits a chat message into display lines (spec ui/chat statement 17). */
+/** Splits a chat message into display lines (spec ui/chat statement 17); an object content is one placeholder glyph and stays whole (rendering/text statement 47). */
 object ChatWrapper {
 
     /** A wrapped line; [pieces] start with the unstyled indent space when the line follows a width break. */
@@ -54,7 +56,7 @@ object ChatWrapper {
         val chars = ArrayList<Char>()
         val owners = ArrayList<Int>()
         for ((index, piece) in pieces.withIndex()) {
-            for (char in piece.message) {
+            for (char in TextLayout.glyphs(piece)) {
                 chars += char
                 owners += index
             }
@@ -69,7 +71,7 @@ object ChatWrapper {
                 val owner = owners[index]
                 var stop = index
                 while (stop < end && owners[stop] == owner) stop++
-                line += pieces[owner].copy(message = String(chars.subList(index, stop).toCharArray())).also { it.insertion = pieces[owner].insertion; it.font = pieces[owner].font }
+                line += if (pieces[owner] is ObjectComponent) pieces[owner] else pieces[owner].copy(message = String(chars.subList(index, stop).toCharArray())).also { it.insertion = pieces[owner].insertion; it.font = pieces[owner].font }
                 index = stop
             }
             lines += Line(line, indent)

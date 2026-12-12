@@ -23,6 +23,14 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
+import org.libreblock.gui.rendering.textures.atlas.TextureLookups
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
@@ -49,34 +57,64 @@ class ObjectCodePointRenderer(
         render(position.x, y, color, scale, consumer, options)
     }
 
+    /** Whether a layer still waits for its texture; such a glyph has to be drawn again later. */
+    val pending get() = layers.any { !it.ready }
+
     private fun render(x: Float, y: Float, color: RGBAColor, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
         val start = Vec2f(x, y + topOffset * scale)
         val end = Vec2f(x + SIZE * scale, y + (topOffset + SIZE) * scale)
         for (layer in layers) {
-            if (layer.texture.state != DynamicTextureState.LOADED) continue
+            if (!layer.ready) continue
             consumer.addChar(start, end, layer.texture, layer.uvStart, layer.uvEnd, 0.0f, 0.0f, color, options)
         }
     }
 
-    class Layer(val texture: DynamicTexture, val uvStart: Vec2f, val uvEnd: Vec2f)
+    /** A region of a texture, in fractions of the image; a static texture maps them into its array layer. */
+    class Layer(val texture: ShaderTexture, private val start: Vec2f, private val end: Vec2f) {
+        val ready
+            get() = when (texture) {
+                is DynamicTexture -> texture.state == DynamicTextureState.LOADED
+                is Texture -> texture.uploaded
+                else -> true
+            }
+        val uvStart get() = if (texture is Texture) texture.transformUV(start) else start
+        val uvEnd get() = if (texture is Texture) texture.transformUV(end) else end
+    }
 
-    /** Resolves object sprites against the client's assets; unknown atlases give the missing glyph. */
+    /** Resolves object sprites against the client's atlases (rendering/textures rule 43); unknown atlases give the missing glyph. */
     class Provider(private val context: RenderContext) {
         private val cache: MutableMap<ObjectComponent.ObjectSprite, CodePointRenderer> = ConcurrentHashMap()
+        private var atlases: TextureAtlasRegistry? = null
 
-        operator fun get(sprite: ObjectComponent.ObjectSprite) = cache.getOrPut(sprite) { create(sprite) }
+        operator fun get(sprite: ObjectComponent.ObjectSprite): CodePointRenderer {
+            val atlases = context.textures.atlases
+            if (atlases !== this.atlases) {
+                cache.clear()
+                this.atlases = atlases
+            }
+            if (sprite is ObjectComponent.AtlasSprite && atlases == null) return EMPTY
+            return cache.getOrPut(sprite) { create(sprite, atlases) }
+        }
 
-        private fun create(sprite: ObjectComponent.ObjectSprite): CodePointRenderer = when (sprite) {
-            is ObjectComponent.AtlasSprite -> {
-                val assets = context.environment.assets
-                if (assets.getOrNull(ResourceLocation(sprite.atlas.namespace, "atlases/${sprite.atlas.path}.json")) == null) MISSING
-                else ObjectCodePointRenderer(listOfNotNull(texture(sprite.sprite.texture())?.let { Layer(it, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f)) }))
+        private fun create(sprite: ObjectComponent.ObjectSprite, atlases: TextureAtlasRegistry?): CodePointRenderer = when (sprite) {
+            is ObjectComponent.AtlasSprite -> when (val resolved = TextureLookups.resolveTextSprite(atlases!!.atlases, sprite.atlas, sprite.sprite)) {
+                is TextureLookups.TextSpriteResolution.Sprite -> ObjectCodePointRenderer(listOf(Layer(texture(atlases, resolved.atlas, resolved.sprite), START, END)))
+                TextureLookups.TextSpriteResolution.MissingGlyph -> MISSING
             }
 
             is ObjectComponent.PlayerSprite -> {
                 val skin = texture((sprite.texture ?: ObjectComponent.defaultSkin(sprite.defaultSkin)).texture())
                 ObjectCodePointRenderer(if (skin == null) emptyList() else listOfNotNull(Layer(skin, FACE_START, FACE_END), if (sprite.hat) Layer(skin, HAT_START, HAT_END) else null))
             }
+        }
+
+        /** The static texture of an atlas sprite, uploaded with the next frame when it is new. */
+        private fun texture(atlases: TextureAtlasRegistry, atlas: TextureAtlasType, sprite: AtlasSprite): Texture {
+            val textures = context.textures
+            if (sprite.id == MissingTexture.ID) return textures.debugTexture
+            val texture = if (atlases[sprite.file] === sprite) textures.static.create(sprite.file) else textures.static.create(ResourceLocation(sprite.id.namespace, "text_object/${atlas.atlasId.path}/${sprite.id.path}"), loader = SpriteTextureLoader(sprite))
+            if (!texture.uploaded) context.queue += { textures.static.load(null); textures.static.upload(null) }
+            return texture
         }
 
         private fun texture(path: ResourceLocation): DynamicTexture? {
@@ -88,6 +126,9 @@ class ObjectCodePointRenderer(
     companion object {
         const val SIZE = 8.0f
         val MISSING = EmptyCodeRenderer(MissingGlyph.ADVANCE)
+        private val EMPTY = ObjectCodePointRenderer(emptyList())
+        private val START = Vec2f(0.0f, 0.0f)
+        private val END = Vec2f(1.0f, 1.0f)
         private val FACE_START = Vec2f(8.0f / 64, 8.0f / 64)
         private val FACE_END = Vec2f(16.0f / 64, 16.0f / 64)
         private val HAT_START = Vec2f(40.0f / 64, 8.0f / 64)

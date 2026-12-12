@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.mount
 
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.horse.Llama
@@ -95,10 +96,10 @@ class LlamaRenderer<E : Llama>(renderer: EntitiesRenderer, entity: E) : LivingMo
         when (LlamaDecor.of(state.baby, entity is TraderLlama, MountEquipment.asset(stack) != null)) {
             LlamaDecor.NONE -> Unit
             LlamaDecor.EQUIPMENT -> {
-                val draws = MountEquipment.draws(stack, DECOR)
+                val draws = MountEquipment.draws(stack, DECOR, entity.session.registries)
                 if (draws.isEmpty()) return
                 animate(adultDecor, state)
-                for (draw in draws) submit(draw.name, ADULT_DECOR, adultDecor, base, tint = draw.tint)
+                for (draw in draws) submit(draw, ADULT_DECOR, adultDecor, base)
             }
 
             LlamaDecor.TRADER -> {

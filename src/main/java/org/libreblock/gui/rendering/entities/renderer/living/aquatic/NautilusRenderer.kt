@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.aquatic
 
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
@@ -129,10 +130,10 @@ class NautilusRenderer<E : AbstractNautilus>(renderer: EntitiesRenderer, entity:
         submitBase(model.name, model.mesh, pose, base)
         if (state.baby) return
         for ((stack, use) in listOf(armor to BODY, entity.equipment[EquipmentSlots.SADDLE] to SADDLE)) {
-            val draws = MountEquipment.draws(stack, use)
+            val draws = MountEquipment.draws(stack, use, entity.session.registries)
             if (draws.isEmpty()) continue
             val layer = pose(use.mesh, state)
-            for (draw in draws) submit(draw.name, use.mesh, layer, base, tint = draw.tint)
+            for (draw in draws) submit(draw, use.mesh, layer, base)
         }
     }
 

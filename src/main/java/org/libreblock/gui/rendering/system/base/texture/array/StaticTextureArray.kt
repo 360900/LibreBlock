@@ -47,6 +47,10 @@ abstract class StaticTextureArray(
     private var baseAnimations = 0
     private val lock = RWLock.rwlock()
 
+    /** Rises whenever textures gain, lose or change their layers */
+    var revision = 0
+        private set
+
     val animator = SpriteAnimator(context)
     var state: TextureArrayStates = TextureArrayStates.PREPARING
         protected set
@@ -62,6 +66,7 @@ abstract class StaticTextureArray(
     }
 
     protected fun refreshShaders() {
+        revision++
         for ((shader, names) in shaders) {
             for (name in names) {
                 apply(shader, name)
@@ -236,7 +241,7 @@ abstract class StaticTextureArray(
     protected open fun unload(textures: Collection<Texture>) = Unit
 
     /** Every texture that holds a layer */
-    protected open fun uploaded(): Collection<Texture> = emptyList()
+    open fun uploaded(): Collection<Texture> = emptyList()
 
     /** Uploads [textures] again into their layers, the arrays rebuilt with the current [mipmaps] */
     protected open fun reupload(textures: Collection<Texture>) = Unit

@@ -20,6 +20,7 @@ import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
@@ -36,6 +37,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.Mesh
 
 /** Front and back text of signs and hanging signs (rendering/block-entity-models, behaviors 27 to 33). */
 class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBlockEntityRenderer<SignBlockEntity>(entity, context) {
@@ -44,6 +46,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
     private val wall = "wall" in path
     private var sides: Any? = null
     private var obfuscated = false
+    private var objects = false
 
     override fun draw(system: BlockEntityRenderSystem) {
         val camera = context.requireSession().camera.entity.renderInfo.position
@@ -58,17 +61,27 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         if (sides != this.sides) {
             this.sides = sides
             obfuscated = obfuscated(front.first, back.first)
+            objects = (front.first + back.first).any { line -> TextLayout.pieces(line).any { it is ObjectComponent } }
         }
+        val obfuscated = obfuscated || (objects && (front.first + back.first).any { TextLayout.pending(it, context.font) })
         val key = meshKey(listOf(front, back, outline, light, context.camera.offset.offset, entity.state), obfuscated)
-        val mesh = mesh("text", key) {
-            val builder = ChunkMeshBuilder(context, 64)
-            val drawn = build(builder, entity.front, front, outline, false) or build(builder, entity.back, back, outline, true)
-            if (drawn) builder.bake() else builder.drop().let { null }
-        } ?: return
-        context.system.reset(blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 10.0f)
+        val outlines = mesh("outline", key) { build(front, back, outline, true) }
+        val text = mesh("text", key) { build(front, back, outline, false) } ?: return
         system.text.use()
-        mesh.draw()
+        if (outlines != null) {
+            context.system.reset(blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+            outlines.draw()
+        }
+        context.system.reset(blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 10.0f)
+        text.draw()
         context.system.reset()
+    }
+
+    /** The outline copies of both sides (normal mode) or their fills (polygon offset mode), rendering/text statement 35. */
+    private fun build(front: Triple<List<ChatComponent>, *, Boolean>, back: Triple<List<ChatComponent>, *, Boolean>, outlineVisible: Boolean, outline: Boolean): Mesh? {
+        val builder = ChunkMeshBuilder(context, 64)
+        val drawn = build(builder, entity.front, front, outlineVisible, false, outline) or build(builder, entity.back, back, outlineVisible, true, outline)
+        return if (drawn) builder.bake() else builder.drop().let { null }
     }
 
     private fun side(text: SignBlockEntity.SignTextProperties, filtering: Boolean) = Triple((if (filtering) text.filtered else text.text).toList(), text.dye, text.glowing)
@@ -99,8 +112,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         }
     }.unsafe
 
-    private fun build(builder: ChunkMeshBuilder, properties: SignBlockEntity.SignTextProperties, side: Triple<List<ChatComponent>, *, Boolean>, outlineVisible: Boolean, back: Boolean): Boolean {
+    private fun build(builder: ChunkMeshBuilder, properties: SignBlockEntity.SignTextProperties, side: Triple<List<ChatComponent>, *, Boolean>, outlineVisible: Boolean, back: Boolean, outline: Boolean): Boolean {
         val colors = BlockEntityRenderLogic.signText(properties.dye, properties.glowing, outlineVisible)
+        val passes = BlockEntityRenderLogic.signPasses(colors).filter { it.outline == outline }
+        if (passes.isEmpty()) return false
         val light = if (colors.fullBright) LightLevel.MAX.index else this.light.index
         val height = if (hanging) 9 else 10
         val width = if (hanging) 60 else 90
@@ -112,10 +127,10 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
             if (lineWidth <= 0) continue
             val x = BlockEntityRenderLogic.signLineX(lineWidth).toFloat()
             val y = BlockEntityRenderLogic.signLineY(index, hanging)
-            colors.outline?.let { outline ->
-                for (offset in OUTLINE) line(builder, transform, x, y, light, PROPERTIES.copy(forcedColor = argb(outline), outline = offset), width, height, line)
+            for (pass in passes) {
+                val properties = if (pass.outline) PROPERTIES.copy(forcedColor = argb(pass.color), outline = Vec2f(pass.dx, pass.dy)) else PROPERTIES.copy(fallbackColor = argb(pass.color))
+                line(builder, transform, x, y, light, properties, width, height, line)
             }
-            line(builder, transform, x, y, light, PROPERTIES.copy(fallbackColor = argb(colors.color)), width, height, line)
             drawn = true
         }
         return drawn
@@ -138,7 +153,6 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
     companion object {
         /** No vertical char spacing: the glyphs start at the line's Y (behavior 31) and fit the 9 and 10 pixel line heights. */
         val PROPERTIES = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, allowNewLine = false)
-        val OUTLINE = listOf(Vec2f(-1, -1), Vec2f(-1, 0), Vec2f(-1, 1), Vec2f(0, -1), Vec2f(0, 1), Vec2f(1, -1), Vec2f(1, 0), Vec2f(1, 1))
 
         /** Lines with obfuscated text get new glyphs every frame (rendering/text statement 31), so their mesh is rebuilt every frame */
         fun obfuscated(vararg sides: List<ChatComponent>) = sides.any { side -> side.any { TextLayout.obfuscated(it) } }

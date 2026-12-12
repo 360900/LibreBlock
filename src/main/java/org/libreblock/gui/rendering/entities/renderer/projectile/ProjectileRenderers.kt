@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.projectile
 
+import org.libreblock.gui.rendering.glint.ItemGlint
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.WindCharge
@@ -77,11 +78,11 @@ class ArrowRenderer(renderer: EntitiesRenderer, entity: AbstractArrow) : ModelEn
     }
 }
 
-/** Behavior 83: the thrown trident; the enchantment glint render type is not available, so a foil trident is drawn plain. */
+/** Behavior 83: the thrown trident, with the entity glint when its synced foil flag is set (rendering/item-glint-dye rules 1 and 6). */
 class TridentRenderer(renderer: EntitiesRenderer, entity: ThrownTrident) : ModelEntityRenderer<ThrownTrident>(renderer, entity) {
 
     override fun submit(base: MMat4f) {
-        submit(MODEL.name, MODEL.mesh, null, MMat4f(base).apply { turn(this, entity.renderInfo.rotation.yaw, entity.renderInfo.rotation.pitch) })
+        submit(MODEL.name, MODEL.mesh, null, MMat4f(base).apply { turn(this, entity.renderInfo.rotation.yaw, entity.renderInfo.rotation.pitch) }, glint = ItemGlint.thrownTridentMode(entity.isEnchanted))
     }
 
     companion object {

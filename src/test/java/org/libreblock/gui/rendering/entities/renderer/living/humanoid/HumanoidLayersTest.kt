@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.entities.model.code.EquipmentLayers
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
+import org.libreblock.gui.rendering.glint.ItemGlint
 import kotlin.math.PI
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -309,5 +310,42 @@ class HumanoidLayersTest {
         WornHead.animate(piglin, "piglin", 0.0f)
         assertEquals(-0.7f, piglin["left_ear"].roll, 1.0E-6f)
         assertEquals(0.7f, piglin["right_ear"].roll, 1.0E-6f)
+    }
+
+    @Test
+    fun `equipment submissions with trim and glint`() {
+        val copper = listOf(MountEquipment.Layer(minecraft("copper"), false, null))
+        val overrides = listOf(EquipmentLayers.TrimOverride(material = minecraft("copper"), palette = minecraft("trim/copper_darker")))
+        val trim = EquipmentLayers.Trim(minecraft("coast"), minecraft("coast"), minecraft("copper"), minecraft("trim/copper"))
+        val layer = MountEquipment.name("armor", EquipmentLayers.HUMANOID, minecraft("copper"))
+
+        val trimmed = MountEquipment.draws(copper, overrides, EquipmentLayers.HUMANOID, "armor", trim = trim)
+        assertEquals(listOf(layer, layer), trimmed.map { it.name })
+        assertEquals(0, trimmed[0].glint)
+        assertNull(trimmed[0].trim)
+        assertEquals(minecraft("textures/trims/entity/humanoid/coast.png"), trimmed[1].trim!!.base)
+        assertEquals(minecraft("trim/copper_darker"), trimmed[1].trim!!.palette)
+        assertEquals(minecraft("textures/entity/equipment/humanoid/copper.png"), trimmed[1].trim!!.layer)
+        assertEquals(0xFFFFFF, trimmed[1].tint.rgb)
+        assertTrue(!trimmed[1].decal && trimmed[1].outline)
+
+        val other = MountEquipment.draws(copper, overrides, EquipmentLayers.HUMANOID, "armor", trim = EquipmentLayers.Trim(minecraft("coast"), minecraft("coast"), minecraft("gold"), minecraft("trim/gold"), decal = true))
+        assertEquals(minecraft("trim/gold"), other[1].trim!!.palette)
+        assertTrue(other[1].decal)
+
+        val foil = MountEquipment.draws(copper, overrides, EquipmentLayers.HUMANOID, "armor", foil = true, trim = trim)
+        assertEquals(listOf(0, 0, MountEquipment.GLINT or ItemGlint.OVERLAY), foil.map { it.glint })
+        assertEquals(listOf(true, true, false), foil.map { it.outline })
+        assertNull(foil[2].trim)
+
+        val leather = listOf(MountEquipment.Layer(minecraft("leather"), true, null), MountEquipment.Layer(minecraft("leather_overlay"), false, null))
+        val pending = MountEquipment.draws(leather, emptyList(), EquipmentLayers.HUMANOID, "armor", foil = true)
+        assertEquals(listOf(MountEquipment.name("armor", EquipmentLayers.HUMANOID, minecraft("leather_overlay"))), pending.map { it.name })
+        assertEquals(ItemGlint.STANDARD or ItemGlint.ARMOR, pending[0].glint)
+
+        val baby = MountEquipment.draws(copper, overrides, EquipmentLayers.HUMANOID_BABY, "armor", foil = true, trim = trim)
+        assertEquals(listOf(MountEquipment.GLINT), baby.map { it.glint })
+        assertNull(baby[0].trim)
+        assertTrue(MountEquipment.draws(emptyList(), overrides, EquipmentLayers.HUMANOID, "armor", foil = true, trim = trim).isEmpty())
     }
 }

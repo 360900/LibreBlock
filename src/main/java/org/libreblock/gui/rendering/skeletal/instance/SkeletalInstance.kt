@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.skeletal.instance
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4Operations
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.MVec3f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.TimeUtil.now
@@ -25,11 +26,16 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.skeletal.shader.BaseSkeletalShader
+import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class SkeletalInstance(
@@ -64,18 +70,34 @@ class SkeletalInstance(
         shader.light = light.raw.toInt()
         shader.alpha = 1.0f
         shader.overlay = OverlayTexture.color()
+        shader.glint = 0
+        shader.texture = LightmapSkeletalShader.NO_TEXTURE
         draw(shader)
     }
 
-    /** Draws lit by [light], tinted by [tint] and mixed with the packed [overlay] texel (rendering/shaders-core rules 23 and 27). */
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY) {
-        context.system.reset(faceCulling = false, blending = blending)
+    /** A texture drawn in place of the mesh's own; [scale] maps the mesh's layer uv into its layer. */
+    class TextureOverride(val texture: ShaderTexture, val scale: Vec2f)
+
+    /**
+     * Draws lit by [light], tinted by [tint] and mixed with the packed [overlay] texel (rendering/shaders-core rules 23 and 27). [glint] holds the
+     * mode bits of [ItemGlint]: inline glint, or with [ItemGlint.OVERLAY] the separate glint pass of rule 30 (depth equal, no depth write, glint
+     * blending). A [decal] writes no depth and passes at equal depth only.
+     */
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false) {
+        when {
+            glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
+            decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
+            else -> context.system.reset(faceCulling = false, blending = blending)
+        }
         val shader = context.skeletal.lightmapShader
         shader.use()
         shader.light = light.raw.toInt()
         shader.tint = tint
         shader.alpha = alpha
         shader.overlay = OverlayTexture.color(overlay)
+        shader.glint = glint
+        shader.texture = texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
+        if (texture != null) shader.textureScale = texture.scale
         draw(shader)
     }
 

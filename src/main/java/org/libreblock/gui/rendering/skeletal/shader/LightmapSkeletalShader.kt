@@ -13,7 +13,9 @@
 
 package org.libreblock.gui.rendering.skeletal.shader
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.light.LightmapBuffer
 import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.TintedShader
@@ -21,10 +23,21 @@ import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffe
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.data.text.formatting.color.ChatColors
 
-class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkeletalShader(native, buffer), LightShader, TintedShader {
+class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : BaseSkeletalShader(native, buffer), LightShader, TintedShader, GlintShader {
     var light by uniform("uLight", 0xFF, NativeShader::setUInt) // TODO: LightLevel
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
     var alpha by uniform("uTintAlpha", 1.0f)
     var overlay by uniform("uOverlay", OverlayTexture.color())
+
+    /** The glint mode bits of [org.libreblock.gui.rendering.glint.ItemGlint] of the draw. */
+    var glint by uniform("uGlint", 0, NativeShader::setUInt)
+
+    /** The shader id of a texture drawn in place of the mesh's own, or [NO_TEXTURE]; [textureScale] maps the mesh's uv into it. */
+    var texture by uniform("uTextureOverride", NO_TEXTURE, NativeShader::setUInt)
+    var textureScale by uniform("uTextureScale", Vec2f(1.0f, 1.0f))
     override val lightmap: LightmapBuffer by lightmap()
+
+    companion object {
+        const val NO_TEXTURE = -1
+    }
 }

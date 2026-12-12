@@ -22,6 +22,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.component.TextComponentRenderer
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -66,6 +67,9 @@ object TextLayout {
 
     /** Whether any drawn piece is obfuscated, so its glyphs change every time it is drawn (rendering/text statement 31) */
     fun obfuscated(text: ChatComponent) = pieces(text).any { FormattingCodes.OBFUSCATED in it.formatting }
+
+    /** Whether an object piece still waits for its texture, so the text has to be drawn again until it is there */
+    fun pending(text: ChatComponent, fonts: FontManager) = pieces(text).any { it is ObjectComponent && (fonts.getObject(it.sprite) as? ObjectCodePointRenderer)?.pending == true }
 
     /** The code points a piece draws: an object draws only its placeholder (spec statement 47). */
     fun glyphs(text: TextComponent): String = if (text is ObjectComponent) ObjectComponent.PLACEHOLDER.toString() else text.message

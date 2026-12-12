@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.base.query.RenderQuery
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.shader.ShaderManagement
+import org.libreblock.gui.rendering.system.base.texture.FloatTable
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
@@ -131,6 +132,9 @@ interface RenderSystem {
     fun createQuery(type: QueryTypes): RenderQuery
 
     fun createTextureManager(): TextureManager
+
+    /** A float table for shaders, null when the system has none. */
+    fun createFloatTable(): FloatTable? = null
 
     fun clear(vararg buffers: IntegratedBufferTypes)
 

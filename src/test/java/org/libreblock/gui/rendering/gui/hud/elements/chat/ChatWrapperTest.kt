@@ -20,6 +20,7 @@ import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.commands.CommandCheck
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
@@ -102,6 +103,15 @@ class ChatWrapperTest {
         assertFalse(trailing[1].indent)
         assertEquals(listOf(""), wrap("", 20).map { it.text })
         assertEquals(listOf(""), ChatWrapper.wrap(BaseComponent(), 20, advance).map { it.text })
+    }
+
+    @Test
+    fun `an object content wraps as one glyph and stays an object`() {
+        val stone = ObjectComponent(ObjectComponent.AtlasSprite(ObjectComponent.BLOCKS, minecraft("block/stone")), "[block/stone]")
+        val lines = ChatWrapper.wrap(BaseComponent(TextComponent("ab"), stone, TextComponent("cd e")), 30, advance)
+        assertEquals(listOf("ab[block/stone]cd", " e"), lines.map { it.text })
+        assertTrue(lines[0].pieces[1] === stone)
+        assertEquals(listOf("ab", "[block/stone]", "cd"), lines[0].pieces.map { it.message })
     }
 
     @Test

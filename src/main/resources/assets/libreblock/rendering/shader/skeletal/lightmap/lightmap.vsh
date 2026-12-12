@@ -25,15 +25,27 @@ flat out vec4 finLight;
 #include "libreblock:animation"
 #include "libreblock:light"
 #include "libreblock:skeletal/vertex"
+#include "libreblock:glint"
+
+#define NO_TEXTURE_OVERRIDE 0xFFFFFFFFu
 
 uniform uint uLight;
 uniform vec4 uTintColor;
 uniform float uTintAlpha;
+uniform uint uGlint;
+uniform uint uTextureOverride;// a texture drawn in place of the mesh's own (armor trims)
+uniform vec2 uTextureScale;
 
 
 void main() {
     run_skeletal(floatBitsToUint(vinTransformNormal), vinPosition);
-    setTexture(vinUV, vinTexture);
+    uint texture = floatBitsToUint(vinTexture);
+    if (uTextureOverride == NO_TEXTURE_OVERRIDE) {
+        setTexture(vinUV, texture);
+    } else {
+        setTexture(vinUV * uTextureScale, uTextureOverride);
+    }
+    glint_set(uGlint, texture, vinUV, vinPosition);
 
     finTintColor *= uTintColor;
     finTintColor.a *= uTintAlpha;

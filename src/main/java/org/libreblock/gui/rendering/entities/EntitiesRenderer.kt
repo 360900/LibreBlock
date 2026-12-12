@@ -20,6 +20,7 @@ import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.entities.renderer.living.mount.TrimTextures
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.register.EntityRenderFeatures
 import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
@@ -40,6 +41,7 @@ class EntitiesRenderer(
     val visibility = VisibilityManager(this)
     val drawer = EntityDrawer(this)
     val pickups = PickupAnimations(this)
+    val trims = TrimTextures(context)
     val queue = Queue()
 
 

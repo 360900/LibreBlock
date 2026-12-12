@@ -50,7 +50,7 @@ object EquipmentLayers {
 
     enum class PassKind { LAYER, TRIM, TRIM_DECAL, TRIM_GLINT }
 
-    data class Submission(val order: Int, val kind: PassKind, val texture: ResourceLocation?, val palette: ResourceLocation?, val color: Int, val glint: Boolean, val outline: Int)
+    data class Submission(val order: Int, val kind: PassKind, val texture: ResourceLocation?, val palette: ResourceLocation?, val color: Int, val glint: Boolean, val outline: Int, val layer: Layer? = null)
 
     data class Plan(val submissions: List<Submission>, val nextOrder: Int)
 
@@ -110,7 +110,7 @@ object EquipmentLayers {
             }
             if (color == 0) continue
             val texture = if (layer.usePlayerTexture && playerOverride != null) playerOverride else layerTexture(layerType, layer.texture)
-            out += Submission(order++, PassKind.LAYER, texture, null, color, pendingGlint, outline)
+            out += Submission(order++, PassKind.LAYER, texture, null, color, pendingGlint, outline, layer)
             pendingGlint = false
         }
         if (trimmed) {

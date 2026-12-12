@@ -157,4 +157,27 @@ class ItemGlintTest {
         assertEquals(0.4225f, result[1], 1.0E-6f)
         assertEquals(0.6304f, result[2], 1.0E-6f)
     }
+
+    @Test
+    fun `standard glint source is the atlas uv of a sprite and the own uv of a texture`() {
+        val still = ItemGlint.matrix(0L, 0.5, ItemGlint.ITEM_SCALE)
+        val sprite = ItemGlint.source(0.4375f, 0.1875f, 0.5625f, 0.3125f, Vec2f(1.0f, 1.0f))
+        val atlas = ItemGlint.source(sprite, 0.5f, 0.5f)
+        assertEquals(0.5f, atlas.x, 1.0E-6f)
+        assertEquals(0.25f, atlas.y, 1.0E-6f)
+        val uv = ItemGlint.transform(still, atlas.x, atlas.y)
+        assertEquals(3.5919347f, uv.x, 1.0E-5f)
+        assertEquals(2.6642082f, uv.y, 1.0E-5f)
+
+        val small = ItemGlint.source(ItemGlint.source(0.4375f, 0.1875f, 0.5625f, 0.3125f, Vec2f(0.5f, 0.25f)), 0.25f, 0.125f)
+        assertEquals(0.5f, small.x, 1.0E-6f)
+        assertEquals(0.25f, small.y, 1.0E-6f)
+
+        val armor = ItemGlint.source(ItemGlint.source(0.0f, 0.0f, 1.0f, 1.0f, Vec2f(1.0f, 0.5f)), 1.0f, 0.0f)
+        assertEquals(Vec2f(1.0f, 0.0f), armor)
+        val scaled = ItemGlint.transform(ItemGlint.matrix(0L, 0.5, ItemGlint.ARMOR_SCALE), armor.x, armor.y)
+        assertEquals(0.157569f, scaled.x, 1.0E-6f)
+        assertEquals(0.027784f, scaled.y, 1.0E-6f)
+        assertEquals(Vec2f(1.0f, 1.0f), ItemGlint.source(ItemGlint.source(0.0f, 0.0f, 1.0f, 1.0f, Vec2f(1.0f, 0.5f)), 1.0f, 0.5f))
+    }
 }

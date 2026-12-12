@@ -25,18 +25,25 @@ out lowp vec4 foutColor;
 #include "libreblock:alpha"
 #include "libreblock:fog"
 #include "libreblock:animation"
+#include "libreblock:glint"
 
 flat in vec4 finLight;
 uniform vec4 uOverlay;
 
-// rendering/shaders-core rule 27: texture times lit colour, then the overlay mix of rule 23, then the lightmap
+// rendering/shaders-core rule 27: texture times lit colour, then the overlay mix of rule 23, then the lightmap, then the inline glint; rule 30 for the separate glint pass
 void main() {
     applyDefaults();
+    if ((finGlint & GLINT_OVERLAY) != 0u) {
+        glint_pass();
+        return;
+    }
     applyTint();
     vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
     if (texel.a < ALPHA_CUTOUT) discard;
     foutColor *= texel;
+    glint_alpha();
     foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
     foutColor *= finLight;
+    glint_apply();
     fog_set();
 }

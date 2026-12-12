@@ -15,18 +15,49 @@ package org.libreblock.gui.rendering.glint
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.system.base.shader.ShaderUniforms
+import org.libreblock.gui.rendering.system.base.texture.FloatTable
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.lwjgl.system.MemoryUtil.memAllocFloat
+import org.lwjgl.system.MemoryUtil.memFree
 
-/** Uploads the glint matrices, textures and strength to every [GlintShader] once per frame. */
+/** Uploads the glint matrices, textures, source UV table and strength to every [GlintShader] once per frame. */
 class GlintManager(val context: RenderContext) {
     private val profile get() = context.profile.glint
+    private var table: FloatTable? = null
+    private var revision = -1
 
     fun register() {
         context.textures.static.create(ITEM_TEXTURE, mipmaps = false)
         context.textures.static.create(ARMOR_TEXTURE, mipmaps = false)
+    }
+
+    /** One vector per static texture, at (layer, array): its glint source UV offset and scale ([ItemGlint.source]). */
+    private fun table(): FloatTable? {
+        val static = context.textures.static
+        if (static.state != TextureArrayStates.UPLOADED) return table
+        if (revision == static.revision) return table
+        val table = table ?: context.system.createFloatTable()?.also { table = it } ?: return null
+        revision = static.revision
+        val textures = static.uploaded().filter { it.uploaded }
+        val width = (textures.maxOfOrNull { ShaderTextureIds.layer(it.shaderId) } ?: 0) + 1
+        val data = memAllocFloat(width * ShaderTextureIds.MAX_ARRAYS * 4)
+        for (index in 0 until width * ShaderTextureIds.MAX_ARRAYS) data.put(index * 4 + 2, 1.0f).put(index * 4 + 3, 1.0f)
+        for (texture in textures) {
+            val id = texture.shaderId
+            val sprite = texture.sprite
+            val end = texture.transformUV(Vec2f(1.0f, 1.0f))
+            val rect = if (sprite == null) ItemGlint.source(0.0f, 0.0f, 1.0f, 1.0f, end) else ItemGlint.source(sprite.u0, sprite.v0, sprite.u1, sprite.v1, end)
+            data.put((ShaderTextureIds.array(id) * width + ShaderTextureIds.layer(id)) * 4, rect)
+        }
+        table.upload(width, ShaderTextureIds.MAX_ARRAYS, data)
+        memFree(data)
+        return table
     }
 
     private fun ready(texture: Texture?): Texture? {
@@ -44,6 +75,7 @@ class GlintManager(val context: RenderContext) {
         val itemTexture = ready(context.textures.static[ITEM_TEXTURE])
         val armorTexture = ready(context.textures.static[ARMOR_TEXTURE]) ?: itemTexture
         val strength = if (itemTexture == null) 0.0f else profile.strength
+        val table = table()
 
         for (shader in context.system.shader) {
             if (shader !is GlintShader) continue
@@ -59,10 +91,13 @@ class GlintManager(val context: RenderContext) {
             native["uGlintArmorUVEnd"] = armorTexture?.renderData?.transformUV(Vec2f(1.0f, 1.0f)) ?: Vec2f(1.0f, 1.0f)
             native["uGlintArmorSize"] = armorTexture?.size?.let { Vec2f(it.x.toFloat(), it.y.toFloat()) } ?: Vec2f(1.0f, 1.0f)
             native["uGlintStrength"] = strength
+            native.setUInt("uGlintTable", table?.unit ?: NO_TABLE)
+            if (table != null) native.setTexture("${ShaderUniforms.TEXTURES}[${table.unit}]", table.unit)
         }
     }
 
     companion object {
+        const val NO_TABLE = -1
         val ITEM_TEXTURE = ItemGlint.ITEM_TEXTURE.texture()
         val ARMOR_TEXTURE = ItemGlint.ARMOR_TEXTURE.texture()
     }

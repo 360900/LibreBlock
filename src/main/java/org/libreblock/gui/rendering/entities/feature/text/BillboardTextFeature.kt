@@ -50,6 +50,7 @@ open class BillboardTextFeature(
             unload = true
         }
     private var obfuscated = text != null && TextLayout.obfuscated(text)
+    private var pending = false
     var offset: Float = offset
         set(value) {
             if (field == value) return
@@ -60,7 +61,7 @@ open class BillboardTextFeature(
 
     override fun update(delta: Duration) {
         super.update(delta)
-        if (unload || this.mesh == null || obfuscated) {
+        if (unload || this.mesh == null || obfuscated || pending) {
             val text = this.text ?: return
             if (text.length == 0) return
             createMesh(text)
@@ -78,6 +79,7 @@ open class BillboardTextFeature(
 
         this.mesh = mesh.bake()
         this.info = info
+        this.pending = TextLayout.pending(text, renderer.renderer.context.font)
     }
 
     private fun updateMatrix() {

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.builtin.ItemDefaultsTable
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -28,7 +29,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipmen
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 
 /**
- * Behavior 156 with the layer colours of behavior 155: the humanoid armor layer. Trims and glint are not drawn. Equipment layer models are
+ * Behavior 156 with the layers, trim and glint of behavior 155: the humanoid armor layer. Equipment layer models are
  * registered at load time for [assets]; the equippable of an item is its `minecraft:equippable` patch, else its item default (data/item-defaults).
  */
 object HumanoidArmor {
@@ -113,11 +114,11 @@ object HumanoidArmor {
                 val stack = renderer.entity.equipment[slot]
                 val asset = asset(stack, slot) ?: continue
                 val use = meshes.use(slot, baby) ?: continue
-                val draws = MountEquipment.draws(asset, use.type, use.model, MountEquipment.dye(stack))
+                val draws = MountEquipment.draws(stack, use, renderer.entity.session.registries, asset)
                 if (draws.isEmpty()) continue
                 val pose = poses.getOrPut(use.model) { ModelPose(use.mesh) }
                 follow(pose, body, visibility)
-                for (draw in draws) renderer.submit(draw.name, use.mesh, pose, base, tint = draw.tint, translucent = false)
+                for (draw in draws) renderer.submit(draw, use.mesh, pose, base, translucent = false)
             }
         }
     }

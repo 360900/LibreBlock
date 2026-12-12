@@ -15,10 +15,14 @@ package org.libreblock.gui.rendering.camera.view.person
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.properties.EntityAttachments
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.blocks.types.pixlyzer.entity.BedBlock
@@ -31,16 +35,26 @@ import kotlin.time.Duration
 interface PersonView : CameraView {
     val camera: Camera
 
-    /** Spec rendering/camera rules 9, 11 and 20: the camera entity's interpolated eye and view rotation. */
+    /** Spec rendering/camera rules 8 to 11 and 20: the camera entity's interpolated eye and view rotation. */
     fun place(detached: Boolean): Pair<Vec3d, EntityRotation> {
         val entity = camera.context.requireSession().camera.entity
         val ticker = camera.ticker
-        val position = entity.renderInfo.position.plus(y = ticker.eye(ticker.partial).toDouble())
+        val eye = ticker.eye(CameraPlacement.partial(entity.isFrozen, ticker.partial)).toDouble()
+        val position = minecart(entity, eye) ?: entity.renderInfo.position.plus(y = eye)
         val rotation = if (entity is LocalPlayerEntity) entity.physics.rotation else entity.renderInfo.rotation
         if (detached || entity !is LivingEntity || !entity.isSleeping) return Pair(position, rotation)
         val bed = entity.bedPosition?.let { camera.context.requireSession().world[it] }?.takeIf { it.block is BedBlock }
         val yaw = bed?.let { BED_YAW[it.getFacing()] }
         return Pair(CameraPlacement.sleeping(position), CameraPlacement.sleeping(yaw))
+    }
+
+    /** Rule 10: riding a minecart of the new movement that has a pending interpolation step. */
+    private fun minecart(entity: Entity, eye: Double): Vec3d? {
+        val cart = entity.attachment.vehicle as? AbstractMinecart ?: return null
+        if (!cart.experimental || cart.track.isEmpty()) return null
+        val position = cart.physics.position
+        val attachment = EntityAttachments.rotate(entity.vehicleAttachment(cart), entity.physics.rotation.yaw)
+        return CameraPlacement.minecart(cart.trackLerp(entity.renderInfo.partial(now())).position, position + cart.passengerAttachment(entity), position, attachment, eye)
     }
 
     override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {

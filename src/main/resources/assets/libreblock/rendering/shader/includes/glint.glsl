@@ -24,13 +24,19 @@
 
 #ifdef SHADER_TYPE_VERTEX
 flat out uint finGlint;
+flat out uvec2 finGlintTexture;// array and layer of the texture the uv belongs to
 out vec2 finGlintUV;
 out vec3 finGlintPosition;
 
-void glint_set(uint texture, vec2 uv, vec3 position) {
-    finGlint = texture & GLINT_MASK;
+void glint_set(uint mode, uint texture, vec2 uv, vec3 position) {
+    finGlint = mode & GLINT_MASK;
+    finGlintTexture = uvec2(texture >> 27u, (texture >> 12u) & 0x7FFFu);
     finGlintUV = uv;
     finGlintPosition = position;
+}
+
+void glint_set(uint texture, vec2 uv, vec3 position) {
+    glint_set(texture, texture, uv, position);
 }
 #endif
 
@@ -45,8 +51,10 @@ uniform uint uGlintArmorTexture;
 uniform vec2 uGlintArmorUVEnd;
 uniform vec2 uGlintArmorSize;
 uniform float uGlintStrength;
+uniform uint uGlintTable;
 
 flat in uint finGlint;
+flat in uvec2 finGlintTexture;
 in vec2 finGlintUV;
 in vec3 finGlintPosition;
 
@@ -82,8 +90,15 @@ vec4 glint_texel(vec2 uv) {
     return mix(top, bottom, f.y);
 }
 
+// the glint source uv of the drawn texture: its atlas uv for an atlas sprite, else its own uv (table of GlintManager)
+vec2 glint_source() {
+    if (uGlintTable >= uint(TEXTURE_UNITS)) return finGlintUV;
+    vec4 rect = texture_fetch(uGlintTable, ivec3(int(finGlintTexture.y), int(finGlintTexture.x), 0));
+    return rect.xy + finGlintUV * rect.zw;
+}
+
 vec2 glint_uv() {
-    vec2 uv = finGlintUV;
+    vec2 uv = glint_source();
     if ((finGlint & GLINT_SPECIAL) != 0u) {
         #ifdef GLINT_GUI
         uv = glint_decal(finGlintPosition, vec3(0.0f, 0.0f, 1.0f), 0.5f);
@@ -107,18 +122,30 @@ void glint_apply() {
     foutColor.rgb += g * g;
 }
 
-void glint_overlay() {
-    if ((finGlint & GLINT_OVERLAY) == 0u) return;
-    vec4 texel = glint_texel(glint_uv());
-    if (texel.a < 0.1f) return;
+// what fog leaves of the glint
+float glint_fade() {
     float fog = 0.0f;
     #ifdef FOG
     if ((uFogFlags & FOG_ENABLE) != 0u) {
         fog = max(fog_environmental(), fog_render());
     }
     #endif
-    vec3 src = (1.0f - fog) * uGlintStrength * texel.rgb;
+    return (1.0f - fog) * uGlintStrength;
+}
+
+void glint_overlay() {
+    if ((finGlint & GLINT_OVERLAY) == 0u) return;
+    vec4 texel = glint_texel(glint_uv());
+    if (texel.a < 0.1f) return;
+    vec3 src = glint_fade() * texel.rgb;
     foutColor.rgb += src * src;
+}
+
+// the separate glint pass (rule 7), drawn with the glint blending: source colour times source plus destination
+void glint_pass() {
+    vec4 texel = glint_texel(glint_uv());
+    if (texel.a < 0.1f) discard;
+    foutColor = vec4(glint_fade() * texel.rgb, texel.a);
 }
 #endif
 

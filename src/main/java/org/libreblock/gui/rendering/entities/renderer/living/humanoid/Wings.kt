@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -96,7 +97,7 @@ object Wings {
             val stack = renderer.entity.equipment[EquipmentSlots.CHEST]
             val asset = asset(stack) ?: return emptyList()
             val use = if (baby) BABY else ADULT
-            val draws = MountEquipment.draws(asset, use.type, use.model, MountEquipment.dye(stack))
+            val draws = MountEquipment.draws(stack, use, renderer.entity.session.registries, asset)
             if (draws.isEmpty()) return emptyList()
             val pose = poses.getOrPut(use.model) { ModelPose(use.mesh) }
             pose.reset()
@@ -104,7 +105,7 @@ object Wings {
             val matrix = MMat4f(base).apply { translateAssign(Vec3f(0.0f, 0.0f, BACK)) }
             val kept = ArrayList<MountEquipment.Draw>()
             for (draw in draws) {
-                if (override && draw.player) kept += draw else renderer.submit(draw.name, use.mesh, pose, matrix, tint = draw.tint, translucent = false)
+                if (override && draw.player) kept += draw else renderer.submit(draw, use.mesh, pose, matrix, translucent = false)
             }
             return kept
         }

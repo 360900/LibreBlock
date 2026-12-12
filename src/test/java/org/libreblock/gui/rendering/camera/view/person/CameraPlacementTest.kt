@@ -39,6 +39,23 @@ class CameraPlacementTest {
     }
 
     @Test
+    fun `frozen camera entity uses partial tick 1`() {
+        assertEquals(1.0f, CameraPlacement.partial(true, 0.25f))
+        assertEquals(0.25f, CameraPlacement.partial(false, 0.25f))
+        val position = Vec3d(10.5, 64.0, -3.5)
+        assertVec(Vec3d(12.5, 65.62, -3.5), CameraPlacement.eye(position, Vec3d(12.5, 64.0, -3.5), 1.62, CameraPlacement.partial(true, 0.25f).toDouble()))
+    }
+
+    @Test
+    fun `minecart camera follows the interpolated cart`() {
+        val cart = Vec3d(3.0, 64.0, 5.0)
+        val riding = Vec3d(3.0, 64.1875, 5.0)
+        val attachment = Vec3d(0.0, 0.6, 0.0)
+        assertVec(Vec3d(2.25, 63.5875 + 1.62, 5.5), CameraPlacement.minecart(Vec3d(2.25, 64.0, 5.5), riding, cart, attachment, 1.62))
+        assertVec(Vec3d(3.0, 65.2075, 5.0), CameraPlacement.minecart(cart, riding, cart, attachment, 1.62))
+    }
+
+    @Test
     fun `third person back and front`() {
         val rotation = EntityRotation(0.0f, 0.0f)
         assertVec(Vec3d(0.5, 65.62, -3.5), CameraPlacement.detach(eye, rotation, 4.0f))

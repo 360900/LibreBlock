@@ -112,6 +112,14 @@ object ItemGlint {
         return matrix.unsafe
     }
 
+    /**
+     * The glint source UV of a texture as offset and scale of its layer UV (rules 5 and 6, rendering/items rule 37): the atlas UV of an
+     * atlas sprite spanning ([u0], [v0]) to ([u1], [v1]) of its atlas, the texture's own UV otherwise (0 to 1); [end] is the layer UV of the texture's far corner.
+     */
+    fun source(u0: Float, v0: Float, u1: Float, v1: Float, end: Vec2f) = floatArrayOf(u0, v0, (u1 - u0) / end.x, (v1 - v0) / end.y)
+
+    fun source(rect: FloatArray, u: Float, v: Float) = Vec2f(rect[0] + u * rect[2], rect[1] + v * rect[3])
+
     fun transform(matrix: Mat4f, u: Float, v: Float) = Vec2f(matrix[0, 0] * u + matrix[0, 1] * v + matrix[0, 3], matrix[1, 0] * u + matrix[1, 1] * v + matrix[1, 3])
 
     /** The nearest cardinal direction of a normal, tested down, up, north, south, west, east; ties keep the earlier one. */
