@@ -18,6 +18,9 @@ layout (location = 1) in vec2 vinUV;
 layout (location = 2) in float vinTexture;
 layout (location = 3) in float vinTintColor;
 
+// flat colour bit of the texture id (see ShaderTextureIds): the quad takes its colour from the tint and only its alpha from the texture
+flat out uint finFlat;
+
 
 #include "libreblock:vsh"
 #include "libreblock:tint"
@@ -30,5 +33,6 @@ void main() {
     finTintColor = getRGBAColor(floatBitsToUint(vinTintColor));
 
     setTexture(vinUV, vinTexture);
+    finFlat = floatBitsToUint(vinTexture) & 512u;
     glint_set(floatBitsToUint(vinTexture), vinUV, vec3(vinUV.x, 1.0f - vinUV.y, 0.0f));
 }

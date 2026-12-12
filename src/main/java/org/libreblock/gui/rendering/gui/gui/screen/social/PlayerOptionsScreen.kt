@@ -40,6 +40,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
     init {
         this += TextElement(guiRenderer, text("gui.player_options.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 6.0f))
+        this += SocialEntryElement.Face(guiRenderer, entry)
         this += ButtonElement(guiRenderer, entry.name) { SystemUtil.api?.setClipboard(entry.name) }
         this += status
         this += ButtonElement(guiRenderer, text("gui.player_options.send_request"), disabled = true) {}

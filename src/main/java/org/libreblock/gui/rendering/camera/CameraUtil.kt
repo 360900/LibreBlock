@@ -55,6 +55,13 @@ object CameraUtil {
         return mat.unsafe
     }
 
+    /** The perspective [layering] as a transform of camera-relative world space: the same scale, about the camera position [camera]. */
+    fun layering(bias: Float, camera: Vec3f): Mat4f = MMat4f().apply {
+        translateAssign(camera)
+        scaleAssign(1.0f - bias / 4096.0f)
+        translateAssign(Vec3f(-camera.x, -camera.y, -camera.z))
+    }.unsafe
+
     fun lookAt(eye: Vec3f, center: Vec3f, up: Vec3f): Mat4f {
         val f = (center - eye).normalize()
         val s = (f cross up).normalize()

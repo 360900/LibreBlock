@@ -46,6 +46,11 @@ enum class GuiBlend(
     }
 
     companion object {
+        /** [texture] as a mask: the quad is drawn in its tint colour with the texture's alpha. */
+        fun flat(texture: ShaderTexture): ShaderTexture = object : ShaderTexture by texture {
+            override val shaderId get() = texture.shaderId or ShaderTextureIds.FLAT
+        }
+
         fun of(shaderId: Int) = entries.getOrElse((shaderId and ShaderTextureIds.BLEND_MASK) ushr ShaderTextureIds.BLEND_SHIFT) { NORMAL }
     }
 }

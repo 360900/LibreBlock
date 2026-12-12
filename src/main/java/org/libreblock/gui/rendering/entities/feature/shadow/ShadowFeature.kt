@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityShadowPieces
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
@@ -37,9 +38,11 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
             mesh = null
             return
         }
-        val position = renderer.entity.renderInfo.position
+        val info = renderer.entity.renderInfo
+        val position = info.position - info.passengerOffset
         val offset = renderer.renderer.context.camera.offset.offset
-        val pose = Vec3f((position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat()) + renderer.shadowOffset
+        var pose = Vec3f((position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat()) + renderer.shadowOffset
+        if (renderer !is AvatarRenderer<*>) pose += info.passengerOffset.let { Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()) }
         val mesh = ShadowMeshBuilder(renderer, pieces.size)
         for (piece in pieces) {
             val quad = EntityShadowPieces.quad(piece, position.x, position.y, position.z, renderer.shadowRadius)
@@ -59,7 +62,7 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         val entity = renderer.entity
         if (!GameOptionsManager.options.entityShadows.value || entity.isInvisible || renderer.display != null) return emptyList()
         val world = entity.session.world
-        val position = entity.renderInfo.position
+        val position = entity.renderInfo.position - entity.renderInfo.passengerOffset
         val distance2 = Vec3dUtil.distance2(renderer.renderer.context.camera.view.view.eyePosition, entity.physics.position)
         return EntityShadowPieces.pieces(position.x, position.y, position.z, distance2, renderer.shadowRadius, renderer.shadowStrength, world.dimension.ambientLight.base, { EntityShadowPieces.floor(world, it) }, { EntityShadowPieces.light(world, it) })
     }

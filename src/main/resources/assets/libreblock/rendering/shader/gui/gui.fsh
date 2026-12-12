@@ -18,6 +18,8 @@
 
 out lowp vec4 foutColor;
 
+flat in uint finFlat;
+
 #include "libreblock:tint"
 #include "libreblock:texture"
 #include "libreblock:alpha"
@@ -28,6 +30,7 @@ void main() {
     applyDefaults();
     applyTint();
     applyTexel();
+    if (finFlat != 0u) foutColor.rgb = finTintColor.rgb;
     glint_alpha();
     glint_apply();
     glint_overlay();

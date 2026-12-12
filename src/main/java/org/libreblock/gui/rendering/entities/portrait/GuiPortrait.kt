@@ -19,6 +19,8 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -35,7 +37,7 @@ object GuiPortrait {
     val LIGHT_0 = normalize(0.2f, -1.0f, 1.0f)
     val LIGHT_1 = normalize(-0.2f, -1.0f, 0.0f)
 
-    private class Projected(val positions: FloatArray, val depth: Float, val quad: EntityPortrait.Quad, val color: Int)
+    private class Projected(val positions: FloatArray, val depth: Float, val quad: EntityPortrait.Quad, val diffuse: Float)
 
     /**
      * inventory/containers follow rule: a model point p goes to centre + (s, s, −s) × (Rz(180°) × Rx([tilt] degrees) × p + (0, [t], 0)),
@@ -104,16 +106,31 @@ object GuiPortrait {
                 positions[vertex * 2 + 1] = offset.y + point.y * scale
                 depth += point.z / 4.0f
             }
-            projected += Projected(positions, depth, quad, shade(quad.color, diffuse(normal)))
+            projected += Projected(positions, depth, quad, diffuse(normal))
         }
         projected.sortBy { it.depth }
         val bounds = floatArrayOf(offset.x + x0 * scale, offset.y + y0 * scale, offset.x + x1 * scale, offset.y + y1 * scale)
         for (entry in projected) {
-            val color = entry.color
-            val tint = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
+            val (color, added) = overlay(entry.quad.color, entry.diffuse, entry.quad.overlay)
             val glint = options.glint(entry.quad.glint)
-            ItemStackDrawer.clip(entry.positions, entry.quad.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, entry.quad.texture, tint, glint) }
+            ItemStackDrawer.clip(entry.positions, entry.quad.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, entry.quad.texture, tint(color), glint) }
+            if (added == null) continue
+            val mask = GuiBlend.ADD.texture(GuiBlend.flat(entry.quad.texture))
+            ItemStackDrawer.clip(entry.positions, entry.quad.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, mask, tint(added), options) }
         }
+    }
+
+    private fun tint(color: Int) = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
+
+    /**
+     * The entity overlay mix of rendering/shaders-core 23 for a quad lit by [diffuse], mix(overlay RGB, colour RGB, overlay alpha) × diffuse, as the
+     * colour of the textured quad and the colour added on top where the texture is opaque (null without an overlay).
+     */
+    fun overlay(color: Int, diffuse: Float, packed: Int): Pair<Int, Int?> {
+        val texel = OverlayTexture.sample(packed)
+        val weight = (texel ushr 24) / 255.0f
+        if (weight >= 1.0f) return Pair(shade(color, diffuse), null)
+        return Pair(shade(color, diffuse * weight), shade(texel or (0xFF shl 24), diffuse * (1.0f - weight)))
     }
 
     private fun face(positions: FloatArray): Vec3f? {

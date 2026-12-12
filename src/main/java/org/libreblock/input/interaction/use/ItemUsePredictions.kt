@@ -584,11 +584,20 @@ class ItemUsePredictions(private val use: UseHandler) {
     private fun useBoat(stack: ItemStack): ItemUseOutcome {
         val hit = (targets.fluidRay(TargetHandler.FluidModes.ANY) as? BlockTarget)?.position
         val eye = targets.eye(player)
-        val eyeInside = session.world.entities.any { it !== player && (it !is PlayerEntity || it.gamemode != Gamemodes.SPECTATOR) && it.physics.aabb?.contains(eye) == true }
+        val rotation = player.physics.rotation
+        val region = player.physics.aabb?.extend(InteractionMath.view(rotation.pitch, rotation.yaw) * 5.0)?.grow(1.0)
+        val eyeInside = region != null && targets.candidates(player, region).any { TargetHandler.contains(it.physics.aabb!!.grow(TargetHandler.pickRadius(it)), eye) }
         val type = ItemData.entityType(stack, session.registries)?.let { session.registries.entityType[it] }
         val isBoat = type != null && (type.identifier.path.endsWith("boat") || type.identifier.path.endsWith("raft"))
-        val collides = hit != null && type != null && !session.world.isSpaceEmpty(aabb = AABB(hit.x - type.width / 2.0, hit.y, hit.z - type.width / 2.0, hit.x + type.width / 2.0, hit.y + type.height, hit.z + type.width / 2.0))
+        val collides = hit != null && type != null && boatCollides(hit, type.width / 2.0, type.height.toDouble())
         return PerItemPredictions.useBoatAir(stack, hit, eyeInside, isBoat, collides)
+    }
+
+    /** The box of a boat placed at [hit] against block collision shapes, the entities a boat collides with and the world border. */
+    private fun boatCollides(hit: Vec3d, half: Double, height: Double): Boolean {
+        val box = AABB(hit.x - half, hit.y, hit.z - half, hit.x + half, hit.y + height, hit.z + half)
+        val world = session.world
+        return !world.isSpaceEmpty(aabb = box) || world.hasBoatCollision(box) || world.hasBorderCollision(hit.x, hit.z, box)
     }
 
     private fun hasAmmo(allowRockets: Boolean): Boolean {

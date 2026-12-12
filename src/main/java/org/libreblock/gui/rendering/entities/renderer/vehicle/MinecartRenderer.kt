@@ -47,16 +47,28 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/** Behaviors 82 and 126: every minecart with its display block; the old (default) rail placement, not the experimental new one. */
+/** Behaviors 82 and 126: every minecart with its display block, placed by the old (default) rail rule or the new experimental one. */
 class MinecartRenderer(renderer: EntitiesRenderer, entity: AbstractMinecart) : ModelEntityRenderer<AbstractMinecart>(renderer, entity) {
     private val block = FlashingBlockFeature(this, null).register()
+
+    /** New-behaviour render position: the interpolated cart position minus the entity render position while track steps run. */
+    override val renderOffset: Vec3f get() = step()?.let { offset(it.position, entity.renderInfo.position) } ?: Vec3f.EMPTY
+
+    private fun step() = if (entity.experimental) entity.trackStep(entity.renderInfo.partial) else null
 
     override fun submit(base: MMat4f) {
         val position = entity.renderInfo.position
         val rotation = entity.renderInfo.rotation
         val matrix = MMat4f(base)
         offset(matrix, entity.id ?: 0)
-        placement(matrix, ::rail, position, rotation.yaw, rotation.pitch)
+        if (entity.experimental) {
+            val step = step()
+            if (step != null) matrix.translateAssign(offset(step.position, position))
+            val current = entity.physics.rotation
+            placement(matrix, step?.yaw ?: current.yaw, step?.pitch ?: current.pitch)
+        } else {
+            placement(matrix, ::rail, position, rotation.yaw, rotation.pitch)
+        }
         rock(matrix, entity.shakingPower - partial, max(entity.shakingMultiplier - partial, 0.0f), entity.shakingDirection)
 
         val state = displayBlock()
@@ -209,6 +221,15 @@ class MinecartRenderer(renderer: EntitiesRenderer, entity: AbstractMinecart) : M
             matrix.translateAssign(Vec3f(0.0f, LIFT, 0.0f))
             matrix.rotateYAssign(rad(180.0f - yaw))
             matrix.rotateZAssign(rad(-pitch))
+        }
+
+        fun offset(cart: Vec3d, render: Vec3d) = Vec3f((cart.x - render.x).toFloat(), (cart.y - render.y).toFloat(), (cart.z - render.z).toFloat())
+
+        /** The new-behaviour placement: the turns around Y by the yaw and around Z by minus the pitch, then the lift. */
+        fun placement(matrix: MMat4f, yaw: Float, pitch: Float) {
+            matrix.rotateYAssign(rad(yaw))
+            matrix.rotateZAssign(rad(-pitch))
+            matrix.translateAssign(Vec3f(0.0f, LIFT, 0.0f))
         }
 
         /** Behaviors 81 and 126, entity/combat-visuals 5: the hurt rock in degrees, with the table sine. */

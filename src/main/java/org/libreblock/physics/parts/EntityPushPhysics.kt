@@ -47,7 +47,8 @@ object EntityPushPhysics {
         return true
     }
 
-    private fun LocalPlayerPhysics.isPushable() = entity.health > 0.0 && entity.gamemode != Gamemodes.SPECTATOR && !isClimbing()
+    /** physics/movement 5a. */
+    fun LocalPlayerPhysics.isPushable() = entity.health > 0.0 && entity.gamemode != Gamemodes.SPECTATOR && !isClimbing()
 
     private fun LocalPlayerPhysics.canBePushedBy(pusher: Entity, box: AABB): Boolean {
         val aabb = aabb ?: return false

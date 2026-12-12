@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.animation.BinaryAnimator
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.segment
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 
 /** Test vectors of entity/mob-client-ticks that need no session. */
@@ -69,6 +70,15 @@ class MobClientTicksUnitTest {
         assertEquals(1.25, VisibilityManager.viewScale(16, 10))
         assertEquals(2.5, VisibilityManager.viewScale(32, 0))
         assertEquals(1.0, VisibilityManager.viewScale(2, 12))
+    }
+
+    @Test
+    fun `no distance limit beside the view scale rule`() {
+        assertEquals(Double.MAX_VALUE, VisibilityManager.limit(-1))
+        assertEquals(64.0 * 64.0, VisibilityManager.limit(4))
+        // a ghast (box size 4) at 200 blocks with render distance 12: 4 × 64 × 1.5 = 384 blocks
+        assertTrue(OptionsSpec.entityVisible(200.0 * 200.0, 4.0, VisibilityManager.viewScale(-1, 12)))
+        assertFalse(OptionsSpec.entityVisible(384.0 * 384.0, 4.0, VisibilityManager.viewScale(-1, 12)))
     }
 
     @Test

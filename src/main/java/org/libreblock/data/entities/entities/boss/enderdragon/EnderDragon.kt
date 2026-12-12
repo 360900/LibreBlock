@@ -34,6 +34,7 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.KUtil.startInit
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -72,19 +73,16 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
         data[PHASE_DATA] = DragonPhases.DEATH.ordinal
     }
 
-    class Part(val width: Float, val height: Float) {
-        var position = Vec3d.EMPTY
-        var oldPosition = Vec3d.EMPTY
-    }
+    private fun part(index: Int, width: Float, height: Float) = EnderDragonPart(this, index, width, height).also { it.startInit() }
 
-    val head = Part(1.0f, 1.0f)
-    val neck = Part(3.0f, 3.0f)
-    val body = Part(5.0f, 3.0f)
-    val tail = arrayOf(Part(2.0f, 2.0f), Part(2.0f, 2.0f), Part(2.0f, 2.0f))
-    val wing1 = Part(4.0f, 2.0f)
-    val wing2 = Part(4.0f, 2.0f)
+    val head = part(0, 1.0f, 1.0f)
+    val neck = part(1, 3.0f, 3.0f)
+    val body = part(2, 5.0f, 3.0f)
+    val tail = arrayOf(part(3, 2.0f, 2.0f), part(4, 2.0f, 2.0f), part(5, 2.0f, 2.0f))
+    val wing1 = part(6, 4.0f, 2.0f)
+    val wing2 = part(7, 4.0f, 2.0f)
 
-    /** Sub-parts in id order, ids `id + 1..8` (entity/client-entities 22). */
+    /** Sub-parts in id order, ids `id + 1..8` (entity/interpolation-tracking 10c, entity/client-entities 22). */
     val parts = arrayOf(head, neck, body, tail[0], tail[1], tail[2], wing1, wing2)
 
     var flap = 0.0f
@@ -185,7 +183,7 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
         val c1 = VanillaMath.cos(r1)
         val hy = if (isSitting) -1.0f else (historyY(5) - historyY(0)).toFloat()
         val position = physics.position
-        fun Part.offset(x: Float, y: Float, z: Float) {
+        fun EnderDragonPart.offset(x: Float, y: Float, z: Float) {
             this.position = Vec3d(position.x + x, position.y + y, position.z + z)
         }
         body.offset(s1 * 0.5f, 0.0f, -c1 * 0.5f)

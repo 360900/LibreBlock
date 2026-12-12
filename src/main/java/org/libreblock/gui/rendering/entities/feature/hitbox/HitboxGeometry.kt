@@ -36,6 +36,9 @@ object HitboxGeometry {
     /** Rule 67. */
     fun eye(aabb: AABB, eyeHeight: Double) = AABB(aabb.min.x, aabb.min.y + eyeHeight - EYE_HALF, aabb.min.z, aabb.max.x, aabb.min.y + eyeHeight + EYE_HALF, aabb.max.z)
 
+    /** Rule 68: a dragon part's box moved by its own interpolated minus current position. */
+    fun part(aabb: AABB, old: Vec3d, current: Vec3d, partial: Float) = aabb + (old - current) * (1.0 - partial.toDouble())
+
     /** Rule 66: [position] is the passenger riding position plus the interpolation offset. */
     fun riding(position: Vec3d, vehicleWidth: Double, width: Double): AABB {
         val half = minOf(vehicleWidth, width) / 2.0

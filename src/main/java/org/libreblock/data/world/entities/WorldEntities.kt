@@ -20,6 +20,8 @@ import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observedSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragonPart
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.shapes.shape.Shape
@@ -44,6 +46,11 @@ class WorldEntities : Iterable<Entity> {
 
     @Volatile
     private var cached: List<Entity>? = null
+
+    /** The sub-parts of the tracked ender dragons (entity/interpolation-tracking 5). */
+    @Volatile
+    var dragonParts: List<EnderDragonPart> = emptyList()
+        private set
 
     /** Id of the removed vehicle that carried the local player (entity/interpolation-tracking 11a). */
     var formerVehicle: Int? = null
@@ -76,6 +83,7 @@ class WorldEntities : Iterable<Entity> {
             }
             entities += entity
             cached = null
+            if (entity is EnderDragon) dragonParts = dragonParts - entity.parts.toSet() + entity.parts
         }
     }
 
@@ -99,6 +107,7 @@ class WorldEntities : Iterable<Entity> {
                 entity.removed = true
                 if (!entities.remove(entity)) return@locked false
                 cached = null
+                if (entity is EnderDragon) dragonParts = dragonParts - entity.parts.toSet()
             }
             if (entityIdMap.containsKey(entity)) idEntityMap.remove(entityIdMap.removeInt(entity))
             entityUUIDMap.remove(entity)?.let { uuidEntityMap -= it }
@@ -184,6 +193,7 @@ class WorldEntities : Iterable<Entity> {
         val remove = this.entities.toMutableSet()
         remove -= session.player
         this.entities.removeAll(remove)
+        dragonParts = emptyList()
         cached = null
     }
 

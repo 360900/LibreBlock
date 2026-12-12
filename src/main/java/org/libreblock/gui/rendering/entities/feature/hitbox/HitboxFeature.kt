@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderConstants
@@ -48,7 +49,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
             unload = true
             return
         }
-        if (updateRenderInfo() || unload || this.mesh == null) createMesh()
+        if (updateRenderInfo() || unload || this.mesh == null || entity is EnderDragon) createMesh()
     }
 
     private fun updateRenderInfo(): Boolean {
@@ -74,6 +75,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
 
     private fun createMesh() {
         val entity = renderer.entity
+        val info = entity.renderInfo
         val interpolation = position - current
         val aabb = entity.physics.aabb?.let { it + interpolation } ?: return
         val mesh = LineMeshBuilder(renderer.renderer.context)
@@ -88,6 +90,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
             mesh.box(HitboxGeometry.riding(riding, vehicle.dimensions.x.toDouble(), entity.dimensions.x.toDouble()), HitboxGeometry.YELLOW)
         }
         if (entity is LivingEntity) mesh.box(HitboxGeometry.eye(aabb, entity.eyeHeight.toDouble()), HitboxGeometry.RED)
+        if (entity is EnderDragon) for (part in entity.parts) mesh.box(HitboxGeometry.part(part.physics.aabb ?: continue, part.oldPosition, part.position, info.partial), HitboxGeometry.DRAGON)
 
         for ((start, end) in HitboxGeometry.arrow(position.plus(y = entity.eyeHeight.toDouble()), Vec3d(rotation.front))) {
             mesh.drawLine(start.f(), end.f(), color = HitboxGeometry.BLUE)

@@ -26,6 +26,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragonPart
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -289,9 +290,12 @@ class TargetHandler(
         return EntityTarget(point, sqrt(distance2(eye, point)), InteractionMath.approximate(point - eye), result)
     }
 
-    private fun candidates(camera: Entity, region: AABB): List<Entity> {
+    /** Statement 17: the entities that can be picked in [region], ender dragon parts included. */
+    fun candidates(camera: Entity, region: AABB): List<Entity> {
         val list = ArrayList<Entity>()
-        for (entity in session.world.entities) {
+        val entities = session.world.entities
+        val parts = entities.dragonParts
+        for (entity in if (parts.isEmpty()) entities.snapshot() else entities.snapshot() + parts) {
             if (entity === camera || !canPick(entity)) continue
             val aabb = entity.physics.aabb ?: continue
             if (!aabb.intersects(region)) continue
@@ -414,6 +418,7 @@ class TargetHandler(
 
         fun canPick(entity: Entity): Boolean {
             if (entity is LocalPlayerEntity) return false
+            if (entity is EnderDragonPart) return true
             val identifier = entity.type.identifier
             if (entity is LivingEntity) {
                 if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) return false

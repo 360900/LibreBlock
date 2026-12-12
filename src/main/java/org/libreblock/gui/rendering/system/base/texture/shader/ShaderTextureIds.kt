@@ -35,6 +35,9 @@ object ShaderTextureIds {
     const val BLEND_SHIFT = 7
     const val BLEND_MASK = 3 shl BLEND_SHIFT
 
+    /** A GUI quad that takes its colour from the tint and only its alpha from the texture */
+    const val FLAT = 1 shl 9
+
     fun of(array: Int, layer: Int, flags: Int = 0): Int {
         require(array in 0 until MAX_ARRAYS) { "Texture array $array out of range" }
         require(layer in 0 until MAX_LAYERS) { "Texture layer $layer out of range" }

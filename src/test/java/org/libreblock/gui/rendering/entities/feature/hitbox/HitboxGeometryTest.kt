@@ -47,6 +47,14 @@ class HitboxGeometryTest {
     }
 
     @Test
+    fun `dragon part box follows its own interpolation`() {
+        // rule 68: the part's box moved by interpolated minus current position, here old (0, 70, -6) to current (0, 70, -6.5) at partial 0.25
+        val box = HitboxGeometry.part(AABB(-0.5, 70.0, -7.0, 0.5, 71.0, -6.0), Vec3d(0.0, 70.0, -6.0), Vec3d(0.0, 70.0, -6.5), 0.25f)
+        assertVec(Vec3d(-0.5, 70.0, -6.625), box.min)
+        assertVec(Vec3d(0.5, 71.0, -5.625), box.max)
+    }
+
+    @Test
     fun riding() {
         val box = HitboxGeometry.riding(Vec3d(1.0, 64.5, 2.0), 1.375, 0.6)
         assertVec(Vec3d(0.7, 64.5, 1.7), box.min)

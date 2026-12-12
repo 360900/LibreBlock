@@ -163,6 +163,21 @@ class VehicleTest {
     }
 
     @Test
+    fun newBehaviourPlacement() {
+        // rendering/entity-models 126: turn around Y by the yaw and around Z by minus the pitch, then lift 0.375
+        val flat = MMat4f().apply { MinecartRenderer.placement(this, 90.0f, 0.0f) }.unsafe
+        assertVec(Vec3f(0.0f, 0.375f, 0.0f), flat * Vec3f(0.0f, 0.0f, 0.0f), TRIG)
+        assertVec(turnY(Vec3f(1.0f, 0.0f, 0.0f), 90.0).let { Vec3f(it.x, 0.375f, it.z) }, flat * Vec3f(1.0f, 0.0f, 0.0f), TRIG)
+        // the lift follows the pitch turn: 0.375 along the turned Y axis
+        val tilted = MMat4f().apply { MinecartRenderer.placement(this, 0.0f, 30.0f) }.unsafe * Vec3f(0.0f, 0.0f, 0.0f)
+        assertEquals(0.375f * cos(PI / 6).toFloat(), tilted.y, TRIG)
+        assertEquals(0.375f * sin(PI / 6).toFloat(), kotlin.math.abs(tilted.x), TRIG)
+        assertEquals(0.0f, tilted.z, TRIG)
+        // the render position offset: interpolated cart position minus the entity render position
+        assertVec(Vec3f(0.25f, 0.2f, -0.5f), MinecartRenderer.offset(Vec3d(10.25, 64.2, 19.5), Vec3d(10.0, 64.0, 20.0)))
+    }
+
+    @Test
     fun railLookupUsesTheCellBelow() {
         val lookup = MinecartRenderer.RailLookup { x, y, z -> if (x == 0 && y == 63 && z == 0) "north_south" else null }
         val rail = MinecartRenderer.position(lookup, 0.5, 64.2, 0.25)!!

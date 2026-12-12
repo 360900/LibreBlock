@@ -34,7 +34,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     private var invalid = false
     private val graph = renderer.context.camera.occlusion
     private val frustum = renderer.context.camera.frustum
-    private var renderDistance = 0
+    private var renderDistance = Double.MAX_VALUE
     private var viewScale = 1.0
     private var chunks: ChunkRenderer? = null
     private var eyePosition = renderer.session.camera.entity.physics.positionInfo.eyePosition
@@ -46,9 +46,7 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     }
 
     private fun updateViewDistance(entity: Int = renderer.profile.general.renderDistance, server: Int = renderer.session.world.view.viewDistance) {
-        var distance = if (entity < 0) (server - 1) else entity
-        distance *= ChunkSize.SECTION_LENGTH
-        this.renderDistance = distance * distance // length^2
+        this.renderDistance = limit(entity)
         this.viewScale = viewScale(entity, server)
         invalidate()
     }
@@ -88,6 +86,9 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     }
 
     companion object {
+
+        /** The squared block limit of the profile's own entity distance; none while it is automatic (below 0), then only the rule of ui/options-video applies. */
+        fun limit(chunks: Int) = if (chunks < 0) Double.MAX_VALUE else (chunks * ChunkSize.SECTION_LENGTH).toDouble().let { it * it }
 
         /** Entity view scale of ui/options-video at entity distance scaling 1. */
         fun viewScale(client: Int, server: Int) = OptionsSpec.entityViewScale(if (client < 0) server else OptionsSpec.effectiveRenderDistance(client, server), 1.0)

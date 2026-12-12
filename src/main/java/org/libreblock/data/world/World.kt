@@ -21,8 +21,10 @@ import org.libreblock.data.Tickable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
+import org.libreblock.physics.parts.EntityPushPhysics.isPushable
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.air.AirBlock
@@ -289,14 +291,35 @@ class World(
         return true
     }
 
-    fun hasBorderCollision(entity: Entity, aabb: AABB): Boolean {
-        val pos = entity.physics.position
+    fun hasBorderCollision(entity: Entity, aabb: AABB) = entity.physics.position.let { hasBorderCollision(it.x, it.z, aabb) }
+
+    /** The world border as a collision shape for a box of an entity at [x], [z] (physics/movement 103 and 112). */
+    fun hasBorderCollision(x: Double, z: Double, aabb: AABB): Boolean {
         return try {
-            border.isClose(pos.x, pos.z, aabb) && border.shape.intersects(aabb)
+            border.isClose(x, z, aabb) && border.shape.intersects(aabb)
         } catch (error: IllegalArgumentException) {
             failBorder(error)
             false
         }
+    }
+
+    /**
+     * Whether a new boat with the box [aabb] collides with an entity (physics/movement 104, physics/vehicles 33): the collidable ones (boats,
+     * live shulkers, a live adult happy ghast that stays still) and the pushable local player (physics/movement 5a).
+     */
+    fun hasBoatCollision(aabb: AABB): Boolean {
+        val player = session.player
+        if (player.physics().isPushable() && player.physics.aabb?.intersects(aabb) == true) return true
+        for (other in entities) {
+            val collides = when (other) {
+                is Boat -> true
+                is Shulker -> other.health > 0.0
+                is HappyGhast -> other.health > 0.0 && !other.isBaby && other.staysStill
+                else -> false
+            }
+            if (collides && other.physics.aabb?.intersects(aabb) == true) return true
+        }
+        return false
     }
 
     private fun hasEntityCollision(entity: Entity, aabb: AABB): Boolean {

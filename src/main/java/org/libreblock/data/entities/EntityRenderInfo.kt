@@ -53,16 +53,21 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     }
 
 
-    /** Offset of a passenger of an experimental minecart (entity/interpolation-tracking 27d). */
+    /** The offset of a passenger of an experimental minecart that [position] includes (entity/interpolation-tracking 27d). */
+    var passengerOffset: Vec3d = Vec3d.EMPTY
+        private set
+
     private fun trackOffset(): Vec3d? {
-        val cart = entity.attachment.vehicle.nullCast<AbstractMinecart>()?.takeIf { it.track.isNotEmpty() } ?: return null
-        return cart.trackLerp(partial).position - Vec3dUtil.interpolateLinear(partial.toDouble(), cart.physics.oldPosition, cart.physics.position)
+        val cart = entity.attachment.vehicle.nullCast<AbstractMinecart>() ?: return null
+        val step = cart.trackStep(partial) ?: return null
+        return step.position - Vec3dUtil.interpolateLinear(partial.toDouble(), cart.physics.oldPosition, cart.physics.position)
     }
 
     private fun interpolatePosition(delta: Float) {
         val position1 = this.position1
         val eyeHeight1 = this.eyeHeight1
         val offset = trackOffset()
+        passengerOffset = offset ?: Vec3d.EMPTY
 
         if (offset == null && position == position1 && eyeHeight0 == eyeHeight1) {
             interpolateAABB(false)

@@ -20,6 +20,7 @@ import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
@@ -284,6 +285,57 @@ class InterpolationTrackingTest {
         cart.assertPosition(3.0, 64.0, 0.0)
         assertEquals(cart.physics.velocity.x, 1.0)
         assertEquals(cart.physics.rotation.yaw, 90.0f)
+    }
+
+    fun `experimental minecart render step`() {
+        val session = createSession()
+        session.features += minecraft("minecart_improvements")
+        val cart = spawn<AbstractMinecart>(session, "minecart", Vec3d(0.0, 64.0, 0.0), id = 1)
+        assertNull(cart.trackStep(0.5f))
+        cart.addTrack(listOf(
+            AbstractMinecart.TrackStep(Vec3d(1.0, 64.0, 0.0), Vec3d.EMPTY, 0.0f, 0.0f, 1.0f),
+            AbstractMinecart.TrackStep(Vec3d(3.0, 64.0, 0.0), Vec3d.EMPTY, 90.0f, 0.0f, 2.0f),
+        ))
+        cart.tick()
+        // delay 3, partial 0.5: alpha 1/6, threshold 0.5 of the total weight 3, half way into step 0 from the old point
+        val half = cart.trackStep(0.5f)!!
+        assertEquals(half.position.x, 0.5, 1.0E-7)
+        assertEquals(half.yaw, 0.0f)
+        cart.tick()
+        // delay 2, partial 0.5: alpha 1/2, threshold 1.5, a quarter into step 1
+        val quarter = cart.trackStep(0.5f)!!
+        assertEquals(quarter.position.x, 1.5, 1.0E-6)
+        assertEquals(quarter.yaw, 22.5f, 1.0E-4f)
+        cart.tick()
+        cart.tick()
+        assertNull(cart.trackStep(0.5f))
+    }
+
+    /** item/client-behavior 29a.2: what a boat placed at a point collides with (physics/movement 104 and 5a, world border). */
+    fun `a new boat collides with collidable entities and the world border`() {
+        val session = createSession()
+        val world = session.world
+        val box = AABB(-0.6875, 64.0, -0.6875, 0.6875, 64.5625, 0.6875)
+        session.player.physics.forceTeleport(Vec3d(50.0, 64.0, 0.0))
+        spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0), id = 1)
+        assertFalse(world.hasBoatCollision(box))
+        spawn<Entity>(session, BOAT, Vec3d(1.0, 64.0, 0.0), id = 2)
+        assertTrue(world.hasBoatCollision(box))
+        assertFalse(world.hasBoatCollision(box.offset(Vec3d(10.0, 0.0, 0.0))))
+        assertTrue(world.hasBoatCollision(box.offset(Vec3d(50.0, 0.0, 0.0))))
+
+        assertFalse(world.hasBorderCollision(0.0, 0.0, box))
+        world.border.setSize(20.0)
+        assertFalse(world.hasBorderCollision(0.0, 0.0, box))
+        assertTrue(world.hasBorderCollision(9.5, 0.0, box.offset(Vec3d(9.5, 0.0, 0.0))))
+    }
+
+    fun `classic minecart has no render step`() {
+        val session = createSession()
+        val cart = spawn<AbstractMinecart>(session, "minecart", Vec3d(0.0, 64.0, 0.0))
+        cart.addTrack(listOf(AbstractMinecart.TrackStep(Vec3d(1.0, 64.0, 0.0), Vec3d.EMPTY, 0.0f, 0.0f, 1.0f)))
+        cart.tick()
+        assertNull(cart.trackStep(0.5f))
     }
 
     fun `classic minecart ignores track steps`() {

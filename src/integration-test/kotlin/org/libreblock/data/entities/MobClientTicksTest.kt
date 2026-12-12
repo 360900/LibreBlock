@@ -30,6 +30,7 @@ import org.libreblock.data.entities.entities.animal.Panda
 import org.libreblock.data.entities.entities.animal.PolarBear
 import org.libreblock.data.entities.entities.animal.Rabbit
 import org.libreblock.data.entities.entities.animal.Sheep
+import org.libreblock.camera.target.TargetHandler
 import org.libreblock.data.entities.entities.animal.Wolf
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.animation.ElytraAnimation
@@ -163,6 +164,31 @@ class MobClientTicksTest {
         assertVec(dragon.tail[1].position, 0.0, 71.5, 5.5)
         assertVec(dragon.tail[2].position, 0.0, 71.5, 7.5)
         assertEquals(dragon.parts.size, 8)
+    }
+
+    fun `ender dragon parts are entities`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.0, 70.0, 0.0), 40)
+        // entity/interpolation-tracking 10c and 5: ids id + 1 to id + 8, registered while the dragon is tracked
+        assertEquals(dragon.parts.map { it.id }, (41..48).toList())
+        assertEquals(session.world.entities.dragonParts, dragon.parts.toList())
+        // entity/types: head 1 × 1, neck 3 × 3, body 5 × 3, tails 2 × 2, wings 4 × 2, eye height 0.85 × h
+        assertEquals(dragon.parts.map { it.dimensions.x to it.dimensions.y }, listOf(1.0f to 1.0f, 3.0f to 3.0f, 5.0f to 3.0f, 2.0f to 2.0f, 2.0f to 2.0f, 2.0f to 2.0f, 4.0f to 2.0f, 4.0f to 2.0f))
+        assertEquals(dragon.head.eyeHeight, 0.85f)
+        assertEquals(dragon.body.eyeHeight, 2.5500002f)
+        assertEquals(dragon.wing1.eyeHeight, 1.7f)
+        dragon.set("ENDER_DRAGON_PHASE", 0)
+        dragon.tick()
+        val box = dragon.head.physics.aabb!!
+        assertVec(box.min, -0.5, 70.0, -7.0)
+        assertVec(box.max, 0.5, 71.0, -6.0)
+        // combat/interaction 17: the parts can be picked, the dragon itself can not
+        assertTrue(dragon.parts.all { TargetHandler.canPick(it) })
+        assertFalse(TargetHandler.canPick(dragon))
+        assertEquals(TargetHandler.pickRadius(dragon.head), 0.0)
+        assertNull(session.world.entities[41])
+        session.world.entities.remove(dragon)
+        assertTrue(session.world.entities.dragonParts.isEmpty())
     }
 
     fun `ender dragon landing pitch`() {

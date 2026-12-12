@@ -24,6 +24,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityFlames
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
@@ -58,7 +59,7 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
     data class Pose(val bodyYaw: Float, val headYaw: Float, val headPitch: Float)
 
     /** A quad in the entity's own space (blocks, y up, origin at the feet); [normal] is set for single-sided lighting. */
-    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null)
+    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY)
 
     fun quads(pose: Pose): List<Quad> {
         val renderer = renderer ?: return emptyList()
@@ -80,7 +81,7 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         val color = color(draw.tint, draw.alpha)
         for (quad in CodeModelEmitter.quads(EntityModels.definition(draw.name) ?: draw.definition, draw.matrix, draw.poses)) {
             val texture = textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED } ?: continue
-            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, color)
+            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, color, overlay = draw.overlay)
         }
     }
 
@@ -92,7 +93,7 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
             val part = PlayerModelMeshBuilder.part(quad.part)
             if (!PlayerModelMeshBuilder.shown(part, frame.mask)) continue
             val texture = (if (PlayerModelMeshBuilder.cape(part)) frame.wings ?: skin.cape else skin.texture)?.takeIf { it.state == DynamicTextureState.LOADED } ?: continue
-            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, WHITE)
+            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, WHITE, overlay = frame.overlay)
         }
     }
 

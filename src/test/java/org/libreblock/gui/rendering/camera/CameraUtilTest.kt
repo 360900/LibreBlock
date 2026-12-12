@@ -85,6 +85,19 @@ class CameraUtilTest {
     }
 
     @Test
+    fun `forward layering in world space scales about the camera`() {
+        // rendering/shaders-core 5 with bias −1 (the painting's forward Z offset): a point 4096 blocks ahead of the camera moves 1 block away
+        val camera = Vec3f(3, 4, 5)
+        val matrix = CameraUtil.layering(-1.0f, camera)
+        val moved = matrix * Vec3f(3, 4, 5 + 4096)
+        assertEquals(3.0f, moved.x, 1e-3f)
+        assertEquals(4.0f, moved.y, 1e-3f)
+        assertEquals(5.0f + 4097.0f, moved.z, 1e-3f)
+        val same = matrix * camera
+        assertEquals(5.0f, same.z, 1e-4f)
+    }
+
+    @Test
     fun `look at`() {
         val mat = CameraUtil.lookAt(Vec3f(3, 4, 5), Vec3f(1, 2, 3).normalize(), Vec3f(0, 0, 1))
         val expected = Mat4f(

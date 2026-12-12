@@ -79,17 +79,18 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
                 lerpDelay = if (trackWeight == 0.0) 0 else TRACK_TICKS
             }
         }
-        if (track.isEmpty()) return
-        val step = trackLerp(1.0f)
+        val step = trackStep(1.0f) ?: return
         physics.forceTeleport(step.position)
         setVelocity(step.velocity)
         physics.setRotation(step.yaw, step.pitch)
     }
 
+    /** The track curve at [partial] while steps are running, else null (entity/interpolation-tracking 27b and 27d, rendering/entity-models 126). */
+    fun trackStep(partial: Float): TrackStep? = track.let { if (it.isEmpty()) null else trackLerp(partial, it) }
+
     /** Track curve at [partial] (entity/interpolation-tracking 27c), with the memo of edge case 10. */
-    fun trackLerp(partial: Float): TrackStep {
+    fun trackLerp(partial: Float, track: List<TrackStep> = this.track): TrackStep {
         memo?.let { if (it.first == partial && it.second == lerpDelay) return it.third }
-        val track = track
         val alpha = ((TRACK_TICKS - lerpDelay).toFloat() + partial) / TRACK_TICKS.toFloat()
         var accumulated = 0.0f
         var index = track.lastIndex

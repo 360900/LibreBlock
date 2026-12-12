@@ -39,7 +39,7 @@ class SocialEntryElement(
     private val focus: (SocialEntryElement) -> Unit,
     private val open: (SocialList.Entry) -> Unit,
 ) : Element(guiRenderer), Narratable {
-    private val face = face(guiRenderer, entry)
+    private val face = Face(guiRenderer, entry)
     private var hovered = false
     private var profileHovered = false
     var focused = false
@@ -57,8 +57,7 @@ class SocialEntryElement(
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val width = size.x.toInt()
-        canvas.fill(0, 1, 26, 27, BORDER)
-        face.render(offset + Vec2f(1, 2), consumer, options)
+        face.render(offset + Vec2f(0, 1), consumer, options)
         if (entry.removed) canvas.fill(1, 2, 25, 26, OFFLINE_SHADE)
         if (highlighted) {
             canvas.fill(1, 2, 25, 26, HIGHLIGHT_SHADE)
@@ -122,7 +121,26 @@ class SocialEntryElement(
         return true
     }
 
+    /** The player face widget: the 24 by 24 face inside a 1 pixel black border (ui/social-accessibility 1.7 and 1.8). */
+    class Face(guiRenderer: GUIRenderer, entry: SocialList.Entry) : Element(guiRenderer) {
+        private val face = face(guiRenderer, entry)
+
+        init {
+            _size = Vec2f(FACE, FACE)
+        }
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            HudCanvas(guiRenderer, offset, consumer, options).fill(0, 0, FACE.toInt(), FACE.toInt(), BORDER)
+            face.render(offset + Vec2f(1, 1), consumer, options)
+        }
+
+        override fun forceSilentApply() {
+            cacheUpToDate = false
+        }
+    }
+
     companion object {
+        const val FACE = 26.0f
         const val WIDTH = 208.0f
         const val HEIGHT = 29.0f
         const val BORDER = 0xFF000000.toInt()

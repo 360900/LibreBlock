@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateX
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateZ
@@ -36,6 +37,23 @@ import kotlin.test.assertTrue
 class GuiPortraitTest {
 
     private fun point(matrix: Mat4f, x: Float, y: Float, z: Float) = CodeModelEmitter.transform(matrix, x, y, z)
+
+    @Test
+    fun `hurt overlay mixes like the entity shader`() {
+        // rendering/shaders-core 23: mix((1, 0, 0), (0.2, 0.6, 0.8), 178/255) = (0.44157, 0.41882, 0.55843)
+        val (base, added) = GuiPortrait.overlay(0xFF3399CC.toInt(), 1.0f, OverlayTexture.pack(0.0f, true))
+        val expected = floatArrayOf(0.44157f, 0.41882f, 0.55843f)
+        for ((index, shift) in intArrayOf(16, 8, 0).withIndex()) {
+            assertEquals(expected[index], (((base shr shift) and 0xFF) + ((added!! shr shift) and 0xFF)) / 255.0f, 0.008f)
+        }
+        assertEquals(0xFF, base ushr 24)
+        assertEquals(0, added!! and 0xFFFF)
+        // the added red is shaded with the quad: 77/255 × 0.5
+        assertEquals(38.5f, ((GuiPortrait.overlay(-1, 0.5f, OverlayTexture.pack(0.0f, true)).second!! shr 16) and 0xFF).toFloat(), 1.0f)
+        val (plain, none) = GuiPortrait.overlay(0xFF3399CC.toInt(), 1.0f, OverlayTexture.NO_OVERLAY)
+        assertEquals(0xFF3399CC.toInt(), plain)
+        assertNull(none)
+    }
 
     @Test
     fun `follow placement matches the spec vectors`() {
