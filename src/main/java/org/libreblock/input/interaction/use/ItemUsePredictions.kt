@@ -313,7 +313,7 @@ class ItemUsePredictions(private val use: UseHandler) {
     }
 
     /**
-     * item/use-gaps statements 23 and 26: the item-use reactions of copper chests, copper golem statues, signs and cave vines with berries,
+     * item/use-gaps statement 23: the item-use reactions of copper chests, copper golem statues and signs,
      * with the empty-hand path of the main hand; null when the block does not react. Doors, trapdoors and comparators react in [BlockReactions].
      */
     fun react(target: BlockTarget, hand: Hands, stack: ItemStack?): UseHandler.Results? {
@@ -322,12 +322,18 @@ class ItemUsePredictions(private val use: UseHandler) {
         val axe = stack != null && session.tags.isIn(MinecraftTagTypes.ITEM, AXES, stack.item)
         return when {
             id in HoneycombBehavior.COPPER_CHESTS -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null
+            id == COPPER_GOLEM_STATUE && axe -> if (PerItemPredictions.canSpawn(session.registries.entityType[COPPER_GOLEM], session.world.difficulty?.difficulty == Difficulties.PEACEFUL)) breakStatue(target) else null
             id in HoneycombBehavior.COPPER_GOLEM_STATUES -> if (stack?.item?.identifier == HONEYCOMB || axe || session.world.getBlockEntityOrNull(position) !is CopperGolemStatueBlockEntity) null else cyclePose(target)
             id in HoneycombBehavior.WAXED_COPPER_GOLEM_STATUES -> if (axe) null else cyclePose(target)
-            (id == CAVE_VINES || id == CAVE_VINES_PLANT) && target.state.properties.entries.any { it.key.name == "berries" && it.value == true } -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null
             id.namespace == "minecraft" && id.path.endsWith("_sign") -> sign(target, hand, stack, session.world.getBlockEntityOrNull(position) as? SignBlockEntity ?: return null)
             else -> null
         }
+    }
+
+    /** block/reactions-containers 48: an axe turns the statue back into a golem; the client only removes the block. */
+    private fun breakStatue(target: BlockTarget): UseHandler.Results {
+        session.world[target.blockPosition] = if (target.state.properties[BlockProperties.WATERLOGGED] == true) session.registries.block[WATER]?.states?.default else null
+        return UseHandler.Results.SUCCESS
     }
 
     private fun cyclePose(target: BlockTarget): UseHandler.Results {
@@ -341,10 +347,18 @@ class ItemUsePredictions(private val use: UseHandler) {
         if (hand == Hands.MAIN && item != null && item.namespace == "minecraft" && item.path.endsWith("_hanging_sign") && path.endsWith("_hanging_sign")) {
             val facing = target.state.properties.values.firstOrNull { it is Directions } as Directions?
             val skips = if (path.endsWith("_wall_hanging_sign")) facing == null || target.direction.axis != facing.axis else target.direction == Directions.DOWN
-            if (skips && !(sign.waxed && (sign.front.text + sign.back.text).any { it.clickable() })) return null
+            if (skips && !(sign.waxed && (if (facesFront(target, facing)) sign.front else sign.back).text.any { it.clickable() })) return null
         }
         val applicator = item in HoneycombBehavior.SIGN_APPLICATORS
         return if (!sign.waxed && (!applicator || !player.abilities.mayBuild)) UseHandler.Results.SUCCESS_NO_SWING else UseHandler.Results.SUCCESS
+    }
+
+    /** block/reactions-containers 38. */
+    private fun facesFront(target: BlockTarget, facing: Directions?): Boolean {
+        val position = player.physics.position
+        val rotation = target.state.properties.entries.firstOrNull { it.key.name == "rotation" }?.value as? Int
+        val sign = ContainerReactions.signAngle(target.state.block.identifier.path, rotation, facing) ?: return true
+        return ContainerReactions.facesFront(ContainerReactions.playerAngle(position.x - target.blockPosition.x - 0.5, position.z - target.blockPosition.z - 0.5), sign)
     }
 
     private fun ChatComponent.clickable(): Boolean = when (this) {
@@ -730,8 +744,8 @@ class ItemUsePredictions(private val use: UseHandler) {
         val HONEYCOMB_WAX_ON = minecraft("item.honeycomb.wax_on")
         val GROWING_PLANT_CROP = minecraft("block.growing_plant.crop")
         val AXES = minecraft("axes")
-        val CAVE_VINES = minecraft("cave_vines")
-        val CAVE_VINES_PLANT = minecraft("cave_vines_plant")
+        val COPPER_GOLEM_STATUE = minecraft("copper_golem_statue")
+        val COPPER_GOLEM = minecraft("copper_golem")
         const val WAX_ON = 3003
     }
 }

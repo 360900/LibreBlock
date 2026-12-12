@@ -16,6 +16,7 @@ package org.libreblock.data.registries.item.items.block
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.block.BeehiveBlockEntity
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
@@ -28,6 +29,7 @@ import org.libreblock.data.registries.blocks.shapes.collision.context.PlacementC
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
@@ -73,6 +75,7 @@ interface PlaceableItem : ItemInteractBlockHandler {
             val properties = blockState(placed, stack)
             if (properties != placed && session.predictions.set(position, properties)) placed = properties
             for ((at, written) in BlockPlacement.reactions(level, context, placed)) world.setBlock(at, written)
+            (ItemData[stack, "minecraft:bees"] as? List<*>)?.let { bees -> (world.getBlockEntity(position) as? BeehiveBlockEntity)?.occupy(bees) }
         }
         placed?.let { BlockSoundSet.of(session.registries, it).place() }?.let { world.audio?.play(it.sound, position, it.volume, it.pitch) }
         if (!player.abilities.instantBreak) {

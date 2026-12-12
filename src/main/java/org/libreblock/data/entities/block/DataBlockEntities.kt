@@ -43,6 +43,14 @@ class BeehiveBlockEntity(session: PlaySession, position: BlockPosition, state: B
         flowerPosition = nbt.intArray("flower_pos")
     }
 
+    /** The occupants of a hive placed locally from a stack's `minecraft:bees` (block/reactions-containers 25.4). */
+    fun occupy(entries: List<*>) {
+        for (entry in entries) {
+            val map = entry as? Map<*, *> ?: continue
+            bees += Bee(null, (map["ticks_in_hive"] as? Number)?.toInt() ?: 0, (map["min_ticks_in_hive"] as? Number)?.toInt() ?: 0)
+        }
+    }
+
     companion object : BlockEntityFactory<BeehiveBlockEntity> {
         override val identifier = minecraft("beehive")
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = BeehiveBlockEntity(session, position, state)

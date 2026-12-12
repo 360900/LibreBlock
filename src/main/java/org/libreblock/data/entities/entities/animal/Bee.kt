@@ -17,6 +17,7 @@ import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityFactory
@@ -57,6 +58,9 @@ class Bee(session: PlaySession, entityType: EntityType, data: EntityData, positi
         get() = (data.get<Any?>(REMAINING_ANGER_DATA, -1L) as? Number)?.toLong() ?: -1L
 
     fun isAngry(time: Long) = angerEnd > 0 && angerEnd - time > 0
+
+    /** The target stored by a local hive harvest (block/reactions-containers 25.3); the server never sends one. */
+    var target: Entity? = null
 
 
     var roll = 0.0f

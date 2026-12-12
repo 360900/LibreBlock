@@ -57,6 +57,7 @@ class UseHandler(
     private val inventory get() = player.items.inventory
     val predictions = ItemUsePredictions(this)
     val reactions = BlockReactions(session)
+    val containers = ContainerReactions(this)
     private val entities = EntityInteractions(this)
     var delay = 0
         private set
@@ -113,7 +114,7 @@ class UseHandler(
                     if (result.success) {
                         if (result == Results.SUCCESS) {
                             val after = inventory[hand]
-                            if (stack != null && after != null && (player.gamemode == Gamemodes.CREATIVE || after.count != stack.count)) player.hands.resetHeight(hand)
+                            if (stack != null && after != null && after.item == stack.item && (player.gamemode == Gamemodes.CREATIVE || after.count != stack.count)) player.hands.resetHeight(hand)
                             interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
                         }
                         return
@@ -177,13 +178,17 @@ class UseHandler(
                 }
             } else {
                 val reaction = reactions.use(target, hand, stack)
-                if (reaction != null) {
-                    if (reaction.success) return reaction
-                } else {
-                    predictions.react(target, hand, stack)?.let { return it }
-                    if (block is InteractBlockHandler) {
-                        val result = block.interact(session, target, hand, stack).result
-                        if (result.success) return result
+                val container = if (reaction != null) null else containers.item(target, hand, stack)?.let { if (it == ContainerReactions.Reaction.FALLBACK && hand == Hands.MAIN) containers.empty(target) else it }
+                when {
+                    reaction != null -> if (reaction.success) return reaction
+                    container == ContainerReactions.Reaction.SUCCESS -> return Results.SUCCESS
+                    container == ContainerReactions.Reaction.SERVER_SUCCESS || container == ContainerReactions.Reaction.CONSUME -> return Results.SUCCESS_NO_SWING
+                    container == null -> {
+                        predictions.react(target, hand, stack)?.let { return it }
+                        if (block is InteractBlockHandler) {
+                            val result = block.interact(session, target, hand, stack).result
+                            if (result.success) return result
+                        }
                     }
                 }
             }
