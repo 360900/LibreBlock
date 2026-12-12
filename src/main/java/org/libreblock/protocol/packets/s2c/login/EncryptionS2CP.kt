@@ -62,9 +62,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         client.loginKeyReceived = true
         session.connectStatus = "connect.authorizing"
 
-        if (authenticate && AccountCapabilities.ENCRYPTION !in session.account.capabilities && !session.profiles.account.ignoreNotEncryptedAccount) {
-            throw IllegalAccessError("Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
-        }
+        if (authenticate) checkAccount(session)
 
         if (modern) {
             val exchange = LoginKeyExchange.create(
@@ -106,6 +104,11 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     companion object {
         const val MODERN_PROTOCOL = 778
+
+        fun checkAccount(session: PlaySession) {
+            if (AccountCapabilities.ENCRYPTION in session.account.capabilities || session.profiles.account.ignoreNotEncryptedAccount) return
+            throw IllegalAccessError("Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
+        }
 
         /** Joins the session service; a LAN server goes on after a failure, any other disconnects (spec ui/multiplayer-realms sections 6.7 and 7.1). */
         fun join(session: PlaySession, join: () -> Unit): Boolean {

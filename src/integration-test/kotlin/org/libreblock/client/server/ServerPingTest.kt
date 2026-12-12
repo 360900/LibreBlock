@@ -96,12 +96,22 @@ class ServerPingTest {
         }
     }
 
-    fun `pinger marks other protocols incompatible`() {
-        FakeStatusServer(online = 7, slots = 20).use { server ->
+    fun `pinger marks protocols the translation does not reach incompatible`() {
+        for (protocol in intArrayOf(5, 779)) FakeStatusServer(online = 7, slots = 20, protocol = protocol).use { server ->
             val data = ServerData("Test", "127.0.0.1:${server.port}")
             ServerPinger().ping(data)
             await { data.state == ServerPingState.INCOMPATIBLE }
+            assertEquals(protocol, data.protocol)
+        }
+    }
+
+    fun `pinger marks an older release the translation reaches successful`() {
+        FakeStatusServer(online = 7, slots = 20).use { server ->
+            val data = ServerData("Test", "127.0.0.1:${server.port}")
+            ServerPinger().ping(data)
+            await { data.state == ServerPingState.SUCCESSFUL }
             assertEquals(763, data.protocol)
+            assertEquals("1.20.1", data.version.message)
         }
     }
 

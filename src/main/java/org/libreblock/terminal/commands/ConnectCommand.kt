@@ -28,7 +28,9 @@ import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.status.StatusSession
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.DNSUtil
 
@@ -42,7 +44,7 @@ object ConnectCommand : Command {
                 if (version == null) {
                     stack.print.print("Pinging server to get version...")
                     val ping = StatusSession(address)
-                    ping::status.observe(this) { if (it == null) return@observe; connect(stack.print, ping.connection!!.address, ping.serverVersion ?: throw IllegalArgumentException("Could not determinate server's version!"), account) }
+                    ping::status.observe(this) { if (it == null) return@observe; connect(stack.print, ping.connection!!.address, Versions[VersionLoader.VANILLA]!!, account, it.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION) }
                     ping::error.observe(this) { stack.print.print("Could not ping $address: $it") }
                     ping.ping()
                     return@add
@@ -53,10 +55,10 @@ object ConnectCommand : Command {
         }.addChild(ArgumentNode("version", StringParser(StringParser.StringModes.QUOTED), executable = true)))
 
 
-    private fun connect(print: PrintTarget, address: ServerAddress, version: Version, account: Account) {
+    private fun connect(print: PrintTarget, address: ServerAddress, version: Version, account: Account, protocol: Int = ProtocolDefinition.PROTOCOL_VERSION) {
         print.print("Connecting to $address")
 
-        val create = { PlaySession(NetworkConnection(address, true), account, version) } // TODO: native network
+        val create = { PlaySession(NetworkConnection(address, true, serverProtocol = protocol), account, version) } // TODO: native network
         if (RenderingOptions.disabled) {
             create().connect()
         } else {

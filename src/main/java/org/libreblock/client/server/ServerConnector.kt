@@ -40,10 +40,10 @@ object ServerConnector {
 
     private fun createSession(profiles: SelectedProfiles, server: ServerData): PlaySession {
         val account = requireNotNull(profiles.account.selected) { "No account selected" }
-        val version = Versions.getByProtocol(server.protocol) ?: Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
+        val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
         val address = DNSUtil.resolve(server.ip).firstOrNull() ?: throw UnknownHostException(server.ip)
         return PlaySession(
-            connection = NetworkConnection(address, profiles.other.nativeNetwork, server.ip),
+            connection = NetworkConnection(address, profiles.other.nativeNetwork, server.ip, serverProtocol = server.protocol),
             account = account,
             version = version,
             profiles = profiles.overriding(overrides(profiles.eros.general.profileOverrides)),

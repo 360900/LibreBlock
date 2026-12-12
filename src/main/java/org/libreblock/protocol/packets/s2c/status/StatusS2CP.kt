@@ -21,6 +21,7 @@ import org.libreblock.protocol.status.ServerStatus
 import org.libreblock.protocol.status.StatusPing
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -35,7 +36,8 @@ class StatusS2CP(buffer: InByteBuffer) : StatusS2CPacket {
         }
         val version: Version? = Versions.getByProtocol(status.protocolId ?: -1)
         if (version == null) {
-            Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Server is running on unknown version (protocolId=${status.protocolId})" }
+            val translated = ViaTranslation.supports(status.protocolId ?: -1)
+            Log.log(LogMessageType.NETWORK, if (translated) LogLevels.VERBOSE else LogLevels.WARN) { "Server is running on ${if (translated) "an older release, joined through ViaVersion" else "unknown version"} (protocolId=${status.protocolId})" }
         } else {
             session.serverVersion = version
         }

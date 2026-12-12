@@ -24,7 +24,9 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.network.session.status.StatusSessionStates
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.DNSUtil
 import org.libreblock.util.logging.Log
@@ -47,11 +49,12 @@ class ConnectArgument : OptionGroup(), AutoConnectFactory {
         latch.await()
         error?.let { throw it }
 
+        val protocol = ping.status?.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION
         return PlaySession(
-            connection = NetworkConnection(ping.address!!, true, address), // TODO: native network (from config)
+            connection = NetworkConnection(ping.address!!, true, address, serverProtocol = protocol), // TODO: native network (from config)
             account = account,
-            version = ping.serverVersion!!,
-        ).apply { server = ServerData(address, address) }
+            version = Versions[VersionLoader.VANILLA]!!,
+        ).apply { server = ServerData(address, address).also { it.protocol = protocol } }
     }
 
     override fun create(version: Version, account: Account): PlaySession {

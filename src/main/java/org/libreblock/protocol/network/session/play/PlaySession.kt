@@ -88,6 +88,7 @@ import org.libreblock.protocol.packets.c2s.login.StartC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.CommandSuggestionsC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.Version
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.tags.TagManager
 import org.libreblock.telemetry.TelemetryManager
 import org.libreblock.telemetry.WorldTelemetrySession
@@ -304,6 +305,8 @@ class PlaySession(
                 assets.load(latch)
                 Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "Assets verified!" }
             }
+
+            (connection as? NetworkConnection)?.serverProtocol?.takeIf { ViaTranslation.supports(it) }?.let { protocol -> worker += { ViaTranslation.prepare(protocol) } }
 
             val keyManagement = SignatureKeyManagement(this, account)
             if (connection is NetworkConnection) keyManagement.prepare()

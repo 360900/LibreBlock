@@ -62,6 +62,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.util.DNSUtil
 import org.libreblock.util.MonotonicClock
@@ -353,8 +354,8 @@ class Client(
         try {
             val address = if (host.contains(':') && !host.startsWith('[')) "[$host]:$port" else "$host:$port"
             val resolved = DNSUtil.resolve(address).first()
-            val native = (session.connection as? NetworkConnection)?.native ?: false
-            val next = PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles, cookies)
+            val previous = session.connection as? NetworkConnection
+            val next = PlaySession(NetworkConnection(resolved, previous?.native ?: false, host, properties, transfer = true, transferPort = port, serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION), session.account, session.version, session.profiles, cookies)
             next.server = session.server
             connect(next, quickPlay = quickPlay, serverList = serverList)
         } catch (error: Throwable) {

@@ -25,6 +25,7 @@ import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.session.status.StatusSession
 import org.libreblock.protocol.network.session.status.StatusSessionStates
 import org.libreblock.protocol.status.ServerStatus
+import org.libreblock.protocol.via.ViaTranslation
 import java.net.InetSocketAddress
 import java.net.UnknownHostException
 import java.util.concurrent.Executors
@@ -71,7 +72,7 @@ class ServerPinger {
         session::pong.observe(this) {
             if (it == null) return@observe
             server.ping = it.latency.inWholeMilliseconds
-            server.state = if (server.protocol == ServerData.PROTOCOL) ServerPingState.SUCCESSFUL else ServerPingState.INCOMPATIBLE
+            server.state = if (server.protocol == ServerData.PROTOCOL || ViaTranslation.supports(server.protocol)) ServerPingState.SUCCESSFUL else ServerPingState.INCOMPATIBLE
             changed()
         }
         session::error.observe(this) {

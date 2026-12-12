@@ -22,6 +22,7 @@ import org.libreblock.protocol.network.network.client.netty.pipeline.length.Leng
 import org.libreblock.protocol.network.network.client.netty.pipeline.length.LengthEncoder
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import org.libreblock.protocol.via.ViaTranslation
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInitializer
 import io.netty.channel.socket.SocketChannel
@@ -48,6 +49,9 @@ class NetworkPipeline(private val client: NettyClient) : ChannelInitializer<Sock
 
 
         pipeline.addLast("client", client)
+
+        val protocol = client.connection.serverProtocol
+        if (client.session is PlaySession && ViaTranslation.supports(protocol)) ViaTranslation.inject(channel, protocol, client)
     }
 
     override fun exceptionCaught(channel: ChannelHandlerContext, cause: Throwable) {

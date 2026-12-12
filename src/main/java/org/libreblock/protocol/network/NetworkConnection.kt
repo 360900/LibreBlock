@@ -23,6 +23,7 @@ import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -35,6 +36,8 @@ class NetworkConnection(
     val transferProperties: Map<String, String> = emptyMap(),
     val transfer: Boolean = false,
     val transferPort: Int = address.port,
+    /** The protocol the server announced in its status; an older release than ours is joined through [org.libreblock.protocol.via.ViaTranslation]. */
+    val serverProtocol: Int = ProtocolDefinition.PROTOCOL_VERSION,
 ) : ServerConnection {
     var client: ClientNetwork? = null
         private set
