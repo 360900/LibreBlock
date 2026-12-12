@@ -20,6 +20,7 @@ import entity_types
 import item_defaults
 import packet_ids
 import sound_events
+import sound_subtitles
 import spec
 
 SPEC = """---
@@ -195,6 +196,82 @@ class SoundEventsTest(unittest.TestCase):
             sound_events.parse(SOUNDS.replace("`minecraft:ambient.cave` (`0`)", "`minecraft:ambient.cave` (`1`)"))
         with self.assertRaisesRegex(ValueError, "block.wood.step is not entry 4"):
             sound_events.parse(SOUNDS.replace("Built-in id `3`", "Built-in id `4`"))
+
+
+SUBTITLES = """---
+id: data/sound-subtitles
+---
+
+## Constants and formulas
+
+| Name | Value | Unit | Notes |
+|------|-------|------|-------|
+| Events with a key | 18 | events | |
+| Events without a key | 3 | events | |
+| Distinct keys | 9 | keys | |
+
+## Data and identifiers
+
+### D1. Block actions (`subtitles.block.generic.*`)
+
+| Action | Key | Events with this key |
+|--------|-----|---------------------:|
+| `break` | `subtitles.block.generic.break` | 1 |
+| `fall` | `subtitles.block.generic.fall` | 0 |
+| `hit` | `subtitles.block.generic.hit` | 0 |
+| `place` | `subtitles.block.generic.place` | 0 |
+| `step` | `subtitles.block.generic.footsteps` | 1 |
+
+Exceptions (no key): `block.wood.fall`.
+
+| Key | Events |
+|-----|--------|
+| `subtitles.block.generic.footsteps` | `entity.<m>.step` for m in `pig`, `cow` (2 events), and `entity.horse.step_wood` |
+
+Totals per key over the whole registry: break 1, fall 0, hit 0, place 0, footsteps 4 (5 events).
+
+### D2. Other keys
+
+| Key | Events |
+|-----|--------|
+| `subtitles.block.door.toggle` | `block.<d>.{close, open}` for d in `iron_door`, `wooden_door` (4 events) |
+| `subtitles.entity.<sc>.hurt` | `entity.<sc>.<v>.hurt` for v in `hot` |
+| `subtitles.entity.goat.<x>` for x in `death`, `eat` | `entity.goat.<x>`, `entity.goat.screaming.<x>` |
+| `subtitles.entity.cat.{ambient, hiss}` | = |
+| `subtitles.item.goat_horn.play` | `item.goat_horn.sound.<n>` for n from 0 to 1 (2 events, no `item.*` event) |
+"""
+SUBTITLE_EVENTS = ["block.wood.break", "block.wood.step", "block.wood.fall", "entity.pig.step", "entity.cow.step", "entity.horse.step_wood", "block.iron_door.close", "block.iron_door.open",
+                   "block.wooden_door.close", "block.wooden_door.open", "entity.sulfur_cube.death", "entity.sulfur_cube.hot.hurt", "entity.goat.death", "entity.goat.screaming.death",
+                   "entity.goat.eat", "entity.goat.screaming.eat", "entity.cat.ambient", "entity.cat.hiss", "item.goat_horn.sound.0", "item.goat_horn.sound.1", "music.game"]
+
+
+class SoundSubtitlesTest(unittest.TestCase):
+    def test_table(self):
+        keys = sound_subtitles.parse(SUBTITLES, SUBTITLE_EVENTS)
+        self.assertEqual(keys["block.wood.break"], "subtitles.block.generic.break")
+        self.assertEqual(keys["block.wood.step"], "subtitles.block.generic.footsteps")
+        self.assertNotIn("block.wood.fall", keys)
+        self.assertEqual([keys[event] for event in ("entity.pig.step", "entity.cow.step", "entity.horse.step_wood")], ["subtitles.block.generic.footsteps"] * 3)
+        self.assertEqual({keys[f"block.{door}.{action}"] for door in ("iron_door", "wooden_door") for action in ("open", "close")}, {"subtitles.block.door.toggle"})
+        self.assertEqual(keys["entity.sulfur_cube.hot.hurt"], "subtitles.entity.sulfur_cube.hurt")
+        self.assertEqual(keys["entity.goat.screaming.eat"], "subtitles.entity.goat.eat")
+        self.assertEqual(keys["entity.goat.screaming.death"], "subtitles.entity.goat.death")
+        self.assertEqual(keys["entity.cat.hiss"], "subtitles.entity.cat.hiss")
+        self.assertEqual(keys["item.goat_horn.sound.1"], "subtitles.item.goat_horn.play")
+        self.assertNotIn("music.game", keys)
+        self.assertEqual(list(keys), [event for event in SUBTITLE_EVENTS if event in keys])
+
+    def test_counts_differ(self):
+        with self.assertRaisesRegex(ValueError, "the spec says \\(18, 3, 10\\)"):
+            sound_subtitles.parse(SUBTITLES.replace("| 9 |", "| 10 |"), SUBTITLE_EVENTS)
+
+    def test_unknown_event(self):
+        with self.assertRaisesRegex(ValueError, "entity.goat.eat is not a sound event"):
+            sound_subtitles.parse(SUBTITLES, [event for event in SUBTITLE_EVENTS if event != "entity.goat.eat"])
+
+    def test_two_keys(self):
+        with self.assertRaisesRegex(ValueError, "block.iron_door.open has two keys"):
+            sound_subtitles.parse(SUBTITLES.replace("`subtitles.entity.cat.{ambient, hiss}` | = |", "`subtitles.entity.cat.{ambient, hiss}` | = |\n| `subtitles.block.iron_door.open` | = |"), SUBTITLE_EVENTS)
 
 
 BLOCKS = """---
@@ -615,7 +692,7 @@ class CorePackTest(unittest.TestCase):
         self.assertEqual(files["core_pack/worldgen/biome"], '{\n"plains":{"downfall":0.4}\n}\n')
 
 
-GENERATORS = (builtin_registries, sound_events, block_states, item_defaults, packet_ids, entity_types)
+GENERATORS = (builtin_registries, sound_events, sound_subtitles, block_states, item_defaults, packet_ids, entity_types)
 
 
 def specs(generator):

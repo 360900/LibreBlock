@@ -14,7 +14,9 @@
 
 package org.libreblock.gui.rendering.gui.hud.spec
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.sound.SoundEngine
 import java.util.Random
 import java.util.UUID
 import kotlin.math.PI
@@ -265,6 +267,29 @@ class HudSpecTest {
         assertEquals(165, HudSpec.captionBrightness(1750, true, 1.0f))
         assertEquals(255, HudSpec.captionBrightness(500, true, 1.0f))
         assertEquals(3000, HudSpec.captionLocationLifetime(1.0f))
+    }
+
+    private fun arrow(yaw: Float, pitch: Float, x: Double, y: Double, z: Double): Int {
+        val (forward, up) = SoundEngine.orientation(yaw, pitch)
+        return HudSpec.captionArrow(forward, up, Vec3d(0.0, 0.0, 0.0), Vec3d(x, y, z))
+    }
+
+    @Test
+    fun `caption arrows`() {
+        assertEquals(1, arrow(0.0f, 0.0f, -0.9, 0.0, 0.3))
+        assertEquals(-1, arrow(0.0f, 0.0f, 0.9, 0.0, 0.3))
+        assertEquals(0, arrow(0.0f, 0.0f, 0.8, 0.0, 0.6))
+        assertEquals(0, arrow(0.0f, 0.0f, 0.0, 0.0, -1.0))
+        assertEquals(1, arrow(90.0f, 0.0f, 0.0, 0.0, -1.0))
+    }
+
+    @Test
+    fun `caption arrows looking straight up or down`() {
+        for (pitch in listOf(90.0f, -90.0f)) {
+            assertEquals(-1, arrow(0.0f, pitch, 5.0, 1.0, 0.0), "$pitch")
+            assertEquals(1, arrow(0.0f, pitch, -5.0, 1.0, 0.0), "$pitch")
+            assertEquals(1, arrow(180.0f, pitch, 5.0, 1.0, 0.0), "$pitch")
+        }
     }
 
     @Test

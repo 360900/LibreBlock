@@ -13,9 +13,20 @@
 
 package org.libreblock.config.profile.profiles.audio
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.config.profile.storage.StorageProfileManager
 
 object AudioProfileManager : StorageProfileManager<AudioProfile>() {
     override val type get() = AudioProfile
-    override val latestVersion get() = 1
+    override val latestVersion get() = 2
+
+    override fun migrate(version: Int, data: ObjectNode) = when (version) {
+        1 -> migrate1(data)
+        else -> Unit
+    }
+
+    /** Audio was off by default without a way to turn it on in the game; the stored default is dropped, so it plays (spec sound/engine 3.1). */
+    fun migrate1(data: ObjectNode) {
+        if (data.get("enabled")?.asBoolean() == false) data.remove("enabled")
+    }
 }

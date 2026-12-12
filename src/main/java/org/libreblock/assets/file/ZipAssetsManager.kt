@@ -28,7 +28,7 @@ import java.util.zip.ZipInputStream
  * Assets-manager that just reads a zip file and provides all files in it
  * Probably a resource pack
  */
-class ZipAssetsManager(
+open class ZipAssetsManager(
     private val inputStream: ZipInputStream,
     canUnload: Boolean = true,
     val prefix: String = AssetsManager.DEFAULT_ASSETS_PREFIX,
@@ -53,7 +53,7 @@ class ZipAssetsManager(
         loaded = true
     }
 
-    fun push(name: String, stream: ZipInputStream) {
+    open fun push(name: String, stream: ZipInputStream) {
         when (name) {
             "pack.png" -> image = stream.readAll(false)
             "pack.mcmeta" -> properties = stream.readJson(false)

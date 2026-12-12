@@ -27,7 +27,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.sound.AudioPlayer
-import kotlin.math.sqrt
+import org.libreblock.gui.rendering.sound.SoundEngine
 
 /** Sound captions in the bottom right corner (spec ui/hud statement 70). */
 class SoundCaptionsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
@@ -62,7 +62,7 @@ class SoundCaptionsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Lay
         val rightWidth = canvas.width(right)
         val half = (texts.maxOf { canvas.width(it) } + leftWidth + rightWidth + 2 * canvas.width(TextComponent(" "))) / 2
         val background = HudCanvas.backdrop(guiRenderer, 0.8f)
-        val front = view.front
+        val (forward, up) = SoundEngine.orientation(view.rotation.yaw, view.rotation.pitch)
         for ((row, pair) in drawn.withIndex()) {
             val (caption, chosen) = pair
             val x = canvas.width - half - 2
@@ -71,14 +71,9 @@ class SoundCaptionsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Lay
             val brightness = HudSpec.captionBrightness(time - chosen.time, caption.looping, notification)
             val color = (0xFF shl 24) or (brightness * 0x010101)
 
-            val dx = chosen.location.x - listener.x
-            val dy = chosen.location.y - listener.y
-            val dz = chosen.location.z - listener.z
-            val length = sqrt(dx * dx + dy * dy + dz * dz).takeIf { it > 0.0 } ?: 1.0
-            if ((front.x * dx + front.y * dy + front.z * dz) / length <= 0.5) {
-                val side = (-front.z * dx + front.x * dz) / length
-                if (side > 0.0) canvas.text(right, x + half - rightWidth, y - 4, color)
-                else if (side < 0.0) canvas.text(left, x - half, y - 4, color)
+            when (HudSpec.captionArrow(forward, up, listener, chosen.location)) {
+                1 -> canvas.text(right, x + half - rightWidth, y - 4, color)
+                -1 -> canvas.text(left, x - half, y - 4, color)
             }
             val text = texts[row]
             canvas.text(text, x - canvas.width(text) / 2, y - 4, color)

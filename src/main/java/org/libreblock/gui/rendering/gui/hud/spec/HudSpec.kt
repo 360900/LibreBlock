@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.hud.spec
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec3.i.Vec3i
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -675,6 +676,17 @@ object HudSpec {
     }
 
     fun captionLocationLifetime(notificationTime: Float): Long = (3000.0f * notificationTime).toLong()
+
+    /** The arrow toward a caption's [location]: 0 when in view or straight to the side, 1 for `>` and -1 for `<`; right is [forward] × [up] (sound/engine 4.6). */
+    fun captionArrow(forward: Vec3f, up: Vec3f, listener: Vec3d, location: Vec3d): Int {
+        val dx = location.x - listener.x
+        val dy = location.y - listener.y
+        val dz = location.z - listener.z
+        val length = sqrt(dx * dx + dy * dy + dz * dz).takeIf { it > 0.0 } ?: 1.0
+        if ((forward.x * dx + forward.y * dy + forward.z * dz) / length > 0.5) return 0
+        val right = Vec3f(forward.y * up.z - forward.z * up.y, forward.z * up.x - forward.x * up.z, forward.x * up.y - forward.y * up.x)
+        return sign(right.x * dx + right.y * dy + right.z * dz).toInt()
+    }
 
     // totem
 

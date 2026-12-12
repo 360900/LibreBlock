@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 MAPPING = pathlib.Path(__file__).resolve().parent / "mapping.json"
 LICENSES = pathlib.Path(__file__).resolve().parent / "licenses"
 CREDITS = ROOT / "SOUNDS.md"
+TRACKS = ROOT / "src/main/resources/assets_defaults/libreblock/lang/en_us.json"
 DEFAULT_OUTPUT = ROOT / "build" / "sounds" / "libreblock-sounds-1.zip"
 CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME", pathlib.Path.home() / ".cache")) / "libreblock" / "sounds"
 
@@ -61,6 +62,8 @@ LICENSE_FILES = {
     "LGPL 3.0": "LGPL-3.0.txt",
     "WTFPL": "WTFPL.txt",
 }
+
+SMALL_WORDS = {"a", "and", "at", "from", "in", "of", "the", "to"}
 
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 ZIP_MODE = 0o100644
@@ -176,6 +179,18 @@ def overlay(events):
     }
 
 
+def track_name(file):
+    """`Author - Title` of a music file named `Author-title_words.ogg`."""
+    words = file["path"].rsplit("/", 1)[-1].removesuffix(".ogg").split("-", 1)[-1].replace("_", " ").split()
+    title = " ".join(word if index and word.lower() in SMALL_WORDS else word[:1].upper() + word[1:] for index, word in enumerate(words))
+    return f"{file['author']} - {title}"
+
+
+def track_names(files, events):
+    """The now-playing names of the music files, by their language key `libreblock.<sha256>` (spec sound/music-jukebox rule 13)."""
+    return {f"libreblock.{sha}": track_name(files[sha]) for event, sounds in events.items() if event.startswith("music.") for sha in sounds}
+
+
 def credits(files):
     rows = sorted(files.values(), key=lambda file: (file["repo"], file["path"]))
     licenses = sorted({file["license"] for file in files.values()})
@@ -234,9 +249,10 @@ def build_zip(files, events, roots, credits_text=None):
     return buffer.getvalue()
 
 
-def write(files, events, roots, output=DEFAULT_OUTPUT, credits_path=CREDITS):
+def write(files, events, roots, output=DEFAULT_OUTPUT, credits_path=CREDITS, tracks_path=TRACKS):
     text = credits(files)
     credits_path.write_text(text)
+    tracks_path.write_text(dump(track_names(files, events)))
     data = build_zip(files, events, roots, text)
     output = pathlib.Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -250,11 +266,12 @@ def main():
     parser.add_argument("voxelibre", nargs="?")
     parser.add_argument("--output", type=pathlib.Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--credits", type=pathlib.Path, default=CREDITS)
+    parser.add_argument("--tracks", type=pathlib.Path, default=TRACKS)
     args = parser.parse_args()
     mapping = load_mapping()
     checkout = roots(mapping, args.mineclonia, args.voxelibre)
     files, events = build(mapping, checkout)
-    size, sha = write(files, events, checkout, args.output, args.credits)
+    size, sha = write(files, events, checkout, args.output, args.credits, args.tracks)
     print(f"{args.output}: {size} bytes sha256={sha}")
 
 

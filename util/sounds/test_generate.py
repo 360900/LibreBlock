@@ -92,6 +92,17 @@ class GenerateSoundsTest(unittest.TestCase):
         self.assertTrue(overlay["music.game"]["sounds"][0]["stream"])
         self.assertFalse(overlay["block.stone.break"]["sounds"][0]["stream"])
 
+    def test_track_names_of_music_files(self):
+        self.file("VoxeLibre", "music/Artist-home_in_the_wilderness.ogg", b"song")
+        self.file("mineclonia", "stone.ogg", b"stone")
+        files, events = sounds.build({
+            "music.game": [entry("music/Artist-home_in_the_wilderness.ogg", repo="VoxeLibre", author="Some Artist")],
+            "block.stone.break": [entry("stone.ogg")],
+        }, self.repos)
+
+        self.assertEqual(sounds.track_names(files, events), {f"libreblock.{hashlib.sha256(b'song').hexdigest()}": "Some Artist - Home in the Wilderness"})
+        self.assertEqual(sounds.track_name({"author": "A", "path": "x/A-of_the_cube_2.ogg"}), "A - Of the Cube 2")
+
     def test_credits_list_file_and_licenses(self):
         self.file("mineclonia", "a.ogg", b"one")
         files, _ = sounds.build({"a.event": [entry("a.ogg", license="CC BY-SA 3.0", author="Author")]}, self.repos)

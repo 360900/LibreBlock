@@ -22,6 +22,7 @@ The client's own tables of the game's data are generated from the reviewed specs
 
 - `python3 util/data/builtin_registries.py`: `builtin_registries.json`, the built-in registries in protocol id order, from `data/builtin-registries`.
 - `python3 util/data/sound_events.py`: `sound_events.json`, the `sound_event` registry in protocol id order, from `data/sound-events`.
+- `python3 util/data/sound_subtitles.py`: `sound_subtitles.json`, the subtitle key of every `sound_event` entry that has one, in protocol id order, from `data/sound-subtitles`; it reads `sound_events.json`. The default sounds keep these keys for the events they replace.
 - `python3 util/data/block_states.py`: `block_states.json`, the block registry in id order with each block's state schema (properties, their values in declared order, default state), from `data/block-states`; global state ids follow from it.
 - `python3 util/data/item_defaults.py`: `item_defaults.json`, the item registry in id order with each item's default data components in their data form (the common map, then the item's additions and overrides), and the cooking times of the fuel references, from `data/item-defaults`.
 - `python3 util/data/packet_ids.py`: `packet_ids.json`, the 26.4 packet names of every state and direction in packet id order, from `protocol/packet-changes`; the per-state specs `protocol/packets-login-configuration`, `protocol/packets-play-clientbound` and `protocol/packets-play-serverbound` must agree with it.
@@ -44,7 +45,7 @@ Builds the default sounds resource pack from the repositories at the commits pin
 
 Without paths it shallow-fetches the pinned commits into `$XDG_CACHE_HOME/libreblock/sounds` (default `~/.cache/libreblock/sounds`). Existing checkouts can be passed instead. The zip contains the `sounds.json` overlay, the `.ogg` files, `SOUNDS.md` and the license texts; it is deterministic, with sorted entries and fixed timestamps and permissions. The default output is `build/sounds/libreblock-sounds-1.zip`; the command prints its size and sha256.
 
-The same run regenerates `SOUNDS.md`. Test with `python3 util/sounds/test_generate.py`.
+The same run regenerates `SOUNDS.md` and the music track names shown in the now-playing toast, `src/main/resources/assets_defaults/libreblock/lang/en_us.json` (`Author - Title` from each file name). Test with `python3 util/sounds/test_generate.py`.
 
 To publish, create the GitHub release `sounds-1` and upload the zip as `libreblock-sounds-1.zip`, then update `URL`, `SIZE` and `SHA256` in `src/main/java/org/libreblock/assets/sounds/DefaultSounds.kt`.
 

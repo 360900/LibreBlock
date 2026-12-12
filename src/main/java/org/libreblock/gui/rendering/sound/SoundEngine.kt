@@ -93,7 +93,7 @@ class SoundEngine(
     /** Starts [sound]; every request is logged at verbose level with its result. */
     @Synchronized
     fun play(sound: SoundInstance): StartResult = start(sound).also { result ->
-        Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Sound ${sound.sound} ${sound.category} at ${sound.position} volume ${sound.volume} pitch ${sound.pitch}: $result" }
+        Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Sound ${sound.sound} (${sound.category.name.lowercase()}) at ${sound.position} volume ${sound.volume} pitch ${sound.pitch}: $result${active[sound]?.let { ", gain ${gain(sound, it.variant)}, pitch ${pitch(sound, it.variant)}, ${it.variant.path}" } ?: ""}" }
     }
 
     private fun start(sound: SoundInstance): StartResult {

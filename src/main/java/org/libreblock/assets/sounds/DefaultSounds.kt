@@ -17,10 +17,16 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.file.ZipAssetsManager
 import org.libreblock.assets.resource.ResourcePackDownload
 import org.libreblock.assets.util.FileAssetsTypes
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.data.builtin.SoundSubtitles
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.File
 import java.net.URI
+import java.util.zip.ZipInputStream
 
 object DefaultSounds {
     private const val URL = "https://github.com/360900/LibreBlock/releases/download/sounds-1/libreblock-sounds-1.zip"
@@ -31,10 +37,20 @@ object DefaultSounds {
 
     fun pack(): AssetsManager? {
         return try {
-            download.path { URI.create(URL).toURL().openStream() }?.let { ZipAssetsManager(it.toFile()) }
+            download.path { URI.create(URL).toURL().openStream() }?.let { Pack(it.toFile()) }
         } catch (error: Throwable) {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Failed to load the default sounds: $error" }
             null
         }
     }
+
+    /** The pack's sounds.json replaces events without their subtitles; they keep the built-in keys (spec `data/sound-subtitles`, statement 2). */
+    private class Pack(file: File) : ZipAssetsManager(file) {
+        override fun push(name: String, stream: ZipInputStream) {
+            if (name != SOUNDS) return super.push(name, stream)
+            assets[minecraft("sounds.json")] = Jackson.MAPPER.writeValueAsBytes(SoundSubtitles.fill(stream.readJsonObject(false)))
+        }
+    }
+
+    private const val SOUNDS = "assets/minecraft/sounds.json"
 }
