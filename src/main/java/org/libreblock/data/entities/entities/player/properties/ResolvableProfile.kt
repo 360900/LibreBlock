@@ -56,6 +56,9 @@ data class ResolvableProfile(
     companion object {
         val NIL = UUID(0L, 0L)
 
+        /** At most 16 UTF-16 units, each from 33 to 126 (other/gaps-6 statement 13). */
+        fun validName(name: String) = name.length <= 16 && name.all { it.code in 33..126 }
+
         fun offline(name: String): UUID = UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8))
 
         /** Reads the mannequin profile metadata map (see ResolvableProfileEntityDataType). */

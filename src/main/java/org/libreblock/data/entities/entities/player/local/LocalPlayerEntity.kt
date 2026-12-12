@@ -37,6 +37,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.AttackStrengthTracker
 import org.libreblock.data.registries.item.behavior.ItemUseState
+import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -181,6 +183,7 @@ class LocalPlayerEntity(
         super.tick()
         sounds.tick()
         tickDistortion()
+        if (distortion.inPortal) Rendering.current?.let { context -> context.queue += { context.renderer[GUIRenderer]?.gui?.closeInPortal() } }
         tickHands()
     }
 

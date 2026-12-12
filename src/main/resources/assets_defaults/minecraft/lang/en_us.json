@@ -8772,7 +8772,7 @@
   "tutorial.find_tree.title": "Look for a Tree",
   "tutorial.look.description": "Move your mouse to look around.",
   "tutorial.look.title": "Look Around",
-  "tutorial.move.description": "Use %1$s to walk.",
+  "tutorial.move.description": "Press %1$s to jump.",
   "tutorial.move.title": "Use %1$s, %2$s, %3$s and %4$s to walk",
   "tutorial.open_inventory.description": "Press %1$s to open your inventory.",
   "tutorial.open_inventory.title": "Bring Up Your Inventory",

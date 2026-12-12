@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
+import org.libreblock.data.tutorial.Tutorial
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.data.container.PlayerSlots
 import org.libreblock.data.container.types.PlayerInventory
@@ -30,6 +31,7 @@ class ContainerItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     /** inventory/player-slots rule 22. */
     override fun handle(session: PlaySession) {
+        Tutorial.instance.item(stack?.item)
         val items = session.player.items
         val sync = items.creative.sync
         if (sync.attached) require(slot in 0 until PlayerSlots.MENU_SIZE) { "Set slot $slot outside the player inventory menu" }

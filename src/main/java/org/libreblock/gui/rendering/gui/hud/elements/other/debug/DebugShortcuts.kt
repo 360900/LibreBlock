@@ -29,10 +29,7 @@ import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
-import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -172,13 +169,6 @@ class DebugShortcuts(private val context: RenderContext) {
             if (renderer.gui.elementOrder.isNotEmpty()) return@chord
             if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.gamemodes.error")
             renderer.gui.push(GameModeSwitcherScreen(renderer))
-        }
-        chord("debug_options", KeyCodes.KEY_F6, ignoreConsumer = true) {
-            val gui = context.renderer[GUIRenderer]?.gui ?: return@chord
-            val top = gui.elementOrder.firstOrNull()
-            if (top is LayoutedGUIElement<*> && top.element is DebugOptionsScreen) return@chord gui.pop()
-            if (top != null && !top.canPop && (top as? LayoutedGUIElement<*>)?.layout !is ContainerScreen<*>) return@chord
-            gui.open(DebugOptionsScreen)
         }
         chord("debug_environment_attributes", KeyCodes.KEY_5) {
             if (!context.debug.restricted || blocked()) return@chord

@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.common
 
+import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -33,7 +34,7 @@ class FeaturesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        session.features = features
+        session.features = FeatureFlags.enabled(features)
     }
 
     override fun log(reducedLog: Boolean) {

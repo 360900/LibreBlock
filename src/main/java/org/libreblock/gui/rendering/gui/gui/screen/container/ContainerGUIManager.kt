@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import org.libreblock.data.tutorial.Tutorial
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
@@ -47,7 +48,9 @@ object ContainerGUIManager {
             KeyActions.PRESS to setOf(KeyCodes.KEY_E),
         )) {
             val session = guiRenderer.context.session ?: return@register
-            if (!session.player.physics().openVehicleInventory()) openInventory(session)
+            if (session.player.physics().openVehicleInventory()) return@register
+            Tutorial.instance.openInventory()
+            openInventory(session)
         }
     }
 

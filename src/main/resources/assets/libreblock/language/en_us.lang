@@ -269,6 +269,7 @@ libreblock:credits_and_attribution.screen.title=Credits & Attribution
 libreblock:credits_and_attribution.button.credits=Credits
 libreblock:credits_and_attribution.button.attribution=Attribution
 libreblock:credits_and_attribution.button.licenses=Licenses
+libreblock:accessibility.onboarding.screen.title=Welcome to LibreBlock.\n\nYou can turn on the Narrator here, or set the game up for you in the Accessibility Settings.
 libreblock:options.accessibility.panorama_speed=Panorama Spin Speed
 libreblock:options.hideSplashTexts=Turn Off Splash Slogans
 libreblock:options.monochromeLogo=Monochrome Logo

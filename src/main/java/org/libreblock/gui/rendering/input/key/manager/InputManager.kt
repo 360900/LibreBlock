@@ -190,8 +190,8 @@ class InputManager(
     }
 
     private fun pauseOnLostFocus() {
-        if (!focusPause.shouldPause(MonotonicClock.millis, context.window.focused, context.environment.profiles.controls.pauseOnLostFocus) || handler.handler != null) return
-        context.renderer[GUIRenderer]?.gui?.pause()
+        if (!focusPause.shouldPause(MonotonicClock.millis, context.window.focused, context.environment.profiles.controls.pauseOnLostFocus)) return
+        context.renderer[GUIRenderer]?.gui?.pauseRequest()
     }
 
     fun getLastPressed(key: KeyCodes) = times[key]

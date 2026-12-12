@@ -65,7 +65,7 @@ object ScreenSprites {
         for (name in listOf("1", "2", "3", "4", "5", "more")) add("notification/$name")
         for (name in listOf("language", "accessibility", "draft_report", "music_notes")) add("icon/$name")
         for (name in listOf("other_players", "bug", "feedback")) add("pause_menu/$name")
-        for (name in listOf("advancement", "recipe", "system", "now_playing")) add("toast/$name")
+        for (name in listOf("advancement", "recipe", "system", "now_playing", "tutorial", "movement_keys", "mouse", "tree", "recipe_book", "wooden_planks")) add("toast/$name")
         for (name in listOf("title_box", "box_obtained", "box_unobtained")) add("advancements/$name")
         for (type in listOf("task", "challenge", "goal")) for (state in listOf("obtained", "unobtained")) add("advancements/${type}_frame_$state")
         for (side in listOf("above", "below")) for (position in listOf("left", "middle", "right")) for (selected in listOf("", "_selected")) add("advancements/tab_${side}_$position$selected")

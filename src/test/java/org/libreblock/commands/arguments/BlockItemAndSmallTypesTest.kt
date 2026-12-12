@@ -260,9 +260,9 @@ class BlockItemAndSmallTypesTest {
         assertEquals("particle.notFound", pUnknown.key)
         assertEquals(4, pUnknown.position)
 
-        val pOk = ParticleArgumentType.parse(BrigadierReader("dust{a:1}"), c)
+        val pOk = ParticleArgumentType.parse(BrigadierReader("dust{a:1,color:1,scale:1}"), c)
         assertEquals(minecraft("dust"), pOk.type)
-        assertEquals(mapOf("a" to 1), pOk.options)
+        assertEquals(mapOf("color" to 1, "scale" to 1.0f), pOk.options)
         assertEquals(emptyMap(), ParticleArgumentType.parse(BrigadierReader("explosion"), c).options)
     }
 }

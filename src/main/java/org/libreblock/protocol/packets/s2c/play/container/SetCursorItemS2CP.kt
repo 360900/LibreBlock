@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
+import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -24,6 +25,7 @@ class SetCursorItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     /** inventory/player-slots rule 24: left alone while the creative screen is open. */
     override fun handle(session: PlaySession) {
+        Tutorial.instance.item(item?.item)
         if (session.player.items.creative.sync.attached) return
         (session.player.items.opened ?: session.player.items.inventory).floating = item
     }

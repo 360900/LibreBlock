@@ -54,6 +54,20 @@ class ToastsElementTest {
         assertEquals(toasts.waiting, 0)
     }
 
+    fun `a tutorial toast shows until hidden`() {
+        val toasts = toasts()
+        val toast = toasts.TutorialToast(null, "toast/tree", TextComponent("a"), TextComponent("b"), false)
+        toasts.add(toast)
+        toasts.update(START)
+        toasts.update(START + ToastSpec.SLIDE_MS)
+        toasts.update(START + 1_000_000L)
+        assertEquals(toasts.shown, 1)
+        toast.hide()
+        toasts.update(START + 1_000_001L)
+        toasts.update(START + 1_000_002L + ToastSpec.SLIDE_MS)
+        assertEquals(toasts.shown, 0)
+    }
+
     private companion object {
         const val START = 100_000L
         const val SHOWN = 1000L

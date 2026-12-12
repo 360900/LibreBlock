@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.input
 
+import org.libreblock.data.tutorial.Tutorial
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
@@ -132,6 +133,7 @@ class CameraInput(
         val session = context.session ?: return
         val mouse = controlsProfile.mouse
         val turn = turn.turn(dx, dy, time, mouse.sensitivity, smooth, SpyglassOverlay.scoping(context, session.player), mouse.invertX, mouse.invertY)
+        Tutorial.instance.mouse(turn[0], turn[1])
         if (turn[0] == 0.0 && turn[1] == 0.0) return
         context.camera.view.view.onMouse(Vec2f(turn[0].toFloat(), turn[1].toFloat()))
     }

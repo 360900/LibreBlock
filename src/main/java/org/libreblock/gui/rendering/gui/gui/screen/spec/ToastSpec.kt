@@ -110,6 +110,46 @@ object ToastSpec {
     /** The other players tutorial toast (ui/social-accessibility 1.1 and 3.10). */
     fun tutorialDuration(multiplier: Double) = floor(TUTORIAL_MS * multiplier).toLong()
 
+    /** The tutorial toast of spec other/gaps-6 statements 44 to 47. */
+    object Tutorial {
+        const val WRAP = 126
+        const val LINE = 11
+        const val TITLE = 0xFF500050.toInt()
+        const val TEXT = 0xFF000000.toInt()
+        const val DONE = 0xFF005500.toInt()
+        const val BEHIND = 0xFF550000.toInt()
+        const val ICON = 20
+        const val ICON_X = 6
+        const val TEXT_X = 30
+
+        fun contentHeight(lines: Int) = LINE * maxOf(lines, 2)
+        fun height(lines: Int) = contentHeight(lines) + 10
+        fun textTop(lines: Int) = 7 + (contentHeight(lines) - LINE * lines) / 2
+        fun barY(height: Int) = height - 4
+        fun barEnd(smoothed: Float) = (3 + 154 * smoothed).toInt()
+        fun barColor(progress: Float, smoothed: Float) = if (progress >= smoothed) DONE else BEHIND
+
+        /** The progress bar value: smoothed towards the progress for an untimed toast, the elapsed share of [duration] for a timed one. */
+        class Progress(private val duration: Long? = null) {
+            var progress = 0.0f
+            var smoothed = 0.0f
+                private set
+            private var last = 0L
+
+            /** Updates at visible time [visible] in ms; false when a timed toast hides. */
+            fun update(visible: Long): Boolean {
+                if (duration != null) {
+                    progress = minOf(visible.toFloat() / duration, 1.0f)
+                    smoothed = progress
+                    return visible <= duration
+                }
+                smoothed += ((visible - last) / 100.0f).coerceIn(0.0f, 1.0f) * (progress - smoothed)
+                last = visible
+                return true
+            }
+        }
+    }
+
     object Advancement {
         const val CHALLENGE = 0xFFFF88FF.toInt()
         const val OTHER = 0xFFFFFF00.toInt()

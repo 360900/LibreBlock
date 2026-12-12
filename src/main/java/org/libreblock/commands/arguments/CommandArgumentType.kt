@@ -88,7 +88,11 @@ interface CommandArgumentType<T> {
 
 interface CommandRegistryView {
     fun hasLookupRegistry(registry: ResourceLocation): Boolean = false
+    /** The elements commands look up and list: feature-filtered (other/gaps-6 statement 9). */
     fun elementIds(registry: ResourceLocation): Collection<ResourceLocation> = emptyList()
+
+    /** Every element, hidden ones included (other/gaps-6 statement 10). */
+    fun fullElementIds(registry: ResourceLocation): Collection<ResourceLocation> = elementIds(registry)
     fun tagIds(registry: ResourceLocation): Collection<ResourceLocation> = emptyList()
 
     fun isPlaceholderRegistry(registry: ResourceLocation): Boolean =
@@ -105,11 +109,12 @@ interface CommandRegistryView {
     }
 
     fun blockProperties(blockId: ResourceLocation): Map<String, List<String>>? = null
+    fun blockDefaultProperties(blockId: ResourceLocation): Map<String, String>? = null
     fun blockHasBlockEntity(blockId: ResourceLocation): Boolean = false
     fun blockTagBlocks(tagId: ResourceLocation): Collection<ResourceLocation>? = null
 
     fun entityTypeExists(id: ResourceLocation): Boolean =
-        hasLookupRegistry(ENTITY_TYPE_REGISTRY) && id in elementIds(ENTITY_TYPE_REGISTRY)
+        hasLookupRegistry(ENTITY_TYPE_REGISTRY) && id in fullElementIds(ENTITY_TYPE_REGISTRY)
 
     fun entityTypeName(id: ResourceLocation): ChatComponent? = TextComponent(id.toString())
     fun summonableEntityTypes(): List<Pair<ResourceLocation, ChatComponent?>> =
@@ -128,7 +133,7 @@ interface CommandRegistryView {
 
     fun statTypeValues(statType: ResourceLocation): Collection<ResourceLocation>? {
         val targetRegistry = STAT_TYPE_TO_REGISTRY[statType] ?: return null
-        return if (hasLookupRegistry(targetRegistry)) elementIds(targetRegistry) else null
+        return if (hasLookupRegistry(targetRegistry)) fullElementIds(targetRegistry) else null
     }
 
     companion object {

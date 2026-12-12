@@ -54,6 +54,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.gui.rendering.title.TitleSpec
 import org.libreblock.protocol.versions.Versions
 import java.time.LocalDate
@@ -105,6 +106,11 @@ class TitleScreen(
     }
 
     override val animated get() = true
+
+    override fun onOpen() {
+        Panorama.stopped = false
+        super.onOpen()
+    }
 
     override fun drawBackground(canvas: HudCanvas) = ScreenBackground.panorama(canvas)
 

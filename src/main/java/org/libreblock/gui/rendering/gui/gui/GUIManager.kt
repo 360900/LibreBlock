@@ -42,10 +42,16 @@ import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementsScre
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreens
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
+import org.libreblock.client.ClientStates
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenInterruption
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
@@ -147,6 +153,7 @@ class GUIManager(
             if (context.input.isKeyDown(KeyCodes.KEY_F3)) context.input.debugModifierUsed = true
             popOrPause()
         }
+        context.input.bindings.register(libreblock("debug_options"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6), ignoreConsumer = true)) { debugOptions() }
         SocialInteractionsScreen.register(guiRenderer)
         NarratorHotkey.register(guiRenderer)
 
@@ -286,6 +293,48 @@ class GUIManager(
         if (elementOrder.firstOrNull()?.pausesOnEscape() == false) return
         clear()
         push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))))
+    }
+
+    /** A pause request of focus loss (other/gaps-6 statement 3): cancels item use and opens the pause screen only when no screen is open. */
+    fun pauseRequest() {
+        val session = context.session ?: return
+        session.camera.interactions.use.cancel()
+        if (elementOrder.isEmpty()) push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))))
+    }
+
+    private val GUIElement.screen: Any get() = (this as? LayoutedGUIElement<*>)?.layout ?: this
+
+    /** Closes the open screen to no screen when it may not stay inside a nether portal (other/gaps-6 statement 4). */
+    fun closeInPortal() {
+        val screen = elementOrder.firstOrNull()?.screen ?: return
+        if (screen is TerrainScreen || ScreenInterruption.allowedInPortal(screen)) return
+        if (screen is LecternScreen) screen.keepMenu = true
+        clear()
+    }
+
+    /** The interruption check of other/gaps-6 statement 5. */
+    fun interruptible(): Boolean {
+        val top = elementOrder.firstOrNull()
+        return ScreenInterruption.interruptible(top?.screen, top?.canPop == true, context.rendering.client?.state == ClientStates.QUITTING)
+    }
+
+    /** F3 + F6 (other/gaps-6 statement 6.1). */
+    fun debugOptions() {
+        if ((elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is DebugOptionsScreen) return pop()
+        if (!interruptible()) return
+        closeAsEscape()
+        open(DebugOptionsScreen)
+    }
+
+    /** Runs the open screen's Escape close action with every effect it has (other/gaps-6 statement 6.1). */
+    fun closeAsEscape() {
+        val top = elementOrder.firstOrNull() ?: return
+        when (val screen = top.screen) {
+            is EscapeHandler -> return screen.onEscape()
+            is ChatElement -> screen.escape()
+            is ContainerScreen<*> -> screen.canPop = true
+        }
+        pop()
     }
 
     private fun runForEach(run: (element: GUIElement) -> Boolean): Boolean {

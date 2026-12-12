@@ -418,7 +418,6 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     override fun tick() {
         super.tick()
         for (element in body) element.tick()
-        DialogScreens.tickPortal(guiRenderer, this, pause)
     }
 
     override fun onHide() {

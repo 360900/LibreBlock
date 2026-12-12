@@ -12,6 +12,7 @@
  */
 package org.libreblock.protocol.packets.s2c.play.container
 
+import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -26,6 +27,7 @@ class SetPlayerInventoryS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     /** inventory/player-slots rule 6. */
     override fun handle(session: PlaySession) {
         require(slot >= 0) { "Negative player inventory slot $slot" }
+        Tutorial.instance.item(item?.item)
         session.player.items.inventory.setBacking(slot, item)
     }
 

@@ -1,0 +1,35 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.narrator
+
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import javax.swing.JOptionPane
+
+/** The native narrator warning at startup of spec other/gaps-6 statement 21. */
+object NarratorWarning {
+    const val TITLE = "LibreBlock"
+    const val MESSAGE = "The text-to-speech library could not be started. Continue without the narrator?\nPlease report this at https://github.com/360900/LibreBlock/issues"
+    val BUTTONS = arrayOf("Yes", "No")
+
+    fun needed(mode: NarratorModes, active: Boolean) = mode != NarratorModes.OFF && !active
+
+    /** Whether startup continues: true without the warning, else only for `Yes`; a box that can not be shown stops it. */
+    fun confirm(mode: NarratorModes, active: Boolean, show: () -> Int = ::show): Boolean {
+        if (!needed(mode, active)) return true
+        return runCatching(show).getOrDefault(-1) == 0
+    }
+
+    private fun show() = JOptionPane.showOptionDialog(null, MESSAGE, TITLE, JOptionPane.YES_NO_OPTION, JOptionPane.ERROR_MESSAGE, null, BUTTONS, BUTTONS[0])
+}

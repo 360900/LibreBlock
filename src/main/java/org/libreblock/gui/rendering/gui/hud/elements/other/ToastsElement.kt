@@ -14,6 +14,9 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other
 
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.tutorial.Tutorial
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.data.container.ItemStackUtil
@@ -97,7 +100,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     override fun postInit() {
         context.narrator.toast = { title, message -> add(SystemToast(Kinds.NARRATOR, tr(title), message.firstOrNull()?.let { tr(it) })) }
         val session = context.session ?: return
-        tutorial(session)
+        Tutorial.instance.host = TutorialHost(session, this)
         session.world.music.toast = { track -> pending += { if (track != null && audio.musicToast.pauseMenu) nowPlaying.show(System.currentTimeMillis()) else nowPlaying.hide() } }
         audio::musicToast.observeRendering(this, context = context) { option -> pending += { musicToast(option) } }
         session.advancements.toasts = { node -> node.advancement.display?.let { add(AdvancementToast(it.title, it.frame, icon(session, it.icon))) } }
@@ -136,18 +139,39 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         panel.text(track, 30, 11, ToastSpec.NowPlaying.TEXT)
     }
 
-    /** The other players tutorial on the first server join (ui/social-accessibility 1.1). */
-    private fun tutorial(session: PlaySession) {
-        val accessibility = guiRenderer.environment.profiles.gui.accessibility
-        if (accessibility.joinedFirstServer || !SocialInteractionsScreen.available(session)) return
-        val key = KeyDisplayNames.of(context, SocialInteractionsScreen.BINDING)
-        add(SystemToast(Kinds.OTHER_PLAYERS, tr("tutorial.other_players.title"), ScreenText.tr(context, "tutorial.other_players.description", key), duration = { ToastSpec.tutorialDuration(multiplier) }))
-        accessibility.joinedFirstServer = true
+    /** The other players tutorial on the first remote server (ui/social-accessibility 1.1, other/gaps-6 statements 48 and 49). */
+    fun firstServer(session: PlaySession) {
+        val option = GameOptionsManager.options.joinedFirstServer
+        if (option.value || !SocialInteractionsScreen.available(session)) return
+        add(TutorialToast(Kinds.OTHER_PLAYERS, "pause_menu/other_players", tr("tutorial.other_players.title"), ScreenText.tr(context, "tutorial.other_players.description", key(SocialInteractionsScreen.BINDING)), true, ToastSpec.tutorialDuration(multiplier)))
+        option.set(true)
+        guiRenderer.environment.profiles.gui.accessibility.joinedFirstServer = true
+        GameOptionsManager.save()
+    }
+
+    private fun key(binding: ResourceLocation) = TextComponent(KeyDisplayNames.of(context, binding)).bold()
+
+    /** The toast of a tutorial step (other/gaps-6 statement 42). */
+    fun tutorial(kind: Tutorial.Toasts): TutorialToast {
+        val toast = when (kind) {
+            Tutorial.Toasts.MOVE -> TutorialToast(kind, "toast/movement_keys", ScreenText.tr(context, "tutorial.move.title", key(FORWARD), key(LEFT), key(BACK), key(RIGHT)), ScreenText.tr(context, "tutorial.move.description", key(JUMP)), true)
+            Tutorial.Toasts.LOOK -> TutorialToast(kind, "toast/mouse", tr("tutorial.look.title"), tr("tutorial.look.description"), true)
+            Tutorial.Toasts.FIND_TREE -> TutorialToast(kind, "toast/tree", tr("tutorial.find_tree.title"), tr("tutorial.find_tree.description"), false)
+            Tutorial.Toasts.PUNCH_TREE -> TutorialToast(kind, "toast/tree", tr("tutorial.punch_tree.title"), ScreenText.tr(context, "tutorial.punch_tree.description", key(ATTACK)), true)
+            Tutorial.Toasts.OPEN_INVENTORY -> TutorialToast(kind, "toast/recipe_book", tr("tutorial.open_inventory.title"), ScreenText.tr(context, "tutorial.open_inventory.description", key(INVENTORY)), false)
+            Tutorial.Toasts.CRAFT_PLANKS -> TutorialToast(kind, "toast/wooden_planks", tr("tutorial.craft_planks.title"), tr("tutorial.craft_planks.description"), false)
+        }
+        add(toast)
+        return toast
     }
 
     /** Slides out the toast of [kind]. */
     fun dismiss(kind: Kinds) {
-        pending += { (visible.map { it.toast } + queue).filterIsInstance<SystemToast>().filter { it.kind == kind }.forEach { it.dismissed = true } }
+        pending += {
+            val toasts = visible.map { it.toast } + queue
+            toasts.filterIsInstance<SystemToast>().filter { it.kind == kind }.forEach { it.dismissed = true }
+            toasts.filterIsInstance<TutorialToast>().filter { it.kind == kind }.forEach { it.hide() }
+        }
     }
 
     private fun enqueue(toast: Toast) {
@@ -339,8 +363,53 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
     }
 
+    /** A tutorial toast (other/gaps-6 statements 44 to 47): untimed ones show until hidden, timed ones for [duration] ms. */
+    inner class TutorialToast(override val kind: Any?, private val icon: String, title: ChatComponent, message: ChatComponent?, private val bar: Boolean, duration: Long? = null) : Toast(), Tutorial.Toast {
+        private val titleText = text(title, 3.0f, ToastSpec.Tutorial.WRAP)
+        private val messageText = message?.let { text(it, 3.0f, ToastSpec.Tutorial.WRAP) }
+        private val bars = ToastSpec.Tutorial.Progress(duration)
+        @Volatile
+        private var hidden = false
+        private val lines get() = lines(titleText) + (messageText?.let { lines(it) } ?: 0)
+
+        override var progress: Float
+            get() = bars.progress
+            set(value) {
+                bars.progress = value
+            }
+
+        override fun hide() {
+            hidden = true
+        }
+
+        override val width get() = ToastSpec.WIDTH
+        override val height get() = ToastSpec.Tutorial.height(lines)
+
+        override fun wanted(time: Long) = if (bars.update(time) && !hidden) Visibility.SHOW else Visibility.HIDE
+
+        override fun draw(canvas: HudCanvas, x: Float, y: Float, time: Long) {
+            val height = height
+            canvas.sprite(ScreenSprites[guiRenderer, "toast/tutorial"], x, y, width.toFloat(), height.toFloat())
+            canvas.sprite(ScreenSprites[guiRenderer, icon], x + ToastSpec.Tutorial.ICON_X, y + ToastSpec.Tutorial.ICON_X, ToastSpec.Tutorial.ICON.toFloat(), ToastSpec.Tutorial.ICON.toFloat())
+            val top = y + ToastSpec.Tutorial.textTop(lines)
+            canvas.element(colored(titleText, ToastSpec.Tutorial.TITLE), x + ToastSpec.Tutorial.TEXT_X, top)
+            messageText?.let { canvas.element(colored(it, ToastSpec.Tutorial.TEXT), x + ToastSpec.Tutorial.TEXT_X, top + ToastSpec.Tutorial.LINE * lines(titleText)) }
+            if (!bar) return
+            val barY = y + ToastSpec.Tutorial.barY(height)
+            canvas.fill(x + 3, barY, x + 157, barY + 1, HudCanvas.WHITE)
+            canvas.fill(x + 3, barY, x + ToastSpec.Tutorial.barEnd(bars.smoothed), barY + 1, ToastSpec.Tutorial.barColor(bars.progress, bars.smoothed))
+        }
+    }
+
     companion object : HUDBuilder<LayoutedGUIElement<ToastsElement>> {
         override val identifier = libreblock("toasts")
+        private val FORWARD = libreblock("move_forward")
+        private val LEFT = libreblock("move_left")
+        private val BACK = libreblock("move_backwards")
+        private val RIGHT = libreblock("move_right")
+        private val JUMP = libreblock("move_jump")
+        private val ATTACK = libreblock("attack")
+        private val INVENTORY = libreblock("local_inventory")
         private val IN = minecraft("ui.toast.in")
         private val OUT = minecraft("ui.toast.out")
         private val CHALLENGE = minecraft("ui.toast.challenge_complete")

@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.debug
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
@@ -41,7 +40,6 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.roundToInt
 
 /** Debug Options screen (F3+F6) of spec ui/debug-overlay, Behavior 1.2, 6.5 and 7.3. */
@@ -86,14 +84,6 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
     override fun onOpen() {
         super.onOpen()
         rebuild()
-    }
-
-    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (key == KeyCodes.KEY_F6 && type == KeyChangeTypes.PRESS && guiRenderer.context.input.isKeyDown(KeyCodes.KEY_F3)) {
-            guiRenderer.gui.pop()
-            return true
-        }
-        return super.onKey(key, type)
     }
 
     private fun rebuild() {

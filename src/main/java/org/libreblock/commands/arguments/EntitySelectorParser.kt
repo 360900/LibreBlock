@@ -581,7 +581,7 @@ class EntitySelectorParser(
         val typed = builder.remainingLowercase
         val allowPositive = typeState == InvertibleState.NONE
         val allowNegated = typeState != InvertibleState.SINGLE
-        val entityTypes = context.registries.elementIds(CommandRegistryView.ENTITY_TYPE_REGISTRY)
+        val entityTypes = context.registries.fullElementIds(CommandRegistryView.ENTITY_TYPE_REGISTRY)
 
         if (allowNegated) {
             SuggestionMatcher.filterPrefixedIdentifiers(entityTypes, typed, "!") { _, text ->

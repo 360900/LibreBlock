@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.network.session.play.tick
 
+import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.schedule.RepeatedTask
@@ -64,6 +65,7 @@ class SessionTicker(private val session: PlaySession) {
             session.world.music.tick()
             session.world.audio?.tick()
         }
+        tasks += Runnable { TutorialHost.tick(session) }
         tasks += Runnable {
             session.world.tick()
             AmbientDisplay.tick(session)

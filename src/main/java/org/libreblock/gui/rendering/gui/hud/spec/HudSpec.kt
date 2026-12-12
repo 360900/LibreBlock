@@ -655,6 +655,9 @@ object HudSpec {
 
         fun alpha(deltaTicks: Float): Int =
             (255.0f * (previous + (current - previous) * deltaTicks).coerceIn(0.0f, 1.0f)).toInt()
+
+        /** Drawn with the option on while either value is above 0; a remote client ticks it with saving false (other/gaps-6 statement 50). */
+        fun drawn(option: Boolean) = option && (current > 0.0f || previous > 0.0f)
     }
 
     // sound captions

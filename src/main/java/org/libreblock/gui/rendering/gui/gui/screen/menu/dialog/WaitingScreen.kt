@@ -34,7 +34,6 @@ class WaitingScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), EscapeHandl
     private var ticks = 0
     private var lastTick = now()
     private var hovered = false
-    val pause get() = false
     var state = DialogLogic.waiting(0)
         private set
 
@@ -55,7 +54,6 @@ class WaitingScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), EscapeHandl
             lastTick += TickUtil.TIME_PER_TICK
             step()
         } while (!state.active && time - lastTick >= TickUtil.TIME_PER_TICK)
-        DialogScreens.tickPortal(guiRenderer, this, pause)
     }
 
     private fun step() {

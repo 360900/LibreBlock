@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
+import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -49,6 +50,13 @@ class SessionRegistryView(
     }
 
     override fun elementIds(registry: ResourceLocation): Collection<ResourceLocation> {
+        val all = fullElementIds(registry)
+        if (registry !in FeatureFlags.FILTERED) return all
+        val enabled = session.features
+        return all.filter { FeatureFlags.visible(registry, it, enabled) }
+    }
+
+    override fun fullElementIds(registry: ResourceLocation): Collection<ResourceLocation> {
         session.registries.synced[registry]?.let { if (it.isNotEmpty()) return it.map { entry -> entry.first } }
         val reg = lookupRegistry(registry) ?: return emptyList()
         val out = mutableListOf<ResourceLocation>()
@@ -74,6 +82,11 @@ class SessionRegistryView(
             out[prop.name] = values.map { it.toString().lowercase() }
         }
         return out
+    }
+
+    override fun blockDefaultProperties(blockId: ResourceLocation): Map<String, String>? {
+        val block = session.registries.block[blockId] ?: return null
+        return block.states.default.properties.entries.associate { (property, value) -> property.name to value.toString().lowercase() }
     }
 
     override fun blockHasBlockEntity(blockId: ResourceLocation): Boolean {
@@ -102,7 +115,7 @@ class SessionRegistryView(
     override fun summonableEntityTypes(): List<Pair<ResourceLocation, ChatComponent?>> {
         val out = mutableListOf<Pair<ResourceLocation, ChatComponent?>>()
         for (entityType in session.registries.entityType) {
-            if (!entityType.summonable) continue
+            if (!entityType.summonable || !FeatureFlags.visible(CommandRegistryView.ENTITY_TYPE_REGISTRY, entityType.identifier, session.features)) continue
             out += entityType.identifier to entityTypeName(entityType.identifier)
         }
         return out

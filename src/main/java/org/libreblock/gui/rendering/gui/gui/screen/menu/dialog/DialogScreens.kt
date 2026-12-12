@@ -16,7 +16,6 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.dialog.Dialog
-import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.dialog.DialogNavigation
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -78,13 +77,6 @@ object DialogScreens {
     }
 
     fun targetIsNone(screen: DialogScreen, target: DialogNavigation.Target) = DialogNavigation.targetIsNone(stack(screen.guiRenderer), screen, target)
-
-    /** Closes [screen] to no screen, without cancel actions, when it is the active screen and may not stay open in a portal (statement 7). */
-    fun tickPortal(guiRenderer: GUIRenderer, screen: LayoutedElement, pause: Boolean) {
-        if (!DialogLogic.closesInPortal(pause, guiRenderer.context.session?.player?.distortion?.inPortal == true)) return
-        if ((guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout !== screen) return
-        guiRenderer.context.queue += { guiRenderer.gui.clear() }
-    }
 
     fun close(guiRenderer: GUIRenderer, screen: LayoutedElement) {
         stack(guiRenderer).remove(screen)

@@ -465,7 +465,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
         }
 
         private fun validateComponentValue(id: ResourceLocation, value: Any, valueStart: Int) {
-            val err = ItemComponentSnbtValidator.validate(id, value)
+            val err = ItemComponentSnbtValidator.validate(id, value) ?: ComponentReferences.component(context.registries, id, value)
             if (err != null) {
                 CommandSyntaxError.resetAndThrow(reader, valueStart, "arguments.item.component.malformed", id.toString(), err)
             }
@@ -731,7 +731,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                     state.recordError(e.position.takeIf { it >= 0 } ?: valStart, e)
                     return null
                 }
-                val err = ItemComponentSnbtValidator.validate(id, value)
+                val err = ItemComponentSnbtValidator.validate(id, value) ?: ComponentReferences.component(context.registries, id, value)
                 if (err != null) {
                     state.recordError(valStart, "arguments.item.component.malformed", id.toString(), err)
                     return null
@@ -763,6 +763,10 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                         state.recordError(valStart, "arguments.item.predicate.malformed", id.toString(), "Expected empty compound")
                         return null
                     }
+                }
+                ComponentReferences.predicate(context.registries, id, value)?.let {
+                    state.recordError(valStart, "arguments.item.predicate.malformed", id.toString(), it)
+                    return null
                 }
                 ItemPredicateTest.SubPredicate(id, value)
             }
@@ -814,7 +818,11 @@ object ParticleArgumentType : CommandArgumentType<ParsedParticle> {
         } else {
             emptyMap()
         }
-        return ParsedParticle(id, options)
+        try {
+            return ParsedParticle(id, ParticleOptions.decode(id, options, context.registries))
+        } catch (error: ParticleOptions.Invalid) {
+            throw CommandSyntaxError.withoutPosition("particle.invalidOptions", error.message ?: "")
+        }
     }
 
     override fun listSuggestions(context: CommandParseContext, builder: SuggestionCollector): SuggestionResult =

@@ -36,6 +36,9 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
+import org.libreblock.gui.narrator.NarratorWarning
+import de.bixilon.kutil.shutdown.ShutdownManager
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
@@ -111,6 +114,11 @@ class Client(
         context.bootProgress = boot
         rendering.start(SimpleLatch(1), audio = audio)
         loop = rendering.awaitStarted()
+        val narrator = context.narrator
+        if (!NarratorWarning.confirm(narrator.mode, narrator.backend.active)) {
+            ShutdownManager.shutdown()
+            return
+        }
         state = ClientStates.TITLE
         packs = ClientPacks(this).also { it.install() }
 
@@ -433,8 +441,12 @@ class Client(
         gui.overlay = ReloadOverlay(gui, fadeIn = false, progress, complete = { (boot?.count ?: 0) <= 0 && assets?.finished != false }) {
             context.queue += {
                 if (state == ClientStates.TITLE && (gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout is TitleScreen) {
-                    TitleScreen.fadeNext = true
-                    gui.gui.open(TitleScreen)
+                    if (GameOptionsManager.options.onboardAccessibility.value) {
+                        AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) }
+                    } else {
+                        TitleScreen.fadeNext = true
+                        gui.gui.open(TitleScreen)
+                    }
                 }
             }
         }

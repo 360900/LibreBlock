@@ -13,6 +13,7 @@
 
 package org.libreblock.input.interaction.breaking
 
+import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
@@ -93,11 +94,13 @@ class BreakHandler(
     fun start(position: BlockPosition, face: Directions): Boolean {
         if (restricted(session.world[position]) || !session.world.border.isInside(position)) return false
         if (player.abilities.instantBreak) {
+            Tutorial.instance.breaking(session.world[position]?.block, 1.0f)
             session.predictions.predict { destroy(position); send(PlayerActionC2SP.Actions.START_DIGGING, position, face, it) }
             delay = DELAY
             return true
         }
         if (destroying && same(position)) return true
+        Tutorial.instance.breaking(session.world[position]?.block, 0.0f)
         if (destroying) send(PlayerActionC2SP.Actions.CANCELLED_DIGGING, this.position, face, 0)
         session.predictions.predict {
             val state = session.world[position]
@@ -126,6 +129,7 @@ class BreakHandler(
         }
         if (player.abilities.instantBreak && session.world.border.isInside(position)) {
             delay = DELAY
+            Tutorial.instance.breaking(session.world[position]?.block, 1.0f)
             session.predictions.predict { destroy(position); send(PlayerActionC2SP.Actions.START_DIGGING, position, face, it) }
             return true
         }
@@ -136,6 +140,7 @@ class BreakHandler(
             return false
         }
         progress += progress(state)
+        Tutorial.instance.breaking(state.block, progress.coerceIn(0.0f, 1.0f))
         if (progress >= 1.0f) {
             destroying = false
             session.predictions.predict { destroy(position); send(PlayerActionC2SP.Actions.FINISHED_DIGGING, position, face, it) }
@@ -153,6 +158,7 @@ class BreakHandler(
     /** Statement 44. */
     fun stop() {
         if (!destroying) return
+        Tutorial.instance.breaking(session.world[position]?.block, -1.0f)
         send(PlayerActionC2SP.Actions.CANCELLED_DIGGING, position, Directions.DOWN, 0)
         destroying = false
         progress = 0.0f

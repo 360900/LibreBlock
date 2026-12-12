@@ -560,6 +560,12 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         }
     }
 
+    /** The Escape close action. */
+    fun escape() {
+        escape = true
+        if (bed) leaveBed()
+    }
+
     private fun leaveBed() {
         val session = session ?: return
         session.connection.send(EntityActionC2SP(session.player.id, EntityActionC2SP.EntityActions.LEAVE_BED))
@@ -577,8 +583,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
                 cacheUpToDate = false
                 return true
             }
-            escape = true
-            if (bed) leaveBed()
+            escape()
             return false
         }
         if (type != KeyChangeTypes.RELEASE && key == KeyCodes.KEY_BACKSPACE && restored) {

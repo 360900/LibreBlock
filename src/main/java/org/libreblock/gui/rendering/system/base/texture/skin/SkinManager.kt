@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.system.base.texture.skin
 
-import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -32,6 +31,8 @@ import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureSt
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.textures.TextureUtil.isBlack
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.terminal.RunConfiguration
+import kotlin.io.path.div
 import java.io.ByteArrayInputStream
 import java.util.*
 import java.util.concurrent.CompletableFuture
@@ -44,13 +45,14 @@ class SkinManager(private val textures: TextureManager) {
     private var local: UUID? = null
     private val profiles = ExpiringCache<Pair<UUID, Any?>, CompletableFuture<PlayerSkin?>>(15.seconds)
     private val rendered = ExpiringCache<ResolvableProfile, CompletableFuture<PlayerSkin?>>(5.minutes)
-    private val resolved = ExpiringCache<UUID, CompletableFuture<PlayerProperties?>>(10.minutes, 256)
+    private var resolver = ProfileResolver(null)
     private val loaded = SkinTextureType.entries.associateWith { HashMap<String, CompletableFuture<DynamicTexture>>() }
 
     fun initialize(account: Account, assets: AssetsManager) {
         default = DefaultSkinProvider(this.textures.dynamic, assets)
         default.initialize()
         local = account.uuid
+        resolver = ProfileResolver(if (ProfileResolver.online(account)) NameStore((RunConfiguration.home / NameStore.FILE).toFile()) else null)
     }
 
     /** Signed textures are required for every profile except the local user's own. */
@@ -102,23 +104,12 @@ class SkinManager(private val textures: TextureManager) {
     /** The skin of a resolvable profile (mannequins, heads), unsigned textures accepted, with its patch applied; null when a texture fails to load. */
     fun lookup(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = rendered.getOrPut(profile) {
         val partial = CompletableFuture.completedFuture(Pair(profile.id, profile.textures))
-        val resolution = if (profile.dynamic) resolve(profile, players).thenApply { it ?: partial.join() } else partial
+        val resolution = if (profile.dynamic) resolver.resolve(profile, players).thenApply { it?.let { resolved -> Pair(resolved.id, resolved.textures) } ?: partial.join() } else partial
         resolution.thenCompose { (uuid, textures) -> lookup(uuid, textures).thenApply { it?.patch(profile.patch) } }
     }
 
     /** The default skin of a resolvable profile before resolution completes. */
     fun getDefault(profile: ResolvableProfile): PlayerSkin? = default[profile.id]?.patch(profile.patch)
-
-    private fun resolve(profile: ResolvableProfile, players: TabList?): CompletableFuture<Pair<UUID, PlayerTextures?>?> {
-        if (players != null) {
-            val entry = if (profile.uuid != null) players.uuid[profile.uuid]?.let { Pair(profile.uuid, it) } else players.uuid.entries.firstOrNull { it.value.name.equals(profile.name, ignoreCase = true) }?.toPair()
-            if (entry != null) return CompletableFuture.completedFuture(Pair(entry.first, entry.second.properties?.textures))
-        }
-        val uuid = profile.uuid ?: return CompletableFuture.completedFuture(null)
-        return resolved.getOrPut(uuid) {
-            CompletableFuture<PlayerProperties?>().apply { DefaultIOPool += { complete(runCatching { PlayerProperties.fetch(uuid) }.getOrNull()) } }
-        }.thenApply { properties -> properties?.let { Pair(uuid, it.textures) } }
-    }
 
     private fun PlayerSkin.patch(patch: ResolvableProfile.SkinPatch): PlayerSkin {
         if (patch.empty) return this

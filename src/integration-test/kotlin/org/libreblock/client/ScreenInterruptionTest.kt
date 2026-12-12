@@ -1,0 +1,231 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.LecternMenu
+import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.container.ChestScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** other/gaps-6 test vectors on a remote client: Part 1 and the first-server trigger of Part 5. */
+@Test(groups = ["rendering"])
+class ScreenInterruptionTest {
+
+    private fun awaitFrames(context: RenderContext, frames: Int = 2) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + frames) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun await(condition: () -> Boolean) {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (!condition()) {
+            check(!timeout.hasPassedNow()) { "Timed out" }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun notice(pause: Boolean, escape: Boolean = true) = mapOf("type" to "minecraft:notice", "title" to "d", "pause" to (if (pause) 1 else 0).toByte(), "can_close_with_escape" to (if (escape) 1 else 0).toByte())
+
+    private class Fixture(val client: Client, val play: PlaySession) {
+        val context get() = client.context
+        val guiRenderer get() = context.renderer[GUIRenderer]!!
+        val network get() = play.connection as TestNetwork
+        val screens get() = guiRenderer.gui.screens
+
+        fun run(action: (GUIRenderer) -> Unit) = context.rendering.runOnRenderThread { action(guiRenderer) }
+        fun sent(): List<C2SPacket> = generateSequence { network.take() }.toList()
+        fun key(code: KeyCodes, change: KeyChangeTypes) = context.events.fire(KeyInputEvent(context, code, change))
+
+        fun f3f6() = run {
+            key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_F6, KeyChangeTypes.PRESS)
+            key(KeyCodes.KEY_F6, KeyChangeTypes.RELEASE)
+            key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        }
+    }
+
+    private fun play(before: () -> Unit = {}, test: Fixture.() -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
+        var session: PlaySession? = null
+        try {
+            client.start(audio = false, assets = false)
+            before()
+            val play = createSession().also { session = it }
+            play::assets.forceSet(AssetsLoader.create(play.profiles.resources, play.version))
+            play.assets.load()
+            play::error.forceSet(DataObserver(null))
+            play.state = PlaySessionStates.LOADING
+            client.connect({ play }, starter = {})
+            play.state = PlaySessionStates.PLAYING
+            await { client.state == ClientStates.PLAYING }
+            awaitFrames(client.context)
+            Fixture(client, play).apply { sent() }.test()
+        } finally {
+            client.stop()
+            session?.assets?.unload()
+        }
+    }
+
+    fun `a remote client keeps ticking under the pause screen`() = play {
+        play.profiles.gui.chat.delay = 2.0
+        run { it.gui.pause() }
+        assertTrue((screens.single() as PauseMenu).showMenu)
+        val queue = play.chat.queue
+        repeat(3) { queue.add(play.chat.delay, null) { true } }
+        await { queue.size == 2 }
+        val first = queue.released
+        await { queue.size == 1 }
+        assertTrue(queue.released - first >= 2000)
+    }
+
+    fun `focus loss with the inventory open cancels item use without pausing`() = play {
+        play.player.itemUse.start(Hands.MAIN, ItemStack(play.registries.item[minecraft("bow")]!!), 72000)
+        run { ContainerGUIManager.setContainer(it, play.player.items.inventory) }
+        val inventory = screens.single()
+        run { it.gui.pauseRequest() }
+        assertEquals(screens.single(), inventory)
+        assertFalse(play.player.itemUse.active)
+        assertEquals(sent().filterIsInstance<PlayerActionC2SP>().single().action, PlayerActionC2SP.Actions.CANCEL_ITEM_USE)
+        run { it.gui.clear(); it.gui.pauseRequest() }
+        assertTrue(screens.single() is PauseMenu)
+    }
+
+    fun `a nether portal closes containers and non-pausing dialogs`() = play {
+        val chest = ContainerTestUtil.createChest(play, id = 3)
+        play.player.items.opened = chest
+        run { ContainerGUIManager.setContainer(it, chest) }
+        assertTrue(screens.single() is ChestScreen)
+        run { it.gui.closeInPortal() }
+        assertTrue(screens.isEmpty())
+        assertEquals(sent().filterIsInstance<CloseContainerC2SP>().single().containerId, 3)
+
+        val lectern = LecternMenu(play, ContainerTestUtil.menuType("lectern"), null, 5)
+        play.player.items.containers[5] = lectern
+        play.player.items.opened = lectern
+        run { ContainerGUIManager.setContainer(it, lectern) }
+        assertTrue(screens.single() is LecternScreen)
+        run { it.gui.closeInPortal() }
+        assertTrue(screens.isEmpty())
+        assertTrue(sent().none { it is CloseContainerC2SP })
+
+        run { it.gui.open(ChatElement); it.gui.closeInPortal() }
+        assertTrue(screens.single() is ChatElement)
+        run { it.gui.clear(); DialogScreens.open(it, DialogCodec.decode(notice(pause = true), play.registries)); it.gui.closeInPortal() }
+        assertTrue(screens.single() is DialogScreen)
+        run { it.gui.clear(); DialogScreens.open(it, DialogCodec.decode(notice(pause = false), play.registries)); it.gui.closeInPortal() }
+        assertTrue(screens.isEmpty())
+        assertTrue(sent().none { it is CloseContainerC2SP })
+    }
+
+    fun `f3 f6 interrupts escapable screens only`() = play {
+        val debug = context.debug
+        run { it.gui.open(ChatElement) }
+        f3f6()
+        assertTrue(screens.singleOrNull() is DebugOptionsScreen, screens.toString())
+        assertFalse(debug.overlayVisible)
+        f3f6()
+        assertTrue(screens.isEmpty())
+
+        run { DialogScreens.warn(it) }
+        assertTrue(screens.single() is DialogConfirmScreen)
+        f3f6()
+        assertTrue(screens.single() is DialogConfirmScreen)
+        assertFalse(debug.overlayVisible)
+
+        run { it.gui.clear(); it.gui.push(WaitingScreen(it)) }
+        awaitFrames(context)
+        f3f6()
+        assertTrue(screens.single() is WaitingScreen)
+        await { (screens.single() as WaitingScreen).state.active }
+        awaitFrames(context)
+        f3f6()
+        assertTrue(screens.single() is DebugOptionsScreen)
+    }
+
+    fun `the first remote server shows the other players toast once`() = play({ GameOptionsManager.options.joinedFirstServer.set(false) }) {
+        TutorialHost.tick(play)
+        assertTrue(GameOptionsManager.options.joinedFirstServer.value)
+        val toasts = guiRenderer.hud!![ToastsElement]!!.layout
+        await { toasts.shown + toasts.waiting == 1 }
+        TutorialHost.tick(play)
+        awaitFrames(context)
+        assertEquals(toasts.shown + toasts.waiting, 1)
+    }
+
+    fun `f3 f6 opens debug options over the title screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+            assertTrue(gui.screens.single() is TitleScreen)
+            client.context.rendering.runOnRenderThread { gui.debugOptions() }
+            assertTrue(gui.screens.single() is DebugOptionsScreen)
+            client.context.rendering.runOnRenderThread { gui.debugOptions() }
+            assertTrue(gui.screens.single() is TitleScreen)
+        } finally {
+            client.stop()
+        }
+    }
+}

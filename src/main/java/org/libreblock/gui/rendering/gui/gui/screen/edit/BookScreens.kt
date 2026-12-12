@@ -316,6 +316,9 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
     private var book: ItemStack? = null
     private var changes = -1
 
+    /** Set to no screen without closing the menu, as inside a nether portal (other/gaps-6 statement 4). */
+    var keepMenu = false
+
     override fun layout(width: Int, height: Int, resize: Boolean) {
         super.layout(width, height, resize)
         refresh()
@@ -369,6 +372,6 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
 
     override fun onClose() {
         super.onClose()
-        container.close()
+        if (!keepMenu) container.close()
     }
 }
