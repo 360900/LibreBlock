@@ -14,22 +14,19 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.GameOption
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.accessibility.AccessibilityEffects
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.popper.Popper
-import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 
 /**
  * Accessibility Settings (spec ui/screens statement 46, ui/social-accessibility 2.3 and 3): every row sits on its `options.txt` entry.
@@ -77,27 +74,12 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         val caption = tr("options.accessibility.high_contrast").message
         val available = PackService.repository[PackSources.HIGH_CONTRAST] != null
         lateinit var button: ButtonElement
-        button = TooltipButton(OptionsSpec.onOff(caption, options.highContrast.value), if (available) null else tr("options.accessibility.high_contrast.error.tooltip")) {
+        button = TooltipButtonElement(guiRenderer, OptionsSpec.onOff(caption, options.highContrast.value), if (available) null else tr("options.accessibility.high_contrast.error.tooltip")) {
             PackService.highContrast = !options.highContrast.value
             button.textElement.text = OptionsSpec.onOff(caption, options.highContrast.value)
         }
         button.disabled = !available
         return button
-    }
-
-    private inner class TooltipButton(text: String, val tooltip: ChatComponent?, onSubmit: () -> Unit) : ButtonElement(guiRenderer, text, onSubmit = onSubmit) {
-        private var popper: TextPopper? = null
-
-        override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-            if (tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip, widget = Popper.widget(this, position, absolute)).apply { show() }
-            return super.onMouseEnter(position, absolute)
-        }
-
-        override fun onMouseLeave(): Boolean {
-            popper?.let { guiRenderer.popper -= it }
-            popper = null
-            return super.onMouseLeave()
-        }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<AccessibilityMenu>> {

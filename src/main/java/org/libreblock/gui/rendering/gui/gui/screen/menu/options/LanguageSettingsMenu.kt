@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.languages
 import org.libreblock.data.text.TextComponent
@@ -48,7 +49,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     val list = add(LanguageList())
     private val font = button(TextComponent(tr("options.font.title").message + "...")) { guiRenderer.gui.push(FontSettingsMenu(guiRenderer)) }
     private val done = button(tr("gui.done")) {
-        apply()
+        choose()
         guiRenderer.gui.pop()
     }
     private var built = false
@@ -73,7 +74,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         cacheUpToDate = false
     }
 
-    private fun apply(language: Language? = list.chosen) {
+    private fun choose(language: Language? = list.chosen) {
         val code = language?.code ?: return
         val changed = profile.language != code
         profile.language = code
@@ -116,6 +117,17 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override fun relayoutKeep() {
         super.relayoutKeep()
         list.resize()
+    }
+
+    /** Leaving the screen, also for Font Settings, saves the options file (ui/options-video, Persistence 4; spec ui/gaps A1). */
+    override fun onHide() {
+        super.onHide()
+        GameOptionsManager.save()
+    }
+
+    override fun onClose() {
+        super.onClose()
+        GameOptionsManager.save()
     }
 
     /** The language list: rows 270 wide and 18 high, the selected entry being the chosen language (spec ui/gaps A5, ui/widgets statements 73 to 76). */
@@ -174,7 +186,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
             if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
             val index = indexAt(position) ?: return true
             select(index, false)
-            if (count >= 2) apply(entries[index])
+            if (count >= 2) choose(entries[index])
             return true
         }
 
@@ -202,7 +214,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
             if (type == KeyChangeTypes.RELEASE || entries.isEmpty()) return false
             val index = selected
             when (key) {
-                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> apply()
+                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> choose()
                 KeyCodes.KEY_UP -> if (index != null && index > 0) select(index - 1, true) else return false
                 KeyCodes.KEY_DOWN -> if (index != null && index < entries.lastIndex) select(index + 1, true) else return false
                 else -> return false

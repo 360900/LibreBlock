@@ -15,17 +15,16 @@ package org.libreblock.gui.rendering.gui.elements.input.button
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
-import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
@@ -81,6 +80,7 @@ abstract class AbstractButtonElement(
                 return
             }
             _disabled = value
+            labelColor()
             forceApply()
         }
 
@@ -99,6 +99,12 @@ abstract class AbstractButtonElement(
 
     init {
         size = textElement.size + Vec2f(TEXT_PADDING * 2, TEXT_PADDING * 2)
+        labelColor()
+    }
+
+    /** An inactive label is grey wherever its text sets no colour of its own (ui/widgets statement 31). */
+    private fun labelColor() {
+        textElement.properties = textElement.properties.copy(fallbackColor = if (disabled) SliderElement.INACTIVE_LABEL else TextRenderProperties.DEFAULT.fallbackColor)
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -113,8 +119,7 @@ abstract class AbstractButtonElement(
         background.size = size
 
         background.render(offset, consumer, options)
-        val textOptions = if (disabled && (textElement.chatComponent as? TextComponent)?.color == null) options.copy(tint = INACTIVE_TINT) else options
-        textElement.renderLabel(offset, ScrollingLabel.MARGIN, size.x.toInt() - ScrollingLabel.MARGIN, 0, size.y.toInt(), consumer, textOptions)
+        textElement.renderLabel(offset, ScrollingLabel.MARGIN, size.x.toInt() - ScrollingLabel.MARGIN, 0, size.y.toInt(), consumer, options)
     }
 
     override fun forceSilentApply() {
@@ -176,7 +181,6 @@ abstract class AbstractButtonElement(
     }
 
     private companion object {
-        val INACTIVE_TINT = RGBColor(ScrollingLabel.INACTIVE_COLOR).rgba()
         const val TEXT_PADDING = 4
     }
 }

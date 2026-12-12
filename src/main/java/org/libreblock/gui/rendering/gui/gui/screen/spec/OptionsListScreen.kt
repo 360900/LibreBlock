@@ -150,6 +150,9 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         pending[key] = Pair(System.currentTimeMillis(), apply)
     }
 
+    /** Whether the slider [key] holds a value still waiting to be written; it is not re-synced until then (ui/widgets statement 40). */
+    protected fun isPending(key: String) = key in pending
+
     protected fun flush(now: Long = Long.MAX_VALUE) {
         val iterator = pending.values.iterator()
         while (iterator.hasNext()) {

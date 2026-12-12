@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsAndAttributionScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import kotlin.math.roundToInt
@@ -42,7 +43,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         button(tr("options.chat")) { guiRenderer.gui.push(ChatSettingsMenu(guiRenderer)) },
         button(tr("options.resourcepack")) { guiRenderer.gui.push(PackSelectionScreen(guiRenderer)) },
         button(tr("options.accessibility")) { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) },
-        button(tr("options.telemetry")) {}.apply { disabled = true },
+        add(TooltipButtonElement(guiRenderer, tr("options.telemetry"), tr("options.telemetry.disabled")) {}.apply { size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT); disabled = true }),
         button(tr("options.credits_and_attribution")) { guiRenderer.gui.push(CreditsAndAttributionScreen(guiRenderer)) },
     )
     private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }

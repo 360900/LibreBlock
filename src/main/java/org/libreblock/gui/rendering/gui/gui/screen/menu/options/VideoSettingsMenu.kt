@@ -155,10 +155,10 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         lateinit var slider: SliderElement
         slider = intSlider(caption, min, max, get(), { if (off && it == 0) OptionsSpec.off(caption) else OptionsSpec.generic(caption, label(it)) }) {
             if (refreshing) return@intSlider
-            if (delay) delayed(key) { set(it); refresh(slider) } else changed(slider) { set(it) }
+            if (delay) delayed(key) { set(it); refresh() } else changed(slider) { set(it) }
         }
         refreshers += Pair(slider) {
-            slider.value = min + VideoOptionsSpec.sliderPosition(get().coerceIn(min, max), min, max).toFloat() * (max - min)
+            if (!isPending(key)) slider.value = min + VideoOptionsSpec.sliderPosition(get().coerceIn(min, max), min, max).toFloat() * (max - min)
             slider.disabled = !active()
         }
         return slider

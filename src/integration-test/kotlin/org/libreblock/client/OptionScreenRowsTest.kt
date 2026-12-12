@@ -16,13 +16,16 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
@@ -30,14 +33,17 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OnlineOptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -268,6 +274,73 @@ class OptionScreenRowsTest {
         fire { screen.onMouseMove(at(-20.0f, 10.0f), at(-20.0f, 10.0f)) }
         awaitFrames(1)
         assertEquals(options.textBackgroundOpacity.value, 1.0)
+    }
+
+    /** ui/widgets statement 31 and ui/screens statement 37: an inactive widget's label is grey 0xA0A0A0 and white again once active; inactive Telemetry shows its tooltip. */
+    fun `inactive widgets have grey labels`() = run { _ ->
+        fire { gui.gui.push(OptionsMenu(gui)) }
+        awaitFrames(2)
+        val telemetry = top<OptionsMenu>().widgets.first { it is TooltipButtonElement } as TooltipButtonElement
+        assertTrue(telemetry.disabled)
+        assertEquals(telemetry.tooltip?.message, t("options.telemetry.disabled"))
+        assertEquals(telemetry.textElement.properties.fallbackColor, SliderElement.INACTIVE_LABEL)
+        options.textureFiltering.set(0)
+        val video = open { VideoSettingsMenu(gui) }
+        val anisotropy = video.widgets.first { label(it).startsWith(t("options.maxAnisotropy")) } as SliderElement
+        assertTrue(anisotropy.disabled)
+        assertEquals(anisotropy.textElement.properties.fallbackColor, SliderElement.INACTIVE_LABEL)
+        press(video, choice("options.textureFiltering", "options.textureFiltering.none"))
+        press(video, choice("options.textureFiltering", "options.textureFiltering.rgss"))
+        assertFalse(anisotropy.disabled)
+        assertEquals(anisotropy.textElement.properties.fallbackColor, TextRenderProperties.DEFAULT.fallbackColor)
+    }
+
+    /** ui/widgets statement 40: a delayed slider shows its own value until it is written, also when another delayed slider is written first, and is re-synced after its write. */
+    fun `a delayed slider keeps its value when another one is written`() = run { _ ->
+        options.biomeBlendRadius.set(2)
+        options.renderDistance.set(12)
+        val screen = open { VideoSettingsMenu(gui) }
+        val biome = screen.widgets.first { label(it).startsWith(t("options.biomeBlendRadius")) } as SliderElement
+        val render = screen.widgets.first { label(it).startsWith(t("options.renderDistance")) } as SliderElement
+        fun position(value: Int, min: Int, max: Int) = min + VideoOptionsSpec.sliderPosition(value, min, max).toFloat() * (max - min)
+        fire { biome.value = position(5, 0, 7) }
+        Thread.sleep(500)
+        fire { render.value = position(20, 2, options.maxDistance) }
+        val distance = value("options.renderDistance", t("options.chunks", 20))
+        Thread.sleep(250)
+        awaitFrames(1)
+        assertEquals(options.biomeBlendRadius.value, 5)
+        assertEquals(options.renderDistance.value, 12)
+        assertEquals(label(render), distance)
+        Thread.sleep(700)
+        awaitFrames(2)
+        assertEquals(options.renderDistance.value, 20)
+        assertEquals(label(render), distance)
+    }
+
+    /** ui/screens statement 50: Done and Enter on a row apply the chosen language; leaving saves the options file (ui/options-video, Persistence 4). */
+    fun `the language screen applies on done and enter and saves`() = run { profiles ->
+        profiles.eros.general.language = "xx_xx"
+        fire { gui.gui.push(LanguageSettingsMenu(gui)) }
+        awaitFrames(2)
+        val screen = top<LanguageSettingsMenu>()
+        val language = screen.list.entries.first()
+        fire { screen.list.chosen = language }
+        fire { (screen.widgets.first { it is AbstractButtonElement && label(it) == t("gui.done") } as AbstractButtonElement).submit() }
+        awaitFrames(2)
+        assertEquals(profiles.eros.general.language, language.code)
+        assertTrue(saved().contains("lang:${language.code}"))
+
+        profiles.eros.general.language = "xx_xx"
+        fire { gui.gui.push(LanguageSettingsMenu(gui)) }
+        awaitFrames(2)
+        val again = top<LanguageSettingsMenu>()
+        fire {
+            again.list.chosen = language
+            again.list.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        }
+        awaitFrames(1)
+        assertEquals(profiles.eros.general.language, language.code)
     }
 
     private fun fire(action: () -> Unit) = context.rendering.runOnRenderThread(action)

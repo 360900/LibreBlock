@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
@@ -25,7 +26,6 @@ import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
-import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.gui.widgets.SliderModel
@@ -58,6 +58,7 @@ class SliderElement(
             if (field == value) return
             field = value
             model.enabled = !value
+            textElement.properties = textElement.properties.copy(fallbackColor = if (value) INACTIVE_LABEL else TextRenderProperties.DEFAULT.fallbackColor)
             cacheUpToDate = false
         }
 
@@ -114,8 +115,7 @@ class SliderElement(
         handle.size = Vec2f(SliderModel.HANDLE.toFloat(), size.y)
         handle.render(offset + Vec2f(model.handleX, 0), consumer, options)
 
-        val textOptions = if (disabled) options.copy(tint = INACTIVE_TINT) else options
-        textElement.renderLabel(offset, ScrollingLabel.MARGIN, size.x.toInt() - ScrollingLabel.MARGIN, 0, size.y.toInt(), consumer, textOptions)
+        textElement.renderLabel(offset, ScrollingLabel.MARGIN, size.x.toInt() - ScrollingLabel.MARGIN, 0, size.y.toInt(), consumer, options)
     }
 
     private fun updateCursor() {
@@ -190,7 +190,7 @@ class SliderElement(
 
     companion object {
         val ATLAS = minecraft("elements/slider")
-        private val INACTIVE_TINT = RGBColor(ScrollingLabel.INACTIVE_COLOR).rgba()
+        val INACTIVE_LABEL = RGBColor(ScrollingLabel.INACTIVE_COLOR).rgba()
         private const val TEXT_PADDING = 4.0f
         private const val SLIDER_HEIGHT = 20.0f
     }
