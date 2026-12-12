@@ -26,6 +26,7 @@ import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.item.items.block.PlaceableItem
@@ -48,8 +49,9 @@ import kotlin.math.max
 class BlockSurvivalTest {
     private val registries: Registries get() = CreativeTestUtil.vanilla
 
-    private class Level(override val registries: Registries, override val tags: TagManager?) : BlockPredicates.Level {
+    private class Level(override val registries: Registries, override val tags: TagManager?) : BlockPredicates.Level, ShapeUpdates.Level {
         val blocks = HashMap<BlockPosition, BlockState>()
+        override val maxY get() = 319
         var sky = 15
         var light = 0
         var lid = 0.0
@@ -571,26 +573,26 @@ class BlockSurvivalTest {
     fun `neighbour shape updates`() {
         val vine = s("vine", "north" to "true", "east" to "true")
         val level = level(N to stone)
-        assertEquals(BlockSurvival.updateShape(level, P, vine, Directions.EAST, null), s("vine", "north" to "true"))
-        assertNull(BlockSurvival.updateShape(level, P, vine, Directions.DOWN, null))
-        assertNull(BlockSurvival.updateShape(level(), P, s("vine", "north" to "true"), Directions.NORTH, null))
+        assertEquals(ShapeUpdates.update(level, P, vine, Directions.EAST, null), s("vine", "north" to "true"))
+        assertEquals(ShapeUpdates.update(level, P, vine, Directions.DOWN, null), vine)
+        assertNull(ShapeUpdates.update(level(), P, s("vine", "north" to "true"), Directions.NORTH, null))
         val lichen = s("glow_lichen", "down" to "true", "north" to "true")
-        assertEquals(BlockSurvival.updateShape(level(B to stone), P, lichen, Directions.NORTH, null), s("glow_lichen", "down" to "true"))
-        assertNull(BlockSurvival.updateShape(level(B to stone), P, lichen, Directions.DOWN, stone))
+        assertEquals(ShapeUpdates.update(level(B to stone), P, lichen, Directions.NORTH, null), s("glow_lichen", "down" to "true"))
+        assertEquals(ShapeUpdates.update(level(B to stone), P, lichen, Directions.DOWN, stone), lichen)
         val upper = s("oak_door", "half" to "upper", "facing" to "east")
         val partner = s("spruce_door", "half" to "lower", "facing" to "west", "open" to "true")
-        assertEquals(BlockSurvival.updateShape(level(), P, upper, Directions.DOWN, partner), s("spruce_door", "half" to "upper", "facing" to "west", "open" to "true"))
-        assertNull(BlockSurvival.updateShape(level(), P, upper, Directions.DOWN, stone))
+        assertEquals(ShapeUpdates.update(level(), P, upper, Directions.DOWN, partner), s("spruce_door", "half" to "upper", "facing" to "west", "open" to "true"))
+        assertNull(ShapeUpdates.update(level(), P, upper, Directions.DOWN, stone))
         val attached = s("attached_pumpkin_stem", "facing" to "east")
-        assertEquals(BlockSurvival.updateShape(level(B to s("farmland")), P, attached, Directions.EAST, null), s("pumpkin_stem", "age" to "7"))
-        assertNull(BlockSurvival.updateShape(level(B to s("farmland")), P, attached, Directions.EAST, s("pumpkin")))
-        assertNull(BlockSurvival.updateShape(level(B to s("farmland")), P, attached, Directions.WEST, null))
+        assertEquals(ShapeUpdates.update(level(B to s("farmland")), P, attached, Directions.EAST, null), s("pumpkin_stem", "age" to "7"))
+        assertEquals(ShapeUpdates.update(level(B to s("farmland")), P, attached, Directions.EAST, s("pumpkin")), attached)
+        assertEquals(ShapeUpdates.update(level(B to s("farmland")), P, attached, Directions.WEST, null), attached)
     }
 
     fun `predicted writes update vines locally`() {
         val player = modern()
         val world = player.session.world
-        world.neighborShapeUpdater = BlockSurvival.UPDATER
+        world.neighborShapeUpdater = ShapeUpdates.UPDATER
         world[N] = stone
         world[E] = stone
         world[P] = s("vine", "north" to "true", "east" to "true")

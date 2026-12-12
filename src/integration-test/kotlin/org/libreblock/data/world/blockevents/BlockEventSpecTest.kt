@@ -35,6 +35,7 @@ import org.libreblock.data.registries.blocks.properties.Instruments
 import org.libreblock.data.registries.blocks.properties.MultipartDirections
 import org.libreblock.data.registries.blocks.properties.PistonTypes
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
@@ -61,7 +62,7 @@ class BlockEventSpecTest {
     private fun state(id: String): BlockState = IT.REGISTRIES.block["minecraft:$id"]?.states?.default
         ?: TestBlocks.TestBlock(minecraft(id)).states.default
 
-    private fun session(worldSize: Int = 3): PlaySession = createSession(worldSize)
+    private fun session(worldSize: Int = 3): PlaySession = createSession(worldSize).also { it.world.neighborShapeUpdater = ShapeUpdates.UPDATER }
 
     private fun PlaySession.block(position: BlockPosition, state: BlockState?) {
         world[position] = state

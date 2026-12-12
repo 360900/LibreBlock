@@ -20,7 +20,9 @@ import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -76,18 +78,22 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         progress = 1.0f
         previousProgress = 1.0f
         remove()
-        if (session.world[position]?.block?.identifier?.path == "moving_piston") session.world[position] = if (source) null else movedState
+        val world = session.world
+        if (world[position]?.block?.identifier?.path != "moving_piston") return
+        world.setBlock(position, if (source) null else movedState?.let { ShapeUpdates.settle(world, position, it) }, playerCaused = false, updateNeighbors = true)
     }
 
     private fun finish() {
+        remove()
         val world = session.world
         val moved = movedState
-        if (world[position]?.block?.identifier?.path == "moving_piston") {
-            world[position] = if (source) null else moved?.let {
-                if (org.libreblock.data.registries.blocks.state.BlockStateFlags.WATERLOGGED in it.flags) it.withProperties(org.libreblock.data.registries.blocks.properties.BlockProperties.WATERLOGGED to false) else it
-            }
+        if (world[position]?.block?.identifier?.path != "moving_piston") return
+        val settled = moved?.let { ShapeUpdates.settle(world, position, it) }
+        if (settled == null) {
+            world.setBlock(position, moved, playerCaused = false, updateNeighbors = false)
+            return
         }
-        remove()
+        world.setBlock(position, if (BlockStateFlags.WATERLOGGED in settled.flags) settled.withProperties(BlockProperties.WATERLOGGED to false) else settled, playerCaused = false, updateNeighbors = true)
     }
 
     private fun remove() {

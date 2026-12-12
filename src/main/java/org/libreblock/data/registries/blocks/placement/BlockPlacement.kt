@@ -51,7 +51,7 @@ object BlockPlacement {
     )
     private val PLANT_BODIES = setOf("kelp_plant", "weeping_vines_plant", "twisting_vines_plant", "cave_vines_plant")
     private val MULTIFACE = setOf("glow_lichen", "sculk_vein", "resin_clump")
-    private val SPELEOTHEMS = setOf("pointed_dripstone", "sulfur_spike", "icicle")
+    internal val SPELEOTHEMS = setOf("pointed_dripstone", "sulfur_spike", "icicle")
     private val OPERATOR = setOf("command_block", "repeating_command_block", "chain_command_block", "structure_block", "jigsaw", "test_block", "test_instance_block")
     private val FACING_PLAYER = setOf(
         "furnace", "blast_furnace", "smoker", "loom", "stonecutter", "beehive", "bee_nest", "carved_pumpkin", "jack_o_lantern", "chiseled_bookshelf", "vault",
@@ -63,10 +63,10 @@ object BlockPlacement {
     private val RAILS = setOf("rail", "powered_rail", "detector_rail", "activator_rail")
     private val TALL_PLANTS = setOf("sunflower", "lilac", "rose_bush", "peony", "tall_grass", "large_fern")
     private val DOUBLE_PLANTS = TALL_PLANTS + "pitcher_plant"
-    private val GROWING = mapOf("kelp" to Directions.UP, "twisting_vines" to Directions.UP, "weeping_vines" to Directions.DOWN, "cave_vines" to Directions.DOWN)
-    private val CORAL_BLOCKS = setOf("tube_coral_block", "brain_coral_block", "bubble_coral_block", "fire_coral_block", "horn_coral_block")
-    private val MUSHROOM_BLOCKS = setOf("brown_mushroom_block", "red_mushroom_block", "mushroom_stem")
-    private val SNOWY = setOf("grass_block", "podzol", "mycelium")
+    internal val GROWING = mapOf("kelp" to Directions.UP, "twisting_vines" to Directions.UP, "weeping_vines" to Directions.DOWN, "cave_vines" to Directions.DOWN)
+    internal val CORAL_BLOCKS = setOf("tube_coral_block", "brain_coral_block", "bubble_coral_block", "fire_coral_block", "horn_coral_block")
+    internal val MUSHROOM_BLOCKS = setOf("brown_mushroom_block", "red_mushroom_block", "mushroom_stem")
+    internal val SNOWY = setOf("grass_block", "podzol", "mycelium")
     private val COPPER_STAGES = listOf("", "exposed_", "weathered_", "oxidized_")
     private val HEAD_INSTRUMENTS = mapOf("zombie" to "zombie", "skeleton" to "skeleton", "creeper" to "creeper", "dragon" to "dragon", "wither_skeleton" to "wither_skeleton", "piglin" to "piglin", "player" to "custom_head")
     private val SOURCES = setOf(
@@ -316,7 +316,7 @@ object BlockPlacement {
 
     private fun Level.waterSource(position: BlockPosition) = with(BlockSurvival) { fluid(position).let { it.kind == FluidKind.WATER && it.source } }
 
-    private fun Level.anyWater(position: BlockPosition) = with(BlockSurvival) { fluidIn("water", fluid(position)) }
+    internal fun Level.anyWater(position: BlockPosition) = with(BlockSurvival) { fluidIn("water", fluid(position)) }
 
     /** Statements 61 to 63: the standing (or ceiling) form or the wall proposal, by the first passing entry of L. */
     private fun standingOrWall(level: Level, context: Context, default: BlockState, wall: BlockState, attachment: Directions): BlockState? = with(BlockSurvival) {
@@ -415,11 +415,11 @@ object BlockPlacement {
                 default.with("facing", horizontal)?.with("open", powered)?.with("powered", powered)?.with("in_wall", walls.any { has("walls", level[position + it]) })
             }
 
-            path.endsWith("_fence") -> connect(default, position) { n, at, sturdy -> sturdy || has("fences", n) && has("wooden_fences", n) == has("wooden_fences", default) || across(n, at - position) }
-            bars(path) -> connect(default, position) { n, _, sturdy -> sturdy || bars(n.path()) || has("walls", n) }
-            path.endsWith("_wall") -> wall(default, position)
+            path.endsWith("_fence") -> HORIZONTAL.fold(default) { state, n -> state.with(n.lowerName(), fenceConnects(default, level[position + n], position + n, n)) ?: state }
+            bars(path) -> HORIZONTAL.fold(default) { state, n -> state.with(n.lowerName(), barsConnect(level[position + n], position + n, n)) ?: state }
+            path.endsWith("_wall") -> wall(default, above, position + Directions.UP) { n -> wallConnects(level[position + n], position + n, n) }
             path == "campfire" || path == "soul_campfire" -> waterSource(position).let { water -> default.with("facing", horizontal)?.with("lit", !water)?.with("signal_fire", below.path() == "hay_block") }
-            path == "redstone_wire" -> wire(default, position)
+            path == "redstone_wire" -> default.with("power", 0)?.let { wire(it, position) }
             path == "tripwire" -> HORIZONTAL.fold(default) { state, n ->
                 val neighbour = level[position + n]
                 state.with(n.lowerName(), neighbour.path() == "tripwire" || neighbour.path() == "tripwire_hook" && neighbour!!.facing() == n.inverted) ?: state
@@ -450,8 +450,8 @@ object BlockPlacement {
 
             path == "scaffolding" -> BlockSurvival.scaffoldingDistance(level, position).let { distance -> default.with("distance", distance)?.with("bottom", distance > 0 && below.path() != "scaffolding") }
             path in SNOWY -> default.with("snowy", has("snow", above))
-            path == "note_block" -> default.with("instrument", instrument(above) ?: "harp")
-            path == "jukebox" -> default.with("playlist_mode", has("jukebox_containers", above) && hasContainer(position + Directions.UP) && (above.value("type") == null || above.value("type") == "single"))
+            path == "note_block" -> default.with("instrument", instrument(position))
+            path == "jukebox" -> default.with("playlist_mode", playlist(position))
             path == "redstone_lamp" -> default.with("lit", signal(position))
             path == "farmland" || path == "dirt_path" -> {
                 if (path == "dirt_path") lift(position)
@@ -459,11 +459,10 @@ object BlockPlacement {
             }
 
             path.endsWith("_concrete_powder") -> {
-                val wet = anyWater(position) || arrayOf(Directions.UP, Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST).any { n -> anyWater(position + n) && !sturdy(position + n, n.inverted) }
-                if (wet) default(path.removeSuffix("_powder")) else default
+                if (anyWater(position) || touchesWater(position)) default(path.removeSuffix("_powder")) else default
             }
 
-            path == "potent_sulfur" -> default.with("potent_sulfur_state", sulfur(position, below))
+            path == "potent_sulfur" -> default.with("potent_sulfur_state", sulfur(position))
             path.endsWith("_door") -> door(context, default)
             path in DOUBLE_PLANTS || path == "small_dripleaf" -> {
                 if (position.y >= maxY || !context.replaceable(above)) return null
@@ -499,7 +498,7 @@ object BlockPlacement {
         }
     }
 
-    private fun bars(path: String) = path == "iron_bars" || path.endsWith("copper_bars") || path == "glass_pane" || path.endsWith("_stained_glass_pane")
+    internal fun bars(path: String) = path == "iron_bars" || path.endsWith("copper_bars") || path == "glass_pane" || path.endsWith("_stained_glass_pane")
 
     private fun stacked(old: BlockState, path: String): BlockState? = with(BlockSurvival) {
         fun increment(name: String, limit: Int) = old.value(name)?.toIntOrNull()?.let { old.with(name, min(it + 1, limit)) }
@@ -541,7 +540,8 @@ object BlockPlacement {
         return default.with("axis", name)?.with("natural", false)?.with("creaking_heart_state", state)
     }
 
-    private fun Level.stairs(default: BlockState, position: BlockPosition, facing: Directions, top: Boolean): BlockState? = with(BlockSurvival) {
+    /** The stairs [default] with [facing], the half and the `shape` of statement 26. */
+    internal fun Level.stairs(default: BlockState, position: BlockPosition, facing: Directions, top: Boolean): BlockState? = with(BlockSurvival) {
         val half = if (top) "top" else "bottom"
         val state = default.with("facing", facing)?.with("half", half) ?: return null
         fun stairs(state: BlockState?) = state.path().endsWith("_stairs") && state.value("half") == half
@@ -595,21 +595,25 @@ object BlockPlacement {
     private fun Level.speleothem(context: Context, default: BlockState): BlockState? = with(BlockSurvival) {
         val level = this@speleothem
         val position = context.position
-        fun pointing(state: BlockState?, direction: Directions) = state.path() in SPELEOTHEMS && has("speleothems", state) && state.value("vertical_direction") == direction.lowerName()
         fun valid(tip: Directions) = sturdy(position + tip.inverted, tip) || level[position + tip.inverted].let { it?.block == default.block && pointing(it, tip) }
         val tip = context.vertical.let { if (valid(it.inverted)) it.inverted else if (valid(it)) it else return null }
-        val front = level[position + tip]
-        val back = level[position + tip.inverted]
-        val thickness = when {
-            front?.block == default.block && pointing(front, tip.inverted) -> if (!context.sneaking || front.value("thickness") == "tip_merge") "tip_merge" else "tip"
+        var state = default.with("vertical_direction", tip.lowerName())?.with("thickness", thickness(default, position, tip, !context.sneaking)) ?: return null
+        if (default.path() == "icicle") state = state.with("attached", pointing(state, tip) && level[position + tip.inverted].path() != "icicle") ?: state
+        return state
+    }
+
+    private fun Level.pointing(state: BlockState?, direction: Directions) = with(BlockSurvival) { state.path() in SPELEOTHEMS && has("speleothems", state) && state.value("vertical_direction") == direction.lowerName() }
+
+    /** The `thickness` of the speleothem [speleothem] with tip [tip] at [position] (statement 38.3). */
+    internal fun Level.thickness(speleothem: BlockState, position: BlockPosition, tip: Directions, merge: Boolean): String = with(BlockSurvival) {
+        val front = this@thickness[position + tip]
+        return when {
+            front?.block == speleothem.block && pointing(front, tip.inverted) -> if (merge || front.value("thickness") == "tip_merge") "tip_merge" else "tip"
             !pointing(front, tip) -> "tip"
             front.value("thickness") == "tip" || front.value("thickness") == "tip_merge" -> "frustum"
-            pointing(back, tip) -> "middle"
+            pointing(this@thickness[position + tip.inverted], tip) -> "middle"
             else -> "base"
         }
-        var state = default.with("vertical_direction", tip.lowerName())?.with("thickness", thickness) ?: return null
-        if (default.path() == "icicle") state = state.with("attached", pointing(state, tip) && back.path() != "icicle") ?: state
-        return state
     }
 
     private fun Level.ceilingHangingSign(context: Context, default: BlockState): BlockState? = with(BlockSurvival) {
@@ -640,18 +644,21 @@ object BlockPlacement {
         path.endsWith("_leaves") || path in setOf("barrier", "carved_pumpkin", "jack_o_lantern", "melon", "pumpkin") || has("shulker_boxes", state)
     }
 
-    private fun across(state: BlockState?, offset: BlockPosition): Boolean = with(BlockSurvival) {
-        if (!state.path().endsWith("_fence_gate")) return false
-        val facing = state!!.facing()
-        return if (offset.x != 0) facing.axis == Axes.Z else facing.axis == Axes.X
+    private fun across(state: BlockState?, side: Directions): Boolean = with(BlockSurvival) {
+        return state.path().endsWith("_fence_gate") && state!!.facing().axis != side.axis
     }
 
-    private fun Level.connect(default: BlockState, position: BlockPosition, test: (BlockState?, BlockPosition, Boolean) -> Boolean): BlockState = with(BlockSurvival) {
-        HORIZONTAL.fold(default) { state, n ->
-            val at = position + n
-            val neighbour = this@connect[at]
-            state.with(n.lowerName(), test(neighbour, at, !exception(neighbour) && sturdy(at, n.inverted))) ?: state
-        }
+    private fun Level.solid(neighbour: BlockState?, at: BlockPosition, side: Directions) = with(BlockSurvival) { !exception(neighbour) && sturdy(neighbour, at, side.inverted) }
+
+    /** The connection tests of statement 43 for the neighbour state [neighbour] at [at], on side [side] of the block. */
+    internal fun Level.fenceConnects(fence: BlockState, neighbour: BlockState?, at: BlockPosition, side: Directions) = with(BlockSurvival) {
+        solid(neighbour, at, side) || has("fences", neighbour) && has("wooden_fences", neighbour) == has("wooden_fences", fence) || across(neighbour, side)
+    }
+
+    internal fun Level.barsConnect(neighbour: BlockState?, at: BlockPosition, side: Directions) = with(BlockSurvival) { solid(neighbour, at, side) || bars(neighbour.path()) || has("walls", neighbour) }
+
+    internal fun Level.wallConnects(neighbour: BlockState?, at: BlockPosition, side: Directions) = with(BlockSurvival) {
+        has("walls", neighbour) || solid(neighbour, at, side) || bars(neighbour.path()) || across(neighbour, side)
     }
 
     private val STRIPS = mapOf(
@@ -659,19 +666,12 @@ object BlockPlacement {
         Directions.SOUTH to doubleArrayOf(7.0, 7.0, 9.0, 16.0), Directions.WEST to doubleArrayOf(0.0, 7.0, 9.0, 9.0),
     )
 
-    private fun Level.wall(default: BlockState, position: BlockPosition): BlockState? = with(BlockSurvival) {
-        val level = this@wall
-        val connected = HORIZONTAL.associateWith { n ->
-            val at = position + n
-            val neighbour = level[at]
-            has("walls", neighbour) || (!exception(neighbour) && sturdy(at, n.inverted)) || bars(neighbour.path()) || across(neighbour, at - position)
-        }
-        val top = position + Directions.UP
-        val above = level[top]
+    /** The wall [wall] with its sides and `up` from the connections and the block [above] at [top] (statement 43.3). */
+    internal fun Level.wall(wall: BlockState, above: BlockState?, top: BlockPosition, connected: (Directions) -> Boolean): BlockState? = with(BlockSurvival) {
         val shape = above?.let { state -> BlockShapes[state.block.identifier]?.let { if (has("wall_side_shape_override", state)) it.outline(state.shapeProperties(), top) else it.collision(state.shapeProperties(), top) } }
         val section = face(shape, Directions.DOWN)
         fun covers(region: DoubleArray) = section.covers(region[0] / 16.0, region[1] / 16.0, region[2] / 16.0, region[3] / 16.0)
-        val sides = HORIZONTAL.associateWith { n -> if (!connected[n]!!) "none" else if (covers(STRIPS[n]!!)) "tall" else "low" }
+        val sides = HORIZONTAL.associateWith { n -> if (!connected(n)) "none" else if (covers(STRIPS[n]!!)) "tall" else "low" }
         fun none(n: Directions) = sides[n] == "none"
         fun tall(n: Directions) = sides[n] == "tall"
         val up = when {
@@ -680,28 +680,32 @@ object BlockPlacement {
             tall(Directions.NORTH) && tall(Directions.SOUTH) || tall(Directions.EAST) && tall(Directions.WEST) -> false
             else -> has("wall_post_override", above) || covers(doubleArrayOf(7.0, 7.0, 9.0, 9.0))
         }
-        return sides.entries.fold(default.with("up", up) ?: return null) { state, (n, value) -> state.with(n.lowerName(), value) ?: state }
+        return sides.entries.fold(wall.with("up", up) ?: return null) { state, (n, value) -> state.with(n.lowerName(), value) ?: state }
     }
 
-    private fun Level.wire(default: BlockState, position: BlockPosition): BlockState? = with(BlockSurvival) {
-        val level = this@wire
+    /** The connection value of side [n] of a wire at [position] (statements 45.1 to 45.3). */
+    internal fun Level.wireSide(position: BlockPosition, n: Directions): String = with(BlockSurvival) {
+        val level = this@wireSide
+        val at = position + n
+        val neighbour = level[at]
         val open = level[position + Directions.UP]?.stateFlags?.conductor != true
-        val sides = HORIZONTAL.associateWith { n ->
-            val at = position + n
-            val neighbour = level[at]
-            val supports = neighbour.path().endsWith("_trapdoor") || sturdy(at, Directions.UP) || neighbour.path() == "hopper"
-            when {
-                open && supports && level[at + Directions.UP].path() == "redstone_wire" -> if (sturdy(at, n.inverted)) "up" else "side"
-                accepts(neighbour, n) || (neighbour?.stateFlags?.conductor != true && level[at + Directions.DOWN].path() == "redstone_wire") -> "side"
-                else -> "none"
-            }
-        }.toMutableMap()
+        val supports = neighbour.path().endsWith("_trapdoor") || sturdy(at, Directions.UP) || neighbour.path() == "hopper"
+        return when {
+            open && supports && level[at + Directions.UP].path() == "redstone_wire" -> if (sturdy(at, n.inverted)) "up" else "side"
+            accepts(neighbour, n) || (neighbour?.stateFlags?.conductor != true && level[at + Directions.DOWN].path() == "redstone_wire") -> "side"
+            else -> "none"
+        }
+    }
+
+    /** The wire [wire] with all four sides recomputed and, when [fill], the fill rule applied (statement 45.4). */
+    internal fun Level.wire(wire: BlockState, position: BlockPosition, fill: Boolean = true): BlockState = with(BlockSurvival) {
+        val sides = HORIZONTAL.associateWith { wireSide(position, it) }.toMutableMap()
         fun connected(n: Directions) = sides[n] != "none"
         val northSouth = connected(Directions.NORTH) || connected(Directions.SOUTH)
         val eastWest = connected(Directions.EAST) || connected(Directions.WEST)
-        if (!northSouth) for (n in arrayOf(Directions.WEST, Directions.EAST)) if (!connected(n)) sides[n] = "side"
-        if (!eastWest) for (n in arrayOf(Directions.NORTH, Directions.SOUTH)) if (sides[n] == "none") sides[n] = "side"
-        return sides.entries.fold(default.with("power", 0) ?: return null) { state, (n, value) -> state.with(n.lowerName(), value) ?: state }
+        if (fill && !northSouth) for (n in arrayOf(Directions.WEST, Directions.EAST)) if (!connected(n)) sides[n] = "side"
+        if (fill && !eastWest) for (n in arrayOf(Directions.NORTH, Directions.SOUTH)) if (sides[n] == "none") sides[n] = "side"
+        return sides.entries.fold(wire) { state, (n, value) -> state.with(n.lowerName(), value) ?: state }
     }
 
     private fun accepts(state: BlockState?, from: Directions): Boolean = with(BlockSurvival) {
@@ -716,13 +720,29 @@ object BlockPlacement {
 
     private fun source(path: String) = path in SOURCES || path.endsWith("_pressure_plate") || path.endsWith("_button") || path.endsWith("lightning_rod")
 
-    private fun instrument(state: BlockState?): String? = with(BlockSurvival) {
+    private fun head(state: BlockState?): String? = with(BlockSurvival) {
         val path = state.path()
         HEAD_INSTRUMENTS.entries.firstOrNull { (head, _) -> path == "${head}_head" || path == "${head}_skull" || path == "${head}_wall_head" || path == "${head}_wall_skull" }?.value
     }
 
-    private fun Level.sulfur(position: BlockPosition, below: BlockState?): String = with(BlockSurvival) {
+    /** The `instrument` of a note block at [position] (statement 46.8); the instrument of the block below is in no spec (Open questions), so it is harp. */
+    internal fun Level.instrument(position: BlockPosition): String = head(this[position + Directions.UP]) ?: "harp"
+
+    /** The `playlist_mode` of a jukebox at [position] (statement 46.9). */
+    internal fun Level.playlist(position: BlockPosition): Boolean = with(BlockSurvival) {
+        val above = this@playlist[position + Directions.UP]
+        has("jukebox_containers", above) && hasContainer(position + Directions.UP) && (above.value("type") == null || above.value("type") == "single")
+    }
+
+    /** Whether a neighbour above or beside [position] holds water and is not sturdy toward it, with the sturdiness evaluated at [position] (statement 48.3). */
+    internal fun Level.touchesWater(position: BlockPosition): Boolean = with(BlockSurvival) {
+        arrayOf(Directions.UP, Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST).any { n -> anyWater(position + n) && !sturdy(this@touchesWater[position + n], position, n.inverted) }
+    }
+
+    /** The `potent_sulfur_state` of statement 48.4. */
+    internal fun Level.sulfur(position: BlockPosition): String = with(BlockSurvival) {
         if (!waterSource(position + Directions.UP)) return "dry"
+        val below = this@sulfur[position + Directions.DOWN]
         val fluid = fluid(position + Directions.DOWN)
         val still = fluid.empty || fluid.source
         return when {

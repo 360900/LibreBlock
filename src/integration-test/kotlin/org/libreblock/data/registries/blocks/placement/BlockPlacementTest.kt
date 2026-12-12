@@ -25,7 +25,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
-import org.libreblock.data.registries.blocks.survival.BlockSurvival
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
@@ -496,7 +496,7 @@ class BlockPlacementTest {
     fun `client placement pipeline`() {
         val player = modern()
         val world = player.session.world
-        world.neighborShapeUpdater = BlockSurvival.UPDATER
+        world.neighborShapeUpdater = ShapeUpdates.UPDATER
         world[B] = stone
         player.use(B, Directions.UP, "oak_door")
         assertEquals(world[P], s("oak_door", "facing" to "south", "hinge" to "left"))

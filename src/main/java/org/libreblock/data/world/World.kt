@@ -26,6 +26,7 @@ import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.air.AirBlock
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -114,7 +115,7 @@ class World(
     val predictions: BlockPredictionTable
         get() = predictionsBacking ?: BlockPredictionTable(this).also { predictionsBacking = it }
 
-    var neighborShapeUpdater: ((world: World, neighbor: BlockPosition, from: Directions, changed: BlockPosition, state: BlockState?, depth: Int) -> Unit)? = BlockSurvival.UPDATER
+    var neighborShapeUpdater: ((world: World, neighbor: BlockPosition, from: Directions, changed: BlockPosition, state: BlockState?, depth: Int) -> Unit)? = ShapeUpdates.UPDATER
 
 
     operator fun get(position: BlockPosition): BlockState? {
@@ -192,14 +193,7 @@ class World(
             val playerPos = session?.player?.physics?.position ?: Vec3d.EMPTY
             predictions.recordWrite(position, previous, playerPos)
         }
-        if (updateNeighbors && neighborDepth > 0) {
-            val updater = neighborShapeUpdater
-            if (updater != null) {
-                for (direction in Directions.VALUES) {
-                    updater(this, position + direction, direction.inverted, position, normalized, neighborDepth - 1)
-                }
-            }
-        }
+        if (updateNeighbors && neighborDepth > 0) ShapeUpdates.run(this, position, previous, normalized, neighborDepth - 1)
         return true
     }
 

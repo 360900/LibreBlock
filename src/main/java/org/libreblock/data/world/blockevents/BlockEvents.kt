@@ -15,7 +15,6 @@ package org.libreblock.data.world.blockevents
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import org.libreblock.data.Axes
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockActionEntity
@@ -27,14 +26,15 @@ import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.flags.PushResult
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Instruments
-import org.libreblock.data.registries.blocks.properties.MultipartDirections
 import org.libreblock.data.registries.blocks.properties.PistonTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.materials.PushReactions
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
+import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -43,7 +43,6 @@ import kotlin.math.pow
 /** Client handling of `minecraft:block_event`, spec `world/block-events`. */
 object BlockEvents {
     private const val PUSH_LIMIT = 12
-    private val UPDATE_ORDER = arrayOf(Directions.WEST, Directions.EAST, Directions.NORTH, Directions.SOUTH, Directions.DOWN, Directions.UP)
     private val NO_DESTROY_EVENT = setOf("fire", "soul_fire")
     private val IMITATIONS = mapOf(
         Instruments.ZOMBIE to "zombie",
@@ -108,10 +107,7 @@ object BlockEvents {
         val plan = PushPlan(session, position, facing, true)
         if (!plan.resolve()) return null
         plan.apply(type)
-        if (state.getOrNull(BlockProperties.PISTON_EXTENDED) != true) {
-            session.world[position] = state.withProperties(BlockProperties.PISTON_EXTENDED to true)
-            shapeUpdates(session, position)
-        }
+        if (state.getOrNull(BlockProperties.PISTON_EXTENDED) != true) session.world.write(position, state.withProperties(BlockProperties.PISTON_EXTENDED to true))
         return SoundRequest(EXTEND, position.center, SoundCategories.BLOCK, 0.5f, 0.6f + 0.25f * session.world.random.nextFloat())
     }
 
@@ -124,7 +120,8 @@ object BlockEvents {
 
         (entity(session, front) as? PistonBlockEntity)?.finishNow()
         val source = state.withProperties(BlockProperties.FACING to Directions[(parameter and 0x07) % Directions.SIZE], BlockProperties.PISTON_EXTENDED to false)
-        placeMoving(session, position, source, facing, type, extending = false, source = true)
+        placeMoving(session, position, source, facing, type, extending = false, source = true, immediate = false)
+        ShapeUpdates.direct(world, position, world[position])
 
         val extending = if (type == PistonTypes.STICKY && world[two]?.path == "moving_piston") (world.getBlockEntityOrNull(two) as? PistonBlockEntity)?.takeIf { it.facing == facing && it.extending } else null
         when {
@@ -134,10 +131,7 @@ object BlockEvents {
                 val plan = PushPlan(session, position, facing, false)
                 if (plan.resolve()) plan.apply(type)
             }
-            else -> {
-                world[front] = world[front]?.fluidBlock(session)
-                shapeUpdates(session, front)
-            }
+            else -> world.write(front, world[front]?.fluidBlock(session))
         }
         return SoundRequest(CONTRACT, position.center, SoundCategories.BLOCK, 0.5f, 0.6f + 0.15f * world.random.nextFloat())
     }
@@ -171,38 +165,17 @@ object BlockEvents {
         }
     }
 
-    private fun placeMoving(session: PlaySession, position: BlockPosition, moved: BlockState?, facing: Directions, type: PistonTypes, extending: Boolean, source: Boolean) {
-        session.world[position] = session.registries.block[minecraft("moving_piston")]!!.states.default.withProperties(BlockProperties.FACING to facing, BlockProperties.PISTON_TYPE to type)
+    /** A local write with the three phases of shape updates (block/shape-updates 2). */
+    private fun World.write(position: BlockPosition, state: BlockState?, immediate: Boolean = true) = setBlock(position, state, playerCaused = false, updateNeighbors = immediate)
+
+    private fun placeMoving(session: PlaySession, position: BlockPosition, moved: BlockState?, facing: Directions, type: PistonTypes, extending: Boolean, source: Boolean, immediate: Boolean = true) {
+        session.world.write(position, session.registries.block[minecraft("moving_piston")]!!.states.default.withProperties(BlockProperties.FACING to facing, BlockProperties.PISTON_TYPE to type), immediate)
         (session.world.getBlockEntity(position) as? PistonBlockEntity)?.setMovement(moved, facing, extending, source, 0.0f)
-        shapeUpdates(session, position)
     }
 
     private val BlockState.facing get() = getOrNull(BlockProperties.FACING) ?: Directions.NORTH
 
     private val BlockState.pistonType get() = if (path == "sticky_piston") PistonTypes.STICKY else PistonTypes.NORMAL
-
-    /**
-     * Neighbour shape updates around a changed position. Only the redstone wire side facing the change is modelled:
-     * it loses its connection when that neighbour became air or a moving piston, and a wire left with no side becomes the isolated cross.
-     */
-    private fun shapeUpdates(session: PlaySession, position: BlockPosition) {
-        val world = session.world
-        if (world[position].let { it != null && it.path != "moving_piston" }) return
-        if (world[position + Directions.DOWN]?.path == "redstone_wire" || world[position + Directions.UP]?.path == "redstone_wire") return
-        for (direction in UPDATE_ORDER) {
-            if (direction.axis == Axes.Y) continue
-            val wire = position + direction
-            val state = world[wire]?.takeIf { it.path == "redstone_wire" } ?: continue
-            val side = state.side(direction.inverted) ?: continue
-            if (state.properties[side] == MultipartDirections.NONE) continue
-            val sides = Directions.SIDES.mapNotNull { state.side(it) }
-            val next = state.properties.toMutableMap().apply { this[side] = MultipartDirections.NONE }
-            if (sides.all { next[it] == MultipartDirections.NONE }) sides.forEach { next[it] = MultipartDirections.SIDE }
-            world[wire] = state.withProperties(next)
-        }
-    }
-
-    private fun BlockState.side(direction: Directions) = properties.keys.firstOrNull { it.name == direction.name.lowercase() }
 
     private class PushPlan(private val session: PlaySession, val piston: BlockPosition, val facing: Directions, val extending: Boolean) {
         val direction = if (extending) facing else facing.inverted
@@ -282,8 +255,9 @@ object BlockEvents {
         fun apply(type: PistonTypes) {
             val world = session.world
             val states = moved.map { world[it] }
-            for (position in destroyed.asReversed()) {
-                val old = world[position] ?: continue
+            val removed = destroyed.asReversed().map { it to world[it] }
+            for ((position, old) in removed) {
+                if (old == null) continue
                 if (BlockEntityTypes.typeOf(old.block.identifier) != null) world.getBlockEntity(position)
                 if (old.path !in NO_DESTROY_EVENT) LevelEventHandler.handle(session, 2001, position, session.registries.blockState.getId(old), false)
                 world[position] = null
@@ -302,7 +276,8 @@ object BlockEvents {
             }
             val vacated = pending.entries()
             for (position in vacated) world[position] = null
-            for (position in vacated) shapeUpdates(session, position)
+            for (position in vacated) ShapeUpdates.run(world, position, states[moved.indexOf(position)], null)
+            for ((position, old) in removed) ShapeUpdates.indirect(world, position, old)
         }
 
         private fun BlockPosition.offset(amount: Int) = BlockPosition(x + direction.x * amount, y + direction.y * amount, z + direction.z * amount)

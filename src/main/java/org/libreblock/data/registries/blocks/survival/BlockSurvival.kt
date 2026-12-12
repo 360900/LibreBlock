@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks.survival
 
-import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
@@ -69,14 +68,15 @@ object BlockSurvival {
         for (plant in listOf("nether_wart", "nether_sprouts", "warped_roots", "crimson_roots", "warped_fungus", "crimson_fungus")) put(plant, "supports_$plant")
         put("azalea", "supports_azalea"); put("flowering_azalea", "supports_azalea")
     }
-    private val GROWING_UP = mapOf("kelp" to "kelp", "kelp_plant" to "kelp", "twisting_vines" to "twisting_vines", "twisting_vines_plant" to "twisting_vines")
-    private val GROWING_DOWN = mapOf("weeping_vines" to "weeping_vines", "weeping_vines_plant" to "weeping_vines", "cave_vines" to "cave_vines", "cave_vines_plant" to "cave_vines")
+    internal val GROWING_UP = mapOf("kelp" to "kelp", "kelp_plant" to "kelp", "twisting_vines" to "twisting_vines", "twisting_vines_plant" to "twisting_vines")
+    internal val GROWING_DOWN = mapOf("weeping_vines" to "weeping_vines", "weeping_vines_plant" to "weeping_vines", "cave_vines" to "cave_vines", "cave_vines_plant" to "cave_vines")
     private val STANDING_TORCHES = setOf("torch", "soul_torch", "copper_torch", "redstone_torch")
     private val WALL_ATTACHED = setOf("wall_torch", "soul_wall_torch", "copper_wall_torch", "redstone_wall_torch", "ladder", "tripwire_hook", "shelf_mushroom", "amethyst_cluster", "large_amethyst_bud", "medium_amethyst_bud", "small_amethyst_bud", "ice_crystal")
     private val RAILS = setOf("rail", "powered_rail", "detector_rail", "activator_rail")
     private val SPELEOTHEMS = setOf("pointed_dripstone", "sulfur_spike", "icicle")
-    private val MULTIFACE = setOf("glow_lichen", "sculk_vein", "resin_clump")
-    private val STEM_FRUITS = mapOf("attached_pumpkin_stem" to ("pumpkin_stem" to "pumpkin"), "attached_melon_stem" to ("melon_stem" to "melon"))
+    internal val MULTIFACE = setOf("glow_lichen", "sculk_vein", "resin_clump")
+    private val ANY_SIDE = setOf("mangrove_propagule", "seagrass", "lily_pad", "frogspawn", "cactus_flower", "brown_mushroom", "red_mushroom", "sea_pickle", "leaf_litter", "bamboo_sapling", "snow")
+    internal val STEM_FRUITS = mapOf("attached_pumpkin_stem" to ("pumpkin_stem" to "pumpkin"), "attached_melon_stem" to ("melon_stem" to "melon"))
     private val DYNAMIC = setOf("moving_piston", "scaffolding", "powder_snow", "bamboo", "pointed_dripstone", "sulfur_spike", "icicle")
 
     /** What survival reads of the client level; a null state is air. */
@@ -253,57 +253,39 @@ object BlockSurvival {
         }
     }
 
-    /**
-     * The local result of a neighbour shape update of [state] at [position] from direction [from], [neighbour] now being there (Rules table, Re-test column; statement 70):
-     * the non-air state the client writes, or null when it keeps the block (unchanged, a tick, or an air result it leaves to the server).
-     */
-    fun updateShape(level: Level, position: BlockPosition, state: BlockState, from: Directions, neighbour: BlockState?): BlockState? = with(level) {
-        val id = state.block.identifier
-        if (id.namespace != "minecraft") return null
-        val path = id.path
+    /** Whether a neighbour shape update from [from] re-tests the survival of [state] and gives air on a failure (Rules table, Re-test column, "air from"). */
+    internal fun retested(state: BlockState, from: Directions): Boolean {
+        val path = state.path()
+        val below = from == Directions.DOWN
+        val above = from == Directions.UP
+        val behind = from == state.facing().inverted
         return when {
-            path == "vine" -> if (from == Directions.DOWN) null else vine(position, state)?.takeIf { it != state }
-            path in MULTIFACE -> {
-                val name = from.lowerName()
-                if (state.value(name) != "true" || attachable(position + from, from.inverted)) return null
-                state.with(name, false)?.takeIf { next -> Directions.VALUES.any { next.value(it.lowerName()) == "true" } }
+            path == "pitcher_crop" -> below || (state.value("half") != "upper" && (state.value("age")?.toIntOrNull() ?: 0) < 3)
+            path in UPPER_HALVES || path == "big_dripleaf" -> below
+            path in SOILS || path in ANY_SIDE || path.endsWith("_carpet") -> true
+            path == "hanging_roots" || path == "spore_blossom" -> above
+            path.endsWith("_coral_wall_fan") || path in WALL_ATTACHED || path == "piston_head" -> behind
+            path.endsWith("_coral_fan") || path.endsWith("_coral") || path in STANDING_TORCHES || path.endsWith("_pressure_plate") || path == "repeater" || path == "comparator" -> below
+            path == "cocoa" -> from == state.facing()
+            path == "lantern" || path == "soul_lantern" || path.endsWith("copper_lantern") -> if (state.value("hanging") == "true") above else below
+            path.endsWith("_wall_hanging_sign") -> false
+            path.endsWith("_hanging_sign") -> above
+            path.endsWith("_wall_sign") || path.endsWith("_wall_banner") -> behind
+            path.endsWith("_sign") || path.endsWith("_banner") -> below
+            path.endsWith("_button") || path == "lever" -> when (state.value("face")) {
+                "floor" -> below
+                "ceiling" -> above
+                else -> behind
             }
 
-            path.endsWith("_door") -> {
-                val half = state.value("half")
-                if (from != (if (half == "upper") Directions.DOWN else Directions.UP)) return null
-                if (neighbour == null || !neighbour.path().endsWith("_door") || neighbour.value("half") == half) return null
-                neighbour.with("half", half!!)?.takeIf { it != state }
-            }
-
-            path == "chest" || path == "trapped_chest" || path.endsWith("copper_chest") -> {
-                if (state.value("type") != "single" || from.axis == Axes.Y || neighbour == null) return null
-                val copper = path.endsWith("copper_chest")
-                if (if (copper) !neighbour.path().endsWith("copper_chest") else neighbour.block != state.block) return null
-                val type = neighbour.value("type")
-                val facing = neighbour.facing()
-                if (type == "single" || facing != state.facing() || (if (type == "left") clockwise(facing) else clockwise(facing).inverted) != from.inverted) return null
-                val paired = if (copper) neighbour.block.states.default.with("facing", facing)?.with("waterlogged", state.value("waterlogged") ?: "false") ?: return null else state
-                paired.with("type", if (type == "left") "right" else "left")
-            }
-
-            path in STEM_FRUITS -> {
-                val (stem, fruit) = STEM_FRUITS[path]!!
-                if (from != state.facing() || neighbour.path() == fruit) return null
-                registries.block[minecraft(stem)]?.states?.default?.with("age", 7)?.takeIf { survives(level, position, it) }
-            }
-
-            else -> null
+            path.endsWith("_door") -> below && state.value("half") != "upper"
+            path == "cake" || path.endsWith("candle_cake") -> below
+            else -> false
         }
     }
 
-    /** The client's neighbour shape updater (block/client-prediction 23) for the survival rules. */
-    val UPDATER: (World, BlockPosition, Directions, BlockPosition, BlockState?, Int) -> Unit = { world, neighbor, from, _, state, depth ->
-        val current = world[neighbor]
-        if (current != null) updateShape(WorldLevel(world), neighbor, current, from, state)?.let { world.setBlock(neighbor, it, updateNeighbors = true, neighborDepth = depth) }
-    }
-
-    private fun Level.vine(position: BlockPosition, state: BlockState): BlockState? {
+    /** The faces of the vine [state] that stay attached (statement 38), null when none does. */
+    internal fun Level.vine(position: BlockPosition, state: BlockState): BlockState? {
         val above = this[position + Directions.UP]
         var next = state
         for (direction in arrayOf(Directions.UP) + HORIZONTAL) {
@@ -360,7 +342,7 @@ object BlockSurvival {
         return tags?.isIn(MinecraftTagTypes.FLUID, minecraft(tag), registries.fluid[minecraft(name)]) == true
     }
 
-    private fun Level.flammable(state: BlockState?): Boolean {
+    internal fun Level.flammable(state: BlockState?): Boolean {
         if (state == null) return false
         return (BlockFlags[state.block.identifier]?.fireOdds(state.shapeProperties())?.first ?: 0) > 0
     }
@@ -370,9 +352,11 @@ object BlockSurvival {
         return if (path == "moving_piston" || path.endsWith("shulker_box")) shapeContext(position) else ShapeContext.EMPTY
     }
 
-    internal fun Level.support(position: BlockPosition): Shape? {
-        val state = this[position] ?: return null
-        val shape = BlockShapes[state.block.identifier] ?: return null
+    internal fun Level.support(position: BlockPosition): Shape? = support(this[position], position)
+
+    /** The support shape of [state] evaluated at [position]. */
+    internal fun Level.support(state: BlockState?, position: BlockPosition): Shape? {
+        val shape = BlockShapes[state?.block?.identifier ?: return null] ?: return null
         if (!dynamic(state)) return shape.support(state.shapeProperties())
         return shape.support(state.shapeProperties(), position, entityContext(position, state), offset = true)
     }
@@ -388,6 +372,9 @@ object BlockSurvival {
     internal fun face(shape: Shape?, direction: Directions) = FaceShape.of(shape, direction.lowerName())
 
     internal fun Level.sturdy(position: BlockPosition, direction: Directions) = face(support(position), direction).isFull
+
+    /** Sturdiness of [state] toward [direction], evaluated at [position]. */
+    internal fun Level.sturdy(state: BlockState?, position: BlockPosition, direction: Directions) = face(support(state, position), direction).isFull
 
     internal fun Level.centreSturdy(position: BlockPosition, direction: Directions) = face(support(position), direction).covers(LOW, LOW, HIGH, HIGH)
 
