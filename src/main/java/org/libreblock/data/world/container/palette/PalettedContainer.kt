@@ -15,6 +15,8 @@ package org.libreblock.data.world.container.palette
 
 import org.libreblock.data.world.container.palette.data.PaletteData
 import org.libreblock.data.world.container.palette.palettes.Palette
+import org.libreblock.data.world.container.palette.palettes.RegistryPalette
+import java.util.BitSet
 
 class PalettedContainer<T>(
     private val bits: Int,
@@ -29,10 +31,17 @@ class PalettedContainer<T>(
         return palette.getEntry(data.get((((y shl bits) or z) shl bits) or x)) ?: throw NullPointerException("Air entry")
     }
 
-    inline fun <reified V : T> unpack(): Array<V?> {
+    /** With [invalid], direct entries that are not in the registry are left `null` and their indices set in it instead of failing. */
+    inline fun <reified V : T> unpack(invalid: BitSet? = null): Array<V?> {
         val array = arrayOfNulls<V>(data.size)
+        val direct = if (invalid != null) palette as? RegistryPalette<*> else null
         for (index in array.indices) {
-            array[index] = palette.getEntry(data.get(index)) as V?
+            val id = data.get(index)
+            if (direct != null && !direct.contains(id)) {
+                invalid!!.set(index)
+                continue
+            }
+            array[index] = palette.getEntry(id) as V?
         }
         return array
     }

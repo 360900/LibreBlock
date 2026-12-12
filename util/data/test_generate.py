@@ -13,6 +13,7 @@
 import json
 import unittest
 
+import block_states
 import builtin_registries
 import sound_events
 import spec
@@ -192,6 +193,109 @@ class SoundEventsTest(unittest.TestCase):
             sound_events.parse(SOUNDS.replace("Built-in id `3`", "Built-in id `4`"))
 
 
+BLOCKS = """---
+id: data/block-states
+---
+
+## Constants and formulas
+
+| Name | Value | Unit | Notes |
+|------|-------|------|-------|
+| Registered block count | 3 | blocks | |
+| Global block state count | 10 | states | |
+| Direct block container bit width | 4 | bits | |
+
+## Data and identifiers
+
+### Property domains
+
+The 2 boolean property names used by blocks are: `lit`, `waterlogged`.
+
+| Domain tag | Property name | Count | Values in declared order (index 0 first) |
+|------------|---------------|-------|------------------------------------------|
+| `facing(h)` | `facing` | 4 | `north, south, west, east` |
+| `age(0..1)` | `age` | 2 | `0` to `1` ascending |
+| `east(w)`, `west(w)` | `east`, `west` | 3 | `none, low, tall` |
+
+### State schemas
+
+| Schema | Properties (slowest to fastest) | States | Default state | Def |
+|--------|--------------------------------|--------|---------------|-----|
+| `none` | (none) | 1 | (singleton) | 0 |
+| `furnace` | `facing(h), lit` | 8 | `facing=north, lit=false` | 1 |
+| `lit-false` | `lit` | 2 | `lit=false` | 1 |
+| `wl` | `lit, waterlogged` | 4 | all 2 `false` | 3 |
+
+### Block registry (all 3 blocks in exact registration order)
+
+| Reg | Block | Schema | States | Base | Default |
+|-----|-------|--------|--------|------|---------|
+| 0 | `minecraft:air` | `none` | 1 | 0 | 0 |
+| 1 | `minecraft:furnace` | `furnace` | 8 | 1 | 2 |
+| 2 | `minecraft:lamp` | `none` | 1 | 9 | 9 |
+
+## Edge cases
+"""
+
+
+class BlockStatesTest(unittest.TestCase):
+    def test_tables(self):
+        self.assertEqual(block_states.parse(BLOCKS), {
+            "domains": {"boolean": ["true", "false"], "facing(h)": ["north", "south", "west", "east"]},
+            "schemas": {"none": {"properties": {}, "default": 0}, "furnace": {"properties": {"facing": "facing(h)", "lit": "boolean"}, "default": 1}, "lit-false": {"properties": {"lit": "boolean"}, "default": 1}, "wl": {"properties": {"lit": "boolean", "waterlogged": "boolean"}, "default": 3}},
+            "blocks": [["air", "none"], ["furnace", "furnace"], ["lamp", "none"]],
+        })
+
+    def test_dump_reads_back(self):
+        data = block_states.parse(BLOCKS)
+        self.assertEqual(json.loads(block_states.dump(data)), data)
+
+    def test_counts_differ_from_constants(self):
+        with self.assertRaisesRegex(ValueError, "3 blocks and 10 states"):
+            block_states.parse(BLOCKS.replace("| Global block state count | 10 |", "| Global block state count | 9 |"))
+        with self.assertRaisesRegex(ValueError, "bit width differs"):
+            block_states.parse(BLOCKS.replace("| 4 | bits |", "| 5 | bits |"))
+
+    def test_ranges_and_shared_rows(self):
+        table, booleans = block_states.domains(spec.section(BLOCKS, 2, "Data and identifiers"))
+        self.assertEqual(table["age(0..1)"], ("age", ["0", "1"]))
+        self.assertEqual(table["west(w)"], ("west", ["none", "low", "tall"]))
+        self.assertEqual(booleans, {"lit", "waterlogged"})
+
+    def test_offsets(self):
+        properties = [("east", ["none", "low", "tall"]), ("power", [str(it) for it in range(16)]), ("west", ["none", "low", "tall"])]
+        self.assertEqual(block_states.offset(properties, [1, 15, 2]), 1 * 48 + 15 * 3 + 2)
+        self.assertEqual(block_states.default("`east=low`, all 2 `none`", [("east", ["none", "low"]), ("north", ["none", "low"]), ("west", ["none", "low"])]), [1, 0, 0])
+
+    def test_state_count_differs(self):
+        with self.assertRaisesRegex(ValueError, "furnace: 8 states, the table says 9"):
+            block_states.parse(BLOCKS.replace("| `facing(h), lit` | 8 |", "| `facing(h), lit` | 9 |"))
+
+    def test_default_offset_differs(self):
+        with self.assertRaisesRegex(ValueError, "furnace: default state is not offset 0"):
+            block_states.parse(BLOCKS.replace("`facing=north, lit=false` | 1 |", "`facing=north, lit=false` | 0 |"))
+
+    def test_properties_out_of_order(self):
+        with self.assertRaisesRegex(ValueError, "wl: properties are not in ascending name order"):
+            block_states.parse(BLOCKS.replace("`lit, waterlogged`", "`waterlogged, lit`"))
+
+    def test_unknown_property(self):
+        with self.assertRaisesRegex(ValueError, "unknown property powered"):
+            block_states.parse(BLOCKS.replace("`lit, waterlogged`", "`lit, powered`"))
+
+    def test_base_differs(self):
+        with self.assertRaisesRegex(ValueError, "lamp: states, base or default differ"):
+            block_states.parse(BLOCKS.replace("| 2 | `minecraft:lamp` | `none` | 1 | 9 | 9 |", "| 2 | `minecraft:lamp` | `none` | 1 | 8 | 8 |"))
+
+    def test_registry_ids_in_order(self):
+        with self.assertRaisesRegex(ValueError, "lamp is not block 2"):
+            block_states.parse(BLOCKS.replace("| 2 | `minecraft:lamp`", "| 3 | `minecraft:lamp`"))
+
+    def test_value_count_differs(self):
+        with self.assertRaisesRegex(ValueError, "4 values, expected 5"):
+            block_states.parse(BLOCKS.replace("| `facing` | 4 |", "| `facing` | 5 |"))
+
+
 class SpecTest(unittest.TestCase):
     def test_sections(self):
         behavior = spec.section(SPEC, 2, "Behavior")
@@ -210,12 +314,15 @@ class SpecTest(unittest.TestCase):
         self.assertEqual(list(json.loads(text)), ["a", "b"])
 
 
-@unittest.skipUnless(all((spec.SPECS / f"{generator.SPEC}.md").exists() for generator in (builtin_registries, sound_events)), "needs the reviewed specs")
+GENERATORS = (builtin_registries, sound_events, block_states)
+
+
+@unittest.skipUnless(all((spec.SPECS / f"{generator.SPEC}.md").exists() for generator in GENERATORS), "needs the reviewed specs")
 class IntegratedTest(unittest.TestCase):
     def test_integrated_files_are_current(self):
-        for generator in (builtin_registries, sound_events):
+        for generator in GENERATORS:
             data = generator.parse(spec.read(generator.SPEC))
-            self.assertEqual((spec.DATA / f"{generator.NAME}.json").read_text(encoding="utf-8"), spec.dump(data), generator.NAME)
+            self.assertEqual((spec.DATA / f"{generator.NAME}.json").read_text(encoding="utf-8"), getattr(generator, "dump", spec.dump)(data), generator.NAME)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.Rarities
+import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -25,7 +26,7 @@ import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.versions.Version
 import org.libreblock.util.json.Jackson
 
-/** Registries of a release in the entry format [Registries.load] reads: [BuiltinRegistries], and the release's data generator for what no table replaces yet. */
+/** Registries of a release in the entry format [Registries.load] reads: [BuiltinRegistries], [BlockStateTable], and the release's data generator for what no table replaces yet. */
 object VanillaRegistries {
     private val ENTITIES = libreblock("entities/types.json")
 
@@ -54,7 +55,7 @@ object VanillaRegistries {
     private fun VanillaData.entries(): Map<String, Any> {
         fun ids(registry: String) = BuiltinRegistries[registry].entries.withIndex().associate { (id, entry) -> entry.toString() to mapOf("id" to id) }
         return mapOf(
-            "blocks" to blocks(),
+            "blocks" to BlockStateTable.entries(),
             "items" to items(),
             "entities" to entities(),
             "sound_events" to ids("sound_event"),
@@ -79,16 +80,6 @@ object VanillaRegistries {
                 "fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap(),
                 "item_components" to items.mapValues { (_, components) -> Jackson.MAPPER.convertValue(components, Map::class.java) },
             ),
-        )
-    }
-
-    private fun VanillaData.blocks() = registries["minecraft:block"]!!.mapValues { (id, registryId) ->
-        val block = blocks[id]!!
-        mapOf(
-            "id" to registryId,
-            "properties" to block.properties,
-            "states" to block.states.entries.associate { (state, properties) -> state.toString() to mapOf("properties" to properties) },
-            "default_state" to block.default,
         )
     }
 

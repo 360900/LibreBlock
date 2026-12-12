@@ -19,7 +19,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object BlockStateEntityDataType : RegistryEntityDataType<BlockState> {
 
-    override fun read(buffer: PlayInByteBuffer): BlockState {
-        return read(buffer, buffer.session.registries.blockState) ?: throw IllegalArgumentException("Unknown block state")
+    override fun read(buffer: PlayInByteBuffer): BlockState? {
+        return buffer.session.registries.blockState.strict(buffer.readVarInt())
     }
 }

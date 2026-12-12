@@ -27,10 +27,7 @@ class BlockS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     init {
         position = buffer.readBlockPosition()
-        val id = buffer.readVarInt()
-        val registry = buffer.session.registries.blockState
-        if (!registry.contains(id)) throw IllegalArgumentException("Unknown block state id $id")
-        state = registry.getOrNull(id)
+        state = buffer.session.registries.blockState.strict(buffer.readVarInt())
     }
 
     override fun handle(session: PlaySession) {

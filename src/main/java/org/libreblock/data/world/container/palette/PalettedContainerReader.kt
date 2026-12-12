@@ -17,6 +17,7 @@ import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.data.world.container.palette.data.PaletteData
 import org.libreblock.data.world.container.palette.palettes.PaletteFactory
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import java.util.BitSet
 
 object PalettedContainerReader {
 
@@ -32,7 +33,7 @@ object PalettedContainerReader {
         return PalettedContainer(factory.edgeBits, palette, data)
     }
 
-    inline fun <reified T> unpack(buffer: PlayInByteBuffer, registry: AbstractRegistry<T?>, factory: PaletteFactory): Array<T?>? {
+    inline fun <reified T> unpack(buffer: PlayInByteBuffer, registry: AbstractRegistry<T?>, factory: PaletteFactory, invalid: BitSet? = null): Array<T?>? {
         val bits = buffer.readByte().toInt()
 
         val palette = factory.createPalette(registry, bits, buffer.versionId)
@@ -44,7 +45,7 @@ object PalettedContainerReader {
             if (palette.bits == 0 && palette.isEmpty) return null // single value air
             val container = PalettedContainer(factory.edgeBits, palette, data)
 
-            val unpacked = container.unpack<T>()
+            val unpacked = container.unpack<T>(invalid)
 
             if (unpacked.isAllNull()) return null
 

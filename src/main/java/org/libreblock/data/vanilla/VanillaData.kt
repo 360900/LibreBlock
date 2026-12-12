@@ -32,9 +32,6 @@ class VanillaData(val release: VanillaRelease) {
         if (!Files.isDirectory(dir)) generate() // moved in atomically, so present means complete
     }
 
-    /** `reports/blocks.json` by block id. */
-    val blocks: Map<String, Block> by lazy { report("blocks.json").properties().associate { (id, json) -> id to Block(json) } }
-
     /** Built-in registries: registry id -> entry id -> protocol id. Only read for those `BuiltinRegistries` has no table of. */
     val registries: Map<String, Map<String, Int>> by lazy { report("registries.json").properties().associate { (registry, json) -> registry to json["entries"].properties().associate { (id, entry) -> id to entry["protocol_id"].asInt() } } }
 
@@ -50,15 +47,6 @@ class VanillaData(val release: VanillaRelease) {
 
     /** A file of the built-in data pack, e.g. `minecraft/dimension_type/overworld.json`. */
     fun data(path: String): Path = dir / "data" / path
-
-    class Block(json: JsonNode) {
-        /** Property name -> allowed values. */
-        val properties: Map<String, List<String>> = json["properties"]?.properties()?.associate { (name, values) -> name to values.map { it.asText() } } ?: emptyMap()
-
-        /** State id -> property values. */
-        val states: Map<Int, Map<String, String>> = json["states"].associate { it["id"].asInt() to (it["properties"]?.properties()?.associate { (name, value) -> name to value.asText() } ?: emptyMap()) }
-        val default: Int = json["states"].first { it["default"]?.asBoolean() == true }["id"].asInt()
-    }
 
     private fun report(name: String): JsonNode = Files.newInputStream(dir / "reports" / name).use { Jackson.MAPPER.readTree(it) }
 

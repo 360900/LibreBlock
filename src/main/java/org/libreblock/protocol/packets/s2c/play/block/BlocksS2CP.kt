@@ -34,7 +34,7 @@ class BlocksS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val raw = buffer.readLong()
         chunkPosition = ChunkPosition((raw shr 42).toInt(), (raw shl 22 shr 42).toInt())
         val yOffset = ((raw shl 44 shr 44) * ChunkSize.SECTION_HEIGHT_Y).toInt()
-        val data = buffer.readVarLongArray()
+        val data = buffer.readWideVarLongArray()
         updates = arrayOfNulls<ProposedBlockChange>(data.size).cast()
         for ((index, entry) in data.withIndex()) {
             val position = InChunkPosition(

@@ -48,6 +48,23 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         return readInt() / 32.0
     }
 
+    /** A varlong with all 64 bits: up to 10 groups of 7 bits, least significant first. [readVarLong] loses the bits above 31. */
+    fun readWideVarLong(): Long {
+        var value = 0L
+        for (shift in 0 until Long.SIZE_BITS step 7) {
+            val byte = readUnsignedByte()
+            value = value or ((byte and 0x7F).toLong() shl shift)
+            if (byte and 0x80 == 0) return value
+        }
+        throw IllegalArgumentException("VarLong is too big")
+    }
+
+    fun readWideVarLongArray(): LongArray {
+        val size = readVarInt()
+        check(size in 0..remaining) { "VarLong array size $size above the $remaining bytes left" }
+        return LongArray(size) { readWideVarLong() }
+    }
+
     override fun readString(length: Int): String {
         val string = String(readByteArray(length), StandardCharsets.UTF_8)
         check(string.length <= ProtocolDefinition.STRING_MAX_LENGTH) { "String max string length exceeded ${string.length} > ${ProtocolDefinition.STRING_MAX_LENGTH}" }

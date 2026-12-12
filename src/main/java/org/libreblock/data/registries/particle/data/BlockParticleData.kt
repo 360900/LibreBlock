@@ -23,10 +23,7 @@ class BlockParticleData(val blockState: BlockState?, type: ParticleType) : Parti
 
     companion object : ParticleDataFactory<BlockParticleData> {
         override fun read(buffer: PlayInByteBuffer, type: ParticleType): BlockParticleData {
-            val blockStateId = buffer.readVarInt()
-            val registry = buffer.session.registries.blockState
-            if (blockStateId < 0 || !registry.contains(blockStateId)) throw IllegalArgumentException("Unknown block state id $blockStateId")
-            return BlockParticleData(registry.getOrNull(blockStateId), type)
+            return BlockParticleData(buffer.session.registries.blockState.strict(buffer.readVarInt()), type)
         }
     }
 }

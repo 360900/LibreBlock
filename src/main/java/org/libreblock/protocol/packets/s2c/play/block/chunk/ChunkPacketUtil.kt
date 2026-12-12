@@ -22,6 +22,7 @@ import org.libreblock.data.world.container.palette.PalettedContainerReader
 import org.libreblock.data.world.container.palette.palettes.BiomePaletteFactory
 import org.libreblock.data.world.container.palette.palettes.BlockStatePaletteFactory
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import java.util.BitSet
 
 object ChunkPacketUtil {
 
@@ -32,10 +33,12 @@ object ChunkPacketUtil {
         for (index in sections.indices) {
             val nonAir = buffer.readShort().toInt()
             val fluid = buffer.readShort().toInt()
-            val blocks = PalettedContainerReader.unpack<BlockState?>(buffer, buffer.session.registries.blockState, factory = BlockStatePaletteFactory)
+            val invalid = BitSet()
+            val blocks = PalettedContainerReader.unpack<BlockState?>(buffer, buffer.session.registries.blockState, factory = BlockStatePaletteFactory, invalid)
             val biomes = PalettedContainerReader.unpack<Biome?>(buffer, buffer.session.registries.biome.unsafeCast(), factory = BiomePaletteFactory)
+            if (nonAir != 0 && !invalid.isEmpty) throw IllegalArgumentException("Unknown block state in section $index at ${invalid.nextSetBit(0)}") // read while the chunk is handled
 
-            sections[index] = ChunkSectionData(nonAir, fluid, blocks, biomes)
+            sections[index] = ChunkSectionData(nonAir, fluid, blocks, biomes, invalid.takeUnless { it.isEmpty })
         }
 
         return sections.unsafeCast()

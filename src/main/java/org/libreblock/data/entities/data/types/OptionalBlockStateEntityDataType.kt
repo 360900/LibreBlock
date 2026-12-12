@@ -18,9 +18,11 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object OptionalBlockStateEntityDataType : EntityDataType<BlockState> {
 
+    /** `0` is absent; any other id is present, through the lenient lookup: an unknown one is the air state, never `null`. */
     override fun read(buffer: PlayInByteBuffer): BlockState? {
         val id = buffer.readVarInt()
         if (id == 0) return null
-        return buffer.session.registries.blockState[id] ?: buffer.session.registries.blockState[0]
+        val registry = buffer.session.registries.blockState
+        return registry.getOrNull(id) ?: registry.forceGet(0)
     }
 }

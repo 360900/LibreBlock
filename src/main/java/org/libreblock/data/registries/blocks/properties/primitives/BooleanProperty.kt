@@ -33,6 +33,6 @@ class BooleanProperty(name: String) : BlockProperty<Boolean>(name) {
     }
 
     companion object {
-        val VALUES = booleanArrayOf(false, true)
+        val VALUES = booleanArrayOf(true, false)
     }
 }

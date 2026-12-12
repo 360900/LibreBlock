@@ -72,8 +72,8 @@ def dump(data):
     return "{\n" + ",\n".join(f"{json.dumps(key)}:{json.dumps(value, separators=(',', ':'), ensure_ascii=False)}" for key, value in data.items()) + "\n}\n"
 
 
-def write(name, data, output=None):
+def write(name, data, output=None, format=dump):
     file = pathlib.Path(output) if output else DATA / f"{name}.json"
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(dump(data), encoding="utf-8")
+    file.write_text(format(data), encoding="utf-8")
     return file

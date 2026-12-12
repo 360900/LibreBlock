@@ -23,6 +23,7 @@ import org.libreblock.data.world.container.SectionDataProvider
 import org.libreblock.data.world.container.block.occlusion.SectionOcclusion
 import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer.isFullyOpaque
 import org.libreblock.data.world.positions.InSectionPosition
+import java.util.BitSet
 
 class BlockSectionDataProvider(
     lock: Lock? = null,
@@ -30,6 +31,7 @@ class BlockSectionDataProvider(
 ) : SectionDataProvider<BlockState>(lock, true) {
     val fullOpaque = ArrayBitSet(ChunkSize.BLOCKS_PER_SECTION)
     private var emptyOverride = false
+    private var invalid: BitSet? = null
     var fluidCount = 0
         private set
     var entityCount = 0
@@ -46,16 +48,27 @@ class BlockSectionDataProvider(
 
     override fun create() = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION)
 
-    /** Sent counts are authoritative: a non-air count of 0 hides the container for every lookup. */
-    fun overrideCounts(nonAir: Int, fluid: Int) {
+    /** Sent counts are authoritative: a non-air count of 0 hides the container for every lookup. [invalid] are direct entries that are no state. */
+    fun overrideCounts(nonAir: Int, fluid: Int, invalid: BitSet? = null) {
         emptyOverride = nonAir == 0
         setCount(nonAir)
         fluidCount = fluid
+        this.invalid = invalid
     }
 
     override operator fun get(position: InSectionPosition): BlockState? {
         if (emptyOverride) return null
+        if (invalid?.get(position.index) == true) throw IllegalStateException("Unknown block state at $position")
         return super.get(position)
+    }
+
+    /** Placing reads the old entry, so an invalid one fails, unless air is placed into a section that only has air. */
+    override fun set(position: InSectionPosition, value: BlockState?): BlockState? {
+        if (invalid?.get(position.index) == true) {
+            if (emptyOverride && value == null) return null
+            throw IllegalStateException("Unknown block state at $position")
+        }
+        return super.set(position, value)
     }
 
     override fun recalculate() {

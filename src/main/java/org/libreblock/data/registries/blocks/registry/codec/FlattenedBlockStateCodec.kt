@@ -57,7 +57,16 @@ object FlattenedBlockStateCodec {
         if (states.size == 1) {
             return SingleStateManager(default)
         }
+        val declared: Map<String, List<Any>> = data["properties"]?.unsafeCast() ?: emptyMap()
+        val ordered = properties.mapValues { (property, values) -> declared[property.name]?.order(property, values) }
 
-        return PropertyStateManager(properties.mapValues { it.value.toTypedArray() }, states, default)
+        return PropertyStateManager(ordered.mapValues { (property, values) -> values ?: properties[property]!!.toTypedArray() }, states, default, ordered.filterValues { it != null }.mapValues { (property, _) -> declared[property.name]!!.map { it.toString() }.toTypedArray() })
+    }
+
+    /** [values] in the declared order of the property's values, index 0 first. */
+    private fun List<Any>.order(property: BlockProperty<*>, values: Set<Any>): Array<Any>? {
+        val ordered = map { raw -> runCatching { property.parse(if (raw is String) raw.lowercase() else raw) }.getOrNull() ?: return null }
+        if (ordered.size != values.size || !values.containsAll(ordered)) return null
+        return ordered.toTypedArray<Any>()
     }
 }

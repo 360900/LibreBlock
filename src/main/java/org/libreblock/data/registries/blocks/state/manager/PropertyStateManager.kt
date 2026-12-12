@@ -16,13 +16,24 @@ package org.libreblock.data.registries.blocks.state.manager
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.state.BlockState
 
+/** [properties] values are in declared order (index 0 first) when the data declares it; [names] are their serialized names. */
 class PropertyStateManager(
     val properties: Map<BlockProperty<*>, Array<Any>>,
     val states: Set<BlockState>,
     override val default: BlockState,
+    private val names: Map<BlockProperty<*>, Array<String>> = emptyMap(),
 ) : BlockStateManager {
 
     override fun iterator(): Iterator<BlockState> {
         return states.iterator()
     }
+
+    /** The serialized name of a value of [property], e.g. `top` for the `half` of stairs. */
+    fun name(property: BlockProperty<*>, value: Any): String {
+        val index = properties[property]?.indexOf(value) ?: -1
+        return names[property]?.getOrNull(index) ?: value.toString().lowercase()
+    }
+
+    /** The value of [property] that is serialized as [name]. */
+    fun value(property: BlockProperty<*>, name: String): Any? = properties[property]?.firstOrNull { name(property, it) == name }
 }

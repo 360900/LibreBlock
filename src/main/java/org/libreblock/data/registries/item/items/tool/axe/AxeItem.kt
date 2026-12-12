@@ -37,7 +37,7 @@ abstract class AxeItem(identifier: ResourceLocation, registries: Registries, dat
             return InteractionResults.INVALID
         }
 
-        return super.interact(player.session, strippable?.get(target.state.block)?.states?.withProperties(target.state.properties))
+        return super.interact(player.session, strippable?.get(target.state.block)?.states?.default?.copy(target.state))
     }
 
     companion object {

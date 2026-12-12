@@ -79,10 +79,16 @@ class BlockStateRegistry : AbstractRegistry<BlockState?> {
         return forceGet(id) != null
     }
 
+    /** Strict wire lookup: an id that is no state is an error; [getOrNull] is the lenient one. */
+    fun strict(id: Int): BlockState? {
+        if (!contains(id)) throw IllegalArgumentException("Unknown block state id $id")
+        return getOrNull(id)
+    }
+
     override fun getId(value: BlockState?): Int {
         if (value == null) return 0
         reverseMap[value]?.let { return it }
-        return parent?.getId(value) ?: throw NullPointerException("Can not get id of $value!")
+        return parent?.getId(value) ?: 0
     }
 
     override fun add(identifier: ResourceLocation, id: Int?, data: JsonObject, version: Version, registries: Registries?) = Broken()

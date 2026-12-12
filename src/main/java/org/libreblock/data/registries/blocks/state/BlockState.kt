@@ -12,7 +12,6 @@
  */
 package org.libreblock.data.registries.blocks.state
 
-import de.bixilon.kutil.array.ArrayUtil.next
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import org.libreblock.data.registries.blocks.flags.BlockFlags
@@ -132,9 +131,23 @@ class BlockState(
         throw IllegalArgumentException("Can not find ${this.block} with properties: $properties")
     }
 
+    /** The next value of [property] in its declared order, wrapping from the last to the first. */
     fun cycle(property: BlockProperty<*>): BlockState {
-        val value: Any = this[property]!!
-        return withProperties(property to block.states.unsafeCast<PropertyStateManager>().properties[property]!!.next(value))
+        val values = block.states.unsafeCast<PropertyStateManager>().properties[property]!!
+        return withProperties(property to values[(values.indexOf(this[property]) + 1) % values.size])
+    }
+
+    /** This state with every property of [source] that this block has with the same name and value domain; the others keep their values. */
+    fun copy(source: BlockState): BlockState {
+        val target = block.states as? PropertyStateManager ?: return this
+        val domains = source.block.states as? PropertyStateManager ?: return this
+        val copied: MutableMap<BlockProperty<*>, Any> = HashMap()
+        for ((property, value) in source.properties) {
+            val domain = domains.properties[property]?.map { domains.name(property, it) } ?: continue
+            val match = target.properties.keys.firstOrNull { it.name == property.name && target.properties[it]!!.map { value -> target.name(it, value) } == domain } ?: continue
+            copied[match] = target.value(match, domains.name(property, value)) ?: continue
+        }
+        return withProperties(copied)
     }
 
     operator fun <T> get(property: BlockProperty<T>): T {
@@ -167,6 +180,7 @@ class BlockState(
     override fun toString(): String {
         if (properties.isEmpty()) return block.toString()
 
-        return block.toString() + "[${properties.map { "${it.key}=${it.value}" }.joinToString(",")}]"
+        val manager = block.states as? PropertyStateManager
+        return block.toString() + properties.entries.sortedBy { it.key.name }.joinToString(",", "[", "]") { (property, value) -> "${property.name}=${manager?.name(property, value) ?: value.toString().lowercase()}" }
     }
 }

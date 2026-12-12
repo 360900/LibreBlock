@@ -20,7 +20,7 @@ import org.libreblock.util.logging.LogMessageType
 
 class AddTransientBlockS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val position = buffer.readBlockPosition()
-    val state = buffer.session.registries.blockState.getOrNull(buffer.readVarInt())
+    val state = buffer.session.registries.blockState.strict(buffer.readVarInt())
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Add transient block (position=$position, state=$state)" }
