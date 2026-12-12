@@ -37,6 +37,7 @@ import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
+import org.libreblock.data.registries.blocks.survival.BlockSurvival.value
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
@@ -313,8 +314,9 @@ class ItemUsePredictions(private val use: UseHandler) {
     }
 
     /**
-     * item/use-gaps statements 23 and 26: the item-use reactions of copper chests, copper golem statues, signs and cave vines with berries,
-     * with the empty-hand path of the main hand; null when the block does not react. Doors, trapdoors and comparators react in [BlockReactions].
+     * item/use-gaps statements 23 and 26 and block/reactions-containers statements 8, 39, 44, 47 and 49: the item-use reactions of copper chests, copper golem statues,
+     * signs, cave vines with berries, containers, workstations, beds, decorated pots, dragon eggs and sweet berry bushes, with the empty-hand path of the main hand;
+     * null when the block does not react. Doors, trapdoors and comparators react in [BlockReactions].
      */
     fun react(target: BlockTarget, hand: Hands, stack: ItemStack?): UseHandler.Results? {
         val id = target.state.block.identifier
@@ -326,9 +328,16 @@ class ItemUsePredictions(private val use: UseHandler) {
             id in HoneycombBehavior.WAXED_COPPER_GOLEM_STATUES -> if (axe) null else cyclePose(target)
             (id == CAVE_VINES || id == CAVE_VINES_PLANT) && target.state.properties.entries.any { it.key.name == "berries" && it.value == true } -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null
             id.namespace == "minecraft" && id.path.endsWith("_sign") -> sign(target, hand, stack, session.world.getBlockEntityOrNull(position) as? SignBlockEntity ?: return null)
+            id == DECORATED_POT -> UseHandler.Results.SUCCESS
+            hand != Hands.MAIN || id.namespace != "minecraft" -> null
+            id in MENUS || id == DRAGON_EGG || id.path.endsWith("shulker_box") || id.path.endsWith("anvil") -> UseHandler.Results.SUCCESS
+            id.path.endsWith("_bed") -> UseHandler.Results.SUCCESS_NO_SWING
+            id == SWEET_BERRY_BUSH -> berries(target.state.value("age")?.toIntOrNull() ?: 0, stack)
             else -> null
         }
     }
+
+    private fun berries(age: Int, stack: ItemStack?) = if (age > 1 && (age == 3 || stack?.item?.identifier != BONE_MEAL)) UseHandler.Results.SUCCESS else null
 
     private fun cyclePose(target: BlockTarget): UseHandler.Results {
         target.state.properties.keys.firstOrNull { it.name == "copper_golem_pose" }?.let { session.world[target.blockPosition] = target.state.cycle(it) }
@@ -732,6 +741,11 @@ class ItemUsePredictions(private val use: UseHandler) {
         val AXES = minecraft("axes")
         val CAVE_VINES = minecraft("cave_vines")
         val CAVE_VINES_PLANT = minecraft("cave_vines_plant")
+        val DECORATED_POT = minecraft("decorated_pot")
+        val DRAGON_EGG = minecraft("dragon_egg")
+        val SWEET_BERRY_BUSH = minecraft("sweet_berry_bush")
+        val BONE_MEAL = minecraft("bone_meal")
+        val MENUS = setOf("chest", "trapped_chest", "ender_chest", "barrel", "furnace", "smoker", "blast_furnace", "brewing_stand", "beacon", "crafting_table", "cartography_table", "smithing_table", "loom", "stonecutter", "grindstone", "enchanting_table").mapTo(HashSet()) { minecraft(it) }
         const val WAX_ON = 3003
     }
 }
