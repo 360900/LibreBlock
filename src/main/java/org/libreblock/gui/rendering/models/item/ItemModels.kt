@@ -24,7 +24,6 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.models.block.BlockModel
@@ -185,18 +184,6 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         val column = ((1.0 - t) * 255.0).toInt()
         val row = ((1.0 - w) * 255.0).toInt()
         return context.tints.grass.getColor(row, column).rgb or (0xFF shl 24)
-    }
-
-    override fun potion(contents: Map<*, *>): Int? {
-        val registry = registries?.statusEffect ?: return null
-        val effects = (contents["custom_effects"] as? List<*>)?.mapNotNull { effect ->
-            effect as? Map<*, *> ?: return@mapNotNull null
-            val details = effect["details"] as? Map<*, *> ?: return@mapNotNull null
-            if (details["show_particles"] == false) return@mapNotNull null
-            val type = registry.getOrNull((effect["type_id"] as? Number)?.toInt() ?: return@mapNotNull null) ?: return@mapNotNull null
-            Pair((type as? Colored ?: return@mapNotNull null).color.rgb, (details["amplifier"] as? Number)?.toInt() ?: 0)
-        } ?: return null
-        return ItemTintSource.mix(effects)
     }
 
     override fun specialExtents(type: ResourceLocation, data: de.bixilon.kutil.json.JsonObject, stack: ItemStack) = ItemStackDrawer.specialExtents(context, type, data, stack)

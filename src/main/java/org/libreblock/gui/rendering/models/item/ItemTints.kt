@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.models.item
 
 import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.registries.effects.potion.Potions
 import org.libreblock.data.registries.identified.ResourceLocation
 import kotlin.math.floor
 
@@ -60,10 +61,7 @@ sealed interface ItemTintSource {
         override fun calculate(ctx: ItemResolveContext): Int {
             val contents = ItemStackComponents.get(ctx.stack, ItemStackComponents.POTION_CONTENTS, ctx.registries) as? Map<*, *>
                 ?: return opaque(defaultColor)
-            val custom = contents["custom_color"] as? Number
-            if (custom != null) return opaque(custom.toInt())
-            val mixed = ctx.environment.potion(contents)
-            return opaque(mixed ?: defaultColor)
+            return opaque(Potions.color(contents, ctx.registries) ?: defaultColor)
         }
     }
 
@@ -137,20 +135,6 @@ sealed interface ItemTintSource {
         }
 
         /** The weighted mean of visible effect colours (rgb, amplifier); null without weight. */
-        fun mix(effects: List<Pair<Int, Int>>): Int? {
-            var red = 0
-            var green = 0
-            var blue = 0
-            var total = 0
-            for ((color, amplifier) in effects) {
-                val weight = amplifier + 1
-                red += weight * ((color shr 16) and 0xFF)
-                green += weight * ((color shr 8) and 0xFF)
-                blue += weight * (color and 0xFF)
-                total += weight
-            }
-            if (total == 0) return null
-            return opaque(((red / total) shl 16) or ((green / total) shl 8) or (blue / total))
-        }
+        fun mix(effects: List<Pair<Int, Int>>): Int? = Potions.mix(effects.map { (color, amplifier) -> color to amplifier + 1 })
     }
 }

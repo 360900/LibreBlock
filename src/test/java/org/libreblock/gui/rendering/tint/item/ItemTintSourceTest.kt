@@ -75,6 +75,25 @@ class ItemTintSourceTest {
         assertEquals(0xFF385DC6.toInt(), tint.evaluate(stack(), context))
     }
 
+    /** Colour vectors of spec `data/potion-effects`: the named potion's effects come first. */
+    @Test
+    fun `potion mixes the built-in effects`() {
+        val tint = ItemTintSource.parse(mapOf("type" to "minecraft:potion", "default" to 0xFF385DC6.toInt()))
+        val context = ItemTintContext(effectColor = { mapOf(0 to 0x33EBFF, 18 to 0x87A363)[it] })
+        fun color(potion: Int?, vararg custom: Any, color: Int? = null) = tint.evaluate(stack("potion_contents" to mapOf("potion_id" to potion, "custom_color" to color, "custom_effects" to custom.toList())), context)
+
+        assertEquals(-3997850, color(4))
+        assertEquals(0xFFA9656A.toInt(), color(27))
+        assertEquals(0xFF8D82E6.toInt(), color(19))
+        assertEquals(0xFF8D85E6.toInt(), color(21))
+        assertEquals(0xFF385DC6.toInt(), color(3))
+        assertEquals(0xFF385DC6.toInt(), color(null))
+        assertEquals(0xFF33EBFF.toInt(), color(3, effect(0, 0, true)))
+        assertEquals(0xFF33EBFF.toInt(), color(13, effect(18, 0, false)))
+        assertEquals(0xFF5DC7B1.toInt(), color(13, effect(18, 0, true)))
+        assertEquals(0xFF123456.toInt(), color(28, color = 0x00123456))
+    }
+
     @Test
     fun `team color of the owner`() {
         val tint = ItemTintSource.parse(mapOf("type" to "minecraft:team", "default" to 0xFFFFFFFF.toInt()))

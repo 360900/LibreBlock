@@ -110,7 +110,6 @@ interface ItemModelEnvironment {
     fun millis(): Long = System.nanoTime() / 1_000_000L
     fun compass(stack: ItemStack): Boolean = stack.item.identifier == ItemGlint.COMPASS || stack.item.identifier == ItemGlint.RECOVERY_COMPASS
     fun grass(temperature: Float, downfall: Float): Int = ItemTintSource.GRASS_FALLBACK
-    fun potion(contents: Map<*, *>): Int? = null
     fun specialExtents(type: ResourceLocation, data: JsonObject, stack: ItemStack): FloatArray = ItemRenderState.EMPTY_FLOATS
 }
 

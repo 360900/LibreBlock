@@ -17,6 +17,7 @@ import org.libreblock.data.Rarities
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.effects.potion.Potions
 import org.libreblock.data.registries.enchantment.EnchantmentValues
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -87,9 +88,7 @@ object ItemTooltipGenerator {
         val itemLookup: (Any) -> Item? = { null },
         val enchantmentMeta: (Any) -> EnchantmentMeta? = { null },
         val tooltipOrder: List<ResourceLocation> = emptyList(),
-        val potionBaseEffects: (Any) -> List<PotionEffectEntry> = { emptyList() },
-        val potionName: (Any) -> String? = { null },
-        val effectHarmful: (ResourceLocation) -> Boolean = { it.path in DEFAULT_HARMFUL_EFFECTS },
+        val effectHarmful: (ResourceLocation) -> Boolean = { Potions.harmful(it, registries) },
         val effectAttributes: (ResourceLocation, Int) -> List<EffectAttributeModifier> = ::defaultEffectAttributes,
         val isHostileInPeaceful: (ResourceLocation) -> Boolean = { registries?.entityType?.get(it)?.peaceful == false },
         val isOpRestrictedBlockEntity: (ResourceLocation) -> Boolean = { it.path in OP_RESTRICTED_BLOCK_ENTITIES },
@@ -193,11 +192,7 @@ object ItemTooltipGenerator {
         "minecraft:gravity", "minecraft:scale", "minecraft:waypoint_transmit_range", "minecraft:waypoint_receive_range",
     )
 
-    private val DEFAULT_HARMFUL_EFFECTS = setOf(
-        "slowness", "mining_fatigue", "instant_damage", "nausea", "blindness", "hunger", "weakness",
-        "poison", "wither", "levitation", "unluck", "darkness", "bad_omen", "wind_charged", "weaving",
-        "oozing", "infested", "raid_omen", "trial_omen",
-    )
+    private val POTION_ITEMS = setOf("potion", "splash_potion", "lingering_potion", "tipped_arrow")
 
     private val OP_RESTRICTED_BLOCK_ENTITIES = setOf(
         "command_block", "structure_block", "jigsaw", "mob_spawner", "trial_spawner", "test_block", "test_instance_block",
@@ -300,17 +295,7 @@ object ItemTooltipGenerator {
                 if (!name.isNullOrEmpty()) return ctx.translate("$descId.named", name)
             }
 
-            "potion", "splash_potion", "lingering_potion", "tipped_arrow" -> {
-                val contents = ItemData[stack, "minecraft:potion_contents"] as? Map<*, *>
-                if (contents != null) {
-                    val customSuffix = contents["custom_name"] as? String
-                    val potionSuffix = (contents["potion"] ?: contents["potion_id"])?.let { raw ->
-                        ctx.potionName(raw) ?: raw.toString().removePrefix("minecraft:")
-                    }
-                    val suffix = customSuffix ?: potionSuffix ?: "empty"
-                    return ctx.translate("$descId.effect.$suffix")
-                }
-            }
+            "potion", "splash_potion", "lingering_potion", "tipped_arrow" -> potionNameKey(stack, ctx.registries)?.let { return ctx.translate(it) }
 
             "shield" -> {
                 val baseColor = ItemData[stack, "minecraft:base_color"]
@@ -323,6 +308,14 @@ object ItemTooltipGenerator {
 
         val itemName = ItemData[stack, "minecraft:item_name"]
         return if (itemName != null) ctx.textOf(itemName) else ctx.translate(descId)
+    }
+
+    /** The name key of a potion-carrying item with potion contents (data/potion-effects, rule 9). */
+    fun potionNameKey(stack: ItemStack, registries: Registries? = null): String? {
+        if (stack.item.identifier.path !in POTION_ITEMS) return null
+        val contents = ItemData[stack, "minecraft:potion_contents"] as? Map<*, *> ?: return null
+        val suffix = contents["custom_name"] as? String ?: Potions.of(contents, registries)?.baseName ?: "empty"
+        return "${descriptionId(stack.item)}.effect.$suffix"
     }
 
     /** Statement 44.3: styled line 0 hover name. */
@@ -685,21 +678,11 @@ object ItemTooltipGenerator {
         else -> "small_ball"
     }
 
-    private fun appendPotionContents(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
+    /** The potion contents block (statement 46.13; data/potion-effects, rules 11 to 21). */
+    fun appendPotionContents(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
         val contents = ItemData[stack, "minecraft:potion_contents"] as? Map<*, *> ?: return
         val scale = (ItemData[stack, "minecraft:potion_duration_scale"] as? Number)?.toFloat() ?: 1.0f
-        val effects = mutableListOf<PotionEffectEntry>()
-
-        val basePotion = contents["potion"] ?: contents["potion_id"]
-        if (basePotion != null) {
-            effects += ctx.potionBaseEffects(basePotion)
-        }
-        val custom = contents["custom_effects"] as? List<*>
-        if (custom != null) {
-            for (raw in custom) {
-                decodePotionEffect(raw, ctx)?.let { effects += it }
-            }
-        }
+        val effects = Potions.effects(contents, ctx.registries).map { PotionEffectEntry(it.effect, it.amplifier, it.duration, ctx.effectHarmful(it.effect)) }
         formatPotionEffects(effects, scale, ctx, lines)
     }
 
@@ -714,8 +697,8 @@ object ItemTooltipGenerator {
             if (effect.amplifier > 0) {
                 line = ctx.translate("potion.withAmplifier", line, ctx.translate("potion.potency.${effect.amplifier}"))
             }
-            if (effect.duration == -1 || effect.duration > 20) {
-                val durText = if (effect.duration == -1) {
+            if (effect.duration == Potions.INFINITE || effect.duration > 20) {
+                val durText = if (effect.duration == Potions.INFINITE) {
                     ctx.translate("effect.duration.infinite")
                 } else {
                     TextComponent(formatTickDuration(floor(effect.duration * scale).toInt(), ctx.tickRate))
@@ -743,7 +726,7 @@ object ItemTooltipGenerator {
     }
 
     fun formatTickDuration(ticks: Int, tickRate: Float): String {
-        val totalSeconds = floor(ticks.toDouble() / tickRate.toDouble()).toInt().coerceAtLeast(0)
+        val totalSeconds = floor(ticks / tickRate).toInt().coerceAtLeast(0)
         val hours = totalSeconds / 3600
         val minutes = (totalSeconds % 3600) / 60
         val seconds = totalSeconds % 60
@@ -752,21 +735,6 @@ object ItemTooltipGenerator {
         } else {
             String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
         }
-    }
-
-    private fun decodePotionEffect(raw: Any?, ctx: TooltipContext): PotionEffectEntry? {
-        val map = raw as? Map<*, *> ?: return null
-        val idRaw = map["id"] ?: map["type_id"] ?: return null
-        val effectId = when (idRaw) {
-            is Number -> ctx.registries?.statusEffect?.getOrNull(idRaw.toInt())?.identifier
-            is String -> ResourceLocation.of(idRaw)
-            is ResourceLocation -> idRaw
-            else -> null
-        } ?: return null
-        val details = map["details"] as? Map<*, *> ?: map
-        val amp = (details["amplifier"] as? Number)?.toInt() ?: 0
-        val dur = (details["duration"] as? Number)?.toInt() ?: 0
-        return PotionEffectEntry(effectId, amp, dur, ctx.effectHarmful(effectId))
     }
 
     private fun appendJukeboxPlayable(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
@@ -1231,20 +1199,25 @@ object ItemTooltipGenerator {
         return copy
     }
 
-    private fun defaultEffectAttributes(effectId: ResourceLocation, amplifier: Int): List<EffectAttributeModifier> {
-        val level = amplifier + 1
-        return when (effectId.path) {
-            "speed" -> listOf(EffectAttributeModifier(minecraft("movement_speed"), 0.2 * level, 2))
-            "slowness" -> listOf(EffectAttributeModifier(minecraft("movement_speed"), -0.15 * level, 2))
-            "haste" -> listOf(EffectAttributeModifier(minecraft("attack_speed"), 0.1 * level, 2))
-            "mining_fatigue" -> listOf(EffectAttributeModifier(minecraft("attack_speed"), -0.1 * level, 2))
-            "strength" -> listOf(EffectAttributeModifier(minecraft("attack_damage"), 3.0 * level, 0))
-            "weakness" -> listOf(EffectAttributeModifier(minecraft("attack_damage"), -4.0 * level, 0))
-            "health_boost" -> listOf(EffectAttributeModifier(minecraft("max_health"), 4.0 * level, 0))
-            "luck" -> listOf(EffectAttributeModifier(minecraft("luck"), 1.0 * level, 0))
-            "unluck" -> listOf(EffectAttributeModifier(minecraft("luck"), -1.0 * level, 0))
-            else -> emptyList()
-        }
+    /** Base amount (a 32 bit float where fractional) and operation of the modifier of each effect (entity/effects, Data and identifiers). */
+    private val EFFECT_ATTRIBUTES = mapOf(
+        "speed" to Triple("movement_speed", 0.2f.toDouble(), 2),
+        "slowness" to Triple("movement_speed", -0.15f.toDouble(), 2),
+        "haste" to Triple("attack_speed", 0.1f.toDouble(), 2),
+        "mining_fatigue" to Triple("attack_speed", -0.1f.toDouble(), 2),
+        "strength" to Triple("attack_damage", 3.0, 0),
+        "weakness" to Triple("attack_damage", -4.0, 0),
+        "jump_boost" to Triple("safe_fall_distance", 1.0, 0),
+        "health_boost" to Triple("max_health", 4.0, 0),
+        "absorption" to Triple("max_absorption", 4.0, 0),
+        "luck" to Triple("luck", 1.0, 0),
+        "unluck" to Triple("luck", -1.0, 0),
+        "invisibility" to Triple("waypoint_transmit_range", -1.0, 2),
+    )
+
+    fun defaultEffectAttributes(effectId: ResourceLocation, amplifier: Int): List<EffectAttributeModifier> {
+        val (attribute, base, operation) = EFFECT_ATTRIBUTES[effectId.path] ?: return emptyList()
+        return listOf(EffectAttributeModifier(minecraft(attribute), base * (amplifier + 1), operation))
     }
 
     private val SINGLE_LEVEL_ENCHANTMENTS = setOf(

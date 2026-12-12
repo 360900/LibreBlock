@@ -23,6 +23,7 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
@@ -112,6 +113,7 @@ object ContainerTooltips {
         if (custom != null) return custom.copy().setFallbackColor(color).italic()
         val bookTitle = writtenBookTitle(session, stack)
         if (!bookTitle.isNullOrBlank()) return TextComponent(bookTitle, color = color)
+        ItemTooltipGenerator.potionNameKey(stack, session.registries)?.let { return session.language.tr(it).setFallbackColor(color) }
         val itemName = stack.components.itemName
         if (itemName != null) return itemName.copy().setFallbackColor(color)
         val translated = session.language.forceTranslate(stack.item.translationKey)
@@ -169,6 +171,10 @@ object ContainerTooltips {
 
         // 1.3 Component tooltip providers (ordered per spec)
         if (!isHidden(session, stack, CONTAINER)) addContainerLines(session, stack, lines)
+        if (!isHidden(session, stack, POTION_CONTENTS)) {
+            val context = ItemTooltipGenerator.TooltipContext(lang, session.registries, session.tags, tickRate = session.world.ticks.rate)
+            ItemTooltipGenerator.appendPotionContents(stack, context, lines)
+        }
         if (!isHidden(session, stack, ItemRules.STORED_ENCHANTMENTS)) addEnchantmentLines(session, stack, ItemRules.STORED_ENCHANTMENTS, lines)
         if (!isHidden(session, stack, ItemRules.ENCHANTMENTS)) addEnchantmentLines(session, stack, ItemRules.ENCHANTMENTS, lines)
         if (!isHidden(session, stack, DYED_COLOR)) {

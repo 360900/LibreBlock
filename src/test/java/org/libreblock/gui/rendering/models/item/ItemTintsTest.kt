@@ -86,6 +86,26 @@ class ItemTintsTest {
         assertEquals(null, ItemTintSource.mix(emptyList()))
     }
 
+    /** Colour vectors of spec `data/potion-effects`. */
+    @Test
+    fun `built-in potion colors`() {
+        val tint = tint("""{"type":"minecraft:potion","default":-13083194}""")
+        fun custom(effect: String, particles: Boolean) = mapOf("id" to "minecraft:$effect", "details" to mapOf("amplifier" to 0, "duration" to 200, "show_particles" to particles))
+        fun color(potion: String?, vararg custom: Any, color: Int? = null) =
+            tint.calculate(ctx(stack("potion", components = mapOf(ItemStackComponents.POTION_CONTENTS to mapOf("potion" to potion, "custom_color" to color, "custom_effects" to custom.toList())))))
+
+        assertEquals(-3997850, color("minecraft:night_vision"))
+        assertEquals(0xFFA9656A.toInt(), color("minecraft:strong_harming"))
+        assertEquals(0xFF8D82E6.toInt(), color("minecraft:turtle_master"))
+        assertEquals(0xFF8D85E6.toInt(), color("minecraft:strong_turtle_master"))
+        assertEquals(0xFF385DC6.toInt(), color("minecraft:awkward"))
+        assertEquals(0xFF385DC6.toInt(), color(null))
+        assertEquals(0xFF33EBFF.toInt(), color("minecraft:awkward", custom("speed", true)))
+        assertEquals(0xFF33EBFF.toInt(), color("minecraft:swiftness", custom("poison", false)))
+        assertEquals(0xFF123456.toInt(), color("minecraft:poison", color = 0x00123456))
+        assertEquals(0xFF8D82E6.toInt(), tint.calculate(ctx(stack("potion", components = mapOf(ItemStackComponents.POTION_CONTENTS to mapOf("potion_id" to 19))))))
+    }
+
     @Test
     fun `team and custom model data`() {
         val team = tint("""{"type":"minecraft:team","default":1193046}""")

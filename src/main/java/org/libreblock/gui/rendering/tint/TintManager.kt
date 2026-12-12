@@ -150,7 +150,7 @@ class TintManager(val context: RenderContext) {
         val sources = itemTints[stack.item.identifier]
         if (sources != null) {
             if (sources.isEmpty()) return null
-            val tintContext = ItemTintContext(grass::lookup, ItemTintContext.teamColor(owner), ItemTintContext.effectColor(context.session))
+            val tintContext = ItemTintContext(grass::lookup, ItemTintContext.teamColor(owner), ItemTintContext.effectColor(context.session), context.session?.registries)
             return RGBArray(sources.size) { (sources[it].evaluate(stack, tintContext) and 0xFFFFFF).rgb() }
         }
         val tintProvider = stack.item.getTintProvider() ?: return null

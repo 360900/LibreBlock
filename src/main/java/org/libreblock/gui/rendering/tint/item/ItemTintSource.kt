@@ -16,7 +16,9 @@ package org.libreblock.gui.rendering.tint.item
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.effects.potion.Potions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -24,6 +26,7 @@ class ItemTintContext(
     val grass: (temperature: Double, downfall: Double) -> Int = { _, _ -> 0xFFFF00FF.toInt() },
     val team: Int? = null,
     val effectColor: (Int) -> Int? = { null },
+    val registries: Registries? = null,
 ) {
 
     companion object {
@@ -76,7 +79,8 @@ sealed interface ItemTintSource {
         override fun evaluate(stack: ItemStack, context: ItemTintContext): Int {
             val contents = stack.components[POTION_CONTENTS] as? Map<*, *> ?: return opaque(default)
             (contents["custom_color"] as? Number)?.let { return opaque(it.toInt()) }
-            val effects = (contents["custom_effects"] as? List<*>).orEmpty().mapNotNull { effect ->
+            val potion = Potions.weights(Potions.of(contents, context.registries)?.effects.orEmpty(), context.registries)
+            val effects = potion + (contents["custom_effects"] as? List<*>).orEmpty().mapNotNull { effect ->
                 effect as Map<*, *>
                 val details = effect["details"] as Map<*, *>
                 if (details["show_particles"] != true) return@mapNotNull null

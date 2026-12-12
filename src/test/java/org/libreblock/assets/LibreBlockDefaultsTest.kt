@@ -15,12 +15,14 @@ package org.libreblock.assets
 
 import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.lang.LanguageData
 import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.effects.potion.Potions
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.KUtil.toResourceLocation
@@ -96,6 +98,23 @@ class LibreBlockDefaultsTest {
         assertEquals("Fullscreen Resolution", language.text("options.fullscreen.resolution"))
         assertEquals("Current", language.text("options.fullscreen.current"))
         assertEquals("1920x1080 @ 60 Hz, 24-bit", language.forceTranslate("options.fullscreen.entry".toResourceLocation(), 1920, 1080, 60, 24).message)
+    }
+
+    /** The translation keys of spec `data/potion-effects`; a potency names the level, which is the amplifier plus 1. */
+    @Test
+    fun `potion names and tooltip texts`() {
+        val language = translate(load())
+        val ours = ours()
+        val items = listOf("potion", "splash_potion", "lingering_potion", "tipped_arrow")
+        val keys = items.flatMap { item -> (Potions.ENTRIES.map { it.baseName } + "empty").map { "item.minecraft.$item.effect.$it" } } +
+            Potions.ENTRIES.flatMap { it.effects }.map { "effect.minecraft.${it.effect.path}" } +
+            listOf("movement_speed", "attack_damage", "safe_fall_distance", "luck", "waypoint_transmit_range").map { "attribute.name.$it" } +
+            (0..2).flatMap { listOf("attribute.modifier.plus.$it", "attribute.modifier.take.$it") } +
+            listOf("potion.withAmplifier", "potion.withDuration", "effect.duration.infinite", "effect.none", "potion.whenDrank")
+        for (key in keys) assertNotNull(ours[key], key)
+        assertEquals(listOf("II", "III", "IV", "V", "VI"), (1..5).map { language.text("potion.potency.$it") })
+        val strength = language.forceTranslate("potion.withAmplifier".toResourceLocation(), language.text("effect.minecraft.strength"), language.text("potion.potency.1"))
+        assertEquals(language.text("effect.minecraft.strength") + " II", strength.message)
     }
 
     @Test
