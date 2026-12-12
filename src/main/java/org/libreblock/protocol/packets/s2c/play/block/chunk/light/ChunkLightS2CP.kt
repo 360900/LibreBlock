@@ -13,12 +13,9 @@
 package org.libreblock.protocol.packets.s2c.play.block.chunk.light
 
 
-import org.libreblock.config.StaticConfiguration
 import org.libreblock.data.world.chunk.light.LightData
 import org.libreblock.data.world.positions.ChunkPosition
-import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.registry.PacketExtraHandler
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -38,11 +35,8 @@ class ChunkLightS2CP(
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Chunk light (position=$position)" }
     }
 
+    /** protocol/chunk-format section 11: every light update is handed to the light engine by its light task. */
     override fun handle(session: PlaySession) {
         session.world.lightTasks.update(position, light)
-    }
-
-    companion object : PacketExtraHandler {
-        override fun skip(session: Session) = StaticConfiguration.IGNORE_SERVER_LIGHT
     }
 }

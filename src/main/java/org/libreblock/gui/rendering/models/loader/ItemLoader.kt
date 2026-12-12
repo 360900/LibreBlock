@@ -24,6 +24,7 @@ import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.models.item.ItemModel
+import org.libreblock.gui.rendering.models.item.ItemModelEnvironment
 import org.libreblock.gui.rendering.models.item.ItemModelPrototype
 import org.libreblock.gui.rendering.models.item.ItemModels
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
@@ -75,8 +76,7 @@ class ItemLoader(private val loader: ModelLoader) {
         models.load(assets, session.registries)
         for (item in session.registries.item) {
             loadItemDefinition(item, session.registries)?.let { item.model = it; continue }
-            if (item is BlockItem<*> || item is PixLyzerBlockItem) continue // block models are loaded in a different step
-            if (item.model != null) continue // already has a model set
+            if (!needsLegacyModel(item, models)) continue
             val model = loadItem(item) ?: continue
 
             val prototype = model.load(loader.context.textures)
@@ -118,5 +118,14 @@ class ItemLoader(private val loader: ModelLoader) {
 
     private fun ResourceLocation.itemModel(): ResourceLocation {
         return this.prefix("item/")
+    }
+
+    companion object {
+
+        /** Items with an item model definition draw through it (rendering/items rules 1 and 4); only those without one, before item definitions existed, load `item/<name>`. */
+        fun needsLegacyModel(item: Item, models: ItemModelEnvironment): Boolean {
+            if (item is BlockItem<*> || item is PixLyzerBlockItem) return false // block models are loaded in a different step
+            return item.model == null && models.definition(item.identifier) == null
+        }
     }
 }

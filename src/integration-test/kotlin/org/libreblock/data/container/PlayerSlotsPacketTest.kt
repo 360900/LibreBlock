@@ -224,6 +224,29 @@ class PlayerSlotsPacketTest {
         assertNull(inventory.getInventoryItem(40))
     }
 
+    fun `set slot and set content of window 0 write equipment, offhand and crafting grid by menu slot`() {
+        val session = session()
+        val inventory = session.inventory
+        val armor = mapOf(5 to "diamond_helmet", 6 to "iron_chestplate", 7 to "golden_leggings", 8 to "leather_boots")
+        for ((slot, id) in armor) session.setSlot(0, 1, slot, session.stack(id))
+        session.setSlot(0, 1, 45, session.stack("shield"))
+        for (slot in 1..4) session.setSlot(0, 1, slot, session.stack("stone", slot))
+        for ((slot, id) in armor) assertStack(inventory.getInventoryItem(44 - slot), id)
+        assertStack(inventory[EquipmentSlots.HEAD], "diamond_helmet")
+        assertStack(inventory[EquipmentSlots.CHEST], "iron_chestplate")
+        assertStack(inventory[EquipmentSlots.LEGS], "golden_leggings")
+        assertStack(inventory[EquipmentSlots.FEET], "leather_boots")
+        assertStack(inventory[EquipmentSlots.OFF_HAND], "shield")
+        for (slot in 1..4) assertStack(inventory[slot], "stone", slot)
+        for (backing in 0 until PlayerSlots.STORAGE) assertNull(inventory.getInventoryItem(backing))
+
+        session.setContent(0, 2, List(46) { if (it in 1..8 || it == 45) session.stack("dirt", it) else null }, null)
+        for (menu in 5..8) assertStack(inventory.getInventoryItem(44 - menu), "dirt", menu)
+        assertStack(inventory.getInventoryItem(PlayerSlots.OFFHAND), "dirt", 45)
+        for (slot in 1..4) assertStack(inventory[slot], "dirt", slot)
+        for (backing in 0 until PlayerSlots.STORAGE) assertNull(inventory.getInventoryItem(backing))
+    }
+
     fun `set slot of window 0 while a chest is open`() {
         val session = session()
         val chest = session.chest()

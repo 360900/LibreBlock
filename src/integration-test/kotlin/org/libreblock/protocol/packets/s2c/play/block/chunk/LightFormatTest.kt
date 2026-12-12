@@ -20,8 +20,11 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.repeat
+import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.play.block.chunk.light.ChunkLightS2CP
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -113,6 +116,11 @@ class LightFormatTest {
         val pending = light.handoff(24, false)
 
         assertTrue(pending.sky.all { it == null })
+    }
+
+    fun `light update packets are decoded, not skipped`() {
+        val type = DefaultPackets.S2C[ProtocolStates.PLAY]!!["light_update"]!!
+        assertFalse(type.extra?.skip(session) ?: false)
     }
 
     fun `light update queues a pending layer and enables light`() {
