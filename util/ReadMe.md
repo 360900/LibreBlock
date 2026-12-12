@@ -23,6 +23,7 @@ The client's own tables of the game's data are generated from the reviewed specs
 - `python3 util/data/builtin_registries.py`: `builtin_registries.json`, the built-in registries in protocol id order, from `data/builtin-registries`.
 - `python3 util/data/sound_events.py`: `sound_events.json`, the `sound_event` registry in protocol id order, from `data/sound-events`.
 - `python3 util/data/block_states.py`: `block_states.json`, the block registry in id order with each block's state schema (properties, their values in declared order, default state), from `data/block-states`; global state ids follow from it.
+- `python3 util/data/item_defaults.py`: `item_defaults.json`, the item registry in id order with each item's default data components in their data form (the common map, then the item's additions and overrides), and the cooking times of the fuel references, from `data/item-defaults`.
 
 Test with `python3 util/data/test_generate.py`.
 

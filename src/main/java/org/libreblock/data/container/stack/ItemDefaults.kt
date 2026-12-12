@@ -13,44 +13,65 @@
 
 package org.libreblock.data.container.stack
 
-import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
-import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.builtin.ItemDefaultsTable
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The item's default component map used to normalize received patches.
- *
- * The complete map comes from the data generator's Default Components report, which the client does not ship, so
- * only the components every item shares are known. Item-specific defaults can be registered (tests do this for the
- * spec's apple, iron sword, nether star and totem of undying vectors).
+ * The item's default component map used to normalize received patches (spec `data/item-defaults` statement 2): its data form
+ * ([Item.defaults], from [ItemDefaultsTable]) bound to network values against the registries, built once per registry revision.
+ * Item-specific defaults can be registered, which replace those components of the item's map.
  */
 object ItemDefaults {
     private val overrides = mutableMapOf<ResourceLocation, Map<ResourceLocation, Any?>>()
+    private val bound = Collections.synchronizedMap(WeakHashMap<Registries, Pair<Int, MutableMap<Any, Map<ResourceLocation, Any?>>>>())
+    private val builtin = ConcurrentHashMap<Any, Map<ResourceLocation, Any?>>()
 
     fun register(item: ResourceLocation, defaults: Map<ResourceLocation, Any?>) {
         overrides[item] = defaults
     }
 
-    fun of(item: Item, registries: Registries): Map<ResourceLocation, Any?> {
-        overrides[item.identifier]?.let { return it }
-        val common = common(registries)
-        if (item.identifier !in WAYPOINT_HIDING_HEADWEAR) return common
-        return common + (ATTRIBUTE_MODIFIERS to listOf(waypointHide(registries)))
+    /** The bound defaults of [item]; without [registries] ids resolve in the built-in tables. */
+    fun of(item: Item, registries: Registries?): Map<ResourceLocation, Any?> {
+        val defaults = cache(registries).getOrPut(item) { build(item.identifier, item.defaults, registries) }
+        return overrides[item.identifier]?.let { defaults + it } ?: defaults
     }
 
-    /** The hidden head slot modifier that hides the wearer from the locator bar (spec world/waypoints statement 14). */
-    fun waypointHide(registries: Registries): Map<String, Any?> = linkedMapOf(
-        "attribute" to registries.attribute.getId(MinecraftAttributes.WAYPOINT_TRANSMIT_RANGE.identifier),
-        "id" to "minecraft:waypoint_transmit_range_hide",
-        "amount" to -1.0,
-        "operation" to 2,
-        "slot" to 7,
-        "display_type" to 1,
-        "display_value" to null,
-    )
+    /** The bound defaults the table lists for [item], for an item whose registry has none; empty without the table. */
+    fun table(item: ResourceLocation, registries: Registries?): Map<ResourceLocation, Any?> {
+        if (!IntegratedAssets.DEFAULT.loaded) return emptyMap()
+        return cache(registries).getOrPut(item) { build(item, ItemDefaultsTable[item]?.components ?: emptyMap(), registries) }
+    }
+
+    private fun cache(registries: Registries?): MutableMap<Any, Map<ResourceLocation, Any?>> {
+        if (registries == null) return builtin
+        return bound.compute(registries) { _, old -> old?.takeIf { it.first == registries.revision } ?: Pair(registries.revision, ConcurrentHashMap()) }!!.second
+    }
+
+    /** Binds every default of [item]; a component that does not bind is left out. */
+    fun build(item: Item, registries: Registries?) = build(item.identifier, item.defaults, registries)
+
+    private fun build(item: ResourceLocation, defaults: Map<String, Any?>, registries: Registries?): Map<ResourceLocation, Any?> {
+        val reader = DefaultComponentReader(registries)
+        val result = LinkedHashMap<ResourceLocation, Any?>()
+        for ((type, value) in defaults) {
+            try {
+                result[ResourceLocation.of(type)] = reader.read(type, value)
+            } catch (error: RuntimeException) {
+                Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Default $type of $item does not bind: ${error.message}" }
+            }
+        }
+        return result
+    }
 
     /** The registered item-specific defaults of [item], or null. */
     fun specific(item: ResourceLocation): Map<ResourceLocation, Any?>? = overrides[item]
@@ -58,24 +79,11 @@ object ItemDefaults {
     /** Every registered item-specific default map. */
     fun specific(): Collection<Map<ResourceLocation, Any?>> = overrides.values
 
-    fun common(registries: Registries): Map<ResourceLocation, Any?> = linkedMapOf(
-        MAX_STACK_SIZE to 64,
-        LORE to emptyList<Any>(),
-        ENCHANTMENTS to emptyMap<Int, Int>(),
-        REPAIR_COST to 0,
-        USE_EFFECTS to linkedMapOf("can_sprint" to false, "interact_vibrations" to true, "speed_multiplier" to 0.2f),
-        ATTRIBUTE_MODIFIERS to emptyList<Any>(),
-        RARITY to 0,
-        BREAK_SOUND to Codecs.IdOr(registries.soundEvent.getId(minecraft("entity.item.break")), null),
-        TOOLTIP_DISPLAY to linkedMapOf(
-            "split_lines" to true,
-            "hide_tooltip" to false,
-            "hidden_components" to emptyList<Int>(),
-        ),
-        ATTACK_ANIMATION to linkedMapOf("type" to 1, "duration" to 6),
-        INTERACT_ANIMATION to linkedMapOf("type" to 1, "duration" to 6),
-        DISPENSE_BEHAVIOR to "minecraft:default",
-    )
+    /** The common map of every item (statement 3), bound to [registries]. */
+    fun common(registries: Registries): Map<ResourceLocation, Any?> {
+        val reader = DefaultComponentReader(registries)
+        return ItemDefaultsTable.common.entries.associateTo(LinkedHashMap()) { (type, value) -> ResourceLocation.of(type) to reader.read(type, value) }
+    }
 
     /** Structural equality, field by field, with the spec's NaN and potion effect rules. */
     fun equals(value: Any?, default: Any?): Boolean {
@@ -95,18 +103,4 @@ object ItemDefaults {
         }
         return value == default
     }
-
-    private val MAX_STACK_SIZE = minecraft("max_stack_size")
-    private val LORE = minecraft("lore")
-    private val ENCHANTMENTS = minecraft("enchantments")
-    private val REPAIR_COST = minecraft("repair_cost")
-    private val USE_EFFECTS = minecraft("use_effects")
-    private val ATTRIBUTE_MODIFIERS = minecraft("attribute_modifiers")
-    private val RARITY = minecraft("rarity")
-    private val BREAK_SOUND = minecraft("break_sound")
-    private val TOOLTIP_DISPLAY = minecraft("tooltip_display")
-    private val ATTACK_ANIMATION = minecraft("attack_animation")
-    private val INTERACT_ANIMATION = minecraft("interact_animation")
-    private val DISPENSE_BEHAVIOR = minecraft("dispense_behavior")
-    private val WAYPOINT_HIDING_HEADWEAR = setOf("carved_pumpkin", "skeleton_skull", "wither_skeleton_skull", "player_head", "zombie_head", "creeper_head", "dragon_head", "piglin_head").map { minecraft(it) }.toSet()
 }

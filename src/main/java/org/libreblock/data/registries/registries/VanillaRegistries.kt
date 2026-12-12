@@ -16,17 +16,16 @@ package org.libreblock.data.registries.registries
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
-import org.libreblock.data.Rarities
 import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.builtin.ItemDefaultsTable
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.versions.Version
-import org.libreblock.util.json.Jackson
 
-/** Registries of a release in the entry format [Registries.load] reads: [BuiltinRegistries], [BlockStateTable], and the release's data generator for what no table replaces yet. */
+/** Registries of a release in the entry format [Registries.load] reads: [BuiltinRegistries], [BlockStateTable], [ItemDefaultsTable], and the release's data generator for what no table replaces yet. */
 object VanillaRegistries {
     private val ENTITIES = libreblock("entities/types.json")
 
@@ -62,7 +61,7 @@ object VanillaRegistries {
         fun ids(registry: String) = BuiltinRegistries[registry].entries.withIndex().associate { (id, entry) -> entry.toString() to mapOf("id" to id) }
         return mapOf(
             "blocks" to BlockStateTable.entries(),
-            "items" to items(),
+            "items" to ItemDefaultsTable.entries(),
             "entities" to entities(),
             "sound_events" to ids("sound_event"),
             "particles" to ids("particle_type"),
@@ -85,8 +84,8 @@ object VanillaRegistries {
             "statistics" to registries["minecraft:stat_type"]!!.filterKeys { it in STAT_UNITS }.mapValues { (id, protocolId) -> mapOf("id" to protocolId, "unit" to STAT_UNITS[id]!!) },
             "custom_statistics" to ids("custom_stat"),
             "misc" to mapOf(
-                "fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap(),
-                "item_components" to items.mapValues { (_, components) -> Jackson.MAPPER.convertValue(components, Map::class.java) },
+                "fuel_time" to ItemDefaultsTable.items.mapNotNull { item -> ItemDefaultsTable.fuelTime(item)?.let { item.identifier.toString() to it } }.toMap(),
+                "item_components" to ItemDefaultsTable.items.associate { it.identifier.toString() to it.components },
             ),
         )
     }
@@ -94,16 +93,5 @@ object VanillaRegistries {
     private fun VanillaData.entities(): Map<String, Map<String, Any>> {
         val table: Map<String, Map<String, Any>> = IntegratedAssets.DEFAULT[ENTITIES].readJson()
         return registries["minecraft:entity_type"]!!.mapValues { (id, registryId) -> mapOf("id" to registryId) + (table[id] ?: emptyMap()) }
-    }
-
-    private fun VanillaData.items() = registries["minecraft:item"]!!.mapValues { (id, registryId) ->
-        val components = items[id]!!
-        mapOf(
-            "id" to registryId,
-            "rarity" to (components["minecraft:rarity"]?.asText()?.let { Rarities.valueOf(it.uppercase()).ordinal } ?: 0),
-            "max_stack_size" to (components["minecraft:max_stack_size"]?.asInt() ?: 64),
-            "max_damage" to (components["minecraft:max_damage"]?.asInt() ?: 0),
-            "components" to Jackson.MAPPER.convertValue(components, Map::class.java),
-        ) + (components["minecraft:item_name"]?.get("translate")?.asText()?.let { mapOf("translation_key" to it) } ?: emptyMap())
     }
 }

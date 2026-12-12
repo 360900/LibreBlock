@@ -13,17 +13,17 @@
 
 package org.libreblock.input.interaction
 
+import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.items.food.FoodItem
-import org.libreblock.data.registries.item.items.potion.DrinkingPotionItem
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.tags.MinecraftTagTypes
 
-/** Item components of combat/interaction, with the vanilla defaults the client does not receive (Constants and formulas). */
+/** Item components of combat/interaction: the stack's patch over its item's defaults (spec `data/item-defaults`). */
 object InteractionComponents {
     val TOOL = minecraft("tool")
     val ATTACK_RANGE = minecraft("attack_range")
@@ -40,55 +40,21 @@ object InteractionComponents {
     val CAN_BREAK = minecraft("can_break")
     val CAN_PLACE_ON = minecraft("can_place_on")
 
-    private val EAT = Codecs.IdOr(-1, mapOf("sound_name" to "minecraft:entity.generic.eat", "fixed_range" to null))
-    private val DRINK = Codecs.IdOr(-1, mapOf("sound_name" to "minecraft:entity.generic.drink", "fixed_range" to null))
-    private val TIERS = mapOf("wooden" to 2.0f, "stone" to 4.0f, "copper" to 5.0f, "iron" to 6.0f, "diamond" to 8.0f, "golden" to 12.0f, "netherite" to 9.0f)
-    private val SPEARS = mapOf("wooden" to 0.65f, "stone" to 0.75f, "copper" to 0.85f, "iron" to 0.95f, "golden" to 0.95f, "diamond" to 1.05f, "netherite" to 1.15f)
-    private val KINDS = mapOf("pickaxe" to "pickaxe", "axe" to "axe", "shovel" to "shovel", "hoe" to "hoe")
+    /** What an item without registry defaults takes from the table by its id. */
+    private val TABLE = setOf(TOOL, ATTACK_RANGE, MINIMUM_ATTACK_CHARGE, PIERCING_WEAPON, KINETIC_WEAPON, ATTACK_ANIMATION, CONSUMABLE)
 
-    private fun rule(tag: String, speed: Float?, correct: Boolean?) = linkedMapOf("blocks" to Codecs.IdSet(tag, null), "speed" to speed, "correct_for_drops" to correct)
-    private fun rule(block: ResourceLocation, speed: Float?, correct: Boolean?) = linkedMapOf("blocks" to block, "speed" to speed, "correct_for_drops" to correct)
-    private fun tool(rules: List<Map<String, Any?>>, creative: Boolean = true) = linkedMapOf("rules" to rules, "default_mining_speed" to 1.0f, "damage_per_block" to 1, "can_destroy_blocks_in_creative" to creative)
-
-    private val DEFAULTS: Map<ResourceLocation, Map<ResourceLocation, Any?>> = buildMap {
-        for ((tier, speed) in TIERS) {
-            val incorrect = "minecraft:incorrect_for_${if (tier == "golden") "gold" else tier}_tool"
-            for ((kind, tag) in KINDS) {
-                put(minecraft("${tier}_$kind"), mapOf(TOOL to tool(listOf(rule(incorrect, null, false), rule("minecraft:mineable/$tag", speed, true)))))
-            }
-            put(minecraft("${tier}_sword"), mapOf(TOOL to tool(listOf(rule(minecraft("cobweb"), 15.0f, true), rule("minecraft:sword_instantly_mines", Float.MAX_VALUE, null), rule("minecraft:sword_efficient", 1.5f, null)), false)))
-        }
-        for ((tier, duration) in SPEARS) {
-            put(minecraft("${tier}_spear"), mapOf(
-                ATTACK_RANGE to linkedMapOf("min_reach" to 2.0f, "max_reach" to 4.5f, "min_creative_reach" to 2.0f, "max_creative_reach" to 6.5f, "hitbox_margin" to 0.125f, "mob_factor" to 0.5f),
-                MINIMUM_ATTACK_CHARGE to 1.0f,
-                ATTACK_ANIMATION to linkedMapOf("type" to 2, "duration" to (duration * 20.0f).toInt()),
-                PIERCING_WEAPON to linkedMapOf("deals_knockback" to true, "dismounts" to false, "sound" to null, "hit_sound" to null),
-                KINETIC_WEAPON to linkedMapOf("sound" to null, "hit_sound" to null),
-            ))
-        }
-        put(minecraft("shears"), mapOf(TOOL to tool(listOf(rule(minecraft("cobweb"), 15.0f, true), rule("minecraft:shears_extreme_breaking_speed", 15.0f, null), rule("minecraft:shears_major_breaking_speed", 5.0f, null), rule("minecraft:shears_minor_breaking_speed", 2.0f, null)))))
-        put(minecraft("trident"), mapOf(TOOL to tool(emptyList(), false)))
-        put(minecraft("mace"), mapOf(TOOL to tool(emptyList(), false)))
-    }
-
-    operator fun get(stack: ItemStack?, type: ResourceLocation): Any? {
+    /** [type] of [stack], its default bound against [registries], or the built-in tables without. */
+    operator fun get(stack: ItemStack?, type: ResourceLocation, registries: Registries? = null): Any? {
         if (stack == null) return null
         stack.components.added[type]?.let { return it }
         if (type in stack.components.removed || type in stack.components.added) return null
-        DEFAULTS[stack.item.identifier]?.let { if (type in it) return it[type] }
-        if (type == CONSUMABLE) return consumable(stack)
-        return null
-    }
-
-    private fun consumable(stack: ItemStack): Map<String, Any?>? = when (stack.item) {
-        is FoodItem -> linkedMapOf("consume_seconds" to 1.6f, "animation" to 1, "sound" to EAT, "has_consume_particles" to true)
-        is DrinkingPotionItem -> linkedMapOf("consume_seconds" to 1.6f, "animation" to 2, "sound" to DRINK, "has_consume_particles" to false)
-        else -> null
+        val item = stack.item
+        if (item.defaults.isNotEmpty()) return ItemDefaults.of(item, registries)[type]
+        return if (type in TABLE) ItemDefaults.table(item.identifier, registries)[type] else null
     }
 
     @Suppress("UNCHECKED_CAST")
-    fun map(stack: ItemStack?, type: ResourceLocation) = this[stack, type] as Map<String, Any?>?
+    fun map(stack: ItemStack?, type: ResourceLocation, registries: Registries? = null) = this[stack, type, registries] as Map<String, Any?>?
 
     fun has(stack: ItemStack?, type: ResourceLocation) = this[stack, type] != null
 
@@ -109,7 +75,7 @@ object InteractionComponents {
     /** The tool speed of [stack] for [state] (statement 38.2) and whether it is correct for drops (38.9). */
     @Suppress("UNCHECKED_CAST")
     fun tool(session: PlaySession, stack: ItemStack?, state: BlockState): Pair<Float, Boolean> {
-        val tool = map(stack, TOOL) ?: return Pair(1.0f, false)
+        val tool = map(stack, TOOL, session.registries) ?: return Pair(1.0f, false)
         val rules = tool["rules"] as List<Map<String, Any?>>
         var speed: Float? = null
         var correct: Boolean? = null
@@ -129,7 +95,7 @@ object InteractionComponents {
     @Suppress("UNCHECKED_CAST")
     fun predicate(session: PlaySession, stack: ItemStack?, type: ResourceLocation, state: BlockState?): Boolean {
         if (state == null) return false
-        val predicates = this[stack, type] as List<Map<String, Any?>>? ?: return false
+        val predicates = this[stack, type, session.registries] as List<Map<String, Any?>>? ?: return false
         return predicates.any { predicate ->
             val blocks = predicate["blocks"] as Codecs.IdSet?
             if (blocks != null && !matches(session, blocks, state)) return@any false

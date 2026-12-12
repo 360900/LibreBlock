@@ -15,6 +15,7 @@ import unittest
 
 import block_states
 import builtin_registries
+import item_defaults
 import sound_events
 import spec
 
@@ -314,7 +315,24 @@ class SpecTest(unittest.TestCase):
         self.assertEqual(list(json.loads(text)), ["a", "b"])
 
 
-GENERATORS = (builtin_registries, sound_events, block_states)
+class ItemDefaultsTest(unittest.TestCase):
+    def test_single_precision_text(self):
+        self.assertEqual(item_defaults.f32(3 * item_defaults.single(0.3) * 2.0), 1.8000001)
+        self.assertEqual(item_defaults.f32(0.38), 0.38)
+        self.assertEqual(item_defaults.f32(item_defaults.FLOAT_MAX), 3.4028235e38)
+        self.assertEqual(item_defaults.single(-2.4), -2.4000000953674316)
+
+    def test_split(self):
+        self.assertEqual(item_defaults.split("sword wood (3.0, −2.4), fuel: wood-lg"), ["sword wood (3.0, −2.4)", "fuel: wood-lg"])
+        self.assertEqual(item_defaults.split("mob-vis `[minecraft:piglin, minecraft:piglin_brute]`, rarity rare"), ["mob-vis `[minecraft:piglin, minecraft:piglin_brute]`", "rarity rare"])
+
+    def test_record_leaves_defaults_out(self):
+        self.assertEqual(item_defaults.equippable("head", swappable=False), {"slot": "head", "equip_sound": "minecraft:item.armor.equip_generic", "swappable": False, "shearing_sound": "minecraft:item.shears.snip"})
+        self.assertEqual(item_defaults.weapon(1), {})
+        self.assertEqual(item_defaults.holder_set(["minecraft:wolf"]), "minecraft:wolf")
+
+
+GENERATORS = (builtin_registries, sound_events, block_states, item_defaults)
 
 
 @unittest.skipUnless(all((spec.SPECS / f"{generator.SPEC}.md").exists() for generator in GENERATORS), "needs the reviewed specs")

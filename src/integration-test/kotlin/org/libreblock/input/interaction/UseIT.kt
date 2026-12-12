@@ -19,6 +19,7 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
@@ -162,6 +163,7 @@ class UseIT {
         val session = player.session
         val consumable = linkedMapOf("consume_seconds" to 1.6f, "animation" to 1, "sound" to Codecs.IdOr(-1, mapOf("sound_name" to "minecraft:entity.generic.eat")), "has_consume_particles" to true, "effects" to emptyList<Any>())
         val stack = ItemStack(item(session, "sweet_berries"), 3, components = ItemComponents(mapOf(minecraft("consumable") to consumable)))
+        player.healthCondition = HealthCondition(hunger = 10)
         player.items.inventory[EquipmentSlots.MAIN_HAND] = stack
         player.press(Keys.USE)
         player.clientTick()

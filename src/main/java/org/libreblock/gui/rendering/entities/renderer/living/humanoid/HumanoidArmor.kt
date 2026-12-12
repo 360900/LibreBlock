@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import org.libreblock.data.builtin.ItemDefaultsTable
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
@@ -28,7 +29,7 @@ import org.libreblock.gui.rendering.models.loader.ModelLoader
 
 /**
  * Behavior 156 with the layer colours of behavior 155: the humanoid armor layer. Trims and glint are not drawn. Equipment layer models are
- * registered at load time for [assets]; the equippable of an item is its `minecraft:equippable` patch, else its registered item default.
+ * registered at load time for [assets]; the equippable of an item is its `minecraft:equippable` patch, else its item default (data/item-defaults).
  */
 object HumanoidArmor {
     private val EQUIPPABLE = minecraft("equippable")
@@ -54,13 +55,13 @@ object HumanoidArmor {
     fun equippable(stack: ItemStack?): Equippable? {
         stack ?: return null
         val components = stack.components
-        return equippable(components[EQUIPPABLE] ?: if (EQUIPPABLE in components.removed) null else ItemDefaults.specific(stack.item.identifier)?.get(EQUIPPABLE))
+        return equippable(components[EQUIPPABLE] ?: if (EQUIPPABLE in components.removed) null else ItemDefaults.of(stack.item, null)[EQUIPPABLE])
     }
 
     /** The asset drawn in [slot]: the item must be equippable in that very slot and have an asset id. */
     fun asset(stack: ItemStack?, slot: EquipmentSlots) = equippable(stack)?.takeIf { it.slot == slot }?.asset
 
-    fun assets() = (ASSETS + ItemDefaults.specific().mapNotNull { equippable(it[EQUIPPABLE])?.asset }).distinct()
+    fun assets() = (ASSETS + ItemDefaults.specific().mapNotNull { equippable(it[EQUIPPABLE])?.asset } + ItemDefaultsTable.items.mapNotNull { equippable(it.components[EQUIPPABLE.toString()])?.asset }).distinct()
 
     fun register(loader: ModelLoader, vararg meshes: Meshes) = MountEquipment.register(loader, meshes.flatMap { it.uses }, assets())
 

@@ -80,11 +80,7 @@ object ItemStackComponents {
             if (stack.enchanting.enchantments.isNotEmpty()) return stack.enchanting.enchantments
             return emptyMap<Int, Int>()
         }
-        if (registries != null) {
-            val defaults = ItemDefaults.of(item, registries)
-            if (type in defaults) return defaults[type]
-        }
-        return null
+        return ItemDefaults.of(item, registries)[type]
     }
 
     fun damage(stack: ItemStack): Int? {
