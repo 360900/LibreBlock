@@ -22,4 +22,7 @@ interface UniformBuffer : GpuBuffer {
     fun upload(start: Int, end: Int)
 
     fun use(shader: AbstractShader, bufferName: String)
+
+    /** Binds [size] bytes from [offset] on, a multiple of [org.libreblock.gui.rendering.system.base.RenderSystem.uniformBufferAlignment], to the buffer's binding point */
+    fun bind(offset: Int, size: Int) = Unit
 }

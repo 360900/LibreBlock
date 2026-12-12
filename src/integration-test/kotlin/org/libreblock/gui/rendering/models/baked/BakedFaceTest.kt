@@ -14,30 +14,28 @@
 package org.libreblock.gui.rendering.models.baked
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.collections.primitive.floats.HeapFloatList
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
+import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
+import org.libreblock.gui.rendering.chunk.mesh.TerrainMeshBuilder
+import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.block.state.baked.Shades
-import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
-import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
-import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.toResourceLocation
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
+/** Face records and baked-quad table entries of rendering/shaders-core (Packed texel buffer layouts) */
 @Test(groups = ["models"])
 class BakedFaceTest {
     private val texture = "block/test"
@@ -47,81 +45,68 @@ class BakedFaceTest {
         return manager.static.create(texture.toResourceLocation()).apply { this::loader.forceSet(DummyTextureLoader); load(RenderContext::class.java.allocate()); renderData = DummyTextureRenderData; transparency = TextureTransparencies.OPAQUE }
     }
 
-    private fun singleMesh(): ChunkMeshBuilder {
-        val mesh = ChunkMeshBuilder::class.java.allocate()
-
-        mesh::primitive.forceSet(PrimitiveTypes.QUAD)
-        mesh::struct.forceSet(ChunkMeshBuilder.ChunkMeshStruct)
-
-        mesh::class.java.getFieldOrNull("_data")!!.forceSet(mesh, HeapFloatList(1000))
-
-        mesh::estimate.forceSet(1000)
-
-        return mesh
-    }
-
     private fun mesh(): ChunkMeshesBuilder {
         val mesh = ChunkMeshesBuilder::class.java.allocate()
-        mesh::opaque.forceSet(singleMesh())
+        mesh::opaque.forceSet(TerrainMeshBuilder(RenderContext::class.java.allocate(), SectionPosition(0, 0, 0)))
 
         return mesh
     }
 
-    /** Renders the face into a mesh builder and drops the builder again. */
-    private fun BakedFace.data(tints: RGBArray? = null): FloatArray {
-        val mesh = mesh()
-        try {
-            render(Vec3f(0.0f, 0.0f, 0.0f), mesh, tints, byteArrayOf(0, 0, 0, 0, 0, 0, 0), AmbientOcclusionUtil.EMPTY)
-            return mesh.opaque.data.toArray()
-        } finally {
-            mesh.opaque.drop()
-        }
-    }
+    private fun south() = BakedFace(floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), Shades.UP, -1, null, texture())
 
-    fun mixed() {
-        // TODO: negative uv is not supported anymore
-        val face = BakedFace(floatArrayOf(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f), UnpackedUVArray(floatArrayOf(-1f, -2f, -3f, -4f, -5f, -6f, -7f, -8f)), Shades.UP, -1, null, texture())
-
-        val texture = 0.buffer()
-        val lightTint = 0xFFFFFF.buffer()
-
-        val data = face.data()
-        val expected = floatArrayOf(
-            0f, 1f, 2f, PackedUV(-1f, -2f).raw, texture, lightTint,
-            3f, 4f, 5f, PackedUV(-3f, -4f).raw, texture, lightTint,
-            6f, 7f, 8f, PackedUV(-5f, -6f).raw, texture, lightTint,
-            9f, 10f, 11f, PackedUV(-7f, -8f).raw, texture, lightTint,
-        )
-
-
-        assertEquals(data, expected)
-    }
+    private fun corner(x: Float, y: Float, z: Float, u: Float, v: Float, texture: Int = 0) = intArrayOf(x.toRawBits(), y.toRawBits(), z.toRawBits(), u.toRawBits(), v.toRawBits(), texture, 0, 0)
 
     fun blockSouth() {
-        val face = BakedFace(floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), Shades.UP, -1, null, texture())
+        val mesh = mesh()
+        south().render(Vec3f(0.0f, 0.0f, 0.0f), mesh, null, byteArrayOf(0, 0, 0, 0, 0, 0, 0), AmbientOcclusionUtil.EMPTY)
 
-        val texture = 0.buffer()
-        val lightTint = 0xFFFFFF.buffer()
-
-        val data = face.data()
-        val expected = floatArrayOf(
-            0f, 0f, 0f, PackedUV(0f, 0f).raw, texture, lightTint,
-            0f, 1f, 0f, PackedUV(0f, 1f).raw, texture, lightTint,
-            0f, 1f, 1f, PackedUV(1f, 1f).raw, texture, lightTint,
-            0f, 0f, 1f, PackedUV(1f, 0f).raw, texture, lightTint,
-        )
-
-
-        assertEquals(data, expected)
+        assertEquals(mesh.opaque.size, 1)
+        assertEquals(mesh.opaque.face(0), intArrayOf(0x070707, 0xFFFFFF00.toInt(), -1, 0, 0, 0, 0, 0))
+        // emission order is corner 0, 3, 2, 1 of the quad's own winding
+        assertEquals(mesh.opaque.quad(0), corner(0f, 0f, 0f, 0f, 0f) + corner(0f, 0f, 1f, 1f, 0f) + corner(0f, 1f, 1f, 1f, 1f) + corner(0f, 1f, 0f, 0f, 1f))
     }
 
     fun tintIndex() {
         val tints = RGBArray(2) { if (it == 0) 0x112233.rgb() else 0x445566.rgb() }
         for ((index, expected) in mapOf(-1 to 0xFFFFFF, 0 to 0x112233, 1 to 0x445566, 2 to 0xFFFFFF)) {
             val face = BakedFace(floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), Shades.UP, index, null, texture())
-            assertEquals(face.data(tints)[5], expected.buffer())
+            val mesh = mesh()
+            face.render(Vec3f(0.0f, 0.0f, 0.0f), mesh, tints, byteArrayOf(0, 0, 0, 0, 0, 0, 0), AmbientOcclusionUtil.EMPTY)
+            assertEquals(mesh.opaque.face(0)[1], TerrainPacking.color(expected))
         }
     }
 
-    // TODO: triangle order
+    fun `block position and random offset in 1 15 block steps`() {
+        val mesh = mesh()
+        south().render(Vec3f(3.0f, 5.0f + 2.0f / 15.0f, 15.0f), mesh, null, null, null)
+        assertEquals(mesh.opaque.face(0)[0], (232 shl 16) or (84 shl 8) or 52)
+        assertEquals(mesh.opaque.quad(0).copyOfRange(0, 3), intArrayOf(0f.toRawBits(), 0f.toRawBits(), 0f.toRawBits()))
+    }
+
+    fun `identical baked quads are stored once`() {
+        val mesh = mesh()
+        val face = south()
+        face.render(Vec3f(1.0f, 0.0f, 0.0f), mesh, null, null, null)
+        face.render(Vec3f(2.0f, 7.0f, 9.0f), mesh, null, null, null)
+        face.render(Vec3f(2.0f, 7.0f, 9.0f), mesh, RGBArray(1) { 0x123456.rgb() }, null, null)
+        BakedFace(floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 0.5f, 1f, 0.5f, 1f, 0f)), Shades.UP, -1, null, texture()).render(Vec3f.EMPTY, mesh, null, null, null)
+
+        assertEquals(mesh.opaque.size, 4)
+        assertEquals(mesh.opaque.unique, 2)
+        assertEquals((0 until 4).map { mesh.opaque.face(it)[5] }, listOf(0, 0, 0, 1))
+    }
+
+    fun `light and brightness of each corner`() {
+        val mesh = mesh()
+        val face = south()
+        // emission order: corners 0, 3, 2, 1
+        val light = intArrayOf(0x00F00010, 0x00E00020, 0x00D00030, 0x00C00040)
+        val brightness = intArrayOf(10, 20, 30, 40)
+        mesh.addQuad(Vec3f.EMPTY, face.positions, face.packedUV, face.texture, TextureTransparencies.OPAQUE, light, 0xFFFFFF, brightness)
+
+        val record = mesh.opaque.face(0)
+        assertEquals(record[2], 10 or (40 shl 8) or (30 shl 16) or (20 shl 24))
+        assertEquals(record[3], 0xF010 or (0xC040 shl 16))
+        assertEquals(record[4], 0xD030 or (0xE020 shl 16))
+    }
 }

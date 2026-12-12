@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.sorting
 
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -59,8 +60,11 @@ class TranslucentSortingTest {
     }
 
     @Test
-    fun `quads are drawn as 0 1 2 and 2 3 0 of their own corners`() {
-        // emission order is corner 0, 3, 2, 1
-        assertEquals(listOf(4, 7, 6, 6, 5, 4), TranslucentSorting.indices(intArrayOf(1), true).toList())
+    fun `face records are reordered, not their quads`() {
+        val records = IntArray(3 * TerrainPacking.FACE_INTS) { it / TerrainPacking.FACE_INTS * 100 + it % TerrainPacking.FACE_INTS }
+        val sorted = TranslucentSorting.records(intArrayOf(2, 0, 1), records)
+        assertEquals(records.copyOfRange(16, 24).toList(), sorted.copyOfRange(0, 8).toList())
+        assertEquals(records.copyOfRange(0, 8).toList(), sorted.copyOfRange(8, 16).toList())
+        assertEquals(records.copyOfRange(8, 16).toList(), sorted.copyOfRange(16, 24).toList())
     }
 }

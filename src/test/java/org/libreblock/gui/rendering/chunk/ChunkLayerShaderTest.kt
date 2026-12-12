@@ -21,7 +21,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ChunkLayerShaderTest {
-    private val source = ChunkRenderer::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/chunk/chunk.fsh")!!.use { it.readAllBytes().decodeToString() }
+    private val source = ChunkRenderer::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/terrain/terrain.fsh")!!.use { it.readAllBytes().decodeToString() }
 
     @Test
     fun `solid and cutout layers are opaque, translucent keeps its alpha`() {

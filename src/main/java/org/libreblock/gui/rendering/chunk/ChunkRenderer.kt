@@ -43,6 +43,7 @@ import org.libreblock.gui.rendering.chunk.queue.loading.MeshUnloadingQueue
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
 import org.libreblock.gui.rendering.chunk.shader.ChunkShader
 import org.libreblock.gui.rendering.chunk.shader.TerrainShader
+import org.libreblock.gui.rendering.chunk.shader.TerrainUniforms
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
@@ -68,10 +69,11 @@ class ChunkRenderer(
     override val layers = LayerSettings()
     private val profile = context.environment.profiles.block
     private val shader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
-    private val solidShader = context.system.shader.create(libreblock("chunk")) { TerrainShader(it) }
-    private val cutoutShader = context.system.shader.create(libreblock("chunk")) { TerrainShader(it) }
-    private val translucentShader = context.system.shader.create(libreblock("chunk")) { TerrainShader(it) }
-    private val textShader = context.system.shader.create(libreblock("chunk")) { ChunkShader(it) }
+    private val solidShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
+    private val cutoutShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
+    private val translucentShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
+    private val textShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it, false) }
+    private val uniforms = TerrainUniforms(context.system)
     val world = session.world
 
     val loadingQueue = MeshLoadingQueue(this)
@@ -91,25 +93,27 @@ class ChunkRenderer(
     private var sortCamera: BlockPosition? = null
     private var sortIndex = 0
 
-    private fun registerMeshLayer(layer: RenderLayer, shader: ChunkShader, type: ChunkMeshTypes) {
+    private fun registerMeshLayer(layer: RenderLayer, shader: TerrainShader, type: ChunkMeshTypes) {
         layers.register(layer, shader, {
             val meshes = meshes
             val time = System.currentTimeMillis()
             val fade = profile.rendering.chunkFade
             val units = context.textures.static.arrayIndices()
-            if (shader is TerrainShader) {
+            if (shader.sampling) {
                 val textures = context.environment.profiles.rendering.textures
                 shader.rgss = textures.filtering == TextureFiltering.RGSS
                 context.system.terrainSampler(units, anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy))
             }
+            uniforms.terrain(shader, context.camera.matrix.viewProjectionMatrix)
             meshes.lock.locked {
-                for (mesh in meshes.meshes[type.ordinal]) {
-                    shader.sectionVisibility = ChunkFade.visibility(time - mesh.fadeStart, fade)
-                    mesh.draw()
+                val list = meshes.meshes[type.ordinal]
+                uniforms.sections(shader, type, list, context.camera.offset.offset, time, fade)
+                for ((index, mesh) in list.withIndex()) {
+                    uniforms.bind(type, index)
+                    mesh.draw(context.system)
                 }
             }
-            shader.sectionVisibility = 1.0f
-            if (shader is TerrainShader) context.system.terrainSampler(units, null)
+            if (shader.sampling) context.system.terrainSampler(units, null)
         }) { meshes.meshes[type.ordinal].isEmpty() }
     }
 
@@ -262,7 +266,8 @@ class ChunkRenderer(
         val pointOfView = TranslucentSorting.pointOfView(camera, mesh.section)
         if (pointOfView == mesh.pointOfView && !TranslucentSorting.isAxisAligned(pointOfView)) return
         mesh.pointOfView = pointOfView
-        mesh.resort(position.x, position.y, position.z)
+        val offset = context.camera.offset.offset
+        mesh.resort(position.x - ((mesh.section.x shl 4) - offset.x), position.y - ((mesh.section.y shl 4) - offset.y), position.z - ((mesh.section.z shl 4) - offset.z))
     }
 
 
@@ -301,6 +306,7 @@ class ChunkRenderer(
         global.close()
         meshes = VisibleMeshes()
         unloadingQueue.close()
+        uniforms.unload()
     }
 
     private object CutoutLayer : RenderLayer {

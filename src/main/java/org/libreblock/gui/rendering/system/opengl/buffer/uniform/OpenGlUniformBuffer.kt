@@ -49,8 +49,13 @@ abstract class OpenGlUniformBuffer(
         gl { glBindBufferBase(glType, bindingIndex, id) }
     }
 
+    override fun bind(offset: Int, size: Int) {
+        gl { glBindBufferRange(glType, bindingIndex, id, offset.toLong(), size.toLong()) }
+    }
+
     override fun unload() {
         super.unload()
         unsafeDrop()
+        system.releaseUniformBinding(bindingIndex)
     }
 }

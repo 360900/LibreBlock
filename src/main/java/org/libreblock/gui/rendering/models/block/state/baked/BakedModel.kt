@@ -60,7 +60,7 @@ class BakedModel(
             if (cull < Directions.SIZE && !props.isVisible(state, cull)) continue
 
             for (face in quads) {
-                face.render(props.offset, props.mesh, tints, props.lighting, props.transparency(face.transparency), props.lightBuffer, props.colorBuffer)
+                face.render(props.offset, props.mesh, tints, props.lighting, props.transparency(face.transparency), props.lightBuffer, props.brightnessBuffer)
                 rendered = true
             }
         }

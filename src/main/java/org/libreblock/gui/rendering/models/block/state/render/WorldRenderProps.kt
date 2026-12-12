@@ -35,7 +35,7 @@ class WorldRenderProps(
     var cutoutLeaves: Boolean = true,
 ) {
     val lightBuffer = IntArray(4)
-    val colorBuffer = IntArray(4)
+    val brightnessBuffer = IntArray(4)
     private var visible = 0
     private var tested = 0
 

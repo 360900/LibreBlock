@@ -37,11 +37,6 @@ class OpenGlIndexBuffer(
         unsafeDrop()
     }
 
-    fun update(index: IntArray) {
-        bind()
-        gl { glBufferData(glType, index, GL_DYNAMIC_DRAW) }
-    }
-
     override fun unsafeDrop() {
         if (free && data.isDirect) memFree(this.data)
         this::data.forceSet(null)

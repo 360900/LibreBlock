@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.stencil.StencilModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
+import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
@@ -127,6 +128,16 @@ interface RenderSystem {
     fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer? = null, reused: Boolean = false): VertexBuffer
 
     fun createFloatUniformBuffer(data: FloatBuffer): FloatUniformBuffer
+
+    /** A texel buffer of [data], four ints per texel; the buffer frees [data] once uploaded or dropped */
+    fun createTexelBuffer(data: IntBuffer): TexelBuffer
+
+    /** Byte alignment of uniform buffer ranges */
+    val uniformBufferAlignment: Int get() = 256
+
+    /** Draws [quads] quads without vertex attributes as the triangles (0, 1, 2) and (2, 3, 0) of their corners: the vertex shader reads quad × 4 + corner as its vertex index */
+    fun drawQuads(quads: Int)
+
     fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes? = null, depth: DepthModes? = null, stencil: StencilModes? = null): Framebuffer
 
     fun createQuery(type: QueryTypes): RenderQuery

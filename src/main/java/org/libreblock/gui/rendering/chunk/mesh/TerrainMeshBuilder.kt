@@ -1,0 +1,160 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.mesh
+
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
+import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
+import org.libreblock.gui.rendering.system.base.query.QueryTypes
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.util.collections.MemoryOptions
+import kotlin.math.abs
+
+/** A layer mesh of a section: a record per face and each distinct baked quad once (rendering/terrain rules 39 and 40), see [TerrainPacking]. Offsets are block positions relative to the [section] origin. */
+class TerrainMeshBuilder(
+    val context: RenderContext,
+    val section: SectionPosition,
+    val sorted: Boolean = false,
+) {
+    private var faces = IntArray(0)
+    private var quads = IntArray(0)
+    private var table = IntArray(0)
+    private var centres = FloatArray(0)
+    private val entry = IntArray(TerrainPacking.QUAD_INTS)
+    private val brightness = IntArray(4)
+    private val light = IntArray(4)
+
+    var size = 0
+        private set
+    var unique = 0
+        private set
+
+    val isEmpty get() = size == 0
+
+    /** The record of face [index] */
+    fun face(index: Int) = faces.copyOfRange(index * TerrainPacking.FACE_INTS, (index + 1) * TerrainPacking.FACE_INTS)
+
+    /** The baked-quad table entry [index] */
+    fun quad(index: Int) = quads.copyOfRange(index * TerrainPacking.QUAD_INTS, (index + 1) * TerrainPacking.QUAD_INTS)
+
+    /** Adds a quad; [positions], [uv], [light] and [brightness] are in emission order (see [BakedFace]), [light] packed as in rendering/terrain rule 57 */
+    fun add(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: Int, light: IntArray, tint: Int, brightness: IntArray) {
+        val x = position(offset.x)
+        val y = position(offset.y)
+        val z = position(offset.z)
+        val dx = residual(offset.x, x)
+        val dy = residual(offset.y, y)
+        val dz = residual(offset.z, z)
+        for (corner in 0 until 4) {
+            val index = BakedFace.corner(corner)
+            val packed = PackedUV(uv.raw[index])
+            TerrainPacking.corner(entry, 0, corner, positions[index * 3] + dx, positions[index * 3 + 1] + dy, positions[index * 3 + 2] + dz, packed.u, packed.v, texture)
+            this.brightness[corner] = brightness[index]
+            this.light[corner] = light[index]
+        }
+        val quad = intern()
+        if (faces.size < (size + 1) * TerrainPacking.FACE_INTS) faces = faces.copyOf(maxOf(64 * TerrainPacking.FACE_INTS, faces.size * 2))
+        TerrainPacking.face(faces, size * TerrainPacking.FACE_INTS, x, y, z, tint, this.brightness, this.light, quad)
+        if (sorted) {
+            if (centres.size < (size + 1) * 3) centres = centres.copyOf(maxOf(64 * 3, centres.size * 2))
+            for (axis in 0 until 3) {
+                centres[size * 3 + axis] = (Float.fromBits(entry[axis]) + Float.fromBits(entry[2 * TerrainPacking.CORNER_INTS + axis])) * 0.5f + TerrainPacking.unpack(if (axis == 0) x else if (axis == 1) y else z)
+            }
+        }
+        size++
+    }
+
+    private fun hash(data: IntArray, offset: Int): Int {
+        var hash = 1
+        for (index in offset until offset + TerrainPacking.QUAD_INTS) hash = 31 * hash + data[index]
+        return hash xor (hash ushr 16)
+    }
+
+    private fun matches(quad: Int): Boolean {
+        val offset = quad * TerrainPacking.QUAD_INTS
+        for (index in 0 until TerrainPacking.QUAD_INTS) if (quads[offset + index] != entry[index]) return false
+        return true
+    }
+
+    /** The index of [entry] in the baked-quad table, appended when new */
+    private fun intern(): Int {
+        if (table.isEmpty()) table = IntArray(128)
+        val mask = table.size - 1
+        var slot = hash(entry, 0) and mask
+        while (true) {
+            val stored = table[slot]
+            if (stored == 0) break
+            if (matches(stored - 1)) return stored - 1
+            slot = (slot + 1) and mask
+        }
+        if (quads.size < (unique + 1) * TerrainPacking.QUAD_INTS) quads = quads.copyOf(maxOf(64 * TerrainPacking.QUAD_INTS, quads.size * 2))
+        entry.copyInto(quads, unique * TerrainPacking.QUAD_INTS)
+        table[slot] = ++unique
+        if (unique * 2 > table.size) rehash()
+        return unique - 1
+    }
+
+    private fun rehash() {
+        table = IntArray(table.size * 2)
+        val mask = table.size - 1
+        for (quad in 0 until unique) {
+            var slot = hash(quads, quad * TerrainPacking.QUAD_INTS) and mask
+            while (table[slot] != 0) slot = (slot + 1) and mask
+            table[slot] = quad + 1
+        }
+    }
+
+    /** The face records followed by the baked-quad table; translucent faces farthest from the camera first (rendering/terrain rule 78) */
+    fun bake(): ChunkMesh? {
+        if (size == 0) return null.also { drop() }
+        val records = if (sorted) faces.copyOf(size * TerrainPacking.FACE_INTS) else null
+        val centres = if (sorted) centres.copyOf(size * 3) else null
+        val data = MemoryOptions.allocateInt((size * TerrainPacking.FACE_TEXELS + unique * TerrainPacking.QUAD_TEXELS) * TexelBuffer.INTS)
+        if (records != null && centres != null) {
+            val camera = context.camera.matrix.position
+            val origin = BlockPosition.of(section) - context.camera.offset.offset
+            data.put(TranslucentSorting.records(TranslucentSorting.order(centres, camera.x - origin.x, camera.y - origin.y, camera.z - origin.z), records))
+        } else {
+            data.put(faces, 0, size * TerrainPacking.FACE_INTS)
+        }
+        data.put(quads, 0, unique * TerrainPacking.QUAD_INTS).flip()
+        val mesh = ChunkMesh(context.system.createTexelBuffer(data), section, size, context.system.createQuery(QueryTypes.FRAGMENTS), records, centres)
+        drop()
+        return mesh
+    }
+
+    fun drop() {
+        faces = IntArray(0); quads = IntArray(0); table = IntArray(0); centres = FloatArray(0)
+    }
+
+    companion object {
+        private const val MIN = -7.0f / 15.0f
+        private const val MAX = 248.0f / 15.0f
+        private const val SNAP = 1.0e-3f
+
+        private fun position(value: Float) = TerrainPacking.pack(value.coerceIn(MIN, MAX))
+
+        /** What the packed channel leaves of [value]; it moves the corners, unless it is only the float error of a 1/15 block step */
+        private fun residual(value: Float, packed: Int): Float {
+            val residual = value - TerrainPacking.unpack(packed)
+            return if (abs(residual) < SNAP) 0.0f else residual
+        }
+    }
+}

@@ -18,6 +18,7 @@ import de.bixilon.kutil.enums.inline.IntInlineSet
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
@@ -36,10 +37,11 @@ class ChunkMeshesBuilder(
     val section: ChunkSection,
     val details: IntInlineSet,
 ) : BlockVertexConsumer { // TODO: Don't inherit
-    var opaque = ChunkMeshBuilder(context, section.blocks.count.opaqueCount())
-    var cutout = ChunkMeshBuilder(context, section.blocks.count.translucentCount())
-    var translucent = ChunkMeshBuilder(context, section.blocks.count.translucentCount()).apply { sorted = true }
-    var text = ChunkMeshBuilder(context, if (ChunkMeshDetails.TEXT in details && section.entities.count > 0) 128 else 0)
+    val position = SectionPosition.of(section)
+    var opaque = TerrainMeshBuilder(context, position)
+    var cutout = TerrainMeshBuilder(context, position)
+    var translucent = TerrainMeshBuilder(context, position, sorted = true)
+    var text = TerrainMeshBuilder(context, position)
     var entities: ArrayList<BlockEntityRenderer> = ArrayList(if (ChunkMeshDetails.ENTITIES in details) section.entities.count else 0)
 
     // used for frustum culling
@@ -76,7 +78,6 @@ class ChunkMeshesBuilder(
         meshes[ChunkMeshTypes.OPAQUE] = opaque
         meshes[ChunkMeshTypes.CUTOUT] = cutout
         meshes[ChunkMeshTypes.TRANSLUCENT] = translucent
-        meshes[ChunkMeshTypes.TRANSLUCENT]?.section = position
         meshes[ChunkMeshTypes.TEXT] = text
 
         val entities = entities.takeIf { it.isNotEmpty() }?.toTypedArray()
@@ -96,12 +97,13 @@ class ChunkMeshesBuilder(
     }
 
     override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-        val mesh = this[texture.transparency]
-        mesh.addQuad(offset, positions, uv, texture, light, tint, ao)
+        val level = LightLevel(light.toByte())
+        val packed = LIGHT.get().apply { fill((level.block shl 4) or (level.sky shl 20)) }
+        this[texture.transparency].add(offset, positions, uv, texture.shaderId, packed, tint.rgb, FULL)
     }
 
-    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, transparency: TextureTransparencies, light: IntArray, color: IntArray) {
-        this[transparency].addQuad(offset, positions, uv, texture, light, color)
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, transparency: TextureTransparencies, light: IntArray, tint: Int, brightness: IntArray) {
+        this[transparency].add(offset, positions, uv, texture.shaderId, light, tint, brightness)
     }
 
     operator fun get(transparency: TextureTransparencies) = when (transparency) {
@@ -110,21 +112,8 @@ class ChunkMeshesBuilder(
         TextureTransparencies.OPAQUE -> opaque
     }
 
-    companion object {
-
-        private fun Int.opaqueCount() = when { // Rounded mean counts of faces in a normal world
-            this <= 32 -> 32
-            this <= 128 -> 300
-            this <= 512 -> 600
-            this <= 3584 -> 1024
-            this <= 4064 -> 512
-            else -> 280
-        }
-
-        private fun Int.translucentCount() = when {
-            this <= 32 -> 32
-            this <= 4064 -> 256
-            else -> 32
-        }
+    private companion object {
+        val LIGHT: ThreadLocal<IntArray> = ThreadLocal.withInitial { IntArray(4) }
+        val FULL = IntArray(4) { 0xFF }
     }
 }

@@ -98,10 +98,10 @@ class GLSLShaderCompileTest {
     }
 
     @TestFactory
-    fun `chunk shader compiles for every terrain layer`(): List<DynamicTest> = ChunkMeshTypes.entries.flatMap { type ->
+    fun `terrain shader compiles for every terrain layer`(): List<DynamicTest> = ChunkMeshTypes.entries.flatMap { type ->
         listOf("vsh", "fsh").map { stage ->
             DynamicTest.dynamicTest("$type $stage") {
-                val file = ResourceLocation("libreblock", "rendering/shader/chunk/chunk.$stage")
+                val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.$stage")
                 compile(file, assets[file].readAsString(), ChunkRenderer.layerDefines(type))?.let { fail("$file ($type) does not compile:\n$it") }
             }
         }

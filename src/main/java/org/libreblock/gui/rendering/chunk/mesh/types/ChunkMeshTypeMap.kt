@@ -14,7 +14,7 @@
 package org.libreblock.gui.rendering.chunk.mesh.types
 
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
-import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
+import org.libreblock.gui.rendering.chunk.mesh.TerrainMeshBuilder
 
 @JvmInline
 value class ChunkMeshTypeMap(
@@ -34,18 +34,8 @@ value class ChunkMeshTypeMap(
     operator fun get(type: ChunkMeshTypes) = data[type.ordinal]
 
 
-    private fun ChunkMeshBuilder.takeIfNotEmpty(): ChunkMeshBuilder? {
-        val data = _data ?: return null
-        if (data.isEmpty) {
-            drop(true)
-            return null
-        }
-
-        return this
-    }
-
-    operator fun set(type: ChunkMeshTypes, builder: ChunkMeshBuilder?) {
+    operator fun set(type: ChunkMeshTypes, builder: TerrainMeshBuilder?) {
         if (builder == null) return
-        data[type.ordinal] = builder.takeIfNotEmpty()?.bake()
+        data[type.ordinal] = builder.bake()
     }
 }

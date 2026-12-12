@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 import org.libreblock.gui.rendering.system.opengl.OpenGlUtil.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.FloatOpenGlBuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlFramebuffer
+import org.libreblock.gui.rendering.system.opengl.buffer.texel.OpenGlTexelBuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.uniform.FloatOpenGlUniformBuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.vertex.OpenGlIndexBuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.vertex.OpenGlVertexBuffer
@@ -45,6 +46,7 @@ import org.libreblock.gui.rendering.system.opengl.shader.OpenGlShaderManagement
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlFloatTable
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureManager
 import org.libreblock.gui.rendering.system.opengl.vendor.OpenGlVendor
+import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -55,6 +57,7 @@ import org.lwjgl.opengl.EXTTextureFilterAnisotropic
 import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL20
 import org.lwjgl.opengl.GL30.*
+import org.lwjgl.opengl.GL31.GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT
 import org.lwjgl.opengl.GL32
 import org.lwjgl.opengl.GL33
 import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
@@ -62,6 +65,7 @@ import org.lwjgl.opengl.GL43.glDebugMessageCallback
 import org.lwjgl.opengl.GL45
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import java.util.TreeSet
 
 class OpenGlRenderSystem(
     val context: RenderContext,
@@ -89,6 +93,7 @@ class OpenGlRenderSystem(
 
     var boundTexture = -1
     var nextUniformBufferIndex = 0
+    private val freeUniformBindings = TreeSet<Int>()
     override val textureUnits = TextureUnits()
 
     /** Framebuffer and post textures bind to the 2D target of the first units for their draw, texture arrays only keep the 2D array target bound */
@@ -128,6 +133,7 @@ class OpenGlRenderSystem(
 
         this.version = gl { glGetString(GL_VERSION) } ?: "UNKNOWN"
         textureUnits.limit = gl { glGetInteger(GL_MAX_TEXTURE_IMAGE_UNITS) }
+        uniformBufferAlignment = gl { glGetInteger(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT) }.coerceAtLeast(1)
         this.gpuType = gl { glGetString(GL_RENDERER) } ?: "UNKNOWN"
 
         val capabilities = GL.getCapabilities()
@@ -285,8 +291,38 @@ class OpenGlRenderSystem(
 
     override fun createFloatTable() = OpenGlFloatTable(this)
 
+    override fun createTexelBuffer(data: IntBuffer) = OpenGlTexelBuffer(this, data)
+
+    /** Binding points of unloaded uniform buffers are given to the next ones */
+    fun releaseUniformBinding(index: Int) {
+        freeUniformBindings += index
+    }
+
+    override var uniformBufferAlignment = 256
+        private set
+    private var quadVao = -1
+    private var quadIndex = -1
+    private var quadCapacity = 0
+
+    override fun drawQuads(quads: Int) {
+        if (quads <= 0) return
+        if (quadVao < 0) quadVao = gl { glGenVertexArrays() }
+        if (boundVao != quadVao) {
+            gl { glBindVertexArray(quadVao) }
+            boundVao = quadVao
+        }
+        if (quadIndex < 0) quadIndex = gl { glGenBuffers() }
+        gl { glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, quadIndex) }
+        boundBuffer.put(GL_ELEMENT_ARRAY_BUFFER, quadIndex)
+        if (quads > quadCapacity) {
+            quadCapacity = maxOf(quads, quadCapacity * 2, 1024)
+            gl { glBufferData(GL_ELEMENT_ARRAY_BUFFER, IndexUtil.quads(quadCapacity), GL_STATIC_DRAW) }
+        }
+        gl { glDrawElements(GL_TRIANGLES, quads * 6, GL_UNSIGNED_INT, 0L) }
+    }
+
     override fun createFloatUniformBuffer(data: FloatBuffer): FloatOpenGlUniformBuffer {
-        return FloatOpenGlUniformBuffer(this, nextUniformBufferIndex++, data)
+        return FloatOpenGlUniformBuffer(this, freeUniformBindings.pollFirst() ?: nextUniformBufferIndex++, data)
     }
 
     override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?): OpenGlFramebuffer {

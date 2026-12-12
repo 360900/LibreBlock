@@ -34,4 +34,9 @@ object IndexUtil {
             list.add(offset + 0, offset + 1, offset + 2, offset + 3)
         }
     }
+
+    /** Indices of [quads] quads of 4 vertices each, drawn as triangles (0, 1, 2) and (2, 3, 0) */
+    fun quads(quads: Int) = IntArray(quads * 6) { (it / 6) * 4 + QUAD[it % 6] }
+
+    private val QUAD = intArrayOf(0, 1, 2, 2, 3, 0)
 }

@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk.sorting
 
 import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import kotlin.math.abs
 
 /** Back to front sorting of translucent terrain (rendering/terrain, Translucent sorting) */
@@ -22,7 +23,7 @@ object TranslucentSorting {
     const val MIN_BUDGET = 15
 
     /**
-     * @param centres the centre (midpoint of corners 0 and 2) of each quad, 3 floats per quad
+     * @param centres the centre (midpoint of corners 0 and 2 plus the block position) of each quad, 3 floats per quad
      * @return the quads, farthest from the camera first; equal distances keep their order
      */
     fun order(centres: FloatArray, x: Float, y: Float, z: Float): IntArray {
@@ -48,20 +49,10 @@ object TranslucentSorting {
 
     fun budget(visible: Int) = maxOf(visible / 8, MIN_BUDGET)
 
-    /** Index buffer of the quads in [order]: triangles (0, 1, 2) and (2, 3, 0) of each quad's own corners, or native quads */
-    fun indices(order: IntArray, triangles: Boolean): IntArray {
-        val size = if (triangles) 6 else 4
-        val indices = IntArray(order.size * size)
-        for ((index, quad) in order.withIndex()) {
-            val offset = quad * 4
-            val start = index * size
-            if (triangles) {
-                indices[start + 0] = offset + 0; indices[start + 1] = offset + 3; indices[start + 2] = offset + 2
-                indices[start + 3] = offset + 2; indices[start + 4] = offset + 1; indices[start + 5] = offset + 0
-            } else {
-                indices[start + 0] = offset + 0; indices[start + 1] = offset + 3; indices[start + 2] = offset + 2; indices[start + 3] = offset + 1
-            }
-        }
-        return indices
+    /** The face records (see [org.libreblock.gui.rendering.chunk.mesh.TerrainPacking]) of [records] in [order] */
+    fun records(order: IntArray, records: IntArray): IntArray {
+        val sorted = IntArray(order.size * TerrainPacking.FACE_INTS)
+        for ((index, face) in order.withIndex()) records.copyInto(sorted, index * TerrainPacking.FACE_INTS, face * TerrainPacking.FACE_INTS, (face + 1) * TerrainPacking.FACE_INTS)
+        return sorted
     }
 }

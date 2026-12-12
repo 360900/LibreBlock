@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.uniform.DummyFloatUniformBuffer
 import org.libreblock.gui.rendering.system.dummy.query.DummyQuery
@@ -89,6 +90,15 @@ class DummyRenderSystem(
 
     override fun createFloatUniformBuffer(data: FloatBuffer): FloatUniformBuffer {
         return DummyFloatUniformBuffer(data)
+    }
+
+    override fun createTexelBuffer(data: IntBuffer) = DummyTexelBuffer(data)
+
+    /** Quads drawn by [drawQuads] */
+    var drawnQuads = 0L
+
+    override fun drawQuads(quads: Int) {
+        drawnQuads += quads
     }
 
     override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?): Framebuffer {

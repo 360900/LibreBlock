@@ -29,6 +29,9 @@ class TextureUnits(limit: Int = MINIMUM) {
             field = min(value, MAX)
         }
 
+    /** The unit texel buffers bind to, past those of uTextures, so no sampler of another type shares it */
+    val texelBuffer: Int get() = limit
+
     val used: Int get() = next - free.size
     val available: Boolean get() = free.isNotEmpty() || next < limit
 

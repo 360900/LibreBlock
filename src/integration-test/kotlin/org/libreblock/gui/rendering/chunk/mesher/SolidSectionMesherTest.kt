@@ -56,6 +56,7 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.gui.rendering.tint.tints.StaticTintProvider
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.versions.TestVersions
@@ -64,6 +65,17 @@ import org.libreblock.test.ITUtil.allocate
 import org.libreblock.modding.event.master.EventMaster
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
+import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.gui.rendering.models.block.state.baked.Shades
+import org.libreblock.gui.rendering.models.util.CuboidUtil
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 
 @Test(groups = ["mesher"], dependsOnGroups = ["rendering", "block"])
 class SolidSectionMesherTest {
@@ -135,6 +147,27 @@ class SolidSectionMesherTest {
             TestQueue.RenderedBlock(BlockPosition(2, 2, 2), untinted),
             TestQueue.RenderedBlock(BlockPosition(2, 3, 2), tinted, 0x123456.rgb()),
         )
+    }
+
+    /** rendering/terrain rule 39 */
+    fun `identical baked quads are stored once per layer mesh`() {
+        val block = block(7)
+        val state = BlockState(block, emptyMap(), BlockStateFlags.of(block) + BlockStateFlags.FULL_OPAQUE)
+        state.model = cube()
+        val blocks = HashMap<BlockPosition, BlockState?>()
+        for (x in 0 until 16) for (y in 0 until 4) for (z in 0 until 16) blocks[BlockPosition(x, y, z)] = state
+
+        val mesh = mesh(blocks)!!.meshes[ChunkMeshTypes.OPAQUE]!!
+
+        assertEquals(mesh.faces, 16 * 16 * 2 + 4 * 16 * 4)
+        assertEquals((mesh.buffer.texels - mesh.quads) / TerrainPacking.QUAD_TEXELS, 6)
+    }
+
+    private fun cube(): BakedModel {
+        val manager = BakedModelTestUtil.createTextureManager("block/test")
+        val texture = manager.static.create(minecraft("block/test")).apply { this::loader.forceSet(DummyTextureLoader); load(RenderContext::class.java.allocate()); renderData = DummyTextureRenderData; transparency = TextureTransparencies.OPAQUE }
+        val faces = Array(Directions.SIZE) { arrayOf(BakedFace(CuboidUtil.positions(Directions[it], Vec3f.EMPTY, Vec3f(1.0f)), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f)), Shades.UP, -1, Directions[it], texture, direction = Directions[it])) }
+        return BakedModel(faces, arrayOfNulls(Directions.SIZE), null, null)
     }
 
     fun `test 2 stone block in extreme directions`() {
@@ -519,7 +552,7 @@ class SolidSectionMesherTest {
         override fun getProperties(direction: Directions) = this.properties
 
         override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
-            (props.mesh as ChunkMeshesBuilder).opaque.data.add(1f)
+            (props.mesh as ChunkMeshesBuilder).opaque.add(Vec3f.EMPTY, FloatArray(12), PackedUVArray(), 0, IntArray(4), 0, IntArray(4))
             queue.blocks.add(TestQueue.RenderedBlock(position, state, tints?.getOrNull(0))).let { if (!it) throw IllegalArgumentException("Twice!!!") }
             return true
         }

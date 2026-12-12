@@ -92,8 +92,6 @@ class SolidSectionMesher(
         val neighbourBlocks: Array<BlockState?> = arrayOfNulls(Directions.SIZE)
         val light = ByteArray(Directions.SIZE + 1) // last index (6) for the current block
 
-        val cameraOffset = context.camera.offset.offset
-
         val offset = BlockPosition.of(chunk.position, section.height)
 
         val floatOffset = MVec3f()
@@ -124,9 +122,9 @@ class SolidSectionMesher(
 
                     val position = offset + inSection
                     val inChunk = InChunkPosition(inSection.x, position.y, inSection.z)
-                    floatOffset.x = (position.x - cameraOffset.x).toFloat()
-                    floatOffset.y = (position.y - cameraOffset.y).toFloat()
-                    floatOffset.z = (position.z - cameraOffset.z).toFloat()
+                    floatOffset.x = x.toFloat()
+                    floatOffset.y = y.toFloat()
+                    floatOffset.z = z.toFloat()
 
 
                     if (ChunkMeshDetails.SIDE_DOWN in details) setDown(inSection, isLowestSection, neighbourBlocks, neighbours, light, section, chunk)

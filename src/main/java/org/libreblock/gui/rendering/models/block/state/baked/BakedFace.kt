@@ -57,15 +57,15 @@ class BakedFace(
         consumer.addQuad(offset, this.positions, packedUV, texture, light, tint, ao ?: AmbientOcclusionUtil.EMPTY, lightEmission)
     }
 
-    fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, lighting: TerrainLighting, transparency: TextureTransparencies, light: IntArray, color: IntArray) {
+    fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, lighting: TerrainLighting, transparency: TextureTransparencies, light: IntArray, brightness: IntArray) {
         lighting.light(corners, direction, cull, shadeDirection, lightEmission)
         val tint = if (tints != null && tintIndex in 0 until tints.size) tints[tintIndex].rgb else 0xFFFFFF
         for (index in 0 until 4) {
             val corner = corner(index)
             light[index] = lighting.light[corner]
-            color[index] = color(tint, lighting.brightness[corner])
+            brightness[index] = lighting.brightness[corner]
         }
-        consumer.addQuad(offset, positions, packedUV, texture, transparency, light, color)
+        consumer.addQuad(offset, positions, packedUV, texture, transparency, light, tint, brightness)
     }
 
     companion object {

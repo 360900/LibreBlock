@@ -18,6 +18,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.builder.VertexConsumer
@@ -32,6 +33,17 @@ interface BlockVertexConsumer : VertexConsumer {
 
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, transparency: TextureTransparencies, light: IntArray, color: IntArray) {
         addQuad(offset, positions, uv, texture, LightLevel((light[0] and 0xFF) shr 4, (light[0] shr 20) and 0x0F).index, RGBColor(color[0]), AmbientOcclusionUtil.EMPTY)
+    }
+
+    /** A terrain quad: a tint and, per corner in emission order, the [light] of rendering/terrain rule 57 and a [brightness] byte (rules 46 and 56) */
+    fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, transparency: TextureTransparencies, light: IntArray, tint: Int, brightness: IntArray) {
+        val color = COLOR.get()
+        for (index in 0 until 4) color[index] = BakedFace.color(tint, brightness[index])
+        addQuad(offset, positions, uv, texture, transparency, light, color)
+    }
+
+    private companion object {
+        val COLOR: ThreadLocal<IntArray> = ThreadLocal.withInitial { IntArray(4) }
     }
 }
 

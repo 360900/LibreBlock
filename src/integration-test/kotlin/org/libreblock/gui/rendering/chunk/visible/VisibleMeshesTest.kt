@@ -19,12 +19,11 @@ import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
-import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
-import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
 import org.libreblock.gui.rendering.system.dummy.query.DummyQuery
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
@@ -36,7 +35,7 @@ class VisibleMeshesTest {
 
     private fun section(x: Int): ChunkMeshes {
         val meshes = ChunkMeshTypeMap()
-        for (type in ChunkMeshTypes) meshes.data[type.ordinal] = ChunkMesh(DummyVertexBuffer(ChunkMeshBuilder.ChunkMeshStruct), DummyQuery(QueryTypes.FRAGMENTS))
+        for (type in ChunkMeshTypes) meshes.data[type.ordinal] = ChunkMesh(DummyTexelBuffer(IntArray(0)), SectionPosition(x, 4, 0), 0, DummyQuery(QueryTypes.FRAGMENTS))
         return ChunkMeshes(ChunkSection::class.java.allocate(), SectionPosition(x, 4, 0), InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), meshes, null)
     }
 

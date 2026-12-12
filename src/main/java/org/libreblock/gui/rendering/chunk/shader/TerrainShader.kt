@@ -13,9 +13,35 @@
 
 package org.libreblock.gui.rendering.chunk.shader
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.gui.rendering.camera.fog.FogManager
+import org.libreblock.gui.rendering.light.LightmapBuffer
+import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.types.FogShader
+import org.libreblock.gui.rendering.shader.types.LightShader
+import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
+import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
-/** The chunk shader of the solid, cutout and translucent terrain layers, which sample through the terrain sampler (rendering/terrain rule 28). */
-class TerrainShader(native: NativeShader) : ChunkShader(native) {
-    var rgss by uniform("uUseRGSS", false)
+/** The terrain shader (rendering/shaders-core statement 25), which decodes the vertices of [TerrainUniforms] sections from their texel buffers; [sampling] layers sample through the terrain sampler (rendering/terrain rule 28). */
+class TerrainShader(native: NativeShader, val sampling: Boolean = true) : Shader(native), TextureShader, LightShader, FogShader {
+    override val terrainFog get() = true
+    override var textures: TextureManager by textureManager()
+    override val lightmap: LightmapBuffer by lightmap()
+    override var cameraPosition: Vec3f by cameraPosition()
+    override var fog: FogManager by fog()
+    private val buffer = uniform(BUFFER, Unit) { native, name, _ -> native.setTexture(name, native.context.system.textureUnits.texelBuffer) }
+    private val filtering = if (sampling) uniform("uUseRGSS", false) { native, name, value -> native.setBoolean(name, value) } else null
+
+    var rgss: Boolean
+        get() = filtering?.getValue(this, ::rgss) == true
+        set(value) {
+            filtering?.setValue(this, ::rgss, value)
+        }
+
+    companion object {
+        const val BUFFER = "uTerrainBuffer"
+        const val TERRAIN = "uTerrain"
+        const val SECTION = "uChunkSection"
+    }
 }

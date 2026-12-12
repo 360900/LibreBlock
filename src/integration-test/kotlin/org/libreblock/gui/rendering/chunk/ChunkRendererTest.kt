@@ -50,16 +50,15 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
-import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.light.RenderLight
-import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
-import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
 import org.libreblock.gui.rendering.system.dummy.query.DummyQuery
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.tint.TintManager
@@ -266,7 +265,7 @@ class ChunkRendererTest {
         assertTrue(renderer.frames { renderer.loaded[section] != null })
     }
 
-    private class SlowBuffer(private val buffer: VertexBuffer) : VertexBuffer by buffer {
+    private class SlowBuffer(private val buffer: TexelBuffer) : TexelBuffer by buffer {
         override fun init() = sleep(10.milliseconds)
     }
 
@@ -276,7 +275,7 @@ class ChunkRendererTest {
         val sections = (0 until 12).map { SectionPosition(it, 4, 0) }
         for (position in sections) {
             val meshes = ChunkMeshTypeMap()
-            meshes.data[ChunkMeshTypes.OPAQUE.ordinal] = ChunkMesh(SlowBuffer(DummyVertexBuffer(ChunkMeshBuilder.ChunkMeshStruct)), DummyQuery(QueryTypes.FRAGMENTS))
+            meshes.data[ChunkMeshTypes.OPAQUE.ordinal] = ChunkMesh(SlowBuffer(DummyTexelBuffer(IntArray(0))), position, 0, DummyQuery(QueryTypes.FRAGMENTS))
             renderer.loadingQueue += ChunkMeshes(ChunkSection::class.java.allocate(), position, InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), meshes, null)
         }
         assertEquals(renderer.loadingQueue.size, 12)

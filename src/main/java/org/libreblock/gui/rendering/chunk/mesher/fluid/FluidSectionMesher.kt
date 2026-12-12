@@ -49,9 +49,9 @@ class FluidSectionMesher(
     private val lava = session.registries.fluid[LavaFluid.Companion]
     private val emitted = FloatArray(12)
     private val light = IntArray(4)
-    private val color = IntArray(4)
+    private val brightness = IntArray(4)
 
-    private fun quad(mesh: ChunkMeshesBuilder, offset: Vec3f, positions: FloatArray, uv: FloatArray, texture: Texture, transparency: TextureTransparencies, light: Int, color: Int, back: Boolean) {
+    private fun quad(mesh: ChunkMeshesBuilder, offset: Vec3f, positions: FloatArray, uv: FloatArray, texture: Texture, transparency: TextureTransparencies, light: Int, tint: Int, brightness: Int, back: Boolean) {
         val packed = PackedUVArray()
         for (index in 0 until 4) {
             val corner = BakedFace.corner(index)
@@ -59,8 +59,8 @@ class FluidSectionMesher(
             packed[index] = texture.transformUV(PackedUV(uv[corner * 2], uv[corner * 2 + 1]))
         }
         this.light.fill(light)
-        this.color.fill(color)
-        mesh.addQuad(offset, emitted, packed, texture, transparency, this.light, this.color)
+        this.brightness.fill(brightness)
+        mesh.addQuad(offset, emitted, packed, texture, transparency, this.light, tint, this.brightness)
         if (!back) return
 
         val reversed = FloatArray(12)
@@ -69,13 +69,12 @@ class FluidSectionMesher(
             emitted.copyInto(reversed, target * 3, source * 3, source * 3 + 3)
             reversedUV[target] = packed[source]
         }
-        mesh.addQuad(offset, reversed, reversedUV, texture, transparency, this.light, this.color)
+        mesh.addQuad(offset, reversed, reversedUV, texture, transparency, this.light, tint, this.brightness)
     }
 
     fun mesh(section: ChunkSection, builder: ChunkMeshesBuilder) {
         val blocks = section.blocks
         val chunk = section.chunk
-        val cameraOffset = context.camera.offset.offset
         val cardinal = chunk.world.dimension.cardinalLight
         val brightness = IntArray(Directions.SIZE) { FluidGeometry.brightness(cardinal, Directions[it]) }
         val tags = session.tags
@@ -107,9 +106,9 @@ class FluidSectionMesher(
 
                     val position = BlockPosition.of(chunk.position, section.height, inSection)
                     val neighbours = FluidFlow.Blocks { dx, dy, dz -> section.traceBlock(BlockPosition(x + dx, y + dy, z + dz)) }
-                    offset.x = (position.x - cameraOffset.x).toFloat()
-                    offset.y = (position.y - cameraOffset.y).toFloat()
-                    offset.z = (position.z - cameraOffset.z).toFloat()
+                    offset.x = x.toFloat()
+                    offset.y = y.toFloat()
+                    offset.z = z.toFloat()
 
                     val tint = sampler.getFluidTint(chunk, fluid, position).rgb
                     val own = light(position, 0)
@@ -123,7 +122,7 @@ class FluidSectionMesher(
                             FluidGeometry.Sprite.FLOWING -> model.flowing
                             FluidGeometry.Sprite.OVERLAY -> model.overlay ?: model.flowing
                         }
-                        quad(builder, offset.unsafe, positions, uv, texture, transparency, if (direction == Directions.DOWN) bottom else top, shade(tint, brightness[direction.ordinal]), back)
+                        quad(builder, offset.unsafe, positions, uv, texture, transparency, if (direction == Directions.DOWN) bottom else top, tint, brightness[direction.ordinal], back)
                     }
                     if (meshed) builder.addBlock(x, y, z)
 

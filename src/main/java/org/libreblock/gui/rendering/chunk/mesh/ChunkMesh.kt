@@ -16,41 +16,54 @@ package org.libreblock.gui.rendering.chunk.mesh
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderConstants.GPU_OCCLUSION_CULLING
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
-import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.base.query.RenderQuery
-import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 
+/** A layer mesh of a section: [faces] face records followed by the baked-quad table in [buffer], see [TerrainPacking] */
 class ChunkMesh(
-    buffer: VertexBuffer,
+    val buffer: TexelBuffer,
+    val section: SectionPosition,
+    val faces: Int,
     val query: RenderQuery,
+    private val records: IntArray? = null,
     val centres: FloatArray? = null,
-    private val triangles: Boolean = true,
-) : Mesh(buffer) {
+) {
+    var state = MeshStates.PREPARING
+        private set
     var occlusion = OcclusionStates.MAYBE
-    var section = SectionPosition()
     var pointOfView: SectionPosition? = null
     var fadeStart = 0L
 
-    /** Sorts the translucent quads back to front for a camera at [x], [y], [z] (relative to the world offset) */
+    /** Texel offset of the baked-quad table */
+    val quads get() = faces * TerrainPacking.FACE_TEXELS
+
+    /** Sorts the translucent faces back to front for a camera at [x], [y], [z] relative to the section origin */
     fun resort(x: Float, y: Float, z: Float) {
         val centres = centres ?: return
+        val records = records ?: return
         if (state != MeshStates.LOADED) return
-        buffer.updateIndex(TranslucentSorting.indices(TranslucentSorting.order(centres, x, y, z), triangles))
+        buffer.update(0, TranslucentSorting.records(TranslucentSorting.order(centres, x, y, z), records))
     }
 
-    override fun load() {
-        super.load()
+    fun load() {
+        check(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }
+        buffer.init()
         query.init()
+        state = MeshStates.LOADED
     }
 
-    override fun draw() {
+    /** Draws the faces with the section uniform of this mesh bound */
+    fun draw(system: RenderSystem) {
+        check(state == MeshStates.LOADED) { "Invalid mesh state: $state" }
         if (occlusion == OcclusionStates.INVISIBLE) return
 
         val query = if (GPU_OCCLUSION_CULLING) occlusion == OcclusionStates.MAYBE else false
 
         if (query) this.query.begin()
-        super.draw()
+        buffer.bind(system.textureUnits.texelBuffer)
+        system.drawQuads(faces)
         if (query) this.query.end()
     }
 
@@ -62,9 +75,17 @@ class ChunkMesh(
         occlusion = if (query.result > 10) OcclusionStates.VISIBLE else OcclusionStates.INVISIBLE
     }
 
-    override fun unload() {
-        super.unload()
+    fun unload() {
+        check(state == MeshStates.LOADED) { "Invalid mesh state: $state" }
+        buffer.unload()
         query.destroy()
+        state = MeshStates.UNLOADED
+    }
+
+    fun drop() {
+        check(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }
+        buffer.drop()
+        state = MeshStates.UNLOADED
     }
 
     enum class OcclusionStates {

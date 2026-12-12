@@ -15,6 +15,8 @@ package org.libreblock.util.collections
 
 import org.lwjgl.system.MemoryUtil.memAllocFloat
 import org.lwjgl.system.MemoryUtil.memAllocInt
+import org.lwjgl.system.MemoryUtil.memFree
+import java.nio.Buffer
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 
@@ -29,5 +31,9 @@ object MemoryOptions {
     fun allocateInt(size: Int) = when {
         native -> memAllocInt(size)
         else -> IntBuffer.allocate(size)
+    }
+
+    fun free(buffer: Buffer) {
+        if (buffer.isDirect) memFree(buffer)
     }
 }
