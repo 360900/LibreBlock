@@ -22,12 +22,10 @@ import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.registries.blocks.handler.entity.BlockPlaceHandler
+import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.shapes.collision.context.PlacementCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.survival.BlockSurvival
-import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
@@ -36,7 +34,6 @@ import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
-import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -46,33 +43,36 @@ interface PlaceableItem : ItemInteractBlockHandler {
     fun canPlace(session: PlaySession, target: BlockTarget, stack: ItemStack): Boolean = true
     fun getPlacementState(session: PlaySession, target: BlockTarget, stack: ItemStack): BlockState?
 
-    /** The placement state that survives at [position], a standing-and-wall item picking its form by survival, or null (block/survival 64 and 65). */
-    fun placementState(player: LocalPlayerEntity, target: BlockTarget, stack: ItemStack, position: BlockPosition, replacing: Boolean): BlockState? {
-        val session = player.session
-        val state = getPlacementState(session, target, stack) ?: return null
-        val level = BlockSurvival.WorldLevel(session.world)
-        val (wall, attachment) = BlockSurvival.wallForm(session.registries, state) ?: return state.takeIf { BlockSurvival.survives(level, position, it) }
+    /** The placement context of [target] (block/placement-state 1). */
+    fun context(player: LocalPlayerEntity, target: BlockTarget, stack: ItemStack): BlockPlacement.Context? {
+        val default = getPlacementState(player.session, target, stack) ?: return null
         val rotation = player.physics.rotation
-        return BlockSurvival.standingOrWall(level, position, state, wall, attachment, InteractionMath.nearestLooking(rotation.pitch, rotation.yaw, if (replacing) null else target.direction))
+        val operator = player.abilities.infiniteMaterials && player.permissionLevel >= GAMEMASTER
+        return BlockPlacement.context(BlockPlacement.WorldLevel(player.session.world), target.blockPosition, target.direction, target.position, target.inside, default.block, stack, rotation.yaw, rotation.pitch, player.isSneaking, operator)
     }
 
+    /** Block item placement in the order of block/placement-state 12. */
     fun place(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {
         val session = player.session
         val world = session.world
-        val replacing = replaceable(session, world[target.blockPosition], target.blockPosition)
-        val position = if (replacing) target.blockPosition else target.blockPosition + target.direction
-        if (!replacing && !replaceable(session, world[position], position)) return InteractionResults.FAILED
+        val level = BlockPlacement.WorldLevel(world)
+        var context = context(player, target, stack) ?: return InteractionResults.FAILED
+        if (!BlockPlacement.canPlace(level, context)) return InteractionResults.FAILED
         if (!canPlace(session, target, stack)) return InteractionResults.FAILED
-        val state = placementState(player, target, stack, position, replacing) ?: return InteractionResults.FAILED
+        if (stack.item.identifier == SCAFFOLDING) context = BlockPlacement.scaffold(level, context) ?: return InteractionResults.FAILED
+        val default = getPlacementState(session, target, stack) ?: return InteractionResults.FAILED
+        val state = BlockPlacement.state(level, context, default) ?: return InteractionResults.FAILED
+        if (!BlockPlacement.survives(level, context, state)) return InteractionResults.FAILED
+        val position = context.position
         if (obstructed(player, state, position, stack)) return InteractionResults.FAILED
+        BlockPlacement.preWrite(level, context, state)?.let { (above, written) -> world.setBlock(above, written, updateNeighbors = false) }
         if (!session.predictions.set(position, state)) return InteractionResults.FAILED
 
         var placed = world[position]
         if (placed != null && placed.block == state.block) {
             val properties = blockState(placed, stack)
             if (properties != placed && session.predictions.set(position, properties)) placed = properties
-            val block = placed.block
-            if (block is BlockPlaceHandler) block.onPlace(session, position, placed, world.getBlockEntity(position))
+            for ((at, written) in BlockPlacement.reactions(level, context, placed)) world.setBlock(at, written)
         }
         placed?.let { BlockSoundSet.of(session.registries, it).place() }?.let { world.audio?.play(it.sound, position, it.volume, it.pitch) }
         if (!player.abilities.instantBreak) {
@@ -120,13 +120,9 @@ interface PlaceableItem : ItemInteractBlockHandler {
     }
 
     companion object {
+        private const val GAMEMASTER = 2
+        private val SCAFFOLDING = minecraft("scaffolding")
         private val BLOCKING = setOf("falling_block", "tnt", "end_crystal").map { minecraft(it) }.toSet()
-
-        fun replaceable(session: PlaySession, state: BlockState?, position: BlockPosition): Boolean {
-            if (state == null || state.block.base.replaceable) return true
-            val block = state.block
-            return block is ReplaceableBlock && block.canReplace(session, state, position)
-        }
 
         fun blocksBuilding(entity: Entity): Boolean {
             if (entity is ArmorStand) return !entity.isMarker

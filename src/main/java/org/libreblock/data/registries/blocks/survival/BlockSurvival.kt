@@ -13,6 +13,7 @@
 
 package org.libreblock.data.registries.blocks.survival
 
+import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
@@ -244,22 +245,7 @@ object BlockSurvival {
         return (registries.block[minecraft(wall)]?.states?.default ?: return null) to attachment
     }
 
-    /** The form a standing-and-wall item places by survival over the nearest looking [directions] (statement 65), or null. */
-    fun standingOrWall(level: Level, position: BlockPosition, standing: BlockState, wall: BlockState, attachment: Directions, directions: Array<Directions>): BlockState? {
-        for (direction in directions) {
-            if (direction == attachment.inverted) continue
-            val proposal = when {
-                direction == attachment -> standing
-                else -> wall.with("facing", direction.inverted) ?: continue
-            }
-            if (!survives(level, position, proposal)) continue
-            if (proposal !== standing && proposal.block.identifier.path.endsWith("_wall_hanging_sign") && !level.hangingAttach(position, proposal)) continue
-            return proposal
-        }
-        return null
-    }
-
-    private fun Level.hangingAttach(position: BlockPosition, state: BlockState): Boolean {
+    internal fun Level.hangingAttach(position: BlockPosition, state: BlockState): Boolean {
         val facing = state.facing()
         return listOf(clockwise(facing), clockwise(facing).inverted).any { side ->
             val neighbour = this[position + side]
@@ -288,6 +274,17 @@ object BlockSurvival {
                 if (from != (if (half == "upper") Directions.DOWN else Directions.UP)) return null
                 if (neighbour == null || !neighbour.path().endsWith("_door") || neighbour.value("half") == half) return null
                 neighbour.with("half", half!!)?.takeIf { it != state }
+            }
+
+            path == "chest" || path == "trapped_chest" || path.endsWith("copper_chest") -> {
+                if (state.value("type") != "single" || from.axis == Axes.Y || neighbour == null) return null
+                val copper = path.endsWith("copper_chest")
+                if (if (copper) !neighbour.path().endsWith("copper_chest") else neighbour.block != state.block) return null
+                val type = neighbour.value("type")
+                val facing = neighbour.facing()
+                if (type == "single" || facing != state.facing() || (if (type == "left") clockwise(facing) else clockwise(facing).inverted) != from.inverted) return null
+                val paired = if (copper) neighbour.block.states.default.with("facing", facing)?.with("waterlogged", state.value("waterlogged") ?: "false") ?: return null else state
+                paired.with("type", if (type == "left") "right" else "left")
             }
 
             path in STEM_FRUITS -> {
@@ -350,11 +347,11 @@ object BlockSurvival {
 
     private fun Level.behindSturdy(position: BlockPosition, state: BlockState) = state.facing().let { sturdy(position + it.inverted, it) }
 
-    private fun Level.has(tag: String, state: BlockState?) = tags?.isIn(MinecraftTagTypes.BLOCK, minecraft(tag), state?.block ?: registries.block[minecraft("air")]) == true
+    internal fun Level.has(tag: String, state: BlockState?) = tags?.isIn(MinecraftTagTypes.BLOCK, minecraft(tag), state?.block ?: registries.block[minecraft("air")]) == true
 
-    private fun Level.fluid(position: BlockPosition): FluidContent = this[position]?.stateFlags?.fluid ?: FluidContent.EMPTY
+    internal fun Level.fluid(position: BlockPosition): FluidContent = this[position]?.stateFlags?.fluid ?: FluidContent.EMPTY
 
-    private fun Level.fluidIn(tag: String, fluid: FluidContent): Boolean {
+    internal fun Level.fluidIn(tag: String, fluid: FluidContent): Boolean {
         val name = when (fluid.kind) {
             FluidKind.NONE -> return false
             FluidKind.WATER -> "water"
@@ -373,14 +370,14 @@ object BlockSurvival {
         return if (path == "moving_piston" || path.endsWith("shulker_box")) shapeContext(position) else ShapeContext.EMPTY
     }
 
-    private fun Level.support(position: BlockPosition): Shape? {
+    internal fun Level.support(position: BlockPosition): Shape? {
         val state = this[position] ?: return null
         val shape = BlockShapes[state.block.identifier] ?: return null
         if (!dynamic(state)) return shape.support(state.shapeProperties())
         return shape.support(state.shapeProperties(), position, entityContext(position, state), offset = true)
     }
 
-    private fun Level.collision(position: BlockPosition): Shape? {
+    internal fun Level.collision(position: BlockPosition): Shape? {
         val state = this[position] ?: return null
         val shape = BlockShapes[state.block.identifier] ?: return null
         return shape.collision(state.shapeProperties(), position, entityContext(position, state))
@@ -388,29 +385,29 @@ object BlockSurvival {
 
     private fun dynamic(state: BlockState) = state.block.identifier.path.let { it in DYNAMIC || it.endsWith("shulker_box") }
 
-    private fun face(shape: Shape?, direction: Directions) = FaceShape.of(shape, direction.lowerName())
+    internal fun face(shape: Shape?, direction: Directions) = FaceShape.of(shape, direction.lowerName())
 
-    private fun Level.sturdy(position: BlockPosition, direction: Directions) = face(support(position), direction).isFull
+    internal fun Level.sturdy(position: BlockPosition, direction: Directions) = face(support(position), direction).isFull
 
-    private fun Level.centreSturdy(position: BlockPosition, direction: Directions) = face(support(position), direction).covers(LOW, LOW, HIGH, HIGH)
+    internal fun Level.centreSturdy(position: BlockPosition, direction: Directions) = face(support(position), direction).covers(LOW, LOW, HIGH, HIGH)
 
-    private fun Level.centreSupport(position: BlockPosition, direction: Directions) = !(direction == Directions.DOWN && has("unstable_bottom_center", this[position])) && centreSturdy(position, direction)
+    internal fun Level.centreSupport(position: BlockPosition, direction: Directions) = !(direction == Directions.DOWN && has("unstable_bottom_center", this[position])) && centreSturdy(position, direction)
 
     private fun Level.rigid(position: BlockPosition) = face(support(position), Directions.UP).let { face -> RING.all { face.covers(it.u1, it.v1, it.u2, it.v2) } }
 
-    private fun Level.attachable(position: BlockPosition, direction: Directions) = sturdy(position, direction) || face(collision(position), direction).isFull
+    internal fun Level.attachable(position: BlockPosition, direction: Directions) = sturdy(position, direction) || face(collision(position), direction).isFull
 
-    private fun air(state: BlockState?) = state == null || state.path() in AIRS
+    internal fun air(state: BlockState?) = state == null || state.path() in AIRS
 
-    private fun BlockState?.path(): String = this?.block?.identifier?.let { if (it.namespace == "minecraft") it.path else it.toString() } ?: "air"
+    internal fun BlockState?.path(): String = this?.block?.identifier?.let { if (it.namespace == "minecraft") it.path else it.toString() } ?: "air"
 
     private fun BlockState?.distance() = this?.value("distance")?.toIntOrNull() ?: SCAFFOLDING_LIMIT
 
-    private fun BlockState.facing(): Directions = properties.entries.firstOrNull { it.key.name == "facing" }?.value as? Directions ?: Directions.NORTH
+    internal fun BlockState.facing(): Directions = properties.entries.firstOrNull { it.key.name == "facing" }?.value as? Directions ?: Directions.NORTH
 
-    private fun Directions.lowerName() = name.lowercase()
+    internal fun Directions.lowerName() = name.lowercase()
 
-    private fun clockwise(direction: Directions) = when (direction) {
+    internal fun clockwise(direction: Directions) = when (direction) {
         Directions.NORTH -> Directions.EAST
         Directions.EAST -> Directions.SOUTH
         Directions.SOUTH -> Directions.WEST
@@ -419,7 +416,7 @@ object BlockSurvival {
     }
 
     /** The serialized value of the property [name], or null when the state has none. */
-    private fun BlockState?.value(name: String): String? {
+    internal fun BlockState?.value(name: String): String? {
         val state = this ?: return null
         val (property, value) = state.properties.entries.firstOrNull { it.key.name == name } ?: return null
         return (state.block.states as? PropertyStateManager)?.name(property, value) ?: value.toString().lowercase()

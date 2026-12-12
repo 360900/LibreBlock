@@ -14,11 +14,6 @@
 package org.libreblock.data.registries.item.items.block.climbing
 
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.camera.target.targets.BlockTarget
-import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.climbing.ScaffoldingBlock
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -27,19 +22,11 @@ import org.libreblock.data.registries.item.factory.ItemFactory
 import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.world.positions.BlockPosition
 
 interface ClimbingItems {
 
     open class ScaffoldingItem(identifier: ResourceLocation = this.identifier) : BlockItem<ScaffoldingBlock>(identifier), StackableItem {
         override val _block: Identified get() = ScaffoldingBlock
-
-        /** No survival test; on a scaffold no distance test either, else a distance of 7 rejects (block/survival 64). */
-        override fun placementState(player: LocalPlayerEntity, target: BlockTarget, stack: ItemStack, position: BlockPosition, replacing: Boolean): BlockState? {
-            val distance = BlockSurvival.scaffoldingDistance(BlockSurvival.WorldLevel(player.session.world), position)
-            if (distance == BlockSurvival.SCAFFOLDING_LIMIT && player.session.world[target.blockPosition]?.block !is ScaffoldingBlock) return null
-            return with(BlockSurvival) { getPlacementState(player.session, target, stack).with("distance", distance) }
-        }
 
         companion object : ItemFactory<ScaffoldingItem> {
             override val identifier = minecraft("scaffolding")

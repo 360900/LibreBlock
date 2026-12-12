@@ -20,7 +20,9 @@ import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
@@ -31,7 +33,6 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
-import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionSpecUtil
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
@@ -467,14 +468,21 @@ class BlockSurvivalTest {
 
     fun `standing and wall forms`() {
         val torch = s("torch")
-        val (wall, attachment) = BlockSurvival.wallForm(registries, torch)!!
-        val level = level(B to stone, N to stone)
-        val north = InteractionMath.nearestLooking(0.0f, 180.0f, Directions.SOUTH)
-        assertEquals(north[0], Directions.NORTH)
-        assertEquals(BlockSurvival.standingOrWall(level, P, torch, wall, attachment, north), s("wall_torch", "facing" to "south"))
-        val down = InteractionMath.nearestLooking(0.0f, 180.0f, Directions.UP)
-        assertEquals(BlockSurvival.standingOrWall(level, P, torch, wall, attachment, down), torch)
-        assertNull(BlockSurvival.standingOrWall(level(), P, torch, wall, attachment, north))
+        assertEquals(BlockSurvival.wallForm(registries, torch), s("wall_torch") to Directions.DOWN)
+        val player = modern()
+        val item = registries.item[minecraft("torch")] as PlaceableItem
+        val stack = ItemStack(registries.item[minecraft("torch")]!!)
+        player.physics.forceSetRotation(EntityRotation(180.0f, 0.0f))
+        player.session.world[B] = stone
+        player.session.world[N] = stone
+        val level = BlockPlacement.WorldLevel(player.session.world)
+        val north = item.context(player, player.target(N, Directions.SOUTH), stack)!!
+        assertEquals(north.looking[0], Directions.NORTH)
+        assertEquals(BlockPlacement.state(level, north, torch), s("wall_torch", "facing" to "south"))
+        assertEquals(BlockPlacement.state(level, item.context(player, player.target(B, Directions.UP), stack)!!, torch), torch)
+        player.session.world[B] = null
+        player.session.world[N] = s("glass_pane")
+        assertNull(BlockPlacement.state(level, north, torch))
         assertEquals(BlockSurvival.wallForm(registries, s("oak_hanging_sign"))!!.let { it.first.block.identifier.path to it.second }, "oak_wall_hanging_sign" to Directions.UP)
         assertEquals(BlockSurvival.wallForm(registries, s("skeleton_skull"))!!.first.block.identifier.path, "skeleton_wall_skull")
     }
@@ -506,14 +514,16 @@ class BlockSurvivalTest {
         val world = player.session.world
         val item = registries.item[minecraft("scaffolding")] as PlaceableItem
         val stack = ItemStack(registries.item[minecraft("scaffolding")]!!)
+        val level = BlockPlacement.WorldLevel(world)
+        fun place(target: BlockTarget) = BlockPlacement.scaffold(level, item.context(player, target, stack)!!)?.let { it.position to BlockPlacement.state(level, it, s("scaffolding")) }
         world[E] = fence
-        assertNull(item.placementState(player, player.target(E, Directions.WEST), stack, P, false))
+        assertNull(place(player.target(E, Directions.WEST)))
         world[B] = stone
-        assertEquals(item.placementState(player, player.target(E, Directions.WEST), stack, P, false), s("scaffolding", "distance" to "0"))
+        assertEquals(place(player.target(E, Directions.WEST)), P to s("scaffolding", "distance" to "0"))
         world[B] = null
         world[E] = null
         world[P] = s("scaffolding", "distance" to "6")
-        assertEquals(item.placementState(player, player.target(P, Directions.NORTH), stack, N, false), s("scaffolding", "distance" to "7"))
+        assertEquals(place(player.target(P, Directions.NORTH)), A to s("scaffolding", "distance" to "6"))
     }
 
     fun `bucket pickup destroys what no longer survives`() {
