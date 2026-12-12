@@ -87,6 +87,7 @@ Answers to questions asked during the session:
 - Singleplayer backends, 2026-12-12 (asked: Fabric only, Fabric plus Paper, or a hybrid next to Pumpkin): "No hybrid. For managability, let's just use NeoForge/Fabric + Lithium, FerriteCore etc." Then: "Should we aim for NeoForge or Fabric when we are building the translation layer?"
 - Translation layer, 2026-12-12 (asked: 1. a feasibility study of popular mods first, 2. the legal question of re-creating the game's class and method names as an interface): "1. yes 2. it's ok"
 - Translation layer design, 2026-12-12 (after the mod study; asked: design now or after client parity): "Start designing it now. Do you think we should implement Fabric or NeoForge?"
+- Translation layer loader order, 2026-12-12 (recommended: Fabric first, then NeoForge on the same core): "Fabric first, then NeoForge it is."
 - Data and sounds, 2026-12-12 (asked: subtitles in the default sound pack, known packs, the 881 missing sound warnings): "I'm still building the sound pack."; "Have the dirty room write the event-to-subtitle-key table as a spec."; "Spec the built-in data pack."
 - Pushing (asked after the HUD and block-entity work): "push local commits". Parallelism: "increase subagents that you run in parallel".
 - Agent count: "increase and decrease subagents dynamically, making sure you are not underutilizing the resources we have. launch as many subagents as possible so we can develop everything rapidly. The hard cap is 100 agents, anything below that is fine and you are in charge."
