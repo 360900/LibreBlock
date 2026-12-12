@@ -21,12 +21,14 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -161,6 +163,68 @@ class GuiManagerStackTest {
             val screen = TestScreen(renderer)
             runOnRenderThread(client.context) { renderer.gui.rearrange { it += renderer.gui.layout(screen) } }
             assertSame(screen.handlerOnOpen, renderer)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `entering play while dead opens the death screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            session.player.healthCondition = HealthCondition(hp = 0.0f)
+            client.enterPlay(session)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+
+            val death = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout
+            assertTrue(death is RespawnMenu)
+            assertNull((death as RespawnMenu).cause)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `closing the last screen while dead opens the death screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            session.player.healthCondition = HealthCondition(hp = 0.0f)
+            client.enterPlay(session)
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+            runOnRenderThread(client.context) { gui.clear() }
+            assertNull(gui.elementOrder.singleOrNull())
+
+            runOnRenderThread(client.context) { gui.pause() }
+            runOnRenderThread(client.context) { gui.pop() }
+
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is RespawnMenu)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `closing the last screen alive leaves no screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val gui = client.context.renderer[GUIRenderer]!!.gui
+
+            runOnRenderThread(client.context) { gui.pause() }
+            runOnRenderThread(client.context) { gui.pop() }
+
+            assertNull(gui.elementOrder.singleOrNull())
         } finally {
             client.stop()
         }

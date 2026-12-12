@@ -307,7 +307,7 @@ class Client(
             state = ClientStates.DISCONNECTED
             throw error
         }
-        rendering.runOnRenderThread { gui()?.gui?.clear() }
+        rendering.runOnRenderThread { gui()?.gui?.let { it.clear(); it.openNoScreen() } }
         state = ClientStates.PLAYING
     }
 

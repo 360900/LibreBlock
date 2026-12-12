@@ -22,6 +22,7 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIElement
@@ -553,7 +554,7 @@ class GUIManager(
             guiRenderer.dragged.element = null
         }
         orderLock.release()
-        if (empty) openTitleWithoutWorld()
+        if (empty) openNoScreen()
     }
 
     fun pop() {
@@ -578,7 +579,7 @@ class GUIManager(
             guiRenderer.popper.clear()
             guiRenderer.dragged.element = null
             orderLock.release()
-            openTitleWithoutWorld()
+            openNoScreen()
         } else {
             val toOpen = elementOrder.firstOrNull()
             orderLock.release()
@@ -587,9 +588,10 @@ class GUIManager(
         narrateTop()
     }
 
-    /** Opening "no screen" without a world opens the title screen (spec ui/screens statement 7). */
-    private fun openTitleWithoutWorld() {
-        if (context.session == null) push(TitleScreen)
+    /** Opening "no screen" opens the title screen without a world, and while the local player is dead the death screen or a respawn (spec ui/screens statement 7). */
+    fun openNoScreen() {
+        val session = context.session ?: return push(TitleScreen)
+        if ((session.player as LocalPlayerEntity?)?.isDeadOrDying == true) RespawnMenu.openDead(guiRenderer, session)
     }
 
     fun clear() {

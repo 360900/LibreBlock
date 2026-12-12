@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.modding.event.events.PlayerDeathEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 
@@ -113,6 +114,11 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
                 if (cause == null) element.layout.cause = null
                 guiRenderer.gui.open(this)
             }
+        }
+
+        /** No screen while the local player is dead: the death screen without a cause, or a respawn when it is not shown (ui/screens statement 7). */
+        fun openDead(guiRenderer: GUIRenderer, session: PlaySession) {
+            if (session.player.showDeathScreen) open(guiRenderer, null) else session.util.respawn()
         }
 
         fun register(guiRenderer: GUIRenderer) {
