@@ -97,7 +97,7 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
         }
         if (entity.isTamed && !state.invisible) {
             val collar = COLLAR[state.baby]
-            submit(collar.name, collar.mesh, pose, base, tint(state, entity.collarColor))
+            submit(collar.name, collar.mesh, pose, base, entity.collarColor, overlay = layerOverlay)
         }
     }
 
@@ -160,7 +160,7 @@ class CatRenderer(renderer: EntitiesRenderer, entity: Cat) : QuadrupedRenderer<C
         submitBase(model.name, model.mesh, pose, base)
         if (entity.isTamed && !state.invisible) {
             val collar = COLLAR[state.baby]
-            submit(collar.name, collar.mesh, pose, base, tint(state, entity.collarColor))
+            submit(collar.name, collar.mesh, pose, base, entity.collarColor, overlay = layerOverlay)
         }
     }
 

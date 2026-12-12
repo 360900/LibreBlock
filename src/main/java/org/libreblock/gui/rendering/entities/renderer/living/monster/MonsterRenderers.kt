@@ -564,7 +564,7 @@ class ShulkerRenderer(renderer: EntitiesRenderer, entity: Shulker) : LivingModel
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        val headYaw = entity.renderInfo.rotation.yaw - 180.0f - state.bodyRotation
+        val headYaw = entity.physics.headYaw - 180.0f - entity.bodyYaw
         MonsterAnimation.shulker(pose, entity.peekAmount, state.age, headYaw, state.headPitch)
         val model = colorModel(entity)
         submitBase(model.name, model.mesh, pose, base)

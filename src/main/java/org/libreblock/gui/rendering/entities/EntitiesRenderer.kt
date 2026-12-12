@@ -39,6 +39,7 @@ class EntitiesRenderer(
     val renderers = EntityRendererManager(this)
     val visibility = VisibilityManager(this)
     val drawer = EntityDrawer(this)
+    val pickups = PickupAnimations(this)
     val queue = Queue()
 
 
@@ -77,6 +78,7 @@ class EntitiesRenderer(
             }
         }
         this.invalid = false
+        pickups.collect(time, drawer)
     }
 
     override fun postPrepareDraw() {

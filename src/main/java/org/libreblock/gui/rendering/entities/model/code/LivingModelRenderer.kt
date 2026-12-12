@@ -22,6 +22,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlipped
 import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRenderer
 import org.libreblock.gui.rendering.entities.util.EntitySpeed
@@ -78,24 +79,25 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
         translucent.commit()
     }
 
-    /** Behavior 13: the colour with the red hurt and white overlays of [packedOverlay]. */
-    fun tint(state: LivingRenderState, color: RGBColor = ChatColors.WHITE.rgb()) = applyOverlay(color)
-
     /**
      * Behavior 14: submits the base model; ghost entities draw translucent at alpha 38 (colour 654311423), and an entity invisible to the
      * local player draws nothing but still submits its outline while it appears glowing.
      */
-    fun submitBase(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = tint(state), translucent: Boolean = false, light: LightLevel = state.light) {
+    fun submitBase(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = ChatColors.WHITE.rgb(), translucent: Boolean = false, light: LightLevel = state.light) {
         when (EntityRenderLogic.baseMode(state.invisible, state.ghost, state.glowing)) {
             null -> return
             ModelDrawFeature.Mode.OUTLINE -> submit(name, definition, pose, matrix, tint, false, light, mode = ModelDrawFeature.Mode.OUTLINE)
-            else -> submit(name, definition, pose, matrix, tint, translucent || state.ghost, light, if (state.ghost) GHOST_ALPHA else 1.0f)
+            else -> submit(name, definition, pose, matrix, tint, translucent || state.ghost, light, if (state.ghost) GHOST_ALPHA else 1.0f, overlay = packedOverlay)
         }
     }
 
-    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = tint(state), translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW) {
+    /**
+     * Submits a model; without an explicit [tint] it is the base model in white with the living [overlay] of behavior 13, an explicit tint
+     * draws without overlay unless one is given, such as the hurt row of a coloured cutout copy (behavior 15, [layerOverlay]).
+     */
+    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY) {
         val feature = if (translucent) this.translucent else opaque
-        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha, mode))
+        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay))
     }
 
     /** Invisible living entities still run: their layers and outline decide for themselves (behaviors 14 and 15, edge case 10). */

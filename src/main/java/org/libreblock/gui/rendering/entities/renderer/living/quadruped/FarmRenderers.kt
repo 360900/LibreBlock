@@ -161,10 +161,10 @@ class SheepRenderer(renderer: EntitiesRenderer, entity: Sheep) : QuadrupedRender
         submitBase(model.name, model.mesh, pose, base)
         val jeb = entity.customName?.message == SheepWool.JEB
         val tint = if (jeb) SheepWool.jebTint(state.age) else SheepWool.woolTint(entity.woolDye)
-        if (SheepWool.undercoat(state.invisible, state.baby, jeb, entity.woolDye)) submit(UNDERCOAT.name, UNDERCOAT.mesh, pose, base, tint(state, tint))
+        if (SheepWool.undercoat(state.invisible, state.baby, jeb, entity.woolDye)) submit(UNDERCOAT.name, UNDERCOAT.mesh, pose, base, tint, overlay = layerOverlay)
         if (!SheepWool.wool(state.invisible, entity.isSheared)) return
         val wool = WOOL[state.baby]
-        submit(wool.name, wool.mesh, pose, base, tint(state, tint))
+        submit(wool.name, wool.mesh, pose, base, tint, overlay = layerOverlay)
     }
 
     companion object {

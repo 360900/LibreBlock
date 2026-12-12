@@ -21,6 +21,7 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -31,7 +32,7 @@ import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 
 /** Draws code models registered as skeletal models; the renderer submits the frame's draws on its update. */
 class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLayer = EntityLayer.Opaque) : DrawableEntityRenderFeature(renderer), OutlinedFeature {
-    class Draw(val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f, val mode: Mode = Mode.DRAW)
+    class Draw(val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f, val mode: Mode = Mode.DRAW, val overlay: Int = OverlayTexture.NO_OVERLAY)
 
     /** How a draw is used: drawn and outlined, only outlined (behavior 14, a glowing invisible body), or only written to depth (the boat water mask). */
     enum class Mode { DRAW, OUTLINE, DEPTH }
@@ -40,7 +41,8 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
     private var pending = ArrayList<Draw>()
 
     @Volatile
-    private var draws: List<Draw> = emptyList()
+    var draws: List<Draw> = emptyList()
+        private set
     private val instances = HashMap<ResourceLocation, ArrayList<SkeletalInstance>>()
     override var outlineInstances: List<SkeletalInstance> = emptyList()
         private set
@@ -70,7 +72,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
             instance.matrix.set(draw.matrix)
             instance.updateModel(draw.definition, draw.poses)
             when (draw.mode) {
-                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha)
+                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay)
                 Mode.DEPTH -> {
                     context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
                     val shader = context.skeletal.lightmapShader

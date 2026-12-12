@@ -141,11 +141,11 @@ class TropicalFishRenderer(renderer: EntitiesRenderer, entity: TropicalFish) : F
         val skin = skin(entity.variant, entity.baseColor, entity.patternColor)
         val pose = poses[skin.base]
         FishAnimation.tail(pose, "tail", state.age, inWater)
-        submitBase(skin.base.name, skin.base.mesh, pose, base, tint(state, skin.baseTint))
+        submitBase(skin.base.name, skin.base.mesh, pose, base, skin.baseTint)
         if (!patternDrawn(state.invisible)) return
         val pattern = poses[skin.pattern]
         FishAnimation.tail(pattern, "tail", state.age, inWater)
-        submit(skin.pattern.name, skin.pattern.mesh, pattern, base, tint(state, skin.patternTint))
+        submit(skin.pattern.name, skin.pattern.mesh, pattern, base, skin.patternTint, overlay = layerOverlay)
     }
 
     companion object {

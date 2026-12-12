@@ -19,6 +19,7 @@ layout (location = 2) in float vinTransformNormal; // transform (0x7F000), norma
 layout (location = 3) in float vinTexture;
 
 out vec3 finFragmentPosition;
+flat out vec4 finLight;
 
 #include "libreblock:tint"
 #include "libreblock:animation"
@@ -36,5 +37,5 @@ void main() {
 
     finTintColor *= uTintColor;
     finTintColor.a *= uTintAlpha;
-    finTintColor *= getLight(uLight & 0xFFu);
+    finLight = getLight(uLight & 0xFFu);
 }

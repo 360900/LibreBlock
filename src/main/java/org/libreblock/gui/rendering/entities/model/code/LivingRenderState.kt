@@ -64,8 +64,9 @@ class LivingRenderState {
         val rotation = entity.renderInfo.rotation
         val vehicle = entity.attachment.vehicle
         passenger = vehicle != null
-        bodyRotation = if (vehicle is LivingEntity) EntityRenderLogic.ridingBodyRotation(vehicle.renderInfo.rotation.yaw, entity.physics.headYaw) else rotation.yaw
-        headYaw = EntityRenderLogic.wrapDegrees(entity.physics.headYaw - bodyRotation)
+        val head = EntityRenderLogic.rotLerpDegrees(partial, entity.oldHeadYaw, entity.physics.headYaw)
+        bodyRotation = if (vehicle is LivingEntity) EntityRenderLogic.ridingBodyRotation(vehicle.bodyRotation(partial), head) else entity.bodyRotation(partial)
+        headYaw = EntityRenderLogic.wrapDegrees(head - bodyRotation)
         headPitch = rotation.pitch
         deathTime = if (entity.deathTime > 0) entity.deathTime + partial else 0.0f
         val dead = deathTime > 0.0f || entity.health <= 0.0
@@ -114,6 +115,9 @@ class LivingRenderState {
 
     companion object {
         const val FREEZE_TICKS = 140
+
+        /** Behavior 10 and entity/interpolation-tracking rule 30b: the body yaw interpolated along the shortest arc. */
+        fun LivingEntity.bodyRotation(partial: Float) = EntityRenderLogic.rotLerpDegrees(partial, oldBodyYaw, bodyYaw)
 
         fun Arms.opposite() = if (this == Arms.LEFT) Arms.RIGHT else Arms.LEFT
     }

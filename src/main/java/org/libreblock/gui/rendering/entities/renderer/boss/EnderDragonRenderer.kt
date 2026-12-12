@@ -19,7 +19,6 @@ import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
@@ -55,8 +54,8 @@ class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : Mod
             scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f))
             translateAssign(Vec3f(0.0f, -1.501f, 0.0f))
         }
-        submit(DRAGON.name, DRAGON.mesh, pose, matrix, tint = OverlayTexture.mix(ChatColors.WHITE.rgb(), OverlayTexture.sample(OverlayTexture.pack(0.0f, entity.redOverlay))))
-        submit(EYES.name, EYES.mesh, pose, matrix, light = LightLevel.MAX)
+        submit(DRAGON.name, DRAGON.mesh, pose, matrix)
+        submit(EYES.name, EYES.mesh, pose, matrix, ChatColors.WHITE.rgb(), light = LightLevel.MAX)
     }
 
     companion object {

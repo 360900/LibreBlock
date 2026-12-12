@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -70,6 +71,19 @@ class EquipmentAndHumanoidTest {
         assertTrue(PlayerMeshes.stuckPlacements(42, 0, false).isEmpty())
         assertEquals(0.5f, PlayerMeshes.snapStingerAxis(0.3f))
         assertEquals(1.0f, PlayerMeshes.snapStingerAxis(0.7f))
+    }
+
+    @Test
+    fun `stuck object placement on its part`() {
+        val pose = ModelPose(PlayerMeshes.avatar(false))
+        fun place(part: String, placement: PlayerMeshes.StuckPlacement) = MMat4f().apply { PlayerMeshes.stuckTransform(this, pose[part], placement) }
+        val body = place("body", PlayerMeshes.StuckPlacement("body", 0.5f, 0.5f, 0.5f, 0.0f, 0.0f)) * Vec3f.EMPTY
+        assertEquals(0.0f, body.x, 1.0E-6f); assertEquals(6.0f / 16.0f, body.y, 1.0E-6f); assertEquals(0.0f, body.z, 1.0E-6f)
+        pose["right_arm"].pitch = pi / 2.0f
+        val arm = place("right_arm", PlayerMeshes.StuckPlacement("right_arm", 1.0f, 1.0f, 0.5f, 0.0f, 0.0f)) * Vec3f.EMPTY
+        assertEquals(-4.0f / 16.0f, arm.x, 1.0E-6f); assertEquals(2.0f / 16.0f, arm.y, 1.0E-6f); assertEquals(10.0f / 16.0f, arm.z, 1.0E-6f)
+        val turned = place("head", PlayerMeshes.StuckPlacement("head", 0.0f, 0.0f, 0.0f, 90.0f, 0.0f)) * Vec3f(1.0f, 0.0f, 0.0f)
+        assertEquals(-4.0f / 16.0f, turned.x, 1.0E-6f); assertEquals(-0.5f, turned.y, 1.0E-6f); assertEquals(-4.0f / 16.0f - 1.0f, turned.z, 1.0E-6f)
     }
 
     @Test

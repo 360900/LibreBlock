@@ -122,6 +122,7 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         armor.submit(this, base, pose, state.baby)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (slim) 0.5f else 0.0f) }
         worn.submit(base, pose, state.baby, state.walkPosition)
+        submitStuck(base, pose)
         val arm = input.using ?: return
         val stack = held(arm, state) ?: return
         if (state.swing >= 0.00001f || stack.item.identifier != SPYGLASS) return
@@ -174,6 +175,7 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
             loader.skeletal.register(CODE_WIDE, SkeletalModelBuilder.build(AVATAR_WIDE.retexture(SKIN)), override, this)
             loader.skeletal.register(CODE_SLIM, SkeletalModelBuilder.build(AVATAR_SLIM.retexture(SKIN)), override, this)
             SPIN_ATTACK_MODEL.register(loader)
+            registerStuck(loader)
             HumanoidArmor.register(loader, HumanoidArmor.PLAYER)
         }
     }

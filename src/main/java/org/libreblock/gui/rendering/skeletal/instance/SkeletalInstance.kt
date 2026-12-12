@@ -63,16 +63,19 @@ class SkeletalInstance(
         shader.use()
         shader.light = light.raw.toInt()
         shader.alpha = 1.0f
+        shader.overlay = OverlayTexture.color()
         draw(shader)
     }
 
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f) {
+    /** Draws lit by [light], tinted by [tint] and mixed with the packed [overlay] texel (rendering/shaders-core rules 23 and 27). */
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY) {
         context.system.reset(faceCulling = false, blending = blending)
         val shader = context.skeletal.lightmapShader
         shader.use()
         shader.light = light.raw.toInt()
         shader.tint = tint
         shader.alpha = alpha
+        shader.overlay = OverlayTexture.color(overlay)
         draw(shader)
     }
 

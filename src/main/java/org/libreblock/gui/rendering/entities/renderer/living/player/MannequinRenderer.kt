@@ -59,9 +59,10 @@ class MannequinRenderer(renderer: EntitiesRenderer, entity: Mannequin) : AvatarR
         armor.submit(this, base, pose, state.baby)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (model.type == SkinModel.SLIM) 0.5f else 0.0f) }
         worn.submit(base, pose, state.baby, state.walkPosition)
+        submitStuck(base, pose)
     }
 
     companion object {
-        val MANNEQUIN = Factory<Mannequin>(Mannequin.identifier, extra = { HumanoidArmor.register(it, HumanoidArmor.PLAYER) }) { renderer, entity -> MannequinRenderer(renderer, entity) }
+        val MANNEQUIN = Factory<Mannequin>(Mannequin.identifier, extra = { HumanoidArmor.register(it, HumanoidArmor.PLAYER); registerStuck(it) }) { renderer, entity -> MannequinRenderer(renderer, entity) }
     }
 }

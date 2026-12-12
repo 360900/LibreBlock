@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.skeletal.shader
 
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.light.LightmapBuffer
 import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.TintedShader
@@ -24,5 +25,6 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
     var light by uniform("uLight", 0xFF, NativeShader::setUInt) // TODO: LightLevel
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
     var alpha by uniform("uTintAlpha", 1.0f)
+    var overlay by uniform("uOverlay", OverlayTexture.color())
     override val lightmap: LightmapBuffer by lightmap()
 }

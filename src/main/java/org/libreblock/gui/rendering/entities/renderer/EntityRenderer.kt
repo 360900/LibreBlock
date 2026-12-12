@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.TimeUtil
 import org.libreblock.data.entities.entities.Entity
@@ -63,6 +64,10 @@ abstract class EntityRenderer<E : Entity>(
     /** The render offset the shadow moves with (rendering/entity-light-shadows B10). */
     open val shadowOffset: Vec3f get() = Vec3f.EMPTY
 
+    /** When set, the position drawn at instead of the entity's, such as an item flying to its collector (rendering/particles rule 145). */
+    @Volatile
+    var positionOverride: Vec3d? = null
+
     /** Set when a block entity draws this entity, such as a spawner's display mob. */
     @Volatile
     var display: EntityDisplay? = null
@@ -74,7 +79,7 @@ abstract class EntityRenderer<E : Entity>(
 
     protected open fun updateMatrix(delta: Duration) {
         val offset = renderer.context.camera.offset.offset
-        val position = entity.renderInfo.position
+        val position = positionOverride ?: entity.renderInfo.position
 
         matrix.apply {
             clearAssign()

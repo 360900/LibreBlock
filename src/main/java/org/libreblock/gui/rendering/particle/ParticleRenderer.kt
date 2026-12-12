@@ -75,6 +75,9 @@ class ParticleRenderer(
 
     val size: Int get() = engine.size
 
+    /** The partial tick of the particle engine. */
+    val partial: Float get() = ((System.nanoTime() - lastTick) / TICK_NANOS).toFloat().coerceIn(0.0f, 1.0f)
+
     override fun registerLayers() {
         layers.register(OpaqueLayer, shader, renderer = { mesh?.draw() }, skip = { mesh == null })
         layers.register(PARTICLE_TRANSLUCENT, shader, renderer = { translucentMesh?.draw() }, skip = { translucentMesh == null })
@@ -122,7 +125,7 @@ class ParticleRenderer(
 
         val mesh = ParticleMeshBuilder(context, this.meshData)
         val translucent = ParticleMeshBuilder(context, this.translucentData)
-        val partial = ((System.nanoTime() - lastTick) / TICK_NANOS).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = partial
 
         val view = context.camera.view.view
         val (right, up, yawRight) = vectors(view.front, view.rotation.yaw)

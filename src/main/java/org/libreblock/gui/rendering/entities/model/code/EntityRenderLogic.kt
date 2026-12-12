@@ -52,6 +52,9 @@ object EntityRenderLogic {
 
     fun lerp(t: Float, a: Float, b: Float) = a + t * (b - a)
 
+    /** Shortest-arc blend in degrees: start + amount × wrap(target − start). */
+    fun rotLerpDegrees(amount: Float, start: Float, target: Float) = start + amount * wrapDegrees(target - start)
+
     /** Shortest-path blend: start + amount × wrap(target − start). */
     fun rotlerp(amount: Float, start: Float, target: Float) = start + amount * wrapRadians(target - start)
 

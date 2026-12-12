@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.entities.renderer.living
 
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -23,5 +22,7 @@ abstract class LivingEntityRenderer<E : LivingEntity>(renderer: EntitiesRenderer
     open val whiteOverlayProgress: Float get() = 0.0f
     val packedOverlay: Int get() = OverlayTexture.pack(whiteOverlayProgress, entity.redOverlay)
 
-    fun applyOverlay(base: RGBColor): RGBColor = OverlayTexture.mix(base, OverlayTexture.sample(packedOverlay))
+
+    /** rendering/entity-models behavior 15: a coloured cutout copy keeps only the red hurt overlay flag. */
+    val layerOverlay: Int get() = OverlayTexture.pack(0.0f, entity.redOverlay)
 }

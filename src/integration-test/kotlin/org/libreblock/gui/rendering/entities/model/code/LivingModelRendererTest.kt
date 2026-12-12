@@ -1,0 +1,114 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.entities.model.code
+
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.entities.PickupAnimations
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
+import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** rendering/entity-models behaviors 10 and 13 to 15, entity/combat-visuals behaviors 1 and 2, rendering/particles rule 145. */
+@Test(groups = ["entity_renderer", "rendering"])
+class LivingModelRendererTest {
+    private val key = libreblock("test")
+    private val mesh = PlayerMeshes.STINGER
+
+    private fun pig() = EntityRendererTestUtil.create().create(Pig) as LivingModelRenderer<*>
+
+    private fun LivingModelRenderer<*>.drawn(submit: LivingModelRenderer<*>.() -> Unit): ModelDrawFeature.Draw {
+        submit()
+        opaque.commit()
+        return opaque.draws.single()
+    }
+
+    fun `hurt overlay is packed apart from the white model tint`() {
+        val pig = pig()
+        assertEquals(pig.drawn { submitBase(key, mesh, null, MMat4f()) }.overlay, OverlayTexture.NO_OVERLAY)
+        pig.entity.hurtTime = 10
+        val base = pig.drawn { submitBase(key, mesh, null, MMat4f()) }
+        assertEquals(base.overlay, 196608)
+        assertEquals(base.tint, ChatColors.WHITE.rgb())
+        assertEquals(OverlayTexture.color(base.overlay).alpha, 178)
+        assertEquals(pig.drawn { submit(key, mesh, null, MMat4f()) }.overlay, 196608)
+        assertEquals(pig.drawn { submit(key, mesh, null, MMat4f(), ChatColors.WHITE.rgb()) }.overlay, OverlayTexture.NO_OVERLAY)
+        val copy = pig.drawn { submit(key, mesh, null, MMat4f(), RGBColor(0x3366FF), overlay = layerOverlay) }
+        assertEquals(copy.tint, RGBColor(0x3366FF))
+        assertEquals(copy.overlay, 196608)
+        pig.entity.hurtTime = 0
+        pig.entity.deathTime = 3
+        assertEquals(pig.drawn { submitBase(key, mesh, null, MMat4f()) }.overlay, 196608)
+    }
+
+    fun `body and head yaw are interpolated from the body yaw, not the entity yaw`() {
+        val pig = EntityRendererTestUtil.create().createEntity(Pig)
+        pig.physics.setRotation(90.0f, 0.0f)
+        pig.oldBodyYaw = 10.0f
+        pig.bodyYaw = 30.0f
+        pig.oldHeadYaw = 20.0f
+        pig.setHeadRotation(60.0f)
+        val state = LivingRenderState()
+        state.extract(pig, 0.5f, 0.0f, 0.0f, false)
+        assertEquals(state.bodyRotation, 20.0f, 1.0E-5f)
+        assertEquals(state.headYaw, 20.0f, 1.0E-5f)
+        assertEquals(state.placement().bodyRotation, 20.0f, 1.0E-5f)
+
+        pig.oldBodyYaw = 170.0f
+        pig.bodyYaw = -170.0f
+        pig.oldHeadYaw = 170.0f
+        pig.setHeadRotation(-170.0f)
+        state.extract(pig, 0.5f, 0.0f, 0.0f, false)
+        assertEquals(state.bodyRotation, 180.0f, 1.0E-4f)
+        assertEquals(state.headYaw, 0.0f, 1.0E-4f)
+    }
+
+    fun `picked up item is drawn moving to its collector`() {
+        val renderer = EntityRendererTestUtil.create()
+        val session = renderer.session
+        val collector = renderer.createEntity(Pig).apply { forceTeleport(Vec3d(4.0, 64.0, 0.0)) }
+        val item = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY).apply { init() }
+        val pickup = ItemPickupParticle(session, item, collector)
+        val animations = PickupAnimations(renderer)
+        val copy = animations.sync(listOf(pickup), 0.0f).single()
+        assertEquals(copy.entity, item)
+        assertEquals(copy.positionOverride, Vec3d(0.0, 64.0, 0.0))
+        assertFalse(copy.shadow.enabled)
+        pickup.tick()
+        val time = (1.0 / 3.0) * (1.0 / 3.0)
+        val moved = animations.sync(listOf(pickup), 0.0f).single()
+        assertTrue(moved === copy)
+        assertEquals(moved.positionOverride!!.x, 4.0 * time, 1.0E-6)
+        assertEquals(moved.positionOverride!!.y, 64.0 + collector.eyeHeight * 0.5 * time, 1.0E-6)
+        pickup.tick()
+        pickup.tick()
+        assertTrue(pickup.removed)
+        assertTrue(animations.sync(listOf(pickup), 0.0f).isEmpty())
+    }
+}

@@ -21,6 +21,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
@@ -52,11 +53,14 @@ class PlayerModel(
     @Volatile
     private var frame: Frame? = null
 
-    private class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val mask: Int, val outline: Boolean, val wings: DynamicTexture?)
+    private class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?)
 
-    /** Sets this frame's pose; an [outline] frame is not drawn and only gives the glowing outline (behavior 14); [wings] textures the elytra. */
-    fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor, outline: Boolean = false, wings: DynamicTexture? = null) {
-        frame = poses?.let { Frame(it, matrix, tint, mask, outline, wings) }
+    /**
+     * Sets this frame's pose, lit by [tint] and mixed with the packed [overlay] (behavior 13); an [outline] frame is not drawn and only gives the
+     * glowing outline (behavior 14); [wings] textures the elytra.
+     */
+    fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor, overlay: Int = OverlayTexture.NO_OVERLAY, outline: Boolean = false, wings: DynamicTexture? = null) {
+        frame = poses?.let { Frame(it, matrix, tint, overlay, mask, outline, wings) }
     }
 
     override fun isVisible() = super.isVisible() && frame != null
@@ -79,6 +83,7 @@ class PlayerModel(
         shader.texture = skin?.texture?.shaderId ?: debug
         shader.cape = (frame.wings ?: skin?.cape)?.shaderId ?: debug
         shader.tint = frame.tint
+        shader.overlay = OverlayTexture.color(frame.overlay)
         shader.skinParts = frame.mask
         manager.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
         manager.upload(instance)

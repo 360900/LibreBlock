@@ -23,7 +23,9 @@ import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
@@ -32,6 +34,8 @@ import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.model.human.EquipmentLayers
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.Wings
+import org.libreblock.gui.rendering.entities.renderer.projectile.ArrowRenderer
+import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager.Companion.isReallyWide
 import org.libreblock.physics.entities.living.player.PlayerPhysics
@@ -106,7 +110,19 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         if (wings) Wings.pose(pose, this.wings.state.angles(state.partial), state.crouching)
         model.mask = PlayerModel.mask(parts.pack(), spectator, state.invisible, skin?.cape != null, layers, ears, wings)
         if (model.mask and SkinParts.CAPE.bitmask != 0) cape(state, pose, EquipmentLayers.HUMANOID in layers)
-        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, tint(state, lightColor), mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings })
+        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, lightColor, packedOverlay, mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings })
+    }
+
+    /** Behavior 32: the stuck arrows, then the stuck stingers, at stable placements seeded by the entity id. */
+    protected fun submitStuck(base: MMat4f, pose: ModelPose) {
+        stuck(base, pose, entity.arrowCount, false, ArrowRenderer.NORMAL)
+        stuck(base, pose, entity.stingerCount, true, STINGER)
+    }
+
+    private fun stuck(base: MMat4f, pose: ModelPose, count: Int, stinger: Boolean, model: Textured) {
+        for (placement in PlayerMeshes.stuckPlacements(entity.id ?: 0, count, stinger)) {
+            submit(model.name, model.mesh, null, MMat4f(base).apply { PlayerMeshes.stuckTransform(this, pose[placement.part], placement) }, ChatColors.WHITE.rgb(), translucent = false)
+        }
     }
 
     /** rendering/skins-capes behaviors 37 to 39. */
@@ -126,7 +142,14 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         cape.offset(cape.rest.pivot.x + offset.x, cape.rest.pivot.y + offset.y, cape.rest.pivot.z + offset.z)
     }
 
-    private companion object {
-        val SPECTATOR_HIDDEN = arrayOf("body", "right_arm", "left_arm", "right_leg", "left_leg")
+    companion object {
+        private val SPECTATOR_HIDDEN = arrayOf("body", "right_arm", "left_arm", "right_leg", "left_leg")
+        val STINGER = Textured("bee_stinger", PlayerMeshes.STINGER, "bee/bee_stinger")
+
+        /** Registers the stuck arrow and stinger models of behavior 32. */
+        fun registerStuck(loader: ModelLoader) {
+            ArrowRenderer.NORMAL.register(loader)
+            STINGER.register(loader)
+        }
     }
 }

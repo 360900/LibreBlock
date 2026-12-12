@@ -22,7 +22,10 @@ import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.replace
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.Lcg48
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.lerp
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.wrapDegrees
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.acos
@@ -236,6 +239,20 @@ object PlayerMeshes {
             val rollDeg = Math.toDegrees(atan2(dy.toDouble(), sqrt((dx * dx + dz * dz).toDouble()))).toFloat()
             StuckPlacement(part, mx, my, mz, yawDeg, rollDeg)
         }
+    }
+
+    /**
+     * Behavior 32: places a stuck object on [part] (its own animated transform, not its parents'), at the point of its first cube's uninflated
+     * box chosen by the placement, turned to face the placement direction.
+     */
+    fun stuckTransform(matrix: MMat4f, part: ModelPose.Part, placement: StuckPlacement) {
+        HeldItems.part(matrix, part)
+        val cube = part.rest.cubes.first()
+        val from = cube.from
+        val size = cube.size
+        matrix.translateAssign(Vec3f((from.x + placement.mx * size.x) / 16.0f, (from.y + placement.my * size.y) / 16.0f, (from.z + placement.mz * size.z) / 16.0f))
+        matrix.rotateYAssign(rad(placement.yawDeg))
+        matrix.rotateZAssign(rad(placement.rollDeg))
     }
 
     /** Behavior 36: the crouching render offset in blocks. */
