@@ -14,12 +14,15 @@
 package org.libreblock.gui.rendering.entities.model.code
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.living.animal.SnifferRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.CamelRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.EquineRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.LlamaRenderer
 import org.libreblock.gui.rendering.entities.renderer.vehicle.BoatRenderer
 import org.libreblock.gui.rendering.entities.renderer.vehicle.MinecartRenderer
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -138,5 +141,24 @@ class EntityShadowsTest {
         assertEquals(ModelDrawFeature.Mode.DRAW, EntityRenderLogic.baseMode(invisible = true, ghost = true, glowing = true))
         assertEquals(654311423, EntityRenderLogic.INVISIBLE_TINT)
         assertEquals(0xFFFFFF, EntityRenderLogic.INVISIBLE_TINT and 0xFFFFFF)
+    }
+
+    @Test
+    fun ghostBodyIsDrawnAtAlpha38() {
+        assertEquals(1.0f, EntityRenderLogic.baseAlpha(ghost = false))
+        assertEquals(38 / 255.0f, EntityRenderLogic.baseAlpha(ghost = true))
+    }
+
+    @Test
+    fun translucentEntityDrawsUseTheTranslucentBlend() {
+        for (settings in listOf(SkeletalInstance.TRANSLUCENT, PlayerModel.GHOST)) {
+            assertTrue(settings.blending)
+            assertEquals(BlendingFunctions.SOURCE_ALPHA, settings.sourceRGB)
+            assertEquals(BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, settings.destinationRGB)
+            assertEquals(BlendingFunctions.ONE, settings.sourceAlpha)
+            assertEquals(BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, settings.destinationAlpha)
+        }
+        assertFalse(SkeletalInstance.TRANSLUCENT.faceCulling)
+        assertTrue(PlayerModel.GHOST.faceCulling)
     }
 }

@@ -215,15 +215,6 @@ object ContainerFormulas {
         }
     }
 
-    /** Formats a status effect duration in ticks at [tickRate] ticks/s (Active effects rule 4). */
-    fun formatDuration(ticks: Int, infinite: Boolean, tickRate: Float = 20.0f): String {
-        if (infinite) return "∞"
-        val seconds = floor(ticks / tickRate).toInt().coerceAtLeast(0)
-        val minutes = seconds / 60
-        val rem = seconds % 60
-        return "%d:%02d".format(minutes, rem)
-    }
-
     /** Whether an amplifier gets an enchantment.level.(amplifier + 1) suffix (Active effects rule 4). */
     fun effectLevelSuffix(amplifier: Int): String? = if (amplifier in 1..9) "enchantment.level.${amplifier + 1}" else null
 

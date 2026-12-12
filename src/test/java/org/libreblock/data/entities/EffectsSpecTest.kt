@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.entities.entities.player.local.ScreenDistortion
 import org.libreblock.data.entities.entities.properties.StatusEffectProperty
 import org.libreblock.data.entities.entities.swing.Swing
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.effects.IntegratedStatusEffects
 import org.libreblock.data.registries.effects.StatusEffectType
 import org.libreblock.data.registries.effects.mining.MiningEffect
@@ -30,10 +31,13 @@ import org.libreblock.data.registries.effects.properties.categories.CategorizedE
 import org.libreblock.data.registries.effects.properties.categories.StatusEffectCategories
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.gui.rendering.camera.fog.FogCalculator
 import org.libreblock.gui.rendering.camera.fog.FogInput
 import org.libreblock.gui.rendering.camera.fov.FieldOfView
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.protocol.network.session.play.tick.Ticks
 
@@ -315,5 +319,18 @@ class EffectsSpecTest {
         assertEquals("02:00", HudSpec.effectDuration(1200, 10.0f))
         assertEquals("00:-1", HudSpec.effectDuration(-5, 20.0f))
         assertEquals("27:46:40", HudSpec.effectDuration(2000000, 20.0f))
+    }
+
+    @Test
+    fun `inventory row duration text`() {
+        val lang = object : Translator {
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?) = TextComponent(key.toString())
+        }
+        fun text(duration: Int, tickRate: Float = 20.0f) = ContainerScreen.effectDuration(lang, StatusEffectInstance(MovementEffect.Speed, 0, Ticks(duration)), tickRate).message
+        assertEquals("00:56", text(1120))
+        assertEquals("01:00:00", text(72000))
+        assertEquals("02:00", text(1200, 10.0f))
+        assertEquals("00:-1", text(-5))
+        assertEquals("minecraft:effect.duration.infinite", text(-1))
     }
 }

@@ -28,6 +28,7 @@ out lowp vec4 foutColor;
 flat in uint finAllowTransparency;
 
 uniform vec4 uTintColor;
+uniform float uTintAlpha;
 uniform vec4 uOverlay;
 
 void main() {
@@ -45,6 +46,7 @@ void main() {
     glint_alpha();
     foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
     foutColor *= uTintColor;
+    foutColor.a *= uTintAlpha;
     glint_apply();
 
     #ifdef FOG

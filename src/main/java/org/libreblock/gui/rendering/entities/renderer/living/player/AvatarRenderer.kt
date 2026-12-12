@@ -114,7 +114,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         if (wings) Wings.pose(pose, this.wings.state.angles(state.partial), state.crouching)
         model.mask = PlayerModel.mask(parts.pack(), spectator, state.invisible, skin?.cape != null, layers, ears, wings)
         if (model.mask and SkinParts.CAPE.bitmask != 0) cape(state, pose, EquipmentLayers.HUMANOID in layers)
-        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, lightColor, packedOverlay, mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings }, Wings.glint(kept))
+        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, lightColor, packedOverlay, mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings }, Wings.glint(kept), EntityRenderLogic.baseAlpha(state.ghost))
     }
 
     /** Behavior 32: the stuck arrows, then the stuck stingers, at stable placements seeded by the entity id. */

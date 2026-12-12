@@ -53,6 +53,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -567,9 +568,15 @@ abstract class Entity(
     /** The distance gate at the squared camera distance [distance2] and view scale [viewScale] (spec other/gaps-8, Data and identifiers). */
     open fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.default(distance2, averageEdge, viewScale)
 
+    /** The scoreboard team this entity belongs to, found by its uuid. */
+    protected open val team: Team? get() = uuid?.let { session.scoreboard.getTeam(it.toString()) }
+
+    /** entity/client-entities 55: visible to a spectator and to a player of its own team that sees friendly invisibles, else unless invisible. */
     open fun isVisibleTo(camera: Entity) = when {
         camera is PlayerEntity && camera.gamemode == Gamemodes.SPECTATOR -> true
-        else -> !isInvisible
+        !isInvisible -> true
+        camera !is PlayerEntity -> false
+        else -> team?.canSee(camera.additional.team) == true
     }
 
 

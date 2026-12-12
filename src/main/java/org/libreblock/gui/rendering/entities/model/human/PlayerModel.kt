@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
+import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 
 /** The avatar body drawn with the dynamic skin and cape (rendering/entity-models behaviors 30 to 33, rendering/skins-capes section 5); translucent. */
@@ -55,14 +56,15 @@ class PlayerModel(
     var frame: Frame? = null
         private set
 
-    class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?, val glint: Int = 0)
+    class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?, val glint: Int = 0, val alpha: Float = 1.0f)
 
     /**
      * Sets this frame's pose, lit by [tint] and mixed with the packed [overlay] (behavior 13); an [outline] frame is not drawn and only gives the
-     * glowing outline (behavior 14); [wings] textures the elytra, drawn with the inline [glint] of its equipment layer (behavior 155 step 5).
+     * glowing outline (behavior 14); [wings] textures the elytra, drawn with the inline [glint] of its equipment layer (behavior 155 step 5);
+     * an [alpha] below 1 draws the translucent ghost with back faces culled (behavior 14).
      */
-    fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor, overlay: Int = OverlayTexture.NO_OVERLAY, outline: Boolean = false, wings: DynamicTexture? = null, glint: Int = 0) {
-        frame = poses?.let { Frame(it, matrix, tint, overlay, mask, outline, wings, glint) }
+    fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor, overlay: Int = OverlayTexture.NO_OVERLAY, outline: Boolean = false, wings: DynamicTexture? = null, glint: Int = 0, alpha: Float = 1.0f) {
+        frame = poses?.let { Frame(it, matrix, tint, overlay, mask, outline, wings, glint, alpha) }
     }
 
     override fun isVisible() = super.isVisible() && frame != null
@@ -80,8 +82,9 @@ class PlayerModel(
         instance.matrix.set(frame.matrix)
         instance.updateModel(definition, frame.poses)
         if (frame.outline) return
-        manager.context.system.reset(faceCulling = false, blending = true)
+        if (frame.alpha < 1.0f) manager.context.system.set(GHOST) else manager.context.system.reset(faceCulling = false, blending = true)
         shader.use()
+        shader.alpha = frame.alpha
         shader.texture = skin?.texture?.shaderId ?: debug
         shader.cape = (frame.wings ?: skin?.cape)?.shaderId ?: debug
         shader.tint = frame.tint
@@ -99,6 +102,8 @@ class PlayerModel(
     }
 
     companion object {
+        /** Behavior 14: the ghost body uses the entity translucent cull pipeline (rendering/shaders-core, translucent blend, culling on). */
+        val GHOST = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
 
         /**
          * The shown render parts: a spectator only shows its head and hat; the cape needs a cape texture, visibility and no wings layer; the ears

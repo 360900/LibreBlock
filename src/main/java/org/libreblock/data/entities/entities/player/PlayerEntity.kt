@@ -22,7 +22,6 @@ import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
-import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
@@ -36,6 +35,7 @@ import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.item.items.dye.DyeableItem
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -200,16 +200,7 @@ abstract class PlayerEntity(
 
     override val maxBodyDifference: Float get() = if (isBlocking) 15.0f else super.maxBodyDifference
 
-    override fun isVisibleTo(camera: Entity): Boolean {
-        return when {
-            super.isVisibleTo(camera) -> true
-            camera !is PlayerEntity -> false
-            else -> {
-                val team = additional.team ?: return false
-                return team.canSee(camera.additional.team)
-            }
-        }
-    }
+    override val team: Team? get() = additional.team
 
     companion object : Identified {
         override val identifier = minecraft("player")

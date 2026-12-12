@@ -26,8 +26,10 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemBarCalculator
 import org.libreblock.gui.narrator.NarratableEntry
@@ -866,8 +868,11 @@ abstract class ContainerScreen<C : Container>(
         })
 
         fun effectRows(session: PlaySession, effects: Collection<StatusEffectInstance> = session.player.effects.values()): List<EffectRow> = sortedEffects(effects).map {
-            EffectRow(ContainerTooltips.effectDisplayName(session.language, it), TextComponent(ContainerFormulas.formatDuration(it.remaining, it.infinite)), it.ambient, (it.type as? Identified)?.identifier)
+            EffectRow(ContainerTooltips.effectDisplayName(session.language, it), effectDuration(session.language, it, session.world.ticks.rate), it.ambient, (it.type as? Identified)?.identifier)
         }
+
+        /** Duration text of a row (entity/effects 29): the infinite translation, else the duration at the level's tick rate. */
+        fun effectDuration(lang: Translator, effect: StatusEffectInstance, tickRate: Float): ChatComponent = if (effect.infinite) lang.forceTranslate(minecraft("effect.duration.infinite")) else TextComponent(HudSpec.effectDuration(effect.remaining, tickRate))
 
         /** Active effects beside the image (Active effects rules 1 to 7): the draw plan and the compact-row tooltip under the mouse, if any. */
         fun effectsPlan(rows: List<EffectRow>, left: Int, top: Int, imageWidth: Int, screenWidth: Int, mouseX: Int, mouseY: Int, measure: (ChatComponent) -> Int): Pair<List<Draw>, List<ChatComponent>?> {

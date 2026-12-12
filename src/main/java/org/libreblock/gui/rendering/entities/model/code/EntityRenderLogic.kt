@@ -70,6 +70,9 @@ object EntityRenderLogic {
         else -> null
     }
 
+    /** Behavior 14: the base model alpha, 38 of 255 for a body that is not visible but not invisible to the local player. */
+    fun baseAlpha(ghost: Boolean) = if (ghost) (INVISIBLE_TINT ushr 24) / 255.0f else 1.0f
+
     /** Behavior 4: base radius times living scale and age scale, clamped to 32 blocks. */
     fun shadowRadius(base: Float, livingScale: Float = 1.0f, ageScale: Float = 1.0f, babyExtra: Float = 1.0f) =
         min(base * livingScale * ageScale, MAX_SHADOW) * babyExtra
